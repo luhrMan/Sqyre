@@ -545,16 +545,110 @@ impl<A: App> Harness<A> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::intent::{Command, Intent};
     use crate::jobs::Jobs;
     use crate::path::Path;
     use crate::problem::Problems;
-    use crate::view::{Frame, Rest, ShowCx, View};
+    use crate::view::{Frame, FrameCx, Rest, ShowCx, View};
     use sqyre_theme::Theme;
 
-    struct ButtonRoot;
+    /// How often the shell polled the app and asked it for a frame.
+    #[derive(Default)]
+    pub(crate) struct Calls {
+        pub(crate) polls: usize,
+        pub(crate) frames: usize,
+    }
+
+    /// The app these tests drive: one view that owns its state, drawn
+    /// as the root, with a record of what the shell asked. It derefs
+    /// to the view, so a test reads and sets that state on the app.
+    pub(crate) struct TestApp<V> {
+        view: V,
+        on_intent: fn(&mut V, &Intent),
+        jobs: Jobs,
+        pub(crate) cx: FrameCx,
+        pub(crate) theme: Theme,
+        pub(crate) calls: Calls,
+        /// Every intent applied so far, in order.
+        intents: Vec<Intent>,
+    }
+
+    impl<V> TestApp<V> {
+        pub(crate) fn new(view: V) -> Self {
+            let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
+            Self {
+                view,
+                on_intent: |_, _| {},
+                jobs: Jobs::new(),
+                cx: FrameCx::new(problems),
+                theme: Theme::brand(),
+                calls: Calls::default(),
+                intents: Vec::new(),
+            }
+        }
+
+        /// Have each applied intent change the view's state.
+        fn on_intent(self, on_intent: fn(&mut V, &Intent)) -> Self {
+            Self { on_intent, ..self }
+        }
+    }
+
+    impl<V> std::ops::Deref for TestApp<V> {
+        type Target = V;
+
+        fn deref(&self) -> &V {
+            &self.view
+        }
+    }
+
+    impl<V> std::ops::DerefMut for TestApp<V> {
+        fn deref_mut(&mut self) -> &mut V {
+            &mut self.view
+        }
+    }
+
+    impl<V: View> View for &mut V {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            V::show(self, cx);
+        }
+    }
+
+    impl<V: View> App for TestApp<V> {
+        type Root<'a>
+            = &'a mut V
+        where
+            V: 'a;
+
+        fn poll(&mut self) {
+            self.calls.polls += 1;
+        }
+
+        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+            self.calls.frames += 1;
+            Frame {
+                root: &mut self.view,
+                cx: &self.cx,
+                theme: self.theme,
+            }
+        }
+
+        fn apply(&mut self, intents: Vec<Intent>) {
+            for intent in &intents {
+                (self.on_intent)(&mut self.view, intent);
+            }
+            self.intents.extend(intents);
+        }
+
+        fn jobs(&self) -> &Jobs {
+            &self.jobs
+        }
+    }
+
+    struct ButtonRoot {
+        clicks: u32,
+    }
 
     impl View for ButtonRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
@@ -579,46 +673,15 @@ mod tests {
         }
     }
 
-    struct CounterApp {
-        clicks: u32,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl CounterApp {
-        fn new() -> Self {
-            Self {
-                clicks: 0,
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
+    fn count_run(clicks: &mut u32, intent: &Intent) {
+        if matches!(intent, Intent::Run(_, Command::RunMacro)) {
+            *clicks += 1;
         }
     }
 
-    impl App for CounterApp {
-        type Root<'a> = ButtonRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: ButtonRoot,
-                theme: Theme::brand(),
-                cx: &self.cx,
-            }
-        }
-
-        fn apply(&mut self, intents: Vec<Intent>) {
-            for intent in intents {
-                if matches!(intent, Intent::Run(_, Command::RunMacro)) {
-                    self.clicks += 1;
-                }
-            }
-        }
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
+    fn counter_app() -> TestApp<ButtonRoot> {
+        TestApp::new(ButtonRoot { clicks: 0 })
+            .on_intent(|root, intent| count_run(&mut root.clicks, intent))
     }
 
     /// A 1x1 red RGBA PNG, a program's saved icon bytes.
@@ -628,7 +691,9 @@ mod tests {
         31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
     ];
 
-    struct IconRowRoot;
+    struct IconRowRoot {
+        clicks: u32,
+    }
 
     impl View for IconRowRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
@@ -644,134 +709,63 @@ mod tests {
         }
     }
 
-    struct IconRowApp {
-        clicks: u32,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
+    fn icon_row_app() -> TestApp<IconRowRoot> {
+        let mut app = TestApp::new(IconRowRoot { clicks: 0 })
+            .on_intent(|root, intent| count_run(&mut root.clicks, intent));
+        let icon = std::sync::Arc::from(&ONE_PIXEL_PNG[..]);
+        app.cx.set_library(crate::view::LibraryCx {
+            program_icons: [(sqyre_domain::NameKey::of("Game"), icon)].into(),
+            ..Default::default()
+        });
+        app
     }
 
-    impl IconRowApp {
-        fn new() -> Self {
-            let mut icons = std::collections::HashMap::new();
-            icons.insert(
-                sqyre_domain::NameKey::of("Game"),
-                std::sync::Arc::from(&ONE_PIXEL_PNG[..]),
-            );
-            let mut cx = crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            )));
-            cx.set_library(crate::view::LibraryCx {
-                program_icons: icons,
-                ..Default::default()
-            });
-            Self {
-                clicks: 0,
-                jobs: Jobs::new(),
-                cx,
-            }
-        }
-    }
-
-    impl App for IconRowApp {
-        type Root<'a> = IconRowRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: IconRowRoot,
-                theme: Theme::brand(),
-                cx: &self.cx,
-            }
-        }
-
-        fn apply(&mut self, intents: Vec<Intent>) {
-            for intent in intents {
-                if matches!(intent, Intent::Run(_, Command::RunMacro)) {
-                    self.clicks += 1;
-                }
-            }
-        }
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
-    struct TreeRoot<'a> {
-        rows: &'a [crate::widgets::tree::TreeRow],
-    }
-
-    impl View for TreeRoot<'_> {
-        fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let _ = cx.tree_view(self.rows, &[], &Default::default());
-        }
-    }
-
-    struct TreeApp {
+    struct TreeRoot {
         rows: Vec<crate::widgets::tree::TreeRow>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl TreeApp {
-        fn new() -> Self {
-            use sqyre_domain::{kind, EntityId, TreeNodeRef};
-            let root = EntityId::<kind::Action>::new();
-            let row = |id: EntityId<kind::Action>,
-                       label: &str,
-                       icon: Option<std::sync::Arc<[u8]>>|
-             -> crate::widgets::tree::TreeRow {
-                crate::widgets::tree::TreeRow {
-                    node: crate::widgets::tree::TreeNode::Action(id),
-                    label: label.to_string(),
-                    icon: crate::widgets::icon::ActionIconSpec::Glyph(""),
-                    category: None,
-                    containing_list: TreeNodeRef::Action(root),
-                    depth: 0,
-                    disabled: false,
-                    is_dir: false,
-                    problem: None,
-                    has_else: false,
-                    else_visible: false,
-                    pills: Vec::new(),
-                    tip: Vec::new(),
-                    targets_tip: Vec::new().into(),
-                    program_icon: icon,
-                }
-            };
-            Self {
-                rows: vec![
-                    row(root, "Loop", Some(std::sync::Arc::from(&ONE_PIXEL_PNG[..]))),
-                    row(EntityId::new(), "Wait", None),
-                ],
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
+    impl View for TreeRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let _ = cx.tree_view(&self.rows, &[], &Default::default());
         }
     }
 
-    impl App for TreeApp {
-        type Root<'a> = TreeRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: TreeRoot { rows: &self.rows },
-                theme: Theme::brand(),
-                cx: &self.cx,
+    fn tree_app() -> TestApp<TreeRoot> {
+        use sqyre_domain::{kind, EntityId, TreeNodeRef};
+        let root = EntityId::<kind::Action>::new();
+        let row = |id: EntityId<kind::Action>,
+                   label: &str,
+                   icon: Option<std::sync::Arc<[u8]>>|
+         -> crate::widgets::tree::TreeRow {
+            crate::widgets::tree::TreeRow {
+                node: crate::widgets::tree::TreeNode::Action(id),
+                label: label.to_string(),
+                icon: crate::widgets::icon::ActionIconSpec::Glyph(""),
+                category: None,
+                containing_list: TreeNodeRef::Action(root),
+                depth: 0,
+                disabled: false,
+                is_dir: false,
+                problem: None,
+                has_else: false,
+                else_visible: false,
+                pills: Vec::new(),
+                tip: Vec::new(),
+                targets_tip: Vec::new().into(),
+                program_icon: icon,
             }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
+        };
+        TestApp::new(TreeRoot {
+            rows: vec![
+                row(root, "Loop", Some(std::sync::Arc::from(&ONE_PIXEL_PNG[..]))),
+                row(EntityId::new(), "Wait", None),
+            ],
+        })
     }
 
     #[test]
     fn a_tree_row_with_a_program_icon_still_renders_its_label() {
-        let mut harness = Harness::new(TreeApp::new());
+        let mut harness = Harness::new(tree_app());
         harness.run();
         assert!(
             harness.has_label("Loop"),
@@ -785,7 +779,7 @@ mod tests {
 
     #[test]
     fn a_row_with_a_program_icon_keeps_its_label_and_click() {
-        let mut harness = Harness::new(IconRowApp::new());
+        let mut harness = Harness::new(icon_row_app());
         harness.run();
         assert!(harness.has_label("Game"), "the icon row keeps its label");
         assert!(harness.has_label("Plain"), "the plain row stands beside it");
@@ -815,57 +809,23 @@ mod tests {
         }
     }
 
-    struct WindowApp {
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl WindowApp {
-        fn new() -> Self {
-            Self {
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
-        }
-    }
-
-    impl App for WindowApp {
-        type Root<'a> = WindowRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: WindowRoot,
-                theme: Theme::brand(),
-                cx: &self.cx,
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn window_place_shows_a_window_surface() {
-        let mut harness = Harness::new(WindowApp::new());
+        let mut harness = Harness::new(TestApp::new(WindowRoot));
         harness.run();
         assert!(harness.has_label("Deep content"));
         audit_shot(&mut harness, "window-surface");
     }
 
-    struct PaletteRoot<'a> {
-        query: &'a mut String,
-        selected: &'a mut usize,
-        picked: &'a mut Option<usize>,
-        closed: &'a mut bool,
-        open_now: &'a mut bool,
+    struct PaletteRoot {
+        query: String,
+        selected: usize,
+        picked: Option<usize>,
+        closed: bool,
+        open_now: bool,
     }
 
-    impl View for PaletteRoot<'_> {
+    impl View for PaletteRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let rows = vec![
                 crate::PaletteRowView {
@@ -889,16 +849,16 @@ mod tests {
             ];
             let outcome = cx.palette(
                 &Path::named("palette"),
-                self.query,
+                &mut self.query,
                 &rows,
-                self.selected,
-                *self.open_now,
+                &mut self.selected,
+                self.open_now,
             );
-            *self.open_now = false;
+            self.open_now = false;
             match outcome {
-                crate::PaletteOutcome::Picked(index) => *self.picked = Some(index),
+                crate::PaletteOutcome::Picked(index) => self.picked = Some(index),
                 crate::PaletteOutcome::EscapeClose | crate::PaletteOutcome::Closed => {
-                    *self.closed = true;
+                    self.closed = true;
                 }
                 crate::PaletteOutcome::QueryChanged
                 | crate::PaletteOutcome::EscapeClear
@@ -908,54 +868,14 @@ mod tests {
         }
     }
 
-    struct PaletteApp {
-        query: String,
-        selected: usize,
-        picked: Option<usize>,
-        closed: bool,
-        open_now: bool,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl PaletteApp {
-        fn new() -> Self {
-            Self {
-                query: String::new(),
-                selected: 0,
-                picked: None,
-                closed: false,
-                open_now: true,
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
-        }
-    }
-
-    impl App for PaletteApp {
-        type Root<'a> = PaletteRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: PaletteRoot {
-                    query: &mut self.query,
-                    selected: &mut self.selected,
-                    picked: &mut self.picked,
-                    closed: &mut self.closed,
-                    open_now: &mut self.open_now,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
+    fn palette_app() -> TestApp<PaletteRoot> {
+        TestApp::new(PaletteRoot {
+            query: String::new(),
+            selected: 0,
+            picked: None,
+            closed: false,
+            open_now: true,
+        })
     }
 
     /// The palette opens focused on its search, arrows move its
@@ -963,7 +883,7 @@ mod tests {
     /// it (surfaces.md, lists.md).
     #[test]
     fn palette_arrows_move_and_enter_picks() {
-        let mut harness = Harness::new(PaletteApp::new());
+        let mut harness = Harness::new(palette_app());
         harness.run_steps(3);
         assert!(harness.has_label("Search commands"), "palette search shows");
         assert!(harness.has_label_contains("Farm"), "rows show");
@@ -988,7 +908,7 @@ mod tests {
     /// Esc clears a typed query first, then closes (surfaces.md).
     #[test]
     fn palette_escape_clears_query_then_closes() {
-        let mut harness = Harness::new(PaletteApp::new());
+        let mut harness = Harness::new(palette_app());
         harness.state_mut().query = "fa".into();
         harness.run_steps(3);
         harness.press_test_key(TestKey::Escape);
@@ -1008,40 +928,14 @@ mod tests {
         }
     }
 
-    struct WindowOpenRoot<'a> {
-        open: &'a mut bool,
+    struct WindowOpenRoot {
+        open: bool,
     }
 
-    impl View for WindowOpenRoot<'_> {
+    impl View for WindowOpenRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut child = LabelRoot("Log content");
-            cx.window_surface(&Path::named("logs"), "Logs", self.open, &mut child);
-        }
-    }
-
-    struct WindowOpenApp {
-        open: bool,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for WindowOpenApp {
-        type Root<'a> = WindowOpenRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: WindowOpenRoot {
-                    open: &mut self.open,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+            cx.window_surface(&Path::named("logs"), "Logs", &mut self.open, &mut child);
         }
     }
 
@@ -1049,13 +943,7 @@ mod tests {
     /// close button (or Esc) writes it false, the window goes.
     #[test]
     fn window_surface_follows_its_open_state() {
-        let mut harness = Harness::new(WindowOpenApp {
-            open: true,
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(WindowOpenRoot { open: true }));
         harness.run();
         assert!(harness.has_label("Log content"), "window contents show");
         audit_shot(&mut harness, "window-open-surface");
@@ -1067,12 +955,12 @@ mod tests {
         );
     }
 
-    struct LogImageRoot<'a> {
-        state: &'a mut crate::ImageViewState,
-        clicked: &'a mut bool,
+    struct LogImageRoot {
+        state: crate::ImageViewState,
+        clicked: bool,
     }
 
-    impl View for LogImageRoot<'_> {
+    impl View for LogImageRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let image = sqyre_ports::LogImage {
                 label: "region".into(),
@@ -1085,41 +973,13 @@ mod tests {
             };
             if cx.log_image(
                 &image,
-                self.state,
+                &mut self.state,
                 false,
                 &[sqyre_ports::DesktopRect::new(0, 0, 1, 1)],
                 None,
             ) {
-                *self.clicked = true;
+                self.clicked = true;
             }
-        }
-    }
-
-    struct LogImageApp {
-        state: crate::ImageViewState,
-        clicked: bool,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for LogImageApp {
-        type Root<'a> = LogImageRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: LogImageRoot {
-                    state: &mut self.state,
-                    clicked: &mut self.clicked,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
         }
     }
 
@@ -1127,24 +987,20 @@ mod tests {
     /// all, without needing saved image bytes (action-logs.md).
     #[test]
     fn log_image_paints_its_frame() {
-        let mut harness = Harness::new(LogImageApp {
+        let mut harness = Harness::new(TestApp::new(LogImageRoot {
             state: crate::ImageViewState::default(),
             clicked: false,
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run();
         assert!(harness.has_label("region"), "the frame is named");
         audit_shot(&mut harness, "log-image");
     }
 
-    struct HoverPaintRoot<'a> {
-        painted: &'a mut Option<egui::Rect>,
+    struct HoverPaintRoot {
+        painted: Option<egui::Rect>,
     }
 
-    impl View for HoverPaintRoot<'_> {
+    impl View for HoverPaintRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let image = sqyre_ports::LogImage {
                 label: "region".into(),
@@ -1159,7 +1015,7 @@ mod tests {
                     theme, textures, ..
                 },
             ) = cx.split();
-            *self.painted = Some(crate::widgets::image_view::paint_hover_image(
+            self.painted = Some(crate::widgets::image_view::paint_hover_image(
                 ui,
                 textures,
                 theme,
@@ -1170,44 +1026,12 @@ mod tests {
         }
     }
 
-    struct HoverPaintApp {
-        painted: Option<egui::Rect>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for HoverPaintApp {
-        type Root<'a> = HoverPaintRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: HoverPaintRoot {
-                    painted: &mut self.painted,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     /// Hovering a log thumbnail shows it larger in its tooltip
     /// (action-logs.md): the hover painting fits a 720×540 frame
     /// to the 360×270 hover box.
     #[test]
     fn log_hover_image_paints_at_the_hover_box() {
-        let mut harness = Harness::new(HoverPaintApp {
-            painted: None,
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(HoverPaintRoot { painted: None }));
         harness.run_steps(2);
         let rect = harness.state().painted.expect("the hover image painted");
         assert_eq!(
@@ -1217,65 +1041,21 @@ mod tests {
         );
     }
 
-    struct PromptRoot<'a> {
-        behind: &'a mut String,
-        prompt_text: &'a mut String,
-        open: bool,
-    }
-
-    impl View for PromptRoot<'_> {
-        fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Message", "", self.behind, 0, |_, _| {});
-            if self.open {
-                let id = cx.ui().make_persistent_id("recorder-prompt");
-                crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
-                    crate::widgets::singleline_response(ui, "Prompt keys", self.prompt_text);
-                });
-            }
-        }
-    }
-
-    struct PromptApp {
+    struct PromptRoot {
         behind: String,
         prompt_text: String,
         open: bool,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl PromptApp {
-        fn new() -> Self {
-            Self {
-                behind: String::new(),
-                prompt_text: String::new(),
-                open: true,
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
+    impl View for PromptRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.text_edit("Message", "", &mut self.behind, 0, |_, _| {});
+            if self.open {
+                let id = cx.ui().make_persistent_id("recorder-prompt");
+                crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
+                    crate::widgets::singleline_response(ui, "Prompt keys", &mut self.prompt_text);
+                });
             }
-        }
-    }
-
-    impl App for PromptApp {
-        type Root<'a> = PromptRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: PromptRoot {
-                    behind: &mut self.behind,
-                    prompt_text: &mut self.prompt_text,
-                    open: self.open,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
         }
     }
 
@@ -1283,7 +1063,11 @@ mod tests {
     /// typing (the field behind it does not), gone when closed.
     #[test]
     fn prompt_surface_shows_takes_typing_and_closes_with_its_state() {
-        let mut harness = Harness::new(PromptApp::new());
+        let mut harness = Harness::new(TestApp::new(PromptRoot {
+            behind: String::new(),
+            prompt_text: String::new(),
+            open: true,
+        }));
         harness.run();
         assert!(
             harness.has_label("Prompt keys"),
@@ -1319,49 +1103,11 @@ mod tests {
         }
     }
 
-    struct ConfirmApp {
-        intents: Vec<Intent>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl ConfirmApp {
-        fn new() -> Self {
-            Self {
-                intents: Vec::new(),
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
-        }
-    }
-
-    impl App for ConfirmApp {
-        type Root<'a> = ConfirmRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: ConfirmRoot,
-                theme: Theme::brand(),
-                cx: &self.cx,
-            }
-        }
-
-        fn apply(&mut self, intents: Vec<Intent>) {
-            self.intents.extend(intents);
-        }
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     /// The confirm prompt renders its message and buttons, and each
     /// button emits its intent for the path it was shown for.
     #[test]
     fn confirm_prompt_emits_confirm_and_close() {
-        let mut harness = Harness::new(ConfirmApp::new());
+        let mut harness = Harness::new(TestApp::new(ConfirmRoot));
         harness.run();
         assert!(harness.has_label_contains("Delete Farm?"));
         harness.click_label("Delete");
@@ -1376,7 +1122,7 @@ mod tests {
             harness.state().intents
         );
 
-        let mut harness = Harness::new(ConfirmApp::new());
+        let mut harness = Harness::new(TestApp::new(ConfirmRoot));
         harness.run();
         harness.click_label("Cancel");
         harness.run();
@@ -1392,7 +1138,7 @@ mod tests {
 
         // A lone Esc cancels (surfaces.md); one pressed while
         // another key is down does not.
-        let mut harness = Harness::new(ConfirmApp::new());
+        let mut harness = Harness::new(TestApp::new(ConfirmRoot));
         harness.run();
         harness.inner.key_down(egui::Key::A);
         harness.run();
@@ -1411,7 +1157,7 @@ mod tests {
 
         // Enter confirms (surfaces.md) while nothing in the
         // prompt holds the keyboard.
-        let mut harness = Harness::new(ConfirmApp::new());
+        let mut harness = Harness::new(TestApp::new(ConfirmRoot));
         harness.run();
         harness.press_test_key(TestKey::Enter);
         harness.run();
@@ -1427,7 +1173,7 @@ mod tests {
 
         // Enter while Cancel holds the keyboard belongs to
         // Cancel, not to the confirm.
-        let mut harness = Harness::new(ConfirmApp::new());
+        let mut harness = Harness::new(TestApp::new(ConfirmRoot));
         harness.run();
         harness.inner.get_by_label("Cancel").focus();
         harness.run();
@@ -1444,11 +1190,11 @@ mod tests {
         );
     }
 
-    struct PopupRoot<'a> {
-        picked: &'a mut Option<&'static str>,
+    struct PopupRoot {
+        picked: Option<&'static str>,
     }
 
-    impl View for PopupRoot<'_> {
+    impl View for PopupRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let anchor = crate::widgets::icon_response(
                 cx.ui(),
@@ -1464,54 +1210,16 @@ mod tests {
                     ),
                     "Choice A",
                 ) {
-                    *self.picked = Some("a");
+                    self.picked = Some("a");
                     crate::surface::close_popups(ui.ctx());
                 }
             });
         }
     }
 
-    struct PopupApp {
-        picked: Option<&'static str>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl PopupApp {
-        fn new() -> Self {
-            Self {
-                picked: None,
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
-        }
-    }
-
-    impl App for PopupApp {
-        type Root<'a> = PopupRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: PopupRoot {
-                    picked: &mut self.picked,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn popup_surface_opens_on_its_anchor_and_a_pick_lands() {
-        let mut harness = Harness::new(PopupApp::new());
+        let mut harness = Harness::new(TestApp::new(PopupRoot { picked: None }));
         harness.run();
         assert!(!harness.has_label("Choice A"), "menu starts closed");
         harness.click_label("Open choices");
@@ -1526,50 +1234,22 @@ mod tests {
         assert_eq!(harness.state().picked, Some("a"));
     }
 
-    struct SectionPopupRoot<'a> {
-        meta: &'a mut sqyre_domain::MacroMeta,
-        open: &'a mut bool,
+    struct SectionPopupRoot {
+        meta: sqyre_domain::MacroMeta,
+        open: bool,
     }
 
-    impl View for SectionPopupRoot<'_> {
+    impl View for SectionPopupRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let meta = &mut *self.meta;
+            let meta = &mut self.meta;
             cx.popup_button(
                 &Path::named("section-popup"),
                 crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::TAG),
                 "Open tags",
                 crate::widgets::ButtonKind::Neutral,
-                self.open,
+                &mut self.open,
                 |cx| cx.form_section(meta, "Grouping"),
             );
-        }
-    }
-
-    struct SectionPopupApp {
-        meta: sqyre_domain::MacroMeta,
-        open: bool,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for SectionPopupApp {
-        type Root<'a> = SectionPopupRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: SectionPopupRoot {
-                    meta: &mut self.meta,
-                    open: &mut self.open,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
         }
     }
 
@@ -1577,16 +1257,12 @@ mod tests {
     /// entry box as the text in it grows and goes (`layout.md`).
     #[test]
     fn a_popup_is_as_wide_as_the_card_it_holds() {
-        let mut harness = Harness::new(SectionPopupApp {
+        let mut harness = Harness::new(TestApp::new(SectionPopupRoot {
             meta: sqyre_domain::MacroMeta::default(),
             open: true,
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         // The popup's width, and its entry box's.
-        let widths = |harness: &Harness<SectionPopupApp>| {
+        let widths = |harness: &Harness<TestApp<SectionPopupRoot>>| {
             let popup = harness.inner.ctx.memory(|m| {
                 m.layer_ids()
                     .filter(|layer| layer.order == egui::Order::Foreground)
@@ -1639,29 +1315,6 @@ mod tests {
         }
     }
 
-    struct TooltipApp {
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for TooltipApp {
-        type Root<'a> = TooltipRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: TooltipRoot,
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     struct PillRoot;
 
     impl View for PillRoot {
@@ -1672,37 +1325,9 @@ mod tests {
         }
     }
 
-    struct PillApp {
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for PillApp {
-        type Root<'a> = PillRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: PillRoot,
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn pill_renders_its_text_at_a_measured_size() {
-        let mut harness = Harness::new(PillApp {
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(PillRoot));
         harness.run();
         assert!(harness.has_label("Sample pill"), "pill text renders");
         let rect = harness.label_rect("Sample pill").expect("pill rect");
@@ -1728,40 +1353,12 @@ mod tests {
         }
     }
 
-    struct SpinnerApp {
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for SpinnerApp {
-        type Root<'a> = SpinnerRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: SpinnerRoot,
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     /// The brand spinner: a ProgressIndicator beside its message,
     /// and while it shows it keeps scheduling repaints at its pace
     /// (a settled frame would leave the delay at `MAX`).
     #[test]
     fn spinner_shows_and_keeps_repainting() {
-        let mut harness = Harness::new(SpinnerApp {
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(SpinnerRoot));
         harness.run_steps(2);
         assert!(harness.has_label("Loading windows"));
         assert!(
@@ -1794,48 +1391,18 @@ mod tests {
     }
 
     /// A form over one saved value (the walk's `cx.form`).
-    struct FormRoot<'a>(&'a mut dyn sqyre_domain::Visit);
-
-    impl View for FormRoot<'_> {
-        fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.form(self.0);
-        }
-    }
-
-    struct FormApp<T: sqyre_domain::Visit + 'static> {
+    struct FormRoot<T> {
         value: T,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl<T: sqyre_domain::Visit + 'static> FormApp<T> {
-        fn new(value: T) -> Self {
-            Self {
-                value,
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
+    impl<T: sqyre_domain::Visit> View for FormRoot<T> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.form(&mut self.value);
         }
     }
 
-    impl<T: sqyre_domain::Visit + 'static> App for FormApp<T> {
-        type Root<'a> = FormRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: FormRoot(&mut self.value),
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
+    fn form_app<T: sqyre_domain::Visit>(value: T) -> TestApp<FormRoot<T>> {
+        TestApp::new(FormRoot { value })
     }
 
     /// Visible label counts of `value`'s form, recursing exactly as
@@ -1932,7 +1499,7 @@ mod tests {
         for ty in ActionType::ALL {
             let blank = ActionKind::blank(*ty);
             let expected = visible_label_counts(&blank);
-            let mut harness = Harness::new(FormApp::new(blank));
+            let mut harness = Harness::new(form_app(blank));
             harness.run_steps(2);
             assert_form_labels(&mut harness, &expected, &format!("{ty:?}"));
             if *ty == ActionType::ImageSearch {
@@ -1975,99 +1542,61 @@ mod tests {
 
         let meta = MacroMeta::default();
         let expected = visible_label_counts(&meta);
-        let mut harness = Harness::new(FormApp::new(meta));
+        let mut harness = Harness::new(form_app(meta));
         harness.run_steps(2);
         assert_form_labels(&mut harness, &expected, "MacroMeta");
 
         let point = Point::default();
         let expected = visible_label_counts(&point);
-        let mut harness = Harness::new(FormApp::new(point));
+        let mut harness = Harness::new(form_app(point));
         harness.run_steps(2);
         assert_form_labels(&mut harness, &expected, "Point");
     }
 
-    struct SearchRoot<'a> {
-        query: &'a mut String,
-        sort: &'a mut crate::SortDir,
+    struct SearchRoot {
+        query: String,
+        sort: crate::SortDir,
+        persisted: Option<crate::SortDir>,
+        saved_queries: Vec<String>,
     }
 
-    impl View for SearchRoot<'_> {
+    impl View for SearchRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.search_row(
                 "things",
                 Some(Command::New),
-                self.query,
-                Some(self.sort),
+                &mut self.query,
+                Some(&mut self.sort),
                 None,
             );
         }
     }
 
-    /// A fixture app whose sort choice persists the way settings
-    /// will: `apply` saves it when the search row reports a change,
+    /// A search row whose sort choice persists the way settings
+    /// will: it is saved when the search row reports a change,
     /// and a fresh app loads it back.
-    struct SearchApp {
-        query: String,
-        sort: crate::SortDir,
-        persisted: Option<crate::SortDir>,
-        saved_queries: Vec<String>,
-        intents: Vec<Intent>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl SearchApp {
-        fn new(persisted: Option<crate::SortDir>) -> Self {
-            Self {
-                query: String::new(),
-                sort: persisted.unwrap_or_default(),
-                persisted,
-                saved_queries: Vec::new(),
-                intents: Vec::new(),
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
+    fn search_app(persisted: Option<crate::SortDir>) -> TestApp<SearchRoot> {
+        TestApp::new(SearchRoot {
+            query: String::new(),
+            sort: persisted.unwrap_or_default(),
+            persisted,
+            saved_queries: Vec::new(),
+        })
+        .on_intent(|root, intent| {
+            if matches!(
+                intent,
+                Intent::Edited(path)
+                    if path.segments().iter().any(|s| matches!(s, crate::path::Segment::Field("search")))
+            ) {
+                root.persisted = Some(root.sort);
+                root.saved_queries.push(root.query.clone());
             }
-        }
-    }
-
-    impl App for SearchApp {
-        type Root<'a> = SearchRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: SearchRoot {
-                    query: &mut self.query,
-                    sort: &mut self.sort,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, intents: Vec<Intent>) {
-            for intent in &intents {
-                if matches!(
-                    intent,
-                    Intent::Edited(path)
-                        if path.segments().iter().any(|s| matches!(s, crate::path::Segment::Field("search")))
-                ) {
-                    self.persisted = Some(self.sort);
-                    self.saved_queries.push(self.query.clone());
-                }
-            }
-            self.intents.extend(intents);
-        }
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
+        })
     }
 
     #[test]
     fn search_row_sorts_queries_and_saves_the_choice() {
-        let mut harness = Harness::new(SearchApp::new(None));
+        let mut harness = Harness::new(search_app(None));
         harness.run_steps(2);
         assert!(harness.has_label("Search things"), "search field renders");
         assert!(
@@ -2140,7 +1669,7 @@ mod tests {
 
         // Restart: the saved choice comes back.
         let saved = harness.state().persisted;
-        let mut restarted = Harness::new(SearchApp::new(saved));
+        let mut restarted = Harness::new(search_app(saved));
         restarted.run_steps(1);
         assert!(
             restarted.has_label("Sorted things Z to A"),
@@ -2153,7 +1682,7 @@ mod tests {
     /// inside the field's row at its right edge.
     #[test]
     fn search_field_width_is_stable_and_clear_sits_inside() {
-        let mut harness = Harness::new(SearchApp::new(None));
+        let mut harness = Harness::new(search_app(None));
         harness.run_steps(2);
         let before = harness
             .label_rect("Search things")
@@ -2186,13 +1715,9 @@ mod tests {
     /// space step (`layout.md`).
     #[test]
     fn search_field_centres_its_row_and_uses_the_small_gap() {
-        let mut harness = Harness::new(HintApp {
+        let mut harness = Harness::new(TestApp::new(HintRoot {
             query: String::new(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run_steps(2);
         harness.type_into_label("Search things", "some text");
         harness.run_steps(2);
@@ -2220,7 +1745,7 @@ mod tests {
     /// height stays put (`layout.md`).
     #[test]
     fn search_row_stays_as_tall_as_its_pair() {
-        let mut harness = Harness::new(SearchApp::new(None));
+        let mut harness = Harness::new(search_app(None));
         harness.run_steps(2);
         let early = harness
             .label_rect("Search things")
@@ -2262,7 +1787,7 @@ mod tests {
         use sqyre_domain::{ActionKind, ActionType};
 
         let blank = ActionKind::blank(ActionType::ImageSearch);
-        let mut harness = Harness::new(FormApp::new(blank));
+        let mut harness = Harness::new(form_app(blank));
         harness.run_steps(2);
         if harness.has_label("Advanced") {
             harness.click_label("Advanced");
@@ -2322,7 +1847,7 @@ mod tests {
         let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
 
         let blank = ActionKind::blank(ActionType::ImageSearch);
-        let mut form = Harness::new(FormApp::new(blank));
+        let mut form = Harness::new(form_app(blank));
         form.run_steps(2);
         if form.has_label("Advanced") {
             form.click_label("Advanced");
@@ -2354,7 +1879,7 @@ mod tests {
             "one gap each side: {icon:?} | {line} | {stepper:?}"
         );
 
-        let mut search = Harness::new(SearchApp::new(None));
+        let mut search = Harness::new(search_app(None));
         search.run_steps(2);
         let editor = search
             .label_rect("Search things")
@@ -2373,13 +1898,13 @@ mod tests {
         use sqyre_domain::{ActionKind, ActionType};
 
         let blank = ActionKind::blank(ActionType::ImageSearch);
-        let mut harness = Harness::new(FormApp::new(blank));
+        let mut harness = Harness::new(form_app(blank));
         harness.run_steps(2);
         if harness.has_label("Advanced") {
             harness.click_label("Advanced");
             harness.run_steps(2);
         }
-        let blur = |harness: &Harness<FormApp<ActionKind>>| match &harness.state().value {
+        let blur = |harness: &Harness<TestApp<FormRoot<ActionKind>>>| match &harness.state().value {
             ActionKind::ImageSearch(search) => search.blur,
             other => panic!("unexpected {other:?}"),
         };
@@ -2410,43 +1935,11 @@ mod tests {
         }
     }
 
-    struct MenuApp {
-        id: sqyre_domain::EntityId<sqyre_domain::kind::Macro>,
-        intents: Vec<Intent>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for MenuApp {
-        type Root<'a> = MenuRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: MenuRoot { id: self.id },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, intents: Vec<Intent>) {
-            self.intents.extend(intents);
-        }
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn row_menu_opens_on_secondary_click_and_picks_a_command() {
-        let mut harness = Harness::new(MenuApp {
+        let mut harness = Harness::new(TestApp::new(MenuRoot {
             id: sqyre_domain::EntityId::new(),
-            intents: Vec::new(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run_steps(1);
         assert!(harness.has_label("Farm"), "the row renders");
         assert!(!harness.has_label("Delete"), "the menu starts closed");
@@ -2505,43 +1998,9 @@ mod tests {
         }
     }
 
-    struct StripApp {
-        dirty: bool,
-        intents: Vec<Intent>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for StripApp {
-        type Root<'a> = StripRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: StripRoot { dirty: self.dirty },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, intents: Vec<Intent>) {
-            self.intents.extend(intents);
-        }
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn update_strip_saves_only_while_dirty_and_names_its_target() {
-        let mut harness = Harness::new(StripApp {
-            dirty: false,
-            intents: Vec::new(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(StripRoot { dirty: false }));
         harness.run_steps(1);
         assert!(harness.has_label("Save action"), "strip renders named");
         harness.click_label("Save action");
@@ -2565,47 +2024,19 @@ mod tests {
         );
     }
 
-    struct MarkRoot<'a> {
+    struct MarkRoot {
         mark: Option<crate::ProblemMark>,
-        text: &'a mut String,
+        text: String,
     }
 
-    impl View for MarkRoot<'_> {
+    impl View for MarkRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mark = self.mark.as_ref();
             cx.marked_row(mark, |cx| cx.selectable_row(&"Long row ".repeat(40), false));
             let theme = cx.theme();
             crate::widgets::form_pair_frame(cx.ui(), theme, mark, |ui| {
-                crate::widgets::singleline_bounded_frameless(ui, "Entry", self.text, 0.0)
+                crate::widgets::singleline_bounded_frameless(ui, "Entry", &mut self.text, 0.0)
             });
-        }
-    }
-
-    struct MarkApp {
-        mark: Option<crate::ProblemMark>,
-        text: String,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for MarkApp {
-        type Root<'a> = MarkRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: MarkRoot {
-                    mark: self.mark.clone(),
-                    text: &mut self.text,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
         }
     }
 
@@ -2615,14 +2046,10 @@ mod tests {
     #[test]
     fn a_problem_mark_stands_beside_its_row_and_field_and_keeps_focus() {
         let mut harness = Harness::with_size(
-            MarkApp {
+            TestApp::new(MarkRoot {
                 mark: None,
                 text: String::new(),
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            },
+            }),
             [240.0, 200.0],
         );
         harness.run_steps(2);
@@ -2650,43 +2077,15 @@ mod tests {
         }
     }
 
-    struct PopRoot<'a> {
-        newest: u64,
-        seen: &'a mut u64,
-    }
-
-    impl View for PopRoot<'_> {
-        fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.show_problem_once(self.newest, self.seen, "Boom");
-            cx.text("Status");
-        }
-    }
-
-    struct PopApp {
+    struct PopRoot {
         newest: u64,
         seen: u64,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl App for PopApp {
-        type Root<'a> = PopRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: PopRoot {
-                    newest: self.newest,
-                    seen: &mut self.seen,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+    impl View for PopRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.show_problem_once(self.newest, &mut self.seen, "Boom");
+            cx.text("Status");
         }
     }
 
@@ -2694,14 +2093,7 @@ mod tests {
     /// appears, and not the next, and the watermark moves with it.
     #[test]
     fn problem_pops_once_when_it_is_new() {
-        let mut harness = Harness::new(PopApp {
-            newest: 0,
-            seen: 0,
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(PopRoot { newest: 0, seen: 0 }));
         harness.run_steps(1);
         assert!(!harness.has_label("Boom"), "nothing to pop yet");
         harness.state_mut().newest = 1;
@@ -2727,56 +2119,39 @@ mod tests {
         bytes
     }
 
-    struct MaskApp {
+    struct MaskRoot {
         mask: sqyre_domain::Mask,
         has_image: bool,
         image_bytes: Option<Vec<u8>>,
         preview_bytes: Option<Vec<u8>>,
         zoom: crate::ImageViewState,
         scrim: crate::MaskScrimState,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl App for MaskApp {
-        type Root<'a> = crate::MaskEditor<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: crate::MaskEditor {
-                    mask: &mut self.mask,
-                    has_image: self.has_image,
-                    image_bytes: self.image_bytes.as_deref(),
-                    preview_bytes: self.preview_bytes.as_deref(),
-                    zoom: &mut self.zoom,
-                    scrim_state: &mut self.scrim,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
+    impl View for MaskRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            crate::MaskEditor {
+                mask: &mut self.mask,
+                has_image: self.has_image,
+                image_bytes: self.image_bytes.as_deref(),
+                preview_bytes: self.preview_bytes.as_deref(),
+                zoom: &mut self.zoom,
+                scrim_state: &mut self.scrim,
             }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+            .show(cx);
         }
     }
 
-    fn mask_app(has_image: bool) -> MaskApp {
+    fn mask_app(has_image: bool) -> TestApp<MaskRoot> {
         let png = png_bytes(16, 16, &vec![200u8; 16 * 16 * 4]);
-        MaskApp {
+        TestApp::new(MaskRoot {
             mask: sqyre_domain::Mask::default(),
             has_image,
             image_bytes: has_image.then(|| png.clone()),
             preview_bytes: Some(png),
             zoom: crate::ImageViewState::default(),
             scrim: Default::default(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        }
+        })
     }
 
     #[test]
@@ -2810,12 +2185,12 @@ mod tests {
         assert!(harness.has_label_contains("kept but not used"));
     }
 
-    struct ImageViewRoot<'a> {
-        bytes: &'a [u8],
-        state: &'a mut crate::ImageViewState,
+    struct ImageViewRoot {
+        bytes: Vec<u8>,
+        state: crate::ImageViewState,
     }
 
-    impl View for ImageViewRoot<'_> {
+    impl View for ImageViewRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let (
                 ui,
@@ -2826,8 +2201,8 @@ mod tests {
             crate::widgets::image_view::image_view(
                 ui,
                 textures,
-                self.state,
-                self.bytes,
+                &mut self.state,
+                &self.bytes,
                 egui::vec2(200.0, 150.0),
                 "Preview",
                 theme,
@@ -2835,45 +2210,13 @@ mod tests {
         }
     }
 
-    struct ImageViewApp {
-        bytes: Vec<u8>,
-        state: crate::ImageViewState,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for ImageViewApp {
-        type Root<'a> = ImageViewRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: ImageViewRoot {
-                    bytes: &self.bytes,
-                    state: &mut self.state,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn image_view_renders_its_alt_name() {
         let png = png_bytes(32, 32, &vec![120u8; 32 * 32 * 4]);
-        let mut harness = Harness::new(ImageViewApp {
+        let mut harness = Harness::new(TestApp::new(ImageViewRoot {
             bytes: png,
             state: crate::ImageViewState::default(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run_steps(1);
         assert!(harness.has_label("Preview"), "the preview renders named");
         // Wheel zoom itself is unit-tested against a raw context in
@@ -2882,43 +2225,30 @@ mod tests {
         audit_shot(&mut harness, "image-view");
     }
 
-    struct MatchCheckApp {
+    struct MatchCheckRoot {
         map: sqyre_domain::MatchMap,
         hits: Vec<sqyre_ports::Hit>,
         underlay: sqyre_ports::ImageBuf,
         zoom: crate::ImageViewState,
         state: crate::MatchCheckState,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl App for MatchCheckApp {
-        type Root<'a> = crate::MatchCheckView<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: crate::MatchCheckView {
-                    map: &self.map,
-                    hits: &self.hits,
-                    template_size: (4, 4),
-                    scoring: crate::Scoring {
-                        method: sqyre_domain::MatchMethod::CcoeffNormed,
-                        tolerance: 0.9,
-                    },
-                    stamp: crate::HeatmapStampMap::display_space(8, 8),
-                    underlay: Some(&self.underlay),
-                    zoom: &mut self.zoom,
-                    state: &mut self.state,
+    impl View for MatchCheckRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            crate::MatchCheckView {
+                map: &self.map,
+                hits: &self.hits,
+                template_size: (4, 4),
+                scoring: crate::Scoring {
+                    method: sqyre_domain::MatchMethod::CcoeffNormed,
+                    tolerance: 0.9,
                 },
-                cx: &self.cx,
-                theme: Theme::brand(),
+                stamp: crate::HeatmapStampMap::display_space(8, 8),
+                underlay: Some(&self.underlay),
+                zoom: &mut self.zoom,
+                state: &mut self.state,
             }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+            .show(cx);
         }
     }
 
@@ -2926,7 +2256,7 @@ mod tests {
     fn match_check_preview_shows_legend_and_hover() {
         let mut scores = vec![0.1f32; 64];
         scores[3 * 8 + 3] = 0.99;
-        let mut harness = Harness::new(MatchCheckApp {
+        let mut harness = Harness::new(TestApp::new(MatchCheckRoot {
             map: sqyre_domain::MatchMap {
                 width: 8,
                 height: 8,
@@ -2940,11 +2270,7 @@ mod tests {
             underlay: sqyre_ports::ImageBuf::new(8, 8, vec![180u8; 8 * 8 * 3]).expect("image"),
             zoom: crate::ImageViewState::default(),
             state: Default::default(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run_steps(2);
         assert!(
             harness.has_label("Match check"),
@@ -3015,33 +2341,20 @@ mod tests {
         harness.run_steps(1);
     }
 
-    struct SearchAreaApp {
+    struct SearchAreaRoot {
         area: sqyre_domain::SearchArea,
         monitor_size: (u32, u32),
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl App for SearchAreaApp {
-        type Root<'a> = crate::SearchAreaEditor<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: crate::SearchAreaEditor {
-                    area: &mut self.area,
-                    monitor_size: self.monitor_size,
-                    scale: 1.0,
-                    image: None,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
+    impl View for SearchAreaRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            crate::SearchAreaEditor {
+                area: &mut self.area,
+                monitor_size: self.monitor_size,
+                scale: 1.0,
+                image: None,
             }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+            .show(cx);
         }
     }
 
@@ -3050,9 +2363,9 @@ mod tests {
     fn area_harness(
         (left, top, right, bottom): (i64, i64, i64, i64),
         monitor_size: (u32, u32),
-    ) -> (Harness<SearchAreaApp>, [f32; 4]) {
+    ) -> (Harness<TestApp<SearchAreaRoot>>, [f32; 4]) {
         use sqyre_domain::ScalarValue;
-        let mut harness = Harness::new(SearchAreaApp {
+        let mut harness = Harness::new(TestApp::new(SearchAreaRoot {
             area: sqyre_domain::SearchArea {
                 left_x: ScalarValue::Int(left),
                 top_y: ScalarValue::Int(top),
@@ -3061,11 +2374,7 @@ mod tests {
                 ..Default::default()
             },
             monitor_size,
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run_steps(1);
         let rect = harness.label_rect("Search area").expect("canvas renders");
         (harness, rect)
@@ -3118,7 +2427,7 @@ mod tests {
         // A quarter of 400 on either side, and at least 320 down.
         let shown = (600, 320);
         let at = |x: i32, y: i32| canvas_point(canvas, shown, x - 700, y - 340);
-        let outline = |harness: &Harness<SearchAreaApp>| {
+        let outline = |harness: &Harness<TestApp<SearchAreaRoot>>| {
             let outlines = accent_outlines(harness);
             let [outline] = outlines.as_slice() else {
                 panic!("one box, got {}", outlines.len());
@@ -3136,7 +2445,7 @@ mod tests {
         near(outline(&harness), start);
         audit_shot(&mut harness, "search-area-close-up");
 
-        let event = |harness: &mut Harness<SearchAreaApp>, event: egui::Event| {
+        let event = |harness: &mut Harness<TestApp<SearchAreaRoot>>, event: egui::Event| {
             harness.inner.input_mut().events.push(event);
             harness.run_steps(1);
         };
@@ -3186,32 +2495,19 @@ mod tests {
         audit_shot(&mut harness, "search-area-editor");
     }
 
-    struct PointApp {
+    struct PointRoot {
         point: sqyre_domain::Point,
         monitor_size: (u32, u32),
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl App for PointApp {
-        type Root<'a> = crate::PointEditor<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: crate::PointEditor {
-                    point: &mut self.point,
-                    monitor_size: self.monitor_size,
-                    scale: 1.0,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
+    impl View for PointRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            crate::PointEditor {
+                point: &mut self.point,
+                monitor_size: self.monitor_size,
+                scale: 1.0,
             }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+            .show(cx);
         }
     }
 
@@ -3220,20 +2516,16 @@ mod tests {
     fn point_harness(
         (x, y): (i64, i64),
         monitor_size: (u32, u32),
-    ) -> (Harness<PointApp>, [f32; 4]) {
+    ) -> (Harness<TestApp<PointRoot>>, [f32; 4]) {
         use sqyre_domain::ScalarValue;
-        let mut app = PointApp {
+        let mut app = TestApp::new(PointRoot {
             point: sqyre_domain::Point {
                 x: ScalarValue::Int(x),
                 y: ScalarValue::Int(y),
                 ..Default::default()
             },
             monitor_size,
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        };
+        });
         let looks = vec![(
             sqyre_domain::MonitorSlot::FIRST,
             patterned_look(monitor_size),
@@ -3252,7 +2544,7 @@ mod tests {
         use sqyre_domain::ScalarValue;
         let (mut harness, rect) = point_harness((1000, 500), (1920, 1080));
         audit_shot(&mut harness, "point-close-up");
-        let screens = |harness: &Harness<PointApp>| {
+        let screens = |harness: &Harness<TestApp<PointRoot>>| {
             let shapes = harness.inner.output().shapes.iter();
             shapes
                 .filter_map(|clipped| match &clipped.shape {
@@ -3332,7 +2624,7 @@ mod tests {
                 cells: Some(CellSelection::from_range(1, 1, 1, 1)),
             });
         }
-        let mut app = FormApp::new(kind_value);
+        let mut app = form_app(kind_value);
         let mut geometries = crate::CoordGeometries::new();
         geometries.insert_area(
             &EntityName::<kind::Program>::new("Game"),
@@ -3380,7 +2672,10 @@ mod tests {
     /// canvas rect when the picker is open.
     fn cells_harness(
         initial: Option<sqyre_domain::CellSelection>,
-    ) -> (Harness<FormApp<sqyre_domain::ActionKind>>, Option<[f32; 4]>) {
+    ) -> (
+        Harness<TestApp<FormRoot<sqyre_domain::ActionKind>>>,
+        Option<[f32; 4]>,
+    ) {
         use sqyre_domain::{
             kind, ActionKind, ActionType, AreaTarget, CoordRef, EntityName, EntityRef,
         };
@@ -3391,7 +2686,7 @@ mod tests {
                 cells: initial,
             });
         }
-        let mut app = FormApp::new(kind_value);
+        let mut app = form_app(kind_value);
         let mut geometries = crate::CoordGeometries::new();
         geometries.insert_area(
             &EntityName::<kind::Program>::new("Game"),
@@ -3457,7 +2752,7 @@ mod tests {
     }
 
     fn selected_cells(
-        harness: &Harness<FormApp<sqyre_domain::ActionKind>>,
+        harness: &Harness<TestApp<FormRoot<sqyre_domain::ActionKind>>>,
     ) -> sqyre_domain::CellSelection {
         use sqyre_domain::{ActionKind, CoordRef};
         match &harness.state().value {
@@ -3619,12 +2914,7 @@ mod tests {
 
     #[test]
     fn tooltip_surface_shows_on_hover() {
-        let mut harness = Harness::new(TooltipApp {
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(TooltipRoot));
         harness.run();
         assert!(!harness.has_label("Tip text"), "no tip before hover");
         harness.inner.get_by_label("Hover me").hover();
@@ -3682,47 +2972,13 @@ mod tests {
         }
     }
 
-    struct RightPanelApp {
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl RightPanelApp {
-        fn new() -> Self {
-            Self {
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
-        }
-    }
-
-    impl App for RightPanelApp {
-        type Root<'a> = RightPanelRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: RightPanelRoot {
-                    list: LeafList("Tags"),
-                    form: LeafList("Value"),
-                    center: LeafList("Text"),
-                },
-                theme: Theme::brand(),
-                cx: &self.cx,
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn right_panel_rows_are_not_clipped() {
-        let mut harness = Harness::new(RightPanelApp::new());
+        let mut harness = Harness::new(TestApp::new(RightPanelRoot {
+            list: LeafList("Tags"),
+            form: LeafList("Value"),
+            center: LeafList("Text"),
+        }));
         harness.run();
         assert!(harness.has_label("Value"));
         if crate::env::audit_requested() {
@@ -3747,47 +3003,13 @@ mod tests {
         list: LeafList,
     }
 
-    struct OutOfOrderApp {
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl OutOfOrderApp {
-        fn new() -> Self {
-            Self {
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
-        }
-    }
-
-    impl App for OutOfOrderApp {
-        type Root<'a> = OutOfOrderRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: OutOfOrderRoot {
-                    center: LeafList("Text"),
-                    form: LeafList("Value"),
-                    list: LeafList("Tags"),
-                },
-                theme: Theme::brand(),
-                cx: &self.cx,
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     #[test]
     fn derived_places_show_panel_safely_in_any_declaration_order() {
-        let mut harness = Harness::new(OutOfOrderApp::new());
+        let mut harness = Harness::new(TestApp::new(OutOfOrderRoot {
+            center: LeafList("Text"),
+            form: LeafList("Value"),
+            list: LeafList("Tags"),
+        }));
         harness.run();
         let list = harness
             .label_rects("Tags")
@@ -3813,7 +3035,7 @@ mod tests {
 
     #[test]
     fn harness_renders_and_intent_round_trips() {
-        let mut harness = Harness::new(CounterApp::new());
+        let mut harness = Harness::new(counter_app());
         assert!(harness.has_label("Press me"));
         harness.click_label("Press me");
         harness.run();
@@ -3835,61 +3057,18 @@ mod tests {
         assert_eq!(harness.state().clicks, 4);
     }
 
-    struct SlashRoot<'a> {
-        name: &'a mut String,
-        query: &'a mut String,
-        sort: &'a mut crate::SortDir,
-    }
-
-    impl View for SlashRoot<'_> {
-        fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Name", "", self.name, 0, |_, _| {});
-            cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
-            cx.search_row("things", None, self.query, Some(self.sort), None);
-        }
-    }
-
-    struct SlashApp {
+    #[derive(Default)]
+    struct SlashRoot {
         name: String,
         query: String,
         sort: crate::SortDir,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
     }
 
-    impl SlashApp {
-        fn new() -> Self {
-            Self {
-                name: String::new(),
-                query: String::new(),
-                sort: crate::SortDir::default(),
-                jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                    Problems::new(),
-                ))),
-            }
-        }
-    }
-
-    impl App for SlashApp {
-        type Root<'a> = SlashRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: SlashRoot {
-                    name: &mut self.name,
-                    query: &mut self.query,
-                    sort: &mut self.sort,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+    impl View for SlashRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.text_edit("Name", "", &mut self.name, 0, |_, _| {});
+            cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
+            cx.search_row("things", None, &mut self.query, Some(&mut self.sort), None);
         }
     }
 
@@ -3897,7 +3076,7 @@ mod tests {
     /// (surfaces.md).
     #[test]
     fn slash_focuses_the_search_unless_a_field_holds_focus() {
-        let mut harness = Harness::new(SlashApp::new());
+        let mut harness = Harness::new(TestApp::new(SlashRoot::default()));
         harness.run_steps(2);
         assert!(!harness.label_is_focused("Search things"));
         harness.press_test_key(TestKey::Slash);
@@ -3907,7 +3086,7 @@ mod tests {
             "`/` focused the search"
         );
 
-        let mut harness = Harness::new(SlashApp::new());
+        let mut harness = Harness::new(TestApp::new(SlashRoot::default()));
         harness.run_steps(2);
         harness.inner.get_by_label("Other").focus();
         harness.run_steps(1);
@@ -3918,7 +3097,7 @@ mod tests {
             "a focused button takes no text"
         );
 
-        let mut harness = Harness::new(SlashApp::new());
+        let mut harness = Harness::new(TestApp::new(SlashRoot::default()));
         harness.run_steps(2);
         let name = (egui::accesskit::Role::TextInput, "Name");
         harness.inner.get_by_role_and_label(name.0, name.1).focus();
@@ -3960,7 +3139,7 @@ mod tests {
     /// (layout.md).
     #[test]
     fn advanced_group_is_collapsed_until_opened_and_sits_last() {
-        let mut harness = Harness::new(FormApp::new(AdvancedFixture::default()));
+        let mut harness = Harness::new(form_app(AdvancedFixture::default()));
         harness.run_steps(2);
         assert!(
             label_node_count(&harness, "Name") > 0,
@@ -4025,44 +3204,12 @@ mod tests {
         }
     }
 
-    struct HeadingApp {
-        intents: Vec<Intent>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for HeadingApp {
-        type Root<'a> = HeadingRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: HeadingRoot,
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, intents: Vec<Intent>) {
-            self.intents.extend(intents);
-        }
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     /// A section heading carries its count, its help tooltip and
     /// its actions at the row's right end; a group heading is a
     /// bold small title (layout.md).
     #[test]
     fn section_heading_shows_count_help_and_actions() {
-        let mut harness = Harness::new(HeadingApp {
-            intents: Vec::new(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        let mut harness = Harness::new(TestApp::new(HeadingRoot));
         harness.run();
         assert!(harness.has_label("Attempts"), "the section title shows");
         assert!(harness.has_label("(3)"), "its count shows weak after it");
@@ -4096,40 +3243,14 @@ mod tests {
         );
     }
 
-    struct HintRoot<'a> {
-        query: &'a mut String,
+    struct HintRoot {
+        query: String,
     }
 
-    impl View for HintRoot<'_> {
+    impl View for HintRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let (ui, Rest { theme, .. }) = cx.split();
-            crate::widgets::list::search_field(ui, theme, "Search things", self.query);
-        }
-    }
-
-    struct HintApp {
-        query: String,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for HintApp {
-        type Root<'a> = HintRoot<'a>;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: HintRoot {
-                    query: &mut self.query,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
+            crate::widgets::list::search_field(ui, theme, "Search things", &mut self.query);
         }
     }
 
@@ -4137,13 +3258,9 @@ mod tests {
     /// name, empty or typed (surfaces.md).
     #[test]
     fn a_hinted_field_is_named_by_its_hint() {
-        let mut harness = Harness::new(HintApp {
+        let mut harness = Harness::new(TestApp::new(HintRoot {
             query: String::new(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run();
         assert!(
             harness.has_label("Search things"),
@@ -4172,7 +3289,7 @@ mod tests {
     /// them back (`recording-input.md`).
     #[test]
     fn a_hidden_shell_shows_no_panels() {
-        let mut harness = Harness::new(CounterApp::new());
+        let mut harness = Harness::new(counter_app());
         harness.run();
         assert!(harness.has_label("Press me"), "the panel shows");
         harness.state_mut().cx.set_hidden_for_recording(true);
@@ -4187,7 +3304,7 @@ mod tests {
     /// replaces, wherever the button appears (surfaces.md).
     #[test]
     fn icon_button_hover_tooltip_says_the_controls_own_words() {
-        let mut harness = Harness::new(CounterApp::new());
+        let mut harness = Harness::new(counter_app());
         harness.run();
         let stop_before = label_node_count(&harness, "Stop here");
         let grid_before = label_node_count(&harness, "Grid icon");
@@ -4236,46 +3353,14 @@ mod tests {
         }
     }
 
-    struct SelectedRowApp {
-        farm: sqyre_domain::EntityId<sqyre_domain::kind::Macro>,
-        mine: sqyre_domain::EntityId<sqyre_domain::kind::Macro>,
-        jobs: Jobs,
-        cx: crate::view::FrameCx,
-    }
-
-    impl App for SelectedRowApp {
-        type Root<'a> = SelectedRowRoot;
-
-        fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-            Frame {
-                root: SelectedRowRoot {
-                    farm: self.farm,
-                    mine: self.mine,
-                },
-                cx: &self.cx,
-                theme: Theme::brand(),
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<Intent>) {}
-
-        fn jobs(&self) -> &Jobs {
-            &self.jobs
-        }
-    }
-
     /// A row Sqyre paints itself carries its kind's role, its
     /// label, and whether it is selected (surfaces.md).
     #[test]
     fn self_painted_row_names_its_kind_label_and_selection() {
-        let mut harness = Harness::new(SelectedRowApp {
+        let mut harness = Harness::new(TestApp::new(SelectedRowRoot {
             farm: sqyre_domain::EntityId::new(),
             mine: sqyre_domain::EntityId::new(),
-            jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                Problems::new(),
-            ))),
-        });
+        }));
         harness.run_steps(2);
         use egui_kittest::kittest::NodeT as _;
         let farm_node = harness.inner.get_by_label("Farm").accesskit_node();
@@ -4307,7 +3392,7 @@ mod tests {
         label: &str,
         spell: impl Fn(&T) -> Vec<String>,
     ) -> [Vec<String>; 2] {
-        let mut harness = Harness::with_size(FormApp::new(value), [900.0, 1600.0]);
+        let mut harness = Harness::with_size(form_app(value), [900.0, 1600.0]);
         harness.run_steps(3);
         for key in "+Big Farm,+Big Farm, -raid night".chars() {
             harness.type_into_text_box(label, &key.to_string());
@@ -4376,7 +3461,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let mut harness = Harness::with_size(FormApp::new(meta), [900.0, 500.0]);
+        let mut harness = Harness::with_size(form_app(meta), [900.0, 500.0]);
         harness.run_steps(3);
         let centre = |label: &str| {
             let rect = harness
@@ -4437,7 +3522,7 @@ mod tests {
             hotkey: vec![Key::Ctrl, Key::Shift, Key::A],
             ..Default::default()
         };
-        let mut harness = Harness::with_size(FormApp::new(meta), [900.0, 500.0]);
+        let mut harness = Harness::with_size(form_app(meta), [900.0, 500.0]);
         harness.run_steps(3);
         audit_shot(&mut harness, "hotkey-keys");
         let entries = harness
@@ -4507,13 +3592,13 @@ mod tests {
             kinds.push(kind);
         }
         for kind in kinds {
-            assert_row_controls_share_a_centre(FormApp::new(kind));
+            assert_row_controls_share_a_centre(form_app(kind));
         }
         let meta = MacroMeta {
             hotkey: chord,
             ..Default::default()
         };
-        assert_row_controls_share_a_centre(FormApp::new(meta));
+        assert_row_controls_share_a_centre(form_app(meta));
     }
 
     fn share_a_centre(a: [f32; 4], b: [f32; 4]) -> bool {
@@ -4523,7 +3608,7 @@ mod tests {
     }
 
     fn first_rect(
-        harness: &Harness<FormApp<impl sqyre_domain::Visit + 'static>>,
+        harness: &Harness<TestApp<FormRoot<impl sqyre_domain::Visit + 'static>>>,
         label: &str,
     ) -> Option<[f32; 4]> {
         harness.label_rects(label).into_iter().next()
@@ -4532,7 +3617,7 @@ mod tests {
     /// What a remove removes: the editor named `label`, or the
     /// key's text, whose name goes on with the key.
     fn named_rect(
-        harness: &Harness<FormApp<impl sqyre_domain::Visit + 'static>>,
+        harness: &Harness<TestApp<FormRoot<impl sqyre_domain::Visit + 'static>>>,
         label: &str,
     ) -> Option<[f32; 4]> {
         first_rect(harness, label).or_else(|| {
@@ -4541,7 +3626,9 @@ mod tests {
         })
     }
 
-    fn assert_row_controls_share_a_centre<T: sqyre_domain::Visit + 'static>(app: FormApp<T>) {
+    fn assert_row_controls_share_a_centre<T: sqyre_domain::Visit + 'static>(
+        app: TestApp<FormRoot<T>>,
+    ) {
         let mut harness = Harness::with_size(app, [1100.0, 900.0]);
         harness.run_steps(3);
         if harness.has_label("Advanced") {

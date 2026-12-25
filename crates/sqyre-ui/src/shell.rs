@@ -429,6 +429,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test::tests::TestApp;
     use sqyre_theme::{Density, Palette};
 
     #[test]
@@ -489,26 +490,13 @@ mod tests {
         assert!(style.visuals.dark_mode);
     }
 
-    #[derive(Default)]
-    struct Calls {
-        polls: usize,
-        frames: usize,
-    }
-
     /// A shown frame, as eframe runs it: the poll, then the drawing.
-    fn frame(ctx: &egui::Context, shell: &mut Shell, app: &mut ThemeApp) {
+    fn frame(ctx: &egui::Context, shell: &mut Shell, app: &mut TestApp<EmptyRoot>) {
         ctx.run_ui(egui::RawInput::default(), |ui| {
             shell.poll(ui.ctx(), app);
             shell.show(ui, app);
         })
         .drop_without_applying_deltas();
-    }
-
-    struct ThemeApp {
-        calls: Calls,
-        theme: Theme,
-        jobs: crate::Jobs,
-        cx: crate::view::FrameCx,
     }
 
     struct EmptyRoot;
@@ -517,46 +505,14 @@ mod tests {
         fn show(&mut self, _cx: &mut ShowCx<'_>) {}
     }
 
-    impl App for ThemeApp {
-        type Root<'a> = EmptyRoot;
-
-        fn poll(&mut self) {
-            self.calls.polls += 1;
-        }
-
-        fn frame(&mut self) -> crate::view::Frame<'_, Self::Root<'_>> {
-            self.calls.frames += 1;
-            crate::view::Frame {
-                root: EmptyRoot,
-                cx: &self.cx,
-                theme: self.theme,
-            }
-        }
-
-        fn apply(&mut self, _intents: Vec<crate::Intent>) {}
-
-        fn jobs(&self) -> &crate::Jobs {
-            &self.jobs
-        }
-    }
-
     /// The app's theme installs at startup and reinstalls when the
     /// app's frame carries a different one (a settings change).
     #[test]
     fn theme_change_reinstalls_on_the_next_frame() {
-        use std::sync::Arc;
-
         use sqyre_theme::{Color, BRAND_GOLD};
 
         let ctx = egui::Context::default();
-        let mut app = ThemeApp {
-            calls: Calls::default(),
-            theme: Theme::brand(),
-            jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(Arc::new(
-                parking_lot::Mutex::new(crate::Problems::new()),
-            )),
-        };
+        let mut app = TestApp::new(EmptyRoot);
         let mut shell = Shell::default();
         frame(&ctx, &mut shell, &mut app);
         let gold = ctx.global_style().visuals.hyperlink_color;
@@ -583,16 +539,10 @@ mod tests {
             border: false,
             decorations: false,
         };
-        let mut app = ThemeApp {
-            calls: Calls::default(),
-            theme: Theme::brand().with_zoom(1.5).with_window(bare),
-            jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                crate::Problems::new(),
-            ))),
-        };
+        let mut app = TestApp::new(EmptyRoot);
+        app.theme = Theme::brand().with_zoom(1.5).with_window(bare);
         let mut shell = Shell::default();
-        let mut title_bar = |app: &mut ThemeApp| {
+        let mut title_bar = |app: &mut TestApp<EmptyRoot>| {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| shell.show(ui, app));
             let root = output.viewport_output.remove(&egui::ViewportId::ROOT);
             output.drop_without_applying_deltas();
@@ -620,14 +570,7 @@ mod tests {
     #[test]
     fn tray_hidden_unmaps_and_quit_is_taken_once() {
         let ctx = egui::Context::default();
-        let mut app = ThemeApp {
-            calls: Calls::default(),
-            theme: Theme::brand(),
-            jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                crate::Problems::new(),
-            ))),
-        };
+        let mut app = TestApp::new(EmptyRoot);
         app.cx.set_tray_hidden(true);
         app.cx.request_quit();
         let mut shell = Shell::default();
@@ -649,16 +592,9 @@ mod tests {
     #[test]
     fn a_closed_window_stays_while_the_app_has_something_to_ask() {
         let ctx = egui::Context::default();
-        let mut app = ThemeApp {
-            calls: Calls::default(),
-            theme: Theme::brand(),
-            jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                crate::Problems::new(),
-            ))),
-        };
+        let mut app = TestApp::new(EmptyRoot);
         let mut shell = Shell::default();
-        let mut close = |app: &mut ThemeApp| {
+        let mut close = |app: &mut TestApp<EmptyRoot>| {
             let mut input = egui::RawInput::default();
             let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
             root.events.push(egui::ViewportEvent::Close);
@@ -685,14 +621,7 @@ mod tests {
     #[test]
     fn a_minimized_window_still_polls_the_app_and_does_what_it_asks() {
         let ctx = egui::Context::default();
-        let mut app = ThemeApp {
-            calls: Calls::default(),
-            theme: Theme::brand(),
-            jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
-                crate::Problems::new(),
-            ))),
-        };
+        let mut app = TestApp::new(EmptyRoot);
         let mut shell = Shell::default();
         frame(&ctx, &mut shell, &mut app);
         assert_eq!((app.calls.polls, app.calls.frames), (1, 1), "drawn once");
