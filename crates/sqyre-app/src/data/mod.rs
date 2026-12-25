@@ -511,11 +511,6 @@ impl DataPage {
         self.tools.reset();
     }
 
-    /// Go to `tab` to make an entity there: the lists follow what is made.
-    pub(crate) fn go_to_tab(&mut self, tab: DataTab) {
-        self.tab = tab;
-    }
-
     /// Select what a commit just made; the lists follow with the refresh.
     fn select_new(&mut self, made: DataTarget) {
         match made {

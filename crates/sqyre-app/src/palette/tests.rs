@@ -5,7 +5,11 @@ use std::path::PathBuf;
 use sqyre_domain::EntityName;
 
 use crate::env;
-use crate::test_support::{app_with_macro, fixture_app, search_palette};
+use crate::test_support::{
+    app_with_macro, commit_item, commit_program, data_view, fixture_app, open_data_editor,
+    search_palette, select_program, tagged_macro,
+};
+use crate::view::data::DataTab;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -175,5 +179,49 @@ fn palette_query_jumps_to_a_program_entity() {
     assert!(
         harness.has_label_contains("Monitor 1 Center Square"),
         "General's center-square search area is offered as a jump"
+    );
+}
+
+/// A New from the palette that is refused still lands on its tab,
+/// and the tab lists what it holds (shell.md, data-editor-forms.md).
+#[test]
+fn a_refused_new_from_the_palette_lists_the_tab_it_lands_on() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    commit_item(&mut app, game, "Sword");
+    tagged_macro(&mut app, "Farm", &[]);
+    select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    harness.click_label("Overlay Buttons");
+    harness.run_steps(2);
+    harness.click_label("New overlay buttons");
+    harness.run_steps(2);
+    harness.click_label("Items");
+    harness.run_steps(2);
+    let listed = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| -> Vec<String> {
+        let rows = data_view(harness.state_mut()).lists.entities.iter();
+        rows.map(|row| row.label.clone()).collect()
+    };
+    assert_eq!(
+        listed(&mut harness),
+        ["Sword"],
+        "the Items tab lists the item"
+    );
+
+    harness.press_command_test_key(sqyre_ui::test::TestKey::K);
+    harness.run_steps(2);
+    harness.type_into_label("Search commands", "new overlay button");
+    harness.run_steps(2);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    assert_eq!(harness.state().data.tab(), DataTab::OverlayButtons);
+    assert!(
+        harness.has_label_contains("Every macro already has an overlay button in Game"),
+        "the refusal is reported"
+    );
+    assert_eq!(
+        listed(&mut harness),
+        ["Farm"],
+        "the Overlay Buttons tab lists the overlay buttons"
     );
 }

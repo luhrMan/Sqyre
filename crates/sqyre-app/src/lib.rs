@@ -631,7 +631,7 @@ impl SqyreApp {
                 Request::ToggleWindow => self.set_tray_visible(self.tray_hidden),
                 Request::PickShotArea => self.pick_shot_area(),
                 Request::NewEntity(tab) => {
-                    self.data.go_to_tab(tab);
+                    self.select(&tab.path());
                     self.run_command(&Path::named("center"), Command::New);
                 }
             }

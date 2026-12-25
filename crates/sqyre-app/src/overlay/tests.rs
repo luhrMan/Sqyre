@@ -140,13 +140,13 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
         (HubAction::ScreenCap, DataTab::ScreenCap, "Zone"),
     ] {
         let (mut app, _dir, find) = over_the_tree();
-        app.data.go_to_tab(match tab {
+        let made_on = match tab {
             DataTab::ScreenCap => DataTab::SearchAreas,
             tab => tab,
-        });
+        };
+        app.data.show_tab(&app.core, made_on);
         app.data.new_entity(&mut app.core, &Path::root());
-        app.data.go_to_tab(DataTab::Items);
-        app.data.rebuild_lists(&app.core);
+        app.data.show_tab(&app.core, DataTab::Items);
         app.page = PageKind::Macros;
         app.macros.open_popup(TreePopup::Delays);
         app.logs.open(find);
@@ -308,7 +308,10 @@ fn the_previewed_button_follows_its_form() {
     let edited = in_form(&harness);
     assert!(edited.x > before.x, "the form took the new place");
     assert!(edited.size > before.size, "and the new size");
-    assert!(harness.state().data.is_unsaved(DataEdits::Form), "none of it is saved");
+    assert!(
+        harness.state().data.is_unsaved(DataEdits::Form),
+        "none of it is saved"
+    );
     assert_eq!(
         previewed(&harness),
         edited,

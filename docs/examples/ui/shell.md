@@ -157,6 +157,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::a_declared_variables_form_shows_on_the_right`
 - the one where the palette query matches General's Monitor 1 Center Square → the search area is offered as a jump beside the macros
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_query_jumps_to_a_program_entity`
+- the one where the Items tab shows and New Overlay Button is picked in the palette while every macro has one → it is refused, and the Overlay Buttons tab lists the overlay buttons
+  `Test: crates/sqyre-app/src/palette/tests.rs::a_refused_new_from_the_palette_lists_the_tab_it_lands_on`
 - the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon
   `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where the window is minimized and something arrives from outside it → Sqyre takes it without drawing, and can ask for its window back  
