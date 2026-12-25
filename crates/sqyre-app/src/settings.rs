@@ -2,6 +2,7 @@
 //! settle, and the problems of unusable values.
 
 pub(crate) mod action_defaults;
+pub(crate) mod permissions;
 #[cfg(test)]
 mod tests;
 

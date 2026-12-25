@@ -30,7 +30,6 @@ mod macros;
 mod monitor_looks;
 mod overlay;
 mod palette;
-mod permissions;
 mod placement;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod preview_outline;
@@ -98,10 +97,10 @@ use macros::meta::macro_setting_segments;
 use macros::variables::Variables;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
-use permissions::Permissions;
 use request::Request;
 use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
+use settings::permissions::Permissions;
 use surfaces::Surface;
 use unsaved::{Answer, Then};
 use view::data::{

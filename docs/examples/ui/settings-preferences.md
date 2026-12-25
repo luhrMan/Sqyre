@@ -116,11 +116,11 @@ A preference the user changes is saved once it settles and comes back next time,
 - the one where the downloaded file is changed before it is installed → it is refused and the old one stays  
   `Test: crates/sqyre-update/src/lib.rs::apply_rejects_staged_payload_swapped_after_download`
 - the one where the probe finds one permission needed and one granted → the Permissions nav row warns, both rows show, and "Only needed" hides the granted one  
-  `Test: crates/sqyre-app/src/permissions/tests.rs::permissions_section_rows_and_only_needed`
+  `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permissions_section_rows_and_only_needed`
 - the one where a screen permission is granted and an input one is needed → each sits under its own group title, no title shows for the empty groups, and "Only needed" drops the screen group with its row  
-  `Test: crates/sqyre-app/src/permissions/tests.rs::permissions_group_by_purpose`
+  `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permissions_group_by_purpose`
 - the one where the page a row's button opens is not there → the page says so  
-  `Test: crates/sqyre-app/src/permissions/tests.rs::permission_fix_button_reports_a_page_that_cannot_open`
+  `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permission_fix_button_reports_a_page_that_cannot_open`
 - the one where Android's screen recording was denied, accessibility is off and notifications are on → the first two are needed, and each row sits in its group with its own button  
   `Test: crates/sqyre-probe/src/android_rows.rs::each_row_sits_in_its_section_and_offers_its_fix`
 - the one where Android's screen recording has not started → it is asked when needed, not needed  
@@ -128,7 +128,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - the one where an Android permission cannot be read → it is unknown and says why  
   `Test: crates/sqyre-probe/src/android_rows.rs::a_failed_check_is_unknown_and_says_why`
 - the one where the portal grants are revoked → the portal rows are needed again, the rest untouched  
-  `Test: crates/sqyre-app/src/permissions/tests.rs::revoke_marks_portal_rows_needed`
+  `Test: crates/sqyre-app/src/settings/permissions/tests.rs::revoke_marks_portal_rows_needed`
 - the one where the settings search is given an everyday word for a setting → only the section holding it stays, with the selection moved there
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_and_reload`
 - the one where spacing density is set to compact and the settings file is loaded again → the density is still compact
@@ -140,7 +140,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - the one where `panic_key` holds "nonsensekey" → its row reads 'Unknown key "nonsensekey": record a key or turn it off'
   `Test: crates/sqyre-app/src/settings/tests.rs::unknown_panic_key_row_says_so`
 - the one where Settings → Permissions opens before any probe reports → it says "No permission data yet" and nothing shows granted
-  `Test: crates/sqyre-app/src/permissions/tests.rs::permissions_default_to_nothing_granted_until_probed`
+  `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permissions_default_to_nothing_granted_until_probed`
 
 ## Out of scope
 
