@@ -2,11 +2,15 @@
 
 use sqyre_domain::{kind, EntityId, EntityName};
 use sqyre_executor::{Launch, RunKit};
+use sqyre_ports::HighlightSnapshot;
 use sqyre_ui::{JobId, Path};
 
+use crate::feedback;
 use crate::run::PromptChange;
 use crate::services::build_run_services;
 use crate::surfaces::Surface;
+use crate::view::macros::MacroCenterKind;
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 impl SqyreApp {
@@ -123,6 +127,16 @@ impl SqyreApp {
         // The palette leaves out every mutating command while a
         // macro runs (shell.md), so its entries rebuild here.
         self.rebuild_palette();
+    }
+
+    /// What a run highlights in the tree that shows.
+    pub(crate) fn run_highlight(&self) -> HighlightSnapshot {
+        let tree_shown = self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree);
+        if tree_shown && self.run.is_running() {
+            feedback::highlight(&self.core, self.macros.selected())
+        } else {
+            HighlightSnapshot::default()
+        }
     }
 
     /// Settle what the hooks fired (page-shell): a direct fire and a

@@ -87,6 +87,7 @@ use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
 use data::entities::data_target_at;
 use data::{DataEdits, DataPage};
+use feedback::RunFeedback;
 use gate::Gate;
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
@@ -154,8 +155,7 @@ pub struct SqyreApp {
     startup: Startup,
     monitor_looks: monitor_looks::MonitorLooks,
     update: UpdateState,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    click_marker: feedback::ClickMarker,
+    feedback: RunFeedback,
     /// What showed after the last sync of the forms: where their unsaved
     /// edits are.
     shown: Option<unsaved::Place>,
@@ -294,8 +294,7 @@ impl SqyreApp {
             startup: Startup::default(),
             monitor_looks: monitor_looks::MonitorLooks::default(),
             update: UpdateState::default(),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            click_marker: feedback::ClickMarker::default(),
+            feedback: RunFeedback::default(),
             shown: None,
             leaving: None,
             run: RunState::default(),
@@ -344,7 +343,7 @@ impl SqyreApp {
         app.shell_events.install();
         settings::push_panic_key(&app.core);
         settings::sync_disk_logging(&app.core.settings.value);
-        app.sync_run_feedback();
+        app.feedback.follow_settings(&mut app.core);
         app.macros.restore_last(&app.core);
         app.overlay.follow_settings(&app.core);
         settings::sync_problems(&mut app.core);
@@ -1487,7 +1486,7 @@ impl App for SqyreApp {
         self.core.cx.set_hidden_for_recording(hide_for_recording);
         settings::push_panic_key(&self.core);
         settings::sync_disk_logging(&self.core.settings.value);
-        self.sync_run_feedback();
+        self.feedback.follow_settings(&mut self.core);
         self.sync_startup();
         self.macros.keep_last(&mut self.core);
         if self
