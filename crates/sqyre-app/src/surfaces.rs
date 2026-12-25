@@ -111,8 +111,8 @@ impl SqyreApp {
             Surface::StaleYaml => self.stale_yaml = false,
             Surface::RestorePrompt => self.backup.opened = None,
             Surface::RunPrompt => {
-                if let Some(pending) = self.prompt_service.pending() {
-                    self.prompt_service.cancel(pending.id);
+                if let Some(pending) = self.core.platform.prompts.pending() {
+                    self.core.platform.prompts.cancel(pending.id);
                 }
             }
         }

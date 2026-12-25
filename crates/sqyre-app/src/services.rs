@@ -8,9 +8,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::core::Platform;
 use crate::files::{OsFilePicker, OsPathRevealer};
 use parking_lot::{Condvar, Mutex};
-use sqyre_bridges::Bridges;
 use sqyre_capture::{OsCapture, OsWindows};
 use sqyre_domain::PromptQuestion;
 use sqyre_executor::{RunServices, SystemClock};
@@ -295,14 +295,18 @@ impl RunPrompt for PromptService {
 
 /// A run's services, built fresh per launch around the shared
 /// adapters, sinks and stop signal.
-pub fn build_run_services(
-    adapters: &AdapterSet,
-    bridges: &Bridges,
-    shared: &SharedSinks,
-    prompt: &PromptService,
+pub(crate) fn build_run_services(
+    platform: &Platform,
     data_dir: &DataDir,
     detection: Arc<SpanCounter>,
 ) -> RunServices {
+    let Platform {
+        adapters,
+        shared,
+        bridges,
+        prompts,
+        jobs: _,
+    } = platform;
     let variables_dir: PathBuf = data_dir.path().join("variables");
     RunServices {
         input: adapters.input.clone(),
@@ -314,7 +318,7 @@ pub fn build_run_services(
         pixels: adapters.pixels.clone(),
         ocr: adapters.ocr.clone(),
         waiter: Arc::new(bridges.continue_wait.clone()),
-        prompt: Arc::new(prompt.clone()),
+        prompt: Arc::new(prompts.clone()),
         log: shared.log.clone(),
         highlights: shared.highlights.clone(),
         click_fx: shared.click_fx.clone(),

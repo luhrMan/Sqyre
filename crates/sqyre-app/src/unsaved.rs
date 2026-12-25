@@ -560,6 +560,6 @@ impl SqyreApp {
             || self.backup.opened.is_some()
             || self.key_record.is_some()
             || !self.chooser_rows.is_empty()
-            || self.prompt_service.pending().is_some()
+            || self.core.platform.prompts.pending().is_some()
     }
 }

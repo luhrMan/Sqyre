@@ -13,7 +13,7 @@ use sqyre_ports::Cue;
 use sqyre_ui::{FrameCx, Jobs, Path, Problem, Problems};
 
 use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
-use crate::services::{AdapterSet, SharedSinks};
+use crate::services::{AdapterSet, PromptService, SharedSinks};
 
 /// The services and library data every area can reach.
 pub(crate) struct Core {
@@ -162,6 +162,8 @@ pub(crate) struct Platform {
     pub(crate) adapters: AdapterSet,
     pub(crate) shared: SharedSinks,
     pub(crate) bridges: Bridges,
+    /// Where a run's Prompt waits for its answer.
+    pub(crate) prompts: PromptService,
     pub(crate) jobs: Jobs,
 }
 

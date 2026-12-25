@@ -34,7 +34,10 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
         (Surface::ReplacePrompt, app.pending_replace.is_some()),
         (Surface::StaleYaml, app.stale_yaml),
         (Surface::RestorePrompt, app.backup.opened.is_some()),
-        (Surface::RunPrompt, app.prompt_service.pending().is_some()),
+        (
+            Surface::RunPrompt,
+            app.core.platform.prompts.pending().is_some(),
+        ),
     ]
     .into_iter()
     .filter_map(|(surface, open)| open.then_some(surface))
@@ -86,7 +89,7 @@ fn fire_shared_hotkey(app: &mut SqyreApp) {
 
 /// A run's Prompt, asked from a job as a run asks it.
 fn ask_prompt(app: &mut SqyreApp) -> JobId {
-    let service = app.prompt_service.clone();
+    let service = app.core.platform.prompts.clone();
     let question = sqyre_domain::PromptQuestion {
         label: "Amount".into(),
         variable_name: EntityName::new("amount"),
@@ -97,7 +100,7 @@ fn ask_prompt(app: &mut SqyreApp) -> JobId {
         .platform
         .jobs
         .spawn(move || service.ask("How many", &[question], &StopSignal::never()));
-    while app.prompt_service.pending().is_none() {
+    while app.core.platform.prompts.pending().is_none() {
         std::thread::yield_now();
     }
     app.sync_prompt();
@@ -108,7 +111,7 @@ fn ask_prompt(app: &mut SqyreApp) -> JobId {
 /// down from its own thread.
 fn prompt_gone(app: &SqyreApp) {
     let start = std::time::Instant::now();
-    while app.prompt_service.pending().is_some() {
+    while app.core.platform.prompts.pending().is_some() {
         assert!(
             start.elapsed().as_secs() < 5,
             "the Prompt was not cancelled"

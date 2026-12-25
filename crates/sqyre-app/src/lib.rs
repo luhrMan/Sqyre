@@ -335,9 +335,6 @@ pub struct SqyreApp {
     item_zoom: ImageViewState,
     mask_zoom: ImageViewState,
     mask_scrim: MaskScrimState,
-    /// The run Prompt's service: a waiting run blocks on it, the
-    /// frame paints it from `prompt_pending`'s snapshot edits.
-    prompt_service: PromptService,
     /// The pending prompt the answer/cell drafts were made for.
     prompt_seen_id: Option<u64>,
     /// A new prompt replaced the drafts this frame: its first
@@ -448,7 +445,6 @@ impl SqyreApp {
                 .err()
                 .map(|error| error.to_string());
         }
-        let prompt_service = PromptService::new();
         let problems = Arc::new(Mutex::new(Problems::new()));
         let shell_events = android::ShellEvents::new(&bridges, jobs.clone(), Arc::clone(&problems));
         let snapshot = handle.library().clone();
@@ -475,6 +471,7 @@ impl SqyreApp {
                 adapters,
                 shared,
                 bridges,
+                prompts: PromptService::new(),
                 jobs,
             },
             report: Report::new(problems),
@@ -577,7 +574,6 @@ impl SqyreApp {
             settings_sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
             panic_captured: None,
-            prompt_service,
             prompt_seen_id: None,
             prompt_focus_pending: false,
             prompt_questions: Vec::new(),
@@ -2466,7 +2462,7 @@ impl App for SqyreApp {
             None
         };
         let default_changed = defaults.iter().any(|row| row.selected && row.changed);
-        let prompt_pending = self.prompt_service.pending();
+        let prompt_pending = self.core.platform.prompts.pending();
         let overlays = ShellOverlaysView {
             palette: self.palette.view(),
             chooser_rows: (!self.chooser_rows.is_empty()).then_some(self.chooser_rows.as_slice()),

@@ -118,7 +118,7 @@ fn a_lone_chord_fire_launches_directly() {
 #[test]
 fn a_replaced_run_prompt_focuses_its_answer_again() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
-    let prompt = app.prompt_service.clone();
+    let prompt = app.core.platform.prompts.clone();
     let jobs = app.core.platform.jobs.clone();
     let text_question = |label: &str| sqyre_domain::PromptQuestion {
         label: label.into(),
@@ -176,11 +176,13 @@ fn a_replaced_run_prompt_focuses_its_answer_again() {
     );
     let pending_id = harness
         .state()
-        .prompt_service
+        .core
+        .platform
+        .prompts
         .pending()
         .expect("pending")
         .id;
-    harness.state_mut().prompt_service.cancel(pending_id);
+    harness.state_mut().core.platform.prompts.cancel(pending_id);
     harness.run_steps(2);
     let settled = loop {
         if let Some(outcome) =
@@ -198,7 +200,7 @@ fn a_replaced_run_prompt_focuses_its_answer_again() {
 #[test]
 fn a_prompt_answer_reaches_the_waiting_run() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
-    let prompt = app.prompt_service.clone();
+    let prompt = app.core.platform.prompts.clone();
     let jobs = app.core.platform.jobs.clone();
     let question = sqyre_domain::PromptQuestion {
         label: "Note".into(),
@@ -313,7 +315,7 @@ fn prompt_pickers_answer_every_kind() {
     assert!(app.core.commit(ops, &Path::root()));
     app.refresh_derived();
 
-    let prompt = app.prompt_service.clone();
+    let prompt = app.core.platform.prompts.clone();
     let jobs = app.core.platform.jobs.clone();
     let question =
         |label: &str, variable: &str, kind: PromptQuestionKind| sqyre_domain::PromptQuestion {
@@ -397,7 +399,7 @@ fn prompt_picking_cells() -> (
         variable_name: EntityName::new("Area"),
         kind: PromptQuestionKind::SearchArea,
     };
-    let prompt = app.prompt_service.clone();
+    let prompt = app.core.platform.prompts.clone();
     app.core
         .platform
         .jobs
@@ -406,7 +408,7 @@ fn prompt_picking_cells() -> (
         std::thread::sleep(std::time::Duration::from_secs(30));
     }));
     crate::test_support::wait_for(&mut app, "the prompt", |app| {
-        app.prompt_service.pending().is_some()
+        app.core.platform.prompts.pending().is_some()
     });
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -432,7 +434,10 @@ fn a_prompts_cells_are_picked_on_the_desktop() {
     let state = harness.state();
     assert_eq!(state.prompt_answers, ["Game~Grid@1,1-1,3"]);
     assert!(state.screen_pick.is_none());
-    assert!(state.prompt_service.pending().is_some(), "still asked");
+    assert!(
+        state.core.platform.prompts.pending().is_some(),
+        "still asked"
+    );
     // The grid is drawn over the screen, though a macro runs.
     let first = sqyre_domain::MonitorSlot::FIRST;
     crate::test_support::wait_for(harness.state_mut(), "the look", |app| {
@@ -445,7 +450,7 @@ fn a_prompts_cells_are_picked_on_the_desktop() {
     harness.run_steps(2);
     let app = harness.state_mut();
     crate::test_support::wait_for(app, "the answer", |app| {
-        app.prompt_service.pending().is_none()
+        app.core.platform.prompts.pending().is_none()
     });
 }
 
@@ -455,7 +460,7 @@ fn a_stopped_run_ends_its_prompts_pick() {
     let (mut harness, _dir, stopped) = prompt_picking_cells();
     stopped.store(true, std::sync::atomic::Ordering::SeqCst);
     crate::test_support::wait_for(harness.state_mut(), "the stop", |app| {
-        app.prompt_service.pending().is_none()
+        app.core.platform.prompts.pending().is_none()
     });
     harness.run_steps(2);
     let state = harness.state();

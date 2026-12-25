@@ -87,7 +87,7 @@ impl SqyreApp {
     pub(crate) fn look_at(&mut self, monitor: MonitorSlot) {
         // A run has the screen to itself, but while its Prompt waits; the
         // canvas asks again after it.
-        if self.running.is_some() && self.prompt_service.pending().is_none() {
+        if self.running.is_some() && self.core.platform.prompts.pending().is_none() {
             return;
         }
         let looks = &mut self.monitor_looks;

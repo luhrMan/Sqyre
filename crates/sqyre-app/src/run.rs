@@ -174,10 +174,7 @@ impl SqyreApp {
         RunKit::new(
             self.core.settings.value.runtime.run_options(),
             build_run_services(
-                &self.core.platform.adapters,
-                &self.core.platform.bridges,
-                &self.core.platform.shared,
-                &self.prompt_service,
+                &self.core.platform,
                 &self.core.library.data_dir,
                 self.overlay.detection(),
             ),
@@ -330,7 +327,7 @@ impl SqyreApp {
     /// blocked on: a new prompt (its id moves) resets them and
     /// derives its picker options from the library snapshot.
     pub(crate) fn sync_prompt(&mut self) {
-        match self.prompt_service.pending() {
+        match self.core.platform.prompts.pending() {
             Some(pending) if self.prompt_seen_id != Some(pending.id) => {
                 self.drop_prompt_pick();
                 self.opening(Surface::RunPrompt, None);
@@ -354,8 +351,10 @@ impl SqyreApp {
     /// Answer the pending prompt with the surface's drafts
     /// (its Confirm): the waiting run writes each answer.
     pub(crate) fn confirm_prompt(&mut self) {
-        if let Some(pending) = self.prompt_service.pending() {
-            self.prompt_service
+        if let Some(pending) = self.core.platform.prompts.pending() {
+            self.core
+                .platform
+                .prompts
                 .answer(pending.id, self.prompt_answers.clone());
         }
     }
