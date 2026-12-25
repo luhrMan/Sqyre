@@ -94,11 +94,11 @@ impl Place {
         }
     }
 
-    /// Select `to` where this place selects `from`: saved as YAML, the
-    /// macro is a new one, and so are its actions.
-    pub(crate) fn follow(&mut self, from: Option<MacroId>, to: Option<MacroId>) {
-        if self.selection.loaded == from && to != from {
-            self.selection.loaded = to;
+    /// Select what `to` does where this place selects what `from` does:
+    /// saved as YAML, the macro is a new one, and so are its actions.
+    pub(crate) fn follow(&mut self, from: &Self, to: Self) {
+        if self.selection == from.selection && to.selection != from.selection {
+            self.selection = to.selection;
             self.actions.deselect();
         }
     }

@@ -124,6 +124,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/list/tests.rs::every_way_to_select_a_macro_shows_it_at_once`
 - the one where Farm's variable count is selected, Bad, which does not load, is picked, and the Variables view is opened → no variable is listed and no form shows
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::picking_a_macro_that_does_not_load_leaves_the_variable_of_the_last_one`
+- the one where the YAML of Ash, which does not load, is repaired, Birch is picked, which does not load either, and the question is answered with Save → Ash is saved and only Birch is selected; Cedar, which loads, does the same
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::saving_a_repair_goes_on_to_the_picked_macro`
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_refuses_invalid_and_imports_new`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`

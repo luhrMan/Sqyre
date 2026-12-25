@@ -252,7 +252,7 @@ impl SqyreApp {
             return;
         };
         self.macros.uncover_popup(leaving.popup);
-        let from = self.macros.selected();
+        let from = self.macros.place();
         let go = match answer {
             Answer::Cancel => false,
             Answer::Save => self.save_unsaved(&leaving.lost),
@@ -273,7 +273,7 @@ impl SqyreApp {
         match leaving.then {
             Then::Go(mut to) => {
                 // Saved as YAML, the macro is a new one.
-                to.macros.follow(from, self.macros.selected());
+                to.macros.follow(&from, self.macros.place());
                 self.go_to(*to);
             }
             // Undo would take back the save itself.

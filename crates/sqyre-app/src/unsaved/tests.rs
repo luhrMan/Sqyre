@@ -1,7 +1,8 @@
 //! Tests of what asks about unsaved edits besides hiding a form
 //! (`forms/tests.rs`).
 
-use sqyre_domain::{kind, EntityId, EntityName, NameKey};
+use sqyre_domain::{kind, EntityId, EntityName, Macro, MacroMeta, NameKey};
+use sqyre_persist::DataDir;
 use sqyre_ui::{App, Command, Intent, Path, Segment, ViewCx as _};
 
 use super::Answer;
@@ -374,4 +375,67 @@ fn saving_after_adding_inside_an_edited_action_keeps_both() {
     assert!(found.flags.disabled, "the edit saved");
     let inside = format!("{found:?}").contains(&format!("{added:?}"));
     assert!(inside, "the new action is in it: {found:?}");
+}
+
+/// Ash and Birch, which do not load, and Cedar. Ash is selected, its YAML
+/// is repaired but not saved, then `next` is picked in the list and the
+/// question that raises is answered with Save.
+fn repair_ash_then_pick(next: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    let broken = "macros:\n  Ash:\n    root: { type: not_a_real_action }\n  \
+                  Birch:\n    root: { type: not_a_real_action }\nprograms: {}\n";
+    std::fs::write(data.db_file(), broken).expect("db");
+    let mut app = SqyreApp::load_headless(&data).expect("app loads");
+    tagged_macro(&mut app, "Cedar", &[]);
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Ash");
+    harness.run_steps(2);
+    let yaml = macros_view(harness.state_mut()).yaml.text;
+    assert!(yaml.contains("name: Ash"), "Ash as written: {yaml}");
+    let ash = EntityName::<kind::Macro>::new("Ash");
+    let repaired = Macro::with_meta(MacroMeta::default());
+    *yaml = sqyre_serialize::encode_macro_document(&ash, &repaired).expect("encodes");
+    harness.run_steps(1);
+    harness.click_label(next);
+    harness.run_steps(2);
+    assert_eq!(
+        question(harness.state()),
+        "Save your changes to the YAML of macro “Ash”?"
+    );
+    answer(harness.state_mut(), Answer::Save);
+    harness.run_steps(2);
+    let app = harness.state();
+    assert!(app.leaving.is_none() && !app.any_unsaved(), "Ash is saved");
+    let library = app.core.library.handle.library();
+    assert!(library.macro_(&NameKey::of("Ash")).is_some(), "and loads");
+    (harness, dir)
+}
+
+/// The names of the selected macro that loads and of the selected one that
+/// does not: at most one of them is there.
+fn selected_names(app: &SqyreApp) -> (Option<&str>, Option<&str>) {
+    let macros = app.core.library.handle.library().macros();
+    let loaded = app.macros.selected().and_then(|id| macros.by_id(id));
+    let broken = app.macros.selected_broken();
+    (
+        loaded.map(|(name, _)| name.as_str()),
+        broken.map(EntityName::as_str),
+    )
+}
+
+/// Saving a repair because another macro was picked goes on to that one,
+/// whether or not it loads, and selects only it (`shell.md`).
+#[test]
+fn saving_a_repair_goes_on_to_the_picked_macro() {
+    for (next, selected) in [
+        ("Cedar", (Some("Cedar"), None)),
+        ("Birch", (None, Some("Birch"))),
+    ] {
+        let (harness, _dir) = repair_ash_then_pick(next);
+        assert_eq!(selected_names(harness.state()), selected);
+    }
 }
