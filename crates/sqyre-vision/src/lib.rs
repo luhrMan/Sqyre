@@ -2,7 +2,6 @@
 
 mod error;
 mod find_pixel;
-mod image_limits;
 mod image_util;
 mod match_scale;
 mod ocr_boxes;

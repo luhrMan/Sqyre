@@ -18,6 +18,7 @@ mod files;
 mod geometry;
 mod highlight;
 mod image;
+pub mod image_limits;
 mod input;
 mod lookup;
 mod ocr;

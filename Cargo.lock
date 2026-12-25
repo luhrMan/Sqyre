@@ -5021,6 +5021,7 @@ dependencies = [
 name = "sqyre-ports"
 version = "3.0.0"
 dependencies = [
+ "image",
  "parking_lot 0.13.0",
  "sqyre-domain",
  "sqyre-validate",
