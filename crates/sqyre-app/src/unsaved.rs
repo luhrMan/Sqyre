@@ -21,7 +21,6 @@ use crate::SqyreApp;
 /// One thing that holds edits until they are saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Edits {
-    Action,
     Macro(MacroEdits),
     Data,
     DataName,
@@ -32,7 +31,7 @@ impl Edits {
     /// In the order they are saved: the YAML last, as saving it makes the
     /// macro anew, its actions included.
     const ALL: [Self; 8] = [
-        Self::Action,
+        Self::Macro(MacroEdits::Action),
         Self::Macro(MacroEdits::Name),
         Self::Macro(MacroEdits::Settings),
         Self::Macro(MacroEdits::Variable),
@@ -49,8 +48,6 @@ pub(crate) struct Place {
     page: PageKind,
     right_panel: bool,
     macros: macros::Place,
-    selected_action: Option<EntityId<kind::Action>>,
-    selected_actions: Vec<EntityId<kind::Action>>,
     data_tab: DataTab,
     selected_program: Option<EntityId<kind::Program>>,
     selected_broken_program: Option<EntityName<kind::Program>>,
@@ -91,8 +88,6 @@ impl SqyreApp {
             page: self.page,
             right_panel: self.core.settings.value.ui.right_panel_open,
             macros: self.macros.place(),
-            selected_action: self.selected_action,
-            selected_actions: self.selected_actions.clone(),
             data_tab: self.data_tab,
             selected_program: self.selected_program,
             selected_broken_program: self.selected_broken_program.clone(),
@@ -105,8 +100,6 @@ impl SqyreApp {
         self.page = place.page;
         self.core.settings.value.ui.right_panel_open = place.right_panel;
         self.macros.go_to(place.macros);
-        self.selected_action = place.selected_action;
-        self.selected_actions = place.selected_actions;
         self.data_tab = place.data_tab;
         self.selected_program = place.selected_program;
         self.selected_broken_program = place.selected_broken_program;
@@ -119,7 +112,6 @@ impl SqyreApp {
     /// Whether `edits` holds something to save.
     fn is_unsaved(&self, edits: Edits) -> bool {
         match edits {
-            Edits::Action => self.draft.is_dirty(),
             Edits::Macro(edits) => self.macros.is_unsaved(edits),
             Edits::Data => self.data_dirty(),
             Edits::DataName => self.data_name.is_dirty(),
@@ -130,7 +122,6 @@ impl SqyreApp {
     /// Whether the form `edits` was opened for is still on show.
     fn is_shown(&self, edits: Edits) -> bool {
         match edits {
-            Edits::Action => self.action_form_shown() && self.draft.is_of(self.selected_action),
             Edits::Macro(edits) => self.macros.is_shown(edits, self.macros_showing()),
             Edits::Data => {
                 self.data_form_shown()
@@ -168,7 +159,6 @@ impl SqyreApp {
     /// The unsaved edits of what `library` no longer holds.
     pub(crate) fn unsaved_gone_in(&self, library: &Library) -> Vec<Edits> {
         self.unsaved(|edits| match edits {
-            Edits::Action => self.draft.is_gone_from(library),
             Edits::Macro(edits) => self.macros.edits_gone_in(edits, library),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();
@@ -235,8 +225,8 @@ impl SqyreApp {
     /// Ask about the unsaved edits of a macro that is about to be made
     /// anew from its YAML.
     pub(crate) fn ask_before_yaml(&mut self, then: Then) -> bool {
-        let lost =
-            self.unsaved(|edits| matches!(edits, Edits::Action | Edits::Macro(MacroEdits::Name)));
+        let lost = self
+            .unsaved(|edits| matches!(edits, Edits::Macro(MacroEdits::Action | MacroEdits::Name)));
         self.ask_first(lost, then)
     }
 
@@ -283,9 +273,7 @@ impl SqyreApp {
         match leaving.then {
             Then::Go(mut to) => {
                 // Saved as YAML, the macro is a new one.
-                if to.macros.follow(from, self.macros.selected()) {
-                    to.selected_action = None;
-                }
+                to.macros.follow(from, self.macros.selected());
                 self.go_to(*to);
             }
             // Undo would take back the save itself.
@@ -310,7 +298,6 @@ impl SqyreApp {
                 continue;
             }
             match edits {
-                Edits::Action => self.save_draft(),
                 Edits::Macro(edits) => self.save_macro_edits(*edits),
                 Edits::Data => self.save_data(),
                 Edits::DataName => {
@@ -336,7 +323,6 @@ impl SqyreApp {
 
     fn drop_unsaved(&mut self, edits: Edits) {
         match edits {
-            Edits::Action => self.close_action_draft(),
             Edits::Macro(edits) => self.macros.drop_edits(&self.core.report, edits),
             Edits::Data => self.close_data_draft(),
             Edits::DataName => self.data_name.revert(),
@@ -379,10 +365,6 @@ impl SqyreApp {
     fn describe(&self, edits: Edits) -> String {
         let library = self.core.library.handle.library();
         match edits {
-            Edits::Action => {
-                let name = self.draft.get().map(|draft| draft.value.display_name());
-                format!("action “{}”", name.unwrap_or_default())
-            }
             Edits::Macro(edits) => self.macros.describe_edits(edits, library),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();

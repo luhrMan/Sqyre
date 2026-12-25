@@ -5,7 +5,7 @@ use sqyre_ui::{App, Intent, Path, Segment};
 
 use super::{KeyRecord, KeyRecordOrigin};
 use crate::macros::MacroEdits;
-use crate::test_support::{app_with_macro, fixture_app, macros_view};
+use crate::test_support::{app_with_macro, edit_action, fixture_app, form_action, macros_view};
 use crate::view::macros::{macro_settings_path, TreePopup};
 use crate::SqyreApp;
 
@@ -240,10 +240,9 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
     use sqyre_domain::Key;
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.sync_forms();
-    {
-        let draft = app.draft.get_mut().expect("action draft");
-        draft.value.kind = ActionKind::Wait(sqyre_domain::Wait::default());
-    }
+    edit_action(&mut app, |action| {
+        action.kind = ActionKind::Wait(sqyre_domain::Wait::default());
+    });
     let press = |app: &mut SqyreApp, keys: &[Key]| {
         app.core
             .platform
@@ -291,8 +290,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
 
     press(&mut app, &[Key::B]);
     app.save_key_record();
-    let draft = app.draft.get().expect("action draft");
-    match &draft.value.kind {
+    match &form_action(&app).kind {
         ActionKind::Wait(wait) => assert_eq!(
             wait.continue_key,
             vec![Key::B],
@@ -354,7 +352,7 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
         "the chord is there to save"
     );
     assert!(
-        !state.draft.is_dirty(),
+        !state.macros.is_unsaved(MacroEdits::Action),
         "the action draft was never the target"
     );
 }

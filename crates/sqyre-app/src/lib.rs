@@ -67,7 +67,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::{Bridges, Chord};
-use sqyre_domain::{kind, Action, EntityId, EntityName, Resolution, TagName};
+use sqyre_domain::{kind, EntityId, EntityName, Resolution, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
@@ -87,7 +87,7 @@ use data::entities::{data_target_at, name_in, DataTarget};
 use data::images::{DataDerivationKey, PendingImagePick};
 use data::lists::active_bucket;
 use data::window_picker::{ProgramIcon, WindowPicker};
-use draft_slot::{DraftSlot, Rebased};
+use draft_slot::Rebased;
 use field_path::{ref_field_at, set_ref_field};
 use forms::ACTION_FORM;
 use logs::LogsWindow;
@@ -102,6 +102,7 @@ use palette::{Offer, Palette};
 use request::Request;
 use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
+use settings::action_defaults::new_action;
 use settings::SettingsPage;
 use surfaces::Surface;
 use unsaved::{Answer, Then};
@@ -112,8 +113,7 @@ use view::data::{
     PlaceFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView, VariantRow,
 };
 use view::macros::{
-    broken_path, ActionFormView, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView,
-    TreePopup,
+    broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, TreePopup,
 };
 use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
@@ -146,8 +146,7 @@ impl From<seed::SeedError> for StartupError {
     }
 }
 
-/// The slice app: the library door, the run wiring, and the Macros
-/// page's view state (selection, one action draft, derived caches).
+/// The slice app: the library door, the run wiring, and the pages.
 pub struct SqyreApp {
     core: Core,
     /// The Android shell's slots (stop, continue, overlay runs,
@@ -157,12 +156,6 @@ pub struct SqyreApp {
     shell_events: android::ShellEvents,
     overlay: OverlaySync,
     macros: MacroPage,
-    /// The action whose form shows.
-    selected_action: Option<EntityId<kind::Action>>,
-    /// The actions last selected together ([`Self::tree_selection`]).
-    selected_actions: Vec<EntityId<kind::Action>>,
-    /// The selected action being edited.
-    draft: DraftSlot<Action>,
     /// A delete awaiting its confirm prompt, with the message it shows.
     pending_delete: Option<PendingDelete>,
     /// A rename onto a taken name awaiting its answer.
@@ -207,7 +200,6 @@ pub struct SqyreApp {
     /// The live primary monitor's resolution at load: geometry
     /// buckets recorded there win (the executor's placement rule).
     primary_resolution: Option<Resolution>,
-    tree_rows: Vec<sqyre_ui::TreeRow>,
     recomputes: u64,
     /// The library generation the derived caches were built from.
     refreshed: u64,
@@ -412,9 +404,6 @@ impl SqyreApp {
             tray_hidden: false,
             overlay,
             macros,
-            selected_action: None,
-            selected_actions: Vec::new(),
-            draft: DraftSlot::default(),
             pending_delete: None,
             pending_replace: None,
             backup: backups::BackupState::default(),
@@ -433,7 +422,6 @@ impl SqyreApp {
             problem_gen: u64::MAX,
             status_seen: 0,
             primary_resolution,
-            tree_rows: Vec::new(),
             recomputes: 0,
             refreshed: 0,
             page: PageKind::Macros,
@@ -566,8 +554,6 @@ impl SqyreApp {
         }
         self.core.library.replace(handle);
         self.macros.reload(&self.core.report);
-        self.selected_action = None;
-        self.close_action_draft();
         self.selected_program = None;
         self.selected_broken_program = None;
         self.selected_data = None;
@@ -651,10 +637,7 @@ impl SqyreApp {
         // template would still show the old picture.
         self.core.platform.adapters.templates.forget();
         let library = self.core.library.handle.library().clone();
-        if self.macros.follow_selection(&library) {
-            self.selected_action = None;
-            self.close_action_draft();
-        }
+        self.macros.follow_selection(&self.core);
         // The saved program icons freshen first: the macro rows'
         // group icons and the tree rows' program icons below read
         // this refresh's map, not the last one's.
@@ -664,35 +647,6 @@ impl SqyreApp {
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         self.derive_followed_tags();
         self.macros.rebuild_list(&self.core.library);
-        self.tree_rows = self
-            .macros
-            .selected()
-            .and_then(|id| library.macros().by_id(id))
-            .map(|(_, macro_)| view::summary::build_tree_rows(&macro_.root))
-            .unwrap_or_default();
-        self.fill_target_tips();
-        self.fill_program_icons();
-        if self.selected_action.is_some_and(|action_id| {
-            !self
-                .macros
-                .selected()
-                .and_then(|id| library.macros().by_id(id))
-                .is_some_and(|(_, macro_)| macro_.root.find_by_id(action_id).is_some())
-        }) {
-            self.selected_action = None;
-            self.close_action_draft();
-        }
-        // The action changed under an open draft (another commit, undo, a
-        // reload): the draft rebases onto the new value, keeping the
-        // user's edits, and says so once.
-        if self.draft.rebase(&library) {
-            if let Some(draft) = self.draft.get() {
-                self.core.report.problems.lock().warning(
-                    Path::action(draft.target().id()),
-                    "This action changed elsewhere; your edits still apply on top of the new version",
-                );
-            }
-        }
         self.macros.refresh(&self.core);
         // The Data Editor's caches: program names, the selected
         // program and entity, the active bucket, and the rows. The
@@ -780,13 +734,13 @@ impl SqyreApp {
             self.core.settings.value.ui.left_panel_open,
             self.core.settings.value.ui.right_panel_open,
         );
-        self.sync_variable_names();
-        self.sync_target_looks();
+        self.macros
+            .sync_fields(&mut self.core, self.settings.open_default());
         // The hotkey chords follow the macros' hotkeys and tags.
         self.bind_hotkeys();
         self.rebuild_palette();
         self.logs.refresh(&library);
-        self.sync_unknown_variable_warnings();
+        self.macros.warn_unknown_variables(&mut self.core);
         self.refresh_problem_flags();
         self.derive_data_images();
         // The Android kit snapshot follows the same rebuild: a
@@ -823,31 +777,6 @@ impl SqyreApp {
         }
         for row in &mut self.data_rows {
             row.problem = ProblemMark::of(problems.at(&row.path));
-        }
-        fn rollup<'a>(
-            rows: &mut [sqyre_ui::TreeRow],
-            problems: &'a sqyre_ui::Problems,
-            pos: &mut usize,
-            depth: usize,
-        ) -> Vec<&'a sqyre_ui::Problem> {
-            let mut all = Vec::new();
-            while *pos < rows.len() && rows[*pos].depth == depth {
-                let index = *pos;
-                *pos += 1;
-                let own = Path::action(rows[index].node.owner());
-                let mut here: Vec<_> = problems.iter().filter(|p| p.scope == own).collect();
-                if *pos < rows.len() && rows[*pos].depth > depth {
-                    here.extend(rollup(rows, problems, pos, rows[*pos].depth));
-                }
-                rows[index].problem = ProblemMark::of(here.iter().copied());
-                all.extend(here);
-            }
-            all
-        }
-        if !self.tree_rows.is_empty() {
-            let mut pos = 0;
-            let depth = self.tree_rows[0].depth;
-            rollup(&mut self.tree_rows, &problems, &mut pos, depth);
         }
     }
 
@@ -985,21 +914,6 @@ impl SqyreApp {
         }
     }
 
-    /// Select `id`, the one way any macro becomes selected: nothing
-    /// of the macro selected before it stays (its action, variable and
-    /// popup), and all of the new one shows at once.
-    pub(crate) fn select_macro(&mut self, id: EntityId<kind::Macro>) {
-        if !self.macros.select_macro(&self.core, id) {
-            return;
-        }
-        self.selected_action = None;
-        if let Some((_, macro_)) = self.core.library.handle.library().macros().by_id(id) {
-            self.tree_rows = view::summary::build_tree_rows(&macro_.root);
-        }
-        self.fill_target_tips();
-        self.fill_program_icons();
-    }
-
     fn select(&mut self, path: &Path) {
         if self.page == PageKind::Data && self.select_data_path(path) {
             return;
@@ -1008,10 +922,7 @@ impl SqyreApp {
             return;
         }
         match path.segments().last() {
-            Some(Segment::Macro(id)) => self.select_macro(*id),
-            Some(Segment::Action(id)) => {
-                self.select_actions(vec![*id]);
-            }
+            Some(Segment::Macro(id)) => self.macros.select_macro(&self.core, *id),
             Some(Segment::Index(index)) => {
                 // A broken program's list row (Data page), likewise
                 // by display-row index: it has no identity, only its
@@ -1029,10 +940,7 @@ impl SqyreApp {
                     }
                     return;
                 }
-                if self.macros.select_broken(*index) {
-                    self.selected_action = None;
-                    self.tree_rows.clear();
-                }
+                self.macros.select_broken(&self.core, *index);
             }
             Some(Segment::Named(name)) => {
                 // A page tab: only landed pages can be selected (the tabs
@@ -1186,22 +1094,9 @@ impl SqyreApp {
                 .set_panels(ui.left_panel_open, ui.right_panel_open);
             return;
         }
-        // The tree row menu's mutations (`action-tree.md`): Add
-        // else, Hide else and Disable/Enable act on the named
-        // action — its draft when it has one, else one commit.
-        if path.has_field("add-else")
-            || path.has_field("hide-else")
-            || path.has_field("toggle-disabled")
-        {
-            if let Some(id) = path.action_id() {
-                if path.has_field("add-else") {
-                    self.set_else_visible(id, true);
-                } else if path.has_field("hide-else") {
-                    self.set_else_visible(id, false);
-                } else {
-                    self.toggle_action_disabled(id);
-                }
-            }
+        // The tree row menu's mutations (`action-tree.md`).
+        let showing = self.macros_showing();
+        if self.macros.row_edited(&mut self.core, path, showing) {
             return;
         }
         // The key recorder (`recording-input.md`): a field's
@@ -1346,12 +1241,8 @@ impl SqyreApp {
             self.core.platform.bridges.recording.on_escape();
             return;
         }
-        // The imported macro shows in the tree view.
         if path.has_field("ai-import") {
-            if let Some(id) = self.macros.import_ai(&mut self.core) {
-                self.select_macro(id);
-                self.macros.show(MacroCenterKind::Tree);
-            }
+            self.macros.import_ai(&mut self.core);
             return;
         }
         if path.has_field("hotkey-tags") {
@@ -1359,26 +1250,7 @@ impl SqyreApp {
             self.bind_hotkeys();
             return;
         }
-        if self.macros.edited(&self.core, path) {
-            return;
-        }
-        // The right panel's form fields: the selected action's.
-        if !path.segments().starts_with(ACTION_FORM) {
-            return;
-        }
-        let Some(draft) = self.draft.get() else {
-            return;
-        };
-        let scope = Path::action(draft.target().id());
-        self.core.report.forget(&scope);
-        if let Err(error) = self.validate_draft_value(&draft.value) {
-            self.core
-                .report
-                .problems
-                .lock()
-                .error(scope, error.to_string());
-        }
-        self.draft.measure();
+        self.macros.edited(&self.core, path);
     }
 
     fn command_enabled(&self, path: &Path, command: Command) -> bool {
@@ -1405,16 +1277,11 @@ impl SqyreApp {
                 if let Some(target) = data_target_at(path) {
                     return self.data_command_may(target, command) && gate.may_change();
                 }
-                // An action's delete: every one but the root loop, which
-                // is the macro's own shape.
-                if path.action_id().is_some() {
-                    return !self.actions_at(path).is_empty() && gate.may_change();
-                }
                 self.macros.may(path, command, library, &gate)
             }
-            Command::Move => self.keyboard_move(path).is_some() && gate.may_change(),
-            Command::Copy => !self.actions_at(path).is_empty(),
-            Command::Cut => !self.actions_at(path).is_empty() && gate.may_change(),
+            Command::Move | Command::Copy | Command::Cut => {
+                self.macros.may(path, command, library, &gate)
+            }
             Command::Save => {
                 if self.yaml_shown() {
                     return self.macros.is_unsaved(MacroEdits::Yaml) && gate.may_change();
@@ -1426,12 +1293,7 @@ impl SqyreApp {
                     let _ = target;
                     return self.data_dirty() && gate.may_change();
                 }
-                let has_action = path.action_id().is_some();
-                if has_action {
-                    self.draft.is_dirty() && gate.may_change()
-                } else {
-                    self.macros.may(path, command, library, &gate)
-                }
+                self.macros.may(path, command, library, &gate)
             }
             Command::Undo => gate.may_change() && gate.undo.can_undo,
             Command::Redo => gate.may_change() && gate.undo.can_redo,
@@ -1515,9 +1377,12 @@ impl SqyreApp {
             Intent::Edited(path) => self.edited(&path),
             Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
             Intent::Look(monitor) => self.look_at(monitor),
-            Intent::SelectActions(ids) => self.select_actions(ids),
-            Intent::Paste(text) => self.paste_actions(&text),
-            Intent::MoveActions(moved) => self.move_actions(moved),
+            Intent::SelectActions(ids) => self.macros.select_actions(ids),
+            Intent::Paste(text) => {
+                let gate = self.gate();
+                self.macros.paste(&mut self.core, &gate, &text);
+            }
+            Intent::MoveActions(moved) => self.macros.move_actions(&mut self.core, &moved),
         }
     }
 
@@ -1541,15 +1406,13 @@ impl SqyreApp {
                     self.save_data();
                     return;
                 }
-                let has_action = path.action_id().is_some();
-                let has_variable = path.variable_id().is_some();
-                if has_action {
-                    self.save_draft();
-                } else if has_variable {
-                    self.save_macro_edits(MacroEdits::Variable);
+                self.save_macro_edits(if path.action_id().is_some() {
+                    MacroEdits::Action
+                } else if path.variable_id().is_some() {
+                    MacroEdits::Variable
                 } else {
-                    self.save_macro_edits(MacroEdits::Settings);
-                }
+                    MacroEdits::Settings
+                });
             }
             Command::Undo | Command::Redo => {
                 let undo = command == Command::Undo;
@@ -1577,7 +1440,7 @@ impl SqyreApp {
             }
             Command::Delete => self.request_delete(path),
             Command::Copy => {
-                self.copy_actions(path);
+                self.macros.copy(&self.core, path);
             }
             Command::Cut => self.cut_actions(path),
             Command::New => {
@@ -1601,27 +1464,22 @@ impl SqyreApp {
                     _ => None,
                 });
                 match picked {
-                    Some(action_type) => self.insert_action(action_type),
-                    None => {
-                        if let Some(id) = self.macros.new_macro(&mut self.core) {
-                            self.select_macro(id);
-                        }
+                    Some(action_type) => {
+                        let action = new_action(&self.core, action_type);
+                        self.macros.insert_action(&mut self.core, action);
                     }
+                    None => self.macros.new_macro(&mut self.core),
                 }
             }
             Command::Duplicate => {
                 if let Some(target) = data_target_at(path) {
                     self.duplicate_data(target);
-                } else if let Some(id) = self.macros.duplicate(&mut self.core, path) {
-                    self.select_macro(id);
+                } else {
+                    self.macros.duplicate(&mut self.core, path);
                 }
             }
             Command::DismissWarnings => self.core.report.problems.lock().dismiss_warnings(),
-            Command::Move => {
-                if let Some(moved) = self.keyboard_move(path) {
-                    self.move_actions(moved);
-                }
-            }
+            Command::Move => self.macros.nudge(&mut self.core, path),
         }
     }
 }
@@ -1847,7 +1705,6 @@ impl App for SqyreApp {
             && macro_path.is_none()
             && self.command_enabled(&broken_path(), Command::Delete);
         let can_run = self.macros.selected_can_run();
-        let dirty = self.draft.is_dirty();
         let (errors, warnings, mark, first, newest_since) = {
             let problems = self.core.report.problems.lock();
             let errors = problems
@@ -1871,7 +1728,6 @@ impl App for SqyreApp {
         let data_tools = self.data_tools();
         let update = self.update_view();
         let update_notice = self.update_notice();
-        let tree_selection = self.tree_selection();
         let run_highlight = self.run_highlight();
         let gate = self.gate();
         let unsaved_prompt = self.unsaved_prompt();
@@ -1880,13 +1736,7 @@ impl App for SqyreApp {
         // page's draft borrow below (data_scope reads the whole
         // app, which that borrow forbids).
         let selected_path = match self.page {
-            PageKind::Macros if self.macros.shows(MacroCenterKind::Variables) => {
-                self.macros.shortcut_path()
-            }
-            PageKind::Macros => self
-                .selected_action
-                .map(Path::action)
-                .or_else(|| self.macros.shortcut_path()),
+            PageKind::Macros => self.macros.shortcut_path(),
             PageKind::Data => Some(self.data_scope()),
             PageKind::Settings => None,
         };
@@ -2266,8 +2116,8 @@ impl App for SqyreApp {
                         PageKind::Macros => PageView::Macros(Box::new(MacroPageView {
                             list: macros.list,
                             center: MacroCenterView {
-                                rows: &self.tree_rows,
-                                selected_actions: tree_selection,
+                                rows: macros.rows,
+                                selected_actions: macros.selected_actions,
                                 run: run_highlight,
                                 macro_path: macro_path.clone().unwrap_or_default(),
                                 rename_text: macros.name,
@@ -2295,11 +2145,7 @@ impl App for SqyreApp {
                             } else if let Some(picker) = ref_picker {
                                 RightFormView::RefPicker(picker)
                             } else {
-                                RightFormView::Action(ActionFormView {
-                                    draft: self.draft.get_mut(),
-                                    action_id: self.selected_action,
-                                    dirty,
-                                })
+                                RightFormView::Action(macros.action_form)
                             },
                         })),
                         PageKind::Data => PageView::Data(data_page.expect("data page built above")),
@@ -2328,9 +2174,9 @@ impl App for SqyreApp {
         self.macros.keep_sort(&mut self.core.settings.value.ui);
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
-        self.sync_unknown_variable_warnings();
-        self.sync_variable_names();
-        self.sync_target_looks();
+        self.macros.warn_unknown_variables(&mut self.core);
+        self.macros
+            .sync_fields(&mut self.core, self.settings.open_default());
         // Hide the window while a capture is armed
         // (`recording-input.md`): off on Android, whose one
         // window is the pick's surface.

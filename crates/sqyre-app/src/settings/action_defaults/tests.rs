@@ -4,7 +4,9 @@ use sqyre_domain::{Action, ActionKind, ActionType};
 use sqyre_ui::{App, Intent, Path, Segment};
 
 use super::form_path;
-use crate::test_support::{app_with_macro, fixture_app, problems_at, tagged_macro};
+use crate::test_support::{
+    app_with_macro, fixture_app, form_action, insert_action, problems_at, tagged_macro,
+};
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -43,10 +45,9 @@ fn tolerance(action: &mut Action) -> &mut f64 {
 /// Add an Image Search to the macro and give back its form's action.
 fn added(app: &mut SqyreApp) -> Action {
     app.apply(vec![Intent::Select(PageKind::Macros.path())]);
-    app.insert_action(ActionType::ImageSearch);
+    insert_action(app, ActionType::ImageSearch);
     app.sync_forms();
-    let draft = app.draft.get().expect("the new one's form");
-    draft.value.clone()
+    form_action(app).clone()
 }
 
 #[test]
@@ -111,10 +112,9 @@ fn a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
     let defaults = &mut app.core.settings.value.runtime.action_defaults;
     defaults.insert("wait".into(), "- type: press".into());
-    app.insert_action(ActionType::Wait);
-    app.ensure_draft();
-    let made = &app.draft.get().expect("a form").value;
-    assert_eq!(made.kind, Action::blank(ActionType::Wait).kind);
+    insert_action(&mut app, ActionType::Wait);
+    app.sync_forms();
+    assert_eq!(form_action(&app).kind, Action::blank(ActionType::Wait).kind);
     assert_eq!(problems_at(&app, &Path::root()).len(), 1);
 }
 

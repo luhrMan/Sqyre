@@ -7,8 +7,8 @@ use sqyre_ui::{App, Command, Intent, Path, Segment, ViewCx as _};
 use super::Answer;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, edit_macro_settings, edit_yaml,
-    fixture_app, macros_view, set_global_delay, tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, edit_action, edit_macro_settings,
+    edit_yaml, fixture_app, insert_action, macros_view, set_global_delay, tagged_macro,
 };
 use crate::view::data::DataSelection;
 use crate::view::macros::{MacroCenterKind, TreePopup};
@@ -16,17 +16,15 @@ use crate::view::overlays::stale_yaml_path;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
-fn edit_action(app: &mut SqyreApp) {
-    let flags = &mut app.draft.get_mut().expect("the form").value.flags;
-    flags.disabled = true;
-    app.draft.measure();
+fn disable_action(app: &mut SqyreApp) {
+    edit_action(app, |action| action.flags.disabled = true);
 }
 
 /// Macro "Farm" with a Wait, selected: one its YAML can save.
 fn app_with_wait() -> (SqyreApp, tempfile::TempDir, EntityId<kind::Macro>) {
     let (mut app, dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    app.insert_action(sqyre_domain::ActionType::Wait);
+    insert_action(&mut app, sqyre_domain::ActionType::Wait);
     app.refresh_if_changed();
     app.sync_forms();
     let farm = app.macros.selected().expect("Farm");
@@ -106,7 +104,7 @@ fn several_edits_are_one_question() {
     let (mut app, _dir, _, _) = app_with_macro();
     app.sync_forms();
     app.apply(vec![Intent::Open(TreePopup::Delays.path())]);
-    edit_action(&mut app);
+    disable_action(&mut app);
     edit_macro_settings(&mut app, |meta| meta.global_delay = 9);
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     let asked = question(&app);
@@ -126,7 +124,7 @@ fn quitting_asks_about_unsaved_edits() {
     let (mut app, _dir, _, _) = app_with_macro();
     let _ = app.frame();
     assert!(!app.core.cx.window_closed(), "nothing to ask: it closes");
-    edit_action(&mut app);
+    disable_action(&mut app);
     for how in ["window", "quit"] {
         if how == "window" {
             let _ = app.frame();
@@ -143,7 +141,7 @@ fn quitting_asks_about_unsaved_edits() {
         assert!(question(&app).starts_with("Save your changes to action"));
         *app.update.after_quit.lock() = Some("/opt/sqyre".into());
         answer(&mut app, Answer::Cancel);
-        assert!(!app.core.cx.take_quit_request() && app.draft.is_dirty());
+        assert!(!app.core.cx.take_quit_request() && app.macros.is_unsaved(MacroEdits::Action));
         assert!(
             app.update.after_quit.lock().is_none(),
             "nor does it restart"
@@ -161,7 +159,7 @@ fn quitting_asks_about_unsaved_edits() {
 fn removing_what_is_edited_asks_or_says_so() {
     let (mut app, _dir, _, find) = app_with_macro();
     app.sync_forms();
-    edit_action(&mut app);
+    disable_action(&mut app);
     let held = |app: &SqyreApp| {
         let library = app.core.library.handle.library();
         library.target::<kind::Action>(find).is_some()
@@ -178,21 +176,21 @@ fn removing_what_is_edited_asks_or_says_so() {
     app.apply(vec![cut.clone()]);
     assert!(held(&app) && app.unsaved_prompt().is_some());
     answer(&mut app, Answer::Cancel);
-    assert!(held(&app) && app.draft.is_dirty());
+    assert!(held(&app) && app.macros.is_unsaved(MacroEdits::Action));
     app.apply(vec![cut]);
     answer(&mut app, Answer::Discard);
     assert!(!held(&app), "cut");
 
     // Undo of what made the action; saving it instead is all there is to do.
-    app.insert_action(sqyre_domain::ActionType::Wait);
+    insert_action(&mut app, sqyre_domain::ActionType::Wait);
     app.refresh_if_changed();
     app.sync_forms();
-    let wait = app.selected_action.expect("the new action");
+    let wait = app.macros.selected_action().expect("the new action");
     let undo = Intent::Run(Path::root(), Command::Undo);
     for (reply, left) in [(Answer::Save, true), (Answer::Discard, false)] {
-        let flags = &mut app.draft.get_mut().expect("the form").value.flags;
-        flags.disabled = !flags.disabled;
-        app.draft.measure();
+        edit_action(&mut app, |action| {
+            action.flags.disabled = !action.flags.disabled;
+        });
         app.apply(vec![undo.clone()]);
         assert!(app.unsaved_prompt().is_some(), "{reply:?}");
         answer(&mut app, reply);
@@ -291,7 +289,7 @@ fn yaml_over_a_changed_macro_asks_which_to_keep() {
 fn saving_yaml_asks_about_the_action_edited_beside_it() {
     let (mut app, _dir, _) = app_with_wait();
     show_yaml(&mut app);
-    edit_action(&mut app);
+    disable_action(&mut app);
     edit_yaml(&mut app);
     app.apply(vec![Intent::Run(Path::root(), Command::Save)]);
     assert!(question(&app).starts_with("Save your changes to action"));
@@ -358,13 +356,13 @@ fn moving_an_edited_overlay_button_asks_first() {
 fn saving_after_adding_inside_an_edited_action_keeps_both() {
     let (mut app, _dir, farm, find) = app_with_macro();
     app.sync_forms();
-    edit_action(&mut app);
+    disable_action(&mut app);
     app.apply(vec![Intent::Run(
         Path::root().child(Segment::Named("Wait")),
         Command::New,
     )]);
     answer(&mut app, Answer::Save);
-    let added = app.selected_action.expect("the new action");
+    let added = app.macros.selected_action().expect("the new action");
     assert_ne!(added, find, "goes on to it");
     let library = app.core.library.handle.library();
     let (_, macro_) = library.macros().by_id(farm).expect("Farm");

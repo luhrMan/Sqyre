@@ -32,11 +32,6 @@ impl SqyreApp {
             self.macros.close_popup();
         }
         self.hold_unsaved();
-        if self.action_form_shown() {
-            self.ensure_draft();
-        } else {
-            self.close_action_draft();
-        }
         self.macros.sync_forms(&self.core, self.macros_showing());
         if self.data_form_shown() {
             self.ensure_data_draft();
@@ -49,7 +44,8 @@ impl SqyreApp {
         let form = ACTION_FORM
             .iter()
             .fold(Path::root(), |at, segment| at.child(*segment));
-        let edited = self.draft.get().map(|draft| Path::action(draft.value.id));
+        let edited = self.macros.edited_action();
+        let edited = edited.map(|action| Path::action(action.id));
         self.core
             .cx
             .set_form_scope(edited.map(|edited| (form, edited)));
@@ -60,14 +56,6 @@ impl SqyreApp {
 
     fn right_panel_open(&self) -> bool {
         self.core.settings.value.ui.right_panel_open
-    }
-
-    /// Whether the selected action's form has the right panel. A field's
-    /// picker standing in for it is part of it.
-    pub(crate) fn action_form_shown(&self) -> bool {
-        self.page == PageKind::Macros
-            && !self.macros.shows(MacroCenterKind::Variables)
-            && self.right_panel_open()
     }
 
     /// Whether the YAML Builder is the middle view.
@@ -91,13 +79,6 @@ impl SqyreApp {
                 Some(DataDesired::Entity(_)) => self.right_panel_open(),
                 None => false,
             }
-    }
-
-    /// Drop the selected action's draft, and the problems of its edits.
-    pub(crate) fn close_action_draft(&mut self) {
-        if let Some(id) = self.draft.close() {
-            self.core.report.forget(&Path::action(id));
-        }
     }
 
     /// Drop the Data Editor's draft, and the problems of its edits.
@@ -126,17 +107,15 @@ impl SqyreApp {
     /// The action whose form shows, as it is being edited.
     pub(crate) fn form_action(&self) -> Option<&Action> {
         let default = self.settings.open_default();
-        default.or_else(|| self.draft.get().map(|draft| &draft.value))
+        default.or_else(|| self.macros.edited_action())
     }
 
     /// Edit the action whose form shows; `change` says whether it did.
     pub(crate) fn edit_form_action(&mut self, change: impl FnOnce(&mut Action) -> bool) {
         if self.settings.open_default().is_some() {
             self.settings.edit_default(&mut self.core, change);
-        } else if let Some(draft) = self.draft.get_mut() {
-            if change(&mut draft.value) {
-                self.draft.measure();
-            }
+        } else {
+            self.macros.edit_action(change);
         }
     }
 }

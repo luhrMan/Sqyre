@@ -231,7 +231,7 @@ impl SqyreApp {
             );
             return false;
         };
-        self.insert_actions(ops, actions)
+        self.macros.insert_actions(&mut self.core, ops, actions)
     }
 
     /// The actions and new points the review leaves of a recording; why

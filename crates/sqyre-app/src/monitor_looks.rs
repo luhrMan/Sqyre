@@ -150,7 +150,7 @@ impl SqyreApp {
             page: self.page,
             tab: self.data_tab,
             data: self.selected_data,
-            action: self.selected_action,
+            action: self.macros.selected_action(),
             prompt: self.core.platform.prompts.pending().map(|asked| asked.id),
         };
         let looks = &mut self.monitor_looks;

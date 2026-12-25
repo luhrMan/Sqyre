@@ -80,7 +80,7 @@ fn the_macro_selected_last_is_selected_again_unless_that_is_off() {
     tagged_macro(&mut app, "Ash", &[]);
     tagged_macro(&mut app, "Barn", &[]);
     let barn = macro_named(&app, "Barn");
-    app.select_macro(barn);
+    app.macros.select_macro(&app.core, barn);
     app.apply(vec![]);
     assert_eq!(app.core.settings.value.runtime.last_selected_macro, "Barn");
     let data = app.core.library.data_dir.clone();

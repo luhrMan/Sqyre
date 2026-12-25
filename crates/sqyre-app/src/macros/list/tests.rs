@@ -8,8 +8,8 @@ use sqyre_persist::{DataDir, ListSort, Op, Retained, Settings};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, first_macro, fixture_app, macro_named, macro_names,
-    macros_view, tagged_macro, ONE_PIXEL_PNG,
+    app_with_macro, commit_bound_program, first_macro, fixture_app, insert_action, macro_named,
+    macro_names, macros_view, tagged_macro, ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{env, view, SqyreApp};
@@ -659,7 +659,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         assert!(app.core.commit(vec![created], &Path::root()));
         app.refresh_derived();
         app.apply(vec![Intent::Select(Path::macro_(id))]);
-        app.insert_action(sqyre_domain::ActionType::Wait);
+        insert_action(&mut app, sqyre_domain::ActionType::Wait);
         let variable = app.macros.variables.view().0.declared[0].id;
         app.apply(vec![Intent::Select(variable_path(variable))]);
         (app, dir)
@@ -672,11 +672,9 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         assert_eq!(app.macros.list.open.name.text, name, "{way}: its name");
         let (_, macro_) = library.macros().by_id(id).expect("the macro");
         let nodes = |rows: &[sqyre_ui::TreeRow]| rows.iter().map(|r| r.node).collect::<Vec<_>>();
-        assert_eq!(
-            nodes(&app.tree_rows),
-            nodes(&view::summary::build_tree_rows(&macro_.root)),
-            "{way}: its tree"
-        );
+        let tree = nodes(&view::summary::build_tree_rows(&macro_.root));
+        let macro_ = macro_.clone();
+        assert_eq!(nodes(macros_view(app).rows), tree, "{way}: its tree");
         let (variables, _) = app.macros.variables.view();
         assert_eq!(
             variables.declared.iter().map(|r| r.id).collect::<Vec<_>>(),
@@ -688,8 +686,11 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
             "{way}: its variables"
         );
         assert_eq!(variables.selected, None, "{way}: no variable");
-        assert_eq!(app.selected_action, None, "{way}: no action");
-        assert!(app.draft.get().is_none(), "{way}: no action draft");
+        assert_eq!(app.macros.selected_action(), None, "{way}: no action");
+        assert!(
+            app.macros.edited_action().is_none(),
+            "{way}: no action draft"
+        );
         assert_eq!(app.macros.popup, None, "{way}: no popup");
     }
     let document = |name: &str| {

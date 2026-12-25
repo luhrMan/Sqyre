@@ -7,8 +7,8 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 use crate::data::draft::DataDraft;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, edit_macro_settings, fixture_app,
-    macro_named, macros_view, problems_at, tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, edit_action, edit_macro_settings,
+    fixture_app, form_action, macro_named, macros_view, problems_at, tagged_macro,
 };
 use crate::unsaved::Answer;
 use crate::view::data::{program_path, DataSelection, DataTab};
@@ -74,16 +74,18 @@ fn assert_hiding_asks(
     }
 }
 
-fn blur(app: &mut SqyreApp) -> &mut i32 {
-    match &mut app.draft.get_mut().expect("the form").value.kind {
-        ActionKind::ImageSearch(search) => &mut search.blur,
+fn blur(app: &SqyreApp) -> i32 {
+    match &form_action(app).kind {
+        ActionKind::ImageSearch(search) => search.blur,
         other => panic!("expected ImageSearch, got {other:?}"),
     }
 }
 
-fn edit_action(app: &mut SqyreApp) {
-    *blur(app) = 42;
-    app.draft.measure();
+fn blur_action(app: &mut SqyreApp) {
+    edit_action(app, |action| match &mut action.kind {
+        ActionKind::ImageSearch(search) => search.blur = 42,
+        other => panic!("expected ImageSearch, got {other:?}"),
+    });
 }
 
 #[test]
@@ -104,11 +106,11 @@ fn hiding_an_actions_form_asks_about_its_edits() {
         Intent::Select(Path::macro_(farm)),
         Intent::Select(Path::action(action)),
     ];
-    let dirty = |app: &SqyreApp| app.draft.is_dirty();
+    let dirty = |app: &SqyreApp| app.macros.is_unsaved(MacroEdits::Action);
     assert_hiding_asks(
         &mut app,
         &Path::action(action),
-        edit_action,
+        blur_action,
         dirty,
         hides,
         &back,
@@ -121,7 +123,7 @@ fn hiding_an_actions_form_asks_about_its_edits() {
 fn what_leaves_the_form_on_show_keeps_its_edits() {
     let (mut app, _dir, _farm, action) = app_with_macro();
     app.sync_forms();
-    edit_action(&mut app);
+    blur_action(&mut app);
     let segments = ACTION_FIELD.iter().copied();
     let field = segments.fold(Path::root(), |path, segment| path.child(segment));
     for intent in [
@@ -132,9 +134,12 @@ fn what_leaves_the_form_on_show_keeps_its_edits() {
     ] {
         app.apply(vec![intent.clone()]);
         app.sync_forms();
-        assert!(app.draft.is_dirty(), "after {intent:?}");
+        assert!(
+            app.macros.is_unsaved(MacroEdits::Action),
+            "after {intent:?}"
+        );
     }
-    assert_eq!(*blur(&mut app), 42);
+    assert_eq!(blur(&app), 42);
 }
 
 const ACTION_FIELD: [Segment; 3] = [
@@ -156,7 +161,10 @@ fn a_row_menu_edit_saves_while_the_form_is_hidden() {
     let press = Intent::Edited(Path::action(action).child(Segment::Field("toggle-disabled")));
     app.sync_forms();
     app.apply(vec![press.clone()]);
-    assert!(app.draft.is_dirty() && !disabled(&app), "the form has it");
+    assert!(
+        app.macros.is_unsaved(MacroEdits::Action) && !disabled(&app),
+        "the form has it"
+    );
     app.apply(vec![right_panel_toggle()]);
     answer(&mut app, Answer::Discard);
     assert!(!disabled(&app), "discarded with the form");
@@ -305,13 +313,19 @@ fn hiding_a_data_editor_form_asks_about_its_edits() {
 fn a_form_without_edits_follows_undo() {
     let (mut app, _dir, _farm, action) = app_with_macro();
     app.sync_forms();
-    let before = *blur(&mut app);
-    edit_action(&mut app);
+    let before = blur(&app);
+    blur_action(&mut app);
     app.apply(vec![Intent::Run(Path::action(action), Command::Save)]);
-    assert_eq!((*blur(&mut app), app.draft.is_dirty()), (42, false));
+    assert_eq!(
+        (blur(&app), app.macros.is_unsaved(MacroEdits::Action)),
+        (42, false)
+    );
     app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
     app.poll();
     app.sync_forms();
-    assert_eq!((*blur(&mut app), app.draft.is_dirty()), (before, false));
+    assert_eq!(
+        (blur(&app), app.macros.is_unsaved(MacroEdits::Action)),
+        (before, false)
+    );
     assert!(problems_at(&app, &Path::action(action)).is_empty());
 }

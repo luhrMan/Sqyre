@@ -7,8 +7,10 @@ use sqyre_persist::{DataDir, LibraryHandle, Op, Settings};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
+use crate::macros::MacroEdits;
 use crate::test_support::{
-    app_with_macro, fixture_app, macro_names, macro_rows, macros_view, settings_view, tagged_macro,
+    app_with_macro, edit_action, fixture_app, macro_names, macro_rows, macros_view, settings_view,
+    tagged_macro,
 };
 use crate::view::macros::MacroListRow;
 use crate::view::PageKind;
@@ -121,13 +123,11 @@ fn frame_without_a_commit_recomputes_nothing() {
 #[test]
 fn slice_page_renders_and_save_round_trips() {
     let (mut app, _dir, macro_id, action_id) = app_with_macro();
-    {
-        let draft = app.draft.get_mut().expect("draft");
-        if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
+    edit_action(&mut app, |action| {
+        if let ActionKind::ImageSearch(search) = &mut action.kind {
             search.blur = 42;
         }
-    }
-    app.draft.measure();
+    });
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     assert!(harness.has_label_contains("Farm"), "macro list renders");
     assert!(harness.has_label_contains("Image Search"), "tree renders");
@@ -139,7 +139,7 @@ fn slice_page_renders_and_save_round_trips() {
     harness.run();
     let app = harness.state();
     assert!(
-        !app.draft.is_dirty(),
+        !app.macros.is_unsaved(MacroEdits::Action),
         "problems: {:?}",
         app.core
             .report
@@ -393,8 +393,8 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let state = harness.state_mut();
-    let flagged = state
-        .tree_rows
+    let flagged = macros_view(state)
+        .rows
         .iter()
         .filter(|r| r.problem.is_some())
         .count();
@@ -465,9 +465,8 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
         .retain_not_at(&Path::macro_(macro_id));
     harness.run_steps(1);
     assert!(
-        harness
-            .state()
-            .tree_rows
+        macros_view(harness.state_mut())
+            .rows
             .iter()
             .all(|r| r.problem.is_none()),
         "clearing the problems unmarks the tree"
@@ -551,13 +550,11 @@ fn command_enablement_table() {
         "no-warnings"
     );
     // Dirty draft: Save enables.
-    {
-        let draft = app.draft.get_mut().expect("draft");
-        if let ActionKind::ImageSearch(search) = &mut draft.value.kind {
+    edit_action(&mut app, |action| {
+        if let ActionKind::ImageSearch(search) = &mut action.kind {
             search.blur = 42;
         }
-    }
-    app.draft.measure();
+    });
     assert!(
         app.command_enabled(&action_path, Command::Save),
         "dirty-save"

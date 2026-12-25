@@ -120,7 +120,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
   `Test: crates/sqyre-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
 - the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → Sword's form row tints excluded, and the tree tooltip shows a `-holy` grid of Sword, a `+rare` grid of Gem, then both in search order, Gem included and Sword excluded
-  `Test: crates/sqyre-app/src/macros/targets/tests.rs::image_search_targets_tint_by_filter_inclusion`
+  `Test: crates/sqyre-app/src/macros/actions/targets/tests.rs::image_search_targets_tint_by_filter_inclusion`
 
 ### Unused fields
 
@@ -132,7 +132,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 ### Program icons
 
 - the one where a macro holds a Move to Game~Spawn, a Navigate Select in Game, an Image Search targeting Game~Bag and a Focus Window bound as Game → each row carries Game's saved icon; the loop, a Wait and a blank search's own Move to unbound General carry none
-  `Test: crates/sqyre-app/src/macros/targets/tests.rs::tree_rows_carry_the_referenced_programs_icon`
+  `Test: crates/sqyre-app/src/macros/actions/targets/tests.rs::tree_rows_carry_the_referenced_programs_icon`
 - the one where a tree row leads with a program icon → its label still renders in the tree
   `Test: crates/sqyre-ui/src/test.rs::a_tree_row_with_a_program_icon_still_renders_its_label`
 

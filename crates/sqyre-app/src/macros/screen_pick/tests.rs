@@ -4,7 +4,9 @@ use sqyre_domain::{ActionKind, ActionType, CoordRef, ForEachCell};
 use sqyre_ports::DesktopRect;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, commit_grid, fixture_app, tagged_macro};
+use crate::test_support::{
+    app_with_macro, commit_grid, edit_action, fixture_app, form_action, tagged_macro,
+};
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -68,8 +70,7 @@ fn screen_pick_area_writes_a_temporary_search_area() {
         "hotkeys resumed"
     );
     let state = harness.state();
-    let draft = state.draft.get().expect("draft");
-    match &draft.value.kind {
+    match &form_action(state).kind {
         ActionKind::ImageSearch(search) => assert_eq!(
             search.detection.search_area.to_wire(),
             "temporary~Rec001",
@@ -143,8 +144,7 @@ fn screen_pick_point_writes_a_temporary_point() {
         "the pick disarmed"
     );
     let state = harness.state();
-    let draft = state.draft.get().expect("draft");
-    match &draft.value.kind {
+    match &form_action(state).kind {
         ActionKind::Move(move_) => assert_eq!(
             move_.point.to_wire(),
             "temporary~Rec001",
@@ -159,10 +159,11 @@ fn screen_pick_point_writes_a_temporary_point() {
 fn cells_pick(cells: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
     let (mut app, dir, _macro_id, _action_id) = app_with_macro();
     commit_grid(&mut app);
-    let draft = app.draft.get_mut().expect("draft");
-    draft.value.kind = ActionKind::ForEachCell(ForEachCell {
-        cells: CoordRef::parse(cells),
-        ..ForEachCell::default()
+    edit_action(&mut app, |action| {
+        action.kind = ActionKind::ForEachCell(ForEachCell {
+            cells: CoordRef::parse(cells),
+            ..ForEachCell::default()
+        });
     });
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -172,7 +173,7 @@ fn cells_pick(cells: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::Temp
 }
 
 fn form_cells(app: &SqyreApp) -> String {
-    match &app.draft.get().expect("draft").value.kind {
+    match &form_action(app).kind {
         ActionKind::ForEachCell(each) => each.cells.to_wire(),
         other => panic!("expected For Each Cell, got {other:?}"),
     }
@@ -237,14 +238,11 @@ fn a_cells_pick_outlines_the_block_and_marks_the_picked() {
 #[test]
 fn a_failed_color_sample_is_reported_on_its_form() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
-    let before = {
-        let draft = app.draft.get_mut().expect("draft");
-        draft.value.kind = ActionKind::FindPixel(Box::default());
-        match &draft.value.kind {
-            ActionKind::FindPixel(find) => find.target_color.clone(),
-            other => panic!("expected Find Pixel, got {other:?}"),
-        }
-    };
+    let find = sqyre_domain::FindPixel::default();
+    let before = find.target_color.clone();
+    edit_action(&mut app, |action| {
+        action.kind = ActionKind::FindPixel(Box::new(find));
+    });
     let path = Path::root()
         .child(Segment::Named("page"))
         .child(Segment::Named("form"))
@@ -274,8 +272,7 @@ fn a_failed_color_sample_is_reported_on_its_form() {
             .expect("the failed sample is reported");
         assert_eq!(reported.scope, path, "reported on the asking form's field");
     }
-    let draft = app.draft.get().expect("draft");
-    match &draft.value.kind {
+    match &form_action(&app).kind {
         ActionKind::FindPixel(find) => {
             assert_eq!(find.target_color, before, "the field kept its color")
         }

@@ -155,7 +155,7 @@ impl SqyreApp {
         }
         let last = sqyre_domain::NameKey::of(&runtime.last_selected_macro);
         if let Some(id) = self.core.library.handle.library().macros().id(&last) {
-            self.select_macro(id);
+            self.macros.select_macro(&self.core, id);
         }
     }
 }

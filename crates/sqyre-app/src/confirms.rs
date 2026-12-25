@@ -114,24 +114,24 @@ impl SqyreApp {
     /// icon variant. `None` when the path names none of them.
     pub(crate) fn delete_ops_for(&self, path: &Path) -> Option<(Vec<Op>, String)> {
         if path.action_id().is_some() {
-            return self.delete_actions_ops(path);
+            let library = self.core.library.handle.library();
+            return self.macros.delete_actions(library, path);
         }
         let (op, message) = self.delete_op_for(path)?;
         Some((vec![op], message))
     }
 
-    /// Deleting the actions `path` stands for.
-    fn delete_actions_ops(&self, path: &Path) -> Option<(Vec<Op>, String)> {
-        let library = self.core.library.handle.library();
-        let actions = self.actions_at(path);
-        let message = match actions[..] {
-            [] => return None,
-            [action] => format!("Delete action {}?", action.display_name()),
-            _ => format!("Delete {} actions?", actions.len()),
+    /// Copy the actions at `path`, then delete them without asking: the
+    /// clipboard has them, and undo brings them back.
+    pub(crate) fn cut_actions(&mut self, path: &Path) {
+        let Some((ops, _)) = self.delete_ops_for(path) else {
+            return;
         };
-        let targets = actions.iter().map(|a| library.target::<kind::Action>(a.id));
-        let ops: Option<Vec<Op>> = targets.map(|t| Some(Op::delete(t?))).collect();
-        Some((ops?, message))
+        let lost = self.lost_to(ops.clone());
+        let cut = Intent::Run(path.clone(), Command::Cut);
+        if !self.ask_first(lost, Then::Do(cut)) && self.macros.copy(&self.core, path) {
+            self.core.commit(ops, path);
+        }
     }
 
     fn delete_op_for(&self, path: &Path) -> Option<(Op, String)> {
@@ -564,7 +564,7 @@ impl SqyreApp {
                     .macros()
                     .id(decoded_name.key())
                 {
-                    self.select_macro(id);
+                    self.macros.select_macro(&self.core, id);
                 }
                 self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }

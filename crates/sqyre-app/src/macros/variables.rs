@@ -4,17 +4,17 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, EntityId, EntityName, Macro, VariableDecl};
+use sqyre_domain::{kind, EntityId, EntityName, VariableDecl};
 use sqyre_persist::{Library, Op};
 use sqyre_ui::{Command, Path, ProblemMark};
 use sqyre_validate::ValidateError;
 
+use super::{macro_in, MacroId};
 use crate::core::{Core, Platform, Report};
 use crate::draft_slot::DraftSlot;
 use crate::gate::Gate;
 use crate::view::macros::{variable_path, VariableFormView, VariableRow, VariablesCenterView};
 
-type MacroId = EntityId<kind::Macro>;
 type VariableId = EntityId<kind::Variable>;
 
 /// The Variables view. Which macro is selected is told to it.
@@ -280,8 +280,4 @@ pub(crate) fn delete_op(
         .and_then(|macro_| macro_.variable_decls.by_id(id))
         .map_or("variable", |(name, _)| name.as_str());
     Some((Op::delete(target), format!("Delete variable {name}?")))
-}
-
-fn macro_in(library: &Library, id: Option<MacroId>) -> Option<&Macro> {
-    library.macros().by_id(id?).map(|(_, macro_)| macro_)
 }

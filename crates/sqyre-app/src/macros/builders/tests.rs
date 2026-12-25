@@ -5,7 +5,8 @@ use sqyre_persist::DataDir;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, edit_yaml, first_macro, fixture_app, macro_named, problems_at, tagged_macro,
+    app_with_macro, edit_action, edit_yaml, first_macro, fixture_app, macro_named, problems_at,
+    tagged_macro,
 };
 use crate::view::macros::MacroCenterKind;
 use crate::SqyreApp;
@@ -24,19 +25,18 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
         Command::New,
     )]);
     harness.run_steps(2);
-    let set_id = harness.state().selected_action.expect("set inserted");
-    {
-        let state = harness.state_mut();
-        let draft = state.draft.get_mut().expect("draft");
-        match &mut draft.value.kind {
-            ActionKind::SetVariable(set) => {
-                set.assignments[0].variable_name = EntityName::<kind::Variable>::new("score");
-                set.assignments[0].value = sqyre_domain::ScalarValue::String("1".into());
-            }
-            other => panic!("expected Set Variable, got {other:?}"),
+    let set_id = harness
+        .state()
+        .macros
+        .selected_action()
+        .expect("set inserted");
+    edit_action(harness.state_mut(), |action| match &mut action.kind {
+        ActionKind::SetVariable(set) => {
+            set.assignments[0].variable_name = EntityName::<kind::Variable>::new("score");
+            set.assignments[0].value = sqyre_domain::ScalarValue::String("1".into());
         }
-        state.draft.measure();
-    }
+        other => panic!("expected Set Variable, got {other:?}"),
+    });
     harness
         .state_mut()
         .apply(vec![Intent::Run(Path::action(set_id), Command::Save)]);

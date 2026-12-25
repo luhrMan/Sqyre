@@ -6,7 +6,7 @@ use sqyre_ui::{App, Command, Intent, Path};
 
 use super::Review;
 use crate::test_support::{
-    app_with_macro, commit_program, fixture_app, refuse_saves, tagged_macro,
+    app_with_macro, commit_program, fixture_app, macros_view, refuse_saves, tagged_macro,
 };
 use crate::view::overlays::recorded_path;
 use crate::SqyreApp;
@@ -120,8 +120,9 @@ fn click_recorded() -> (SqyreApp, tempfile::TempDir) {
     (app, dir)
 }
 
-fn tree_labels(app: &SqyreApp) -> Vec<&str> {
-    app.tree_rows.iter().map(|row| row.label.as_str()).collect()
+fn tree_labels(app: &mut SqyreApp) -> Vec<String> {
+    let rows = macros_view(app).rows;
+    rows.iter().map(|row| row.label.clone()).collect()
 }
 
 /// The names of the Temporary program's points.
@@ -145,23 +146,23 @@ fn a_recording_is_added_as_one_commit_when_asked() {
     let asked = labels.collect::<Vec<_>>().join("\n");
     let (moved, pressed) = (asked.find("Move"), asked.find("Press"));
     assert!(moved.is_some() && moved < pressed, "in order: {asked}");
-    assert_eq!(tree_labels(&app), ["Loop"], "not added yet");
+    assert_eq!(tree_labels(&mut app), ["Loop"], "not added yet");
 
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(app.pending_recording.is_none());
-    let labels = tree_labels(&app);
+    let labels = tree_labels(&mut app);
     assert_eq!(labels.len(), 3, "{labels:?}");
     assert!(labels[1].contains("Move") && labels[2].contains("Press"));
     assert_eq!(temporary_points(&app), ["Rec001"]);
-    let selected = app.selected_action.map(sqyre_ui::TreeNode::Action);
+    let selected = app.macros.selected_action().map(sqyre_ui::TreeNode::Action);
     assert_eq!(
         selected,
-        Some(app.tree_rows[1].node),
+        Some(macros_view(&mut app).rows[1].node),
         "the first is selected"
     );
 
     app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
-    assert_eq!(tree_labels(&app), ["Loop"], "one undo removes it all");
+    assert_eq!(tree_labels(&mut app), ["Loop"], "one undo removes it all");
     assert!(temporary_points(&app).is_empty());
 }
 
@@ -175,7 +176,7 @@ fn a_cancelled_recording_leaves_nothing_behind() {
         app.apply(vec![end]);
         assert!(app.pending_recording.is_none());
         app.apply(vec![Intent::Confirm(recorded_path())]);
-        assert_eq!(tree_labels(&app), ["Loop"]);
+        assert_eq!(tree_labels(&mut app), ["Loop"]);
         assert!(temporary_points(&app).is_empty());
     }
 }
@@ -188,7 +189,7 @@ fn a_recording_names_its_points_when_it_is_added() {
 
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert_eq!(temporary_points(&app), ["Rec001", "Rec002"]);
-    let labels = tree_labels(&app);
+    let labels = tree_labels(&mut app);
     assert!(labels[1].contains("Rec002"), "its own point: {labels:?}");
 }
 
@@ -202,7 +203,7 @@ fn only_the_checked_actions_of_a_recording_are_added() {
     let (mut app, _dir) = click_recorded();
     review(&mut app).actions[0].keep = false;
     app.apply(vec![Intent::Confirm(recorded_path())]);
-    let labels = tree_labels(&app);
+    let labels = tree_labels(&mut app);
     assert_eq!(labels.len(), 2, "{labels:?}");
     assert!(labels[1].contains("Press"));
     assert!(temporary_points(&app).is_empty(), "no Move, no point");
@@ -229,7 +230,7 @@ fn a_recorded_point_takes_the_name_typed_for_it() {
     review(&mut app).points[0].name = "Chest".into();
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert_eq!(temporary_points(&app), ["Chest", "Rec001"]);
-    assert!(tree_labels(&app)[1].contains("Chest"));
+    assert!(tree_labels(&mut app)[1].contains("Chest"));
 }
 
 #[test]
@@ -274,7 +275,7 @@ fn a_recorded_move_can_go_to_a_saved_point_nearby() {
     near.used = true;
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(temporary_points(&app).is_empty(), "no new point");
-    assert!(tree_labels(&app)[1].contains("Door"));
+    assert!(tree_labels(&mut app)[1].contains("Door"));
 
     app.core.settings.value.runtime.record_snap_point_px = 0;
     app.ask_recorded(events.0, events.1);
@@ -288,11 +289,11 @@ fn a_recording_waits_for_a_run_to_end() {
     assert!(app.run.is_running());
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(app.pending_recording.is_some(), "still there to add");
-    assert_eq!(tree_labels(&app), ["Loop"]);
+    assert_eq!(tree_labels(&mut app), ["Loop"]);
 
     crate::test_support::forget_run(&mut app);
     app.apply(vec![Intent::Confirm(recorded_path())]);
-    assert_eq!(tree_labels(&app).len(), 3);
+    assert_eq!(tree_labels(&mut app).len(), 3);
 }
 
 #[test]
@@ -349,10 +350,10 @@ fn a_recording_whose_save_fails_can_be_added_again() {
     let refused = refuse_saves(&app);
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(app.pending_recording.is_some(), "still there to add");
-    assert_eq!(tree_labels(&app), ["Loop"]);
+    assert_eq!(tree_labels(&mut app), ["Loop"]);
     drop(refused);
     app.apply(vec![Intent::Confirm(recorded_path())]);
-    assert_eq!(tree_labels(&app).len(), 3);
+    assert_eq!(tree_labels(&mut app).len(), 3);
 }
 
 /// The prompt itself: Esc leaves it, and its Add button adds.
@@ -369,6 +370,6 @@ fn the_recording_prompt_shows_and_adds() {
     assert!(harness.has_label("Point name"));
     harness.click_label("Add");
     harness.run_steps(2);
-    assert_eq!(tree_labels(harness.state()).len(), 3);
+    assert_eq!(tree_labels(harness.state_mut()).len(), 3);
     assert!(!harness.has_label_contains("recorded actions?"));
 }

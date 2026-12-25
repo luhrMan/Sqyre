@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use sqyre_domain::MacroMeta;
 use sqyre_ui::{App, Command, Intent, Path};
 
-use crate::test_support::app_with_macro;
-use crate::test_support::assert_refused_save_keeps_edits;
+use crate::macros::MacroEdits;
+use crate::test_support::{app_with_macro, assert_refused_save_keeps_edits};
 use crate::view::macros::TreePopup;
 use crate::{env, SqyreApp};
 
@@ -115,8 +115,7 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
 fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
     use sqyre_domain::HotkeyTrigger;
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
-    app.selected_action = None;
-    app.draft.clear();
+    app.macros.select_actions(Vec::new());
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.click_button_label("Hotkey");
@@ -178,8 +177,8 @@ fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
     assert!(!state.macros.meta.open.draft.is_dirty());
 
     // A form that grows while open grows its popup.
-    harness.state_mut().selected_action = None;
-    harness.state_mut().draft.clear();
+    let state = harness.state_mut();
+    state.macros.select_actions(Vec::new());
     harness.run_steps(2);
     harness.click_button_label("Tags");
     harness.run_steps(3);
@@ -206,7 +205,8 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
     harness.run_steps(3);
     harness.click_label("Increase Global delay");
     harness.run_steps(2);
-    assert!(harness.state().draft.is_dirty() && harness.state().macros.meta.open.draft.is_dirty());
+    let macros = &harness.state().macros;
+    assert!(macros.is_unsaved(MacroEdits::Action) && macros.meta.open.draft.is_dirty());
     harness.press_test_key(sqyre_ui::test::TestKey::Delete);
     harness.run_steps(2);
     assert!(harness.state().pending_delete.is_none(), "Delete waits");
@@ -220,7 +220,7 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
         "Enter saved the popup"
     );
     assert!(
-        harness.state().draft.is_dirty(),
+        harness.state().macros.is_unsaved(MacroEdits::Action),
         "and not the form under it"
     );
 }

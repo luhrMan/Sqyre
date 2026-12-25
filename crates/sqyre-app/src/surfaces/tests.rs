@@ -131,7 +131,7 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     match surface {
         Surface::TreePopup => app.open_path(&TreePopup::Delays.path()),
         Surface::Logs => {
-            let action = app.selected_action.expect("an action");
+            let action = app.macros.selected_action().expect("an action");
             app.open_path(&Path::action(action).child(Segment::Named("logs")));
         }
         Surface::Palette => app.open_path(&palette_path()),
@@ -326,7 +326,7 @@ fn the_hotkey_chooser_closes_a_waiting_rename() {
 #[test]
 fn a_row_menu_and_the_apps_surfaces_close_each_other() {
     let (app, _dir) = shared_hotkey_app();
-    let action = app.selected_action.expect("an action");
+    let action = app.macros.selected_action().expect("an action");
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let logs = Path::action(action).child(Segment::Named("logs"));

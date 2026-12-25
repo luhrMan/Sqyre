@@ -7,8 +7,8 @@ use sqyre_persist::{DataDir, Retained, Settings};
 use sqyre_ui::{App, Intent, Path};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, fixture_app,
-    open_data_editor, search_palette, select_program,
+    app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, edit_action,
+    fixture_app, open_data_editor, search_palette, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -89,14 +89,14 @@ fn an_items_own_icon_leads_its_option_jump_and_target_row() {
     assert_eq!(row.saved_icon.as_deref(), original);
 
     app.apply(vec![Intent::Select(Path::action(action_id))]);
-    app.ensure_draft();
-    match &mut app.draft.get_mut().expect("draft").value.kind {
+    app.sync_forms();
+    edit_action(&mut app, |action| match &mut action.kind {
         ActionKind::ImageSearch(search) => {
             search.targets = ["Game~Bag", "Game~Bag~Gold"].map(ItemRef::parse).to_vec();
         }
         other => panic!("expected Image Search, got {other:?}"),
-    }
-    app.sync_target_looks();
+    });
+    app.macros.sync_fields(&mut app.core, None);
     let looks = app.core.cx.target_looks();
     assert_eq!(looks[0].saved_icon.as_deref(), original);
     assert_eq!(looks[1].saved_icon.as_deref(), Some(&b"gold"[..]));

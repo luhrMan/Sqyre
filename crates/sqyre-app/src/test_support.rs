@@ -1,17 +1,18 @@
 //! Fixtures the app tests share: a loaded app, its entities and image picks.
 
 use sqyre_domain::{
-    kind, Action, ActionKind, Atlas, EntityId, EntityName, GridSize, ImageSearch, Item, MacroMeta,
-    Mask, NameKey, Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
+    kind, Action, ActionKind, ActionType, Atlas, EntityId, EntityName, GridSize, ImageSearch, Item,
+    MacroMeta, Mask, NameKey, Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
 };
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::macros::{MacroEdits, Shown};
 use crate::run::RunState;
+use crate::settings::action_defaults::new_action;
 use crate::view::macros::{macro_settings_path, MacroListRow};
 use crate::view::settings::SettingsPageView;
-use crate::{view, SqyreApp};
+use crate::SqyreApp;
 
 pub(crate) fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -89,19 +90,8 @@ pub(crate) fn app_with_macro() -> (
     assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     app.macros.select_macro(&app.core, macro_id);
-    app.tree_rows = {
-        let (_, macro_) = app
-            .core
-            .library
-            .handle
-            .library()
-            .macros()
-            .by_id(macro_id)
-            .expect("macro");
-        view::summary::build_tree_rows(&macro_.root)
-    };
-    let action_id = app.tree_rows[1].node.owner();
-    app.selected_action = Some(action_id);
+    let action_id = macros_view(&mut app).rows[1].node.owner();
+    app.macros.select_actions(vec![action_id]);
     app.sync_forms();
     (app, dir, macro_id, action_id)
 }
@@ -498,6 +488,26 @@ pub(crate) fn macros_view(app: &mut SqyreApp) -> Shown<'_> {
         &mut app.core.library.live_filters,
         &gate,
     )
+}
+
+/// Add an action of `action_type` as the toolbar's picker does.
+pub(crate) fn insert_action(app: &mut SqyreApp, action_type: ActionType) {
+    let action = new_action(&app.core, action_type);
+    app.macros.insert_action(&mut app.core, action);
+}
+
+/// The selected action as its open form has it.
+pub(crate) fn form_action(app: &SqyreApp) -> &Action {
+    app.macros.edited_action().expect("the action's form")
+}
+
+/// Change the selected action in its open form.
+pub(crate) fn edit_action(app: &mut SqyreApp, edit: impl FnOnce(&mut Action)) {
+    form_action(app);
+    app.macros.edit_action(|action| {
+        edit(action);
+        true
+    });
 }
 
 /// Change the selected macro's settings in their form.

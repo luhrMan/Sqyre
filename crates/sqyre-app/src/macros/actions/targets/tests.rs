@@ -49,7 +49,7 @@ fn image_search_targets_tint_by_filter_inclusion() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        let draft = state.draft.get_mut().expect("draft");
+        let draft = state.macros.actions.open.draft.get_mut().expect("draft");
         match &mut draft.value.kind {
             ActionKind::ImageSearch(search) => {
                 search.targets = vec![ItemRef::parse("Game~Sword")];
@@ -60,7 +60,7 @@ fn image_search_targets_tint_by_filter_inclusion() {
             }
             other => panic!("expected Image Search, got {other:?}"),
         }
-        state.draft.measure();
+        state.macros.actions.open.draft.measure();
     }
     harness
         .state_mut()
@@ -77,7 +77,10 @@ fn image_search_targets_tint_by_filter_inclusion() {
     {
         let state = harness.state();
         let row = state
-            .tree_rows
+            .macros
+            .actions
+            .open
+            .rows
             .iter()
             .find(|row| row.node == TreeNode::Action(action_id))
             .expect("image search row");
@@ -177,7 +180,7 @@ fn tree_rows_carry_the_referenced_programs_icon() {
     app.macros.selection.loaded = Some(macro_id);
     app.refresh_derived();
     let icon = Some(&b"icon-bytes"[..]);
-    let rows = &app.tree_rows;
+    let rows = &app.macros.actions.open.rows;
     let by_label = |label: &str| {
         rows.iter()
             .find(|row| row.label == label || row.label.starts_with(label))
