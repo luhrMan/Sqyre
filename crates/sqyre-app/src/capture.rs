@@ -1,6 +1,10 @@
 //! What the user presses and points at on the desktop, put where it was
 //! asked for: the steps that takes across the areas (`recording-input.md`).
 
+use std::sync::atomic::Ordering;
+use std::time::Instant;
+
+use sqyre_bridges::RecordEvent;
 use sqyre_domain::{kind, CoordRef};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
@@ -9,7 +13,7 @@ use sqyre_ui::Path;
 use crate::macros::key_record::{KeyField, KeyForm};
 use crate::macros::screen_pick::Answer;
 use crate::surfaces::Surface;
-use crate::SqyreApp;
+use crate::{seed, SqyreApp};
 
 impl SqyreApp {
     /// Open the key recorder for the field at `path` (its last segment is
@@ -70,6 +74,63 @@ impl SqyreApp {
                 Some(Answer::ShotArea(wire)) => self.select_shot_area(&wire),
                 None => return,
             }
+        }
+    }
+
+    /// Start recording a macro, unless a run has the input.
+    pub(crate) fn start_recording(&mut self) {
+        if self.run.is_running() {
+            let scope = self
+                .macros
+                .selected()
+                .map(Path::macro_)
+                .unwrap_or_else(Path::root);
+            self.core.report.error(scope, "Stop the run to record");
+        } else if seed::ensure_temporary_program(
+            &mut self.core.library.handle,
+            &mut self.core.library.live_filters,
+        )
+        .is_ok()
+            && self.has_hooks()
+        {
+            self.opening(Surface::Recording, None);
+            let bridges = &self.core.platform.bridges;
+            bridges.recording.arm_over(bridges.chords.pressed_keys());
+        }
+    }
+
+    /// The desktop's record shortcut: it starts a recording only where one
+    /// has a macro to go to, and never over one still waiting for Add.
+    pub(crate) fn drain_record_request(&mut self) {
+        if !self.record_request.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        if self.macros.asks_about_recording() {
+            self.core
+                .report
+                .error(Path::root(), "Add or cancel the last recording first");
+        } else if self.macros.selected().is_none() {
+            self.core
+                .report
+                .error(Path::root(), "Select a macro to record into");
+        } else {
+            self.start_recording();
+        }
+    }
+
+    /// Ask whether to add a finished recording.
+    pub(crate) fn ask_recorded(&mut self, started: Instant, events: Vec<RecordEvent>) {
+        if self.macros.ask_recorded(&self.core, started, events) {
+            self.opening(Surface::Recorded, None);
+        }
+    }
+
+    /// Add the recording that was asked about. One that could not be
+    /// added is still there to add.
+    pub(crate) fn add_recorded(&mut self) {
+        if !self.refused_by_run(Path::root(), "add the recording") {
+            let primary = self.primary_resolution;
+            self.macros.add_recorded(&mut self.core, primary);
         }
     }
 }

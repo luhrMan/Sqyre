@@ -13,6 +13,9 @@ pub(crate) mod screen_pick;
 mod temporary;
 mod variables;
 
+use std::time::Instant;
+
+use sqyre_bridges::RecordEvent;
 use sqyre_domain::{
     kind, Action, CoordRef, EntityId, EntityName, Macro, MacroMeta, Resolution, TagName,
 };
@@ -37,6 +40,7 @@ pub(crate) use builders::{YamlName, YamlSave};
 use key_record::{KeyField, KeyForm, KeyRecorder};
 use list::MacroList;
 use meta::Meta;
+use recording::{Recorded, Review};
 use ref_picker::RefPicker;
 use screen_pick::{Answer, ScreenPicker};
 use variables::Variables;
@@ -54,6 +58,7 @@ pub(crate) struct MacroPage {
     ref_picker: RefPicker,
     key_recorder: KeyRecorder,
     screen_picker: ScreenPicker,
+    recorded: Recorded,
     list: MacroList,
     meta: Meta,
     actions: Actions,
@@ -149,6 +154,8 @@ pub(crate) struct Shown<'a> {
     pub(crate) yaml: YamlBuilderView<'a>,
     pub(crate) ai: AiBuilderView<'a>,
     pub(crate) key_record: Option<KeyRecordView>,
+    /// What a finished recording asks before it is added.
+    pub(crate) recorded: Option<(&'a str, &'a mut Review)>,
 }
 
 impl MacroPage {
@@ -160,6 +167,7 @@ impl MacroPage {
             ref_picker: RefPicker::default(),
             key_recorder: KeyRecorder::default(),
             screen_picker: ScreenPicker::default(),
+            recorded: Recorded::default(),
             list: MacroList::new(ui),
             meta: Meta::default(),
             actions: Actions::default(),
@@ -514,6 +522,49 @@ impl MacroPage {
         self.screen_picker.poll(core, form, answered, primary)
     }
 
+    /// Ask whether to add a finished recording. Whether it made any action
+    /// to ask about.
+    pub(crate) fn ask_recorded(
+        &mut self,
+        core: &Core,
+        started: Instant,
+        events: Vec<RecordEvent>,
+    ) -> bool {
+        self.recorded.ask(core, started, events)
+    }
+
+    /// Whether a recording waits for its answer.
+    pub(crate) fn asks_about_recording(&self) -> bool {
+        self.recorded.asks()
+    }
+
+    /// Drop the recording that was asked about.
+    pub(crate) fn drop_recorded(&mut self) {
+        self.recorded.drop_recording();
+    }
+
+    /// Insert the recording that was asked about at the selected place,
+    /// with its Temporary points made at the `primary` resolution, as one
+    /// commit. One that does not land is still there to add.
+    pub(crate) fn add_recorded(&mut self, core: &mut Core, primary: Option<Resolution>) {
+        let Some(macro_) = self.selection.loaded else {
+            return;
+        };
+        let landed = match self.recorded.chosen(core, primary) {
+            Some(Ok(chosen)) => self
+                .actions
+                .insert(core, macro_, chosen.points, chosen.actions),
+            Some(Err(problem)) => {
+                core.report.error(Path::macro_(macro_), problem);
+                false
+            }
+            None => false,
+        };
+        if landed {
+            self.recorded.drop_recording();
+        }
+    }
+
     /// Edit what has a form on show, and drop the drafts of the rest.
     pub(crate) fn sync_forms(&mut self, core: &Core, showing: Showing) {
         let shown = self.action_form_shown(showing);
@@ -602,21 +653,12 @@ impl MacroPage {
 
     /// Add `action` at the selected place, picked in the toolbar's popup.
     pub(crate) fn insert_action(&mut self, core: &mut Core, action: Action) {
-        if self.insert_actions(core, Vec::new(), vec![action]) {
+        let macro_ = self.selection.loaded;
+        let landed = macro_
+            .is_some_and(|macro_| self.actions.insert(core, macro_, Vec::new(), vec![action]));
+        if landed {
             self.popup = None;
         }
-    }
-
-    /// Add `actions` at the selected place, in order, and select them. One
-    /// commit, `first` done before them in it. Whether it landed.
-    pub(crate) fn insert_actions(
-        &mut self,
-        core: &mut Core,
-        first: Vec<Op>,
-        actions: Vec<Action>,
-    ) -> bool {
-        let macro_ = self.selection.loaded;
-        macro_.is_some_and(|macro_| self.actions.insert(core, macro_, first, actions))
     }
 
     /// Add the actions `text` holds at the selected place.
@@ -871,6 +913,7 @@ impl MacroPage {
             yaml,
             ai,
             key_record: self.key_recorder.view(),
+            recorded: self.recorded.view(),
         }
     }
 }

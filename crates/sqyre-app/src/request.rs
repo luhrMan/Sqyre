@@ -1,4 +1,4 @@
-//! What an area asks to have done outside itself (`SqyreApp::carry_out`).
+//! What an area asks to have done outside itself.
 
 use sqyre_domain::{kind, EntityName};
 use sqyre_executor::Launch;

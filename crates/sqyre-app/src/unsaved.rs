@@ -414,7 +414,7 @@ impl SqyreApp {
         self.core.platform.bridges.recording.status().is_some()
             || self.intro.is_some()
             || self.pending_delete.is_some()
-            || self.pending_recording.is_some()
+            || self.macros.asks_about_recording()
             || self.pending_replace.is_some()
             || self.macros.asks_which_yaml()
             || self.backup.opened.is_some()

@@ -1437,9 +1437,9 @@ fn app_with_actions(names: &[&str]) -> (SqyreApp, tempfile::TempDir, Vec<EntityI
         })));
         // With nothing selected, at the macro's end.
         app.macros.select_actions(Vec::new());
-        assert!(app
-            .macros
-            .insert_actions(&mut app.core, Vec::new(), vec![action]));
+        let macro_ = app.macros.selected().expect("the macro");
+        let actions = &mut app.macros.actions;
+        assert!(actions.insert(&mut app.core, macro_, Vec::new(), vec![action]));
         app.refresh_derived();
     }
     let ids: Vec<_> = app.macros.actions.open.rows[1..]

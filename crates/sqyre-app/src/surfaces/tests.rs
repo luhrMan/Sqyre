@@ -37,7 +37,7 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
             Surface::Recording,
             app.core.platform.bridges.recording.is_armed(),
         ),
-        (Surface::Recorded, app.pending_recording.is_some()),
+        (Surface::Recorded, app.macros.asks_about_recording()),
         (Surface::DeletePrompt, app.pending_delete.is_some()),
         (Surface::ReplacePrompt, app.pending_replace.is_some()),
         (Surface::StaleYaml, app.macros.asks_which_yaml()),

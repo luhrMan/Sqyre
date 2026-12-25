@@ -102,7 +102,7 @@ impl SqyreApp {
                     self.core.platform.bridges.recording.cancel();
                 }
             }
-            Surface::Recorded => self.pending_recording = None,
+            Surface::Recorded => self.macros.drop_recorded(),
             Surface::DeletePrompt => self.pending_delete = None,
             Surface::ReplacePrompt => self.pending_replace = None,
             Surface::StaleYaml => self.macros.close_which_yaml(),

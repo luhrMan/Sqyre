@@ -1,31 +1,44 @@
-//! Recording what the user does into actions, and reviewing them before
-//! they are added (`recording-input.md`).
+//! A recording made into actions, reviewed before they are added (`recording-input.md`).
 
 #[cfg(test)]
 mod tests;
 
 use std::collections::HashSet;
-use std::sync::atomic::Ordering;
 
-use sqyre_domain::{kind, Action, ActionKind, CoordRef, EntityRef, NameKey, PointTarget};
+use sqyre_bridges::RecordEvent;
+use sqyre_domain::{
+    kind, Action, ActionKind, CoordRef, EntityRef, NameKey, PointTarget, Resolution,
+};
 use sqyre_persist::Op;
-use sqyre_ui::Path;
 
 use super::temporary::{self, monitor_point};
+use crate::core::Core;
 use crate::placement::{nearest_point, PlaceCtx};
-use crate::surfaces::Surface;
+use crate::recorder;
 use crate::view::summary::build_tree_rows;
-use crate::{recorder, seed, SqyreApp};
+
+/// The last recording, while it waits for its answer.
+#[derive(Default)]
+pub(super) struct Recorded {
+    pending: Option<Pending>,
+}
 
 /// A finished recording waiting for its answer.
-pub(crate) struct PendingRecording {
+struct Pending {
     started: std::time::Instant,
     /// Made into actions again when added: their Temporary points
     /// take names that are free then, not when the prompt opened.
-    events: Vec<sqyre_bridges::RecordEvent>,
+    events: Vec<RecordEvent>,
     /// What the prompt asks.
-    pub(crate) message: String,
-    pub(crate) review: Review,
+    message: String,
+    review: Review,
+}
+
+/// What is added of a recording.
+pub(super) struct Chosen {
+    /// What makes the Temporary points the actions name.
+    pub(super) points: Vec<Op>,
+    pub(super) actions: Vec<Action>,
 }
 
 /// What is chosen of a recording before it is added.
@@ -72,58 +85,18 @@ impl ReviewedPoint {
     }
 }
 
-impl SqyreApp {
-    /// Start recording a macro, unless a run has the input.
-    pub(crate) fn start_recording(&mut self) {
-        if self.run.is_running() {
-            let scope = self
-                .macros
-                .selected()
-                .map(Path::macro_)
-                .unwrap_or_else(Path::root);
-            self.core.report.error(scope, "Stop the run to record");
-        } else if seed::ensure_temporary_program(
-            &mut self.core.library.handle,
-            &mut self.core.library.live_filters,
-        )
-        .is_ok()
-            && self.has_hooks()
-        {
-            self.opening(Surface::Recording, None);
-            let bridges = &self.core.platform.bridges;
-            bridges.recording.arm_over(bridges.chords.pressed_keys());
-        }
-    }
-
-    /// The desktop's record shortcut: it starts a recording only where one
-    /// has a macro to go to, and never over one still waiting for Add.
-    pub(crate) fn drain_record_request(&mut self) {
-        if !self.record_request.swap(false, Ordering::SeqCst) {
-            return;
-        }
-        if self.pending_recording.is_some() {
-            self.core
-                .report
-                .error(Path::root(), "Add or cancel the last recording first");
-        } else if self.macros.selected().is_none() {
-            self.core
-                .report
-                .error(Path::root(), "Select a macro to record into");
-        } else {
-            self.start_recording();
-        }
-    }
-
+impl Recorded {
     /// Ask whether to add a finished recording, listing the actions it
-    /// made.
-    pub(crate) fn ask_recorded(
+    /// made. Whether it made any to ask about.
+    pub(super) fn ask(
         &mut self,
+        core: &Core,
         started: std::time::Instant,
-        events: Vec<sqyre_bridges::RecordEvent>,
-    ) {
-        let (actions, points) = self.recorded_actions(started, &events, &[]);
+        events: Vec<RecordEvent>,
+    ) -> bool {
+        let (actions, points) = recorded_actions(core, started, &events, &[]);
         if actions.is_empty() {
-            return;
+            return false;
         }
         let count = actions.len();
         let noun = if count == 1 { "action" } else { "actions" };
@@ -138,117 +111,71 @@ impl SqyreApp {
             .collect();
         let review = Review {
             actions,
-            points: self.reviewed_points(points),
+            points: reviewed_points(core, points),
         };
-        self.opening(Surface::Recorded, None);
-        self.pending_recording = Some(PendingRecording {
+        self.pending = Some(Pending {
             started,
             events,
             message,
             review,
         });
+        true
     }
 
-    fn reviewed_points(&self, points: Vec<recorder::TempPoint>) -> Vec<ReviewedPoint> {
-        let library = self.core.library.handle.library();
-        let within = sqyre_persist::settings::bounds::RECORD_SNAP_POINT_PX
-            .clamp(self.core.settings.value.runtime.record_snap_point_px);
-        let ctx = PlaceCtx::now(&self.core);
-        points
-            .into_iter()
-            .map(|point| {
-                let near = nearest_point(library, (point.x, point.y), within, &ctx);
-                ReviewedPoint {
-                    near: near.map(|(point, off)| NearPoint {
-                        label: format!(
-                            "Use {} in {} ({off} px away)",
-                            point.name.as_str(),
-                            point.program.as_str()
-                        ),
-                        point,
-                        used: false,
-                    }),
-                    offered: point.name.clone(),
-                    name: point.name,
-                }
-            })
-            .collect()
+    /// Whether a recording waits for its answer.
+    pub(super) fn asks(&self) -> bool {
+        self.pending.is_some()
     }
 
-    /// Add the recording that was asked about. One that could not be
-    /// added is still there to add.
-    pub(crate) fn add_recorded(&mut self) {
-        if self.refused_by_run(Path::root(), "add the recording") {
-            return;
-        }
-        if let Some(recording) = self.pending_recording.take() {
-            if !self.insert_recorded(&recording) {
-                self.pending_recording = Some(recording);
-            }
-        }
+    /// Drop the recording that was asked about.
+    pub(super) fn drop_recording(&mut self) {
+        self.pending = None;
     }
 
-    /// The actions a recording's events make, and the Temporary points
-    /// they name: none of the `typed` names, which others have.
-    fn recorded_actions(
+    /// What to add of the recording that was asked about, its points made
+    /// at `primary`; why not, when it cannot be added as it is.
+    pub(super) fn chosen(
         &self,
-        started: std::time::Instant,
-        events: &[sqyre_bridges::RecordEvent],
-        typed: &[&str],
-    ) -> (Vec<Action>, Vec<recorder::TempPoint>) {
-        let thresholds = recorder::Thresholds {
-            wait_ms: i64::from(self.core.settings.value.runtime.record_wait_threshold_ms),
-            move_min_px: self.core.settings.value.runtime.record_move_min_distance,
-            tap_max_ms: i64::from(self.core.settings.value.runtime.record_tap_max_ms),
-        };
-        let mut used_names = temporary::names(self.core.library.handle.library(), |at| &at.points);
-        used_names.extend(typed.iter().map(|name| (*name).to_string()));
-        recorder::events_to_actions(events, started, &thresholds, &used_names)
+        core: &Core,
+        primary: Option<Resolution>,
+    ) -> Option<Result<Chosen, String>> {
+        self.pending
+            .as_ref()
+            .map(|pending| pending.chosen_ops(core, primary))
     }
 
-    /// Insert a recording's actions at the selected place, with their
-    /// Temporary points, as one commit. Whether it landed.
-    fn insert_recorded(&mut self, recording: &PendingRecording) -> bool {
-        let Some(macro_id) = self.macros.selected() else {
-            return false;
-        };
-        let (actions, points) = match self.chosen_of(recording) {
-            Ok(chosen) => chosen,
-            Err(message) => {
-                self.core.report.error(Path::macro_(macro_id), message);
-                return false;
-            }
-        };
-        let monitors = self.core.platform.adapters.monitors.monitors();
+    pub(super) fn view(&mut self) -> Option<(&str, &mut Review)> {
+        let pending = self.pending.as_mut()?;
+        Some((pending.message.as_str(), &mut pending.review))
+    }
+}
+
+impl Pending {
+    fn chosen_ops(&self, core: &Core, primary: Option<Resolution>) -> Result<Chosen, String> {
+        let (actions, points) = self.chosen(core)?;
+        let library = core.library.handle.library();
+        let monitors = core.platform.adapters.monitors.monitors();
         let created = points.iter().map(|point| {
-            let library = self.core.library.handle.library();
-            let at = temporary::place(library, self.primary_resolution, &monitors, &point.name)?;
+            let at = temporary::place(library, primary, &monitors, &point.name)?;
             Some(Op::create(at, monitor_point(&monitors, point.x, point.y)))
         });
-        let Some(ops) = created.collect::<Option<Vec<Op>>>() else {
-            self.core.report.error(
-                Path::macro_(macro_id),
-                "The Temporary program is missing, so the recording was not inserted",
-            );
-            return false;
-        };
-        self.macros.insert_actions(&mut self.core, ops, actions)
+        let points = created
+            .collect::<Option<Vec<Op>>>()
+            .ok_or("The Temporary program is missing, so the recording was not inserted")?;
+        Ok(Chosen { points, actions })
     }
 
     /// The actions and new points the review leaves of a recording; why
     /// not, when it cannot be added as it is.
-    fn chosen_of(
-        &self,
-        recording: &PendingRecording,
-    ) -> Result<(Vec<Action>, Vec<recorder::TempPoint>), String> {
-        let review = &recording.review;
+    fn chosen(&self, core: &Core) -> Result<(Vec<Action>, Vec<recorder::TempPoint>), String> {
+        let review = &self.review;
         let typed: Vec<&str> = review
             .points
             .iter()
             .filter_map(ReviewedPoint::typed)
             .collect();
-        let (actions, points) = self.recorded_actions(recording.started, &recording.events, &typed);
-        let library = self.core.library.handle.library();
+        let (actions, points) = recorded_actions(core, self.started, &self.events, &typed);
+        let library = core.library.handle.library();
         let mut taken: HashSet<NameKey> = temporary::names(library, |at| &at.points)
             .iter()
             .map(|name| NameKey::of(name))
@@ -291,4 +218,48 @@ impl SqyreApp {
         }
         Ok((kept, made))
     }
+}
+
+fn reviewed_points(core: &Core, points: Vec<recorder::TempPoint>) -> Vec<ReviewedPoint> {
+    let library = core.library.handle.library();
+    let within = sqyre_persist::settings::bounds::RECORD_SNAP_POINT_PX
+        .clamp(core.settings.value.runtime.record_snap_point_px);
+    let ctx = PlaceCtx::now(core);
+    points
+        .into_iter()
+        .map(|point| {
+            let near = nearest_point(library, (point.x, point.y), within, &ctx);
+            ReviewedPoint {
+                near: near.map(|(point, off)| NearPoint {
+                    label: format!(
+                        "Use {} in {} ({off} px away)",
+                        point.name.as_str(),
+                        point.program.as_str()
+                    ),
+                    point,
+                    used: false,
+                }),
+                offered: point.name.clone(),
+                name: point.name,
+            }
+        })
+        .collect()
+}
+
+/// The actions a recording's events make, and the Temporary points
+/// they name: none of the `typed` names, which others have.
+fn recorded_actions(
+    core: &Core,
+    started: std::time::Instant,
+    events: &[RecordEvent],
+    typed: &[&str],
+) -> (Vec<Action>, Vec<recorder::TempPoint>) {
+    let thresholds = recorder::Thresholds {
+        wait_ms: i64::from(core.settings.value.runtime.record_wait_threshold_ms),
+        move_min_px: core.settings.value.runtime.record_move_min_distance,
+        tap_max_ms: i64::from(core.settings.value.runtime.record_tap_max_ms),
+    };
+    let mut used_names = temporary::names(core.library.handle.library(), |at| &at.points);
+    used_names.extend(typed.iter().map(|name| (*name).to_string()));
+    recorder::events_to_actions(events, started, &thresholds, &used_names)
 }

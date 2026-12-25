@@ -90,7 +90,6 @@ use data::lists::active_bucket;
 use data::window_picker::{ProgramIcon, WindowPicker};
 use draft_slot::Rebased;
 use logs::LogsWindow;
-use macros::recording::PendingRecording;
 use macros::{MacroEdits, MacroPage};
 use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
@@ -167,8 +166,6 @@ pub struct SqyreApp {
     update: updates::UpdateState,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     click_marker: feedback::ClickMarker,
-    /// A finished recording awaiting its answer.
-    pending_recording: Option<PendingRecording>,
     /// What showed after the last sync of the forms: where their unsaved
     /// edits are.
     shown: Option<unsaved::Place>,
@@ -399,7 +396,6 @@ impl SqyreApp {
             update: updates::UpdateState::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             click_marker: feedback::ClickMarker::default(),
-            pending_recording: None,
             shown: None,
             leaving: None,
             run: RunState::default(),
@@ -1994,10 +1990,7 @@ impl App for SqyreApp {
             palette: self.palette.view(),
             chooser_rows: run.chooser_rows,
             key_record: macros.key_record,
-            recorded: self
-                .pending_recording
-                .as_mut()
-                .map(|recording| (recording.message.as_str(), &mut recording.review)),
+            recorded: macros.recorded,
             logs: self.logs.view(),
             intro: self.intro.as_deref(),
             choice: self

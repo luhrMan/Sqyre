@@ -141,7 +141,7 @@ fn temporary_points(app: &SqyreApp) -> Vec<String> {
 #[test]
 fn a_recording_is_added_as_one_commit_when_asked() {
     let (mut app, _dir) = click_recorded();
-    let review = &app.pending_recording.as_ref().expect("asks").review;
+    let review = &app.macros.recorded.pending.as_ref().expect("asks").review;
     let labels = review.actions.iter().map(|action| action.label.as_str());
     let asked = labels.collect::<Vec<_>>().join("\n");
     let (moved, pressed) = (asked.find("Move"), asked.find("Press"));
@@ -149,7 +149,7 @@ fn a_recording_is_added_as_one_commit_when_asked() {
     assert_eq!(tree_labels(&mut app), ["Loop"], "not added yet");
 
     app.apply(vec![Intent::Confirm(recorded_path())]);
-    assert!(app.pending_recording.is_none());
+    assert!(!app.macros.asks_about_recording());
     let labels = tree_labels(&mut app);
     assert_eq!(labels.len(), 3, "{labels:?}");
     assert!(labels[1].contains("Move") && labels[2].contains("Press"));
@@ -174,7 +174,7 @@ fn a_cancelled_recording_leaves_nothing_behind() {
     ] {
         let (mut app, _dir) = click_recorded();
         app.apply(vec![end]);
-        assert!(app.pending_recording.is_none());
+        assert!(!app.macros.asks_about_recording());
         app.apply(vec![Intent::Confirm(recorded_path())]);
         assert_eq!(tree_labels(&mut app), ["Loop"]);
         assert!(temporary_points(&app).is_empty());
@@ -196,7 +196,7 @@ fn a_recording_names_its_points_when_it_is_added() {
 
 /// Its review, to choose in.
 fn review(app: &mut SqyreApp) -> &mut Review {
-    &mut app.pending_recording.as_mut().expect("asks").review
+    &mut app.macros.recorded.pending.as_mut().expect("asks").review
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn only_the_checked_actions_of_a_recording_are_added() {
     }
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(
-        app.pending_recording.is_some(),
+        app.macros.asks_about_recording(),
         "nothing to add: it says so"
     );
 }
@@ -227,7 +227,7 @@ fn a_recorded_point_takes_the_name_typed_for_it() {
     temporary::create_point(&mut app.core, primary, 5, 5).expect("a pick lands");
     review(&mut app).points[0].name = "rec001".into();
     app.apply(vec![Intent::Confirm(recorded_path())]);
-    assert!(app.pending_recording.is_some(), "the name is taken");
+    assert!(app.macros.asks_about_recording(), "the name is taken");
 
     review(&mut app).points[0].name = "Chest".into();
     app.apply(vec![Intent::Confirm(recorded_path())]);
@@ -239,7 +239,7 @@ fn a_recorded_point_takes_the_name_typed_for_it() {
 fn a_recorded_move_can_go_to_a_saved_point_nearby() {
     let (app, _dir) = click_recorded();
     let events = {
-        let pending = app.pending_recording.as_ref().expect("asks");
+        let pending = app.macros.recorded.pending.as_ref().expect("asks");
         (pending.started, pending.events.clone())
     };
     let mut app = app;
@@ -290,7 +290,7 @@ fn a_recording_waits_for_a_run_to_end() {
     app.launch_selected();
     assert!(app.run.is_running());
     app.apply(vec![Intent::Confirm(recorded_path())]);
-    assert!(app.pending_recording.is_some(), "still there to add");
+    assert!(app.macros.asks_about_recording(), "still there to add");
     assert_eq!(tree_labels(&mut app), ["Loop"]);
 
     crate::test_support::forget_run(&mut app);
@@ -314,7 +314,7 @@ fn the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go() {
 
     let (mut app, _dir) = click_recorded();
     press(&mut app);
-    assert!(app.pending_recording.is_some(), "the last one is kept");
+    assert!(app.macros.asks_about_recording(), "the last one is kept");
     assert!(says(&app, "Add or cancel the last recording first"));
 
     app.apply(vec![Intent::Close(recorded_path())]);
@@ -343,7 +343,7 @@ fn an_empty_recording_asks_nothing() {
     app.core.platform.bridges.recording.arm();
     app.core.platform.bridges.recording.on_escape();
     app.poll();
-    assert!(app.pending_recording.is_none());
+    assert!(!app.macros.asks_about_recording());
 }
 
 #[test]
@@ -351,7 +351,7 @@ fn a_recording_whose_save_fails_can_be_added_again() {
     let (mut app, _dir) = click_recorded();
     let refused = refuse_saves(&app);
     app.apply(vec![Intent::Confirm(recorded_path())]);
-    assert!(app.pending_recording.is_some(), "still there to add");
+    assert!(app.macros.asks_about_recording(), "still there to add");
     assert_eq!(tree_labels(&mut app), ["Loop"]);
     drop(refused);
     app.apply(vec![Intent::Confirm(recorded_path())]);
