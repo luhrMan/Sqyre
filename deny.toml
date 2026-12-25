@@ -87,6 +87,7 @@ name = "sqyre-android"
 wrappers = [
   "sqyre-capture",
   "sqyre-input",
+  "sqyre-probe",
   "sqyre-app",
   "sqyre-overlay",
 ]

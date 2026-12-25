@@ -172,7 +172,7 @@ Build the APK first with `make android`; it includes the x86_64 library by defau
 ## Tests
 
 - **Desktop:** `make fmt`, `make check` and `make test`. The pure `sqyre-android` modules (frame packing, frame store, gesture planning, status codes, app-list parsing, document picks, notification handlers) and the crop kernels in `sqyre-capture` run here.
-- **Android compile:** `make android-check` — in the Android devcontainer and the CI `test` job — checks `sqyre-app` plus `sqyre-capture` and `sqyre-input`. `sqyre-probe` checks desktop sessions: it compiles for Android because `sqyre-app` links it, but never probes there. It fetches the embedded OCR models on first run.
+- **Android compile:** `make android-check` — in the Android devcontainer and the CI `test` job — checks `sqyre-app` plus `sqyre-capture` and `sqyre-input`. `sqyre-app` pulls in `sqyre-probe`, which builds the Settings → Permissions rows on Android; its desktop session probe compiles there but never runs. It fetches the embedded OCR models on first run.
 - **Device or emulator:** by hand, at each phase's exit criteria, with `make android-emulator` or `make android-emulator-headless` plus `scripts/android/emulator.sh screenshot`. Emulators are not in CI yet.
 
 ## Out of scope

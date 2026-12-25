@@ -7,6 +7,7 @@ use crate::PermissionItem;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionRow {
     pub id: String,
+    pub section: crate::PermissionSection,
     pub title: String,
     pub summary: String,
     pub status: crate::PermStatus,
@@ -14,6 +15,51 @@ pub struct PermissionRow {
     pub setup_steps: Vec<String>,
     /// A shell command the user can copy (e.g. `sudo usermod …`).
     pub copy_command: Option<String>,
+    /// The system prompt or settings page the row's button opens.
+    pub fix: Option<PermissionFix>,
+}
+
+/// A system prompt or settings page where the user grants a permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermissionFix {
+    AllowRecording,
+    AccessibilitySettings,
+    NotificationSettings,
+}
+
+impl PermissionFix {
+    /// Every fix.
+    pub const ALL: &'static [PermissionFix] = &[
+        PermissionFix::AllowRecording,
+        PermissionFix::AccessibilitySettings,
+        PermissionFix::NotificationSettings,
+    ];
+
+    /// The row button's label.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AllowRecording => "Allow screen recording",
+            Self::AccessibilitySettings => "Open accessibility settings",
+            Self::NotificationSettings => "Open notification settings",
+        }
+    }
+
+    /// The row button's name in a UI path.
+    pub const fn field(self) -> &'static str {
+        match self {
+            Self::AllowRecording => "perm-fix-recording",
+            Self::AccessibilitySettings => "perm-fix-accessibility",
+            Self::NotificationSettings => "perm-fix-notifications",
+        }
+    }
+}
+
+/// Changes when a permission may have changed outside the page, so the
+/// rows are read again. Constant where nothing reports such changes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PermissionsEpoch {
+    shown: u64,
+    projection: Option<sqyre_android::Projection>,
 }
 
 impl PermissionRow {
@@ -39,12 +85,14 @@ impl From<&PermissionItem> for PermissionRow {
     fn from(item: &PermissionItem) -> Self {
         Self {
             id: item.id.to_string(),
+            section: item.section,
             title: item.title.to_string(),
             summary: item.summary.to_string(),
             status: item.status,
             detail: item.detail.clone(),
             setup_steps: item.setup_steps.clone(),
             copy_command: item.copy_command.clone(),
+            fix: None,
         }
     }
 }
@@ -52,16 +100,28 @@ impl From<&PermissionItem> for PermissionRow {
 /// Why the probe could not answer.
 #[derive(Debug, thiserror::Error)]
 pub enum ProbeError {
-    #[error("permissions are not available here")]
-    Unavailable,
+    #[error("this system has no such settings page")]
+    NoFixPage,
     #[error("the permissions probe panicked")]
     Panicked,
+    #[error(transparent)]
+    Android(#[from] sqyre_android::AndroidError),
 }
 
 /// Run the in-app probe and build its rows. Blocking (the caller
 /// runs it off the UI thread, through Jobs).
 pub fn probe_permissions() -> Result<Vec<PermissionRow>, ProbeError> {
     backend::probe()
+}
+
+/// The current [`PermissionsEpoch`]. Cheap enough to read every frame.
+pub fn permissions_epoch() -> PermissionsEpoch {
+    backend::epoch()
+}
+
+/// Open the prompt or settings page behind a row's button.
+pub fn open_fix(fix: PermissionFix) -> Result<(), ProbeError> {
+    backend::open_fix(fix)
 }
 
 /// Forget the portal ScreenCast/Remote Desktop grants. Returns
@@ -96,7 +156,7 @@ pub fn open_system_shortcuts() {
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod backend {
-    use super::{PermissionRow, ProbeError};
+    use super::{PermissionFix, PermissionRow, PermissionsEpoch, ProbeError};
 
     pub(super) fn probe() -> Result<Vec<PermissionRow>, ProbeError> {
         let opts = crate::ProbeOptions {
@@ -109,6 +169,15 @@ mod backend {
         }))
         .map_err(|_| ProbeError::Panicked)?;
         Ok(items.iter().map(PermissionRow::from).collect())
+    }
+
+    pub(super) fn epoch() -> PermissionsEpoch {
+        PermissionsEpoch::default()
+    }
+
+    /// Desktop rows carry steps and portal buttons, never a fix page.
+    pub(super) fn open_fix(_fix: PermissionFix) -> Result<(), ProbeError> {
+        Err(ProbeError::NoFixPage)
     }
 
     pub(super) fn revoke() -> bool {
@@ -148,12 +217,37 @@ mod backend {
     }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(target_os = "android")]
 mod backend {
-    use super::{PermissionRow, ProbeError};
+    use super::{PermissionFix, PermissionRow, PermissionsEpoch, ProbeError};
+    use sqyre_android::{bridge, frames};
 
     pub(super) fn probe() -> Result<Vec<PermissionRow>, ProbeError> {
-        Err(ProbeError::Unavailable)
+        Ok(crate::android_rows::rows(
+            frames().projection(),
+            bridge::accessibility_enabled(),
+            bridge::notifications_enabled(),
+        ))
+    }
+
+    pub(super) fn epoch() -> PermissionsEpoch {
+        PermissionsEpoch {
+            shown: frames().shell_shown_count(),
+            projection: Some(frames().projection()),
+        }
+    }
+
+    pub(super) fn open_fix(fix: PermissionFix) -> Result<(), ProbeError> {
+        match fix {
+            // Rearming starts a fresh check, which would clear a failed
+            // request's error: only once the prompt was asked for.
+            PermissionFix::AllowRecording => {
+                bridge::request_projection().inspect(|()| frames().rearm())
+            }
+            PermissionFix::AccessibilitySettings => bridge::open_accessibility_settings(),
+            PermissionFix::NotificationSettings => bridge::open_notification_settings(),
+        }
+        .map_err(ProbeError::from)
     }
 
     pub(super) fn revoke() -> bool {
@@ -184,12 +278,14 @@ mod tests {
     fn portal_revocable_only_for_granted_portal_rows() {
         let row = |id: &str, status: PermStatus| PermissionRow {
             id: id.into(),
+            section: crate::PermissionSection::Screen,
             title: id.into(),
             summary: String::new(),
             status,
             detail: None,
             setup_steps: Vec::new(),
             copy_command: None,
+            fix: None,
         };
         assert!(row("screen_recording", PermStatus::Granted).portal_revocable());
         assert!(row("automation_input", PermStatus::Granted).portal_revocable());

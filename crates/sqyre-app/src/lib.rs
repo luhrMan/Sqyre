@@ -434,6 +434,8 @@ pub struct SqyreApp {
     permissions_error: Option<String>,
     permissions_only_needed: bool,
     permissions_tried: bool,
+    /// What the last probe started under: a new epoch probes again.
+    permissions_epoch: sqyre_probe::PermissionsEpoch,
     /// The window picker over the selected program's
     /// running-program row, while it stands open.
     window_picker: Option<WindowPicker>,
@@ -771,6 +773,7 @@ impl SqyreApp {
             permissions_error: None,
             permissions_only_needed: false,
             permissions_tried: false,
+            permissions_epoch: sqyre_probe::PermissionsEpoch::default(),
             window_picker: None,
             image_pick: None,
             window_picker_seen_open: false,
@@ -1681,6 +1684,13 @@ impl SqyreApp {
                 } else {
                     sqyre_probe::open_system_shortcuts();
                 }
+            } else if let Some(&fix) = sqyre_probe::PermissionFix::ALL
+                .iter()
+                .find(|fix| has(fix.field()))
+            {
+                if let Err(error) = sqyre_probe::open_fix(fix) {
+                    self.permissions_error = Some(error.to_string());
+                }
             } else if has("panic-save") {
                 if let Some(wire) = self.panic_captured.take() {
                     if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
@@ -2367,6 +2377,9 @@ impl App for SqyreApp {
         // Page-shell syncs: the probe job, the chooser queue, the
         // run Prompt's drafts, and the Logs window's follow.
         self.poll_permissions();
+        if self.permissions_epoch != sqyre_probe::permissions_epoch() {
+            self.maybe_start_permissions_probe();
+        }
         self.drain_fired();
         self.drain_record_request();
         self.sync_prompt();

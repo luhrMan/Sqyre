@@ -403,10 +403,8 @@ pub struct PermissionsView<'a> {
 
 impl View for PermissionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.section_heading("Desktop permissions", None, "", |_| {});
-        cx.text(
-            "Grant these so capture, recording, hotkeys, and macro playback work on your session.",
-        );
+        cx.section_heading("Permissions", None, "", |_| {});
+        cx.text("Grant these so macros can see the screen, act on it, and be started and stopped.");
         cx.horizontal(|cx| {
             if cx.icon_button_enabled(
                 ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
@@ -428,7 +426,7 @@ impl View for PermissionsView<'_> {
         if self.probing {
             cx.horizontal(|cx| {
                 cx.spinner();
-                cx.text("Probing screen capture, portals, and input access…");
+                cx.text("Checking permissions…");
             });
         }
         if let Some(error) = self.error {
@@ -437,52 +435,72 @@ impl View for PermissionsView<'_> {
         if self.rows.is_empty() {
             if !self.probing {
                 cx.text("No permission data yet");
-                cx.text("Refresh runs checks for screen capture, portals, and input access.");
+                cx.text("Refresh checks what Sqyre may see, control, and listen to.");
             }
             return;
         }
         let only_needed = *self.only_needed;
+        let shown = |row: &sqyre_probe::PermissionRow| {
+            !only_needed || row.status == sqyre_probe::PermStatus::Needed
+        };
         cx.scroll_vertical(|cx| {
-            for (index, view) in self.rows.iter().enumerate() {
-                let row = view.row;
-                if only_needed && row.status != sqyre_probe::PermStatus::Needed {
+            for &section in sqyre_probe::PermissionSection::ALL {
+                if !self
+                    .rows
+                    .iter()
+                    .any(|view| view.row.section == section && shown(view.row))
+                {
                     continue;
                 }
-                cx.text(&format!("{} — {}", row.title, row.status.label()));
-                cx.text(&row.summary);
-                if let Some(detail) = &row.detail {
-                    cx.text(detail);
-                }
-                for step in &row.setup_steps {
-                    cx.text(&format!("• {step}"));
-                }
-                if let Some(command) = &row.copy_command {
-                    super::show_command(cx, command);
-                }
-                let base = cx.path().child(Segment::Index(index));
-                cx.horizontal(|cx| {
-                    if let Some(label) = view.share_label {
-                        if cx.icon_button(ActionIconSpec::Glyph(glyph::PLAY), label) {
-                            cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
+                cx.group_heading(section.title());
+                for (index, view) in self.rows.iter().enumerate() {
+                    let row = view.row;
+                    if row.section != section || !shown(row) {
+                        continue;
+                    }
+                    cx.text(&format!("{} — {}", row.title, row.status.label()));
+                    cx.text(&row.summary);
+                    if let Some(detail) = &row.detail {
+                        cx.text(detail);
+                    }
+                    for step in &row.setup_steps {
+                        cx.text(&format!("• {step}"));
+                    }
+                    if let Some(command) = &row.copy_command {
+                        super::show_command(cx, command);
+                    }
+                    let base = cx.path().child(Segment::Index(index));
+                    cx.horizontal(|cx| {
+                        if let Some(label) = view.share_label {
+                            if cx.icon_button(ActionIconSpec::Glyph(glyph::PLAY), label) {
+                                cx.intent(Intent::Edited(base.child(Segment::Field("perm-share"))));
+                            }
                         }
-                    }
-                    if view.show_revoke
-                        && cx.icon_button_kind(
-                            ActionIconSpec::Glyph(glyph::TRASH),
-                            "Revoke",
-                            sqyre_ui::ButtonKind::Danger,
-                            true,
-                            "",
-                        )
-                    {
-                        cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
-                    }
-                    if let Some(label) = view.shortcuts_label {
-                        if cx.icon_button(ActionIconSpec::Glyph(glyph::GEAR), label) {
-                            cx.intent(Intent::Edited(base.child(Segment::Field("perm-shortcuts"))));
+                        if view.show_revoke
+                            && cx.icon_button_kind(
+                                ActionIconSpec::Glyph(glyph::TRASH),
+                                "Revoke",
+                                sqyre_ui::ButtonKind::Danger,
+                                true,
+                                "",
+                            )
+                        {
+                            cx.intent(Intent::Edited(base.child(Segment::Field("perm-revoke"))));
                         }
-                    }
-                });
+                        if let Some(fix) = row.fix {
+                            if cx.icon_button(ActionIconSpec::Glyph(glyph::GEAR), fix.label()) {
+                                cx.intent(Intent::Edited(base.child(Segment::Field(fix.field()))));
+                            }
+                        }
+                        if let Some(label) = view.shortcuts_label {
+                            if cx.icon_button(ActionIconSpec::Glyph(glyph::GEAR), label) {
+                                cx.intent(Intent::Edited(
+                                    base.child(Segment::Field("perm-shortcuts")),
+                                ));
+                            }
+                        }
+                    });
+                }
             }
         });
     }

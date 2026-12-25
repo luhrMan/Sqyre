@@ -55,6 +55,7 @@ impl SqyreApp {
             return;
         }
         self.permissions_tried = true;
+        self.permissions_epoch = sqyre_probe::permissions_epoch();
         self.permissions_probing = true;
         self.permissions_error = None;
         let job = self
