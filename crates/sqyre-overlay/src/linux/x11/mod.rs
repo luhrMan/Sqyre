@@ -573,9 +573,10 @@ fn create_button(
         if state.passthrough_hits && state.click_through {
             paint::apply_empty_input_shape(state.display.as_ptr(), hit);
         } else {
-            paint::apply_rounded_input(
+            paint::apply_rounded_region(
                 state.display.as_ptr(),
                 hit,
+                SHAPE_INPUT,
                 spec.face.w,
                 spec.face.h,
                 spec.face.corner_radius,
@@ -1117,7 +1118,7 @@ fn sync_hit_input(
     if (state.passthrough_hits && state.click_through) || !input_enabled {
         paint::apply_empty_input_shape(state.display.as_ptr(), hit);
     } else {
-        paint::apply_rounded_input(state.display.as_ptr(), hit, w, h, radius);
+        paint::apply_rounded_region(state.display.as_ptr(), hit, SHAPE_INPUT, w, h, radius);
     }
 }
 

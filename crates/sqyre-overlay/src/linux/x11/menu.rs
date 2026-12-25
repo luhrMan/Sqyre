@@ -196,10 +196,10 @@ pub(super) fn create_menu_window(
             .map_err(|_| OverlayError::CreateWindow("menu"))?
             .window;
         register_overlay_window(state.display.as_ptr(), state.root, face, OVERLAY_WM_TITLE);
-        let radius = tip_corner_px(1.0).round().max(0.0) as i32;
-        let mut rects = paint::rounded_rect_xrectangles(w as i32, h as i32, radius);
-        paint::apply_shape_region(state.display.as_ptr(), face, SHAPE_BOUNDING, &mut rects);
-        paint::apply_rounded_input(state.display.as_ptr(), face, w, h, tip_corner_px(1.0));
+        for kind in [SHAPE_BOUNDING, SHAPE_INPUT] {
+            let radius = tip_corner_px(1.0);
+            paint::apply_rounded_region(state.display.as_ptr(), face, kind, w, h, radius);
+        }
         Ok(face)
     }
 }
