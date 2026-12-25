@@ -9,8 +9,7 @@ use sqyre_domain::Wait;
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
     Bounded, ColorSource, CoordRef, Count, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, Move,
-    NameKey, NameRule, ProgramEntityKind, ResolveError, ScalarValue, VariableStore, Visit,
-    WaitMode,
+    NameKey, NameRule, ProgramEntityKind, ScalarValue, VariableStore, Visit, WaitMode,
 };
 use sqyre_domain::{ForEachCell, ForEachRow};
 use thiserror::Error;
@@ -80,10 +79,6 @@ pub enum ValidateError {
     /// A macro playback delay lies outside its allowed range.
     #[error("{field}: must be between {} and {}", range.min, range.max)]
     MacroDelayOutOfRange { field: &'static str, range: Bounded },
-    #[error("invalid search area (width={width} height={height}); need positive dimensions")]
-    EmptySearchArea { width: i32, height: i32 },
-    #[error("search area dimensions too large ({width}x{height})")]
-    SearchAreaTooLarge { width: i32, height: i32 },
     /// A problem in one action's fields.
     #[error("{}: {problem}", action.label())]
     Action {
@@ -183,12 +178,6 @@ pub enum EntryCheck {
     Error(ValidateError),
 }
 
-impl EntryCheck {
-    pub fn blocks_submit(&self) -> bool {
-        matches!(self, Self::Error(_))
-    }
-}
-
 impl From<Result<()>> for EntryCheck {
     fn from(result: Result<()>) -> Self {
         match result {
@@ -196,17 +185,6 @@ impl From<Result<()>> for EntryCheck {
             Err(error) => Self::Error(error),
         }
     }
-}
-
-/// `base`, or `base 2`, `base 3`, … — the first name `exists` rejects.
-pub fn unique_name(base: &str, exists: impl Fn(&str) -> bool) -> String {
-    if !exists(base) {
-        return base.to_string();
-    }
-    (2..)
-        .map(|i| format!("{base} {i}"))
-        .find(|candidate| !exists(candidate))
-        .unwrap_or_default()
 }
 
 /// Characters illegal in Windows filenames. Linux forbids `/` and NUL (included here /
@@ -288,11 +266,6 @@ pub fn validate_name(kind: EntityKind, name: &str) -> Result<()> {
     Ok(())
 }
 
-/// Whether `name` is reserved for an entity of `kind` that Sqyre creates.
-pub fn is_reserved_name(kind: EntityKind, name: &str) -> bool {
-    kind.spec().reservation(name).is_some()
-}
-
 /// Catalog entity name (program, item, search area, mask, collection, variant):
 /// [`validate_fs_component_name`] plus the `~` catalog-key delimiter.
 pub fn validate_entity_name(name: &str) -> Result<()> {
@@ -334,56 +307,6 @@ fn is_windows_reserved_device_name(name: &str) -> bool {
             | "LPT8"
             | "LPT9"
     )
-}
-
-/// When all four coords are numeric literals, require positive width/height.
-/// Variable refs (`${…}`) skip the bounds check.
-pub fn validate_search_area_literal_bounds(
-    left: &str,
-    top: &str,
-    right: &str,
-    bottom: &str,
-) -> Result<()> {
-    let Some(lx) = parse_coord_literal(left) else {
-        return Ok(());
-    };
-    let Some(ty) = parse_coord_literal(top) else {
-        return Ok(());
-    };
-    let Some(rx) = parse_coord_literal(right) else {
-        return Ok(());
-    };
-    let Some(by) = parse_coord_literal(bottom) else {
-        return Ok(());
-    };
-    let (lx, rx) = if lx <= rx { (lx, rx) } else { (rx, lx) };
-    let (ty, by) = if ty <= by { (ty, by) } else { (by, ty) };
-    let w = rx - lx;
-    let h = by - ty;
-    if w <= 0 || h <= 0 {
-        return Err(ValidateError::EmptySearchArea {
-            width: w,
-            height: h,
-        });
-    }
-    if w > 1 << 16 || h > 1 << 16 {
-        return Err(ValidateError::SearchAreaTooLarge {
-            width: w,
-            height: h,
-        });
-    }
-    Ok(())
-}
-
-fn parse_coord_literal(s: &str) -> Option<i32> {
-    let s = s.trim();
-    if s.is_empty() || sqyre_domain::varref::contains(s) {
-        return None;
-    }
-    if let Ok(i) = s.parse::<i32>() {
-        return Some(i);
-    }
-    s.parse::<f64>().ok().map(|f| f as i32)
 }
 
 pub fn validate_variable_name(name: &str) -> Result<()> {
@@ -497,46 +420,6 @@ fn scratch_variables(macro_: &Macro) -> VariableStore {
         vars.set(name.clone(), val.clone());
     }
     vars
-}
-
-/// Live expression preview for Set-value editing.
-///
-/// Returns `Ok("")` for empty input; `Ok("= …")` when all refs have values;
-/// `Ok("valid (result depends on runtime values)")` when refs are missing/unknown;
-/// `Err` when the expression is structurally invalid.
-pub fn preview_calculate(expr: &str, macro_: &Macro) -> std::result::Result<String, ResolveError> {
-    if expr.trim().is_empty() {
-        return Ok(String::new());
-    }
-
-    let mut vars = scratch_variables(macro_);
-
-    let mut runtime_dependent = false;
-    for name in sqyre_domain::varref::names(expr) {
-        let name = name.trim();
-        if name.is_empty() {
-            continue;
-        }
-        if vars.get(&NameKey::of(name)).is_none() {
-            vars.set(name, ScalarValue::Int(0));
-            runtime_dependent = true;
-        }
-    }
-
-    let res = evaluate_expression(expr, &vars)?;
-    if runtime_dependent || unknown_variables(expr, Some(macro_)).is_some() {
-        return Ok("valid (result depends on runtime values)".into());
-    }
-    Ok(format!("= {}", format_preview_number(res)))
-}
-
-fn format_preview_number(f: f64) -> String {
-    // Format floats with default precision (no trailing zeros).
-    if f.fract() == 0.0 && f.is_finite() && f.abs() <= i64::MAX as f64 {
-        format!("{}", f as i64)
-    } else {
-        format!("{f}")
-    }
 }
 
 /// Set-variable value: plain text allowed; invalid arithmetic blocks.
@@ -1082,54 +965,6 @@ fn check_child_placement(parent: ActionType, child: ActionType) -> Result<()> {
     }
 }
 
-/// Every action in `root` whose parent cannot hold it, with the reason.
-pub fn misplaced_actions(
-    root: &Action,
-) -> Vec<(
-    sqyre_domain::EntityId<sqyre_domain::kind::Action>,
-    ValidateError,
-)> {
-    fn collect(
-        action: &Action,
-        out: &mut Vec<(
-            sqyre_domain::EntityId<sqyre_domain::kind::Action>,
-            ValidateError,
-        )>,
-    ) {
-        let parent = action.action_type();
-        for child in action.children() {
-            if !sqyre_domain::placement_allows(parent, child.action_type()) {
-                out.push((
-                    child.id,
-                    ValidateError::Placement {
-                        child: child.action_type(),
-                        parent,
-                    },
-                ));
-            }
-            collect(child, out);
-        }
-        if let Some(else_kids) = action.else_children() {
-            for child in else_kids {
-                if !sqyre_domain::placement_allows(parent, child.action_type()) {
-                    out.push((
-                        child.id,
-                        ValidateError::Placement {
-                            child: child.action_type(),
-                            parent,
-                        },
-                    ));
-                }
-                collect(child, out);
-            }
-        }
-    }
-
-    let mut out = Vec::new();
-    collect(root, &mut out);
-    out
-}
-
 fn validate_action_tree_with(
     action: &Action,
     macro_: Option<&Macro>,
@@ -1247,16 +1082,6 @@ mod tests {
         }
         let good = search(&["Game~Bag", "game~bag~Gold", "{Items}"]);
         assert!(validate_action_persist(&good, None).is_ok());
-    }
-
-    #[test]
-    fn unique_name_appends_the_first_free_counter() {
-        assert_eq!(unique_name("Item", |_| false), "Item");
-        assert_eq!(unique_name("Item", |n| n == "Item"), "Item 2");
-        assert_eq!(
-            unique_name("Item", |n| n == "Item" || n == "Item 2"),
-            "Item 3"
-        );
     }
 
     #[test]
@@ -1387,7 +1212,6 @@ mod tests {
         );
         let unknown = || UnknownVariables(vec!["x".into()]);
         assert_eq!(EntryCheck::Warn(unknown()), EntryCheck::Warn(unknown()));
-        assert!(!EntryCheck::Warn(unknown()).blocks_submit());
     }
 
     #[test]
@@ -1419,26 +1243,6 @@ mod tests {
             },
             ..Default::default()
         }
-    }
-
-    #[test]
-    fn search_area_bounds_skips_non_literal_and_rejects_bad_dims() {
-        // Any non-literal coord (empty or {var}) skips the bounds check.
-        assert!(validate_search_area_literal_bounds("", "0", "10", "10").is_ok());
-        assert!(validate_search_area_literal_bounds("0", "{y}", "10", "10").is_ok());
-        assert!(validate_search_area_literal_bounds("0", "0", "", "10").is_ok());
-        assert!(validate_search_area_literal_bounds("0", "0", "10", " ").is_ok());
-        // Float literals coerce to i32.
-        assert!(validate_search_area_literal_bounds("0.0", "0.0", "10.9", "10.9").is_ok());
-        // Zero-size dims rejected.
-        assert!(validate_search_area_literal_bounds("5", "5", "5", "10").is_err());
-        // Swapped corners normalize before measuring.
-        assert!(validate_search_area_literal_bounds("10", "10", "0", "0").is_ok());
-        // Absurdly large dims rejected.
-        let err = validate_search_area_literal_bounds("0", "0", "70000", "10")
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("too large"), "{err}");
     }
 
     #[test]
@@ -1577,13 +1381,6 @@ mod tests {
         assert!(validate_variable_assignment_name("a+1").is_err());
     }
 
-    #[test]
-    fn search_area_literal_bounds() {
-        assert!(validate_search_area_literal_bounds("0", "0", "10", "10").is_ok());
-        assert!(validate_search_area_literal_bounds("10", "10", "10", "10").is_err());
-        assert!(validate_search_area_literal_bounds("{a}", "0", "10", "10").is_ok());
-    }
-
     fn continue_key_wait(keys: &[Key]) -> Action {
         Action::new(ActionKind::continue_key_wait("", keys.to_vec()))
     }
@@ -1658,31 +1455,6 @@ mod tests {
     }
 
     #[test]
-    fn misplaced_actions_finds_each_misplaced_node() {
-        let key = Action::blank(ActionType::NavigateKey);
-        let key_id = key.id;
-        let mut select = Action::blank(ActionType::NavigateSelect);
-        let wait = Action::blank(ActionType::Wait);
-        let wait_id = wait.id;
-        select
-            .children_mut()
-            .expect("navigate select children")
-            .push(wait);
-        let root = Action::new(ActionKind::Loop(Loop {
-            name: "root".into(),
-            count: Some(sqyre_domain::Count::Times(1)),
-            condition: None,
-            subactions: vec![key, select],
-        }));
-        let ids: Vec<_> = misplaced_actions(&root)
-            .into_iter()
-            .map(|(id, _)| id)
-            .collect();
-        assert!(ids.contains(&key_id), "misplaced key reported");
-        assert!(ids.contains(&wait_id), "misplaced wait reported");
-    }
-
-    #[test]
     fn validate_action_focus_window_previous_needs_no_target() {
         let focus = |previous| {
             Action::new(ActionKind::FocusWindow(FocusWindow {
@@ -1725,13 +1497,24 @@ mod tests {
         );
         m.init_runtime_variables();
 
-        assert!(!validate_set_variable_value("hello world", Some(&m)).blocks_submit());
-        assert!(!validate_set_variable_value("Mistfall Hunter Item", None).blocks_submit());
-        assert!(!validate_set_variable_value("1+{x}", Some(&m)).blocks_submit());
+        assert_eq!(
+            validate_set_variable_value("hello world", Some(&m)),
+            EntryCheck::Ok
+        );
+        assert_eq!(
+            validate_set_variable_value("Mistfall Hunter Item", None),
+            EntryCheck::Ok
+        );
+        assert_eq!(
+            validate_set_variable_value("1+{x}", Some(&m)),
+            EntryCheck::Ok
+        );
         let missing = validate_set_variable_value("{missing}", Some(&m));
-        assert!(!missing.blocks_submit());
         assert!(matches!(missing, EntryCheck::Warn(_)));
-        assert!(validate_set_variable_value("1 + ", Some(&m)).blocks_submit());
+        assert!(matches!(
+            validate_set_variable_value("1 + ", Some(&m)),
+            EntryCheck::Error(_)
+        ));
     }
 
     #[test]
@@ -1773,52 +1556,6 @@ mod tests {
     }
 
     #[test]
-    fn preview_calculate_examples() {
-        use sqyre_domain::{root_loop, Action, ActionKind, VariableAssignment};
-
-        let mut m = Macro::new(0, vec![]);
-        m.variable_decls.insert(
-            sqyre_domain::EntityName::new("count"),
-            VariableDecl {
-                type_: VariableType::Number,
-                initial_value: "5".into(),
-                description: String::new(),
-            },
-        );
-        m.variable_decls.insert(
-            sqyre_domain::EntityName::new("label"),
-            VariableDecl {
-                type_: VariableType::Text,
-                initial_value: String::new(),
-                description: String::new(),
-            },
-        );
-        m.root = root_loop(vec![Action::new(ActionKind::SetVariable(SetVariable {
-            assignments: vec![VariableAssignment::new(
-                "result",
-                sqyre_domain::ScalarValue::String("0".into()),
-            )],
-        }))]);
-        m.init_runtime_variables();
-
-        assert_eq!(preview_calculate("", &m).unwrap(), "");
-        assert_eq!(preview_calculate("2 + 3", &m).unwrap(), "= 5");
-        assert_eq!(preview_calculate("{count} * 2", &m).unwrap(), "= 10");
-        assert_eq!(
-            preview_calculate("{label} + 1", &m).unwrap(),
-            "valid (result depends on runtime values)"
-        );
-        assert_eq!(
-            preview_calculate("{result} + 1", &m).unwrap(),
-            "valid (result depends on runtime values)"
-        );
-        assert_eq!(
-            preview_calculate("{missing} + 1", &m).unwrap(),
-            "valid (result depends on runtime values)"
-        );
-    }
-
-    #[test]
     fn validate_action_rejects_bad_variable_name() {
         let a = Action::new(ActionKind::SetVariable(SetVariable {
             assignments: vec![VariableAssignment::new(
@@ -1836,10 +1573,13 @@ mod tests {
 
     #[test]
     fn validate_numeric_without_macro_still_checks_structure() {
-        assert!(!validate_numeric_expression("100", None).blocks_submit());
-        assert!(!validate_numeric_expression("1+2", None).blocks_submit());
-        assert!(validate_numeric_expression("1 + ", None).blocks_submit());
-        assert!(!validate_numeric_expression("{x}", None).blocks_submit());
+        assert_eq!(validate_numeric_expression("100", None), EntryCheck::Ok);
+        assert_eq!(validate_numeric_expression("1+2", None), EntryCheck::Ok);
+        assert!(matches!(
+            validate_numeric_expression("1 + ", None),
+            EntryCheck::Error(_)
+        ));
+        assert_eq!(validate_numeric_expression("{x}", None), EntryCheck::Ok);
     }
 
     #[test]
@@ -1855,10 +1595,8 @@ mod tests {
         );
         m.init_runtime_variables();
         let ok = validate_variable_references("{x}", Some(&m));
-        assert!(!ok.blocks_submit());
         assert!(matches!(ok, EntryCheck::Ok));
         let warn = validate_variable_references("{missing}", Some(&m));
-        assert!(!warn.blocks_submit());
         assert!(matches!(warn, EntryCheck::Warn(_)));
     }
 
