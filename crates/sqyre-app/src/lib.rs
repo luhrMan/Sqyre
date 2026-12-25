@@ -190,9 +190,6 @@ pub struct SqyreApp {
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
     status_seen: u64,
-    /// The live primary monitor's resolution at load: geometry
-    /// buckets recorded there win (the executor's placement rule).
-    primary_resolution: Option<Resolution>,
     recomputes: u64,
     /// The library generation the derived caches were built from.
     refreshed: u64,
@@ -327,7 +324,6 @@ impl SqyreApp {
         // a log line, never a refused start.
         let prune_error = sqyre_persist::prune_trash(data_dir, std::time::SystemTime::now()).err();
         let mut handle = LibraryHandle::load(data_dir);
-        let primary_resolution = adapters.monitors.primary_resolution();
         let bridges = Bridges::new(android::continue_source());
         let shared = SharedSinks::default();
         let (settings, settings_error) = match Settings::load(data_dir) {
@@ -359,6 +355,7 @@ impl SqyreApp {
                 handle,
                 generation: 0,
                 data_dir: data_dir.clone(),
+                primary: adapters.monitors.primary_resolution(),
                 live_filters,
                 followed_tags: None,
                 lookup,
@@ -401,7 +398,6 @@ impl SqyreApp {
             run: RunState::default(),
             problem_gen: u64::MAX,
             status_seen: 0,
-            primary_resolution,
             recomputes: 0,
             refreshed: 0,
             page: PageKind::Macros,
@@ -653,7 +649,7 @@ impl SqyreApp {
             .selected_program
             .and_then(|id| library.programs().by_id(id))
             .map(|(_, program)| program)
-            .and_then(|program| active_bucket(program, self.primary_resolution));
+            .and_then(|program| active_bucket(program, self.core.library.primary));
         if let (Some(program_id), Some(selection)) = (self.selected_program, self.selected_data) {
             let (_, program) = library
                 .programs()
@@ -699,7 +695,7 @@ impl SqyreApp {
         let geometries = build_coord_geometries(
             &library,
             &self.core.library.data_dir,
-            self.primary_resolution,
+            self.core.library.primary,
         );
         self.core.cx.set_library(LibraryCx {
             options,
@@ -865,7 +861,6 @@ impl SqyreApp {
     /// Offer in the palette what can be done now.
     fn rebuild_palette(&mut self) {
         let offer = Offer {
-            primary: self.primary_resolution,
             running: self.run.is_running(),
             macro_selected: self.macros.selected().is_some(),
         };

@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{ProgramEntityKind, Resolution};
+use sqyre_domain::ProgramEntityKind;
 use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
 
 use crate::catalog::item_icon;
@@ -45,9 +45,6 @@ struct Entry {
 
 /// What the entries depend on besides the library.
 pub(crate) struct Offer {
-    /// The jumps are to what is recorded at this resolution, when a
-    /// program has it.
-    pub(crate) primary: Option<Resolution>,
     /// A macro runs, so nothing that changes the library is offered.
     pub(crate) running: bool,
     pub(crate) macro_selected: bool,
@@ -175,7 +172,7 @@ impl Palette {
                 asks: on(PageKind::Data, [Request::Select(program_path(program_id))]),
                 jump: true,
             });
-            let bucket = active_bucket(program, offer.primary);
+            let bucket = active_bucket(program, data.primary);
             for kind in ProgramEntityKind::ALL {
                 for (entity, name) in entities_of(program, kind, bucket) {
                     let icon = match entity {

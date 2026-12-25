@@ -184,8 +184,7 @@ fn a_cancelled_recording_leaves_nothing_behind() {
 #[test]
 fn a_recording_names_its_points_when_it_is_added() {
     let (mut app, _dir) = click_recorded();
-    let primary = app.primary_resolution;
-    temporary::create_point(&mut app.core, primary, 5, 5).expect("a pick lands");
+    temporary::create_point(&mut app.core, 5, 5).expect("a pick lands");
     assert_eq!(temporary_points(&app), ["Rec001"]);
 
     app.apply(vec![Intent::Confirm(recorded_path())]);
@@ -223,8 +222,7 @@ fn only_the_checked_actions_of_a_recording_are_added() {
 #[test]
 fn a_recorded_point_takes_the_name_typed_for_it() {
     let (mut app, _dir) = click_recorded();
-    let primary = app.primary_resolution;
-    temporary::create_point(&mut app.core, primary, 5, 5).expect("a pick lands");
+    temporary::create_point(&mut app.core, 5, 5).expect("a pick lands");
     review(&mut app).points[0].name = "rec001".into();
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(app.macros.asks_about_recording(), "the name is taken");

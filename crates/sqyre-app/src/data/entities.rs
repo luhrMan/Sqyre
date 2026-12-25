@@ -237,10 +237,10 @@ impl SqyreApp {
         let before = existing_entities(
             program,
             kind,
-            active_bucket(program, self.primary_resolution),
+            active_bucket(program, self.core.library.primary),
         );
         let name = format!("New {}", kind.spec().title);
-        let at = self.data_bucket.or(self.primary_resolution);
+        let at = self.data_bucket.or(self.core.library.primary);
         let no_resolution = || {
             "No screen resolution is recorded for this program, and no primary monitor is available"
                 .to_string()
@@ -289,7 +289,7 @@ impl SqyreApp {
         let Some((_, program)) = library.programs().by_id(program_id) else {
             return;
         };
-        let bucket = active_bucket(program, self.primary_resolution);
+        let bucket = active_bucket(program, self.core.library.primary);
         let mut held = entities_of(program, kind, bucket).into_iter();
         if let Some((selection, _)) = held.find(|(entity, _)| !before.contains(entity)) {
             self.selected_data = Some(selection);

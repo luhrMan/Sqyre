@@ -69,7 +69,7 @@ impl SqyreApp {
                     library
                         .programs()
                         .by_id(program_id)
-                        .and_then(|(_, program)| active_bucket(program, self.primary_resolution))
+                        .and_then(|(_, program)| active_bucket(program, self.core.library.primary))
                 };
                 self.recompute_program_rows();
                 self.recompute_data_rows();
@@ -94,7 +94,7 @@ impl SqyreApp {
                 if self.selected_program != Some(id) || self.selected_broken_program.is_some() {
                     let program = self.core.library.handle.library().programs().by_id(id);
                     let bucket = program
-                        .and_then(|(_, program)| active_bucket(program, self.primary_resolution));
+                        .and_then(|(_, program)| active_bucket(program, self.core.library.primary));
                     self.selected_program = Some(id);
                     self.selected_broken_program = None;
                     self.selected_data = None;
@@ -120,7 +120,7 @@ impl SqyreApp {
         let all = searching || self.core.settings.value.ui.show_empty_program_headers;
         let holds = |id: EntityId<kind::Program>| {
             let program = library.programs().by_id(id);
-            program.is_some_and(|(_, p)| tab_holds(p, self.data_tab, self.primary_resolution))
+            program.is_some_and(|(_, p)| tab_holds(p, self.data_tab, self.core.library.primary))
         };
         let mut loaded: Vec<ProgramListRow> = self
             .program_names

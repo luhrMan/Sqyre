@@ -19,7 +19,7 @@ fn with_an_area() -> (Harness<SqyreApp>, tempfile::TempDir) {
     let made = Op::create::<SearchArea>(
         InProgram {
             program: target.expect("the program"),
-            at: app.primary_resolution.expect("a monitor"),
+            at: app.core.library.primary.expect("a monitor"),
             name: sqyre_domain::EntityName::new("Zone"),
         },
         SearchArea {
@@ -87,7 +87,7 @@ fn an_opened_point_shows_its_monitor() {
     let made = Op::create::<Point>(
         InProgram {
             program: target.expect("the program"),
-            at: app.primary_resolution.expect("a monitor"),
+            at: app.core.library.primary.expect("a monitor"),
             name: sqyre_domain::EntityName::new("Spot"),
         },
         Point::default(),

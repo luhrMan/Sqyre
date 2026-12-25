@@ -63,11 +63,8 @@ impl SqyreApp {
         loop {
             let answered = self.answered_area();
             let default = self.settings.open_default();
-            let primary = self.primary_resolution;
             let core = &mut self.core;
-            let picked = self
-                .macros
-                .poll_screen_pick(core, default, answered, primary);
+            let picked = self.macros.poll_screen_pick(core, default, answered);
             match picked {
                 Some(Answer::Field(edit)) => self.edit_form_action(|action| edit.write(action)),
                 Some(Answer::Prompt { question, wire }) => self.run.set_answer(question, &wire),
@@ -129,8 +126,7 @@ impl SqyreApp {
     /// added is still there to add.
     pub(crate) fn add_recorded(&mut self) {
         if !self.refused_by_run(Path::root(), "add the recording") {
-            let primary = self.primary_resolution;
-            self.macros.add_recorded(&mut self.core, primary);
+            self.macros.add_recorded(&mut self.core);
         }
     }
 }

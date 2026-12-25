@@ -5,7 +5,7 @@
 mod tests;
 
 use sqyre_bridges::{ClickTarget, Picked};
-use sqyre_domain::{kind, Action, AreaTarget, CoordRef, EntityId, Resolution, Rgb};
+use sqyre_domain::{kind, Action, AreaTarget, CoordRef, EntityId, Rgb};
 use sqyre_ui::{Path, Segment};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use {crate::placement::centre, sqyre_ports::DesktopRect};
@@ -214,7 +214,7 @@ impl ScreenPicker {
 
     /// The next thing picked (`recording-input.md`), to be put where it
     /// goes before the one after is asked for. A finished pick's point or
-    /// area becomes a Temporary-program entity, made at `primary`; a color
+    /// area becomes a Temporary-program entity; a color
     /// sample is read at the picked spot, its failure reported on the
     /// asking form. Hotkeys resume. A pick whose form is gone changes
     /// nothing. A cells pick goes on, drag after drag, until Esc.
@@ -223,7 +223,6 @@ impl ScreenPicker {
         core: &mut Core,
         form: Option<&Action>,
         answered: Option<AreaRef>,
-        primary: Option<Resolution>,
     ) -> Option<Answer> {
         while self.is_armed() {
             let picked = core.platform.bridges.screen_click.take()?;
@@ -243,8 +242,8 @@ impl ScreenPicker {
             }
             let wire = match picked {
                 Picked::Cancelled | Picked::Cells { .. } => None,
-                Picked::Point { x, y } => temporary::create_point(core, primary, x, y),
-                Picked::Area { rect, .. } => temporary::create_area(core, primary, rect),
+                Picked::Point { x, y } => temporary::create_point(core, x, y),
+                Picked::Area { rect, .. } => temporary::create_area(core, rect),
                 Picked::Color { x, y } => match sample_color(core, x, y) {
                     Ok(rgb) => Some(rgb.to_string()),
                     Err(error) => {

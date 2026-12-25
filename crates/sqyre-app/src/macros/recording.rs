@@ -6,9 +6,7 @@ mod tests;
 use std::collections::HashSet;
 
 use sqyre_bridges::RecordEvent;
-use sqyre_domain::{
-    kind, Action, ActionKind, CoordRef, EntityRef, NameKey, PointTarget, Resolution,
-};
+use sqyre_domain::{kind, Action, ActionKind, CoordRef, EntityRef, NameKey, PointTarget};
 use sqyre_persist::Op;
 
 use super::temporary::{self, monitor_point};
@@ -132,16 +130,11 @@ impl Recorded {
         self.pending = None;
     }
 
-    /// What to add of the recording that was asked about, its points made
-    /// at `primary`; why not, when it cannot be added as it is.
-    pub(super) fn chosen(
-        &self,
-        core: &Core,
-        primary: Option<Resolution>,
-    ) -> Option<Result<Chosen, String>> {
-        self.pending
-            .as_ref()
-            .map(|pending| pending.chosen_ops(core, primary))
+    /// What to add of the recording that was asked about; why not, when it
+    /// cannot be added as it is.
+    pub(super) fn chosen(&self, core: &Core) -> Option<Result<Chosen, String>> {
+        let pending = self.pending.as_ref();
+        pending.map(|pending| pending.chosen_ops(core))
     }
 
     pub(super) fn view(&mut self) -> Option<(&str, &mut Review)> {
@@ -151,12 +144,11 @@ impl Recorded {
 }
 
 impl Pending {
-    fn chosen_ops(&self, core: &Core, primary: Option<Resolution>) -> Result<Chosen, String> {
+    fn chosen_ops(&self, core: &Core) -> Result<Chosen, String> {
         let (actions, points) = self.chosen(core)?;
-        let library = core.library.handle.library();
         let monitors = core.platform.adapters.monitors.monitors();
         let created = points.iter().map(|point| {
-            let at = temporary::place(library, primary, &monitors, &point.name)?;
+            let at = temporary::place(&core.library, &monitors, &point.name)?;
             Some(Op::create(at, monitor_point(&monitors, point.x, point.y)))
         });
         let points = created

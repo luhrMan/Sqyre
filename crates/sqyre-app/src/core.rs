@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
-use sqyre_domain::{NameKey, TagName};
+use sqyre_domain::{NameKey, Resolution, TagName};
 use sqyre_persist::settings::bounds::SOUND_VOLUME;
 use sqyre_persist::{DataDir, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer};
 use sqyre_ports::Cue;
@@ -34,6 +34,10 @@ pub(crate) struct LibraryData {
     /// a reload. The caches are rebuilt when it has moved.
     pub(crate) generation: u64,
     pub(crate) data_dir: DataDir,
+    /// The primary monitor's resolution at startup: of a program's
+    /// recordings of its places, the one made at it counts, and new
+    /// places are recorded at it.
+    pub(crate) primary: Option<Resolution>,
     /// The tags whose macros' hotkeys are armed; none arms them all, and
     /// a blank one stands for untagged macros. Saved in the settings.
     pub(crate) live_filters: Vec<TagName>,

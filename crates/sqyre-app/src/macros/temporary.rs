@@ -14,7 +14,7 @@ use sqyre_persist::{InProgram, Library, OfProgram, Op};
 use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::Path;
 
-use crate::core::Core;
+use crate::core::{Core, LibraryData};
 use crate::{recorder, seed};
 
 /// Absolute desktop pixels to the monitor-relative point the
@@ -57,27 +57,18 @@ pub(super) fn monitor_point(monitors: &[Monitor], x: i32, y: i32) -> Point {
 /// Create the Temporary program's next `RecNNN` point at a
 /// picked spot (monitor-relative, as the recorder's points
 /// are), returning its wire reference.
-pub(super) fn create_point(
-    core: &mut Core,
-    primary: Option<Resolution>,
-    x: i32,
-    y: i32,
-) -> Option<String> {
+pub(super) fn create_point(core: &mut Core, x: i32, y: i32) -> Option<String> {
     let library = core.library.handle.library();
     let name = recorder::next_name(&names(library, |at| &at.points));
     let monitors = core.platform.adapters.monitors.monitors();
-    let at = place(library, primary, &monitors, &name)?;
+    let at = place(&core.library, &monitors, &name)?;
     let op = Op::create(at, monitor_point(&monitors, x, y));
     commit(core, op, &name)
 }
 
 /// Create the Temporary program's next `RecNNN` search area
 /// over a picked rectangle, returning its wire reference.
-pub(super) fn create_area(
-    core: &mut Core,
-    primary: Option<Resolution>,
-    rect: DesktopRect,
-) -> Option<String> {
+pub(super) fn create_area(core: &mut Core, rect: DesktopRect) -> Option<String> {
     let library = core.library.handle.library();
     let name = recorder::next_name(&names(library, |at| &at.search_areas));
     let monitors = core.platform.adapters.monitors.monitors();
@@ -90,7 +81,7 @@ pub(super) fn create_area(
         bottom_y: ScalarValue::Int(i64::from(y + rect.h)),
         ..SearchArea::default()
     };
-    let op = Op::create(place(library, primary, &monitors, &name)?, area);
+    let op = Op::create(place(&core.library, &monitors, &name)?, area);
     commit(core, op, &name)
 }
 
@@ -102,18 +93,19 @@ fn commit(core: &mut Core, op: Op, name: &str) -> Option<String> {
 }
 
 /// Where a new Temporary point or search area called `name` goes:
-/// at the `primary` resolution. `None` without that program.
+/// at the primary monitor's resolution. `None` without that program.
 pub(super) fn place<K: OfProgram<At = Resolution>>(
-    library: &Library,
-    primary: Option<Resolution>,
+    data: &LibraryData,
     monitors: &[Monitor],
     name: &str,
 ) -> Option<InProgram<K>> {
+    let library = data.handle.library();
     let programs = library.programs();
     let id = programs.id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))?;
     Some(InProgram {
         program: library.target::<kind::Program>(id)?,
-        at: primary
+        at: data
+            .primary
             .or_else(|| monitors.first().and_then(|m| m.resolution()))
             .unwrap_or_else(seed::fallback_resolution),
         name: EntityName::new(name),

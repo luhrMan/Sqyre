@@ -16,9 +16,7 @@ mod variables;
 use std::time::Instant;
 
 use sqyre_bridges::RecordEvent;
-use sqyre_domain::{
-    kind, Action, CoordRef, EntityId, EntityName, Macro, MacroMeta, Resolution, TagName,
-};
+use sqyre_domain::{kind, Action, CoordRef, EntityId, EntityName, Macro, MacroMeta, TagName};
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
@@ -510,17 +508,15 @@ impl MacroPage {
     }
 
     /// The next thing picked on the desktop, to be put where it goes
-    /// before the one after is asked for. A new point or area is made at
-    /// the `primary` resolution.
+    /// before the one after is asked for.
     pub(crate) fn poll_screen_pick(
         &mut self,
         core: &mut Core,
         default: Option<&Action>,
         answered: Option<CoordRef<kind::SearchArea>>,
-        primary: Option<Resolution>,
     ) -> Option<Answer> {
         let form = self.actions.form_on_show(default);
-        self.screen_picker.poll(core, form, answered, primary)
+        self.screen_picker.poll(core, form, answered)
     }
 
     /// Ask whether to add a finished recording. Whether it made any action
@@ -545,13 +541,12 @@ impl MacroPage {
     }
 
     /// Insert the recording that was asked about at the selected place,
-    /// with its Temporary points made at the `primary` resolution, as one
-    /// commit. One that does not land is still there to add.
-    pub(crate) fn add_recorded(&mut self, core: &mut Core, primary: Option<Resolution>) {
+    /// as one commit. One that does not land is still there to add.
+    pub(crate) fn add_recorded(&mut self, core: &mut Core) {
         let Some(macro_) = self.selection.loaded else {
             return;
         };
-        let landed = match self.recorded.chosen(core, primary) {
+        let landed = match self.recorded.chosen(core) {
             Some(Ok(chosen)) => self
                 .actions
                 .insert(core, macro_, chosen.points, chosen.actions),
