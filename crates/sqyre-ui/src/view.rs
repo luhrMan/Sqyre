@@ -301,218 +301,177 @@ impl RefOptions {
     }
 }
 
-/// The `ViewCx` the shell hands the walk: services capability answers,
-/// the session problems, and the app's reference options. Owned
-/// `Arc`s, so the app can store it by value and `frame()` can hand
-/// out `&dyn ViewCx` into itself; the problems sit behind a mutex the
-/// app reports through.
+/// The `ViewCx` the shell hands the walk: the session problems, what the
+/// app derived from its library and selection, and what app and shell
+/// tell each other about the window. The app keeps one for its whole
+/// life, so a library change replaces only [`LibraryCx`].
 pub struct FrameCx {
     services: std::sync::Arc<Services>,
     problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
-    options: std::sync::Arc<RefOptions>,
-    geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
-    /// `(left, right)` panel open state, shared with the app
-    /// behind a mutex like the problems: the app saves it in
+    library: LibraryCx,
+    /// Whether the left and right panels show: the app saves it in
     /// settings, the walk reads it here.
-    panels: std::sync::Arc<parking_lot::Mutex<(bool, bool)>>,
+    panels: (bool, bool),
     /// Where the form on show is walked, and the path of what it edits,
     /// which its problems are reported at.
-    form_scope: std::sync::Arc<parking_lot::Mutex<Option<(Path, Path)>>>,
-    /// The selected macro's known variable spellings, for
-    /// completion; the app refreshes it with its derived data.
-    variables: std::sync::Arc<parking_lot::Mutex<Vec<String>>>,
-    /// Whether the window hides for an armed capture; the app
-    /// sets it from its settings and bridge states each batch.
-    hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
-    /// Whether the window hides in the system tray; the app sets it
-    /// from the tray menu's picks, the shell unmaps and remaps.
-    tray_hidden: std::sync::Arc<parking_lot::Mutex<bool>>,
-    /// Whether closing the window hides it in the tray.
-    close_to_tray: std::sync::Arc<parking_lot::Mutex<bool>>,
-    /// Whether the app has something to ask before its window closes.
-    ask_before_close: std::sync::Arc<parking_lot::Mutex<bool>>,
-    /// The window was closed to the tray, for the app to take.
-    closed: std::sync::Arc<parking_lot::Mutex<bool>>,
-    /// A focus request waiting for the shell to take it.
-    focus_request: std::sync::Arc<parking_lot::Mutex<bool>>,
-    /// A request to close egui's popups, waiting for the next frame.
-    close_popups_request: std::sync::Arc<parking_lot::Mutex<bool>>,
-    /// A quit request waiting for the shell to take it.
-    quit_request: std::sync::Arc<parking_lot::Mutex<bool>>,
-    copied_text: std::sync::Arc<parking_lot::Mutex<Option<String>>>,
-    /// The selected Image Search action's picked targets'
-    /// looks, aligned by index; the app refreshes it with its
-    /// derived data.
-    looks: std::sync::Arc<parking_lot::Mutex<Vec<TargetLook>>>,
+    form_scope: Option<(Path, Path)>,
+    /// The selected macro's known variable spellings, for completion.
+    variables: Vec<String>,
+    /// The selected Image Search action's picked targets' looks, aligned
+    /// by index.
+    looks: Vec<TargetLook>,
     /// The app's looks at monitors, for the canvases drawn over them.
-    monitor_looks:
-        std::sync::Arc<parking_lot::Mutex<Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>>>,
+    monitor_looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
+    /// Locked, not borrowed: the shell takes requests from it through
+    /// the `&dyn ViewCx` a frame lends out.
+    window: parking_lot::Mutex<WindowCx>,
+}
+
+/// What the walk reads that comes from the library alone: rebuilt
+/// whole when the library changes.
+#[derive(Default)]
+pub struct LibraryCx {
+    /// The reference pickers' options.
+    pub options: RefOptions,
+    /// The recorded points and search areas, for the canvases.
+    pub geometries: crate::widgets::coord::CoordGeometries,
+    /// Every bound program's saved process icon by name key.
+    pub program_icons: std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>,
+}
+
+/// What app and shell tell each other about the main window: how it
+/// stands, and requests that wait until the other side takes them. No
+/// library change touches it.
+#[derive(Default)]
+struct WindowCx {
+    /// The window hides for an armed capture.
+    hidden_for_recording: bool,
+    /// The window hides in the system tray.
+    tray_hidden: bool,
+    /// Closing the window hides it in the tray.
+    close_to_tray: bool,
+    /// The app has something to ask before its window closes.
+    ask_before_close: bool,
+    /// The window was closed and stayed, for the app to take.
+    closed: bool,
+    focus_requested: bool,
+    close_popups_requested: bool,
+    quit_requested: bool,
+    /// Text waiting to go to the clipboard.
+    copied_text: Option<String>,
     /// The layer that held keyboard focus at this frame's
     /// start, snapshotted by the root `ShowCx` (`snapshot_focus`).
-    focus_layer: std::sync::Arc<parking_lot::Mutex<Option<egui::LayerId>>>,
-    /// Every bound program's saved process icon by name key (the
-    /// app's derived data, rebuilt at commit; the selected
-    /// program's entry may freshen between commits when its file
-    /// derivation runs, like the variables above).
-    program_icons: std::sync::Arc<
-        parking_lot::Mutex<std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>>,
-    >,
+    focus_layer: Option<egui::LayerId>,
 }
 
 impl FrameCx {
+    /// Both panels open, and nothing derived yet.
     pub fn new(
         services: std::sync::Arc<Services>,
         problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
-        options: std::sync::Arc<RefOptions>,
-    ) -> Self {
-        Self::with_geometries(
-            services,
-            problems,
-            options,
-            std::sync::Arc::new(crate::widgets::coord::CoordGeometries::new()),
-        )
-    }
-
-    /// As [`FrameCx::new`], with the app's derived coordinate
-    /// geometries (rebuilt at commit).
-    pub fn with_geometries(
-        services: std::sync::Arc<Services>,
-        problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
-        options: std::sync::Arc<RefOptions>,
-        geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
-    ) -> Self {
-        Self::with_geometries_and_program_icons(
-            services,
-            problems,
-            options,
-            geometries,
-            std::collections::HashMap::new(),
-        )
-    }
-
-    /// As [`FrameCx::with_geometries`], with the app's derived
-    /// saved program icons (rebuilt at commit).
-    pub fn with_geometries_and_program_icons(
-        services: std::sync::Arc<Services>,
-        problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
-        options: std::sync::Arc<RefOptions>,
-        geometries: std::sync::Arc<crate::widgets::coord::CoordGeometries>,
-        program_icons: std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>,
     ) -> Self {
         Self {
             services,
             problems,
-            options,
-            geometries,
-            panels: std::sync::Arc::new(parking_lot::Mutex::new((true, true))),
-            form_scope: std::sync::Arc::default(),
-            variables: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
-            hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
-            tray_hidden: std::sync::Arc::new(parking_lot::Mutex::new(false)),
-            close_to_tray: std::sync::Arc::default(),
-            ask_before_close: std::sync::Arc::default(),
-            closed: std::sync::Arc::default(),
-            focus_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
-            close_popups_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
-            quit_request: std::sync::Arc::new(parking_lot::Mutex::new(false)),
-            copied_text: std::sync::Arc::default(),
-            looks: std::sync::Arc::new(parking_lot::Mutex::new(Vec::new())),
-            monitor_looks: std::sync::Arc::default(),
-            focus_layer: std::sync::Arc::new(parking_lot::Mutex::new(None)),
-            program_icons: std::sync::Arc::new(parking_lot::Mutex::new(program_icons)),
+            library: LibraryCx::default(),
+            panels: (true, true),
+            form_scope: None,
+            variables: Vec::new(),
+            looks: Vec::new(),
+            monitor_looks: Vec::new(),
+            window: parking_lot::Mutex::default(),
         }
     }
 
-    /// Replace every saved program icon (the app's derived data,
-    /// rebuilt at commit).
-    pub fn set_program_icons(
-        &self,
-        icons: std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>,
-    ) {
-        *self.program_icons.lock() = icons;
+    /// Replace what comes from the library, and nothing else.
+    pub fn set_library(&mut self, library: LibraryCx) {
+        self.library = library;
     }
 
     /// Set (or freshen) one program's saved icon.
-    pub fn set_program_icon(&self, program: &NameKey, icon: std::sync::Arc<[u8]>) {
-        self.program_icons.lock().insert(program.clone(), icon);
+    pub fn set_program_icon(&mut self, program: &NameKey, icon: std::sync::Arc<[u8]>) {
+        self.library.program_icons.insert(program.clone(), icon);
     }
 
     /// Set whether the left and right panels show (the app's
     /// saved settings, kept in step on every toggle).
-    pub fn set_panels(&self, left: bool, right: bool) {
-        *self.panels.lock() = (left, right);
+    pub fn set_panels(&mut self, left: bool, right: bool) {
+        self.panels = (left, right);
     }
 
     /// Set the form that edits something with a path of its own: the
     /// form's path and that one. Each field of the form then shows the
     /// problems reported at the same field of what it edits.
-    pub fn set_form_scope(&self, scope: Option<(Path, Path)>) {
-        *self.form_scope.lock() = scope;
+    pub fn set_form_scope(&mut self, scope: Option<(Path, Path)>) {
+        self.form_scope = scope;
     }
 
     /// Set the selected macro's known variable spellings (the
     /// app's derived data, rebuilt at commit and selection).
-    pub fn set_variable_names(&self, names: Vec<String>) {
-        *self.variables.lock() = names;
+    pub fn set_variable_names(&mut self, names: Vec<String>) {
+        self.variables = names;
+    }
+
+    /// Set the app's looks at monitors.
+    pub fn set_monitor_looks(
+        &mut self,
+        looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
+    ) {
+        self.monitor_looks = looks;
+    }
+
+    /// Set the selected Image Search action's picked targets'
+    /// looks, aligned by index (the app's derived data).
+    pub fn set_target_looks(&mut self, looks: Vec<TargetLook>) {
+        self.looks = looks;
     }
 
     /// Set whether the window hides for an armed capture.
     pub fn set_hidden_for_recording(&self, hidden: bool) {
-        *self.hidden.lock() = hidden;
+        self.window.lock().hidden_for_recording = hidden;
     }
 
     /// Set whether the window hides in the system tray.
     pub fn set_tray_hidden(&self, hidden: bool) {
-        *self.tray_hidden.lock() = hidden;
+        self.window.lock().tray_hidden = hidden;
     }
 
     /// Set whether closing the window hides it in the tray.
     pub fn set_close_to_tray(&self, on: bool) {
-        *self.close_to_tray.lock() = on;
+        self.window.lock().close_to_tray = on;
     }
 
     /// Set whether the app has something to ask before its window closes.
     pub fn set_ask_before_close(&self, on: bool) {
-        *self.ask_before_close.lock() = on;
+        self.window.lock().ask_before_close = on;
     }
 
     /// Whether the user closed the window, and it stayed for the app to
     /// say what happens, since last asked.
     pub fn take_closed(&self) -> bool {
-        std::mem::take(&mut *self.closed.lock())
+        std::mem::take(&mut self.window.lock().closed)
     }
 
     /// Ask the shell to focus the main window on its next frame.
     pub fn request_focus(&self) {
-        *self.focus_request.lock() = true;
+        self.window.lock().focus_requested = true;
     }
 
     /// Close every row menu and choice list at the next frame's
     /// start, before anything paints.
     pub fn request_close_popups(&self) {
-        *self.close_popups_request.lock() = true;
+        self.window.lock().close_popups_requested = true;
     }
 
     /// Put `text` on the clipboard on the next frame.
     pub fn copy_text(&self, text: String) {
-        *self.copied_text.lock() = Some(text);
+        self.window.lock().copied_text = Some(text);
     }
 
     /// Ask the shell to quit on its next frame, without showing
     /// the window first.
     pub fn request_quit(&self) {
-        *self.quit_request.lock() = true;
-    }
-
-    /// Set the app's looks at monitors.
-    pub fn set_monitor_looks(&self, looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>) {
-        *self.monitor_looks.lock() = looks;
-    }
-
-    /// Set the selected Image Search action's picked targets'
-    /// looks, aligned by index (the app's derived data).
-    pub fn set_target_looks(&self, looks: Vec<TargetLook>) {
-        *self.looks.lock() = looks;
+        self.window.lock().quit_requested = true;
     }
 }
 
@@ -522,7 +481,7 @@ impl ViewCx for FrameCx {
     }
 
     fn problems_at(&self, path: &Path) -> Vec<Problem> {
-        let edited = self.form_scope.lock().as_ref().and_then(|(form, edited)| {
+        let edited = self.form_scope.as_ref().and_then(|(form, edited)| {
             let field = path.segments().strip_prefix(form.segments())?;
             Some(
                 field
@@ -539,11 +498,11 @@ impl ViewCx for FrameCx {
     }
 
     fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
-        self.options.for_kind(kind).to_vec()
+        self.library.options.for_kind(kind).to_vec()
     }
 
     fn panel_open(&self, side: SidePanel) -> bool {
-        let (left, right) = *self.panels.lock();
+        let (left, right) = self.panels;
         match side {
             SidePanel::Left => left,
             SidePanel::Right => right,
@@ -551,52 +510,53 @@ impl ViewCx for FrameCx {
     }
 
     fn variable_names(&self) -> Vec<String> {
-        self.variables.lock().clone()
+        self.variables.clone()
     }
 
     fn hidden_for_recording(&self) -> bool {
-        *self.hidden.lock()
+        self.window.lock().hidden_for_recording
     }
 
     fn tray_hidden(&self) -> bool {
-        *self.tray_hidden.lock()
+        self.window.lock().tray_hidden
     }
 
     fn window_closed(&self) -> bool {
-        let stays = *self.close_to_tray.lock() || *self.ask_before_close.lock();
-        *self.closed.lock() |= stays;
+        let mut window = self.window.lock();
+        let stays = window.close_to_tray || window.ask_before_close;
+        window.closed |= stays;
         stays
     }
 
     fn take_focus_request(&self) -> bool {
-        std::mem::take(&mut *self.focus_request.lock())
+        std::mem::take(&mut self.window.lock().focus_requested)
     }
 
     fn take_close_popups_request(&self) -> bool {
-        std::mem::take(&mut *self.close_popups_request.lock())
+        std::mem::take(&mut self.window.lock().close_popups_requested)
     }
 
     fn take_copied_text(&self) -> Option<String> {
-        self.copied_text.lock().take()
+        self.window.lock().copied_text.take()
     }
 
     fn take_quit_request(&self) -> bool {
-        std::mem::take(&mut *self.quit_request.lock())
+        std::mem::take(&mut self.window.lock().quit_requested)
     }
 
     fn snapshot_focus(&self, ctx: &egui::Context) {
         let layer = ctx.memory(|m| m.focused()).and_then(|focused| {
             ctx.viewport(|v| v.prev_pass.widgets.get(focused).map(|w| w.layer_id))
         });
-        *self.focus_layer.lock() = layer;
+        self.window.lock().focus_layer = layer;
     }
 
     fn focus_layer_at_frame_start(&self) -> Option<egui::LayerId> {
-        *self.focus_layer.lock()
+        self.window.lock().focus_layer
     }
 
     fn target_looks(&self) -> Vec<TargetLook> {
-        self.looks.lock().clone()
+        self.looks.clone()
     }
 
     fn area_geometry(
@@ -605,6 +565,7 @@ impl ViewCx for FrameCx {
     ) -> Option<crate::widgets::coord::AreaGeometry> {
         match coord {
             CoordRef::Entity(target) => self
+                .library
                 .geometries
                 .area(target.area.program.key(), target.area.name.key())
                 .cloned(),
@@ -618,6 +579,7 @@ impl ViewCx for FrameCx {
     ) -> Option<crate::widgets::coord::PointGeometry> {
         match coord {
             CoordRef::Entity(sqyre_domain::PointTarget::Point(point)) => self
+                .library
                 .geometries
                 .point(point.program.key(), point.name.key())
                 .copied(),
@@ -626,13 +588,12 @@ impl ViewCx for FrameCx {
     }
 
     fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
-        let looks = self.monitor_looks.lock();
-        let look = looks.iter().find(|(slot, _)| *slot == monitor);
+        let look = self.monitor_looks.iter().find(|(slot, _)| *slot == monitor);
         look.map(|(_, look)| look.clone())
     }
 
     fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
-        self.program_icons.lock().get(program).cloned()
+        self.library.program_icons.get(program).cloned()
     }
 }
 
@@ -2315,13 +2276,14 @@ mod tests {
     fn program_icons_answer_by_name_key_and_freshen() {
         let mut icons = std::collections::HashMap::new();
         icons.insert(NameKey::of("Game"), std::sync::Arc::from(&b"icon"[..]));
-        let cx = FrameCx::with_geometries_and_program_icons(
+        let mut cx = FrameCx::new(
             std::sync::Arc::new(crate::Services::unavailable()),
             std::sync::Arc::new(parking_lot::Mutex::new(crate::problem::Problems::new())),
-            std::sync::Arc::new(RefOptions::default()),
-            std::sync::Arc::new(crate::widgets::coord::CoordGeometries::new()),
-            icons,
         );
+        cx.set_library(LibraryCx {
+            program_icons: icons,
+            ..LibraryCx::default()
+        });
         assert_eq!(
             cx.program_icon(&NameKey::of("game")).as_deref(),
             Some(&b"icon"[..]),
@@ -2334,7 +2296,7 @@ mod tests {
             Some(&b"new"[..]),
             "a freshened entry replaces the old bytes"
         );
-        cx.set_program_icons(std::collections::HashMap::new());
+        cx.set_library(LibraryCx::default());
         assert!(cx.program_icon(&NameKey::of("Game")).is_none());
     }
 }

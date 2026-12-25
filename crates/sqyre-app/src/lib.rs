@@ -69,7 +69,7 @@ use sqyre_executor::Launch;
 use sqyre_persist::{DataDir, LibraryHandle, ListSort, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs, MaskScrimState,
+    App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs, LibraryCx, MaskScrimState,
     PaletteRowView, Path, ProblemMark, Problems, ProcessIconView, Segment, Severity, SortDir,
     WindowPickerView, ZoomPress,
 };
@@ -585,13 +585,7 @@ impl SqyreApp {
             detection,
         ));
         let (macro_sort, items_sort) = saved_sorts(&settings);
-        let saved_icons = load_program_icons(handle.library(), data_dir);
-        let options = Arc::new(build_ref_options(
-            handle.library(),
-            &saved_icons,
-            &load_item_icons(handle.library(), data_dir),
-        ));
-        let cx = FrameCx::new(services.clone(), problems.clone(), options.clone());
+        let mut cx = FrameCx::new(services, problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let monitor_count = adapters.monitors.monitors().len();
         let tray = adapters.tray.clone();
@@ -611,7 +605,6 @@ impl SqyreApp {
                 platform: Platform {
                     adapters,
                     shared,
-                    services,
                     bridges,
                     jobs,
                 },
@@ -1107,23 +1100,17 @@ impl SqyreApp {
             self.core.library.data_dir.clone(),
         ));
         let program_icons = self.core.library.program_icons.clone();
-        let options = Arc::new(build_ref_options(
-            &library,
-            &program_icons,
-            &self.core.library.item_icons,
-        ));
-        let geometries = Arc::new(build_coord_geometries(
+        let options = build_ref_options(&library, &program_icons, &self.core.library.item_icons);
+        let geometries = build_coord_geometries(
             &library,
             &self.core.library.data_dir,
             self.primary_resolution,
-        ));
-        self.core.cx = FrameCx::with_geometries_and_program_icons(
-            self.core.platform.services.clone(),
-            self.core.report.problems.clone(),
+        );
+        self.core.cx.set_library(LibraryCx {
             options,
             geometries,
             program_icons,
-        );
+        });
         self.core.cx.set_panels(
             self.core.settings.value.ui.left_panel_open,
             self.core.settings.value.ui.right_panel_open,

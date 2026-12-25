@@ -19,7 +19,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - Ctrl (Cmd) with a click adds an action to the selection or takes it out, and Shift with a click or an arrow selects a range. The form stays on its action while that is still selected.
 - Copy, Cut, Delete and Alt+↑/↓ act on every selected action, with what is inside each; from the row menu of an action outside the selection, on that one. Alt+↑/↓ moves them only when they share a list.
-- Copy puts the actions on the clipboard as YAML text, so they paste into any macro. Cut deletes without asking. Paste adds the clipboard's actions where Add action would and selects them; text that holds none is refused with why.
+- Copy puts the actions on the clipboard as YAML text, so they paste into any macro. Cut puts them there too, then deletes them without asking. Paste adds the clipboard's actions where Add action would and selects them; text that holds none is refused with why.
 - A new or pasted action goes inside the selected action when that can hold others, else right after the last selected one, or at the macro's end with none selected.
 
 ### Else and Disable
@@ -53,7 +53,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### Several actions
 
-- the one where B is clicked and D Ctrl+clicked, then copied, pasted and cut with the keys → both are added after D in order and selected; the cut takes them out without asking, and one undo brings both back  
+- the one where B is clicked and D Ctrl+clicked, then copied, pasted and cut with the keys → both are added after D in order and selected; the cut puts them on the clipboard and takes them out without asking, and one undo brings both back  
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::several_actions_are_copied_pasted_and_cut_with_the_keys`
 - the one where B and C are selected and moved up twice, then deleted → they pass Find together and stop at the top; one prompt names 2 actions  
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::selected_actions_move_and_delete_together`

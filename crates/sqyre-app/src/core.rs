@@ -21,7 +21,8 @@ pub(crate) struct Core {
     pub(crate) platform: Platform,
     pub(crate) report: Report,
     pub(crate) settings: SettingsStore,
-    /// What a frame draws with, rebuilt from the library on a commit.
+    /// What a frame draws with. Its library part is rebuilt on a commit;
+    /// the rest lasts as long as the app.
     pub(crate) cx: FrameCx,
 }
 
@@ -160,7 +161,6 @@ impl Core {
 pub(crate) struct Platform {
     pub(crate) adapters: AdapterSet,
     pub(crate) shared: SharedSinks,
-    pub(crate) services: Arc<sqyre_ui::Services>,
     pub(crate) bridges: Bridges,
     pub(crate) jobs: Jobs,
 }

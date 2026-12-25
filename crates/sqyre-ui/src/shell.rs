@@ -556,7 +556,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 Arc::new(crate::Services::unavailable()),
                 Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-                Arc::new(crate::RefOptions::default()),
             ),
         };
         let mut shell = Shell::default();
@@ -592,7 +591,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(crate::Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-                std::sync::Arc::new(crate::RefOptions::default()),
             ),
         };
         let mut shell = Shell::default();
@@ -631,7 +629,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(crate::Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-                std::sync::Arc::new(crate::RefOptions::default()),
             ),
         };
         app.cx.set_tray_hidden(true);
@@ -662,7 +659,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(crate::Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-                std::sync::Arc::new(crate::RefOptions::default()),
             ),
         };
         let mut shell = Shell::default();
@@ -700,7 +696,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(crate::Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-                std::sync::Arc::new(crate::RefOptions::default()),
             ),
         };
         let mut shell = Shell::default();

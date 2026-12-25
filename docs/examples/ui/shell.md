@@ -52,7 +52,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A minimized, covered or hidden window draws nothing, and everything else goes on: macro hotkeys, the tray, on-screen buttons and a run's end work as if it were shown.
 - The desktop app installs a system-tray icon at startup. Its menu is Focus window, Hide application (checked while the window is hidden) and Quit, with a separator before Quit; left-clicking the icon while the window is hidden shows it.
-- Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first, unless unsaved edits are to be asked about: then the window comes to the front, whether it was hidden, minimized or behind another.
+- Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Nothing else does: a change to a macro or a program made meanwhile leaves it hidden. Quit closes the app without showing the window first, unless unsaved edits are to be asked about: then the window comes to the front, whether it was hidden, minimized or behind another.
 - With the settings on, closing the window hides it in the tray instead of quitting, and Sqyre starts hidden there. Without a tray neither happens.
 - A tray that cannot install is logged and the app runs without one; nothing else changes.
 
@@ -173,6 +173,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/startup/tests.rs::closing_the_window_goes_to_the_tray_only_when_wanted_and_there_is_one`
 - the one where the tray's Hide item is clicked from shown, clicked again, hidden again and then Focus window is clicked → hidden with the check mark synced, shown with a focus request, hidden, and shown
   `Test: crates/sqyre-app/src/tests.rs::tray_hide_toggle_and_focus_drive_the_window_hidden_state`
+- the one where a macro is made while the window hides in the tray → the window stays hidden  
+  `Test: crates/sqyre-app/src/tests.rs::a_library_change_leaves_a_hidden_window_in_the_tray`
 - the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden
   `Test: crates/sqyre-app/src/tests.rs::tray_quit_requests_close_without_showing_the_window`
 

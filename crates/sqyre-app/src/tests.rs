@@ -66,6 +66,20 @@ fn tray_hide_toggle_and_focus_drive_the_window_hidden_state() {
     assert_eq!(tray.hidden_syncs(), vec![true, false, true, false]);
 }
 
+/// A change made while the window hides in the tray, as from an
+/// overlay button's menu, leaves it there.
+#[test]
+fn a_library_change_leaves_a_hidden_window_in_the_tray() {
+    use sqyre_ui::ViewCx as _;
+
+    let (mut app, _dir) = fixture_app();
+    app.set_tray_visible(false);
+    let refreshed = app.recomputes;
+    tagged_macro(&mut app, "Farm", &[]);
+    assert!(app.recomputes > refreshed, "the library changed");
+    assert!(app.tray_hidden && app.core.cx.tray_hidden());
+}
+
 /// Quit from the tray asks the shell to close and leaves a
 /// hidden window hidden (no show-then-teardown flash).
 #[test]

@@ -1367,8 +1367,13 @@ fn several_actions_are_copied_pasted_and_cut_with_the_keys() {
     assert_eq!(harness.state().tree_selection().len(), 2, "the pasted ones");
 
     harness.press_clipboard(Cut);
-    harness.run_steps(2);
+    let mut cut = None;
+    for _ in 0..3 {
+        harness.run_steps(1);
+        cut = cut.or(harness.copied_text());
+    }
     assert_eq!(names(harness.state()), ["Find", "B", "C", "D"]);
+    assert_eq!(cut, Some(text), "a cut leaves them on the clipboard");
     let app = harness.state_mut();
     assert!(app.pending_delete.is_none(), "a cut does not ask");
     app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);

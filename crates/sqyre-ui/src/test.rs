@@ -552,7 +552,7 @@ mod tests {
     use crate::path::Path;
     use crate::problem::Problems;
     use crate::services::Services;
-    use crate::view::{Frame, RefOptions, Rest, ShowCx, View};
+    use crate::view::{Frame, Rest, ShowCx, View};
     use sqyre_theme::Theme;
 
     struct ButtonRoot;
@@ -594,7 +594,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -660,16 +659,18 @@ mod tests {
                 sqyre_domain::NameKey::of("Game"),
                 std::sync::Arc::from(&ONE_PIXEL_PNG[..]),
             );
+            let mut cx = crate::view::FrameCx::new(
+                std::sync::Arc::new(Services::unavailable()),
+                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
+            );
+            cx.set_library(crate::view::LibraryCx {
+                program_icons: icons,
+                ..Default::default()
+            });
             Self {
                 clicks: 0,
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::with_geometries_and_program_icons(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
-                    std::sync::Arc::new(crate::widgets::coord::CoordGeometries::new()),
-                    icons,
-                ),
+                cx,
             }
         }
     }
@@ -749,7 +750,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -831,7 +831,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -936,7 +935,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -1063,7 +1061,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run();
@@ -1144,7 +1141,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run();
@@ -1219,7 +1215,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(2);
@@ -1267,7 +1262,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -1349,7 +1343,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -1504,7 +1497,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -1605,7 +1597,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         // The popup's width, and its entry box's.
@@ -1725,7 +1716,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run();
@@ -1786,7 +1776,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(2);
@@ -1843,7 +1832,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -2057,7 +2045,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -2223,7 +2210,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(2);
@@ -2479,7 +2465,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(1);
@@ -2576,7 +2561,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(1);
@@ -2659,7 +2643,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             },
             [240.0, 200.0],
@@ -2740,7 +2723,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(1);
@@ -2817,7 +2799,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         }
     }
@@ -2916,7 +2897,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(1);
@@ -2989,7 +2969,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(2);
@@ -3112,7 +3091,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(1);
@@ -3161,7 +3139,7 @@ mod tests {
         let (mut harness, _) = area_harness((800, 400, 1200, 600), monitor);
         let first = sqyre_domain::MonitorSlot::FIRST;
         let looks = vec![(first, patterned_look(monitor))];
-        harness.state().cx.set_monitor_looks(looks);
+        harness.state_mut().cx.set_monitor_looks(looks);
         harness.run_steps(2);
         let canvas = harness.label_rect("Search area").expect("canvas renders");
         // A quarter of 400 on either side, and at least 320 down.
@@ -3271,7 +3249,7 @@ mod tests {
         monitor_size: (u32, u32),
     ) -> (Harness<PointApp>, [f32; 4]) {
         use sqyre_domain::ScalarValue;
-        let app = PointApp {
+        let mut app = PointApp {
             point: sqyre_domain::Point {
                 x: ScalarValue::Int(x),
                 y: ScalarValue::Int(y),
@@ -3282,7 +3260,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         };
         let looks = vec![(
@@ -3397,12 +3374,10 @@ mod tests {
                 image: None,
             },
         );
-        app.cx = crate::view::FrameCx::with_geometries(
-            std::sync::Arc::new(Services::unavailable()),
-            std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            std::sync::Arc::new(RefOptions::default()),
-            std::sync::Arc::new(geometries),
-        );
+        app.cx.set_library(crate::view::LibraryCx {
+            geometries,
+            ..Default::default()
+        });
         let mut harness = Harness::new(app);
         harness.run_steps(2);
         // The canvas carries its own accessible name, distinct
@@ -3458,12 +3433,10 @@ mod tests {
                 image: None,
             },
         );
-        app.cx = crate::view::FrameCx::with_geometries(
-            std::sync::Arc::new(Services::unavailable()),
-            std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            std::sync::Arc::new(RefOptions::default()),
-            std::sync::Arc::new(geometries),
-        );
+        app.cx.set_library(crate::view::LibraryCx {
+            geometries,
+            ..Default::default()
+        });
         let mut harness = Harness::new(app);
         harness.run_steps(2);
         let rect = harness
@@ -3679,7 +3652,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run();
@@ -3751,7 +3723,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -3818,7 +3789,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -3928,7 +3898,6 @@ mod tests {
                 cx: crate::view::FrameCx::new(
                     std::sync::Arc::new(Services::unavailable()),
                     std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                    std::sync::Arc::new(RefOptions::default()),
                 ),
             }
         }
@@ -4125,7 +4094,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run();
@@ -4208,7 +4176,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run();
@@ -4342,7 +4309,6 @@ mod tests {
             cx: crate::view::FrameCx::new(
                 std::sync::Arc::new(Services::unavailable()),
                 std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                std::sync::Arc::new(RefOptions::default()),
             ),
         });
         harness.run_steps(2);
