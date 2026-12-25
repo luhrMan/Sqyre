@@ -34,8 +34,7 @@ fn palette_rows_are_commands_then_jumps_a_to_z() {
     search_palette(&mut app, "far");
     let labels = labels_of(&app);
     assert!(labels.contains(&"Farm"), "the jump appears: {labels:?}");
-    let job = app.core.platform.jobs.spawn(|| ());
-    app.running = Some(job);
+    crate::test_support::pretend_run(&mut app);
     app.rebuild_palette();
     assert!(
         !app.palette
@@ -44,7 +43,7 @@ fn palette_rows_are_commands_then_jumps_a_to_z() {
             .any(|entry| entry.row.label == "New Macro"),
         "mutating commands leave the palette while running"
     );
-    app.running = None;
+    crate::test_support::forget_run(&mut app);
 }
 
 /// Ctrl/Cmd+K opens the palette, a query filters it like
@@ -148,8 +147,7 @@ fn brand_button_opens_the_palette() {
         let _ = released_rx.recv();
     });
     let state = harness.state_mut();
-    state.running = Some(job);
-    state.running_macro = Some(EntityName::new("Farm"));
+    state.run.started(EntityName::new("Farm"), None, job);
     harness.run_steps(2);
     assert!(
         harness.has_label_contains("Running Farm"),

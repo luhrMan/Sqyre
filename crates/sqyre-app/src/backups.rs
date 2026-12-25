@@ -88,7 +88,7 @@ impl SqyreApp {
             Ok(wait) if !wait.is_zero() && !clock_was_set_back => {
                 self.core.platform.jobs.wake_after(wait);
             }
-            _ if self.running.is_none() => self.back_up(now),
+            _ if !self.run.is_running() => self.back_up(now),
             _ => {}
         }
     }
@@ -119,7 +119,7 @@ impl SqyreApp {
 
     /// Ask for an archive, then unpack and check it, on a job.
     pub(crate) fn pick_backup(&mut self) {
-        if self.backup.job.is_some() || self.running.is_some() {
+        if self.backup.job.is_some() || self.run.is_running() {
             return;
         }
         let picker = self.core.platform.adapters.picker.clone();
@@ -276,7 +276,7 @@ impl SqyreApp {
             folder_chosen: !data.backup_dir.trim().is_empty(),
             last_backup: last_backup(data.last_backup_unix, unix_secs(SystemTime::now())),
             busy: self.backup.job.is_some(),
-            running: self.running.is_some(),
+            running: self.run.is_running(),
         }
     }
 }

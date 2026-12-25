@@ -140,10 +140,10 @@ fn an_update_is_offered_then_installed_then_started_after_quitting() {
         "nothing restarts by itself"
     );
 
-    app.running = Some(app.core.platform.jobs.spawn(|| ()));
+    crate::test_support::pretend_run(app);
     app.restart_for_update();
     assert!(app.update.after_quit.lock().is_none(), "not during a run");
-    app.running = None;
+    crate::test_support::forget_run(app);
     app.restart_for_update();
     assert!(app.core.cx.take_quit_request());
     assert_eq!(

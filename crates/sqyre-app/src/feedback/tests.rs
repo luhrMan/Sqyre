@@ -18,7 +18,7 @@ fn the_running_action_is_marked_only_in_its_own_macros_tree() {
         macro_: EntityName::<kind::Macro>::new(name),
         action,
     };
-    app.running = Some(app.core.platform.jobs.spawn(|| ()));
+    crate::test_support::pretend_run(&mut app);
     app.core.platform.shared.highlights.emit(running("Farm"));
     assert_eq!(app.run_highlight().running, None, "off by default");
 
@@ -77,9 +77,9 @@ fn a_run_that_ends_by_itself_sounds_and_a_stopped_one_does_not() {
     let run = |app: &mut SqyreApp| {
         let done = || Ok::<(), sqyre_executor::RunError>(());
         let job = app.core.platform.jobs.spawn(done);
-        app.running = Some(job);
+        app.run.started(EntityName::new("Farm"), None, job);
         wait_for(app, "the run", |app| app.core.platform.jobs.is_done(job));
-        app.poll_jobs();
+        app.poll_run();
     };
     app.core.platform.bridges.stop.raise();
     run(&mut app);

@@ -7,6 +7,7 @@ use sqyre_domain::{
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path};
 
+use crate::run::RunState;
 use crate::{view, SqyreApp};
 
 pub(crate) fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
@@ -110,6 +111,17 @@ pub(crate) fn tagged_macro(app: &mut SqyreApp, name: &str, tags: &[&str]) {
     let created = Op::create::<MacroMeta>(EntityName::<kind::Macro>::new(name), meta);
     assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
+}
+
+/// Have Farm run, as a job that is over at once: a frame ends the run.
+pub(crate) fn pretend_run(app: &mut SqyreApp) {
+    let job = app.core.platform.jobs.spawn(|| ());
+    app.run.started(EntityName::new("Farm"), None, job);
+}
+
+/// Forget the run, as though it had ended.
+pub(crate) fn forget_run(app: &mut SqyreApp) {
+    app.run = RunState::default();
 }
 
 /// Owner-copy broken count for the 0d live gate: set

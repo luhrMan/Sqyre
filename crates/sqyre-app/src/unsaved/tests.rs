@@ -107,7 +107,7 @@ fn a_save_that_does_not_land_stays() {
     assert!(app.pending_replace.is_some() && app.leaving.is_none());
 
     app.pending_replace = None;
-    app.running = Some(app.core.platform.jobs.spawn(|| ()));
+    crate::test_support::pretend_run(&mut app);
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     answer(&mut app, Answer::Save);
     assert_eq!(app.page, PageKind::Macros, "nothing saves during a run");

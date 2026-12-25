@@ -559,7 +559,6 @@ impl SqyreApp {
             || self.stale_yaml
             || self.backup.opened.is_some()
             || self.key_record.is_some()
-            || !self.chooser_rows.is_empty()
-            || self.core.platform.prompts.pending().is_some()
+            || self.run.asks(&self.core.platform.prompts)
     }
 }

@@ -45,7 +45,7 @@ impl SqyreApp {
         }
         // Fired macro chords queue here for the frame to drain
         // (direct fires launch, shared chords open the chooser).
-        let fired_queue = self.fired_queue.clone();
+        let queue_fired = self.run.fired_sink();
         let record_request = Arc::clone(&self.record_request);
         let chords = self.core.platform.bridges.chords.clone();
         let key_jobs = self.core.platform.jobs.clone();
@@ -58,7 +58,7 @@ impl SqyreApp {
                     // Other keys leave the UI asleep: most are typed
                     // into some other window.
                     let wakes = fired.record || !fired.macros.is_empty() || chords.is_suspended();
-                    fired_queue.lock().extend(fired.macros);
+                    queue_fired(fired.macros);
                     if fired.record {
                         record_request.store(true, Ordering::SeqCst);
                     }

@@ -27,7 +27,7 @@ impl SqyreApp {
     pub(crate) fn run_highlight(&self) -> HighlightSnapshot {
         let shown = self.page == PageKind::Macros && self.macro_view == MacroCenterKind::Tree;
         if !shown
-            || self.running.is_none()
+            || !self.run.is_running()
             || !self.core.settings.value.runtime.highlight_active_action
         {
             return HighlightSnapshot::default();

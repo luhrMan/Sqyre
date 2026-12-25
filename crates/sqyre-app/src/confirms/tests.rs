@@ -59,7 +59,7 @@ fn a_run_refuses_the_answer_to_a_waiting_delete_or_rename() {
 
     app.apply(vec![Intent::Run(path.clone(), Command::Delete)]);
     app.launch_selected();
-    assert!(app.running.is_some());
+    assert!(app.run.is_running());
     app.apply(vec![Intent::Confirm(path.clone())]);
     assert!(app.pending_delete.is_some(), "still asking");
     assert_eq!(names(&app), before);
@@ -75,7 +75,7 @@ fn a_run_refuses_the_answer_to_a_waiting_delete_or_rename() {
     assert!(app.pending_replace.is_some(), "still asking");
     assert_eq!(names(&app), before);
 
-    app.running = None;
+    crate::test_support::forget_run(&mut app);
     app.confirm_replace(sqyre_persist::Replace::Overwrite);
     assert!(app.pending_replace.is_none());
     assert_eq!(names(&app).len(), before.len() - 1);

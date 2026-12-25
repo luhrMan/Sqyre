@@ -1,25 +1,295 @@
-//! Running macros: launches, the hotkey chooser and the run Prompt.
+//! What runs and what waits: the running macro, the macros whose hotkeys
+//! fired, the chooser between them and the answers to a run's Prompt. A run
+//! starts in `launch.rs`.
 
 #[cfg(test)]
 mod tests;
 
-use sqyre_bridges::partition_pending;
-use sqyre_domain::{kind, Coordinates, Entities, EntityName, Kind, PromptQuestionKind};
-use sqyre_executor::{Launch, RunError, RunKit};
-use sqyre_persist::HotkeyWhileRunning;
-use sqyre_ui::Path;
+use std::sync::Arc;
+
+use parking_lot::Mutex;
+use sqyre_bridges::{partition_pending, StopFlag};
+use sqyre_domain::{
+    kind, CoordRef, Coordinates, Entities, EntityId, EntityName, Kind, PromptQuestion,
+    PromptQuestionKind,
+};
+use sqyre_executor::{Launch, RunError};
+use sqyre_persist::{HotkeyWhileRunning, Library};
+use sqyre_ui::{JobId, Jobs, Path};
 
 use crate::catalog::{item_refs, program_ref};
-use crate::services::build_run_services;
-use crate::surfaces::Surface;
-use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, PromptOptionRow};
-use crate::SqyreApp;
+use crate::core::Core;
+use crate::request::Request;
+use crate::services::PromptService;
+use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, PromptOptionRow, RunPromptView};
+
+/// What runs, and what waits to run or to be answered.
+#[derive(Default)]
+pub(crate) struct RunState {
+    now: Option<Run>,
+    /// The macro to start again once the stopped run has ended: its
+    /// hotkey was pressed while it ran.
+    restart: Option<EntityName<kind::Macro>>,
+    /// Macro chords the hooks fired, queued by the hook thread
+    /// and drained into `queue` each frame.
+    fired: Arc<Mutex<Vec<EntityName<kind::Macro>>>>,
+    /// Fired macros not yet launched: singles launch at once,
+    /// a chord's several wait in the chooser.
+    queue: Vec<EntityName<kind::Macro>>,
+    /// The chooser's display rows, derived with the queue.
+    chooser_rows: Vec<ChooserRow>,
+    answers: Answers,
+}
+
+/// The run going on.
+struct Run {
+    job: JobId,
+    name: EntityName<kind::Macro>,
+    id: Option<EntityId<kind::Macro>>,
+}
+
+/// The answers being given to the Prompt a run waits on.
+#[derive(Default)]
+struct Answers {
+    /// The pending prompt the drafts were made for.
+    prompt: Option<u64>,
+    /// A new prompt replaced the drafts this frame: its first
+    /// answer field takes the focus (surfaces.md).
+    fresh: bool,
+    questions: Vec<PromptDisplayQuestion>,
+    drafts: Vec<String>,
+}
+
+/// A run that has ended.
+pub(crate) struct Ended {
+    pub(crate) job: JobId,
+    /// Where its error belongs.
+    pub(crate) scope: Path,
+    /// `None` when its thread left none.
+    pub(crate) result: Option<Result<(), RunError>>,
+    /// The macro to start now.
+    pub(crate) restart: Option<EntityName<kind::Macro>>,
+}
+
+/// What a frame found of the run's Prompt.
+pub(crate) enum PromptChange {
+    /// A run asks something new.
+    Asked,
+    /// The same question waits.
+    Unchanged,
+    /// Nothing is asked.
+    Nothing,
+}
+
+/// What shows of the runs.
+pub(crate) struct RunView<'a> {
+    pub(crate) running_macro: Option<String>,
+    pub(crate) chooser_rows: Option<&'a [ChooserRow]>,
+    pub(crate) prompt: Option<RunPromptView<'a>>,
+}
+
+impl RunState {
+    pub(crate) fn is_running(&self) -> bool {
+        self.now.is_some()
+    }
+
+    /// `name` runs now, on `job`.
+    pub(crate) fn started(
+        &mut self,
+        name: EntityName<kind::Macro>,
+        id: Option<EntityId<kind::Macro>>,
+        job: JobId,
+    ) {
+        self.now = Some(Run { job, name, id });
+    }
+
+    /// Take the run, once it has ended.
+    pub(crate) fn take_ended(&mut self, jobs: &Jobs) -> Option<Ended> {
+        let run = self.now.take_if(|run| jobs.is_done(run.job))?;
+        Some(Ended {
+            job: run.job,
+            scope: run.id.map(Path::macro_).unwrap_or_else(Path::root),
+            result: jobs.drain(run.job),
+            restart: self.restart.take(),
+        })
+    }
+
+    /// Stop the run for good, whatever its hotkey asked for.
+    pub(crate) fn stop(&mut self, stop: &StopFlag) {
+        self.restart = None;
+        stop.raise();
+    }
+
+    /// What takes the macros the hooks fire, on their thread.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(crate) fn fired_sink(&self) -> impl Fn(Vec<EntityName<kind::Macro>>) + Send + Sync {
+        let fired = Arc::clone(&self.fired);
+        move |macros| fired.lock().extend(macros)
+    }
+
+    /// Queue the macros the hooks fired. While a macro runs nothing
+    /// queues: its own hotkey does what the setting says, and every
+    /// other press is dropped.
+    pub(crate) fn take_fired(&mut self, core: &Core) {
+        let fired = std::mem::take(&mut *self.fired.lock());
+        for name in fired {
+            if let Some(run) = &self.now {
+                let own = run.name == name;
+                self.fired_while_running(core, name, own);
+            } else if !self.queue.contains(&name) {
+                self.queue.push(name);
+            }
+        }
+    }
+
+    /// A macro's hotkey fired while a macro runs (`global-keys.md`).
+    fn fired_while_running(&mut self, core: &Core, name: EntityName<kind::Macro>, own: bool) {
+        let runtime = &core.settings.value.runtime;
+        let policy = runtime.hotkey_while_running.effective();
+        sqyre_ports::diag::note(&format!(
+            "hotkeys: {} fired while running own={own} policy={policy:?}",
+            name.as_str()
+        ));
+        if !own {
+            return;
+        }
+        let stop = &core.platform.bridges.stop;
+        match policy {
+            HotkeyWhileRunning::Ignore => {}
+            HotkeyWhileRunning::Stop => stop.raise(),
+            HotkeyWhileRunning::Restart => {
+                self.restart = Some(name);
+                stop.raise();
+            }
+        }
+    }
+
+    /// Take the next queued macro that needs no choice: a direct fire, or
+    /// the one macro of its chord.
+    pub(crate) fn take_unshared(&mut self, library: &Library) -> Option<EntityName<kind::Macro>> {
+        let pending = partition_pending(&self.queue, library.macros());
+        let alone = pending.groups.into_iter().filter_map(|group| {
+            let [name] = <[_; 1]>::try_from(group.macros).ok()?;
+            Some(name)
+        });
+        let next = pending.direct.into_iter().chain(alone).next()?;
+        self.queue.retain(|queued| *queued != next);
+        Some(next)
+    }
+
+    /// The chooser's display rows from the queue: one group per
+    /// chord and trigger, direct fires under no header. Says whether that
+    /// opens it.
+    pub(crate) fn sync_chooser(&mut self, library: &Library) -> bool {
+        let pending = partition_pending(&self.queue, library.macros());
+        let mut rows = Vec::new();
+        for group in &pending.groups {
+            let trigger = match group.trigger {
+                sqyre_domain::HotkeyTrigger::Press => "on press",
+                sqyre_domain::HotkeyTrigger::Release => "on release",
+            };
+            rows.push(ChooserRow::Header(format!("{} ({trigger})", group.chord)));
+            for name in &group.macros {
+                rows.push(ChooserRow::Macro(name.as_str().to_string()));
+            }
+        }
+        for name in &pending.direct {
+            rows.push(ChooserRow::Macro(name.as_str().to_string()));
+        }
+        let opens = self.chooser_rows.is_empty() && !rows.is_empty();
+        self.chooser_rows = rows;
+        opens
+    }
+
+    /// Close the chooser: what waited in it does not start.
+    pub(crate) fn close_chooser(&mut self) {
+        self.queue.clear();
+        self.chooser_rows.clear();
+    }
+
+    /// A row of the chooser was picked.
+    pub(crate) fn edited(&mut self, path: &Path) -> Vec<Request> {
+        let row = path.last_index().and_then(|at| self.chooser_rows.get(at));
+        let Some(ChooserRow::Macro(name)) = row else {
+            return Vec::new();
+        };
+        let name = EntityName::new(name.as_str());
+        // The pick answers the whole chooser: a macro left
+        // queued would start by itself when this run ends.
+        self.close_chooser();
+        vec![Request::Launch(name, Launch::Hotkey)]
+    }
+
+    /// Whether the chooser or a run's Prompt has the window.
+    pub(crate) fn asks(&self, prompts: &PromptService) -> bool {
+        !self.chooser_rows.is_empty() || prompts.pending().is_some()
+    }
+
+    /// Keep the answer drafts matched to the prompt a run is
+    /// blocked on: a new prompt (its id moves) resets them and
+    /// derives its picker options from the library snapshot.
+    pub(crate) fn sync_prompt(&mut self, core: &Core) -> PromptChange {
+        let Some(pending) = core.platform.prompts.pending() else {
+            self.answers = Answers::default();
+            return PromptChange::Nothing;
+        };
+        if self.answers.prompt == Some(pending.id) {
+            return PromptChange::Unchanged;
+        }
+        let library = core.library.handle.library();
+        self.answers = Answers {
+            prompt: Some(pending.id),
+            fresh: true,
+            questions: build_prompt_questions(&pending.questions, library),
+            drafts: vec![String::new(); pending.questions.len()],
+        };
+        PromptChange::Asked
+    }
+
+    /// The search area the Prompt's answer to `question` names now.
+    pub(crate) fn answered_area(&self, question: usize) -> Option<CoordRef<kind::SearchArea>> {
+        let answer = self.answers.drafts.get(question)?;
+        Some(CoordRef::parse(answer))
+    }
+
+    /// Answer the Prompt's `question` with a picked `wire`.
+    pub(crate) fn set_answer(&mut self, question: usize, wire: &str) {
+        if let Some(answer) = self.answers.drafts.get_mut(question) {
+            *answer = wire.to_string();
+        }
+    }
+
+    /// Answer the pending prompt with the surface's drafts
+    /// (its Confirm): the waiting run writes each answer.
+    pub(crate) fn confirm_prompt(&self, prompts: &PromptService) {
+        if let Some(pending) = prompts.pending() {
+            prompts.answer(pending.id, self.answers.drafts.clone());
+        }
+    }
+
+    /// What shows. This frame's paint takes a fresh Prompt's focus.
+    pub(crate) fn view(&mut self, prompts: &PromptService) -> RunView<'_> {
+        let fresh = std::mem::take(&mut self.answers.fresh);
+        let running = self.now.as_ref();
+        let rows = self.chooser_rows.as_slice();
+        RunView {
+            running_macro: running.map(|run| run.name.as_str().to_string()),
+            chooser_rows: (!rows.is_empty()).then_some(rows),
+            prompt: prompts.pending().map(|pending| RunPromptView {
+                message: pending.message,
+                questions: &self.answers.questions,
+                answers: &mut self.answers.drafts,
+                fresh,
+            }),
+        }
+    }
+}
 
 /// What each of a run Prompt's questions shows, its options from the
 /// library as it is now.
 fn build_prompt_questions(
-    questions: &[sqyre_domain::PromptQuestion],
-    library: &sqyre_persist::Library,
+    questions: &[PromptQuestion],
+    library: &Library,
 ) -> Vec<PromptDisplayQuestion> {
     questions
         .iter()
@@ -33,10 +303,7 @@ fn build_prompt_questions(
 }
 
 /// The answers a question of `kind` offers, each a `Program~Name`.
-fn prompt_options(
-    kind: PromptQuestionKind,
-    library: &sqyre_persist::Library,
-) -> Vec<PromptOptionRow> {
+fn prompt_options(kind: PromptQuestionKind, library: &Library) -> Vec<PromptOptionRow> {
     let named_by_wire = |wire: String| PromptOptionRow {
         label: wire.clone(),
         wire,
@@ -71,7 +338,7 @@ fn prompt_options(
 /// Every point, or every search area, by program: resolution by resolution,
 /// each spelling once.
 fn recorded_refs<K: Kind, T>(
-    library: &sqyre_persist::Library,
+    library: &Library,
     list: impl Fn(&Coordinates) -> &Entities<K, T>,
 ) -> Vec<String> {
     let mut refs = Vec::new();
@@ -87,275 +354,4 @@ fn recorded_refs<K: Kind, T>(
         }
     }
     refs
-}
-
-impl SqyreApp {
-    /// Adopt an overlay button's run (launched from the kit
-    /// snapshot on a background thread) as the app's running run:
-    /// the mark, the palette's mutating-command gate and the
-    /// result drain then treat it like any foreground launch.
-    pub(crate) fn adopt_overlay_run(&mut self) {
-        if self.running.is_some() {
-            return;
-        }
-        let Some(active) = self.shell_events.active() else {
-            return;
-        };
-        if !active.overlay {
-            return;
-        }
-        self.running = Some(active.job);
-        self.running_macro_id = self
-            .core
-            .library
-            .handle
-            .library()
-            .macros()
-            .id(active.name.key());
-        self.running_macro = Some(active.name);
-        self.overlay.mark_running(self.running_macro.clone());
-        self.rebuild_palette();
-    }
-
-    pub(crate) fn poll_jobs(&mut self) {
-        let Some(id) = self.running else {
-            return;
-        };
-        if !self.core.platform.jobs.is_done(id) {
-            return;
-        }
-        let result = self.core.platform.jobs.drain::<Result<(), RunError>>(id);
-        self.shell_events.clear_active(id);
-        self.running = None;
-        self.running_macro = None;
-        self.overlay.mark_running(self.running_macro.clone());
-        let scope = self
-            .running_macro_id
-            .map(Path::macro_)
-            .unwrap_or_else(Path::root);
-        self.running_macro_id = None;
-        // The palette's mutating commands return when the run ends.
-        self.rebuild_palette();
-        // A stopped run did not finish.
-        let stopped = self.core.platform.bridges.stop.is_raised();
-        match result {
-            Some(Ok(())) if stopped => {}
-            Some(Ok(())) => self.core.play(sqyre_ports::Cue::Finish),
-            Some(Err(error)) => self.core.report.error(scope, error.to_string()),
-            None => self.core.report.error(scope, "the run result was lost"),
-        }
-        if let Some(name) = self.restart.take() {
-            self.launch_named(&name, Launch::Hotkey);
-        }
-    }
-
-    pub(crate) fn launch_selected(&mut self) {
-        let Some(id) = self.selected_macro else {
-            return;
-        };
-        let Some(name) = self
-            .core
-            .library
-            .handle
-            .library()
-            .macros()
-            .by_id(id)
-            .map(|(name, _)| name.clone())
-        else {
-            return;
-        };
-        self.launch_named(&name, Launch::Toolbar);
-    }
-
-    /// A run kit over the current library snapshot and settings:
-    /// every foreground launch and every Android kit snapshot
-    /// builds one the same way.
-    pub(crate) fn build_kit(&self) -> RunKit {
-        RunKit::new(
-            self.core.settings.value.runtime.run_options(),
-            build_run_services(
-                &self.core.platform,
-                &self.core.library.data_dir,
-                self.overlay.detection(),
-            ),
-            self.core.library.lookup.clone(),
-            self.core.library.catalog.clone(),
-        )
-    }
-
-    /// The one way a run starts, from every origin (toolbar,
-    /// hotkey, chooser pick): one `RunKit`, one error for a macro
-    /// that cannot run. The running mark follows the run, never
-    /// the list selection (S8). An overlay button launches through
-    /// the kit snapshot instead (a background thread cannot hold
-    /// `&mut self`), then the next frame adopts its job as the
-    /// running run.
-    pub(crate) fn launch_named(&mut self, name: &EntityName<kind::Macro>, origin: Launch) {
-        let id = self.core.library.handle.library().macros().id(name.key());
-        let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
-        if self.running.is_some() || self.shell_events.is_running() {
-            self.core
-                .report
-                .error(scope, format!("{} is already running", name.as_str()));
-            return;
-        }
-        let Some(id) = id else {
-            self.core
-                .report
-                .error(scope, format!("{} is not in the library", name.as_str()));
-            return;
-        };
-        self.core.platform.bridges.stop.lower();
-        let kit = self.build_kit();
-        let job_name = name.clone();
-        let held = self.core.platform.adapters.held.clone();
-        held.clear_for_run();
-        let job = self.core.platform.jobs.spawn(move || {
-            held.settle_for_run();
-            kit.launch(origin, &job_name)
-        });
-        self.shell_events.note_active(name.clone(), job);
-        self.running = Some(job);
-        self.running_macro = Some(name.clone());
-        self.running_macro_id = Some(id);
-        self.overlay.mark_running(self.running_macro.clone());
-        // The palette leaves out every mutating command while a
-        // macro runs (shell.md), so its entries rebuild here.
-        self.rebuild_palette();
-    }
-
-    /// Drain the hook thread's fired macros into the chooser
-    /// queue and settle what can launch now (page-shell): a
-    /// direct fire and a chord firing one macro launch at once;
-    /// a chord's several wait for the chooser. While a macro
-    /// runs nothing queues: its own hotkey does what the setting
-    /// says, and every other press is dropped.
-    pub(crate) fn drain_fired(&mut self) {
-        let fired = std::mem::take(&mut *self.fired_queue.lock());
-        if self.running.is_some() {
-            for name in &fired {
-                self.fired_while_running(name);
-            }
-            return;
-        }
-        for name in fired {
-            if !self.chooser_queue.contains(&name) {
-                self.chooser_queue.push(name);
-            }
-        }
-        if !self.chooser_queue.is_empty() {
-            let pending = partition_pending(
-                &self.chooser_queue,
-                self.core.library.handle.library().macros(),
-            );
-            let mut launch: Vec<EntityName<kind::Macro>> = pending.direct;
-            for group in &pending.groups {
-                if group.macros.len() == 1 {
-                    launch.push(group.macros[0].clone());
-                }
-            }
-            for name in launch {
-                self.chooser_queue.retain(|queued| queued != &name);
-                self.launch_named(&name, Launch::Hotkey);
-                if self.running.is_some() {
-                    break;
-                }
-            }
-        }
-        self.sync_chooser_rows();
-    }
-
-    /// A macro's hotkey fired while a macro runs (`global-keys.md`).
-    fn fired_while_running(&mut self, name: &EntityName<kind::Macro>) {
-        let own = self.running_macro.as_ref() == Some(name);
-        let policy = self
-            .core
-            .settings
-            .value
-            .runtime
-            .hotkey_while_running
-            .effective();
-        sqyre_ports::diag::note(&format!(
-            "hotkeys: {} fired while running own={own} policy={policy:?}",
-            name.as_str()
-        ));
-        if !own {
-            return;
-        }
-        match policy {
-            HotkeyWhileRunning::Ignore => {}
-            HotkeyWhileRunning::Stop => self.core.platform.bridges.stop.raise(),
-            HotkeyWhileRunning::Restart => {
-                self.restart = Some(name.clone());
-                self.core.platform.bridges.stop.raise();
-            }
-        }
-    }
-
-    /// The chooser's display rows from the queue: one group per
-    /// chord and trigger, direct fires under no header.
-    pub(crate) fn sync_chooser_rows(&mut self) {
-        if self.chooser_queue.is_empty() {
-            self.chooser_rows.clear();
-            return;
-        }
-        let pending = partition_pending(
-            &self.chooser_queue,
-            self.core.library.handle.library().macros(),
-        );
-        let mut rows = Vec::new();
-        for group in &pending.groups {
-            let trigger = match group.trigger {
-                sqyre_domain::HotkeyTrigger::Press => "on press",
-                sqyre_domain::HotkeyTrigger::Release => "on release",
-            };
-            rows.push(ChooserRow::Header(format!("{} ({trigger})", group.chord)));
-            for name in &group.macros {
-                rows.push(ChooserRow::Macro(name.as_str().to_string()));
-            }
-        }
-        for name in &pending.direct {
-            rows.push(ChooserRow::Macro(name.as_str().to_string()));
-        }
-        if self.chooser_rows.is_empty() && !rows.is_empty() {
-            self.opening(Surface::Chooser, None);
-        }
-        self.chooser_rows = rows;
-    }
-
-    /// Keep the answer drafts matched to the prompt a run is
-    /// blocked on: a new prompt (its id moves) resets them and
-    /// derives its picker options from the library snapshot.
-    pub(crate) fn sync_prompt(&mut self) {
-        match self.core.platform.prompts.pending() {
-            Some(pending) if self.prompt_seen_id != Some(pending.id) => {
-                self.drop_prompt_pick();
-                self.opening(Surface::RunPrompt, None);
-                self.prompt_questions =
-                    build_prompt_questions(&pending.questions, self.core.library.handle.library());
-                let count = pending.questions.len();
-                self.prompt_answers = vec![String::new(); count];
-                self.prompt_seen_id = Some(pending.id);
-                self.prompt_focus_pending = true;
-            }
-            Some(_) => {}
-            None => {
-                self.drop_prompt_pick();
-                self.prompt_seen_id = None;
-                self.prompt_questions.clear();
-                self.prompt_answers.clear();
-            }
-        }
-    }
-
-    /// Answer the pending prompt with the surface's drafts
-    /// (its Confirm): the waiting run writes each answer.
-    pub(crate) fn confirm_prompt(&mut self) {
-        if let Some(pending) = self.core.platform.prompts.pending() {
-            self.core
-                .platform
-                .prompts
-                .answer(pending.id, self.prompt_answers.clone());
-        }
-    }
 }

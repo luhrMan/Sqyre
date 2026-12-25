@@ -44,7 +44,7 @@ impl SqyreApp {
         };
         Gate {
             writable,
-            running: self.running.is_some(),
+            running: self.run.is_running(),
             undo,
         }
     }

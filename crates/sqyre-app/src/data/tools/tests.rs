@@ -242,10 +242,10 @@ fn a_failed_match_check_waits_to_be_asked_again() {
 #[test]
 fn no_tool_looks_at_the_screen_unshown_or_during_a_run() {
     let (mut app, search, _dir) = matching(vec![]);
-    app.running_macro = Some(EntityName::new("Farm"));
+    crate::test_support::pretend_run(&mut app);
     app.run_tools();
     assert!(app.match_check.running.is_none(), "a macro runs");
-    app.running_macro = None;
+    crate::test_support::forget_run(&mut app);
     app.show_page(PageKind::Macros);
     app.run_tools();
     assert!(app.match_check.running.is_none(), "another page shows");

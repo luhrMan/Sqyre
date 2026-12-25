@@ -2,8 +2,7 @@
 
 use std::path::PathBuf;
 
-use sqyre_domain::{kind, Action, ActionKind, EntityName, MacroMeta, NameKey};
-use sqyre_executor::Launch;
+use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
 use sqyre_persist::{DataDir, LibraryHandle, Op, Settings};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
@@ -564,7 +563,7 @@ fn command_enablement_table() {
         "dirty-save"
     );
     // While a macro runs, every command that changes it is off.
-    app.running = Some(app.core.platform.jobs.spawn(|| ()));
+    crate::test_support::pretend_run(&mut app);
     assert!(
         !app.command_enabled(&action_path, Command::Save),
         "running-save"
@@ -589,7 +588,7 @@ fn command_enablement_table() {
         app.command_enabled(&Path::root(), Command::StopRun),
         "running-stop"
     );
-    app.running = None;
+    crate::test_support::forget_run(&mut app);
     // A warning enables its dismiss.
     app.core
         .report
@@ -955,150 +954,6 @@ fn android_kit_rebuilds_only_on_commit_or_settings_change() {
         harness.state().shell_events.kit_generation(),
         Some(built + 2),
         "and frames after that rebuild nothing"
-    );
-}
-
-/// An overlay button tap launches through the kit snapshot
-/// (the one `RunKit::launch` path, `Launch::Overlay`), the
-/// next frame adopts it as the running run, and the shell's
-/// Stop ends it (8a).
-#[test]
-fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
-    use sqyre_domain::{Millis, ScalarValue, Wait, WaitMode};
-    let (mut app, _dir) = fixture_app();
-    tagged_macro(&mut app, "Slow", &[]);
-    let macro_id = app
-        .core
-        .library
-        .handle
-        .library()
-        .macros()
-        .id(&NameKey::of("Slow"))
-        .expect("Slow");
-    let root_id = app
-        .core
-        .library
-        .handle
-        .library()
-        .macros()
-        .by_id(macro_id)
-        .expect("macro")
-        .1
-        .root
-        .id;
-    let wait = Action::new(ActionKind::Wait(Wait {
-        mode: WaitMode::Timed,
-        time: Millis(ScalarValue::Int(30_000)),
-        ..Wait::default()
-    }));
-    assert!(app.core.commit(
-        vec![Op::create::<Action>(
-            sqyre_persist::InTree {
-                parent: sqyre_domain::TreeNodeRef::Action(root_id),
-                slot: sqyre_domain::InsertSlot::Last,
-            },
-            wait,
-        )],
-        &Path::root()
-    ));
-    app.refresh_derived();
-
-    app.shell_events.request_overlay_run("Slow");
-    let active = app.shell_events.active().expect("the tap launched a run");
-    assert!(active.overlay, "the run came from an overlay button");
-    app.poll();
-    assert_eq!(
-        app.running,
-        Some(active.job),
-        "the frame adopted the tap's job"
-    );
-    assert_eq!(
-        app.running_macro.as_ref().map(|name| name.as_str()),
-        Some("Slow")
-    );
-    assert_eq!(app.running_macro_id, Some(macro_id));
-
-    // A foreground launch refuses while the tap's run flies,
-    // like every other origin.
-    app.launch_named(&EntityName::<kind::Macro>::new("Slow"), Launch::Toolbar);
-    assert_eq!(app.running, Some(active.job), "still the tap's run");
-
-    app.shell_events.request_stop();
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        app.poll_jobs();
-        if app.running.is_none() {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the overlay run never settled after Stop"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    assert!(!app.shell_events.is_running(), "the run deregistered");
-}
-
-/// An overlay tap on a macro that cannot run surfaces the
-/// same launch error as the toolbar's, at the macro's path.
-#[test]
-fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
-    use sqyre_domain::VariableType;
-    let (mut app, _dir) = fixture_app();
-    tagged_macro(&mut app, "Bad", &[]);
-    let macro_id = app.macro_names[0].0;
-    let target = app
-        .core
-        .library
-        .handle
-        .library()
-        .target::<kind::Macro>(macro_id)
-        .expect("target");
-    let decl = sqyre_domain::VariableDecl {
-        type_: VariableType::Number,
-        initial_value: "abc".to_string(),
-        ..sqyre_domain::VariableDecl::default()
-    };
-    assert!(app.core.commit(
-        vec![Op::create::<sqyre_domain::VariableDecl>(
-            sqyre_persist::InMacro {
-                macro_: target,
-                name: EntityName::<kind::Variable>::new("count"),
-            },
-            decl,
-        )],
-        &Path::root()
-    ));
-    app.refresh_derived();
-
-    app.shell_events.request_overlay_run("Bad");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        app.poll();
-        if app.running.is_none() && !app.shell_events.is_running() {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the overlay launch never settled"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    let scope = Path::macro_(macro_id);
-    let found: Vec<String> = app
-        .core
-        .report
-        .problems
-        .lock()
-        .iter()
-        .filter(|problem| problem.scope == scope)
-        .map(|problem| problem.message.clone())
-        .collect();
-    assert_eq!(found.len(), 1, "one launch error at the macro: {found:?}");
-    assert!(
-        found[0].contains("Bad"),
-        "the error names the macro: {}",
-        found[0]
     );
 }
 

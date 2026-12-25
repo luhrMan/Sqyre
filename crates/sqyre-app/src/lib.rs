@@ -24,6 +24,7 @@ mod forms;
 mod gate;
 mod hooks;
 mod hotkey_tags;
+mod launch;
 mod logs;
 mod macros;
 mod monitor_looks;
@@ -67,12 +68,11 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_bridges::{Bridges, Chord};
 use sqyre_domain::{kind, Action, EntityId, EntityName, MacroMeta, Resolution, TagName};
-use sqyre_executor::Launch;
 use sqyre_persist::{DataDir, LibraryHandle, ListSort, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs, LibraryCx, MaskScrimState,
-    Path, ProblemMark, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
+    App, Command, Frame, FrameCx, ImageViewState, Intent, Jobs, LibraryCx, MaskScrimState, Path,
+    ProblemMark, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
     ZoomPress,
 };
 
@@ -100,6 +100,7 @@ use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use permissions::Permissions;
 use request::Request;
+use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
 use surfaces::Surface;
 use unsaved::{Answer, Then};
@@ -115,8 +116,7 @@ use view::macros::{
 };
 use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
-    run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ChooserRow,
-    PromptDisplayQuestion, RunPromptView, ShellOverlaysView,
+    run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ShellOverlaysView,
 };
 use view::settings::{DefaultFormView, SettingsPageView, SettingsSection};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
@@ -187,9 +187,7 @@ pub struct SqyreApp {
     shown: Option<unsaved::Place>,
     /// The question about unsaved edits, until it is answered.
     leaving: Option<unsaved::Leaving>,
-    running: Option<JobId>,
-    running_macro: Option<EntityName<kind::Macro>>,
-    running_macro_id: Option<EntityId<kind::Macro>>,
+    run: RunState,
     /// Every loaded macro: id, name as spelled, runnable, and its tags
     /// (the list's groups are derived from the tags at refresh).
     macro_names: Vec<(EntityId<kind::Macro>, String, bool, Vec<TagName>)>,
@@ -335,26 +333,8 @@ pub struct SqyreApp {
     item_zoom: ImageViewState,
     mask_zoom: ImageViewState,
     mask_scrim: MaskScrimState,
-    /// The pending prompt the answer/cell drafts were made for.
-    prompt_seen_id: Option<u64>,
-    /// A new prompt replaced the drafts this frame: its first
-    /// answer field takes the focus (surfaces.md).
-    prompt_focus_pending: bool,
-    prompt_questions: Vec<PromptDisplayQuestion>,
-    prompt_answers: Vec<String>,
-    /// Macro chords the hooks fired, queued by the hook thread
-    /// and drained into `chooser_queue` each frame.
-    fired_queue: Arc<Mutex<Vec<EntityName<kind::Macro>>>>,
     /// The desktop's record shortcut asked for a recording.
     record_request: Arc<AtomicBool>,
-    /// Fired macros not yet launched: singles launch at once,
-    /// a chord's several wait in the chooser.
-    chooser_queue: Vec<EntityName<kind::Macro>>,
-    /// The macro to start again once the stopped run has ended: its
-    /// hotkey was pressed while it ran.
-    restart: Option<EntityName<kind::Macro>>,
-    /// The chooser's display rows, derived with the queue.
-    chooser_rows: Vec<ChooserRow>,
     /// The reference field whose picker shows in the right panel
     /// (`shell.md`); `None` shows the form.
     ref_picker: Option<RefPicker>,
@@ -504,9 +484,7 @@ impl SqyreApp {
             macro_name: unsaved::NameEdit::default(),
             shown: None,
             leaving: None,
-            running: None,
-            running_macro: None,
-            running_macro_id: None,
+            run: RunState::default(),
             macro_names: Vec::new(),
             macro_query: String::new(),
             macro_sort,
@@ -574,15 +552,7 @@ impl SqyreApp {
             settings_sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
             panic_captured: None,
-            prompt_seen_id: None,
-            prompt_focus_pending: false,
-            prompt_questions: Vec::new(),
-            prompt_answers: Vec::new(),
-            fired_queue: Arc::new(Mutex::new(Vec::new())),
             record_request: Arc::default(),
-            chooser_queue: Vec::new(),
-            restart: None,
-            chooser_rows: Vec::new(),
             ref_picker: None,
             hovered_option: None,
             hovered_row: None,
@@ -1114,7 +1084,7 @@ impl SqyreApp {
                 Request::Select(path) => self.select(&path),
                 Request::Open(path) => self.open_path(&path),
                 Request::Run(path, command) => self.run_command(&path, command),
-                Request::Launch(name, origin) => self.launch_named(&name, origin),
+                Request::Launch(name, origin) => self.launch(&name, origin),
                 Request::ToggleWindow => self.set_tray_visible(self.tray_hidden),
                 Request::NewEntity(tab) => {
                     self.data_tab = tab;
@@ -1128,7 +1098,7 @@ impl SqyreApp {
     fn rebuild_palette(&mut self) {
         let offer = Offer {
             primary: self.primary_resolution,
-            running: self.running.is_some(),
+            running: self.run.is_running(),
             macro_selected: self.selected_macro.is_some(),
         };
         self.palette.rebuild(&self.core.library, &offer);
@@ -1230,7 +1200,6 @@ impl SqyreApp {
         // The shell overlays (page-shell) own their Edited paths
         // on every page: the palette's search and picks, the
         // chooser's picks, the Logs window's controls.
-        let last_index = path.last_index();
         if self.tool_edited(path) {
             return;
         }
@@ -1248,15 +1217,8 @@ impl SqyreApp {
             return;
         }
         if path.has_named("chooser") {
-            if let Some(index) = last_index {
-                if let Some(ChooserRow::Macro(name)) = self.chooser_rows.get(index).cloned() {
-                    let name = EntityName::<kind::Macro>::new(name);
-                    // The pick answers the whole chooser: a macro left
-                    // queued would start by itself when this run ends.
-                    self.close_surface(Surface::Chooser);
-                    self.launch_named(&name, Launch::Hotkey);
-                }
-            }
+            let asked = self.run.edited(path);
+            self.carry_out(asked);
             return;
         }
         if path.has_named("logs") {
@@ -1313,7 +1275,7 @@ impl SqyreApp {
             return;
         }
         if path.has_field("window-pick") {
-            if let Some(index) = last_index {
+            if let Some(index) = path.last_index() {
                 self.apply_window_pick(index);
             }
             return;
@@ -1760,7 +1722,7 @@ impl SqyreApp {
             }
             Intent::Confirm(path) => {
                 if path == run_prompt_path() {
-                    self.confirm_prompt();
+                    self.run.confirm_prompt(&self.core.platform.prompts);
                 } else if path == recorded_path() {
                     self.add_recorded();
                 } else {
@@ -1786,8 +1748,7 @@ impl SqyreApp {
         match command {
             Command::RunMacro => self.launch_selected(),
             Command::StopRun => {
-                self.restart = None;
-                self.core.platform.bridges.stop.raise();
+                self.run.stop(&self.core.platform.bridges.stop);
             }
             Command::Save => {
                 if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
@@ -2028,7 +1989,7 @@ impl App for SqyreApp {
 
     fn poll(&mut self) {
         self.adopt_overlay_run();
-        self.poll_jobs();
+        self.poll_run();
         self.poll_tray();
         // Here, not in `apply`: keys and picks arrive from the hook
         // and the grab, in frames that raise no intent.
@@ -2078,7 +2039,7 @@ impl App for SqyreApp {
         }
         self.run_tools();
         self.show_looks();
-        let undo = if self.running.is_some() {
+        let undo = if self.run.is_running() {
             sqyre_persist::UndoState::default()
         } else {
             self.gate().undo
@@ -2462,10 +2423,11 @@ impl App for SqyreApp {
             None
         };
         let default_changed = defaults.iter().any(|row| row.selected && row.changed);
-        let prompt_pending = self.core.platform.prompts.pending();
+        let running = self.run.is_running();
+        let run = self.run.view(&self.core.platform.prompts);
         let overlays = ShellOverlaysView {
             palette: self.palette.view(),
-            chooser_rows: (!self.chooser_rows.is_empty()).then_some(self.chooser_rows.as_slice()),
+            chooser_rows: run.chooser_rows,
             key_record: self
                 .key_record
                 .as_ref()
@@ -2493,23 +2455,16 @@ impl App for SqyreApp {
                 })
                 .or_else(|| self.stale_yaml.then(ChoicePromptView::stale_yaml))
                 .or_else(|| unsaved_prompt.map(ChoicePromptView::unsaved)),
-            prompt: prompt_pending.as_ref().map(|pending| RunPromptView {
-                message: pending.message.clone(),
-                questions: &self.prompt_questions,
-                answers: &mut self.prompt_answers,
-                fresh: self.prompt_focus_pending,
-            }),
+            prompt: run.prompt,
             recording_keys: self.key_record.is_some()
                 || self.core.platform.bridges.recording.status().is_some(),
             suspended,
             popup_open: self.tree_popup.is_some(),
-            running: self.running.is_some(),
+            running,
             selected_path,
             tree_shown: self.page == PageKind::Macros && self.macro_view == MacroCenterKind::Tree,
             page: self.page,
         };
-        // This frame's paint takes the fresh prompt's focus.
-        self.prompt_focus_pending = false;
         let (variables, variable_form) = self.variables.view();
         Frame {
             root: ShellRootView {
@@ -2518,10 +2473,7 @@ impl App for SqyreApp {
                         pages: PageKind::LANDED,
                         current: self.page,
                         selected_macro: macro_path.clone(),
-                        running_macro: self
-                            .running_macro
-                            .as_ref()
-                            .map(|name| name.as_str().to_string()),
+                        running_macro: run.running_macro,
                         can_run,
                         run_glow: self.core.settings.value.ui.run_button_glow,
                         undo,

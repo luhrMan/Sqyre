@@ -3,16 +3,29 @@
 use std::path::PathBuf;
 
 use sqyre_domain::{
-    kind, Atlas, EntityName, Item, MacroMeta, NameKey, Point, PromptQuestionKind, Resolution,
-    SearchArea,
+    kind, Action, ActionKind, Atlas, EntityName, Item, MacroMeta, NameKey, Point,
+    PromptQuestionKind, Resolution, SearchArea,
 };
 use sqyre_executor::Launch;
 use sqyre_persist::{InProgram, Op};
-use sqyre_ui::{App, Command, Intent, Path, Segment};
+use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
 
 use crate::test_support::{app_with_macro, commit_grid, commit_program, fixture_app, tagged_macro};
 use crate::view::overlays::{chooser_path, ChooserRow};
 use crate::{env, SqyreApp};
+
+/// Have `job` stand for a run of Farm.
+fn run_farm(app: &mut SqyreApp, job: JobId) {
+    app.run.started(EntityName::new("Farm"), None, job);
+}
+
+fn job_of(app: &SqyreApp) -> Option<JobId> {
+    app.run.now.as_ref().map(|run| run.job)
+}
+
+fn running_name(app: &SqyreApp) -> Option<&str> {
+    app.run.now.as_ref().map(|run| run.name.as_str())
+}
 
 /// Two macros on one chord are offered in one chooser;
 /// picking one launches it (page-shell, overlay-buttons.md).
@@ -57,15 +70,16 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
     farm_draft.value.hotkey = vec![sqyre_domain::Key::F1];
     assert!(app.core.commit(vec![Op::update(farm_draft)], &scope));
     app.refresh_derived();
-    app.fired_queue.lock().push(EntityName::new("Farm"));
-    app.fired_queue.lock().push(EntityName::new("Mine"));
-    app.fired_queue.lock().push(EntityName::new("Farm"));
+    app.run.fired.lock().push(EntityName::new("Farm"));
+    app.run.fired.lock().push(EntityName::new("Mine"));
+    app.run.fired.lock().push(EntityName::new("Farm"));
     app.drain_fired();
     assert!(
-        app.running.is_none(),
+        !app.run.is_running(),
         "a shared chord waits for the chooser, not a launch"
     );
     let headers: Vec<&str> = app
+        .run
         .chooser_rows
         .iter()
         .filter_map(|row| match row {
@@ -73,8 +87,9 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
             ChooserRow::Macro(_) => None,
         })
         .collect();
-    assert_eq!(headers.len(), 1, "one group: {:?}", app.chooser_rows);
+    assert_eq!(headers.len(), 1, "one group: {:?}", app.run.chooser_rows);
     let macros: Vec<&str> = app
+        .run
         .chooser_rows
         .iter()
         .filter_map(|row| match row {
@@ -84,17 +99,14 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
         .collect();
     assert_eq!(macros, ["Farm", "Mine"], "each once, in queue order");
     let pick = app
+        .run
         .chooser_rows
         .iter()
         .position(|row| matches!(row, ChooserRow::Macro(name) if name == "Mine"))
         .expect("Mine row");
     app.edited(&chooser_path().child(Segment::Index(pick)));
-    assert_eq!(
-        app.running_macro.as_ref().map(|name| name.as_str()),
-        Some("Mine"),
-        "picking launched it"
-    );
-    assert!(app.chooser_queue.is_empty(), "Farm does not wait its turn");
+    assert_eq!(running_name(&app), Some("Mine"), "picking launched it");
+    assert!(app.run.queue.is_empty(), "Farm does not wait its turn");
 }
 
 /// A chord firing one macro launches it directly, with no
@@ -102,13 +114,10 @@ fn a_shared_chord_opens_the_chooser_and_picking_launches() {
 #[test]
 fn a_lone_chord_fire_launches_directly() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
-    app.fired_queue.lock().push(EntityName::new("Farm"));
+    app.run.fired.lock().push(EntityName::new("Farm"));
     app.drain_fired();
-    assert_eq!(
-        app.running_macro.as_ref().map(|name| name.as_str()),
-        Some("Farm")
-    );
-    assert!(app.chooser_rows.is_empty(), "no chooser for one macro");
+    assert_eq!(running_name(&app), Some("Farm"));
+    assert!(app.run.chooser_rows.is_empty(), "no chooser for one macro");
 }
 
 /// A run prompt replaced by the next prompt focuses its
@@ -404,9 +413,10 @@ fn prompt_picking_cells() -> (
         .platform
         .jobs
         .spawn(move || prompt.ask("Pick cells", &[question], &stop));
-    app.running = Some(app.core.platform.jobs.spawn(|| {
+    let job = app.core.platform.jobs.spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(30));
-    }));
+    });
+    run_farm(&mut app, job);
     crate::test_support::wait_for(&mut app, "the prompt", |app| {
         app.core.platform.prompts.pending().is_some()
     });
@@ -432,7 +442,7 @@ fn a_prompts_cells_are_picked_on_the_desktop() {
     assert!(click.on_escape());
     harness.run_steps(2);
     let state = harness.state();
-    assert_eq!(state.prompt_answers, ["Game~Grid@1,1-1,3"]);
+    assert_eq!(state.run.answers.drafts, ["Game~Grid@1,1-1,3"]);
     assert!(state.screen_pick.is_none());
     assert!(
         state.core.platform.prompts.pending().is_some(),
@@ -495,8 +505,7 @@ fn selecting_another_macro_mid_run_keeps_the_running_mark() {
     let job = app.core.platform.jobs.spawn(|| {
         std::thread::sleep(std::time::Duration::from_secs(30));
     });
-    app.running = Some(job);
-    app.running_macro = Some(EntityName::<kind::Macro>::new("Farm"));
+    run_farm(&mut app, job);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     assert!(
@@ -579,11 +588,11 @@ fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
             !app.macro_names[0].2,
             "the bad Number start makes it unrunnable"
         );
-        app.launch_named(&EntityName::<kind::Macro>::new("Bad"), origin);
+        app.launch(&EntityName::<kind::Macro>::new("Bad"), origin);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         loop {
-            app.poll_jobs();
-            if app.running.is_none() {
+            app.poll_run();
+            if !app.run.is_running() {
                 break;
             }
             assert!(
@@ -622,22 +631,22 @@ fn while_running(policy: sqyre_persist::HotkeyWhileRunning) -> (SqyreApp, tempfi
     app.core.settings.value.runtime.hotkey_while_running = sqyre_persist::Retained::Known(policy);
     // A job that runs until the stop is raised, in the macro's place.
     let stop = app.core.platform.bridges.stop.clone();
-    app.running = Some(app.core.platform.jobs.spawn(move || {
+    let job = app.core.platform.jobs.spawn(move || {
         while !stop.is_raised() {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
         Ok::<(), sqyre_executor::RunError>(())
-    }));
-    app.running_macro = Some(EntityName::new("Farm"));
+    });
+    run_farm(&mut app, job);
     (app, dir)
 }
 
 fn end_run(app: &mut SqyreApp) {
-    let job = app.running.expect("running");
+    let job = job_of(app).expect("running");
     crate::test_support::wait_for(app, "the run's end", |app| {
         app.core.platform.jobs.is_done(job)
     });
-    app.poll_jobs();
+    app.poll_run();
     app.drain_fired();
 }
 
@@ -650,30 +659,26 @@ fn a_running_macros_hotkey_follows_the_setting() {
         (Restart, true, Some("Farm")),
     ] {
         let (mut app, _dir) = while_running(policy);
-        app.fired_queue.lock().push(EntityName::new("Farm"));
+        app.run.fired.lock().push(EntityName::new("Farm"));
         app.drain_fired();
         let stop = app.core.platform.bridges.stop.clone();
         assert_eq!(stop.is_raised(), stops, "{policy:?}");
         stop.raise();
         end_run(&mut app);
-        assert_eq!(
-            app.running_macro.as_ref().map(|name| name.as_str()),
-            runs_after,
-            "{policy:?}"
-        );
+        assert_eq!(running_name(&app), runs_after, "{policy:?}");
     }
 }
 
 #[test]
 fn another_macros_hotkey_during_a_run_does_not_start_it_afterwards() {
     let (mut app, _dir) = while_running(sqyre_persist::HotkeyWhileRunning::Restart);
-    app.fired_queue.lock().push(EntityName::new("Mine"));
+    app.run.fired.lock().push(EntityName::new("Mine"));
     app.drain_fired();
     let stop = app.core.platform.bridges.stop.clone();
     assert!(!stop.is_raised());
     stop.raise();
     end_run(&mut app);
-    assert!(app.running.is_none());
+    assert!(!app.run.is_running());
 }
 
 #[test]
@@ -684,12 +689,11 @@ fn a_run_whose_thread_panicked_ends() {
         .platform
         .jobs
         .spawn(|| -> Result<(), sqyre_executor::RunError> { panic!("defect") });
-    app.running = Some(job);
-    app.running_macro = Some(EntityName::new("Farm"));
+    run_farm(&mut app, job);
     end_run(&mut app);
-    assert!(app.running.is_none());
-    app.launch_named(&EntityName::new("Farm"), Launch::Toolbar);
-    assert!(app.running.is_some(), "the next run starts");
+    assert!(!app.run.is_running());
+    app.launch(&EntityName::new("Farm"), Launch::Toolbar);
+    assert!(app.run.is_running(), "the next run starts");
 }
 
 /// Every launch lets go of the pointer on the UI thread before the run's
@@ -702,13 +706,13 @@ fn a_launch_clears_the_mouse_then_settles_before_the_run() {
         let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
         let held = std::sync::Arc::new(RecordingInput::new());
         app.core.platform.adapters.held = held.clone();
-        app.launch_named(&EntityName::<kind::Macro>::new("Farm"), origin);
+        app.launch(&EntityName::<kind::Macro>::new("Farm"), origin);
         assert_eq!(
             held.sent().first(),
             Some(&Sent::ClearForRun),
             "cleared before the launch returns to the UI"
         );
-        let job = app.running.expect("running");
+        let job = job_of(&app).expect("running");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while !app.core.platform.jobs.is_done(job) {
             assert!(std::time::Instant::now() < deadline, "the run never ended");
@@ -825,4 +829,145 @@ fn prompt_and_picker_options_keep_their_order() {
     let items = ["Game~Gem", "Game~sword", "Zeta~Gem", "Zeta~sword"];
     assert_eq!(prompt(PromptQuestionKind::Item), items);
     assert_eq!(picker(ProgramEntityKind::Item), items);
+}
+
+/// An overlay button tap launches through the kit snapshot
+/// (the one `RunKit::launch` path, `Launch::Overlay`), the
+/// next frame adopts it as the running run, and the shell's
+/// Stop ends it (8a).
+#[test]
+fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
+    use sqyre_domain::{Millis, ScalarValue, Wait, WaitMode};
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Slow", &[]);
+    let macro_id = app
+        .core
+        .library
+        .handle
+        .library()
+        .macros()
+        .id(&NameKey::of("Slow"))
+        .expect("Slow");
+    let root_id = app
+        .core
+        .library
+        .handle
+        .library()
+        .macros()
+        .by_id(macro_id)
+        .expect("macro")
+        .1
+        .root
+        .id;
+    let wait = Action::new(ActionKind::Wait(Wait {
+        mode: WaitMode::Timed,
+        time: Millis(ScalarValue::Int(30_000)),
+        ..Wait::default()
+    }));
+    assert!(app.core.commit(
+        vec![Op::create::<Action>(
+            sqyre_persist::InTree {
+                parent: sqyre_domain::TreeNodeRef::Action(root_id),
+                slot: sqyre_domain::InsertSlot::Last,
+            },
+            wait,
+        )],
+        &Path::root()
+    ));
+    app.refresh_derived();
+
+    app.shell_events.request_overlay_run("Slow");
+    let active = app.shell_events.active().expect("the tap launched a run");
+    assert!(active.overlay, "the run came from an overlay button");
+    app.poll();
+    assert_eq!(
+        job_of(&app),
+        Some(active.job),
+        "the frame adopted the tap's job"
+    );
+    assert_eq!(running_name(&app), Some("Slow"));
+    assert_eq!(app.run.now.as_ref().and_then(|run| run.id), Some(macro_id));
+
+    // A foreground launch refuses while the tap's run flies,
+    // like every other origin.
+    app.launch(&EntityName::<kind::Macro>::new("Slow"), Launch::Toolbar);
+    assert_eq!(job_of(&app), Some(active.job), "still the tap's run");
+
+    app.shell_events.request_stop();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        app.poll_run();
+        if !app.run.is_running() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the overlay run never settled after Stop"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!app.shell_events.is_running(), "the run deregistered");
+}
+
+/// An overlay tap on a macro that cannot run surfaces the
+/// same launch error as the toolbar's, at the macro's path.
+#[test]
+fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
+    use sqyre_domain::VariableType;
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Bad", &[]);
+    let macro_id = app.macro_names[0].0;
+    let target = app
+        .core
+        .library
+        .handle
+        .library()
+        .target::<kind::Macro>(macro_id)
+        .expect("target");
+    let decl = sqyre_domain::VariableDecl {
+        type_: VariableType::Number,
+        initial_value: "abc".to_string(),
+        ..sqyre_domain::VariableDecl::default()
+    };
+    assert!(app.core.commit(
+        vec![Op::create::<sqyre_domain::VariableDecl>(
+            sqyre_persist::InMacro {
+                macro_: target,
+                name: EntityName::<kind::Variable>::new("count"),
+            },
+            decl,
+        )],
+        &Path::root()
+    ));
+    app.refresh_derived();
+
+    app.shell_events.request_overlay_run("Bad");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        app.poll();
+        if !app.run.is_running() && !app.shell_events.is_running() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the overlay launch never settled"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let scope = Path::macro_(macro_id);
+    let found: Vec<String> = app
+        .core
+        .report
+        .problems
+        .lock()
+        .iter()
+        .filter(|problem| problem.scope == scope)
+        .map(|problem| problem.message.clone())
+        .collect();
+    assert_eq!(found.len(), 1, "one launch error at the macro: {found:?}");
+    assert!(
+        found[0].contains("Bad"),
+        "the error names the macro: {}",
+        found[0]
+    );
 }

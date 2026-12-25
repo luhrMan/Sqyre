@@ -19,7 +19,7 @@ impl SqyreApp {
     pub(crate) fn previewed_place(&self) -> Option<DesktopRect> {
         let bridges = &self.core.platform.bridges;
         if !self.core.settings.value.ui.preview_desktop_outline
-            || self.running.is_some()
+            || self.run.is_running()
             || self.tray_hidden
             || bridges.screen_click.is_armed()
             || bridges.recording.is_armed()

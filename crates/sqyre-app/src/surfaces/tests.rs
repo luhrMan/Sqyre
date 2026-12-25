@@ -23,7 +23,13 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
         (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette.view().is_some()),
         (Surface::WindowPicker, app.window_picker.is_some()),
-        (Surface::Chooser, !app.chooser_rows.is_empty()),
+        (
+            Surface::Chooser,
+            app.run
+                .view(&app.core.platform.prompts)
+                .chooser_rows
+                .is_some(),
+        ),
         (Surface::KeyRecorder, app.key_record.is_some()),
         (
             Surface::Recording,
@@ -81,9 +87,7 @@ fn shared_hotkey_app() -> (SqyreApp, tempfile::TempDir) {
 }
 
 fn fire_shared_hotkey(app: &mut SqyreApp) {
-    app.fired_queue
-        .lock()
-        .extend([EntityName::new("Farm"), EntityName::new("Mine")]);
+    app.run.fired_sink()(vec![EntityName::new("Farm"), EntityName::new("Mine")]);
     app.drain_fired();
 }
 

@@ -238,7 +238,7 @@ impl SqyreApp {
                 ),
             can_install: matches!(self.update.step, Step::Found(_)),
             can_restart: matches!(self.update.step, Step::Installed { .. }),
-            running: self.running.is_some(),
+            running: self.run.is_running(),
             notes: match &self.update.step {
                 Step::Found(release)
                 | Step::Installing(release, _)

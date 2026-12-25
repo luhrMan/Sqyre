@@ -59,7 +59,10 @@ fn a_click_drained_on_a_frame_launches_through_the_one_path() {
     let asked = app.overlay.clicked(click);
     app.carry_out(asked);
     assert_eq!(
-        app.running_macro.as_ref().map(|n| n.as_str()),
+        app.run
+            .view(&app.core.platform.prompts)
+            .running_macro
+            .as_deref(),
         Some("Farm"),
         "the click launched Farm as a run"
     );

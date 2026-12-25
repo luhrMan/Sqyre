@@ -314,9 +314,7 @@ impl SqyreApp {
                 let action = self.form_action().filter(|action| action.id == id)?;
                 area_field_at(&action.kind, segments)?
             }
-            (None, [Segment::Index(question)]) => {
-                CoordRef::parse(self.prompt_answers.get(*question)?)
-            }
+            (None, [Segment::Index(question)]) => self.run.answered_area(*question)?,
             (None, _) => return None,
         };
         let CoordRef::Entity(target) = area else {
@@ -434,9 +432,7 @@ impl SqyreApp {
 
     fn set_picked_coord(&mut self, pick: &ScreenPick, wire: &str) {
         if let (None, [Segment::Index(question)]) = (pick.action, pick.segments.as_slice()) {
-            if let Some(answer) = self.prompt_answers.get_mut(*question) {
-                *answer = wire.to_string();
-            }
+            self.run.set_answer(*question, wire);
             return;
         }
         self.edit_form_action(|action| set_coord_field(&mut action.kind, &pick.segments, wire));
@@ -536,7 +532,7 @@ impl SqyreApp {
 
     /// Start recording a macro, unless a run has the input.
     pub(crate) fn start_recording(&mut self) {
-        if self.running.is_some() {
+        if self.run.is_running() {
             let scope = self
                 .selected_macro
                 .map(Path::macro_)

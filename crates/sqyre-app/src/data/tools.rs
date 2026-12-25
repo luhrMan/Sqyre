@@ -167,7 +167,7 @@ pub fn match_check_path() -> Path {
 
 impl SqyreApp {
     fn tool_shows(&self, tab: DataTab) -> bool {
-        self.page == PageKind::Data && self.data_tab == tab && self.running_macro.is_none()
+        self.page == PageKind::Data && self.data_tab == tab && !self.run.is_running()
     }
 
     /// Start what the showing tool needs. Called as it is drawn, so a

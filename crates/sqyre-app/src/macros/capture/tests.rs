@@ -912,12 +912,12 @@ fn a_recorded_move_can_go_to_a_saved_point_nearby() {
 fn a_recording_waits_for_a_run_to_end() {
     let (mut app, _dir) = click_recorded();
     app.launch_selected();
-    assert!(app.running.is_some());
+    assert!(app.run.is_running());
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(app.pending_recording.is_some(), "still there to add");
     assert_eq!(tree_labels(&app), ["Loop"]);
 
-    app.running = None;
+    crate::test_support::forget_run(&mut app);
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert_eq!(tree_labels(&app).len(), 3);
 }
@@ -945,13 +945,14 @@ fn the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go() {
     // A run job parked until released below, so the run is still going
     // in the frame that takes the press.
     let (released_tx, released_rx) = std::sync::mpsc::channel::<()>();
-    app.running = Some(app.core.platform.jobs.spawn(move || {
+    let job = app.core.platform.jobs.spawn(move || {
         let _ = released_rx.recv();
-    }));
+    });
+    app.run.started(EntityName::new("Farm"), None, job);
     press(&mut app);
     assert!(says(&app, "Stop the run to record"));
 
-    app.running = None;
+    crate::test_support::forget_run(&mut app);
     drop(released_tx);
     app.selected_macro = None;
     press(&mut app);
