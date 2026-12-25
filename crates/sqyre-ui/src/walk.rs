@@ -463,17 +463,8 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
 #[deny(clippy::wildcard_enum_match_arm)]
 fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) -> bool {
     match field {
-        FieldMut::Text(value) => {
-            let known = cx.variable_names();
-            widgets::singleline_bounded_frameless_with_var_completion(
-                cx.ui(),
-                spec.label,
-                value,
-                0.0,
-                &known,
-            )
-        }
-        FieldMut::Name(mut value) => {
+        FieldMut::Text(value) => variable_text(cx, spec, value, 0.0),
+        FieldMut::Name(mut value) | FieldMut::Output(mut value, _) => {
             let mut text = value.as_str().to_string();
             let changed =
                 widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
@@ -517,15 +508,6 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             changed
         }
-        FieldMut::Output(mut value, _) => {
-            let mut text = value.as_str().to_string();
-            let changed =
-                widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
-            if changed {
-                value.set(text);
-            }
-            changed
-        }
         FieldMut::Bool(value) => widgets::checkbox(cx.ui(), "", value, spec.label),
         FieldMut::OptionalBool(value) => cx.horizontal(|row| {
             let mut on = matches!(value, Some(true));
@@ -558,14 +540,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Value(value) | FieldMut::NumberExpr(value) => {
             let mut text = value.as_display();
-            let known = cx.variable_names();
-            let changed = widgets::singleline_bounded_frameless_with_var_completion(
-                cx.ui(),
-                spec.label,
-                &mut text,
-                0.0,
-                &known,
-            );
+            let changed = variable_text(cx, spec, &mut text, 0.0);
             if changed {
                 *value = ScalarValue::parse_edit(&text);
             }
@@ -585,24 +560,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
-            let known = cx.variable_names();
-            let changed;
-            let pick;
-            {
-                let ui = cx.ui();
-                let reserve = widgets::bare_icon_width(ui);
-                changed = widgets::singleline_bounded_frameless_with_var_completion(
-                    ui, spec.label, &mut text, reserve, &known,
-                );
-                pick = widgets::icon_button(
-                    ui,
-                    &ActionIconSpec::Glyph(glyph::MAP_PIN),
-                    &format!("Sample {} on screen", spec.label),
-                );
-            }
-            if pick {
-                cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-screen"))));
-            }
+            let reserve = widgets::bare_icon_width(cx.ui());
+            let changed = variable_text(cx, spec, &mut text, reserve);
+            pick_button(cx, "Sample", spec);
             if changed {
                 *value = ColorSource::parse(&text);
             }
@@ -614,14 +574,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 Some(Count::Times(n)) => n.to_string(),
                 Some(Count::Expr(s) | Count::Malformed(s)) => s.clone(),
             };
-            let known = cx.variable_names();
-            let changed = widgets::singleline_bounded_frameless_with_var_completion(
-                cx.ui(),
-                spec.label,
-                &mut text,
-                0.0,
-                &known,
-            );
+            let changed = variable_text(cx, spec, &mut text, 0.0);
             if changed {
                 *value = if text.trim().is_empty() {
                     None
@@ -649,54 +602,22 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
         }
         FieldMut::Key(value) => {
-            let options = key_options();
-            let mut changed = false;
-            let record;
-            {
-                let (ui, rest) = cx.split();
-                if let Some(wire) = widgets::picker_frameless(
-                    ui,
-                    rest.textures,
-                    spec.label,
-                    value.as_str(),
-                    &options,
-                ) {
-                    if let Some(key) = Key::try_parse(&wire) {
-                        *value = key;
-                        changed = true;
-                    }
-                }
-                record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
+            let wire = recorded_key(cx, spec, value.as_str(), &key_options());
+            let key = wire.and_then(|wire| Key::try_parse(&wire));
+            if let Some(key) = key {
+                *value = key;
             }
-            if record {
-                cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
-            }
-            changed
+            key.is_some()
         }
         FieldMut::OptionalKey(value) => {
             let mut options = vec![RefOption::new("Not set", "")];
             options.extend(key_options());
             let current = value.map_or("", |k| k.as_str());
-            let mut changed = false;
-            let record;
-            {
-                let (ui, rest) = cx.split();
-                if let Some(wire) =
-                    widgets::picker_frameless(ui, rest.textures, spec.label, current, &options)
-                {
-                    *value = if wire.is_empty() {
-                        None
-                    } else {
-                        Key::try_parse(&wire)
-                    };
-                    changed = true;
-                }
-                record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
+            let wire = recorded_key(cx, spec, current, &options);
+            if let Some(wire) = &wire {
+                *value = Key::try_parse(wire);
             }
-            if record {
-                cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
-            }
-            changed
+            wire.is_some()
         }
         FieldMut::Keys(value) => key_list_edit(cx, spec, value),
         FieldMut::FixedColor(value) => fixed_color_edit(cx.ui(), spec, value),
@@ -731,6 +652,42 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
     }
 }
 
+/// `text` in one line, offering variables after a `{` and leaving
+/// `reserve` for what follows it.
+fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reserve: f32) -> bool {
+    let known = cx.variable_names();
+    widgets::singleline_bounded_frameless_with_var_completion(
+        cx.ui(),
+        spec.label,
+        text,
+        reserve,
+        &known,
+    )
+}
+
+/// The button that takes a field's value from the screen.
+fn pick_button(cx: &mut ShowCx<'_>, verb: &str, spec: &FieldSpec) {
+    let label = format!("{verb} {} on screen", spec.label);
+    if cx.icon_button(ActionIconSpec::Glyph(glyph::MAP_PIN), &label) {
+        cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-screen"))));
+    }
+}
+
+/// A key's picker and its Record button: the wire text picked.
+fn recorded_key(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    current: &str,
+    options: &[RefOption],
+) -> Option<String> {
+    let (ui, rest) = cx.split();
+    let picked = widgets::picker_frameless(ui, rest.textures, spec.label, current, options);
+    if cx.record_button(&format!("Record {}", spec.label), true, "") {
+        cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
+    }
+    picked
+}
+
 fn coord_edit(
     cx: &mut ShowCx<'_>,
     spec: &'static FieldSpec,
@@ -753,7 +710,6 @@ fn coord_edit(
     let options = cx.ref_options(kind);
     let mut changed;
     let slot;
-    let pick;
     {
         let (ui, rest) = cx.split();
         // A reference into a program leads its editor
@@ -764,12 +720,8 @@ fn coord_edit(
         let reserve = widgets::bare_icon_width(ui) * 2.0;
         changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
         slot = widgets::picker_slot(ui, rest.textures, spec.label, &options);
-        pick = widgets::icon_button(
-            ui,
-            &ActionIconSpec::Glyph(glyph::MAP_PIN),
-            &format!("Pick {} on screen", spec.label),
-        );
     }
+    pick_button(cx, "Pick", spec);
     if let Some(wire) = slot.hovered {
         cx.intent(Intent::Preview(kind, wire));
     }
@@ -778,9 +730,6 @@ fn coord_edit(
         changed = true;
     } else if changed {
         set(&text);
-    }
-    if pick {
-        cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-screen"))));
     }
     changed
 }
@@ -1021,8 +970,8 @@ fn paint_saved_icon(
     textures: &mut crate::widgets::texture::TextureStore,
     bytes: &[u8],
 ) {
-    if let Some(tex) = textures.bytes(ui.ctx(), "saved-icon", bytes) {
-        widgets::icon::texture_icon(ui, tex.id());
+    if let Some(tex) = textures.saved_icon(ui.ctx(), bytes) {
+        widgets::icon::texture_icon(ui, tex);
     }
 }
 

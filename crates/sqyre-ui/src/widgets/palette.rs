@@ -46,10 +46,10 @@ pub(crate) fn palette_rows(
             let tex = row
                 .saved_icon
                 .as_deref()
-                .and_then(|bytes| textures.bytes(ui.ctx(), "saved-icon", bytes));
+                .and_then(|bytes| textures.saved_icon(ui.ctx(), bytes));
             match tex {
                 Some(tex) => {
-                    texture_icon(ui, tex.id());
+                    texture_icon(ui, tex);
                 }
                 None => {
                     action_icon(

@@ -217,7 +217,7 @@ Look here before writing something new. Search by what it does, not only by the 
 | A popup, prompt, menu or window | `Surface` (`sqyre-ui/src/surface/`) |
 | A form field | the walk's editor for its field kind (`sqyre-ui/src/walk.rs`) |
 | Spacing, size or colour | the theme's steps (`sqyre-theme`), `sqyre-ui/src/layout/` |
-| A piece two pages show | `sqyre-app/src/view/mod.rs` |
+| A piece two pages show, such as a draft's form | `sqyre-app/src/view/mod.rs` |
 | A match over entity kinds, or what a path names | `DataTarget` and `DataSelection` (`sqyre-app/src/data/entities.rs`), `kinds!` (`sqyre-domain/src/names.rs`) |
 | A read or write of an action's field by path | `sqyre-app/src/field_path.rs` |
 

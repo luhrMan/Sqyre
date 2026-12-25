@@ -103,8 +103,7 @@ use view::data::{
     broken_program_path, program_path, window_picker_path, AtlasCandidateRow, AtlasFormView,
     DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection,
     DataTab, ItemFormView, MaskFormView, MatchCheckToolView, NameRowView, OverlayButtonFormView,
-    PointFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView,
-    SearchAreaFormView, VariantRow,
+    PlaceFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView, VariantRow,
 };
 use view::macros::{
     broken_path, variable_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView,
@@ -2621,7 +2620,7 @@ impl App for SqyreApp {
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
-                            draft: Some(&mut open.draft),
+                            draft: &mut open.draft,
                             dirty,
                             variants: &self.variant_rows,
                             selected_variant: self.selected_variant,
@@ -2629,43 +2628,42 @@ impl App for SqyreApp {
                             variant_rename_enabled,
                             pick_enabled: image_actions_enabled,
                             image_bytes: self.item_image_bytes.clone(),
-                            item_path: entity_path.clone(),
                             zoom: &mut self.item_zoom,
                             confirm_delete: variant_confirm,
                         })),
                         None,
                     ),
                     Some(DataDraft::Point(open)) => (
-                        DataFormBody::Point(Box::new(PointFormView {
+                        DataFormBody::Point(Box::new(PlaceFormView {
                             name: NameRowView::new(
                                 &mut self.data_name.text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
-                            editor: Some(sqyre_ui::PointEditor {
+                            editor: sqyre_ui::PointEditor {
                                 point: &mut open.draft.value,
                                 monitor_size,
                                 scale: recorded_scale,
-                            }),
-                            path: entity_path.clone(),
+                            },
+                            what: "point",
                             dirty,
                         })),
                         None,
                     ),
                     Some(DataDraft::SearchArea(open)) => (
-                        DataFormBody::SearchArea(Box::new(SearchAreaFormView {
+                        DataFormBody::SearchArea(Box::new(PlaceFormView {
                             name: NameRowView::new(
                                 &mut self.data_name.text,
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
-                            editor: Some(sqyre_ui::SearchAreaEditor {
+                            editor: sqyre_ui::SearchAreaEditor {
                                 area: &mut open.draft.value,
                                 monitor_size,
                                 scale: recorded_scale,
                                 image: area_image,
-                            }),
-                            path: entity_path.clone(),
+                            },
+                            what: "search area",
                             dirty,
                         })),
                         None,
@@ -2677,15 +2675,14 @@ impl App for SqyreApp {
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
-                            editor: Some(sqyre_ui::MaskEditor {
+                            editor: sqyre_ui::MaskEditor {
                                 mask: &mut open.draft.value,
                                 has_image: self.mask_has_image,
                                 image_bytes: self.mask_image_bytes.as_deref(),
                                 preview_bytes: self.mask_preview_bytes.as_deref(),
                                 zoom: &mut self.mask_zoom,
                                 scrim_state: &mut self.mask_scrim,
-                            }),
-                            path: entity_path.clone(),
+                            },
                             dirty,
                             has_image: self.mask_has_image,
                             image_actions_enabled,
@@ -2700,17 +2697,16 @@ impl App for SqyreApp {
                                 entity_path.clone(),
                                 entity_rename_enabled,
                             ),
-                            draft: Some(&mut open.draft),
+                            draft: &mut open.draft,
                             dirty,
                             member_paths: &self.atlas_member_paths,
                             candidates: &self.atlas_candidates,
-                            path: entity_path.clone(),
                         })),
                         None,
                     ),
                     Some(DataDraft::OverlayButton(open)) => (
                         DataFormBody::OverlayButton(Box::new(OverlayButtonFormView {
-                            draft: Some(&mut open.draft),
+                            draft: &mut open.draft,
                             dirty,
                             path: entity_path.clone(),
                             current_macro: &self.overlay_current_macro,

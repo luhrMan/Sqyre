@@ -227,7 +227,7 @@ impl ChoicePromptView {
                     chosen = Some(choice.field);
                 }
             }
-            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
+            if cx.cancel_button() {
                 cx.intent(Intent::Close(self.path.clone()));
             }
         });
@@ -244,12 +244,7 @@ fn show_intro(cx: &mut ShowCx<'_>, items: &[IntroItem]) {
         cx.section_heading(item.title, None, "", |_| {});
         cx.text(item.why);
         if let Some(command) = item.command {
-            cx.horizontal(|cx| {
-                cx.text(command);
-                if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
-                    cx.copy_text(command);
-                }
-            });
+            super::show_command(cx, command);
         }
     }
     cx.text("Settings → Permissions shows them any time.");
@@ -399,7 +394,7 @@ impl RunPromptView<'_> {
             ) {
                 cx.intent(Intent::Confirm(run_prompt_path()));
             }
-            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
+            if cx.cancel_button() {
                 cx.intent(Intent::Close(run_prompt_path()));
             }
         });
@@ -422,7 +417,6 @@ pub enum LogDisplayRow {
         entry: usize,
         ordinal: usize,
         image: sqyre_ports::LogImage,
-        marks: Vec<sqyre_ports::DesktopRect>,
         /// The hovered or pinned find on this image, stroked on
         /// top of the marks in the zoom view (`action-logs.md`).
         hot: Option<sqyre_ports::DesktopRect>,
@@ -467,6 +461,19 @@ pub fn build_log_rows(
     let matches = |entry: &LogEntry| {
         query.trim().is_empty() || entry.lines().iter().any(|line| name_matches(query, line))
     };
+    let find_row =
+        |entry, at, find: &sqyre_ports::LogFind, card: Option<&sqyre_ports::ItemCard>| {
+            let (image, hot) = find_context(find, card);
+            LogDisplayRow::Find {
+                entry,
+                find: at,
+                label: find_label(find),
+                pinned: pinned == Some((entry, at)),
+                image,
+                hot,
+                screen: find.screen,
+            }
+        };
     // The hot find's own image (shared buffer) and rect, for the
     // zoom view's on-top stroke (`action-logs.md`).
     let hot_image = hot_find.and_then(|(entry_idx, find_idx)| {
@@ -525,16 +532,10 @@ pub fn build_log_rows(
         match entry {
             LogEntry::Text(text) => rows.push(LogDisplayRow::Text(text.clone())),
             LogEntry::Image(image) => {
-                let marks = image
-                    .annotations
-                    .iter()
-                    .map(|annotation| annotation.rect)
-                    .collect();
                 rows.push(LogDisplayRow::Image {
                     entry: index,
                     ordinal,
                     image: image.clone(),
-                    marks,
                     hot: hot_image.as_ref().and_then(|(rgba, rect)| {
                         std::sync::Arc::ptr_eq(rgba, &image.rgba).then_some(*rect)
                     }),
@@ -555,33 +556,13 @@ pub fn build_log_rows(
                 for detail in &card.details {
                     rows.push(LogDisplayRow::Detail(detail.clone()));
                 }
-                for (find_index, find) in card.finds.iter().enumerate() {
-                    let (image, hot) = find_context(find, Some(card));
-                    rows.push(LogDisplayRow::Find {
-                        entry: index,
-                        find: find_index,
-                        label: find_label(find),
-                        pinned: pinned == Some((index, find_index)),
-                        image,
-                        hot,
-                        screen: find.screen,
-                    });
-                }
+                let finds = card.finds.iter().enumerate();
+                rows.extend(finds.map(|(at, find)| find_row(index, at, find, Some(card))));
             }
             LogEntry::Finds { text, finds } => {
                 rows.push(LogDisplayRow::FindsLine(text.clone()));
-                for (find_index, find) in finds.iter().enumerate() {
-                    let (image, hot) = find_context(find, None);
-                    rows.push(LogDisplayRow::Find {
-                        entry: index,
-                        find: find_index,
-                        label: find_label(find),
-                        pinned: pinned == Some((index, find_index)),
-                        image,
-                        hot,
-                        screen: find.screen,
-                    });
-                }
+                let finds = finds.iter().enumerate();
+                rows.extend(finds.map(|(at, find)| find_row(index, at, find, None)));
             }
             LogEntry::Section(_) => {}
         }
@@ -634,6 +615,32 @@ pub struct LogsWindowView<'a> {
     pub hovered: &'a mut Option<(usize, usize)>,
 }
 
+/// Where an image's own marks lie on it, in its pixels.
+fn marks_of(image: &sqyre_ports::LogImage) -> Vec<sqyre_ports::DesktopRect> {
+    let annotations = image.annotations.iter();
+    annotations.map(|annotation| annotation.rect).collect()
+}
+
+impl LogsWindowView<'_> {
+    /// The log's `ordinal`th image, which a click expands or shrinks.
+    fn show_image(
+        &mut self,
+        cx: &mut ShowCx<'_>,
+        ordinal: usize,
+        image: &sqyre_ports::LogImage,
+        hot: Option<&sqyre_ports::DesktopRect>,
+    ) {
+        let Some(state) = self.zoom_states.get_mut(ordinal) else {
+            return;
+        };
+        let expanded = self.expanded_image == Some(ordinal);
+        if cx.log_image(image, state, expanded, &marks_of(image), hot) {
+            let images = self.path.child(Segment::Field("log-image"));
+            cx.intent(Intent::Edited(images.child(Segment::Index(ordinal))));
+        }
+    }
+}
+
 impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
@@ -653,7 +660,6 @@ impl View for LogsWindowView<'_> {
             cx.text("No logs yet");
             return;
         }
-        let expanded = self.expanded_image;
         let mut hidden = false;
         let mut any_hovered = false;
         cx.scroll_vertical(|cx| {
@@ -685,61 +691,25 @@ impl View for LogsWindowView<'_> {
                         }
                     }
                     _ if hidden => {}
-                    LogDisplayRow::Text(text) | LogDisplayRow::Detail(text) => {
-                        cx.text(text);
-                    }
-                    LogDisplayRow::FindsLine(text) => {
+                    LogDisplayRow::Text(text)
+                    | LogDisplayRow::Detail(text)
+                    | LogDisplayRow::FindsLine(text) => {
                         cx.text(text);
                     }
                     LogDisplayRow::Image {
                         ordinal,
                         image,
-                        marks,
                         hot,
                         ..
                     } => {
                         cx.text(&image.label);
-                        if let Some(state) = self.zoom_states.get_mut(*ordinal) {
-                            if cx.log_image(
-                                image,
-                                state,
-                                expanded == Some(*ordinal),
-                                marks,
-                                hot.as_ref(),
-                            ) {
-                                let path = self
-                                    .path
-                                    .child(Segment::Field("log-image"))
-                                    .child(Segment::Index(*ordinal));
-                                cx.intent(Intent::Edited(path));
-                            }
-                        }
+                        self.show_image(cx, *ordinal, image, hot.as_ref());
                     }
                     LogDisplayRow::Item {
                         ordinal, card, hot, ..
                     } => {
                         cx.text(&format!("{} — {}", card.title, card.summary));
-                        let marks = card
-                            .thumbnail
-                            .annotations
-                            .iter()
-                            .map(|annotation| annotation.rect)
-                            .collect::<Vec<_>>();
-                        if let Some(state) = self.zoom_states.get_mut(*ordinal) {
-                            if cx.log_image(
-                                &card.thumbnail,
-                                state,
-                                expanded == Some(*ordinal),
-                                &marks,
-                                hot.as_ref(),
-                            ) {
-                                let path = self
-                                    .path
-                                    .child(Segment::Field("log-image"))
-                                    .child(Segment::Index(*ordinal));
-                                cx.intent(Intent::Edited(path));
-                            }
-                        }
+                        self.show_image(cx, *ordinal, &card.thumbnail, hot.as_ref());
                     }
                     LogDisplayRow::Find {
                         entry,
@@ -750,16 +720,7 @@ impl View for LogsWindowView<'_> {
                         hot,
                         screen,
                     } => {
-                        let rest: Vec<sqyre_ports::DesktopRect> = image
-                            .as_ref()
-                            .map(|image| {
-                                image
-                                    .annotations
-                                    .iter()
-                                    .map(|annotation| annotation.rect)
-                                    .collect()
-                            })
-                            .unwrap_or_default();
+                        let rest = image.as_ref().map(marks_of).unwrap_or_default();
                         let screen_text = format!(
                             "screen ({},{})–({},{}) · {}×{}",
                             screen.x,
@@ -1015,7 +976,7 @@ impl View for ShellOverlaysView<'_> {
                         }
                     }
                 }
-                if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
+                if cx.cancel_button() {
                     cx.intent(Intent::Close(chooser_path()));
                 }
             });
@@ -1036,7 +997,7 @@ impl View for ShellOverlaysView<'_> {
                     let path = cx.child_path(Segment::Field("key-record-save"));
                     cx.intent(Intent::Edited(path));
                 }
-                if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
+                if cx.cancel_button() {
                     let path = cx.child_path(Segment::Field("key-record-cancel"));
                     cx.intent(Intent::Edited(path));
                 }

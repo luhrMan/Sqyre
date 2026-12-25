@@ -1162,9 +1162,7 @@ impl<'a> ShowCx<'a> {
         icon: Option<&[u8]>,
     ) -> RowOutcome {
         let (ui, rest) = self.split();
-        let tex = icon
-            .and_then(|bytes| rest.textures.bytes(ui.ctx(), "program-icon", bytes))
-            .map(|tex| tex.id());
+        let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
         let response = widgets::list::list_row_icon_response(ui, label, selected, tex);
         RowOutcome::of(&response, None)
     }
@@ -1266,9 +1264,7 @@ impl<'a> ShowCx<'a> {
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
         let (ui, rest) = self.split();
-        let tex = icon
-            .and_then(|bytes| rest.textures.bytes(ui.ctx(), "program-icon", bytes))
-            .map(|tex| tex.id());
+        let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
         let outcome =
             widgets::list::menu_row_with_icon(ui, rest.theme, path, label, selected, &items, tex);
         if let Some(command) = outcome.command {
@@ -1429,8 +1425,7 @@ impl<'a> ShowCx<'a> {
             .map(|row| {
                 row.icons
                     .iter()
-                    .filter_map(|bytes| rest.textures.bytes(ui.ctx(), "program-icon", bytes))
-                    .map(|tex| tex.id())
+                    .filter_map(|bytes| rest.textures.saved_icon(ui.ctx(), bytes))
                     .collect()
             })
             .collect();
@@ -1530,6 +1525,11 @@ impl<'a> ShowCx<'a> {
         stopped
     }
 
+    /// The button that leaves without doing what is asked.
+    pub fn cancel_button(&mut self) -> bool {
+        self.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel")
+    }
+
     /// A blocking confirm prompt for `path` (the Prompt surface):
     /// `message`, then the confirm button (`icon`, `confirm_label`)
     /// and Cancel. Confirming emits `Intent::Confirm(path)`;
@@ -1576,7 +1576,7 @@ impl<'a> ShowCx<'a> {
             if cx.icon_button_kind(icon, confirm_label, kind, true, "") {
                 cx.intent(Intent::Confirm(path.clone()));
             }
-            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
+            if cx.cancel_button() {
                 cx.intent(Intent::Close(path.clone()));
             }
         });

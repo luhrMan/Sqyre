@@ -284,9 +284,8 @@ fn condition_line(condition: &Condition) -> String {
         .join(separator)
 }
 
-/// Params for one shown field: rows show their shown fields (or
-/// their count when none show, or "Not set" when empty and
-/// needed); any other field shows one value.
+/// Params for one shown field: a field of rows or a group shows its
+/// shown fields; any other field shows one value.
 fn field_summary_params(
     spec: &'static FieldSpec,
     value: FieldRef<'_>,
@@ -295,45 +294,14 @@ fn field_summary_params(
     match value {
         FieldRef::Output(..) => {}
         FieldRef::Rows(rows) => {
-            if !any_row_shown((0..rows.len()).map(|i| rows.row(i))) {
-                push_summary_param(spec, rows.len().to_string(), false, params);
-                return;
-            }
-            for i in 0..rows.len() {
-                rows.row(i).visit(&mut |row_spec, row_value| {
-                    if row_spec.show != Show::Never {
-                        field_summary_params(row_spec, row_value, params);
-                    }
-                });
-            }
-            if rows.is_empty() && spec.needed {
-                push_summary_param(spec, EMPTY_NOT_SET.to_string(), false, params);
-            }
+            let rows: Vec<_> = (0..rows.len()).map(|i| rows.row(i)).collect();
+            rows_summary_params(spec, &rows, params);
         }
         FieldRef::Keyed(rows) => {
-            if !any_row_shown((0..rows.len()).map(|i| rows.row(i))) {
-                push_summary_param(spec, rows.len().to_string(), false, params);
-                return;
-            }
-            for i in 0..rows.len() {
-                rows.row(i).visit(&mut |row_spec, row_value| {
-                    if row_spec.show != Show::Never {
-                        field_summary_params(row_spec, row_value, params);
-                    }
-                });
-            }
-            if rows.is_empty() && spec.needed {
-                push_summary_param(spec, EMPTY_NOT_SET.to_string(), false, params);
-            }
+            let rows: Vec<_> = (0..rows.len()).map(|i| rows.row(i)).collect();
+            rows_summary_params(spec, &rows, params);
         }
-        FieldRef::Nested(inner) => {
-            inner.visit(&mut |inner_spec, inner_value| {
-                if inner_spec.show != Show::Never && !inner.ignores(inner_spec) {
-                    field_summary_params(inner_spec, inner_value, params);
-                }
-            });
-        }
-        FieldRef::Toggle(Some(inner)) => {
+        FieldRef::Nested(inner) | FieldRef::Toggle(Some(inner)) => {
             inner.visit(&mut |inner_spec, inner_value| {
                 if inner_spec.show != Show::Never && !inner.ignores(inner_spec) {
                     field_summary_params(inner_spec, inner_value, params);
@@ -362,8 +330,28 @@ fn field_summary_params(
     }
 }
 
-fn any_row_shown<'a>(rows: impl Iterator<Item = &'a dyn Visit>) -> bool {
-    rows.into_iter().any(|row| {
+/// Params for a field of `rows`: what their fields show, or how many
+/// there are when those show nothing.
+fn rows_summary_params(
+    spec: &'static FieldSpec,
+    rows: &[&dyn Visit],
+    params: &mut Vec<SummaryParam>,
+) {
+    if !any_row_shown(rows) {
+        push_summary_param(spec, rows.len().to_string(), false, params);
+        return;
+    }
+    for row in rows {
+        row.visit(&mut |row_spec, row_value| {
+            if row_spec.show != Show::Never {
+                field_summary_params(row_spec, row_value, params);
+            }
+        });
+    }
+}
+
+fn any_row_shown(rows: &[&dyn Visit]) -> bool {
+    rows.iter().any(|row| {
         let mut shown = false;
         row.visit(&mut |spec, _| {
             if spec.show != Show::Never {

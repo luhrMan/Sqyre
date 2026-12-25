@@ -202,6 +202,15 @@ impl TextureStore {
         Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
     }
 
+    /// A program's or an item's saved icon, when its `bytes` decode.
+    pub(crate) fn saved_icon(
+        &mut self,
+        ctx: &egui::Context,
+        bytes: &[u8],
+    ) -> Option<egui::TextureId> {
+        Some(self.bytes(ctx, "saved-icon", bytes)?.id())
+    }
+
     /// The texture for the screen picture `id`, which no other picture
     /// has: a whole screen is too much to tell by its content each frame.
     pub(crate) fn picture(

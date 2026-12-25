@@ -14,7 +14,7 @@ use sqyre_ui::{
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
 use crate::unsaved::NameEdit;
 
-use super::CHANGE_BLOCKED;
+use super::{draft_form, CHANGE_BLOCKED};
 
 /// One Data Editor tab (`shell.md`): Programs, one tab per
 /// program-entity kind, then the two tools.
@@ -658,8 +658,8 @@ pub enum DataFormBody<'a> {
     /// Nothing to edit; the hint says why.
     None(&'static str),
     Item(Box<ItemFormView<'a>>),
-    Point(Box<PointFormView<'a>>),
-    SearchArea(Box<SearchAreaFormView<'a>>),
+    Point(Box<PlaceFormView<'a, PointEditor<'a>>>),
+    SearchArea(Box<PlaceFormView<'a, SearchAreaEditor<'a>>>),
     Mask(Box<MaskFormView<'a>>),
     Atlas(Box<AtlasFormView<'a>>),
     OverlayButton(Box<OverlayButtonFormView<'a>>),
@@ -848,7 +848,7 @@ pub struct VariantRow {
 /// inline), the selected variant's image, and the Update strip.
 pub struct ItemFormView<'a> {
     pub name: NameRowView<'a>,
-    pub draft: Option<&'a mut Draft<Item>>,
+    pub draft: &'a mut Draft<Item>,
     pub dirty: bool,
     pub variants: &'a [VariantRow],
     pub selected_variant: Option<EntityId<kind::Variant>>,
@@ -862,7 +862,6 @@ pub struct ItemFormView<'a> {
     pub pick_enabled: bool,
     /// The selected variant's image bytes, when its file reads.
     pub image_bytes: Option<std::sync::Arc<[u8]>>,
-    pub item_path: Path,
     pub zoom: &'a mut ImageViewState,
     /// A variant delete awaiting confirmation: its path and prompt.
     pub confirm_delete: Option<(Path, String)>,
@@ -871,15 +870,8 @@ pub struct ItemFormView<'a> {
 impl View for ItemFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
-        let Some(draft) = self.draft.as_deref_mut() else {
-            cx.text("Select an item");
-            return;
-        };
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&self.item_path.clone(), "item", self.dirty);
-        });
-        cx.scroll_vertical(|cx| {
-            cx.form(&mut draft.value);
+        draft_form(cx, &self.name.path, "item", self.dirty, |cx| {
+            cx.form(&mut self.draft.value);
             if let Some(bytes) = &self.image_bytes {
                 let mut image = ImageView {
                     bytes,
@@ -948,54 +940,21 @@ impl View for ItemFormView<'_> {
     }
 }
 
-/// Right, Points tab: the point's name row, its monitor canvas and
-/// numeric fields, and the Update strip.
-pub struct PointFormView<'a> {
+/// Right, Points and Search Areas tabs: the place's name row, its
+/// `editor` (a monitor canvas and numeric fields), and the Update strip.
+pub struct PlaceFormView<'a, E> {
     pub name: NameRowView<'a>,
-    pub editor: Option<PointEditor<'a>>,
-    pub path: Path,
+    pub editor: E,
+    /// What the place is, for the strip.
+    pub what: &'static str,
     pub dirty: bool,
 }
 
-impl View for PointFormView<'_> {
+impl<E: View> View for PlaceFormView<'_, E> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
-        let path = self.path.clone();
-        let dirty = self.dirty;
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&path, "point", dirty);
-        });
-        cx.scroll_vertical(|cx| match self.editor.as_mut() {
-            Some(editor) => editor.show(cx),
-            None => {
-                cx.text("Select a point");
-            }
-        });
-    }
-}
-
-/// Right, Search Areas tab: the area's name row, its monitor
-/// canvas and numeric fields, and the Update strip.
-pub struct SearchAreaFormView<'a> {
-    pub name: NameRowView<'a>,
-    pub editor: Option<SearchAreaEditor<'a>>,
-    pub path: Path,
-    pub dirty: bool,
-}
-
-impl View for SearchAreaFormView<'_> {
-    fn show(&mut self, cx: &mut ShowCx<'_>) {
-        self.name.show(cx);
-        let path = self.path.clone();
-        let dirty = self.dirty;
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&path, "search area", dirty);
-        });
-        cx.scroll_vertical(|cx| match self.editor.as_mut() {
-            Some(editor) => editor.show(cx),
-            None => {
-                cx.text("Select a search area");
-            }
+        draft_form(cx, &self.name.path, self.what, self.dirty, |cx| {
+            self.editor.show(cx);
         });
     }
 }
@@ -1006,8 +965,7 @@ impl View for SearchAreaFormView<'_> {
 /// scrim), and the Update strip.
 pub struct MaskFormView<'a> {
     pub name: NameRowView<'a>,
-    pub editor: Option<MaskEditor<'a>>,
-    pub path: Path,
+    pub editor: MaskEditor<'a>,
     pub dirty: bool,
     /// Whether the mask has an image on disk (its Remove stands
     /// only then).
@@ -1021,43 +979,31 @@ pub struct MaskFormView<'a> {
 impl View for MaskFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
-        let path = self.path.clone();
-        let dirty = self.dirty;
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&path, "mask", dirty);
-        });
-        cx.scroll_vertical(|cx| {
-            match self.editor.as_mut() {
-                Some(editor) => {
-                    cx.horizontal(|cx| {
-                        if cx.icon_button_enabled(
-                            ActionIconSpec::Glyph(glyph::IMAGE),
-                            "Pick mask image",
-                            self.image_actions_enabled,
-                            CHANGE_BLOCKED,
-                        ) {
-                            let path = cx.child_path(Segment::Field("mask-pick"));
-                            cx.intent(Intent::Edited(path));
-                        }
-                        if self.has_image
-                            && cx.icon_button_kind(
-                                ActionIconSpec::Glyph(glyph::ERASER),
-                                "Remove mask image",
-                                sqyre_ui::ButtonKind::Danger,
-                                self.image_actions_enabled,
-                                CHANGE_BLOCKED,
-                            )
-                        {
-                            let path = cx.child_path(Segment::Field("mask-image-remove"));
-                            cx.intent(Intent::Edited(path));
-                        }
-                    });
-                    editor.show(cx);
+        draft_form(cx, &self.name.path, "mask", self.dirty, |cx| {
+            cx.horizontal(|cx| {
+                if cx.icon_button_enabled(
+                    ActionIconSpec::Glyph(glyph::IMAGE),
+                    "Pick mask image",
+                    self.image_actions_enabled,
+                    CHANGE_BLOCKED,
+                ) {
+                    let path = cx.child_path(Segment::Field("mask-pick"));
+                    cx.intent(Intent::Edited(path));
                 }
-                None => {
-                    cx.text("Select a mask");
+                if self.has_image
+                    && cx.icon_button_kind(
+                        ActionIconSpec::Glyph(glyph::ERASER),
+                        "Remove mask image",
+                        sqyre_ui::ButtonKind::Danger,
+                        self.image_actions_enabled,
+                        CHANGE_BLOCKED,
+                    )
+                {
+                    let path = cx.child_path(Segment::Field("mask-image-remove"));
+                    cx.intent(Intent::Edited(path));
                 }
-            }
+            });
+            self.editor.show(cx);
             if let Some((path, message)) = &self.confirm_remove {
                 cx.confirm_prompt(
                     path,
@@ -1086,28 +1032,19 @@ pub struct AtlasCandidateRow {
 /// the active bucket's non-members, and the Update strip.
 pub struct AtlasFormView<'a> {
     pub name: NameRowView<'a>,
-    pub draft: Option<&'a mut Draft<Atlas>>,
+    pub draft: &'a mut Draft<Atlas>,
     pub dirty: bool,
     /// Each member's entity path (its Edit target), parallel to the
     /// draft's members; `None` when it resolves to nothing here.
     pub member_paths: &'a [Option<Path>],
     pub candidates: &'a [AtlasCandidateRow],
-    pub path: Path,
 }
 
 impl View for AtlasFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
-        let Some(draft) = self.draft.as_deref_mut() else {
-            cx.text("Select an atlas");
-            return;
-        };
-        let path = self.path.clone();
-        let dirty = self.dirty;
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&path, "atlas", dirty);
-        });
-        cx.scroll_vertical(|cx| {
+        draft_form(cx, &self.name.path, "atlas", self.dirty, |cx| {
+            let draft = &mut *self.draft;
             cx.text("Members");
             if draft.value.members.is_empty() {
                 cx.text("No members");
@@ -1190,7 +1127,7 @@ impl View for AtlasFormView<'_> {
 /// name it is known by — choosing another macro renames the
 /// button), its fields, and the Update strip.
 pub struct OverlayButtonFormView<'a> {
-    pub draft: Option<&'a mut Draft<OverlayButton>>,
+    pub draft: &'a mut Draft<OverlayButton>,
     pub dirty: bool,
     pub path: Path,
     /// The button's current macro, as spelled.
@@ -1201,22 +1138,13 @@ pub struct OverlayButtonFormView<'a> {
 
 impl View for OverlayButtonFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let Some(draft) = self.draft.as_deref_mut() else {
-            cx.text("Select an overlay button");
-            return;
-        };
-        let path = self.path.clone();
-        let dirty = self.dirty;
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&path, "overlay button", dirty);
-        });
-        cx.scroll_vertical(|cx| {
+        draft_form(cx, &self.path, "overlay button", self.dirty, |cx| {
             if let Some(wire) = cx.ref_choice("Macro", self.current_macro, EntityKind::Macro) {
                 *self.macro_pick = Some(wire);
                 let path = cx.child_path(Segment::Field("overlay-macro"));
                 cx.intent(Intent::Edited(path));
             }
-            cx.form(&mut draft.value);
+            cx.form(&mut self.draft.value);
         });
     }
 }

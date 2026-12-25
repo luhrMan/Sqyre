@@ -968,9 +968,7 @@ pub(crate) fn tree_view(
         .iter()
         .filter_map(|row| {
             let bytes = row.program_icon.as_deref()?;
-            textures
-                .bytes(ui.ctx(), "program-icon", bytes)
-                .map(|tex| (row.node, tex.id()))
+            Some((row.node, textures.saved_icon(ui.ctx(), bytes)?))
         })
         .collect();
     let mut view = Rows {

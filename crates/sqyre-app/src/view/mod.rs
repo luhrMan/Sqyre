@@ -296,3 +296,29 @@ fn rename_help(enabled: bool) -> &'static str {
         "Renaming is unavailable: a macro is running, the library is read-only, or this name is fixed"
     }
 }
+
+/// A form over a draft of what `path` names (`fields.md`): the strip
+/// that saves it, `what` it is, at the panel's foot, and its `fields`
+/// scrolling above.
+fn draft_form(
+    cx: &mut ShowCx<'_>,
+    path: &Path,
+    what: &str,
+    dirty: bool,
+    fields: impl FnOnce(&mut ShowCx<'_>),
+) {
+    cx.panel_foot(Segment::Field("actions"), |cx| {
+        cx.update_strip(path, what, dirty);
+    });
+    cx.scroll_vertical(fields);
+}
+
+/// A command to run in a terminal, and the button that copies it.
+fn show_command(cx: &mut ShowCx<'_>, command: &str) {
+    cx.horizontal(|cx| {
+        cx.text(command);
+        if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
+            cx.copy_text(command);
+        }
+    });
+}

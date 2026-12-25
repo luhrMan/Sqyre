@@ -457,12 +457,7 @@ impl View for PermissionsView<'_> {
                     cx.text(&format!("• {step}"));
                 }
                 if let Some(command) = &row.copy_command {
-                    cx.horizontal(|cx| {
-                        cx.text(command);
-                        if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
-                            cx.copy_text(command);
-                        }
-                    });
+                    super::show_command(cx, command);
                 }
                 let base = cx.path().child(Segment::Index(index));
                 cx.horizontal(|cx| {
@@ -683,7 +678,7 @@ impl View for PanicKeyRowView<'_> {
                     let path = cx.child_path(Segment::Field("panic-save"));
                     cx.intent(Intent::Edited(path));
                 }
-                if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel") {
+                if cx.cancel_button() {
                     *self.capturing = false;
                     *self.captured = None;
                 }

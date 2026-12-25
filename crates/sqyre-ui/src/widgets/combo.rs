@@ -98,9 +98,9 @@ fn option_row(
         if let Some(tex) = option
             .saved_icon
             .as_deref()
-            .and_then(|bytes| textures.bytes(ui.ctx(), "saved-icon", bytes))
+            .and_then(|bytes| textures.saved_icon(ui.ctx(), bytes))
         {
-            texture_icon(ui, tex.id());
+            texture_icon(ui, tex);
         }
         let row = ui.add(egui::Button::new(option.label.clone()));
         if row.clicked() {

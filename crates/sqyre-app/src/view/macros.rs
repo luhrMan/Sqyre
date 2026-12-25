@@ -668,12 +668,9 @@ impl View for VariableFormView<'_> {
         let Some(draft) = self.draft.as_deref_mut() else {
             return;
         };
-        let path = variable_path(id);
-        let dirty = self.dirty;
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            cx.update_strip(&path, "variable", dirty);
+        super::draft_form(cx, &variable_path(id), "variable", self.dirty, |cx| {
+            cx.form(&mut draft.value);
         });
-        cx.scroll_vertical(|cx| cx.form(&mut draft.value));
     }
 }
 
