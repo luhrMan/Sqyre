@@ -78,7 +78,8 @@ pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
     with_display(|display| unsafe { list_on_display(display) })
 }
 
-/// Currently focused top-level window (`_NET_ACTIVE_WINDOW`), if any.
+/// Currently focused top-level window (`_NET_ACTIVE_WINDOW`), if any, without
+/// its icon.
 pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     // No mark_site here — overlay focus polls this every few hundred ms; disk
     // flush on each call makes gated buttons feel laggy.
@@ -214,7 +215,7 @@ unsafe fn active_on_display(display: *mut _XDisplay) -> Result<Option<WindowInfo
         let Some(win) = active_window_id(display, root)? else {
             return Ok(None);
         };
-        Ok(window_info_of(display, win))
+        Ok(window_app_of(display, win).map(|(info, _)| info))
     }
 }
 
@@ -299,6 +300,25 @@ unsafe fn window_info_of(display: *mut Display, win: Window) -> Option<WindowInf
     // SAFETY: caller guarantees live `display` and a `win` from that connection; every
     // helper called here has that same contract.
     unsafe {
+        let (mut info, pid) = window_app_of(display, win)?;
+        info.icon = window_icon(display, win).or_else(|| {
+            if pid != 0 {
+                crate::linux::wayland::desktop_icon_for_pid(pid, &info.process_path)
+            } else {
+                crate::linux::wayland::desktop_icon_for_app_id(&info.process_path)
+            }
+        });
+        Some(info)
+    }
+}
+
+/// The window without its icon, and its process id (0 when it names none).
+// SAFETY: callers must pass a live, non-null Xlib `display` connection and a
+// valid `win` window.
+unsafe fn window_app_of(display: *mut Display, win: Window) -> Option<(WindowInfo, u32)> {
+    // SAFETY: caller guarantees live `display` and a `win` from that connection; every
+    // helper called here has that same contract.
+    unsafe {
         let title = window_title_of(display, win)?;
         if title.trim().is_empty() {
             return None;
@@ -330,19 +350,13 @@ unsafe fn window_info_of(display: *mut Display, win: Window) -> Option<WindowInf
         if name.is_empty() {
             name = path.clone();
         }
-        let icon = window_icon(display, win).or_else(|| {
-            if pid != 0 {
-                crate::linux::wayland::desktop_icon_for_pid(pid, &path)
-            } else {
-                crate::linux::wayland::desktop_icon_for_app_id(&path)
-            }
-        });
-        Some(WindowInfo {
+        let info = WindowInfo {
             title,
             process_name: name,
             process_path: path,
-            icon,
-        })
+            icon: None,
+        };
+        Some((info, pid))
     }
 }
 
