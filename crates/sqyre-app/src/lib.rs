@@ -83,7 +83,7 @@ use catalog::{
 };
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
-use data::entities::{data_target_at, selection_name};
+use data::entities::data_target_at;
 use data::images::{DataDerivationKey, PendingImagePick};
 use data::window_picker::{ProgramIcon, WindowPicker};
 use data::{DataEdits, DataPage};
@@ -209,10 +209,6 @@ pub struct SqyreApp {
     /// Atlas add-list candidates and member edit paths (derived).
     atlas_candidates: Vec<AtlasCandidateRow>,
     atlas_member_paths: Vec<Option<Path>>,
-    /// The macro picked in an overlay button's form, to rename to.
-    overlay_macro_pick: Option<String>,
-    /// The selected button's macro, as spelled (its picker current).
-    overlay_current_macro: String,
     /// Image/mask view state (zoom, scrim), keyed by the walk path
     /// in egui memory for the canvases; the plain zoom states live
     /// here like other view state.
@@ -365,8 +361,6 @@ impl SqyreApp {
             data_derived_for: None,
             atlas_candidates: Vec::new(),
             atlas_member_paths: Vec::new(),
-            overlay_macro_pick: None,
-            overlay_current_macro: String::new(),
             item_zoom: ImageViewState::default(),
             mask_zoom: ImageViewState::default(),
             mask_scrim: MaskScrimState::default(),
@@ -554,13 +548,6 @@ impl SqyreApp {
         self.macros.rebuild_list(&self.core.library);
         self.macros.refresh(&self.core);
         self.data.refresh(&self.core);
-        if self.data.tab() == DataTab::OverlayButtons {
-            let button = self.data.entity();
-            if let Some(name) = button.and_then(|button| selection_name(&library, button)) {
-                self.overlay_current_macro = name;
-            }
-        }
-
         self.core.library.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.core.library.catalog = Arc::new(LibraryCatalog::new(
             library.clone(),
@@ -960,8 +947,9 @@ impl SqyreApp {
         // canvases, atlas member edits) re-measures the data draft.
         if self.page == PageKind::Data {
             if path.has_field("overlay-macro") {
-                if let Some(pick) = self.overlay_macro_pick.take() {
-                    self.rename_overlay_button(&pick);
+                let library = self.core.library.handle.library();
+                if let Some((rename, scope)) = self.data.take_button_pick(library) {
+                    self.commit_rename(&rename, &scope);
                 }
                 return;
             }
@@ -1612,8 +1600,8 @@ impl App for SqyreApp {
                             draft: &mut open.draft,
                             dirty,
                             path: entity_path.clone(),
-                            current_macro: &self.overlay_current_macro,
-                            macro_pick: &mut self.overlay_macro_pick,
+                            current_macro: shown.button_macro.current,
+                            macro_pick: shown.button_macro.picked,
                         })),
                         None,
                     ),

@@ -1,6 +1,7 @@
 //! The Data Editor: which program and which of its entities are selected,
 //! and the parts that show them.
 
+mod button;
 pub(crate) mod draft;
 pub(crate) mod entities;
 pub(crate) mod images;
@@ -21,6 +22,7 @@ use crate::core::{Core, LibraryData};
 use crate::forms::Showing;
 use crate::gate::Gate;
 use crate::view::data::{program_path, DataSelection, DataTab};
+use button::ButtonMacro;
 use draft::{DataDesired, DataDraft, Form, WindowIcon};
 use entities::{data_target_at, name_in, DataTarget};
 use lists::{active_bucket, Lists};
@@ -34,6 +36,7 @@ pub(crate) struct DataPage {
     selection: Selection,
     lists: Lists,
     form: Form,
+    button_macro: ButtonMacro,
 }
 
 /// What is selected on the page. It belongs to the loaded library; a
@@ -68,6 +71,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) tab: DataTab,
     pub(crate) lists: lists::Shown<'a>,
     pub(crate) form: draft::Shown<'a>,
+    pub(crate) button_macro: button::Shown<'a>,
     /// The selected program that does not load: its name and why.
     pub(crate) broken: Option<(String, String)>,
     pub(crate) selected_path: Option<Path>,
@@ -82,6 +86,7 @@ impl DataPage {
             selection: Selection::default(),
             lists: Lists::new(ui),
             form: Form::default(),
+            button_macro: ButtonMacro::default(),
         }
     }
 
@@ -103,6 +108,11 @@ impl DataPage {
             self.form.close(core);
         }
         self.form.rebase(core, self.scope());
+        let entity = self.selection.entity;
+        if let Some(button) = entity.filter(|_| self.tab == DataTab::OverlayButtons) {
+            let library = core.library.handle.library();
+            self.button_macro.refresh(library, button);
+        }
         self.rebuild_lists(core);
     }
 
@@ -520,6 +530,13 @@ impl DataPage {
         rename
     }
 
+    /// The rename that the macro picked in the overlay button form asks
+    /// for, and where.
+    pub(crate) fn take_button_pick(&mut self, library: &Library) -> Option<(PendingRename, Path)> {
+        let (program, entity) = self.selection.program.zip(self.selection.entity)?;
+        self.button_macro.take_pick(library, program, entity)
+    }
+
     /// The name typed for an icon variant was saved.
     pub(crate) fn variant_renamed(&mut self) {
         self.form.close_variant_name();
@@ -602,6 +619,7 @@ impl DataPage {
             selected_variant: *variant,
             lists: self.lists.view(self.tab, &self.selection, ui),
             form: self.form.view(),
+            button_macro: self.button_macro.view(),
         }
     }
 }

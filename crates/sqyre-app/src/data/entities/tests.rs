@@ -389,7 +389,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
         let state = harness.state_mut();
         state.page = PageKind::Data;
         state.data.tab = DataTab::OverlayButtons;
-        state.overlay_macro_pick = Some("Farm".to_string());
+        *data_view(state).button_macro.picked = Some("Farm".to_string());
         let path = Path::root()
             .child(sqyre_ui::Segment::Named("form"))
             .child(sqyre_ui::Segment::Field("overlay-macro"));
@@ -471,7 +471,7 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        state.overlay_macro_pick = Some("Bake".to_string());
+        *data_view(state).button_macro.picked = Some("Bake".to_string());
         let path = Path::root()
             .child(sqyre_ui::Segment::Named("form"))
             .child(sqyre_ui::Segment::Field("overlay-macro"));

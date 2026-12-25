@@ -339,7 +339,8 @@ fn moving_an_edited_overlay_button_asks_first() {
         DataDraft::OverlayButton(open) => open.draft.value.x = 123.0,
         other => panic!("a {}", other.noun()),
     });
-    app.rename_overlay_button("Bake");
+    *data_view(&mut app).button_macro.picked = Some("Bake".to_string());
+    app.edited(&Path::root().child(Segment::Field("overlay-macro")));
     assert_eq!(
         question(&app),
         "Save your changes to overlay button “Farm”?"

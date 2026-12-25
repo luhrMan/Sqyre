@@ -1,5 +1,5 @@
 //! Programs and program entities as command targets: new, duplicate and
-//! rename.
+//! delete.
 
 #[cfg(test)]
 mod tests;
@@ -11,12 +11,10 @@ use sqyre_domain::{
 use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
 use sqyre_ui::{Command, Path, Segment};
 
-use crate::confirms::PendingRename;
 use crate::core::Core;
 use crate::data::draft::DataDesired;
 use crate::data::lists::active_bucket;
 use crate::view::data::{program_path, DataSelection};
-use crate::SqyreApp;
 
 /// The name as spelled of the selected entity, wherever its
 /// program holds it.
@@ -366,37 +364,5 @@ pub(super) fn duplicate(core: &mut Core, target: DataTarget) -> Option<DataTarge
             let made = commit_new_variant(core, op, &scope, item)?;
             Some(DataTarget::Variant(program, item, made))
         }
-    }
-}
-
-impl SqyreApp {
-    /// Point the selected overlay button at the macro `picked`:
-    /// choosing another macro in its form renames the button (its
-    /// name is its macro's), through the rename door — there is
-    /// no rename op for a button, so it lands as delete + create
-    /// under the new macro's name in one commit, asking first
-    /// when that macro already has a button (`entities.md`).
-    pub(crate) fn rename_overlay_button(&mut self, picked: &str) {
-        let (Some(program_id), Some(DataSelection::OverlayButton(id))) =
-            (self.data.selection.program, self.data.selection.entity)
-        else {
-            return;
-        };
-        if selection_name(
-            self.core.library.handle.library(),
-            DataSelection::OverlayButton(id),
-        )
-        .as_deref()
-            == Some(picked)
-        {
-            return;
-        }
-        let pending = PendingRename::OverlayButton {
-            program: program_id,
-            button: id,
-            picked: picked.to_string(),
-        };
-        let scope = DataSelection::OverlayButton(id).path(program_id);
-        self.commit_rename(&pending, &scope);
     }
 }
