@@ -91,11 +91,6 @@ impl FlashState {
         self.deadline
             .map(|until| until.saturating_duration_since(now))
     }
-
-    /// Whether a square is currently shown.
-    pub fn is_showing(&self) -> bool {
-        self.shown.is_some()
-    }
 }
 
 enum Cmd {
@@ -258,7 +253,7 @@ mod tests {
             },
             "a second press replaces the first before any poll"
         );
-        assert!(state.is_showing());
+        assert!(state.until_expiry(t0).is_some());
     }
 
     #[test]
@@ -276,7 +271,7 @@ mod tests {
             FlashStep::None,
             "expiry fires once"
         );
-        assert!(!state.is_showing());
+        assert_eq!(state.until_expiry(t0), None);
         // A fresh press after expiry shows again.
         assert!(matches!(
             state.press(10, 10, t0 + Duration::from_millis(720)),

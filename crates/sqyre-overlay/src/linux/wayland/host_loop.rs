@@ -109,9 +109,6 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
         HostCmd::SetRelocateKeepAbove(on) => {
             state.relocate_keep_above = on;
         }
-        HostCmd::SetVisibilityMap(map) => {
-            state.core.queues.visibility = map;
-        }
         HostCmd::SetWake(wake) => {
             state.core.wake = Some(wake);
         }

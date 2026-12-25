@@ -206,10 +206,6 @@ fn host_loop(
                     hide_tip(&mut state);
                     apply_visibility(&mut state);
                 }
-                Ok(HostCmd::SetVisibilityMap(map)) => {
-                    state.core.queues.visibility = map;
-                    apply_visibility(&mut state);
-                }
                 Ok(HostCmd::SetWake(wake)) => state.core.wake = Some(wake),
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
                     if state.core.set_hub_fan_dismiss(enabled) {

@@ -160,11 +160,6 @@ pub(super) fn host_loop(
                         }
                     }
                 }
-                Ok(HostCmd::SetVisibilityMap(map)) => {
-                    state.core.queues.visibility = map;
-                    apply_gate_visibility(&mut state);
-                    note("overlay-x11: visibility map replaced");
-                }
                 Ok(HostCmd::SetWake(wake)) => {
                     state.core.wake = Some(wake);
                 }

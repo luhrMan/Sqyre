@@ -5,7 +5,6 @@
 
 use crate::host_common::{HostQueues, OverlayButtonSpec, WakeFn};
 use parking_lot::Mutex;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
@@ -23,8 +22,6 @@ pub enum HostCmd {
     /// Off while a foreign/game window has focus — MapRaised over fullscreen
     /// XWayland games latches a freeze on the next drag.
     SetRelocateKeepAbove(bool),
-    /// Replace the image-gate found map Arc (poller recreate / late wire-up).
-    SetVisibilityMap(Arc<Mutex<HashMap<String, bool>>>),
     /// Closure woken right after a click (busy UI / drain).
     SetWake(WakeFn),
     /// Listen for a global left-press outside hub chrome and enqueue dismiss.
@@ -172,10 +169,6 @@ impl HostHandle {
 
     pub fn set_relocate_keep_above(&self, enabled: bool) {
         self.send(HostCmd::SetRelocateKeepAbove(enabled));
-    }
-
-    pub fn set_visibility_map(&self, map: Arc<Mutex<HashMap<String, bool>>>) {
-        self.send(HostCmd::SetVisibilityMap(map));
     }
 
     pub fn set_wake(&self, wake: WakeFn) {

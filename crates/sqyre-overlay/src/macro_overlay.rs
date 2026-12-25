@@ -280,7 +280,6 @@ pub struct MacroOverlay {
     last_relocate: Option<bool>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_keep_above: Option<bool>,
-    hub_fan_interactive: bool,
     hub_fan_dismiss: bool,
     last_hub_fan_dismiss: Option<bool>,
     hub_fan_expanded: bool,
@@ -341,7 +340,6 @@ impl MacroOverlay {
             last_relocate: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             last_keep_above: None,
-            hub_fan_interactive: false,
             hub_fan_dismiss: false,
             last_hub_fan_dismiss: None,
             hub_fan_expanded: false,
@@ -352,11 +350,6 @@ impl MacroOverlay {
     /// The façade's one detection counter, for the app's service sets.
     pub fn detection(&self) -> Arc<SpanCounter> {
         Arc::clone(&self.detection)
-    }
-
-    /// The run-session mark slot (the same `Arc` the app updates).
-    pub fn running_macro_slot(&self) -> Arc<Mutex<Option<EntityName<kind::Macro>>>> {
-        Arc::clone(&self.queues.running_macro)
     }
 
     /// Show/hide buttons from the snapshot; clicks queue for draining.
@@ -465,7 +458,7 @@ impl MacroOverlay {
 
         // Hub (+ radial satellites) are Sqyre chrome: no focus gate.
         for hb in snapshot.hub.iter().filter(|h| h.button.enabled) {
-            specs.push(spec_from_hub(hb, ppp, self.hub_fan_interactive));
+            specs.push(spec_from_hub(hb, ppp));
             shown += 1;
         }
 
@@ -589,19 +582,6 @@ impl MacroOverlay {
         }
         if let Some(poller) = slot.as_ref() {
             poller.set_watches(watches);
-        }
-    }
-
-    /// Hub satellite presses: only when the fan is fully open (not traveling).
-    pub fn set_hub_fan_interactive(&mut self, enabled: bool) {
-        if self.hub_fan_interactive == enabled {
-            return;
-        }
-        self.hub_fan_interactive = enabled;
-        // Force the next sync to rebuild specs so hit input updates.
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        {
-            self.last_specs = None;
         }
     }
 
@@ -1008,11 +988,9 @@ fn spec_from_resolved(btn: &ResolvedButton, busy: bool, ppp: f32) -> OverlayButt
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
-fn spec_from_hub(
-    hb: &crate::hub_layout::HubButton,
-    ppp: f32,
-    hub_fan_interactive: bool,
-) -> OverlayButtonSpec {
+/// The host arms satellites itself, once the fan is fully open
+/// ([`crate::host_common::prepare_hub_satellite_spec`]).
+fn spec_from_hub(hb: &crate::hub_layout::HubButton, ppp: f32) -> OverlayButtonSpec {
     OverlayButtonSpec {
         id: hb.id.clone(),
         macro_name: hb.macro_name.clone(),
@@ -1026,10 +1004,7 @@ fn spec_from_hub(
         ui_scale: ppp,
         busy: false,
         visibility_gated: false,
-        input_enabled: match HubAction::from_token(&hb.id) {
-            Some(_) => hub_fan_interactive,
-            None => true,
-        },
+        input_enabled: true,
     }
 }
 

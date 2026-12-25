@@ -1,5 +1,4 @@
-//! Screen-click selection outline, mouse-owning grab, and the
-//! recording coords HUD placement.
+//! Screen-click selection outline and the mouse-owning grab.
 //!
 //! Driven by the bridges' [`ScreenClick`] / [`Recording`] values and
 //! preview rects from the app (recording selection, tooltip preview,
@@ -16,8 +15,6 @@
 //! and cover windows stay the kept capture crate's behind the
 //! adapters seam (Decision 5); the platform-specific parts here are
 //! only *when* each owns input and how samples feed the bridges.
-//! The HUD itself is painted by the app; this host owns its
-//! placement (opposite edge from the cursor, sticky with hysteresis).
 
 #[cfg(target_os = "linux")]
 use crate::kept_marks::CoverOpenError;
@@ -43,12 +40,6 @@ const POLL_MS: u64 = 16;
 /// and unthrottled; the desktop fallback queries the compositor).
 #[cfg(target_os = "linux")]
 const DESKTOP_SAMPLE_MS: u64 = 50;
-/// HUD edge margin, points (scaled by the app's UI scale).
-const HUD_MARGIN_PT: f32 = 12.0;
-/// Fraction of monitor height used as dead-band so the HUD does not
-/// flip every frame when the cursor skims the vertical midline.
-const HUD_FLIP_HYSTERESIS: f32 = 0.18;
-
 /// One frame of recording inputs from the app.
 pub struct RecordingSync<'a> {
     /// The screen-click pick, when one is open.
@@ -161,17 +152,17 @@ impl CoverLike for ProdCover {
 #[cfg(target_os = "linux")]
 type CoverFactory = Arc<dyn Fn() -> Result<Box<dyn CoverLike>, CoverOpenError> + Send + Sync>;
 
-/// Owns the selection grab/cover, outline, markers, wake poller, and
-/// HUD placement state. `sync` runs on the app's frame thread; pools
-/// open lazily there, exactly as today's host did.
+/// Owns the selection grab/cover, outline, markers and wake poller.
+/// `sync` runs on the app's frame thread; pools open lazily there.
 pub struct RecordingOverlay {
-    /// Only the Linux hosts sample the session cursor; the Win32 host
-    /// gets absolute positions from its grab and hooks.
+    /// Only the Linux hosts sample the session cursor and clamp it to the
+    /// monitors; the Win32 host gets absolute positions from its grab and hooks.
     #[cfg(target_os = "linux")]
     session: Arc<dyn CaptureSession>,
     /// Keeps that cursor coming while anything records.
     #[cfg(target_os = "linux")]
     held_screen: Option<sqyre_ports::HeldSpan>,
+    #[cfg(target_os = "linux")]
     monitors: Arc<dyn MonitorLayout>,
     wake: Arc<dyn Fn() + Send + Sync>,
     grab_factory: GrabFactory,
@@ -188,9 +179,8 @@ pub struct RecordingOverlay {
     outline_failed: bool,
     grab: Option<Box<dyn GrabLike>>,
     grab_failed: bool,
-    /// Sticky HUD vertical edge (`true` = top). Cleared when recording ends.
-    hud_at_top: Option<bool>,
     /// Cached monitor rects (the layout mutex is not read per frame).
+    #[cfg(target_os = "linux")]
     monitor_rects: Vec<DesktopRect>,
     markers: Option<PointMarkerOverlay<PoolSurface>>,
     markers_failed: bool,
@@ -233,7 +223,7 @@ impl RecordingOverlay {
 
     /// No desktop host (a headless test): the grab, cover and marks
     /// factories refuse to open, so `sync` keeps its policy — arming,
-    /// HUD placement, bridge feeds — but no window opens anywhere.
+    /// bridge feeds — but no window opens anywhere.
     /// The failures land on the same `*_failed` paths a desktop that
     /// refuses its surfaces takes.
     pub fn unhosted(
@@ -260,7 +250,7 @@ impl RecordingOverlay {
 
     fn assemble(
         _session: Arc<dyn CaptureSession>,
-        monitors: Arc<dyn MonitorLayout>,
+        _monitors: Arc<dyn MonitorLayout>,
         wake: Arc<dyn Fn() + Send + Sync>,
         grab_factory: GrabFactory,
         #[cfg(target_os = "linux")] cover_factory: CoverFactory,
@@ -272,7 +262,8 @@ impl RecordingOverlay {
             session: _session,
             #[cfg(target_os = "linux")]
             held_screen: None,
-            monitors,
+            #[cfg(target_os = "linux")]
+            monitors: _monitors,
             wake,
             grab_factory,
             pool_factory,
@@ -286,7 +277,7 @@ impl RecordingOverlay {
             outline_failed: false,
             grab: None,
             grab_failed: false,
-            hud_at_top: None,
+            #[cfg(target_os = "linux")]
             monitor_rects: Vec::new(),
             markers: None,
             markers_failed: false,
@@ -349,12 +340,11 @@ impl RecordingOverlay {
         if recording {
             self.ensure_wake_poller(screen_click.clone(), input.recording.cloned());
         } else {
-            self.hud_at_top = None;
-            self.monitor_rects.clear();
             self.logged_macro_ptr = false;
             #[cfg(target_os = "linux")]
             {
                 self.held_screen = None;
+                self.monitor_rects.clear();
                 self.close_cover();
                 self.cover_failed = false;
                 self.last_desktop_sample = None;
@@ -368,30 +358,6 @@ impl RecordingOverlay {
                 }
             }
         }
-    }
-
-    /// Where the coords HUD goes for `pointer` with an OS-window size
-    /// of `hud_size` physical pixels: centered on the monitor under
-    /// the pointer, on the edge opposite the cursor (sticky, with
-    /// hysteresis). The app paints the HUD itself.
-    pub fn hud_placement(
-        &mut self,
-        pointer: (i32, i32),
-        hud_size: (i32, i32),
-        ui_scale: f32,
-    ) -> Option<DesktopRect> {
-        if self.monitor_rects.is_empty() {
-            self.monitor_rects = self
-                .monitors
-                .monitors()
-                .into_iter()
-                .map(|m| m.rect)
-                .collect();
-        }
-        let monitor = monitor_for_pointer_in(&self.monitor_rects, pointer.0, pointer.1);
-        let at_top = pick_edge(self.hud_at_top, pointer.1, monitor);
-        self.hud_at_top = Some(at_top);
-        Some(hud_rect(monitor, at_top, hud_size, ui_scale.max(0.01)))
     }
 
     /// Sample Color from a freeze frame when present (Linux cover
@@ -677,7 +643,7 @@ impl RecordingOverlay {
             .name("sqyre-overlay-record-wake".into())
             .spawn(move || {
                 while !stop.load(Ordering::Relaxed) {
-                    // Wake the app loop so outline + HUD update while the
+                    // Wake the app loop so the outline updates while the
                     // main window is hidden for recording. Outline/grab
                     // calls stay on the frame thread via `sync`.
                     let macro_armed = recording.as_ref().is_some_and(|b| b.is_armed());
@@ -743,51 +709,6 @@ fn feed_bridge(screen_click: &ScreenClick, poll: GrabSample, from_cover: bool) {
     if poll.escape {
         let _ = screen_click.on_escape();
     }
-}
-
-/// Prefer the edge opposite the cursor, with hysteresis so midline
-/// motion is stable. `true` = banner on top (cursor below the middle).
-pub fn pick_edge(current: Option<bool>, pointer_y: i32, monitor: DesktopRect) -> bool {
-    let mid = monitor.y as f32 + monitor.h as f32 * 0.5;
-    let band = (monitor.h as f32 * HUD_FLIP_HYSTERESIS).max(1.0);
-    match current {
-        Some(true) => (pointer_y as f32) >= mid - band,
-        Some(false) => (pointer_y as f32) >= mid + band,
-        None => (pointer_y as f32) >= mid,
-    }
-}
-
-/// Centered HUD rect on the monitor's chosen edge, physical pixels.
-pub fn hud_rect(
-    monitor: DesktopRect,
-    at_top: bool,
-    hud_size: (i32, i32),
-    ui_scale: f32,
-) -> DesktopRect {
-    let margin = (HUD_MARGIN_PT * ui_scale.max(0.01)).round() as i32;
-    let w = hud_size.0.max(1);
-    let h = hud_size.1.max(1);
-    let x = monitor.x + ((monitor.w - w).max(0)) / 2;
-    let y = if at_top {
-        monitor.y + margin
-    } else {
-        monitor.y + (monitor.h - h - margin).max(0)
-    };
-    DesktopRect { x, y, w, h }
-}
-
-fn monitor_for_pointer_in(rects: &[DesktopRect], x: i32, y: i32) -> DesktopRect {
-    rects
-        .iter()
-        .find(|r| r.contains(x, y))
-        .or_else(|| rects.first())
-        .copied()
-        .unwrap_or(DesktopRect {
-            x: 0,
-            y: 0,
-            w: 1920,
-            h: 1080,
-        })
 }
 
 /// Clamp to the bounding box of the known outputs so a stuck edge drag
@@ -973,27 +894,6 @@ mod tests {
     }
 
     #[test]
-    fn monitor_for_pointer_in_picks_containing_display() {
-        let rects = [
-            DesktopRect {
-                x: 0,
-                y: 0,
-                w: 2560,
-                h: 1440,
-            },
-            DesktopRect {
-                x: 2560,
-                y: 0,
-                w: 1920,
-                h: 1080,
-            },
-        ];
-        assert_eq!(monitor_for_pointer_in(&rects, 100, 100).w, 2560);
-        assert_eq!(monitor_for_pointer_in(&rects, 3000, 10).w, 1920);
-        assert_eq!(monitor_for_pointer_in(&[], 0, 0).w, 1920);
-    }
-
-    #[test]
     fn clamp_to_desktop_rejects_negatives_and_past_edge() {
         let rects = [
             DesktopRect {
@@ -1013,47 +913,5 @@ mod tests {
         assert_eq!(clamp_to_desktop(&rects, 9000, 50), (4479, 50));
         assert_eq!(clamp_to_desktop(&rects, 3327, 967), (3327, 967));
         assert_eq!(clamp_to_desktop(&[], -3, 10), (0, 10));
-    }
-
-    #[test]
-    fn hud_edge_is_opposite_the_cursor_with_hysteresis() {
-        let monitor = DesktopRect {
-            x: 0,
-            y: 0,
-            w: 1920,
-            h: 1000,
-        };
-        // No prior edge: below the middle → banner on top.
-        assert!(pick_edge(None, 600, monitor));
-        assert!(!pick_edge(None, 400, monitor));
-        // Sticky: at top stays until the cursor rises into the band
-        // (mid 500, band 180 → flips at 320).
-        assert!(pick_edge(Some(true), 400, monitor));
-        assert!(!pick_edge(Some(true), 300, monitor));
-        // At bottom stays until the cursor sinks past mid + band (680).
-        assert!(!pick_edge(Some(false), 600, monitor));
-        assert!(pick_edge(Some(false), 700, monitor));
-    }
-
-    #[test]
-    fn hud_rect_centers_on_the_chosen_edge() {
-        let monitor = DesktopRect {
-            x: 100,
-            y: 50,
-            w: 1920,
-            h: 1080,
-        };
-        let top = hud_rect(monitor, true, (400, 40), 1.0);
-        assert_eq!(
-            top,
-            DesktopRect {
-                x: 100 + (1920 - 400) / 2,
-                y: 50 + 12,
-                w: 400,
-                h: 40
-            }
-        );
-        let bottom = hud_rect(monitor, false, (400, 40), 2.0);
-        assert_eq!(bottom.y, 50 + 1080 - 40 - 24, "margin scales with UI scale");
     }
 }
