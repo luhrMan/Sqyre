@@ -68,7 +68,6 @@ use std::time::SystemTime;
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
-use sqyre_domain::{kind, EntityName, Resolution, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{
@@ -79,8 +78,8 @@ use sqyre_ui::{
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
 use backups::BackupState;
 use catalog::{
-    build_ref_options, load_item_icons, load_program_icons, ItemIcons, LibraryCatalog,
-    LibraryLookup,
+    build_coord_geometries, build_ref_options, load_item_icons, load_program_icons, ItemIcons,
+    LibraryCatalog, LibraryLookup,
 };
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
@@ -229,7 +228,7 @@ impl SqyreApp {
             Ok(settings) => (settings, None),
             Err(error) => (Settings::default(), Some(error)),
         };
-        let mut live_filters = saved_hotkey_tags(&settings);
+        let mut live_filters = hotkey_tags::saved_hotkey_tags(&settings);
         let mut seed_error =
             seed::seed_general(&mut handle, &*adapters.monitors, &mut live_filters)
                 .err()
@@ -382,7 +381,7 @@ impl SqyreApp {
     /// Use `settings` from now on, as if Sqyre had started with them.
     /// What each pushes elsewhere follows at the end of the batch.
     pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
-        self.core.library.live_filters = saved_hotkey_tags(&settings.value);
+        self.core.library.live_filters = hotkey_tags::saved_hotkey_tags(&settings.value);
         self.macros.follow_settings(&settings.value.ui);
         self.data.follow_settings(&settings.value.ui);
         self.core.settings = settings;
@@ -1127,127 +1126,6 @@ impl SqyreApp {
             Command::Move => self.macros.nudge(&mut self.core, path),
         }
     }
-}
-
-/// Derived coordinate geometries for the walk's canvases, from
-/// the library snapshot. Bucket choice mirrors the executor's
-/// placement rule: the bucket recorded at the primary monitor's
-/// resolution when it holds the name, else the first that does
-/// (map order). Non-literal edges have no geometry (the canvas
-/// stays hidden; numeric editing still works).
-fn build_coord_geometries(
-    library: &sqyre_persist::Library,
-    data: &sqyre_persist::DataDir,
-    primary: Option<Resolution>,
-) -> sqyre_ui::CoordGeometries {
-    use sqyre_domain::{Coordinates, NameKey};
-    use sqyre_ui::{AreaGeometry, PointGeometry};
-
-    fn pick<'a, T>(
-        buckets: &'a std::collections::BTreeMap<Resolution, Coordinates>,
-        primary: Option<Resolution>,
-        mut at: impl FnMut(&'a Coordinates) -> Option<T>,
-    ) -> Option<(Resolution, T)>
-    where
-        T: 'a,
-    {
-        let mut first = None;
-        for (resolution, coordinates) in buckets {
-            if let Some(found) = at(coordinates) {
-                if Some(*resolution) == primary {
-                    return Some((*resolution, found));
-                }
-                if first.is_none() {
-                    first = Some((*resolution, found));
-                }
-            }
-        }
-        first
-    }
-
-    let mut geometries = sqyre_ui::CoordGeometries::new();
-    for (_program_id, program_name, program) in library.programs().entries() {
-        let mut area_names: Vec<(NameKey, &EntityName<kind::SearchArea>)> = Vec::new();
-        let mut point_names: Vec<(NameKey, &EntityName<kind::Point>)> = Vec::new();
-        for coordinates in program.coordinates.values() {
-            for (_id, name, _area) in coordinates.search_areas.entries() {
-                if !area_names.iter().any(|(key, _)| *key == *name.key()) {
-                    area_names.push((name.key().clone(), name));
-                }
-            }
-            for (_id, name, _point) in coordinates.points.entries() {
-                if !point_names.iter().any(|(key, _)| *key == *name.key()) {
-                    point_names.push((name.key().clone(), name));
-                }
-            }
-        }
-        for (_key, area_name) in &area_names {
-            let Some((resolution, (scale, area))) =
-                pick(&program.coordinates, primary, |coordinates| {
-                    coordinates
-                        .search_areas
-                        .get(area_name.key())
-                        .map(|area| (coordinates.scale, area))
-                })
-            else {
-                continue;
-            };
-            let rect = (
-                area.left_x.as_literal_i32(),
-                area.top_y.as_literal_i32(),
-                area.right_x.as_literal_i32(),
-                area.bottom_y.as_literal_i32(),
-            );
-            let (Some(l), Some(t), Some(r), Some(b)) = rect else {
-                continue;
-            };
-            let image = library
-                .search_area_file(data, program_name.key(), area_name.key())
-                .and_then(|path| std::fs::read(path).ok())
-                .map(std::sync::Arc::from);
-            geometries.insert_area(
-                program_name,
-                area_name,
-                AreaGeometry {
-                    monitor: area.monitor,
-                    scale,
-                    monitor_size: (resolution.width.get(), resolution.height.get()),
-                    rect: (l, t, r, b),
-                    grid: (area.rows.get(), area.cols.get()),
-                    image,
-                },
-            );
-        }
-        for (_key, point_name) in &point_names {
-            let Some((resolution, point)) = pick(&program.coordinates, primary, |coordinates| {
-                coordinates
-                    .points
-                    .entries()
-                    .find(|(_id, name, _point)| name.key() == point_name.key())
-                    .map(|(_id, _name, point)| point)
-            }) else {
-                continue;
-            };
-            let (Some(x), Some(y)) = (point.x.as_literal_i32(), point.y.as_literal_i32()) else {
-                continue;
-            };
-            geometries.insert_point(
-                program_name,
-                point_name,
-                PointGeometry {
-                    monitor_size: (resolution.width.get(), resolution.height.get()),
-                    point: (x, y),
-                },
-            );
-        }
-    }
-    geometries
-}
-
-/// The tags whose macros' hotkeys the settings arm.
-fn saved_hotkey_tags(settings: &Settings) -> Vec<TagName> {
-    let saved = &settings.runtime.hotkey_tag_filters;
-    saved.iter().map(TagName::new).collect()
 }
 
 impl App for SqyreApp {

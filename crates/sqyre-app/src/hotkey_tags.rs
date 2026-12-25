@@ -4,6 +4,7 @@ use sqyre_bridges::{Chord, ChordBinding};
 use sqyre_domain::TagName;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_overlay::focus_gate::{button_is_focus_gated, focus_identity_key, program_owns_focus};
+use sqyre_persist::Settings;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::WindowInfo;
 
@@ -26,6 +27,12 @@ fn picks(filter: &TagName, tags: &[TagName]) -> bool {
     } else {
         tags.iter().any(|tag| tag.key().is_under(filter.key()))
     }
+}
+
+/// The tags whose macros' hotkeys the settings arm.
+pub(crate) fn saved_hotkey_tags(settings: &Settings) -> Vec<TagName> {
+    let saved = &settings.runtime.hotkey_tag_filters;
+    saved.iter().map(TagName::new).collect()
 }
 
 /// Arm the hotkeys of the macros the chosen tags pick, all of them

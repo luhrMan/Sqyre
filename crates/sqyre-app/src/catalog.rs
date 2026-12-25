@@ -1,6 +1,6 @@
 //! The library as a run reads it: `MacroLookup` and `RunCatalog`
-//! over one `Library` snapshot, plus the reference options the
-//! walk's pickers offer. The snapshot is replaced wholesale after
+//! over one `Library` snapshot, plus the reference options and
+//! the places the walk's pickers and canvases show. The snapshot is replaced wholesale after
 //! each commit; a running macro keeps the snapshot it launched with.
 
 use std::collections::{BTreeMap, HashMap};
@@ -8,7 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, EntityId, EntityKind, EntityName, Kind, NameKey, ProgramEntityKind, PROGRAM_DELIMITER,
+    kind, EntityId, EntityKind, EntityName, Kind, NameKey, ProgramEntityKind, Resolution,
+    PROGRAM_DELIMITER,
 };
 use sqyre_persist::{DataDir, Library};
 use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
@@ -269,6 +270,121 @@ fn stamped(label: String, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
         Some(icon) => option.with_saved_icon(icon),
         None => option,
     }
+}
+
+/// Derived coordinate geometries for the walk's canvases, from
+/// the library snapshot. Bucket choice mirrors the executor's
+/// placement rule: the bucket recorded at the primary monitor's
+/// resolution when it holds the name, else the first that does
+/// (map order). Non-literal edges have no geometry (the canvas
+/// stays hidden; numeric editing still works).
+pub fn build_coord_geometries(
+    library: &Library,
+    data: &DataDir,
+    primary: Option<Resolution>,
+) -> sqyre_ui::CoordGeometries {
+    use sqyre_domain::Coordinates;
+    use sqyre_ui::{AreaGeometry, PointGeometry};
+
+    fn pick<'a, T>(
+        buckets: &'a std::collections::BTreeMap<Resolution, Coordinates>,
+        primary: Option<Resolution>,
+        mut at: impl FnMut(&'a Coordinates) -> Option<T>,
+    ) -> Option<(Resolution, T)>
+    where
+        T: 'a,
+    {
+        let mut first = None;
+        for (resolution, coordinates) in buckets {
+            if let Some(found) = at(coordinates) {
+                if Some(*resolution) == primary {
+                    return Some((*resolution, found));
+                }
+                if first.is_none() {
+                    first = Some((*resolution, found));
+                }
+            }
+        }
+        first
+    }
+
+    let mut geometries = sqyre_ui::CoordGeometries::new();
+    for (_program_id, program_name, program) in library.programs().entries() {
+        let mut area_names: Vec<(NameKey, &EntityName<kind::SearchArea>)> = Vec::new();
+        let mut point_names: Vec<(NameKey, &EntityName<kind::Point>)> = Vec::new();
+        for coordinates in program.coordinates.values() {
+            for (_id, name, _area) in coordinates.search_areas.entries() {
+                if !area_names.iter().any(|(key, _)| *key == *name.key()) {
+                    area_names.push((name.key().clone(), name));
+                }
+            }
+            for (_id, name, _point) in coordinates.points.entries() {
+                if !point_names.iter().any(|(key, _)| *key == *name.key()) {
+                    point_names.push((name.key().clone(), name));
+                }
+            }
+        }
+        for (_key, area_name) in &area_names {
+            let Some((resolution, (scale, area))) =
+                pick(&program.coordinates, primary, |coordinates| {
+                    coordinates
+                        .search_areas
+                        .get(area_name.key())
+                        .map(|area| (coordinates.scale, area))
+                })
+            else {
+                continue;
+            };
+            let rect = (
+                area.left_x.as_literal_i32(),
+                area.top_y.as_literal_i32(),
+                area.right_x.as_literal_i32(),
+                area.bottom_y.as_literal_i32(),
+            );
+            let (Some(l), Some(t), Some(r), Some(b)) = rect else {
+                continue;
+            };
+            let image = library
+                .search_area_file(data, program_name.key(), area_name.key())
+                .and_then(|path| std::fs::read(path).ok())
+                .map(std::sync::Arc::from);
+            geometries.insert_area(
+                program_name,
+                area_name,
+                AreaGeometry {
+                    monitor: area.monitor,
+                    scale,
+                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    rect: (l, t, r, b),
+                    grid: (area.rows.get(), area.cols.get()),
+                    image,
+                },
+            );
+        }
+        for (_key, point_name) in &point_names {
+            let Some((resolution, point)) = pick(&program.coordinates, primary, |coordinates| {
+                coordinates
+                    .points
+                    .entries()
+                    .find(|(_id, name, _point)| name.key() == point_name.key())
+                    .map(|(_id, _name, point)| point)
+            }) else {
+                continue;
+            };
+            let (Some(x), Some(y)) = (point.x.as_literal_i32(), point.y.as_literal_i32()) else {
+                continue;
+            };
+            geometries.insert_point(
+                program_name,
+                point_name,
+                PointGeometry {
+                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    point: (x, y),
+                },
+            );
+        }
+    }
+    geometries
 }
 
 #[cfg(test)]
