@@ -1272,19 +1272,20 @@ pub(crate) mod tests {
 
     struct SectionPopupRoot {
         meta: sqyre_domain::MacroMeta,
+        section: &'static str,
         open: bool,
     }
 
     impl View for SectionPopupRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let meta = &mut self.meta;
+            let (meta, section) = (&mut self.meta, self.section);
             cx.popup_button(
                 &Path::named("section-popup"),
                 crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::TAG),
                 "Open tags",
                 crate::widgets::ButtonKind::Neutral,
                 &mut self.open,
-                |cx| cx.form_section(meta, "Grouping"),
+                |cx| cx.form_section(meta, section),
             );
         }
     }
@@ -1295,6 +1296,7 @@ pub(crate) mod tests {
     fn a_popup_is_as_wide_as_the_card_it_holds() {
         let mut harness = Harness::new(TestApp::new(SectionPopupRoot {
             meta: sqyre_domain::MacroMeta::default(),
+            section: "Grouping",
             open: true,
         }));
         // The popup's width, and its entry box's.
@@ -1337,6 +1339,30 @@ pub(crate) mod tests {
         harness.click_label("Remove Game Inventory Slots");
         harness.run_steps(4);
         assert_eq!(widths(&harness), (empty, empty_box), "it shrank back");
+    }
+
+    /// A popup's fields stand on columns too, the same ones frame
+    /// after frame (`layout.md`).
+    #[test]
+    fn a_popups_fields_keep_their_columns() {
+        let mut harness = Harness::new(TestApp::new(SectionPopupRoot {
+            meta: sqyre_domain::MacroMeta::default(),
+            section: "Delays",
+            open: true,
+        }));
+        let pairs = |harness: &Harness<_>| {
+            ["Global delay", "Keyboard delay", "Mouse delay"]
+                .map(|label| field_pair_frame(harness, label).expect(label))
+        };
+        harness.run_steps(4);
+        let first = pairs(&harness);
+        let [global, keyboard, mouse] = first;
+        assert_eq!(global.top(), keyboard.top(), "side by side: {first:?}");
+        assert_eq!(global.left(), mouse.left(), "on one column: {first:?}");
+        assert!(mouse.top() > global.bottom(), "the next row: {first:?}");
+        harness.run_steps(20);
+        assert_eq!(pairs(&harness), first);
+        audit_shot(&mut harness, "section-popup-columns");
     }
 
     struct TooltipRoot;
@@ -1434,6 +1460,15 @@ pub(crate) mod tests {
     impl<T: sqyre_domain::Visit> View for FormRoot<T> {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.form(&mut self.value);
+        }
+    }
+
+    /// A form of any saved value.
+    struct AnyForm(Box<dyn sqyre_domain::Visit>);
+
+    impl View for AnyForm {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.form(&mut *self.0);
         }
     }
 
@@ -1542,6 +1577,225 @@ pub(crate) mod tests {
                 audit_shot(&mut harness, "form-image-search");
             }
         }
+    }
+
+    /// Every small field of every form, showing the widest of its
+    /// choices or its range's end.
+    fn widest_forms() -> Vec<(String, Box<dyn sqyre_domain::Visit>)> {
+        use sqyre_domain::{ActionKind, ActionType, FieldMut, NumberMut};
+
+        let mut forms: Vec<(String, Box<dyn sqyre_domain::Visit>)> = vec![
+            ("Macro".into(), Box::<sqyre_domain::MacroMeta>::default()),
+            ("Point".into(), Box::<sqyre_domain::Point>::default()),
+            (
+                "Search area".into(),
+                Box::<sqyre_domain::SearchArea>::default(),
+            ),
+            ("Item".into(), Box::<sqyre_domain::Item>::default()),
+            ("Mask".into(), Box::<sqyre_domain::Mask>::default()),
+            (
+                "Overlay button".into(),
+                Box::<sqyre_domain::OverlayButton>::default(),
+            ),
+        ];
+        for ty in ActionType::ALL {
+            forms.push((format!("{ty:?}"), Box::new(ActionKind::blank(*ty))));
+        }
+        for (_, form) in &mut forms {
+            form.visit_mut(&mut |_, field| match field {
+                FieldMut::Enum(value) => {
+                    let choices = value.choices().iter();
+                    let widest = choices.max_by_key(|choice| choice.label.len());
+                    value.set_wire(widest.expect("a choice").wire);
+                }
+                FieldMut::Bounded(NumberMut::Int(value), range) => *value = range.max as i32,
+                FieldMut::Bounded(NumberMut::Float(value), range) => *value = range.max,
+                FieldMut::FixedColor(value) => *value = Some(sqyre_domain::Rgb::WHITE),
+                _ => {}
+            });
+        }
+        forms
+    }
+
+    /// The frames of the fields' pairs drawn in the last frame.
+    fn pair_frames<A: App>(harness: &Harness<A>) -> Vec<egui::Rect> {
+        let palette = Theme::brand();
+        let fill = crate::shell::to_egui_color(palette.palette().control);
+        let line = crate::shell::to_egui_color(palette.palette().accent_line);
+        let shapes = harness.inner.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == fill && rect.stroke.color == line => {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The pair of the field `label` names, for a label the form
+    /// shows once.
+    fn field_pair_frame<A: App>(harness: &Harness<A>, label: &str) -> Option<egui::Rect> {
+        let mut icons = harness
+            .inner
+            .query_all_by_role_and_label(egui::accesskit::Role::Label, label);
+        let centre = icons.next()?.rect().center();
+        if icons.next().is_some() {
+            return None;
+        }
+        let frames = pair_frames(harness);
+        frames.into_iter().find(|frame| frame.contains(centre))
+    }
+
+    /// From one form column's left edge to the next one's.
+    fn column_step() -> f32 {
+        let theme = Theme::brand();
+        sqyre_theme::Size::FieldColumn.points() + theme.space(sqyre_theme::Space::Sm)
+    }
+
+    /// In every form at every width, each section's fields start on
+    /// its columns and stay in the panel, and no pair reaches into
+    /// another (`layout.md`).
+    #[test]
+    fn small_fields_stand_on_columns_at_every_width() {
+        use sqyre_domain::FieldKind;
+
+        let mut checked = 0;
+        for width in [260.0, 600.0, 1200.0] {
+            for (name, form) in widest_forms() {
+                let mut small = std::collections::BTreeMap::<_, Vec<&str>>::new();
+                form.visit(&mut |spec, _| {
+                    let row = matches!(
+                        spec.kind,
+                        FieldKind::OneOf(_) | FieldKind::Nested(_) | FieldKind::Toggle(_)
+                    );
+                    if !row {
+                        let section = small.entry((spec.section, spec.advanced)).or_default();
+                        section.push(spec.label);
+                    }
+                });
+                let mut harness = Harness::with_size(TestApp::new(AnyForm(form)), [width, 2000.0]);
+                harness.run_steps(2);
+                if harness.has_label("Advanced") {
+                    harness.click_label("Advanced");
+                    harness.run();
+                }
+                let what = format!("{name} at {width}");
+                for (section, labels) in small {
+                    let pairs: Vec<_> = labels
+                        .iter()
+                        .filter_map(|label| Some((label, field_pair_frame(&harness, label)?)))
+                        .collect();
+                    let lefts = pairs.iter().map(|(_, pair)| pair.left());
+                    let left = lefts.fold(f32::INFINITY, f32::min);
+                    for (label, pair) in &pairs {
+                        let columns = (pair.left() - left) / column_step();
+                        assert!(
+                            (columns - columns.round()).abs() < 0.02,
+                            "{what}: {label} of {section:?} starts {columns} columns in"
+                        );
+                        assert!(pair.right() <= width, "{what}: {label} leaves the panel");
+                        checked += 1;
+                    }
+                }
+                if name == "Overlay button" {
+                    audit_shot(&mut harness, &format!("form-overlay-button-{width}"));
+                }
+                let pairs = pair_frames(&harness);
+                for (index, pair) in pairs.iter().enumerate() {
+                    for other in &pairs[index + 1..] {
+                        assert!(
+                            !pair.shrink(1.0).intersects(other.shrink(1.0)),
+                            "{what}: {pair:?} reaches into {other:?}"
+                        );
+                    }
+                }
+            }
+        }
+        assert!(checked > 200, "the forms' pairs were found: {checked}");
+    }
+
+    /// A section's small fields fill the columns the panel has room
+    /// for, and stack where it has room for one (`layout.md`).
+    #[test]
+    fn a_wider_panel_puts_more_small_fields_on_a_row() {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        let fields = ["Tolerance", "Blur", "Match scale", "Method", "Plane flip"];
+        for (width, rows) in [(260.0, 5), (600.0, 2), (1200.0, 1)] {
+            let blank = ActionKind::blank(ActionType::ImageSearch);
+            let mut harness = Harness::with_size(form_app(blank), [width, 2000.0]);
+            harness.run_steps(2);
+            if harness.has_label("Advanced") {
+                harness.click_label("Advanced");
+                harness.run();
+            }
+            let mut tops: Vec<i32> = fields
+                .iter()
+                .map(|label| field_pair_frame(&harness, label).expect(label).top() as i32)
+                .collect();
+            assert!(tops.is_sorted(), "the fields keep their order: {tops:?}");
+            tops.dedup();
+            assert_eq!(tops.len(), rows, "rows at {width}: {tops:?}");
+            let pairs = fields.map(|label| field_pair_frame(&harness, label).expect(label));
+            let gap = column_step() - sqyre_theme::Size::FieldColumn.points();
+            for pair in pairs
+                .windows(2)
+                .filter(|pair| pair[0].top() == pair[1].top())
+            {
+                assert!(
+                    (pair[1].left() - pair[0].right() - gap).abs() < 1.0,
+                    "a pair fills its columns: {pair:?}"
+                );
+            }
+            audit_shot(&mut harness, &format!("form-columns-{width}"));
+        }
+    }
+
+    /// A field that gains a problem mark gives it room out of its own
+    /// columns, so the others stay where they are (`layout.md`).
+    #[test]
+    fn a_problem_mark_fits_in_its_fields_columns() {
+        let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
+        let mut app = form_app(sqyre_domain::Mask::default());
+        app.cx = FrameCx::new(problems.clone());
+        let mut harness = Harness::new(app);
+        harness.run_steps(3);
+        let pairs = |harness: &Harness<_>| {
+            ["Centre x", "Centre y"].map(|label| field_pair_frame(harness, label).expect(label))
+        };
+        let [clean, next] = pairs(&harness);
+        let field = Path::root().child(crate::path::Segment::Field("centerx"));
+        problems.lock().error(field, "bad x");
+        harness.run_steps(3);
+        let [marked, after] = pairs(&harness);
+        assert_eq!(after, next, "its neighbour stays");
+        assert!(marked.width() < clean.width(), "{marked:?} vs {clean:?}");
+        let mark = harness.label_rects("Error: bad x")[0];
+        assert!(
+            mark[0] >= marked.right() && mark[2] <= next.left(),
+            "the mark stands between them: {mark:?}"
+        );
+    }
+
+    /// Typing in a field moves none of the others, and its box stays
+    /// in its columns (`layout.md`).
+    #[test]
+    fn typing_in_a_small_field_moves_no_other() {
+        let area = sqyre_domain::SearchArea::default();
+        let mut harness = Harness::with_size(form_app(area), [600.0, 900.0]);
+        harness.run_steps(3);
+        let others = |harness: &Harness<_>| {
+            ["Top", "Right", "Bottom", "Rows", "Cols"].map(|label| field_pair_frame(harness, label))
+        };
+        let before = others(&harness);
+        assert!(before.iter().all(Option::is_some), "{before:?}");
+        harness.type_into_text_box("Left", "{inventoryleft} + {column} * 48");
+        harness.run_steps(3);
+        assert_eq!(others(&harness), before);
+        let typed = field_pair_frame(&harness, "Left").expect("its pair");
+        assert!(typed.width() < column_step() * 2.0, "{typed:?}");
+        audit_shot(&mut harness, "form-columns-typed");
     }
 
     /// Every action's and every saved entity's fields have icons
@@ -1838,22 +2092,22 @@ pub(crate) mod tests {
             let r = node.rect();
             [r.min.x, r.min.y, r.max.x, r.max.y]
         };
-        let stepper = by_role(egui::accesskit::Role::SpinButton, "Blur");
-        let blur_icon = by_role(egui::accesskit::Role::Label, "Blur");
+        let stepper = by_role(egui::accesskit::Role::SpinButton, "Tolerance");
+        let first_icon = by_role(egui::accesskit::Role::Label, "Tolerance");
         let sort_icon = by_role(egui::accesskit::Role::Label, "Sort by");
         assert!(
-            (blur_icon[0] - sort_icon[0]).abs() < 1.0,
-            "field pairs start at one x: {blur_icon:?} vs {sort_icon:?}"
+            (first_icon[0] - sort_icon[0]).abs() < 1.0,
+            "sections start at one x: {first_icon:?} vs {sort_icon:?}"
         );
         assert!(
-            stepper[0] > blur_icon[2],
-            "the editor sits after its field icon: {stepper:?} vs {blur_icon:?}"
+            stepper[0] > first_icon[2],
+            "the editor sits after its field icon: {stepper:?} vs {first_icon:?}"
         );
-        let icon_centre = (blur_icon[1] + blur_icon[3]) / 2.0;
+        let icon_centre = (first_icon[1] + first_icon[3]) / 2.0;
         let editor_centre = (stepper[1] + stepper[3]) / 2.0;
         assert!(
             (icon_centre - editor_centre).abs() < 1.0,
-            "the field icon shares its editor's vertical centre: {blur_icon:?} vs {stepper:?}"
+            "the field icon shares its editor's vertical centre: {first_icon:?} vs {stepper:?}"
         );
     }
 

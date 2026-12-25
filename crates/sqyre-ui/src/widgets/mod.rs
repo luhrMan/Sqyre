@@ -39,7 +39,7 @@ pub use combo::Choice;
 pub(crate) use combo::{
     at_completion_menu, combo, picker, picker_frameless, picker_slot, var_completion_menu,
 };
-pub(crate) use num_entry::{number, optional};
+pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{
     list_entry, multiline, multiline_view, multiline_with_at_completion,
     singleline_bounded_frameless, singleline_bounded_frameless_entry,
@@ -178,6 +178,31 @@ pub(crate) fn key_pair(
     .inner
 }
 
+/// How wide a form field's pair is around an editor `editor` wide and
+/// `buttons` icon-size controls beside it.
+pub(crate) fn pair_width(ui: &egui::Ui, editor: f32, buttons: usize) -> f32 {
+    let gap = ui.spacing().item_spacing.x;
+    let line = sqyre_theme::Line::Hairline.width();
+    let icon = sqyre_theme::Size::Icon.points() + gap + line + gap;
+    icon + editor + bare_icon_width(ui) * buttons as f32 + (gap + line) * 2.0
+}
+
+/// How wide a checkbox with no words is.
+pub(crate) fn toggle_width(ui: &egui::Ui) -> f32 {
+    ui.spacing().icon_width + ui.spacing().button_padding.x * 2.0
+}
+
+/// How wide a button showing the widest of `labels` is.
+pub(crate) fn choice_width<'a>(ui: &egui::Ui, labels: impl Iterator<Item = &'a str>) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let color = ui.visuals().text_color();
+    let widths = labels.map(|label| {
+        let text = drawn::Measured::text(ui, label, font.clone(), color);
+        text.width().get()
+    });
+    widths.fold(0.0, f32::max) + ui.spacing().button_padding.x * 2.0
+}
+
 /// How tall a pair is: a control inside the pair's frame.
 pub(crate) fn pair_height(ui: &egui::Ui, theme: &sqyre_theme::Theme) -> f32 {
     let edge = theme.space(sqyre_theme::Space::Sm) + sqyre_theme::Line::Hairline.width();
@@ -227,7 +252,10 @@ fn pair_frame_inner<R>(
             sqyre_theme::Radius::Xs.points() as u8
         ))
         .inner_margin(egui::Margin::same(theme.space(sqyre_theme::Space::Sm) as i8))
-        .show(ui, contents)
+        .show(ui, |ui| {
+            ui.set_min_width(crate::layout::fill_width(ui));
+            contents(ui)
+        })
 }
 
 /// The line between a pair's leading icon and its editor

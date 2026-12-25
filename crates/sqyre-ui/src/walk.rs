@@ -13,8 +13,10 @@ use sqyre_domain::{
     RowList, ScalarValue, TagFilter, TagName, Visit,
 };
 use sqyre_ports::Monitor;
+use sqyre_theme::Size;
 
 use crate::intent::Intent;
+use crate::layout::{FieldColumns, FieldSpan};
 use crate::path::Segment;
 use crate::problem::ProblemMark;
 use crate::shell::to_egui_color;
@@ -172,8 +174,77 @@ fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool
     }
 }
 
+/// The longest text a monitor's field shows (see [`monitor_edit`]).
+const WIDEST_MONITOR: &str = "Monitor 10 (not connected)";
+
+/// How much of a form's width `field` takes (`layout.md`): one with a
+/// short value as many columns as hold the widest it gets, its problem
+/// mark included; one whose value may be long, or which shows more
+/// below itself, the whole row.
+#[deny(clippy::wildcard_enum_match_arm)]
+fn field_span(ui: &egui::Ui, spec: &FieldSpec, field: &FieldMut<'_>) -> FieldSpan {
+    use widgets::{choice_width, number_width, pair_width};
+
+    let mark = widgets::problem_mark::mark_room(ui);
+    let text = Size::EditorMin.points();
+    let toggle = widgets::toggle_width(ui);
+    let number = |ui, value: &NumberMut<'_>, range| {
+        let number = number_width(ui, spec, range);
+        let toggles = match value {
+            NumberMut::Int(_)
+            | NumberMut::Float(_)
+            | NumberMut::Byte(_)
+            | NumberMut::Positive(_) => 0,
+            NumberMut::OptionalPositive(_) | NumberMut::OptionalFloat(_) => 1,
+        };
+        pair_width(ui, number, toggles) + mark
+    };
+    let width = match field {
+        // No check is about a yes or no.
+        FieldMut::Bool(_) => pair_width(ui, toggle, 0),
+        FieldMut::OptionalBool(_) => pair_width(ui, toggle, 1),
+        FieldMut::Number(value) => number(ui, value, None),
+        FieldMut::Bounded(value, range) => number(ui, value, Some(range)),
+        FieldMut::Positive(_) => pair_width(ui, number_width(ui, spec, None), 0) + mark,
+        FieldMut::OptionalPositive(_) => pair_width(ui, number_width(ui, spec, None), 1) + mark,
+        // Text gives way to the mark, and scrolls.
+        FieldMut::NumberExpr(_) | FieldMut::Count(_) => pair_width(ui, text, 0),
+        FieldMut::Color(_) | FieldMut::FixedColor(_) => pair_width(ui, text, 1),
+        FieldMut::Key(_) | FieldMut::OptionalKey(_) => {
+            let names = Key::ALL.iter().map(|key| key.as_str());
+            pair_width(ui, choice_width(ui, names), 1) + mark
+        }
+        FieldMut::Monitor(_) => {
+            pair_width(ui, choice_width(ui, [WIDEST_MONITOR].into_iter()), 0) + mark
+        }
+        FieldMut::Enum(value) => {
+            let labels = value.choices().iter().map(|choice| choice.label);
+            pair_width(ui, choice_width(ui, labels), 0) + mark
+        }
+        FieldMut::Text(_)
+        | FieldMut::Name(_)
+        | FieldMut::Output(..)
+        | FieldMut::Value(_)
+        | FieldMut::Ref(..)
+        | FieldMut::Point(_)
+        | FieldMut::Area(_)
+        | FieldMut::ItemRefs(_)
+        | FieldMut::Keys(_)
+        | FieldMut::Tags(_)
+        | FieldMut::TagFilters(_)
+        | FieldMut::Rows(_)
+        | FieldMut::Keyed(_)
+        | FieldMut::Nested(_)
+        | FieldMut::OneOf(_)
+        | FieldMut::Toggle(_)
+        | FieldMut::Action(_)
+        | FieldMut::Actions(_) => return FieldSpan::Row,
+    };
+    FieldSpan::holding(ui, width)
+}
+
 /// One section's fields in a card under its title, or bare when they
-/// are in none.
+/// are in none, the small ones side by side on columns.
 fn show_section(
     cx: &mut ShowCx<'_>,
     value: &mut dyn Visit,
@@ -182,9 +253,15 @@ fn show_section(
     advanced: bool,
 ) {
     let mut fields = |cx: &mut ShowCx<'_>| {
+        let mut columns = FieldColumns::new(cx.ui());
         value.visit_mut(&mut |spec, field| {
             if spec.section == section && is_shown(spec, ignored, advanced) {
-                edit_field(cx, spec, field);
+                let path = cx.path().clone();
+                let (ui, mut rest) = cx.split();
+                let span = field_span(ui, spec, &field);
+                columns.place(ui, span, |ui| {
+                    edit_field(&mut rest.at(ui, path), spec, field);
+                });
             }
         });
     };
@@ -715,8 +792,17 @@ fn recorded_key(
     options: &[RefOption],
 ) -> Option<String> {
     let (ui, rest) = cx.split();
-    let picked =
-        widgets::picker_frameless(ui, rest.textures, rest.theme, spec.label, current, options);
+    let picked = ui
+        .scope(|ui| {
+            // In a pair that fills its columns the button stands at
+            // the end, so the picker leaves it its room.
+            let room = crate::layout::fill_width(ui) - widgets::bare_icon_width(ui);
+            if room > 0.0 {
+                ui.set_max_width(room);
+            }
+            widgets::picker_frameless(ui, rest.textures, rest.theme, spec.label, current, options)
+        })
+        .inner;
     if cx.record_button(&format!("Record {}", spec.label), true, "") {
         cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
     }

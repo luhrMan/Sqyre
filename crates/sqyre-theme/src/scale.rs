@@ -65,6 +65,8 @@ pub enum Size {
     GridCell,
     /// Soft floor for scrollable list / body panes.
     ScrollMin,
+    /// A column of a form: a checkbox's pair. A number's takes two.
+    FieldColumn,
     /// Soft floor for editor panes needing more than a short scroll strip.
     EditorMin,
 }
@@ -79,6 +81,7 @@ impl Size {
             Self::TipCellMax => 112.0,
             Self::GridCell => 64.0,
             Self::ScrollMin => 40.0,
+            Self::FieldColumn => 66.0,
             Self::EditorMin => 80.0,
         }
     }
@@ -139,7 +142,8 @@ const _: () = assert!(Space::Xl.points(Density::Normal) == Space::Xs.points(Dens
 const _: () = assert!(Size::ScrollBar.points() < Size::IconMark.points());
 const _: () = assert!(Size::IconMark.points() < Size::Icon.points());
 const _: () = assert!(Size::Icon.points() < Size::ScrollMin.points());
-const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
+const _: () = assert!(Size::ScrollMin.points() < Size::FieldColumn.points());
+const _: () = assert!(Size::FieldColumn.points() < Size::EditorMin.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
 const _: () = assert!(Line::Mark.width() < Line::Focus.width());
 const _: () = assert!(Radius::Xs.points() < Radius::Sm.points());
@@ -166,6 +170,7 @@ mod tests {
             Size::IconMark,
             Size::Icon,
             Size::ScrollMin,
+            Size::FieldColumn,
             Size::EditorMin,
         ];
         assert!(sizes.windows(2).all(|w| w[0].points() < w[1].points()));

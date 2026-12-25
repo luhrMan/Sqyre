@@ -56,6 +56,107 @@ pub(crate) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) 
     centred_wrapped_row(ui, add)
 }
 
+/// How much of a form's width a field takes (`layout.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FieldSpan {
+    /// This many columns, beside the small fields around it.
+    Columns(usize),
+    /// The whole row.
+    Row,
+}
+
+impl FieldSpan {
+    /// The columns that hold `width`.
+    pub(crate) fn holding(ui: &egui::Ui, width: f32) -> Self {
+        let gap = ui.spacing().item_spacing.x;
+        let step = sqyre_theme::Size::FieldColumn.points() + gap;
+        Self::Columns(((width + gap) / step).ceil() as usize)
+    }
+}
+
+/// Marks the `Ui` of a field on columns, which its pair fills.
+const FILLED: &str = "sqyre-filled-columns";
+
+/// The width a control in a field's pair stretches to: all that is
+/// left of the pair when the field fills its columns (`layout.md`),
+/// else none, so the control is as wide as what it shows.
+pub(crate) fn fill_width(ui: &egui::Ui) -> f32 {
+    if ui.stack().iter().any(|level| level.tags().contains(FILLED)) {
+        ui.available_width()
+    } else {
+        0.0
+    }
+}
+
+/// The columns a section's fields stand on (`layout.md`). Their
+/// width is the theme's and their number the container's, neither
+/// from what the fields hold, so typing in one never moves another.
+pub(crate) struct FieldColumns {
+    left: f32,
+    /// The top of the row being filled.
+    top: f32,
+    /// From one column's left edge to the next one's.
+    step: f32,
+    gap: f32,
+    count: usize,
+    /// The first free column of the row being filled.
+    next: usize,
+}
+
+impl FieldColumns {
+    pub(crate) fn new(ui: &egui::Ui) -> Self {
+        let room = ui.available_rect_before_wrap();
+        let column = sqyre_theme::Size::FieldColumn.points();
+        let gap = ui.spacing().item_spacing.x;
+        Self {
+            left: room.left(),
+            top: room.top(),
+            step: column + gap,
+            gap,
+            count: crate::widgets::icon_grid::columns(room.width(), column, gap),
+            next: 0,
+        }
+    }
+
+    /// Show a field in its place: on the next columns that hold it, or
+    /// on a row of its own. The fields of one entry of a rows block
+    /// follow each other along that entry's line instead.
+    pub(crate) fn place<R>(
+        &mut self,
+        ui: &mut egui::Ui,
+        span: FieldSpan,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
+        if ui.layout().is_horizontal() {
+            return add(ui);
+        }
+        let mut place = ui.available_rect_before_wrap();
+        let taken = match span {
+            FieldSpan::Columns(columns) => columns,
+            FieldSpan::Row => self.count,
+        };
+        if self.next + taken > self.count {
+            self.next = 0;
+        }
+        if self.next == 0 {
+            self.top = place.top();
+        }
+        place.min = egui::pos2(self.left + self.step * self.next as f32, self.top);
+        self.next += taken;
+        let mut info = egui::UiStackInfo::default();
+        if let FieldSpan::Columns(_) = span {
+            let columns = self.step * taken as f32 - self.gap;
+            place.set_width(columns.min(place.width()));
+            info = info.with_tag(FILLED);
+        }
+        let builder = egui::UiBuilder::new()
+            .max_rect(place)
+            .layout(egui::Layout::top_down(egui::Align::Min))
+            .ui_stack_info(info);
+        ui.scope_builder(builder, add).inner
+    }
+}
+
 /// Show `contents` in the container `place` picks. Only a side panel
 /// reads `open`, and egui clears it when the panel's edge is double
 /// clicked or dragged shut.

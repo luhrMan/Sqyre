@@ -184,6 +184,7 @@ fn editor_width(ui: &egui::Ui, width: Width, value: &str, hint: Option<&str>) ->
     let around = ui.spacing().button_padding.x * 2.0 + Line::Focus.width();
     (text.width().get() + around)
         .max(Size::EditorMin.points())
+        .max(crate::layout::fill_width(ui) - reserve)
         .min(room)
 }
 

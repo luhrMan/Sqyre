@@ -29,7 +29,10 @@ pub(crate) fn combo(
     current_label: &str,
     choices: &[Choice],
 ) -> Option<&'static str> {
-    let response = ui.add(egui::Button::new(picker_button_text(current_label)));
+    let response = ui.add(
+        egui::Button::new(picker_button_text(current_label))
+            .min_size(egui::vec2(crate::layout::fill_width(ui), 0.0)),
+    );
     super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-combo", label));
     let mut picked = None;
@@ -163,7 +166,11 @@ fn picker_sized(
     options: &[RefOption],
     framed: bool,
 ) -> Option<String> {
-    let response = ui.add(egui::Button::new(picker_button_text(current)).frame(framed));
+    let response = ui.add(
+        egui::Button::new(picker_button_text(current))
+            .frame(framed)
+            .min_size(egui::vec2(crate::layout::fill_width(ui), 0.0)),
+    );
     super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let mut picked = None;

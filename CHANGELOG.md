@@ -23,6 +23,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
 - Every field in a form is marked by an icon for what it does; point at it for its name and help.
+- Short fields in a form (numbers, checkboxes, choices, colors) stand side by side in columns, as many as the panel has room for.
 - Key presses and mouse clicks are one action, Press.
 - Pause is now part of Wait, and While is now part of Loop.
 - With no hotkey tag chosen, every macro hotkey works.

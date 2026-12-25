@@ -50,6 +50,9 @@ pub(crate) fn number<N: Numeric>(
         let rest = &mut ui.visuals_mut().widgets.inactive;
         rest.weak_bg_fill = egui::Color32::TRANSPARENT;
         rest.bg_stroke = egui::Stroke::NONE;
+        let room = crate::layout::fill_width(ui) - split_s_width(ui);
+        let least = &mut ui.spacing_mut().interact_size.x;
+        *least = least.max(room);
         let entry = ui.add(
             egui::DragValue::new(value)
                 .speed(step)
@@ -67,6 +70,23 @@ pub(crate) fn number<N: Numeric>(
         }
         entry.changed() || delta != 0.0
     })
+}
+
+/// The room the split S takes after the number.
+fn split_s_width(ui: &egui::Ui) -> f32 {
+    Size::IconMark.points() + ui.spacing().item_spacing.x
+}
+
+/// How wide a number's box and its split S are, showing either end of
+/// `range` with its unit.
+pub(crate) fn number_width(ui: &egui::Ui, spec: &FieldSpec, range: Option<&Bounded>) -> f32 {
+    let unit = spec
+        .unit
+        .map_or_else(String::new, |unit| format!(" {unit}"));
+    let ends = range.map_or([0.0, 0.0], |range| [range.min, range.max]);
+    let texts = ends.map(|end| format!("{end}{unit}"));
+    let number = super::choice_width(ui, texts.iter().map(String::as_str));
+    number.max(ui.spacing().interact_size.x) + split_s_width(ui)
 }
 
 /// The split S: `1.0` when its upper stroke is clicked, `-1.0` for

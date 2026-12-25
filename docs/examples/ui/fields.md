@@ -112,7 +112,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_carry_field_pills_and_tips`
-- the one where a form's fields are measured across name lengths → each field pair starts at the same x, and the field's icon names the field
+- the one where a form's fields are measured across name lengths → the pairs that begin two sections start at the same x, and the field's icon names the field
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
 - the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre
   `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_centre`
