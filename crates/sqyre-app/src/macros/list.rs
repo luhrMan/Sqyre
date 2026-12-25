@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sqyre_domain::{kind, shared_spelling, EntityId, EntityName, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op};
-use sqyre_ui::{name_matches, Path, ProblemMark, Segment, SortDir};
+use sqyre_ui::{name_matches, Path, ProblemMark, SortDir};
 
 use crate::view::macros::{HotkeySwitch, MacroListRow};
 use crate::{view, SqyreApp};
@@ -306,13 +306,7 @@ impl SqyreApp {
     }
 
     pub(crate) fn macro_at(&self, path: &Path) -> Option<EntityId<kind::Macro>> {
-        path.segments()
-            .iter()
-            .find_map(|segment| match segment {
-                Segment::Macro(id) => Some(*id),
-                _ => None,
-            })
-            .or(self.selected_macro)
+        path.macro_id().or(self.selected_macro)
     }
 
     pub(crate) fn duplicate_selected(&mut self, path: &Path) {

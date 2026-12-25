@@ -1225,23 +1225,13 @@ impl SqyreApp {
         // The running program row's window picker: a Popup over
         // the program form (`data-editor-forms.md`).
         if path.segments().last() == Some(&Segment::Field("window-picker")) {
-            if let Some(program) = path.segments().iter().find_map(|segment| match segment {
-                Segment::Program(id) => Some(*id),
-                _ => None,
-            }) {
+            if let Some(program) = path.program_id() {
                 self.open_window_picker(program);
             }
             return;
         }
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Named("logs")))
-        {
-            if let Some(action_id) = path.segments().iter().find_map(|segment| match segment {
-                Segment::Action(id) => Some(*id),
-                _ => None,
-            }) {
+        if path.has_named("logs") {
+            if let Some(action_id) = path.action_id() {
                 self.opening(Surface::Logs, None);
                 self.logs_action = Some(action_id);
                 self.logs_open = true;
@@ -1368,37 +1358,20 @@ impl SqyreApp {
         // The shell overlays (page-shell) own their Edited paths
         // on every page: the palette's search and picks, the
         // chooser's picks, the Logs window's controls.
-        let named = |name: &'static str| {
-            path.segments()
-                .iter()
-                .any(|segment| matches!(segment, Segment::Named(n) if *n == name))
-        };
-        let field = |name: &'static str| {
-            path.segments()
-                .iter()
-                .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
-        };
-        let last_index = path
-            .segments()
-            .iter()
-            .rev()
-            .find_map(|segment| match segment {
-                Segment::Index(index) => Some(*index),
-                _ => None,
-            });
+        let last_index = path.last_index();
         if self.tool_edited(path) {
             return;
         }
         if macro_setting_segments(path.segments()).is_some() {
-            if field("record") {
+            if path.has_field("record") {
                 self.open_key_record(path);
             } else {
                 self.meta_draft.measure();
             }
             return;
         }
-        if named("palette") {
-            if field("search") {
+        if path.has_named("palette") {
+            if path.has_field("search") {
                 self.palette_selected = 0;
                 self.recompute_palette_rows();
             } else if let Some(index) = last_index {
@@ -1406,7 +1379,7 @@ impl SqyreApp {
             }
             return;
         }
-        if named("chooser") {
+        if path.has_named("chooser") {
             if let Some(index) = last_index {
                 if let Some(ChooserRow::Macro(name)) = self.chooser_rows.get(index).cloned() {
                     let name = EntityName::<kind::Macro>::new(name);
@@ -1418,19 +1391,19 @@ impl SqyreApp {
             }
             return;
         }
-        if named("logs") {
-            if field("log-clear") {
+        if path.has_named("logs") {
+            if path.has_field("log-clear") {
                 if let Some(action_id) = self.logs_action {
                     self.core.platform.shared.log.clear_for(action_id);
                     self.logs_seen_len = 0;
                 }
-            } else if field("log-section") {
+            } else if path.has_field("log-section") {
                 if let Some(index) = last_index {
                     if !self.logs_collapsed.remove(&index) {
                         self.logs_collapsed.insert(index);
                     }
                 }
-            } else if field("log-image") {
+            } else if path.has_field("log-image") {
                 if let Some(index) = last_index {
                     self.logs_expanded = if self.logs_expanded == Some(index) {
                         None
@@ -1438,7 +1411,7 @@ impl SqyreApp {
                         Some(index)
                     };
                 }
-            } else if field("log-find") {
+            } else if path.has_field("log-find") {
                 let indices: Vec<usize> = path
                     .segments()
                     .iter()
@@ -1458,27 +1431,27 @@ impl SqyreApp {
             }
             return;
         }
-        if named("unsaved") {
-            if field("unsaved-save") {
+        if path.has_named("unsaved") {
+            if path.has_field("unsaved-save") {
                 self.answer_unsaved(Answer::Save);
-            } else if field("unsaved-discard") {
+            } else if path.has_field("unsaved-discard") {
                 self.answer_unsaved(Answer::Discard);
             }
             return;
         }
-        if named("stale-yaml") {
+        if path.has_named("stale-yaml") {
             self.close_surface(Surface::StaleYaml);
-            if field("yaml-overwrite") {
+            if path.has_field("yaml-overwrite") {
                 self.save_yaml(true);
-            } else if field("yaml-reload") {
+            } else if path.has_field("yaml-reload") {
                 self.close_yaml();
             }
             return;
         }
-        if named("replace") {
-            if field("replace-overwrite") {
+        if path.has_named("replace") {
+            if path.has_field("replace-overwrite") {
                 self.confirm_replace(Replace::Overwrite);
-            } else if field("replace-clear") {
+            } else if path.has_field("replace-clear") {
                 self.confirm_replace(Replace::Clear);
             }
             return;
@@ -1487,15 +1460,15 @@ impl SqyreApp {
         // the item and mask forms' Pick buttons start a pick on a
         // job; removing a mask's image asks first, like every
         // delete of saved data (`surfaces.md`).
-        if field("variant-pick") {
+        if path.has_field("variant-pick") {
             self.start_variant_pick();
             return;
         }
-        if field("mask-pick") {
+        if path.has_field("mask-pick") {
             self.start_mask_pick();
             return;
         }
-        if field("mask-image-remove") {
+        if path.has_field("mask-image-remove") {
             self.request_delete(path);
             return;
         }
@@ -1503,45 +1476,45 @@ impl SqyreApp {
         // (`data-editor-forms.md`): the filter refilters the
         // picker's rows, a pick writes the draft binding, Clear
         // empties it, and the folder reveals the draft path.
-        if field("window-search") {
+        if path.has_field("window-search") {
             self.recompute_window_rows();
             return;
         }
-        if field("window-pick") {
+        if path.has_field("window-pick") {
             if let Some(index) = last_index {
                 self.apply_window_pick(index);
             }
             return;
         }
-        if field("running-clear") {
+        if path.has_field("running-clear") {
             self.clear_running_program();
             return;
         }
-        if field("running-reveal") {
+        if path.has_field("running-reveal") {
             self.reveal_program_folder();
             return;
         }
         // From the status line and from Settings.
-        if field("intro-done") {
+        if path.has_field("intro-done") {
             return self.finish_intro();
         }
-        if field("update-check") {
+        if path.has_field("update-check") {
             return self.check_for_updates();
         }
-        if field("update-install") {
+        if path.has_field("update-install") {
             return self.install_update();
         }
-        if field("update-restart") {
+        if path.has_field("update-restart") {
             return self.restart_for_update();
         }
-        if field("update-notes") {
+        if path.has_field("update-notes") {
             return self.show_update_notes();
         }
-        if field("update-dismiss") {
+        if path.has_field("update-dismiss") {
             return self.dismiss_update();
         }
         for press in [ZoomPress::In, ZoomPress::Out, ZoomPress::Reset] {
-            if field(view::overlays::zoom_field(press)) {
+            if path.has_field(view::overlays::zoom_field(press)) {
                 return self.zoom(press);
             }
         }
@@ -1549,9 +1522,9 @@ impl SqyreApp {
         // open state and tell the walk; the settled save at the end
         // of apply() persists it.
         let ui = &mut self.core.settings.value.ui;
-        let panel = if field("left-panel-toggle") {
+        let panel = if path.has_field("left-panel-toggle") {
             Some(&mut ui.left_panel_open)
-        } else if field("right-panel-toggle") {
+        } else if path.has_field("right-panel-toggle") {
             Some(&mut ui.right_panel_open)
         } else {
             None
@@ -1566,14 +1539,14 @@ impl SqyreApp {
         // The tree row menu's mutations (`action-tree.md`): Add
         // else, Hide else and Disable/Enable act on the named
         // action — its draft when it has one, else one commit.
-        if field("add-else") || field("hide-else") || field("toggle-disabled") {
-            if let Some(id) = path.segments().iter().find_map(|segment| match segment {
-                Segment::Action(id) => Some(*id),
-                _ => None,
-            }) {
-                if field("add-else") {
+        if path.has_field("add-else")
+            || path.has_field("hide-else")
+            || path.has_field("toggle-disabled")
+        {
+            if let Some(id) = path.action_id() {
+                if path.has_field("add-else") {
                     self.set_else_visible(id, true);
-                } else if field("hide-else") {
+                } else if path.has_field("hide-else") {
                     self.set_else_visible(id, false);
                 } else {
                     self.toggle_action_disabled(id);
@@ -1584,19 +1557,19 @@ impl SqyreApp {
         // The key recorder (`recording-input.md`): a field's
         // Record button opens it; its prompt's Save/Cancel act on
         // the recording it opened.
-        if field("key-record-save") {
+        if path.has_field("key-record-save") {
             self.save_key_record();
             return;
         }
-        if field("key-record-cancel") {
+        if path.has_field("key-record-cancel") {
             self.cancel_key_record();
             return;
         }
-        if field("record") {
+        if path.has_field("record") {
             self.open_key_record(path);
             return;
         }
-        if field("pick-screen") || field("pick-cells") {
+        if path.has_field("pick-screen") || path.has_field("pick-cells") {
             self.open_screen_pick(path);
             return;
         }
@@ -1635,26 +1608,24 @@ impl SqyreApp {
         // save and problem sync run at the end of apply()).
         if self.page == PageKind::Settings {
             if path.segments().starts_with(ACTION_FORM) {
-                if field("default-reset") {
+                if path.has_field("default-reset") {
                     self.reset_default();
                 } else {
                     self.save_default();
                 }
                 return;
             }
-            let has = |name: &'static str| {
-                path.segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
-            };
-            if has("search") {
+            if path.has_field("search") {
                 self.recompute_settings_sections();
-            } else if has("perm-refresh") {
+            } else if path.has_field("perm-refresh") {
                 self.maybe_start_permissions_probe();
-            } else if has("perm-share") || has("perm-revoke") || has("perm-shortcuts") {
-                if has("perm-share") {
+            } else if path.has_field("perm-share")
+                || path.has_field("perm-revoke")
+                || path.has_field("perm-shortcuts")
+            {
+                if path.has_field("perm-share") {
                     sqyre_probe::request_share_screen();
-                } else if has("perm-revoke") {
+                } else if path.has_field("perm-revoke") {
                     if sqyre_probe::revoke_portal_grants() {
                         mark_portal_revoked(&mut self.permission_rows);
                         self.maybe_start_permissions_probe();
@@ -1664,12 +1635,12 @@ impl SqyreApp {
                 }
             } else if let Some(&fix) = sqyre_probe::PermissionFix::ALL
                 .iter()
-                .find(|fix| has(fix.field()))
+                .find(|fix| path.has_field(fix.field()))
             {
                 if let Err(error) = sqyre_probe::open_fix(fix) {
                     self.permissions_error = Some(error.to_string());
                 }
-            } else if has("panic-save") {
+            } else if path.has_field("panic-save") {
                 if let Some(wire) = self.panic_captured.take() {
                     if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
                         self.core.settings.value.runtime.panic_key =
@@ -1677,23 +1648,23 @@ impl SqyreApp {
                     }
                 }
                 self.panic_capturing = false;
-            } else if has("panic-off") {
+            } else if path.has_field("panic-off") {
                 self.core.settings.value.runtime.panic_key = None;
-            } else if has("settings-reload") {
+            } else if path.has_field("settings-reload") {
                 self.reload_library();
-            } else if has("backup-now") {
+            } else if path.has_field("backup-now") {
                 self.back_up(std::time::SystemTime::now());
-            } else if has("backup-restore") {
+            } else if path.has_field("backup-restore") {
                 self.pick_backup();
-            } else if has("backup-folder") {
+            } else if path.has_field("backup-folder") {
                 self.choose_backups_folder();
-            } else if has("backup-folder-default") {
+            } else if path.has_field("backup-folder-default") {
                 self.set_backups_folder("");
-            } else if has("data-folder-open") {
+            } else if path.has_field("data-folder-open") {
                 self.reveal_data_folder();
-            } else if has("restore-overwrite") {
+            } else if path.has_field("restore-overwrite") {
                 self.restore_backup(sqyre_persist::RestoreMode::Overwrite);
-            } else if has("restore-merge") {
+            } else if path.has_field("restore-merge") {
                 self.restore_backup(sqyre_persist::RestoreMode::Merge);
             }
             return;
@@ -1704,17 +1675,8 @@ impl SqyreApp {
         // picker renames the button; every other edit (form fields,
         // canvases, atlas member edits) re-measures the data draft.
         if self.page == PageKind::Data {
-            let has = |name: &'static str| {
-                path.segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
-            };
-            if has("search") {
-                if path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Named("list")))
-                {
+            if path.has_field("search") {
+                if path.has_named("list") {
                     self.recompute_program_rows();
                 } else {
                     if self.data_tab.entity_index() == DataTab::Items.entity_index() {
@@ -1745,10 +1707,10 @@ impl SqyreApp {
                 }
                 return;
             }
-            if has("entity-name") || has("variant-name") {
+            if path.has_field("entity-name") || path.has_field("variant-name") {
                 return;
             }
-            if has("overlay-macro") {
+            if path.has_field("overlay-macro") {
                 if let Some(pick) = self.overlay_macro_pick.take() {
                     self.rename_overlay_button(&pick);
                 }
@@ -1768,74 +1730,43 @@ impl SqyreApp {
             return;
         }
         // The macro list's search row: query or sort changed.
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("search")))
-        {
+        if path.has_field("search") {
             self.recompute_macro_rows();
             return;
         }
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("record-start")))
-        {
+        if path.has_field("record-start") {
             self.start_recording();
             return;
         }
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("record-stop")))
-        {
+        if path.has_field("record-stop") {
             self.core.platform.bridges.recording.on_escape();
             return;
         }
         // AI Builder buttons arrive as Edited at their fields.
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("ai-generate")))
-        {
+        if path.has_field("ai-generate") {
             self.ai_prompt = self.build_ai_prompt();
             return;
         }
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("ai-import")))
-        {
+        if path.has_field("ai-import") {
             self.import_ai();
             return;
         }
         // A list group header toggled, or expand/collapse-all
         // flipped every group (the view already flipped the
         // collapsed set; the rows rebuild here).
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("hotkey-tags")))
-        {
+        if path.has_field("hotkey-tags") {
             self.recompute_macro_rows();
             self.bind_hotkeys();
             return;
         }
-        if path
-            .segments()
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field("group" | "groups")))
-        {
+        if path.has_field("group") || path.has_field("groups") {
             self.recompute_macro_rows();
             return;
         }
         // The variable form's fields (Variables view, no action
         // segment): dirty measure and the Number-start gate.
         if self.macro_view == MacroCenterKind::Variables
-            && !path
-                .segments()
-                .iter()
-                .any(|segment| matches!(segment, Segment::Action(_)))
+            && path.action_id().is_none()
             && self.var_draft.get().is_some()
         {
             self.var_draft.measure();
@@ -1900,11 +1831,8 @@ impl SqyreApp {
                 // A broken program's only command, a Data Editor
                 // target's delete, a broken macro's only command,
                 // and a loaded macro's delete with everything else.
-                let broken_program = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Field("broken-program")))
-                    && self.selected_broken_program.is_some();
+                let broken_program =
+                    path.has_field("broken-program") && self.selected_broken_program.is_some();
                 if broken_program {
                     return gate.may_change();
                 }
@@ -1913,18 +1841,11 @@ impl SqyreApp {
                 }
                 // An action's delete: every one but the root loop, which
                 // is the macro's own shape.
-                if path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Action(_)))
-                {
+                if path.action_id().is_some() {
                     return !self.actions_at(path).is_empty() && gate.may_change();
                 }
                 // A declared variable's delete (the Variables view).
-                let variable_id = path.segments().iter().find_map(|segment| match segment {
-                    Segment::Variable(id) => Some(*id),
-                    _ => None,
-                });
+                let variable_id = path.variable_id();
                 if let Some(variable_id) = variable_id {
                     let exists = self.selected_macro.is_some_and(|id| {
                         self.core
@@ -1948,11 +1869,7 @@ impl SqyreApp {
                         .by_id(id)
                         .is_some()
                 });
-                let broken = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Field("broken")))
-                    && self.selected_broken.is_some();
+                let broken = path.has_field("broken") && self.selected_broken.is_some();
                 (loaded || broken) && gate.may_change()
             }
             Command::Move => self.keyboard_move(path).is_some() && gate.may_change(),
@@ -1970,14 +1887,8 @@ impl SqyreApp {
                     let _ = target;
                     return self.data_dirty() && gate.may_change();
                 }
-                let has_action = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Action(_)));
-                let has_variable = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Variable(_)));
+                let has_action = path.action_id().is_some();
+                let has_variable = path.variable_id().is_some();
                 if has_action {
                     self.draft.is_dirty() && gate.may_change()
                 } else if has_variable {
@@ -2058,11 +1969,7 @@ impl SqyreApp {
                 if path == run_prompt_path() {
                     self.close_surface(Surface::RunPrompt);
                 }
-                if path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Named("logs")))
-                {
+                if path.has_named("logs") {
                     self.close_surface(Surface::Logs);
                 }
             }
@@ -2107,14 +2014,8 @@ impl SqyreApp {
                     self.save_data();
                     return;
                 }
-                let has_action = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Action(_)));
-                let has_variable = path
-                    .segments()
-                    .iter()
-                    .any(|segment| matches!(segment, Segment::Variable(_)));
+                let has_action = path.action_id().is_some();
+                let has_variable = path.variable_id().is_some();
                 if has_action {
                     self.save_draft();
                 } else if has_variable {
@@ -2156,11 +2057,7 @@ impl SqyreApp {
                 if self.page == PageKind::Data {
                     // The centre list's search row New makes an entity
                     // of the active tab; the program list's, a program.
-                    if path
-                        .segments()
-                        .iter()
-                        .any(|segment| matches!(segment, Segment::Named("center")))
-                    {
+                    if path.has_named("center") {
                         self.new_data_entity(path);
                     } else {
                         self.new_program();
@@ -2561,25 +2458,16 @@ impl App for SqyreApp {
                         matches!(pending.path.segments().last(), Some(Segment::Variant(_)))
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
-                let mask_remove_confirm =
-                    self.pending_delete
-                        .as_ref()
-                        .filter(|pending| {
-                            pending.path.segments().iter().any(|segment| {
-                                matches!(segment, Segment::Field("mask-image-remove"))
-                            })
-                        })
-                        .map(|pending| (pending.path.clone(), pending.message.clone()));
+                let mask_remove_confirm = self
+                    .pending_delete
+                    .as_ref()
+                    .filter(|pending| pending.path.has_field("mask-image-remove"))
+                    .map(|pending| (pending.path.clone(), pending.message.clone()));
                 let data_confirm = self
                     .pending_delete
                     .as_ref()
                     .filter(|pending| {
-                        pending.path == broken_program_path()
-                            || pending
-                                .path
-                                .segments()
-                                .iter()
-                                .any(|segment| matches!(segment, Segment::Program(_)))
+                        pending.path == broken_program_path() || pending.path.program_id().is_some()
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
                 let dirty = self.data_dirty();

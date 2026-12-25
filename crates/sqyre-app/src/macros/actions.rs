@@ -178,10 +178,7 @@ impl SqyreApp {
     /// the path's action is in it, else that action. Each brings what is
     /// inside it.
     pub(crate) fn actions_at(&self, path: &Path) -> Vec<&Action> {
-        let id = path.segments().iter().find_map(|segment| match segment {
-            Segment::Action(id) => Some(*id),
-            _ => None,
-        });
+        let id = path.action_id();
         let (Some(id), Some(root)) = (id, self.selected_root()) else {
             return Vec::new();
         };
@@ -196,9 +193,8 @@ impl SqyreApp {
     /// `Field("move-up")` / `Field("move-down")` segment, one place
     /// along its list. Actions of different lists do not move together.
     pub(crate) fn keyboard_move(&self, path: &Path) -> Option<sqyre_ui::TreeMove> {
-        let has = |name: &'static str| path.segments().contains(&Segment::Field(name));
-        let up = has("move-up");
-        if up == has("move-down") {
+        let up = path.has_field("move-up");
+        if up == path.has_field("move-down") {
             return None;
         }
         let ids: Vec<_> = self.actions_at(path).iter().map(|a| a.id).collect();

@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEntityKind};
 use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
-use sqyre_ui::{Path, Segment};
+use sqyre_ui::Path;
 
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
 use crate::surfaces::Surface;
@@ -88,11 +88,7 @@ impl SqyreApp {
     /// a loaded or broken macro or program, a program entity, or an
     /// icon variant. `None` when the path names none of them.
     pub(crate) fn delete_ops_for(&self, path: &Path) -> Option<(Vec<Op>, String)> {
-        if path
-            .segments()
-            .iter()
-            .any(|s| matches!(s, Segment::Action(_)))
-        {
+        if path.action_id().is_some() {
             return self.delete_actions_ops(path);
         }
         let (op, message) = self.delete_op_for(path)?;
@@ -114,27 +110,22 @@ impl SqyreApp {
     }
 
     fn delete_op_for(&self, path: &Path) -> Option<(Op, String)> {
-        let has_field = |name: &'static str| {
-            path.segments()
-                .iter()
-                .any(|segment| matches!(segment, Segment::Field(f) if *f == name))
-        };
         let library = self.core.library.handle.library();
-        if has_field("broken-program") {
+        if path.has_field("broken-program") {
             let name = self.selected_broken_program.clone()?;
             return Some((
                 Op::delete_broken_program(name.clone()),
                 format!("Delete program {}?", name.as_str()),
             ));
         }
-        if has_field("broken") {
+        if path.has_field("broken") {
             let name = self.selected_broken.clone()?;
             return Some((
                 Op::delete_broken_macro(name.clone()),
                 format!("Delete macro {}?", name.as_str()),
             ));
         }
-        if has_field("mask-image-remove") {
+        if path.has_field("mask-image-remove") {
             let (Some(_program), Some(DataSelection::Mask(id))) =
                 (self.selected_program, self.selected_data)
             else {
@@ -166,10 +157,7 @@ impl SqyreApp {
             let noun = target.kind().spec().noun;
             return Some((op, format!("Delete {noun} {name}?")));
         }
-        if let Some(variable_id) = path.segments().iter().find_map(|segment| match segment {
-            Segment::Variable(id) => Some(*id),
-            _ => None,
-        }) {
+        if let Some(variable_id) = path.variable_id() {
             let target = library.target::<kind::Variable>(variable_id)?;
             let name = self
                 .selected_macro
@@ -179,10 +167,7 @@ impl SqyreApp {
                 .unwrap_or_else(|| "variable".to_string());
             return Some((Op::delete(target), format!("Delete variable {name}?")));
         }
-        let macro_id = path.segments().iter().find_map(|segment| match segment {
-            Segment::Macro(id) => Some(*id),
-            _ => None,
-        })?;
+        let macro_id = path.macro_id()?;
         let (name, _) = library.macros().by_id(macro_id)?;
         let target = library.target::<kind::Macro>(macro_id)?;
         Some((

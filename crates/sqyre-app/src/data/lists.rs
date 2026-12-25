@@ -47,10 +47,7 @@ impl SqyreApp {
     /// Select a Data Editor program, entity or variant by its
     /// identity path. Returns whether `path` was one.
     pub(crate) fn select_data_path(&mut self, path: &Path) -> bool {
-        let program_id = path.segments().iter().find_map(|segment| match segment {
-            Segment::Program(id) => Some(*id),
-            _ => None,
-        });
+        let program_id = path.program_id();
         let last = path.segments().last().copied();
         let entity = last.and_then(DataSelection::at);
         if let Some(selection) = entity {

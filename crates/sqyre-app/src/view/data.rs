@@ -528,11 +528,7 @@ impl DataCenterView<'_> {
     /// An entity's delete prompt, under its list.
     fn show_confirm_delete(&self, cx: &mut ShowCx<'_>) {
         if let Some((path, message)) = &self.confirm_delete {
-            if path
-                .segments()
-                .iter()
-                .any(|segment| matches!(segment, Segment::Program(_)))
-            {
+            if path.program_id().is_some() {
                 cx.delete_prompt(path, message);
             }
         }
