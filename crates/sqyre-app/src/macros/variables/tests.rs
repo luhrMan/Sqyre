@@ -1,12 +1,13 @@
 //! Tests of the Variables view: the declared variables and the selected one's draft.
 
 use sqyre_domain::{kind, EntityName};
-use sqyre_persist::Op;
+use sqyre_persist::{DataDir, Op};
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::test_support::assert_refused_save_keeps_edits;
 use crate::test_support::{app_with_macro, first_macro, fixture_app, tagged_macro};
 use crate::view::macros::{variable_path, MacroCenterKind};
+use crate::SqyreApp;
 
 /// The Variables view: declared rows (a bad Number start marked),
 /// runtime values, built-ins; editing the start to a number saves,
@@ -278,4 +279,51 @@ fn a_refused_save_keeps_the_variable_edits() {
             draft.value.initial_value == "5",
         )
     });
+}
+
+/// Nothing of the macro selected before stays (`shell.md`), its variable
+/// included, when the one picked next does not load.
+#[test]
+fn picking_a_macro_that_does_not_load_leaves_the_variable_of_the_last_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    let broken = "macros:\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n";
+    std::fs::write(data.db_file(), broken).expect("db");
+    let mut app = SqyreApp::load_headless(&data).expect("app loads");
+    tagged_macro(&mut app, "Farm", &[]);
+    let library = app.core.library.handle.library();
+    let macro_ = library.target::<kind::Macro>(first_macro(&app));
+    let created = Op::create::<sqyre_domain::VariableDecl>(
+        sqyre_persist::InMacro {
+            macro_: macro_.expect("Farm"),
+            name: EntityName::<kind::Variable>::new("count"),
+        },
+        sqyre_domain::VariableDecl::default(),
+    );
+    assert!(app.core.commit(vec![created], &Path::root()));
+    app.refresh_derived();
+
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    harness.click_label("count: Auto");
+    harness.run_steps(2);
+    assert!(
+        !harness.rects_containing("Initial value").is_empty(),
+        "count's form shows"
+    );
+    harness.click_label("Bad");
+    harness.run_steps(2);
+    let selected = harness.state().macros.selected_broken();
+    assert_eq!(selected.map(EntityName::as_str), Some("Bad"));
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    assert_eq!(harness.state().macros.center, MacroCenterKind::Variables);
+    assert!(!harness.has_label("count: Auto"), "Bad lists no variables");
+    assert!(
+        harness.rects_containing("Initial value").is_empty(),
+        "with Bad selected, the form of Farm's variable still shows"
+    );
 }

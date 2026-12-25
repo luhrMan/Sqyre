@@ -74,11 +74,12 @@ impl Variables {
         }
     }
 
-    /// List the variables of `macro_`, just selected, with none picked. An
-    /// open form keeps its edits until they were asked about.
-    pub(crate) fn show_macro(&mut self, core: &Core, macro_: MacroId) {
+    /// List the variables of `macro_`, just selected, with none picked: no
+    /// variables for a macro that does not load. An open form keeps its
+    /// edits until they were asked about.
+    pub(crate) fn show_macro(&mut self, core: &Core, macro_: Option<MacroId>) {
         self.open.selected = None;
-        self.list_declared(core, Some(macro_));
+        self.list_declared(core, macro_);
     }
 
     fn list_declared(&mut self, core: &Core, macro_: Option<MacroId>) {

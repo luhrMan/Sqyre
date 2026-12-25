@@ -122,6 +122,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_bad_reply_says_what_is_wrong_and_stays`
 - the one where Ash is selected with an action and a variable selected, and another macro is then picked in the list, made by New or Duplicate, imported from AI, or repaired by saving its YAML → each time the new macro's name, action tree and variables show at once, with no action, variable or popup of Ash left
   `Test: crates/sqyre-app/src/macros/list/tests.rs::every_way_to_select_a_macro_shows_it_at_once`
+- the one where Farm's variable count is selected, Bad, which does not load, is picked, and the Variables view is opened → no variable is listed and no form shows
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::picking_a_macro_that_does_not_load_leaves_the_variable_of_the_last_one`
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_refuses_invalid_and_imports_new`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`

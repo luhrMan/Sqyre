@@ -272,7 +272,7 @@ impl MacroPage {
         self.selection = to;
         self.popup = None;
         self.actions.show_macro(core, Some(id));
-        self.variables.show_macro(core, id);
+        self.variables.show_macro(core, Some(id));
     }
 
     /// Select the macro in the list's row `index`, when it is one that does
@@ -287,6 +287,7 @@ impl MacroPage {
         };
         self.center = MacroCenterKind::YamlBuilder;
         self.actions.show_macro(core, None);
+        self.variables.show_macro(core, None);
     }
 
     /// Make a new macro and select it.
