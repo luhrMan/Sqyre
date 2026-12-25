@@ -9,6 +9,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - Key and hotkey record are one prompt; single-key record records one key. It shows the chord last pressed — the keys down when a key last went down; for single-key record, only that newest key — and releasing keys keeps it. **Save** records it (disabled until something was pressed); **Cancel** saves nothing. Every key, Esc and Enter included, is recordable: only the buttons act. Suspend lasts from open until Cancel, or after Save until the chord is released.
 - A chord or color recorded from an action editor goes back to the form that started it: an action's form, a type's default in Settings, or the record review. If two started one, the later one gets it and the other stops waiting. One started in the Hotkey popup ([shell.md](shell.md)) goes to the macro's hotkey, and the popup stays open under the prompt so it can be saved. A failed color sample shows its error on the form that asked.
 - A finished macro recording is not added by itself: a prompt lists the actions it made, in order, and asks. **Add** puts the checked ones, all to begin with, at the selected place as one undo step; **Cancel** drops them, and nothing of the recording is kept, its points included. Esc does nothing there, since Esc is what ends a recording. Its points are named when it is added, and the first action added is selected. A recording that made no actions asks nothing.
+- A recording's actions are in the order things happened. A press let go within the tap time, with nothing recorded in between, is one tap; any other press is a down and an up, and what happened while it was held stands between them. A click's Move comes just before it. Moving less than the move distance records nothing, so a shaky click is still one tap. A wait lasts as long as the pause it stands for.
 - The prompt also names each recorded point. A typed name is the point's when it is added; a name another Temporary point has is refused, and the prompt stays. Where a saved point is no further off than the snap distance, its nearest one is offered: checked, the Move goes to that point and no new one is made. An unchecked Move makes no point.
 - A recorded or picked place is kept on the monitor it is on. One on no monitor goes to the nearest monitor, at its edge.
 - Cells are picked on the desktop too, from the button beside a search area's grid control, in a form or a run's Prompt. A click takes one cell and a drag its block, up to the grid's edge; begun on a picked cell it takes them away, and begun beside the grid it does nothing. Each goes into the field at once and the pick stays open until Esc, which ends it and keeps what was picked. A field holding the whole area starts from no cells, and goes back to the whole area when none is left. Android has no such button: it sees no touch in another app.
@@ -35,6 +36,22 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where a pick is armed with hide-during-recording on → the window hides for the capture and shows again when it finishes; with the setting off it stays
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::hide_during_recording_follows_the_setting_and_the_arm`
   `Test: crates/sqyre-ui/src/test.rs::a_hidden_shell_shows_no_panels`
+- the one where Shift goes down, the left button is clicked at (50, 60) and Shift is let go → Shift down, a Move to (50, 60), a left tap, Shift up  
+  `Test: crates/sqyre-app/src/recorder.rs::a_click_with_shift_held_is_between_its_down_and_up`
+- the one where Ctrl+C is pressed, C repeating while it is down → Ctrl down, a C tap, Ctrl up  
+  `Test: crates/sqyre-app/src/recorder.rs::a_key_chord_holds_its_modifier_around_the_key`
+- the one where A goes down, B goes down, A is let go, then B → those four, in that order  
+  `Test: crates/sqyre-app/src/recorder.rs::rolled_keys_keep_their_order`
+- the one where the left button goes down at (50, 60) and is let go at (200, 60) → a Move to (50, 60), left down, a Move to (200, 60), left up  
+  `Test: crates/sqyre-app/src/recorder.rs::a_drag_moves_while_the_button_is_down`
+- the one where the pointer slips 3 px during a click → one Move and one tap  
+  `Test: crates/sqyre-app/src/recorder.rs::a_shaky_click_is_one_tap`
+- the one where the pointer moves 150 px with Shift held → the Move stands between Shift down and Shift up  
+  `Test: crates/sqyre-app/src/recorder.rs::a_move_with_a_key_held_is_between_its_down_and_up`
+- the one where Shift goes down after 300 ms, a click follows 400 ms later, and Shift is let go 500 ms after it → waits of 300, 400 and 500 ms, each before what it led up to  
+  `Test: crates/sqyre-app/src/recorder.rs::waits_around_a_held_press_are_the_real_gaps`
+- the one where the recording ends with Shift and the left button still down → each is recorded as a down, in the order they went down  
+  `Test: crates/sqyre-app/src/recorder.rs::a_press_never_released_is_written_down_in_its_place`
 - the one where a click is recorded and Esc ends it → a prompt lists a Move and a Press and the macro is unchanged; Add inserts both with their Temporary point and selects the Move, and one undo removes it all
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_is_added_as_one_commit_when_asked`
 - the one where the same recording is cancelled, or another surface opens over the prompt → the macro and the Temporary program are unchanged

@@ -39,6 +39,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - On Wayland, your screen is recorded only while a macro, a preview, a recording or an overlay button needs it, which saves power. There is no setting for it.
 - Problem marks stand beside the field or row they are about, red for an error and orange for a warning. Point at one to read what is wrong.
 
+### Fixed
+
+- A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.
+
 ### Removed
 
 - The performance and log settings: worker threads, saved log images, the log entry limit, memory logging and pausing capture when idle.

@@ -1,13 +1,12 @@
 //! Recorded input events become actions: waits between events past
 //! the threshold, moves past the distance threshold (each landing on
 //! a fresh point in the Temporary program), and taps vs held
-//! press/release by the tap threshold — the old recorder's conversion
-//! rules, over the bridges' events.
+//! press/release by the tap threshold, all in the order they happened.
 
 use sqyre_bridges::RecordEvent;
 use sqyre_domain::{
-    Action, ActionKind, CoordRef, Key, Millis, MouseButton, Press, PressInput, PressState,
-    ScalarValue, TEMPORARY_PROGRAM,
+    Action, ActionKind, CoordRef, Millis, Press, PressInput, PressState, ScalarValue,
+    TEMPORARY_PROGRAM,
 };
 use std::collections::HashSet;
 use std::time::Instant;
@@ -49,149 +48,131 @@ pub fn events_to_actions(
     t: &Thresholds,
     used_names: &HashSet<String>,
 ) -> (Vec<Action>, Vec<TempPoint>) {
-    let compressed = compress_events(events);
-    let mut actions = Vec::new();
-    let mut points = Vec::new();
-    let mut taken: HashSet<String> = used_names.clone();
-    let mut last_t = started;
-    let mut last_move: Option<(i32, i32)> = None;
-    let mut pending_key: Option<(Key, Instant)> = None;
-    let mut pending_btn: Option<(MouseButton, Instant)> = None;
-
-    fn flush_wait(actions: &mut Vec<Action>, last_t: &mut Instant, at: Instant, wait_ms: i64) {
-        let ms = at.duration_since(*last_t).as_millis() as i64;
-        if ms >= wait_ms {
-            actions.push(Action::new(ActionKind::timed_wait(Millis(
-                ScalarValue::Int(ms),
-            ))));
-        }
-        *last_t = at;
-    }
-    fn press_action(input: PressInput, state: PressState) -> Action {
-        Action::new(ActionKind::Press(Press::new(input, state)))
-    }
-    macro_rules! ensure_move {
-        ($x:expr, $y:expr, $at:expr) => {{
-            let (x, y, at) = ($x, $y, $at);
-            if last_move != Some((x, y)) {
-                flush_wait(&mut actions, &mut last_t, at, t.wait_ms);
-                let name = next_name(&taken);
-                taken.insert(name.clone());
-                points.push(TempPoint {
-                    name: name.clone(),
-                    x,
-                    y,
-                });
-                let mut move_ = match ActionKind::blank(sqyre_domain::ActionType::Move) {
-                    ActionKind::Move(move_) => move_,
-                    other => unreachable!("blank Move is a Move, got {other:?}"),
-                };
-                move_.point = CoordRef::parse(&format!("{TEMPORARY_PROGRAM}~{name}"));
-                move_.smooth = true;
-                actions.push(Action::new(ActionKind::Move(move_)));
-                last_move = Some((x, y));
-                last_t = at;
-            }
-        }};
-    }
-
-    for ev in &compressed {
+    let mut written = Written {
+        thresholds: *t,
+        actions: Vec::new(),
+        points: Vec::new(),
+        taken: used_names.clone(),
+        spot: None,
+        until: started,
+        undecided: None,
+    };
+    for ev in compress_events(events) {
         match ev {
             RecordEvent::Move { x, y, at } => {
-                if last_move.is_none_or(|(lx, ly)| {
+                if written.spot.is_none_or(|(lx, ly)| {
                     (x - lx).abs() >= t.move_min_px || (y - ly).abs() >= t.move_min_px
                 }) {
-                    ensure_move!(*x, *y, *at);
+                    written.move_to(x, y, at);
                 }
             }
             RecordEvent::Button {
                 button,
-                pressed,
+                pressed: true,
                 x,
                 y,
                 at,
             } => {
-                if *pressed {
-                    if let Some((prev_btn, prev_at)) = pending_btn.take() {
-                        flush_wait(&mut actions, &mut last_t, prev_at, t.wait_ms);
-                        actions.push(press_action(PressInput::Button(prev_btn), PressState::Down));
-                        last_t = prev_at;
-                    }
-                    ensure_move!(*x, *y, *at);
-                    pending_btn = Some((*button, *at));
-                } else if let Some((prev_btn, prev_at)) = pending_btn.take() {
-                    if prev_btn == *button {
-                        let held = at.duration_since(prev_at).as_millis();
-                        flush_wait(&mut actions, &mut last_t, prev_at, t.wait_ms);
-                        if held <= u128::try_from(t.tap_max_ms.max(0)).unwrap_or(0) {
-                            actions
-                                .push(press_action(PressInput::Button(*button), PressState::Tap));
-                        } else {
-                            actions
-                                .push(press_action(PressInput::Button(*button), PressState::Down));
-                            actions.push(press_action(PressInput::Button(*button), PressState::Up));
-                        }
-                        last_t = *at;
-                    } else {
-                        flush_wait(&mut actions, &mut last_t, prev_at, t.wait_ms);
-                        actions.push(press_action(PressInput::Button(prev_btn), PressState::Down));
-                        flush_wait(&mut actions, &mut last_t, *at, t.wait_ms);
-                        actions.push(press_action(PressInput::Button(*button), PressState::Up));
-                        last_t = *at;
-                    }
-                } else {
-                    flush_wait(&mut actions, &mut last_t, *at, t.wait_ms);
-                    actions.push(press_action(PressInput::Button(*button), PressState::Up));
-                    last_t = *at;
-                }
+                written.move_to(x, y, at);
+                written.pressed(PressInput::Button(button), at);
             }
-            RecordEvent::Key { key, pressed, at } => {
-                if *pressed {
-                    if let Some((prev, _)) = pending_key.as_ref() {
-                        if prev == key {
-                            continue;
-                        }
-                        let (prev, prev_at) = pending_key.take().expect("pending key");
-                        flush_wait(&mut actions, &mut last_t, prev_at, t.wait_ms);
-                        actions.push(press_action(PressInput::Key(prev), PressState::Down));
-                        last_t = prev_at;
-                    }
-                    pending_key = Some((*key, *at));
-                } else if let Some((prev, prev_at)) = pending_key.take() {
-                    if prev == *key {
-                        let held = at.duration_since(prev_at).as_millis();
-                        flush_wait(&mut actions, &mut last_t, prev_at, t.wait_ms);
-                        if held <= u128::try_from(t.tap_max_ms.max(0)).unwrap_or(0) {
-                            actions.push(press_action(PressInput::Key(*key), PressState::Tap));
-                        } else {
-                            actions.push(press_action(PressInput::Key(*key), PressState::Down));
-                            actions.push(press_action(PressInput::Key(*key), PressState::Up));
-                        }
-                        last_t = *at;
-                    } else {
-                        flush_wait(&mut actions, &mut last_t, prev_at, t.wait_ms);
-                        actions.push(press_action(PressInput::Key(prev), PressState::Down));
-                        flush_wait(&mut actions, &mut last_t, *at, t.wait_ms);
-                        actions.push(press_action(PressInput::Key(*key), PressState::Up));
-                        last_t = *at;
-                    }
-                } else {
-                    flush_wait(&mut actions, &mut last_t, *at, t.wait_ms);
-                    actions.push(press_action(PressInput::Key(*key), PressState::Up));
-                    last_t = *at;
-                }
+            RecordEvent::Button { button, at, .. } => {
+                written.released(PressInput::Button(button), at);
             }
+            RecordEvent::Key {
+                key,
+                pressed: true,
+                at,
+            } => written.pressed(PressInput::Key(key), at),
+            RecordEvent::Key { key, at, .. } => written.released(PressInput::Key(key), at),
         }
     }
-    if let Some((btn, at)) = pending_btn.take() {
-        flush_wait(&mut actions, &mut last_t, at, t.wait_ms);
-        actions.push(press_action(PressInput::Button(btn), PressState::Down));
+    written.settle();
+    (written.actions, written.points)
+}
+
+/// The actions written so far, in the order their events happened.
+struct Written {
+    thresholds: Thresholds,
+    actions: Vec<Action>,
+    points: Vec<TempPoint>,
+    /// Point names in use, the new points' included.
+    taken: HashSet<String>,
+    /// Where the last Move went.
+    spot: Option<(i32, i32)>,
+    /// The time the actions cover; a later one waits from here.
+    until: Instant,
+    /// The newest press, while it may still be a tap: written as Down
+    /// before anything else is.
+    undecided: Option<(PressInput, Instant)>,
+}
+
+impl Written {
+    /// Write an action that happened at `at`, after the wait up to it.
+    fn write(&mut self, kind: ActionKind, at: Instant) {
+        let ms = millis_between(self.until, at);
+        if ms >= self.thresholds.wait_ms {
+            self.actions.push(Action::new(ActionKind::timed_wait(Millis(
+                ScalarValue::Int(ms),
+            ))));
+        }
+        self.actions.push(Action::new(kind));
+        self.until = at;
     }
-    if let Some((key, at)) = pending_key.take() {
-        flush_wait(&mut actions, &mut last_t, at, t.wait_ms);
-        actions.push(press_action(PressInput::Key(key), PressState::Down));
+
+    /// The undecided press was a hold: write its Down.
+    fn settle(&mut self) {
+        if let Some((input, at)) = self.undecided.take() {
+            self.write(press(input, PressState::Down), at);
+        }
     }
-    (actions, points)
+
+    /// Move to a new point at `x`, `y`, unless the last Move went there.
+    fn move_to(&mut self, x: i32, y: i32, at: Instant) {
+        if self.spot == Some((x, y)) {
+            return;
+        }
+        self.settle();
+        let name = next_name(&self.taken);
+        self.taken.insert(name.clone());
+        let mut move_ = match ActionKind::blank(sqyre_domain::ActionType::Move) {
+            ActionKind::Move(move_) => move_,
+            other => unreachable!("blank Move is a Move, got {other:?}"),
+        };
+        move_.point = CoordRef::parse(&format!("{TEMPORARY_PROGRAM}~{name}"));
+        move_.smooth = true;
+        self.points.push(TempPoint { name, x, y });
+        self.write(ActionKind::Move(move_), at);
+        self.spot = Some((x, y));
+    }
+
+    fn pressed(&mut self, input: PressInput, at: Instant) {
+        self.settle();
+        self.undecided = Some((input, at));
+    }
+
+    fn released(&mut self, input: PressInput, at: Instant) {
+        let Some((_, down_at)) = self.undecided.take_if(|(down, _)| *down == input) else {
+            self.settle();
+            self.write(press(input, PressState::Up), at);
+            return;
+        };
+        if millis_between(down_at, at) <= self.thresholds.tap_max_ms.max(0) {
+            self.write(press(input, PressState::Tap), down_at);
+        } else {
+            self.write(press(input, PressState::Down), down_at);
+            self.actions.push(Action::new(press(input, PressState::Up)));
+        }
+        self.until = at;
+    }
+}
+
+fn press(input: PressInput, state: PressState) -> ActionKind {
+    ActionKind::Press(Press::new(input, state))
+}
+
+fn millis_between(from: Instant, to: Instant) -> i64 {
+    to.duration_since(from).as_millis() as i64
 }
 
 /// Consecutive moves collapse to the last; OS auto-repeat key-downs
@@ -238,134 +219,250 @@ fn compress_events(events: &[RecordEvent]) -> Vec<RecordEvent> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::{ActionKind, PressInput, PressState};
+    use sqyre_domain::{Key, MouseButton, Wait};
     use std::time::Duration;
+    use PressState::{Down, Tap, Up};
 
-    fn at(started: Instant, ms: u64) -> Instant {
-        started + Duration::from_millis(ms)
+    const T: Thresholds = Thresholds {
+        wait_ms: 100,
+        move_min_px: 8,
+        tap_max_ms: 200,
+    };
+    const LEFT: PressInput = PressInput::Button(MouseButton::Left);
+
+    /// One recorded action, as a test reads it.
+    #[derive(Debug, PartialEq)]
+    enum Step {
+        Move(i32, i32),
+        Press(PressInput, PressState),
+        Wait(i64),
+    }
+
+    fn key(key: Key, state: PressState) -> Step {
+        Step::Press(PressInput::Key(key), state)
+    }
+
+    /// What happened, and how many ms into the recording.
+    enum Input {
+        Moved(i32, i32),
+        Button(bool, i32, i32),
+        Key(Key, bool),
+    }
+    use Input::{Button, Moved};
+
+    /// Every action `inputs` make, in order.
+    fn recorded(inputs: &[(u64, Input)]) -> Vec<Step> {
+        let started = Instant::now();
+        let events: Vec<RecordEvent> = inputs
+            .iter()
+            .map(|(ms, input)| {
+                let at = started + Duration::from_millis(*ms);
+                match *input {
+                    Moved(x, y) => RecordEvent::Move { x, y, at },
+                    Button(pressed, x, y) => RecordEvent::Button {
+                        button: MouseButton::Left,
+                        pressed,
+                        x,
+                        y,
+                        at,
+                    },
+                    Input::Key(key, pressed) => RecordEvent::Key { key, pressed, at },
+                }
+            })
+            .collect();
+        let (actions, points) = events_to_actions(&events, started, &T, &HashSet::new());
+        let mut points = points.iter();
+        let steps = actions
+            .iter()
+            .map(|action| match &action.kind {
+                ActionKind::Move(move_) => {
+                    let point = points.next().expect("each Move has its own point");
+                    assert_eq!(move_.point.to_wire(), format!("temporary~{}", point.name));
+                    Step::Move(point.x, point.y)
+                }
+                ActionKind::Press(press) => Step::Press(press.input, press.state),
+                ActionKind::Wait(Wait {
+                    time: Millis(ScalarValue::Int(ms)),
+                    ..
+                }) => Step::Wait(*ms),
+                other => panic!("the recorder writes no {other:?}"),
+            })
+            .collect();
+        assert_eq!(points.next(), None, "a point no Move goes to");
+        steps
     }
 
     #[test]
     fn moves_past_the_threshold_make_one_temp_point() {
-        let started = Instant::now();
-        let t = Thresholds {
-            wait_ms: 40,
-            move_min_px: 8,
-            tap_max_ms: 200,
-        };
-        let events = vec![
-            RecordEvent::Move {
-                x: 10,
-                y: 10,
-                at: at(started, 0),
-            },
-            RecordEvent::Move {
-                x: 12,
-                y: 11,
-                at: at(started, 10),
-            },
-            RecordEvent::Move {
-                x: 100,
-                y: 10,
-                at: at(started, 20),
-            },
-        ];
-        let (actions, points) = events_to_actions(&events, started, &t, &HashSet::new());
         // Consecutive moves compress to the last before the threshold
         // applies, so only the far move lands a point.
-        assert_eq!(points.len(), 1, "{points:?}");
-        assert_eq!(points[0].x, 100);
-        assert_eq!(actions.len(), 1, "{actions:?}");
-        assert!(matches!(
-            &actions[0].kind,
-            ActionKind::Move(move_) if move_.point.to_wire() == "temporary~Rec001"
-        ));
+        assert_eq!(
+            recorded(&[
+                (0, Moved(10, 10)),
+                (10, Moved(12, 11)),
+                (20, Moved(100, 10)),
+            ]),
+            [Step::Move(100, 10)]
+        );
     }
 
     #[test]
     fn a_short_press_is_a_tap_a_long_one_is_down_up() {
-        let started = Instant::now();
-        let t = Thresholds {
-            wait_ms: 40,
-            move_min_px: 8,
-            tap_max_ms: 200,
-        };
-        let events = vec![
-            RecordEvent::Key {
-                key: Key::A,
-                pressed: true,
-                at: at(started, 0),
-            },
-            RecordEvent::Key {
-                key: Key::A,
-                pressed: false,
-                at: at(started, 50),
-            },
-            RecordEvent::Key {
-                key: Key::B,
-                pressed: true,
-                at: at(started, 100),
-            },
-            RecordEvent::Key {
-                key: Key::B,
-                pressed: false,
-                at: at(started, 500),
-            },
-        ];
-        let (actions, _) = events_to_actions(&events, started, &t, &HashSet::new());
-        let presses: Vec<(PressInput, PressState)> = actions
-            .iter()
-            .filter_map(|a| match &a.kind {
-                ActionKind::Press(p) => Some((p.input, p.state)),
-                _ => None,
-            })
-            .collect();
         assert_eq!(
-            presses,
-            vec![
-                (PressInput::Key(Key::A), PressState::Tap),
-                (PressInput::Key(Key::B), PressState::Down),
-                (PressInput::Key(Key::B), PressState::Up),
-            ]
+            recorded(&[
+                (0, Input::Key(Key::A, true)),
+                (50, Input::Key(Key::A, false)),
+                (100, Input::Key(Key::B, true)),
+                (500, Input::Key(Key::B, false)),
+            ]),
+            [key(Key::A, Tap), key(Key::B, Down), key(Key::B, Up)]
         );
     }
 
     #[test]
     fn a_long_gap_becomes_a_wait() {
-        let started = Instant::now();
-        let t = Thresholds {
-            wait_ms: 40,
-            move_min_px: 8,
-            tap_max_ms: 200,
-        };
-        let events = vec![
-            RecordEvent::Key {
-                key: Key::A,
-                pressed: true,
-                at: at(started, 0),
-            },
-            RecordEvent::Key {
-                key: Key::A,
-                pressed: false,
-                at: at(started, 10),
-            },
-            RecordEvent::Key {
-                key: Key::B,
-                pressed: true,
-                at: at(started, 300),
-            },
-            RecordEvent::Key {
-                key: Key::B,
-                pressed: false,
-                at: at(started, 310),
-            },
-        ];
-        let (actions, _) = events_to_actions(&events, started, &t, &HashSet::new());
-        assert!(
-            actions
-                .iter()
-                .any(|a| matches!(a.kind, ActionKind::Wait(_))),
-            "{actions:?}"
+        assert_eq!(
+            recorded(&[
+                (0, Input::Key(Key::A, true)),
+                (10, Input::Key(Key::A, false)),
+                (300, Input::Key(Key::B, true)),
+                (310, Input::Key(Key::B, false)),
+            ]),
+            [key(Key::A, Tap), Step::Wait(290), key(Key::B, Tap)]
+        );
+    }
+
+    #[test]
+    fn a_click_with_shift_held_is_between_its_down_and_up() {
+        assert_eq!(
+            recorded(&[
+                (0, Input::Key(Key::Shift, true)),
+                (30, Button(true, 50, 60)),
+                (60, Button(false, 50, 60)),
+                (90, Input::Key(Key::Shift, false)),
+            ]),
+            [
+                key(Key::Shift, Down),
+                Step::Move(50, 60),
+                Step::Press(LEFT, Tap),
+                key(Key::Shift, Up),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_key_chord_holds_its_modifier_around_the_key() {
+        assert_eq!(
+            recorded(&[
+                (0, Input::Key(Key::Ctrl, true)),
+                (30, Input::Key(Key::C, true)),
+                (40, Input::Key(Key::C, true)),
+                (60, Input::Key(Key::C, false)),
+                (90, Input::Key(Key::Ctrl, false)),
+            ]),
+            [key(Key::Ctrl, Down), key(Key::C, Tap), key(Key::Ctrl, Up)]
+        );
+    }
+
+    #[test]
+    fn rolled_keys_keep_their_order() {
+        assert_eq!(
+            recorded(&[
+                (0, Input::Key(Key::A, true)),
+                (30, Input::Key(Key::B, true)),
+                (60, Input::Key(Key::A, false)),
+                (90, Input::Key(Key::B, false)),
+            ]),
+            [
+                key(Key::A, Down),
+                key(Key::B, Down),
+                key(Key::A, Up),
+                key(Key::B, Up),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_drag_moves_while_the_button_is_down() {
+        assert_eq!(
+            recorded(&[
+                (0, Button(true, 50, 60)),
+                (30, Moved(80, 60)),
+                (60, Moved(200, 60)),
+                (90, Button(false, 200, 60)),
+            ]),
+            [
+                Step::Move(50, 60),
+                Step::Press(LEFT, Down),
+                Step::Move(200, 60),
+                Step::Press(LEFT, Up),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_shaky_click_is_one_tap() {
+        assert_eq!(
+            recorded(&[
+                (0, Button(true, 50, 60)),
+                (30, Moved(53, 58)),
+                (60, Button(false, 53, 58)),
+            ]),
+            [Step::Move(50, 60), Step::Press(LEFT, Tap)]
+        );
+    }
+
+    #[test]
+    fn a_move_with_a_key_held_is_between_its_down_and_up() {
+        assert_eq!(
+            recorded(&[
+                (0, Moved(50, 60)),
+                (10, Input::Key(Key::Shift, true)),
+                (30, Moved(200, 60)),
+                (60, Input::Key(Key::Shift, false)),
+            ]),
+            [
+                Step::Move(50, 60),
+                key(Key::Shift, Down),
+                Step::Move(200, 60),
+                key(Key::Shift, Up),
+            ]
+        );
+    }
+
+    #[test]
+    fn waits_around_a_held_press_are_the_real_gaps() {
+        assert_eq!(
+            recorded(&[
+                (300, Input::Key(Key::Shift, true)),
+                (700, Button(true, 50, 60)),
+                (750, Button(false, 50, 60)),
+                (1250, Input::Key(Key::Shift, false)),
+            ]),
+            [
+                Step::Wait(300),
+                key(Key::Shift, Down),
+                Step::Wait(400),
+                Step::Move(50, 60),
+                Step::Press(LEFT, Tap),
+                Step::Wait(500),
+                key(Key::Shift, Up),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_press_never_released_is_written_down_in_its_place() {
+        assert_eq!(
+            recorded(&[
+                (0, Input::Key(Key::Shift, true)),
+                (30, Button(true, 50, 60)),
+            ]),
+            [
+                key(Key::Shift, Down),
+                Step::Move(50, 60),
+                Step::Press(LEFT, Down),
+            ]
         );
     }
 }
