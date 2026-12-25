@@ -348,7 +348,7 @@ impl SqyreApp {
         settings::push_panic_key(&app.core);
         settings::sync_disk_logging(&app.core.settings.value);
         app.sync_run_feedback();
-        app.restore_last_macro();
+        app.macros.restore_last(&app.core);
         app.overlay.follow_settings(&app.core);
         settings::sync_problems(&mut app.core);
         app.refresh_derived();
@@ -1460,7 +1460,7 @@ impl App for SqyreApp {
         settings::sync_disk_logging(&self.core.settings.value);
         self.sync_run_feedback();
         self.sync_startup();
-        self.sync_last_macro();
+        self.macros.keep_last(&mut self.core);
         if self
             .core
             .settings

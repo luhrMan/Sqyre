@@ -16,7 +16,9 @@ mod variables;
 use std::time::Instant;
 
 use sqyre_bridges::RecordEvent;
-use sqyre_domain::{kind, Action, CoordRef, EntityId, EntityName, Macro, MacroMeta, TagName};
+use sqyre_domain::{
+    kind, Action, CoordRef, EntityId, EntityName, Macro, MacroMeta, NameKey, TagName,
+};
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
@@ -185,6 +187,31 @@ impl MacroPage {
     /// Put the list's order into the settings.
     pub(crate) fn keep_sort(&self, ui: &mut UiSettings) {
         self.list.keep_sort(ui);
+    }
+
+    /// Remember the selected macro for the next start.
+    pub(crate) fn keep_last(&self, core: &mut Core) {
+        let macros = core.library.handle.library().macros();
+        let selected = self.selection.loaded.and_then(|id| macros.by_id(id));
+        if let Some((name, _)) = selected {
+            let last = &mut core.settings.value.runtime.last_selected_macro;
+            if last.as_str() != name.as_str() {
+                *last = name.as_str().to_string();
+            }
+        }
+    }
+
+    /// Select the macro that was selected last time, when that is wanted
+    /// and it is still there.
+    pub(crate) fn restore_last(&mut self, core: &Core) {
+        let runtime = &core.settings.value.runtime;
+        if !runtime.restore_last_macro {
+            return;
+        }
+        let last = NameKey::of(&runtime.last_selected_macro);
+        if let Some(id) = core.library.handle.library().macros().id(&last) {
+            self.select_macro(core, id);
+        }
     }
 
     /// Follow a library change: a selected macro that is gone gives way to

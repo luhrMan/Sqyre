@@ -130,34 +130,6 @@ impl SqyreApp {
             self.core.report.error(Path::root(), problem);
         }
     }
-
-    /// Remember the selected macro for the next start.
-    pub(crate) fn sync_last_macro(&mut self) {
-        let library = self.core.library.handle.library();
-        let selected = self
-            .macros
-            .selected()
-            .and_then(|id| library.macros().by_id(id));
-        if let Some((name, _)) = selected {
-            let last = &mut self.core.settings.value.runtime.last_selected_macro;
-            if last.as_str() != name.as_str() {
-                *last = name.as_str().to_string();
-            }
-        }
-    }
-
-    /// Select the macro that was selected last time, when that is wanted
-    /// and it is still there.
-    pub(crate) fn restore_last_macro(&mut self) {
-        let runtime = &self.core.settings.value.runtime;
-        if !runtime.restore_last_macro {
-            return;
-        }
-        let last = sqyre_domain::NameKey::of(&runtime.last_selected_macro);
-        if let Some(id) = self.core.library.handle.library().macros().id(&last) {
-            self.macros.select_macro(&self.core, id);
-        }
-    }
 }
 
 #[cfg(test)]
