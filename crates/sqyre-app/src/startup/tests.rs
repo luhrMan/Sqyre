@@ -6,8 +6,8 @@ use std::sync::Arc;
 use sqyre_ports::test_support::{FakeTray, RecordingLoginItem};
 use sqyre_ui::{App, ViewCx};
 
-use super::*;
 use crate::test_support::{fixture_app, macro_named, tagged_macro};
+use crate::SqyreApp;
 
 #[test]
 fn closing_the_window_goes_to_the_tray_only_when_wanted_and_there_is_one() {
@@ -47,7 +47,7 @@ fn sqyre_starts_hidden_when_wanted_but_not_before_its_first_prompt() {
     let app = harness.state_mut();
     assert!(app.core.settings.value.runtime.permissions_intro_done);
     app.start();
-    assert!(app.intro.is_none(), "asked once");
+    assert!(app.startup.intro.is_none(), "asked once");
     assert!(app.tray_hidden);
 }
 

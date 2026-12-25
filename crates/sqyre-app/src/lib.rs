@@ -97,6 +97,7 @@ use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
 use settings::action_defaults::new_action;
 use settings::SettingsPage;
+use startup::Startup;
 use surfaces::Surface;
 use unsaved::{Answer, Then};
 use updates::UpdateState;
@@ -150,10 +151,7 @@ pub struct SqyreApp {
     /// A rename onto a taken name awaiting its answer.
     pending_replace: Option<PendingReplace>,
     backup: BackupState,
-    /// The first-start prompt, until it is answered.
-    intro: Option<Vec<startup::IntroItem>>,
-    /// What starting at login was last set to.
-    login_item: bool,
+    startup: Startup,
     monitor_looks: monitor_looks::MonitorLooks,
     update: UpdateState,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -293,8 +291,7 @@ impl SqyreApp {
             pending_delete: None,
             pending_replace: None,
             backup: BackupState::default(),
-            intro: None,
-            login_item: false,
+            startup: Startup::default(),
             monitor_looks: monitor_looks::MonitorLooks::default(),
             update: UpdateState::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -353,6 +350,38 @@ impl SqyreApp {
         settings::sync_problems(&mut app.core);
         app.refresh_derived();
         Ok(app)
+    }
+
+    /// The last of starting, once the app is built. Until the first-start
+    /// prompt is answered nothing that makes the desktop ask starts.
+    fn start(&mut self) {
+        // Sets starting at login again: Sqyre may have moved since.
+        self.sync_startup();
+        if self.startup.ask_intro(&self.core.settings.value) {
+            return;
+        }
+        self.start_hooks();
+        if self.core.settings.value.data.start_minimized && self.tray.is_some() {
+            self.set_tray_visible(false);
+        }
+    }
+
+    /// The first-start prompt was answered.
+    fn finish_intro(&mut self) {
+        if self.startup.finish_intro(&mut self.core.settings.value) {
+            self.start_hooks();
+        }
+    }
+
+    /// Whether closing the window hides it in the tray.
+    fn closes_to_tray(&self) -> bool {
+        self.core.settings.value.data.close_to_tray && self.tray.is_some()
+    }
+
+    /// Follow the settings that say how Sqyre starts and closes.
+    fn sync_startup(&mut self) {
+        self.core.cx.set_close_to_tray(self.closes_to_tray());
+        self.startup.follow_settings(&mut self.core);
     }
 
     /// Use `settings` from now on, as if Sqyre had started with them.
@@ -1341,7 +1370,7 @@ impl App for SqyreApp {
             key_record: macros.key_record,
             recorded: macros.recorded,
             logs: self.logs.view(),
-            intro: self.intro.as_deref(),
+            intro: self.startup.intro(),
             choice: self
                 .pending_replace
                 .as_ref()

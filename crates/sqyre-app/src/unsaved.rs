@@ -328,7 +328,7 @@ impl SqyreApp {
     /// Whether another prompt has the window.
     pub(crate) fn prompt_waiting(&self) -> bool {
         self.core.platform.bridges.recording.status().is_some()
-            || self.intro.is_some()
+            || self.startup.intro().is_some()
             || self.pending_delete.is_some()
             || self.macros.asks_about_recording()
             || self.pending_replace.is_some()
