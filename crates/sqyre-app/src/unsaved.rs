@@ -198,16 +198,12 @@ impl SqyreApp {
     /// Whether the form `edits` was opened for is still on show.
     fn is_shown(&self, edits: Edits) -> bool {
         match edits {
-            Edits::Action => {
-                self.action_form_shown()
-                    && self.draft.get().map(|d| d.target().id()) == self.selected_action
-            }
+            Edits::Action => self.action_form_shown() && self.draft.is_of(self.selected_action),
             Edits::MacroName => {
                 self.page == PageKind::Macros && self.macro_name.of() == self.selected_macro
             }
             Edits::MacroSettings => {
-                self.tree_popup == self.meta_popup
-                    && self.meta_draft.get().map(|d| d.target().id()) == self.selected_macro
+                self.tree_popup == self.meta_popup && self.meta_draft.is_of(self.selected_macro)
             }
             Edits::Variable => self.variable_form_shown() && self.variables.form_is_selected(),
             Edits::Data => {
@@ -250,15 +246,9 @@ impl SqyreApp {
     pub(crate) fn unsaved_gone_in(&self, library: &Library) -> Vec<Edits> {
         let macro_gone = |id: EntityId<kind::Macro>| library.target::<kind::Macro>(id).is_none();
         self.unsaved(|edits| match edits {
-            Edits::Action => self.draft.get().is_some_and(|draft| {
-                let id = draft.target().id();
-                library.target::<kind::Action>(id).is_none()
-            }),
+            Edits::Action => self.draft.is_gone_from(library),
             Edits::MacroName => self.macro_name.of().is_some_and(macro_gone),
-            Edits::MacroSettings => {
-                let draft = self.meta_draft.get();
-                draft.is_some_and(|draft| macro_gone(draft.target().id()))
-            }
+            Edits::MacroSettings => self.meta_draft.is_gone_from(library),
             Edits::Variable => self.variables.edits_gone_in(library),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();

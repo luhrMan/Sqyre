@@ -218,13 +218,12 @@ impl Variables {
 
     /// Whether the form is still the selected variable's.
     pub(crate) fn form_is_selected(&self) -> bool {
-        self.edited_id() == self.open.selected
+        self.open.draft.is_of(self.open.selected)
     }
 
     /// Whether `library` no longer holds the variable being edited.
     pub(crate) fn edits_gone_in(&self, library: &Library) -> bool {
-        self.edited_id()
-            .is_some_and(|id| library.target::<kind::Variable>(id).is_none())
+        self.open.draft.is_gone_from(library)
     }
 
     /// The edited variable in words, as a question names it.
@@ -232,13 +231,9 @@ impl Variables {
         format!("variable “{}”", self.edited_name())
     }
 
-    fn edited_id(&self) -> Option<VariableId> {
-        self.open.draft.get().map(|draft| draft.target().id())
-    }
-
     fn edited_name(&self) -> &str {
-        let id = self.edited_id();
-        let row = self.open.declared.iter().find(|row| Some(row.id) == id);
+        let mut rows = self.open.declared.iter();
+        let row = rows.find(|row| self.open.draft.is_of(Some(row.id)));
         row.map_or("", |row| row.name.as_str())
     }
 

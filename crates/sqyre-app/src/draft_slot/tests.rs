@@ -104,7 +104,22 @@ fn a_deleted_entity_takes_its_draft_along() {
     let target = library.target::<kind::Macro>(farm).expect("Farm");
     assert!(app.core.commit(vec![Op::delete(target)], &Path::root()));
     let library = app.core.library.handle.library();
+    assert!(slot.is_gone_from(library));
     assert!(!slot.rebase(library), "nothing left to warn about");
     assert!(slot.get().is_none());
     assert!(!slot.open(library, farm), "and it does not open again");
+}
+
+#[test]
+fn a_slot_knows_whose_draft_it_holds() {
+    let (mut app, _dir, farm, mut slot) = edited();
+    tagged_macro(&mut app, "Mine", &[]);
+    let library = app.core.library.handle.library();
+    let mine = library.macros().id(&sqyre_domain::NameKey::of("Mine"));
+    assert!(slot.is_of(Some(farm)));
+    assert!(!slot.is_of(mine) && !slot.is_of(None));
+    assert!(!slot.is_gone_from(library));
+    slot.clear();
+    assert!(slot.is_of(None) && !slot.is_of(Some(farm)));
+    assert!(!slot.is_gone_from(library), "nothing open, nothing gone");
 }

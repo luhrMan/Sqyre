@@ -124,6 +124,18 @@ impl<E: Entity + PartialEq + Serialize> DraftSlot<E> {
         self.open.as_mut().map(|open| &mut open.draft)
     }
 
+    /// Whether entity `id` is the one being edited; `None` is no entity.
+    pub(crate) fn is_of(&self, id: Option<EntityId<E::Kind>>) -> bool {
+        self.open.as_ref().map(OpenDraft::id) == id
+    }
+
+    /// Whether `library` no longer holds the entity being edited.
+    pub(crate) fn is_gone_from(&self, library: &Library) -> bool {
+        self.open
+            .as_ref()
+            .is_some_and(|open| library.target::<E::Kind>(open.id()).is_none())
+    }
+
     /// Whether the draft holds edits to save.
     pub(crate) fn is_dirty(&self) -> bool {
         self.open.as_ref().is_some_and(OpenDraft::is_dirty)
