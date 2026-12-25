@@ -245,7 +245,10 @@ impl SqyreApp {
     /// The restore prompt's answer. The library and settings are then
     /// read again, as at startup.
     pub(crate) fn restore_backup(&mut self, mode: RestoreMode) {
-        if self.refused_by_run(restore_path(), "restore a backup") {
+        if self
+            .gate()
+            .refuses(&self.core.report, restore_path(), "restore a backup")
+        {
             return;
         }
         let Some(opened) = self.backup.opened.take() else {

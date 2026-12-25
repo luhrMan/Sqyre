@@ -3,7 +3,7 @@
 use sqyre_persist::{LibraryHandle, UndoState};
 use sqyre_ui::Path;
 
-use crate::SqyreApp;
+use crate::core::Report;
 
 /// Whether commands may change the library now, and what Undo and Redo
 /// have to act on.
@@ -16,36 +16,33 @@ pub(crate) struct Gate {
 }
 
 impl Gate {
+    /// The gate of the library in `handle`, while a macro is `running` or
+    /// none is.
+    pub(crate) fn new(handle: &LibraryHandle, running: bool) -> Self {
+        let (writable, undo) = match handle {
+            LibraryHandle::Writable(writer) => (true, writer.undo_state()),
+            LibraryHandle::ReadOnly { .. } => (false, UndoState::default()),
+        };
+        Self {
+            writable,
+            running,
+            undo,
+        }
+    }
+
     /// Whether the library may change: it can be saved, and no run is
     /// using it.
     pub(crate) fn may_change(&self) -> bool {
         self.writable && !self.running
     }
-}
 
-impl SqyreApp {
     /// Whether a run refuses a prompt's answer that would change the
     /// library (`shell.md`): one can start while the prompt waits. The
     /// prompt stays, and a problem at `scope` says why.
-    pub(crate) fn refused_by_run(&self, scope: Path, answer: &str) -> bool {
-        let refused = self.gate().running;
-        if refused {
-            self.core
-                .report
-                .error(scope, format!("Stop the run to {answer}"));
+    pub(crate) fn refuses(&self, report: &Report, scope: Path, answer: &str) -> bool {
+        if self.running {
+            report.error(scope, format!("Stop the run to {answer}"));
         }
-        refused
-    }
-
-    pub(crate) fn gate(&self) -> Gate {
-        let (writable, undo) = match &self.core.library.handle {
-            LibraryHandle::Writable(writer) => (true, writer.undo_state()),
-            LibraryHandle::ReadOnly { .. } => (false, UndoState::default()),
-        };
-        Gate {
-            writable,
-            running: self.run.is_running(),
-            undo,
-        }
+        self.running
     }
 }

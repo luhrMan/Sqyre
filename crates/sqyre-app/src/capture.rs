@@ -146,7 +146,8 @@ impl SqyreApp {
     /// Add the recording that was asked about. One that could not be
     /// added is still there to add.
     pub(crate) fn add_recorded(&mut self) {
-        if !self.refused_by_run(Path::root(), "add the recording") {
+        let gate = self.gate();
+        if !gate.refuses(&self.core.report, Path::root(), "add the recording") {
             self.macros.add_recorded(&mut self.core);
         }
     }

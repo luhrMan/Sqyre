@@ -253,7 +253,7 @@ impl SqyreApp {
 
     /// Save each of `lost`; whether all of it landed.
     fn save_unsaved(&mut self, lost: &[Edits]) -> bool {
-        if self.refused_by_run(Path::root(), "save") {
+        if self.gate().refuses(&self.core.report, Path::root(), "save") {
             return false;
         }
         for edits in lost {

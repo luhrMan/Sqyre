@@ -85,6 +85,7 @@ use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
 use data::entities::data_target_at;
 use data::{DataEdits, DataPage};
+use gate::Gate;
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
 use overlay::{Editing, OverlaySync};
@@ -636,6 +637,10 @@ impl SqyreApp {
                 }
             }
         }
+    }
+
+    fn gate(&self) -> Gate {
+        Gate::new(&self.core.library.handle, self.run.is_running())
     }
 
     /// Offer in the palette what can be done now.

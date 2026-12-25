@@ -128,7 +128,10 @@ impl SqyreApp {
 
     /// Quit and start the installed release.
     pub(crate) fn restart_for_update(&mut self) {
-        if self.refused_by_run(sqyre_ui::Path::root(), "restart") {
+        if self
+            .gate()
+            .refuses(&self.core.report, sqyre_ui::Path::root(), "restart")
+        {
             return;
         }
         if let Step::Installed { start, .. } = &self.update.step {
