@@ -70,6 +70,7 @@ Data lives in `~/.sqyre`, with the pointer file under `~/.config/sqyre/`.
 | I21 | Whether a field is used in its value's mode has one answer, `ignores`; an ignored field is unread, unchecked, hidden and kept. | Type: `ActionKind::ignores(FieldId)` over ids the derive emits, so a misspelled field does not compile; test: the walk shows a field exactly when it is not ignored | `sqyre-domain`; `sqyre-ui` (hiding) |
 | I22 | A field holding one of a fixed list of words is an enum; an unknown word is a decode error; option lists come only from the enum. | Type: `string_enum!`; option lists only from `ALL` | `sqyre-domain` |
 | I23 | Facts about an action type are read from its field table or one exhaustive match. | Type: `const fn` over `ActionType::fields()`; `deny(clippy::wildcard_enum_match_arm)` in `action/fields.rs` and `action/meta` | `sqyre-domain` |
+| I24 | View state belongs to one area of `sqyre-app`; `Core` holds services and library data, never what is selected, typed or open; areas meet only in `SqyreApp`, which orders and routes. An area commits through `Core` and returns `Request`s for what another area does; only `SqyreApp` refreshes, so after a commit a handler reads the library, never derived rows. | Type: areas have private fields. Test: only the coordinator files name `SqyreApp`. What `Core` holds is a review rule | `sqyre-app`; its architecture tests |
 
 **Not covered:** algorithm internals of `sqyre-match` / `sqyre-vision`;
 the overlay button hosts

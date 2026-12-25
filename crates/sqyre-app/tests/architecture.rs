@@ -686,6 +686,44 @@ fn sqyre_app_repeats_theme_bans_and_adds_thread_spawn_bans() {
     }
 }
 
+/// The files of `sqyre-app` that see the whole app: what starts it, and the
+/// steps that span its areas.
+const SQYRE_APP_COORDINATORS: &[&str] = &[
+    "capture.rs",
+    "confirms.rs",
+    "forms.rs",
+    "launch.rs",
+    "lib.rs",
+    "main.rs",
+    "preview_outline.rs",
+    "surfaces.rs",
+    "unsaved.rs",
+];
+
+/// An area that could name `SqyreApp` could reach every other area through
+/// it. Tests may: they drive the whole app.
+#[test]
+fn only_the_coordinators_of_sqyre_app_name_it() {
+    let root = crates_dir().join("sqyre-app/src");
+    let is_test = |rel: &str| {
+        rel == "test_support.rs" || rel.ends_with("tests.rs") || rel.starts_with("tests/")
+    };
+    let naming: Vec<String> = rust_files_under(&root)
+        .iter()
+        .map(|path| (relative_path(&root, path), path))
+        .filter(|(rel, _)| !is_test(rel))
+        .filter(|(_, path)| {
+            let content = std::fs::read_to_string(path).expect("source file");
+            content.contains("SqyreApp")
+        })
+        .map(|(rel, _)| rel)
+        .collect();
+    assert_eq!(
+        naming, SQYRE_APP_COORDINATORS,
+        "an area takes `Core` or its parts, and returns `Request`s for the rest"
+    );
+}
+
 #[test]
 fn sqyre_app_itself_names_no_egui() {
     let app = core_packages()
