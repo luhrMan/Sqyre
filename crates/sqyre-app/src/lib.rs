@@ -72,8 +72,8 @@ use sqyre_domain::{kind, EntityName, Resolution, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, ImageViewState, Intent, Jobs, LibraryCx, MaskScrimState, Path,
-    ProblemMark, Problems, ProcessIconView, Segment, Severity, WindowPickerView, ZoomPress,
+    App, Command, Frame, FrameCx, Intent, Jobs, LibraryCx, Path, ProblemMark, Problems,
+    ProcessIconView, Segment, Severity, WindowPickerView, ZoomPress,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -84,7 +84,7 @@ use catalog::{
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
 use data::entities::data_target_at;
-use data::images::{DataDerivationKey, PendingImagePick};
+use data::images::PendingImagePick;
 use data::window_picker::{ProgramIcon, WindowPicker};
 use data::{DataEdits, DataPage};
 use logs::LogsWindow;
@@ -99,10 +99,10 @@ use settings::SettingsPage;
 use surfaces::Surface;
 use unsaved::{Answer, Then};
 use view::data::{
-    broken_program_path, window_picker_path, AtlasCandidateRow, AtlasFormView, DataCenterView,
-    DataFormBody, DataFormView, DataPageView, DataSelection, DataTab, ItemFormView, MaskFormView,
+    broken_program_path, window_picker_path, AtlasFormView, DataCenterView, DataFormBody,
+    DataFormView, DataPageView, DataSelection, DataTab, ItemFormView, MaskFormView,
     MatchCheckToolView, NameRowView, OverlayButtonFormView, PlaceFormView, ProgramFormView,
-    ScreenCapView, VariantRow,
+    ScreenCapView,
 };
 use view::macros::{
     broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, TreePopup,
@@ -191,30 +191,6 @@ pub struct SqyreApp {
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
     data: DataPage,
-    /// The selected item's icon variants (derived rows).
-    variant_rows: Vec<VariantRow>,
-    /// Derived image bytes (read at refresh, never per frame): the
-    /// selected variant's, the selected mask's own image, and an
-    /// item image the selected mask previews over.
-    item_image_bytes: Option<Arc<[u8]>>,
-    /// The selected search area's saved example image bytes,
-    /// under its editor canvas's grid (`data-editor-forms.md`).
-    area_image_bytes: Option<Arc<Vec<u8>>>,
-    mask_image_bytes: Option<Arc<[u8]>>,
-    mask_preview_bytes: Option<Arc<[u8]>>,
-    mask_has_image: bool,
-    /// The (program, selection, variant) the image/atlas derivations
-    /// were last made for; `frame` re-derives when it moves.
-    data_derived_for: Option<DataDerivationKey>,
-    /// Atlas add-list candidates and member edit paths (derived).
-    atlas_candidates: Vec<AtlasCandidateRow>,
-    atlas_member_paths: Vec<Option<Path>>,
-    /// Image/mask view state (zoom, scrim), keyed by the walk path
-    /// in egui memory for the canvases; the plain zoom states live
-    /// here like other view state.
-    item_zoom: ImageViewState,
-    mask_zoom: ImageViewState,
-    mask_scrim: MaskScrimState,
     /// The desktop's record shortcut asked for a recording.
     record_request: Arc<AtomicBool>,
     /// The option under the pointer in an open place picker.
@@ -352,18 +328,6 @@ impl SqyreApp {
             refreshed: 0,
             page: PageKind::Macros,
             data,
-            variant_rows: Vec::new(),
-            item_image_bytes: None,
-            area_image_bytes: None,
-            mask_image_bytes: None,
-            mask_preview_bytes: None,
-            mask_has_image: false,
-            data_derived_for: None,
-            atlas_candidates: Vec::new(),
-            atlas_member_paths: Vec::new(),
-            item_zoom: ImageViewState::default(),
-            mask_zoom: ImageViewState::default(),
-            mask_scrim: MaskScrimState::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
             settings: SettingsPage::default(),
@@ -577,7 +541,8 @@ impl SqyreApp {
         self.logs.refresh(&library);
         self.macros.warn_unknown_variables(&mut self.core);
         self.refresh_problem_flags();
-        self.derive_data_images();
+        self.data.derive(&mut self.core);
+        self.sync_program_icon();
         // The Android kit snapshot follows the same rebuild: a
         // commit (or reload) replaces it wholesale, a frame never
         // touches it.
@@ -953,9 +918,7 @@ impl SqyreApp {
                 }
                 return;
             }
-            if self.data.control_edited(&mut self.core, path) {
-                self.derive_data_images();
-            }
+            self.data.control_edited(&mut self.core, path);
             return;
         }
         if path.has_field("record-start") {
@@ -1189,15 +1152,6 @@ impl SqyreApp {
     }
 }
 
-/// Whether two search areas have the same edges on the same monitor.
-fn same_place(a: &sqyre_domain::SearchArea, b: &sqyre_domain::SearchArea) -> bool {
-    a.monitor == b.monitor
-        && a.left_x == b.left_x
-        && a.top_y == b.top_y
-        && a.right_x == b.right_x
-        && a.bottom_y == b.bottom_y
-}
-
 /// Derived coordinate geometries for the walk's canvases, from
 /// the library snapshot. Bucket choice mirrors the executor's
 /// placement rule: the bucket recorded at the primary monitor's
@@ -1362,8 +1316,9 @@ impl App for SqyreApp {
         self.sync_forms();
         self.core.cx.set_ask_before_close(self.any_unsaved());
         self.refresh_problem_flags();
-        if self.data_images_moved() {
-            self.derive_data_images();
+        if self.data.selection_moved() {
+            self.data.derive(&mut self.core);
+            self.sync_program_icon();
             self.reset_tools();
         }
         self.run_tools();
@@ -1457,15 +1412,6 @@ impl App for SqyreApp {
                     .map_or(((1, 1), 1.0), |(at, recorded)| {
                         ((at.width.get(), at.height.get()), recorded.scale)
                     });
-                // The saved image is of the saved place: a moved
-                // box shows the screen under it instead.
-                let area_image = match self.data.edited() {
-                    Some(DataDraft::SearchArea(open)) => library
-                        .draft::<sqyre_domain::SearchArea>(open.draft.target())
-                        .filter(|saved| same_place(&saved.value, &open.draft.value))
-                        .and_then(|_| self.area_image_bytes.clone()),
-                    _ => None,
-                };
                 let variant_confirm = self
                     .pending_delete
                     .as_ref()
@@ -1513,13 +1459,13 @@ impl App for SqyreApp {
                             ),
                             draft: &mut open.draft,
                             dirty,
-                            variants: &self.variant_rows,
+                            variants: shown.images.variants,
                             selected_variant: shown.selected_variant,
                             renaming: shown.form.renaming,
                             variant_rename_enabled,
                             pick_enabled: image_actions_enabled,
-                            image_bytes: self.item_image_bytes.clone(),
-                            zoom: &mut self.item_zoom,
+                            image_bytes: shown.images.item,
+                            zoom: shown.images.item_zoom,
                             confirm_delete: variant_confirm,
                         })),
                         None,
@@ -1552,7 +1498,7 @@ impl App for SqyreApp {
                                 area: &mut open.draft.value,
                                 monitor_size,
                                 scale: recorded_scale,
-                                image: area_image,
+                                image: shown.images.area,
                             },
                             what: "search area",
                             dirty,
@@ -1568,14 +1514,14 @@ impl App for SqyreApp {
                             ),
                             editor: sqyre_ui::MaskEditor {
                                 mask: &mut open.draft.value,
-                                has_image: self.mask_has_image,
-                                image_bytes: self.mask_image_bytes.as_deref(),
-                                preview_bytes: self.mask_preview_bytes.as_deref(),
-                                zoom: &mut self.mask_zoom,
-                                scrim_state: &mut self.mask_scrim,
+                                has_image: shown.images.mask_has_image,
+                                image_bytes: shown.images.mask,
+                                preview_bytes: shown.images.mask_preview,
+                                zoom: shown.images.mask_zoom,
+                                scrim_state: shown.images.mask_scrim,
                             },
                             dirty,
-                            has_image: self.mask_has_image,
+                            has_image: shown.images.mask_has_image,
                             image_actions_enabled,
                             confirm_remove: mask_remove_confirm,
                         })),
@@ -1590,8 +1536,8 @@ impl App for SqyreApp {
                             ),
                             draft: &mut open.draft,
                             dirty,
-                            member_paths: &self.atlas_member_paths,
-                            candidates: &self.atlas_candidates,
+                            member_paths: shown.atlas.members,
+                            candidates: shown.atlas.candidates,
                         })),
                         None,
                     ),
@@ -1630,7 +1576,7 @@ impl App for SqyreApp {
                     None if shown.tab == DataTab::MatchCheck => (
                         DataFormBody::MatchCheck(MatchCheckToolView {
                             check: &mut self.match_check,
-                            variants: &self.variant_rows,
+                            variants: shown.images.variants,
                             selected_variant: shown.selected_variant,
                         }),
                         None,

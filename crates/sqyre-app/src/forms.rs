@@ -41,10 +41,7 @@ impl SqyreApp {
         self.macros
             .sync_forms(&self.core, self.showing(PageKind::Macros));
         let showing = self.showing(PageKind::Data);
-        if self.data.sync_form(&self.core, showing) {
-            // What shows beside the form comes from the draft.
-            self.data_derived_for = None;
-        }
+        self.data.sync_form(&self.core, showing);
         self.sync_names();
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);

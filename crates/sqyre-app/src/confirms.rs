@@ -83,12 +83,7 @@ impl SqyreApp {
         match edits {
             DataEdits::Form => {
                 let window = self.program_window_icon.as_ref();
-                if self.data.save_form(&mut self.core, window) {
-                    // The saved value moved: file-derived state (the
-                    // saved process icon's gate included) re-derives
-                    // on the next frame.
-                    self.data_derived_for = None;
-                }
+                self.data.save_form(&mut self.core, window);
             }
             DataEdits::Name | DataEdits::VariantName => {
                 let library = self.core.library.handle.library();

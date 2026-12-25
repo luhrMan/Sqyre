@@ -8,6 +8,7 @@ use sqyre_ui::test::Harness;
 use sqyre_ui::{Path, ViewCx as _};
 
 use super::*;
+use crate::data::images::same_place;
 use crate::test_support::{
     commit_program, fixture_app, open_data_editor, program_named, select_program,
 };
@@ -156,7 +157,7 @@ fn a_failed_look_says_why_and_waits_to_be_asked() {
 fn the_saved_place_is_told_from_a_moved_one() {
     let saved = SearchArea::default();
     let mut moved = saved.clone();
-    assert!(crate::same_place(&saved, &moved));
+    assert!(same_place(&saved, &moved));
     moved.left_x = ScalarValue::Int(7);
-    assert!(!crate::same_place(&saved, &moved));
+    assert!(!same_place(&saved, &moved));
 }

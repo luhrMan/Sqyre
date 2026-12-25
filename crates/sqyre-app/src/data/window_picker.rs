@@ -9,6 +9,8 @@ use sqyre_domain::{kind, EntityId};
 use sqyre_ports::{FocusError, ProcessIcon, WindowInfo};
 use sqyre_ui::{name_matches, JobId, WindowPickerRow};
 
+use super::ProgramId;
+use crate::core::Core;
 use crate::data::draft::DataDraft;
 use crate::surfaces::Surface;
 use crate::view::data::{running_program_path, DataTab};
@@ -60,6 +62,24 @@ pub(crate) fn process_icon_png(icon: &ProcessIcon) -> Option<Arc<[u8]>> {
 pub(crate) enum ProgramIcon {
     Window(ProcessIcon),
     Saved(Arc<[u8]>),
+}
+
+/// Read the saved icon of `program` into the icons that the views read, as
+/// at a refresh: it leads the running-program row while the draft path is
+/// the saved one.
+pub(super) fn freshen_saved_icon(core: &mut Core, program: ProgramId) {
+    let library = core.library.handle.library();
+    let Some((name, _)) = library.programs().by_id(program) else {
+        return;
+    };
+    let key = name.key().clone();
+    let file = library.process_icon_file(&core.library.data_dir, &key);
+    if let Some(bytes) = file.and_then(|file| std::fs::read(file).ok()) {
+        let icon: Arc<[u8]> = Arc::from(bytes);
+        let icons = &mut core.library.program_icons;
+        icons.insert(key.clone(), icon.clone());
+        core.cx.set_program_icon(&key, icon);
+    }
 }
 
 impl SqyreApp {

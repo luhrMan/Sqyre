@@ -1,6 +1,7 @@
 //! The Data Editor: which program and which of its entities are selected,
 //! and the parts that show them.
 
+mod atlas;
 mod button;
 pub(crate) mod draft;
 pub(crate) mod entities;
@@ -22,9 +23,11 @@ use crate::core::{Core, LibraryData};
 use crate::forms::Showing;
 use crate::gate::Gate;
 use crate::view::data::{program_path, DataSelection, DataTab};
+use atlas::AtlasLists;
 use button::ButtonMacro;
 use draft::{DataDesired, DataDraft, Form, WindowIcon};
 use entities::{data_target_at, name_in, DataTarget};
+use images::Images;
 use lists::{active_bucket, Lists};
 
 type ProgramId = EntityId<kind::Program>;
@@ -37,6 +40,8 @@ pub(crate) struct DataPage {
     lists: Lists,
     form: Form,
     button_macro: ButtonMacro,
+    atlas: AtlasLists,
+    images: Images,
 }
 
 /// What is selected on the page. It belongs to the loaded library; a
@@ -72,6 +77,8 @@ pub(crate) struct Shown<'a> {
     pub(crate) lists: lists::Shown<'a>,
     pub(crate) form: draft::Shown<'a>,
     pub(crate) button_macro: button::Shown<'a>,
+    pub(crate) atlas: atlas::Shown<'a>,
+    pub(crate) images: images::Shown<'a>,
     /// The selected program that does not load: its name and why.
     pub(crate) broken: Option<(String, String)>,
     pub(crate) selected_path: Option<Path>,
@@ -87,6 +94,8 @@ impl DataPage {
             lists: Lists::new(ui),
             form: Form::default(),
             button_macro: ButtonMacro::default(),
+            atlas: AtlasLists::default(),
+            images: Images::default(),
         }
     }
 
@@ -95,6 +104,8 @@ impl DataPage {
         self.selection = Selection::default();
         self.lists.reload();
         self.form.reload(core);
+        self.atlas = AtlasLists::default();
+        self.images.reload();
     }
 
     /// Take the item list's order from other settings.
@@ -226,20 +237,42 @@ impl DataPage {
             }
     }
 
-    /// Edit what has its form on show, and nothing else. Whether another
-    /// form opened.
-    pub(crate) fn sync_form(&mut self, core: &Core, showing: Showing) -> bool {
+    /// Edit what has its form on show, and nothing else.
+    pub(crate) fn sync_form(&mut self, core: &Core, showing: Showing) {
         let wanted = self.wanted().filter(|_| self.form_shown(showing));
-        self.open_form(core, wanted)
+        self.open_form(core, wanted);
     }
 
-    fn open_form(&mut self, core: &Core, wanted: Option<DataDesired>) -> bool {
-        let another = self.form.follow(core, wanted);
-        let entity = matches!(wanted, Some(DataDesired::Entity(_)));
-        if another && entity && self.form.draft().is_none() {
+    fn open_form(&mut self, core: &Core, wanted: Option<DataDesired>) {
+        if !self.form.follow(core, wanted) {
+            return;
+        }
+        // What shows beside the form comes from the draft.
+        self.images.invalidate();
+        if matches!(wanted, Some(DataDesired::Entity(_))) && self.form.draft().is_none() {
             self.selection.entity = None;
         }
-        another
+    }
+
+    /// Whether something else is selected than what shows beside the form
+    /// was made for.
+    pub(crate) fn selection_moved(&self) -> bool {
+        self.images.are_stale(&self.selection)
+    }
+
+    /// Make what shows beside the form from the library and its files.
+    pub(crate) fn derive(&mut self, core: &mut Core) {
+        self.selection.variant = self.images.derive(&core.library, &self.selection);
+        let Selection {
+            program, entity, ..
+        } = self.selection;
+        let recorded = self.recording(&core.library).map(|(_, recorded)| recorded);
+        let library = core.library.handle.library();
+        let draft = self.form.draft();
+        self.atlas.derive(library, program, entity, draft, recorded);
+        if let Some(program) = program.filter(|_| entity.is_none()) {
+            window_picker::freshen_saved_icon(core, program);
+        }
     }
 
     /// Keep the name fields on what is selected.
@@ -470,9 +503,8 @@ impl DataPage {
     }
 
     /// A control of the page changed: a list's search, a name, else a
-    /// field of the form. Whether an atlas was edited, whose members are
-    /// then others.
-    pub(crate) fn control_edited(&mut self, core: &mut Core, path: &Path) -> bool {
+    /// field of the form.
+    pub(crate) fn control_edited(&mut self, core: &mut Core, path: &Path) {
         if path.has_field("search") {
             if path.has_named("list") {
                 self.rebuild_programs(core);
@@ -480,23 +512,26 @@ impl DataPage {
                 self.lists.keep_sort(&mut core.settings.value.ui, self.tab);
                 self.rebuild_entities(core);
             }
-            return false;
+            return;
         }
         if path.has_field("entity-name") || path.has_field("variant-name") {
-            return false;
+            return;
         }
         self.form.edited(core, path);
-        matches!(self.form.draft(), Some(DataDraft::Atlas(_)))
+        if matches!(self.form.draft(), Some(DataDraft::Atlas(_))) {
+            self.derive(core);
+        }
     }
 
     /// Save the form's edits, a program's with the icon of the `window` it
-    /// was bound to. Whether they landed.
-    pub(crate) fn save_form(&mut self, core: &mut Core, window: Option<&WindowIcon>) -> bool {
-        let landed = self.form.save(core, self.scope(), window);
-        if landed {
+    /// was bound to.
+    pub(crate) fn save_form(&mut self, core: &mut Core, window: Option<&WindowIcon>) {
+        if self.form.save(core, self.scope(), window) {
+            // The saved value moved, and with it what its files show (the
+            // saved process icon's gate included).
+            self.images.invalidate();
             self.open_form(core, self.wanted());
         }
-        landed
     }
 
     /// Whether renaming `target` starts with a click: an icon variant's
@@ -618,6 +653,8 @@ impl DataPage {
             program_selected: program.is_some(),
             selected_variant: *variant,
             lists: self.lists.view(self.tab, &self.selection, ui),
+            atlas: self.atlas.view(),
+            images: self.images.view(library, self.form.draft()),
             form: self.form.view(),
             button_macro: self.button_macro.view(),
         }

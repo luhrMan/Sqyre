@@ -103,14 +103,20 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
     {
         let state = harness.state();
         let names: Vec<&str> = state
-            .variant_rows
+            .data
+            .images
+            .open
+            .variants
             .iter()
             .map(|row| row.name.as_str())
             .collect();
         assert_eq!(names.len(), 2, "the new variant lists: {names:?}");
         assert!(names.contains(&"gold"), "gold lists: {names:?}");
         let gold_id = state
-            .variant_rows
+            .data
+            .images
+            .open
+            .variants
             .iter()
             .find(|row| row.name == "gold")
             .map(|row| row.id)
@@ -121,7 +127,7 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
             "the picked variant is selected afterwards"
         );
         assert_eq!(
-            state.item_image_bytes.as_deref(),
+            state.data.images.open.item.as_deref(),
             Some(&ONE_PIXEL_PNG[..]),
             "the form shows the picked image"
         );
@@ -143,7 +149,10 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
     assert!(
         harness
             .state()
-            .variant_rows
+            .data
+            .images
+            .open
+            .variants
             .iter()
             .any(|row| row.name == "gold"),
         "the variant survives the item's Save"
@@ -161,7 +170,10 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
     {
         let state = harness.state();
         let names: Vec<&str> = state
-            .variant_rows
+            .data
+            .images
+            .open
+            .variants
             .iter()
             .map(|row| row.name.as_str())
             .collect();
@@ -179,7 +191,10 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
     assert!(
         harness
             .state()
-            .variant_rows
+            .data
+            .images
+            .open
+            .variants
             .iter()
             .any(|row| row.name == "gold"),
         "redo brought the picked variant back"
@@ -204,18 +219,21 @@ fn a_first_picked_variant_is_original_with_the_picked_bytes() {
     pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
-        .variant_rows
+        .data
+        .images
+        .open
+        .variants
         .iter()
         .map(|row| row.name.as_str())
         .collect();
     assert_eq!(names, ["Original"], "an item's first variant is Original");
     assert_eq!(
         state.data.selection.variant,
-        state.variant_rows.first().map(|row| row.id),
+        state.data.images.open.variants.first().map(|row| row.id),
         "the picked variant is selected"
     );
     assert_eq!(
-        state.item_image_bytes.as_deref(),
+        state.data.images.open.item.as_deref(),
         Some(&ONE_PIXEL_PNG[..]),
         "the variant starts from the picked image, not a blank"
     );
@@ -269,9 +287,12 @@ fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
     );
     {
         let state = harness.state();
-        assert!(state.mask_has_image, "the mask has its picked image");
+        assert!(
+            state.data.images.open.mask_has_image,
+            "the mask has its picked image"
+        );
         assert_eq!(
-            state.mask_image_bytes.as_deref(),
+            state.data.images.open.mask.as_deref(),
             Some(&ONE_PIXEL_PNG[..]),
             "the editor previews over the picked image"
         );
@@ -297,8 +318,8 @@ fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
     harness.run_steps(4);
     {
         let state = harness.state();
-        assert!(!state.mask_has_image, "the image is gone");
-        assert_eq!(state.mask_image_bytes, None);
+        assert!(!state.data.images.open.mask_has_image, "the image is gone");
+        assert_eq!(state.data.images.open.mask, None);
         let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (_, mask) = program.masks.by_id(mask_id).expect("Round kept");
@@ -330,7 +351,10 @@ fn cancelling_a_variant_image_pick_changes_nothing() {
     assert_eq!(picker.asked().len(), 1, "the pick was asked");
     let state = harness.state();
     let names: Vec<&str> = state
-        .variant_rows
+        .data
+        .images
+        .open
+        .variants
         .iter()
         .map(|row| row.name.as_str())
         .collect();
@@ -361,7 +385,10 @@ fn a_cancelled_or_failed_mask_image_pick_changes_nothing() {
     pick(&mut harness, "Pick mask image");
     {
         let state = harness.state();
-        assert!(!state.mask_has_image, "cancel set no image");
+        assert!(
+            !state.data.images.open.mask_has_image,
+            "cancel set no image"
+        );
         assert!(
             problems_at(state, &mask_path).is_empty(),
             "cancel reports nothing at the mask form"
@@ -371,7 +398,10 @@ fn a_cancelled_or_failed_mask_image_pick_changes_nothing() {
     assert_eq!(picker.asked().len(), 2, "both picks were asked");
     {
         let state = harness.state();
-        assert!(!state.mask_has_image, "a failed pick set no image");
+        assert!(
+            !state.data.images.open.mask_has_image,
+            "a failed pick set no image"
+        );
         let problems = problems_at(state, &mask_path);
         assert!(
             problems.iter().any(|message| {
@@ -399,7 +429,10 @@ fn a_failed_variant_image_pick_is_a_problem_at_the_item_form_and_creates_nothing
     pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
-        .variant_rows
+        .data
+        .images
+        .open
+        .variants
         .iter()
         .map(|row| row.name.as_str())
         .collect();
@@ -429,7 +462,10 @@ fn an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing()
     pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
-        .variant_rows
+        .data
+        .images
+        .open
+        .variants
         .iter()
         .map(|row| row.name.as_str())
         .collect();
@@ -459,7 +495,10 @@ fn a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing() {
     pick(&mut harness, "Pick variant image");
     let state = harness.state();
     let names: Vec<&str> = state
-        .variant_rows
+        .data
+        .images
+        .open
+        .variants
         .iter()
         .map(|row| row.name.as_str())
         .collect();
@@ -535,7 +574,7 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(
-        state.area_image_bytes.as_ref().map(|v| v.as_slice()),
+        state.data.images.open.area.as_ref().map(|v| v.as_slice()),
         Some(&b"area-bytes"[..]),
         "the editor's canvas image derived from disk"
     );

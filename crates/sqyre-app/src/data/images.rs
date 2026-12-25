@@ -6,14 +6,17 @@ mod tests;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use sqyre_domain::{kind, EntityId, EntityName, NameKey};
+use sqyre_domain::{kind, EntityId, EntityName, NameKey, Program, SearchArea};
 use sqyre_persist::{InItem, Library, Op, PngImage};
 use sqyre_ports::{FileFilter, FilePickError, FilePickRequest, PickOutcome, RunCatalog};
-use sqyre_ui::{JobId, Path, Segment};
+use sqyre_ui::{ImageViewState, JobId, MaskScrimState, Path, Segment};
 
-use crate::data::draft::DataDraft;
-use crate::data::entities::commit_new_variant;
-use crate::view::data::{program_path, AtlasCandidateRow, DataSelection, DataTab, VariantRow};
+use super::draft::DataDraft;
+use super::entities::commit_new_variant;
+use super::{ProgramId, Selection, VariantId};
+use crate::catalog::LibraryCatalog;
+use crate::core::LibraryData;
+use crate::view::data::{DataSelection, DataTab, VariantRow};
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -173,30 +176,209 @@ fn picked_variant_name(
     EntityName::new(candidate)
 }
 
-/// What the image/atlas derivations were last made for: the
-/// selected program, entity and variant.
+/// What the images were last read for.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) struct DataDerivationKey {
-    program: Option<EntityId<kind::Program>>,
-    selection: Option<DataSelection>,
-    variant: Option<EntityId<kind::Variant>>,
+struct DerivedFor {
+    program: Option<ProgramId>,
+    entity: Option<DataSelection>,
+    variant: Option<VariantId>,
 }
 
-impl SqyreApp {
-    fn derivation_key(&self) -> DataDerivationKey {
-        DataDerivationKey {
-            program: self.data.selection.program,
-            selection: self.data.selection.entity,
-            variant: self.data.selection.variant,
+/// The images of what is selected, and how the canvases show them. They
+/// are read with a library change or another selection, never per frame.
+#[derive(Default)]
+pub(super) struct Images {
+    open: Open,
+    item_zoom: ImageViewState,
+    mask_zoom: ImageViewState,
+    mask_scrim: MaskScrimState,
+}
+
+/// What belongs to the loaded library; a reload starts it anew.
+#[derive(Default)]
+struct Open {
+    derived_for: Option<DerivedFor>,
+    /// The selected item's icon variants.
+    variants: Vec<VariantRow>,
+    /// The selected variant's image.
+    item: Option<Arc<[u8]>>,
+    /// The selected search area's saved picture, under its canvas's grid
+    /// (`data-editor-forms.md`).
+    area: Option<Arc<Vec<u8>>>,
+    mask: Option<Arc<[u8]>>,
+    /// An item image the selected mask previews over.
+    mask_preview: Option<Arc<[u8]>>,
+    mask_has_image: bool,
+}
+
+/// The images as the page shows them.
+pub(crate) struct Shown<'a> {
+    pub(crate) variants: &'a [VariantRow],
+    pub(crate) item: Option<Arc<[u8]>>,
+    pub(crate) item_zoom: &'a mut ImageViewState,
+    pub(crate) area: Option<Arc<Vec<u8>>>,
+    pub(crate) mask: Option<&'a [u8]>,
+    pub(crate) mask_preview: Option<&'a [u8]>,
+    pub(crate) mask_has_image: bool,
+    pub(crate) mask_zoom: &'a mut ImageViewState,
+    pub(crate) mask_scrim: &'a mut MaskScrimState,
+}
+
+/// Whether two search areas have the same edges on the same monitor.
+pub(crate) fn same_place(a: &SearchArea, b: &SearchArea) -> bool {
+    a.monitor == b.monitor
+        && a.left_x == b.left_x
+        && a.top_y == b.top_y
+        && a.right_x == b.right_x
+        && a.bottom_y == b.bottom_y
+}
+
+impl Images {
+    /// Start anew, for a freshly loaded library.
+    pub(super) fn reload(&mut self) {
+        self.open = Open::default();
+    }
+
+    /// Whether they are of something else than `selection`, or its form
+    /// opened since.
+    pub(super) fn are_stale(&self, selection: &Selection) -> bool {
+        self.open.derived_for
+            != Some(DerivedFor {
+                program: selection.program,
+                entity: selection.entity,
+                variant: selection.variant,
+            })
+    }
+
+    /// Have them read again on the next frame: another form opened, or its
+    /// saved value moved.
+    pub(super) fn invalidate(&mut self) {
+        self.open.derived_for = None;
+    }
+
+    /// Read the images of `selection` from the library's files. The icon
+    /// variant to select: an item's first, when it has not the one that is.
+    pub(super) fn derive(
+        &mut self,
+        data: &LibraryData,
+        selection: &Selection,
+    ) -> Option<VariantId> {
+        self.open = Open::default();
+        let library = data.handle.library();
+        let program = selection.program;
+        let program = program.and_then(|id| Some((id, library.programs().by_id(id)?)));
+        let mut variant = program.and(selection.variant);
+        if let Some((program_id, (program_name, program))) = program {
+            match selection.entity {
+                Some(DataSelection::Item(item)) => {
+                    variant = self.derive_item(data, program_id, item, variant);
+                }
+                Some(DataSelection::Mask(mask)) => {
+                    self.derive_mask(&data.catalog, program_name, program, mask);
+                }
+                Some(DataSelection::SearchArea(area)) => {
+                    let mut recordings = program.coordinates.values();
+                    let area = recordings.find_map(|held| held.search_areas.by_id(area));
+                    let path = area.and_then(|(name, _)| {
+                        library.search_area_file(&data.data_dir, program_name.key(), name.key())
+                    });
+                    self.open.area = path.and_then(|path| std::fs::read(path).ok().map(Arc::from));
+                }
+                Some(DataSelection::Atlas(_)) => {}
+                Some(DataSelection::Point(_) | DataSelection::OverlayButton(_)) | None => {
+                    variant = None;
+                }
+            }
+        }
+        self.open.derived_for = Some(DerivedFor {
+            program: program.map(|(id, _)| id),
+            entity: selection.entity,
+            variant,
+        });
+        variant
+    }
+
+    fn derive_item(
+        &mut self,
+        data: &LibraryData,
+        program_id: ProgramId,
+        item: EntityId<kind::Item>,
+        selected: Option<VariantId>,
+    ) -> Option<VariantId> {
+        let library = data.handle.library();
+        let path = DataSelection::Item(item).path(program_id);
+        let variants = library.variants(item).into_iter();
+        self.open.variants = variants
+            .flat_map(|held| held.entries())
+            .map(|(id, name, ())| VariantRow {
+                id,
+                name: name.as_str().to_string(),
+                path: path.child(Segment::Variant(id)),
+            })
+            .collect();
+        let rows = &self.open.variants;
+        let at = rows.iter().position(|row| Some(row.id) == selected);
+        let selected = rows.get(at.unwrap_or(0))?.id;
+        if let Some((program_name, program)) = library.programs().by_id(program_id) {
+            if let Some((item_name, _)) = program.items.by_id(item) {
+                let files = data
+                    .catalog
+                    .variant_files(program_name.key(), item_name.key());
+                let file = files.get(at.unwrap_or(0));
+                self.open.item = file.and_then(|file| std::fs::read(file).ok().map(Arc::from));
+            }
+        }
+        Some(selected)
+    }
+
+    fn derive_mask(
+        &mut self,
+        catalog: &LibraryCatalog,
+        program_name: &EntityName<kind::Program>,
+        program: &Program,
+        mask: EntityId<kind::Mask>,
+    ) {
+        let Some((mask_name, _)) = program.masks.by_id(mask) else {
+            return;
+        };
+        let file = catalog.mask_file(program_name.key(), mask_name.key());
+        self.open.mask_has_image = file.is_some();
+        self.open.mask = file.and_then(|file| std::fs::read(file).ok().map(Arc::from));
+        // The preview paints over an item image that
+        // uses this mask (the first, in name order).
+        let mut items = program.items.entries();
+        let masked = items.find(|(_, _, item)| item.mask.key() == mask_name.key());
+        if let Some((_, item_name, _)) = masked {
+            let files = catalog.variant_files(program_name.key(), item_name.key());
+            let mut images = files.iter().filter_map(|file| std::fs::read(file).ok());
+            self.open.mask_preview = images.next().map(Arc::from);
         }
     }
 
-    /// Whether something else is selected than what the images were
-    /// derived for.
-    pub(crate) fn data_images_moved(&self) -> bool {
-        self.data_derived_for != Some(self.derivation_key())
+    /// The images beside `draft`. A search area's is of the saved place: a
+    /// moved box shows the screen under it instead.
+    pub(super) fn view(&mut self, library: &Library, draft: Option<&DataDraft>) -> Shown<'_> {
+        let unmoved = if let Some(DataDraft::SearchArea(open)) = draft {
+            let saved = library.draft::<SearchArea>(open.draft.target());
+            saved.is_some_and(|saved| same_place(&saved.value, &open.draft.value))
+        } else {
+            false
+        };
+        Shown {
+            variants: &self.open.variants,
+            item: self.open.item.clone(),
+            item_zoom: &mut self.item_zoom,
+            area: self.open.area.clone().filter(|_| unmoved),
+            mask: self.open.mask.as_deref(),
+            mask_preview: self.open.mask_preview.as_deref(),
+            mask_has_image: self.open.mask_has_image,
+            mask_zoom: &mut self.mask_zoom,
+            mask_scrim: &mut self.mask_scrim,
+        }
     }
+}
 
+impl SqyreApp {
     /// The item form's pick: a new variant's image, picked off the
     /// UI thread (the `FilePicker` blocks, so it rides a Job like
     /// the window list, never a frame).
@@ -372,216 +554,5 @@ impl SqyreApp {
         if self.core.commit(vec![op], scope) {
             self.core.report.forget(scope);
         }
-    }
-
-    /// Derive the Data Editor's image bytes and atlas lists from
-    /// the snapshot and the files on disk. Called at refresh (after
-    /// the catalog snapshot is replaced), never per frame.
-    pub(crate) fn derive_data_images(&mut self) {
-        self.variant_rows.clear();
-        self.item_image_bytes = None;
-        self.area_image_bytes = None;
-        self.mask_image_bytes = None;
-        self.mask_preview_bytes = None;
-        self.mask_has_image = false;
-        self.atlas_candidates.clear();
-        self.atlas_member_paths.clear();
-        let Some(program_id) = self.data.selection.program else {
-            self.data.selection.variant = None;
-            self.data_derived_for = Some(DataDerivationKey {
-                program: None,
-                selection: self.data.selection.entity,
-                variant: self.data.selection.variant,
-            });
-            self.sync_program_icon();
-            return;
-        };
-        let library = self.core.library.handle.library().clone();
-        let Some((program_name, program)) = library.programs().by_id(program_id) else {
-            self.data.selection.variant = None;
-            self.data_derived_for = Some(DataDerivationKey {
-                program: None,
-                selection: self.data.selection.entity,
-                variant: self.data.selection.variant,
-            });
-            self.sync_program_icon();
-            return;
-        };
-        let program_name = program_name.clone();
-        match self.data.selection.entity {
-            Some(DataSelection::Item(item_id)) => {
-                let item_path = DataSelection::Item(item_id).path(program_id);
-                let entries: Vec<(EntityId<kind::Variant>, String)> = library
-                    .variants(item_id)
-                    .map(|variants| {
-                        variants
-                            .entries()
-                            .map(|(id, name, ())| (id, name.as_str().to_string()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                self.variant_rows = entries
-                    .iter()
-                    .map(|(id, name)| VariantRow {
-                        id: *id,
-                        name: name.clone(),
-                        path: item_path.child(Segment::Variant(*id)),
-                    })
-                    .collect();
-                if !entries
-                    .iter()
-                    .any(|(id, _)| Some(*id) == self.data.selection.variant)
-                {
-                    self.data.selection.variant = entries.first().map(|(id, _)| *id);
-                }
-                if let (Some(selected), Some((item_name, _))) =
-                    (self.data.selection.variant, program.items.by_id(item_id))
-                {
-                    let files = self.core.library.catalog.variant_files(
-                        program_name.key(),
-                        &sqyre_domain::NameKey::of(item_name.as_str()),
-                    );
-                    let path = entries
-                        .iter()
-                        .position(|(id, _)| *id == selected)
-                        .and_then(|index| files.get(index).cloned());
-                    if let Some(path) = path {
-                        self.item_image_bytes = std::fs::read(path).ok().map(Arc::from);
-                    }
-                }
-            }
-            Some(DataSelection::Mask(mask_id)) => {
-                if let Some((mask_name, _)) = program.masks.by_id(mask_id) {
-                    let mask_key = mask_name.key().clone();
-                    let path = self
-                        .core
-                        .library
-                        .catalog
-                        .mask_file(program_name.key(), &mask_key);
-                    self.mask_has_image = path.is_some();
-                    if let Some(path) = path {
-                        self.mask_image_bytes = std::fs::read(path).ok().map(Arc::from);
-                    }
-                    // The preview paints over an item image that
-                    // uses this mask (the first, in name order).
-                    let preview_item = program
-                        .items
-                        .entries()
-                        .find(|(_, _, item)| item.mask.key() == &mask_key)
-                        .map(|(_, name, _)| name.key().clone());
-                    if let Some(item_key) = preview_item {
-                        let files = self
-                            .core
-                            .library
-                            .catalog
-                            .variant_files(program_name.key(), &item_key);
-                        for file in files {
-                            if let Ok(bytes) = std::fs::read(&file) {
-                                self.mask_preview_bytes = Some(Arc::from(bytes));
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            Some(DataSelection::Atlas(atlas_id)) => {
-                let members: Vec<sqyre_domain::AtlasMember> = match self.data.edited() {
-                    Some(DataDraft::Atlas(open)) => open.draft.value.members.clone(),
-                    _ => program
-                        .atlases
-                        .by_id(atlas_id)
-                        .map(|(_, atlas)| atlas.members.clone())
-                        .unwrap_or_default(),
-                };
-                let bucket = self
-                    .data
-                    .recording(&self.core.library)
-                    .map(|(_, coordinates)| coordinates);
-                let resolve = |target: &sqyre_domain::AtlasTarget| -> Option<Path> {
-                    let coordinates = bucket?;
-                    match target {
-                        sqyre_domain::AtlasTarget::Point(name) => coordinates
-                            .points
-                            .id(name.key())
-                            .map(|id| program_path(program_id).child(Segment::Point(id))),
-                        sqyre_domain::AtlasTarget::SearchArea(name) => coordinates
-                            .search_areas
-                            .id(name.key())
-                            .map(|id| program_path(program_id).child(Segment::SearchArea(id))),
-                    }
-                };
-                self.atlas_member_paths = members
-                    .iter()
-                    .map(|member| resolve(&member.target))
-                    .collect();
-                if let Some(coordinates) = bucket {
-                    let is_member = |target: &sqyre_domain::AtlasTarget| {
-                        members.iter().any(|m| &m.target == target)
-                    };
-                    for (id, name, _) in coordinates.search_areas.entries() {
-                        let target = sqyre_domain::AtlasTarget::SearchArea(name.clone());
-                        if !is_member(&target) {
-                            self.atlas_candidates.push(AtlasCandidateRow {
-                                label: target.to_string(),
-                                target,
-                                entity_path: program_path(program_id)
-                                    .child(Segment::SearchArea(id)),
-                            });
-                        }
-                    }
-                    for (id, name, _) in coordinates.points.entries() {
-                        let target = sqyre_domain::AtlasTarget::Point(name.clone());
-                        if !is_member(&target) {
-                            self.atlas_candidates.push(AtlasCandidateRow {
-                                label: target.to_string(),
-                                target,
-                                entity_path: program_path(program_id).child(Segment::Point(id)),
-                            });
-                        }
-                    }
-                }
-            }
-            Some(DataSelection::SearchArea(area_id)) => {
-                let area_key = program
-                    .coordinates
-                    .values()
-                    .find_map(|coordinates| coordinates.search_areas.by_id(area_id))
-                    .map(|(name, _)| name.key().clone());
-                if let Some(key) = area_key {
-                    if let Some(path) = library.search_area_file(
-                        &self.core.library.data_dir,
-                        program_name.key(),
-                        &key,
-                    ) {
-                        self.area_image_bytes = std::fs::read(path).ok().map(std::sync::Arc::from);
-                    }
-                }
-            }
-            _ => {
-                self.data.selection.variant = None;
-                // No entity selected: the Programs tab's form.
-                // Its saved process icon (when one is on disk)
-                // leads the running-program row while the draft
-                // path is the saved path (`sync_program_icon`);
-                // freshen its entry in the icons map the walk
-                // reads, as at refresh.
-                if self.data.selection.entity.is_none() {
-                    if let Some(path) =
-                        library.process_icon_file(&self.core.library.data_dir, program_name.key())
-                    {
-                        if let Ok(bytes) = std::fs::read(&path) {
-                            let icon: Arc<[u8]> = Arc::from(bytes);
-                            self.core
-                                .library
-                                .program_icons
-                                .insert(program_name.key().clone(), icon.clone());
-                            self.core.cx.set_program_icon(program_name.key(), icon);
-                        }
-                    }
-                }
-            }
-        }
-        self.data_derived_for = Some(self.derivation_key());
-        self.sync_program_icon();
     }
 }
