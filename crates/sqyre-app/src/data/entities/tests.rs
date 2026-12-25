@@ -15,7 +15,7 @@ use crate::view::PageKind;
 #[test]
 fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     use sqyre_domain::StackSize;
-    use sqyre_persist::{InItem, VariantImage};
+    use sqyre_persist::{InItem, PngImage};
     let (mut app, _dir) = fixture_app();
     let program_id = commit_program(&mut app, "Game");
     let program_target = app
@@ -54,13 +54,13 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
             .library()
             .target::<kind::Item>(bag)
             .expect("item target");
-        let op = Op::create::<VariantImage>(
+        let op = Op::create::<PngImage>(
             InItem {
                 item: item_target,
                 name: EntityName::<kind::Variant>::new("Original"),
                 overwrite: false,
             },
-            VariantImage::png(b"fake png bytes".as_slice()),
+            PngImage::png(b"fake png bytes".as_slice()),
         );
         assert!(app.core.commit(vec![op], &Path::root()));
         app.refresh_derived();
@@ -183,7 +183,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
 /// and the variant's file follows.
 #[test]
 fn data_editor_variant_renames_from_its_row_menu() {
-    use sqyre_persist::{InItem, VariantImage};
+    use sqyre_persist::{InItem, PngImage};
     let (mut app, dir) = fixture_app();
     let program_id = commit_program(&mut app, "Game");
     let program_target = app
@@ -220,13 +220,13 @@ fn data_editor_variant_renames_from_its_row_menu() {
         ("Gold", b"gold".as_slice()),
     ] {
         assert!(app.core.commit(
-            vec![Op::create::<VariantImage>(
+            vec![Op::create::<PngImage>(
                 InItem {
                     item: bag_target,
                     name: EntityName::<kind::Variant>::new(name),
                     overwrite: false,
                 },
-                VariantImage::png(bytes.to_vec()),
+                PngImage::png(bytes.to_vec()),
             )],
             &Path::root()
         ));
@@ -555,7 +555,7 @@ fn hub_button_can_be_disabled() {
 
 #[test]
 fn data_editor_command_enablement_follows_kind_and_fixed_names() {
-    use sqyre_persist::VariantImage;
+    use sqyre_persist::PngImage;
     let (mut app, _dir) = fixture_app();
     let general_id = app
         .program_names
@@ -605,13 +605,13 @@ fn data_editor_command_enablement_follows_kind_and_fixed_names() {
             .expect("Bag");
         (id, library.target::<kind::Item>(id).expect("item target"))
     };
-    let variant_op = Op::create::<VariantImage>(
+    let variant_op = Op::create::<PngImage>(
         sqyre_persist::InItem {
             item: item_target,
             name: EntityName::<kind::Variant>::new("Original"),
             overwrite: false,
         },
-        VariantImage::png(b"fake png bytes".as_slice()),
+        PngImage::png(b"fake png bytes".as_slice()),
     );
     assert!(app.core.commit(vec![variant_op], &Path::root()));
     app.refresh_derived();

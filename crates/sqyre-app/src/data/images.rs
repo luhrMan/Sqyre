@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use sqyre_domain::{kind, EntityId, EntityName, NameKey};
-use sqyre_persist::{InItem, Library, MaskImage, Op, VariantImage};
+use sqyre_persist::{InItem, Library, Op, PngImage};
 use sqyre_ports::{FileFilter, FilePickError, FilePickRequest, PickOutcome, RunCatalog};
 use sqyre_ui::{JobId, Path, Segment};
 
@@ -328,13 +328,13 @@ impl SqyreApp {
             .map(|variants| variants.entries().map(|(id, _, ())| id).collect())
             .unwrap_or_default();
         let name = picked_variant_name(&picked.stem, &library, item);
-        let op = Op::create::<VariantImage>(
+        let op = Op::create::<PngImage>(
             InItem {
                 item: item_target,
                 name,
                 overwrite: false,
             },
-            VariantImage::png(picked.png.clone()),
+            PngImage::png(picked.png.clone()),
         );
         if !self.core.commit(vec![op], scope) {
             return;
@@ -363,7 +363,7 @@ impl SqyreApp {
         let Some(mask_target) = library.target::<kind::Mask>(mask) else {
             return;
         };
-        let op = Op::set_mask_image(mask_target, Some(MaskImage::png(picked.png.clone())));
+        let op = Op::set_mask_image(mask_target, Some(PngImage::png(picked.png.clone())));
         if self.core.commit(vec![op], scope) {
             self.core.report.problems.lock().retain_not_at(scope);
         }

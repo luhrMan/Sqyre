@@ -1,5 +1,5 @@
 use super::*;
-use crate::op::{InItem, InProgram, MaskImage, ProgramIconImage, Replace, VariantImage};
+use crate::op::{InItem, InProgram, PngImage, Replace};
 use crate::Target;
 use sqyre_domain::{kind, EntityName, MacroMeta, Mask, NameKey};
 
@@ -225,7 +225,7 @@ fn new_variant(item: Target<kind::Item>, name: &str, png: &[u8]) -> Op {
             name: EntityName::new(name),
             overwrite: false,
         },
-        VariantImage::png(png.to_vec()),
+        PngImage::png(png.to_vec()),
     )
 }
 
@@ -368,7 +368,7 @@ fn overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restore
             name: EntityName::new("Original"),
             overwrite: true,
         },
-        VariantImage::png(b"two".to_vec()),
+        PngImage::png(b"two".to_vec()),
     );
     let checked = writer
         .preview(vec![overwrite], &live(&mut filters))
@@ -444,7 +444,7 @@ fn a_masks_image_is_set_replaced_and_removed_and_undo_restores_it() {
         &mut filters,
         vec![Op::set_mask_image(
             mask,
-            Some(MaskImage::png(b"one".to_vec())),
+            Some(PngImage::png(b"one".to_vec())),
         )],
     );
     assert_eq!(content(&data, file).as_deref(), Some(&b"one"[..]));
@@ -454,7 +454,7 @@ fn a_masks_image_is_set_replaced_and_removed_and_undo_restores_it() {
         &mut filters,
         vec![Op::set_mask_image(
             mask,
-            Some(MaskImage::png(b"two".to_vec())),
+            Some(PngImage::png(b"two".to_vec())),
         )],
     );
     assert_eq!(content(&data, file).as_deref(), Some(&b"two"[..]));
@@ -502,7 +502,7 @@ fn a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it() {
         &mut filters,
         vec![Op::set_program_icon(
             target,
-            Some(ProgramIconImage::png(b"one".to_vec())),
+            Some(PngImage::png(b"one".to_vec())),
         )],
     );
     assert_eq!(content(&data, file).as_deref(), Some(&b"one"[..]));
@@ -512,7 +512,7 @@ fn a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it() {
         &mut filters,
         vec![Op::set_program_icon(
             target,
-            Some(ProgramIconImage::png(b"two".to_vec())),
+            Some(PngImage::png(b"two".to_vec())),
         )],
     );
     assert_eq!(content(&data, file).as_deref(), Some(&b"two"[..]));

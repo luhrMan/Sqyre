@@ -5,8 +5,8 @@
 //! follows through every reference in the copy's macros and programs.
 
 use super::{
-    AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, MaskImage, OfProgram,
-    PicturedItem, ProgramIconImage, Replace, Target, Updated, VariantImage,
+    AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, OfProgram, PicturedItem,
+    PngImage, Replace, Target, Updated,
 };
 use crate::files::{self, FileStep};
 use crate::Library;
@@ -17,6 +17,7 @@ use sqyre_domain::{
     ORIGINAL_VARIANT,
 };
 use sqyre_validate::{validate_named, ValidateError};
+use std::path::PathBuf;
 use thiserror::Error;
 
 /// Why ops were refused. Nothing changes when one is.
@@ -315,8 +316,10 @@ impl Preview {
             Change::DeleteBroken(target) => self.delete_broken(target.clone()),
             Change::SeedTemporaryProgram => self.seed_temporary_program(),
             Change::SeedQuickAccessHub => self.seed_quick_access_hub(),
-            Change::SetMaskImage { target, image } => self.set_mask_image(*target, image),
-            Change::SetProgramIcon { target, image } => self.set_program_icon(*target, image),
+            Change::SetMaskImage { target, image } => self.set_mask_image(*target, image.as_ref()),
+            Change::SetProgramIcon { target, image } => {
+                self.set_program_icon(*target, image.as_ref())
+            }
             Change::ReplaceMacroDocument {
                 replaces,
                 name,
@@ -407,7 +410,7 @@ impl Preview {
 
     /// A new icon variant, or the item's first, which is always Original. A
     /// taken name replaces that variant's image when `overwrite` says so.
-    fn create_variant(&mut self, place: &InItem, image: &VariantImage) -> Result<()> {
+    fn create_variant(&mut self, place: &InItem, image: &PngImage) -> Result<()> {
         let found = locate::<kind::Item>(&self.library, place.item.id).ok_or(
             CommitError::NotFound(EntityKind::Of(ProgramEntityKind::Item)),
         )?;
@@ -449,13 +452,11 @@ impl Preview {
         Ok(())
     }
 
-    /// A mask's image set or removed: the file it had goes to the
-    /// trash (undo brings it back), then the new bytes are written
-    /// when `image` says so. The mask itself does not change.
+    /// A mask's image set or removed. The mask itself does not change.
     fn set_mask_image(
         &mut self,
         target: EntityId<kind::Mask>,
-        image: &Option<MaskImage>,
+        image: Option<&PngImage>,
     ) -> Result<()> {
         let found = locate::<kind::Mask>(&self.library, target).ok_or(CommitError::NotFound(
             EntityKind::Of(ProgramEntityKind::Mask),
@@ -467,47 +468,40 @@ impl Preview {
         )
         // A mask's file is its one image, so it always has a layout.
         .expect("a mask has a file layout");
-        let mut steps = vec![FileStep::Trash {
-            path: path.clone(),
-            required: false,
-        }];
-        if let Some(image) = image {
-            steps.push(FileStep::Write {
-                to: path,
-                png: image.shared(),
-            });
-        }
-        self.files.extend(steps);
+        self.set_image_file(path, image);
         Ok(())
     }
 
-    /// A program's process icon set or removed: the file it had goes
-    /// to the trash (undo brings it back), then the new bytes are
-    /// written when `image` says so. The program itself does not
-    /// change.
+    /// A program's process icon set or removed. The program itself does
+    /// not change.
     fn set_program_icon(
         &mut self,
         target: EntityId<kind::Program>,
-        image: &Option<ProgramIconImage>,
+        image: Option<&PngImage>,
     ) -> Result<()> {
         let (name, _) = self
             .library
             .programs
             .by_id(target)
             .ok_or(CommitError::NotFound(EntityKind::Program))?;
-        let path = files::process_icon(name);
-        let mut steps = vec![FileStep::Trash {
+        self.set_image_file(files::process_icon(name), image);
+        Ok(())
+    }
+
+    /// The image at `path` replaced by `image`, or removed when `None`:
+    /// the file that was there, if any, goes to the trash first, so undo
+    /// brings it back.
+    fn set_image_file(&mut self, path: PathBuf, image: Option<&PngImage>) {
+        self.files.push(FileStep::Trash {
             path: path.clone(),
             required: false,
-        }];
+        });
         if let Some(image) = image {
-            steps.push(FileStep::Write {
+            self.files.push(FileStep::Write {
                 to: path,
                 png: image.shared(),
             });
         }
-        self.files.extend(steps);
-        Ok(())
     }
 
     /// A new program entity. One named after another entity (an overlay

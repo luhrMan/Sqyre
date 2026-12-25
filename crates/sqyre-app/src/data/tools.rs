@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use sqyre_domain::{
     kind, CoordRef, EntityId, EntityName, EntityRef, Item, MatchMethod, NameKey, Percent, PlaneFlip,
 };
-use sqyre_persist::{InProgram, Op, PicturedItem, VariantImage};
+use sqyre_persist::{InProgram, Op, PicturedItem, PngImage};
 use sqyre_ports::{
     capture_area, CaptureError, DesktopRect, Freshness, ImageBuf, RunCatalog, SearchError,
     SearchInput, SearchOutput,
@@ -329,7 +329,7 @@ impl SqyreApp {
         };
         let made = PicturedItem {
             item: Item::default(),
-            original: VariantImage::png(shot.png.clone()),
+            original: PngImage::png(shot.png.clone()),
         };
         let names = |app: &Self| -> Vec<String> {
             let library = app.core.library.handle.library();

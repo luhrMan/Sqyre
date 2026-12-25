@@ -6,7 +6,7 @@ mod tests;
 use sqyre_domain::{
     kind, Atlas, EntityId, EntityKind, Item, Mask, OverlayButton, Point, ProgramMeta, SearchArea,
 };
-use sqyre_persist::{Library, Op, ProgramIconImage};
+use sqyre_persist::{Library, Op, PngImage};
 
 use crate::data::entities::selection_name;
 use crate::data::window_picker::process_icon_png;
@@ -224,10 +224,7 @@ impl SqyreApp {
         if let Some((window_path, window_title, Some(icon))) = &self.program_window_icon {
             if window_path == &meta.process_path && window_title == &meta.window_title {
                 return match process_icon_png(icon) {
-                    Some(png) => Some(Op::set_program_icon(
-                        target,
-                        Some(ProgramIconImage::png(png)),
-                    )),
+                    Some(png) => Some(Op::set_program_icon(target, Some(PngImage::png(png)))),
                     None => {
                         sqyre_ports::diag::note(
                             "could not encode a program's process icon; its binding saved without one",

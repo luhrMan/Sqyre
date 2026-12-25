@@ -1,4 +1,4 @@
-use crate::op::{InItem, Op, Replace, VariantImage};
+use crate::op::{InItem, Op, PngImage, Replace};
 use crate::{DataDir, LibraryHandle, LiveHolders, Saves, Writer, UNDO_LIMIT};
 use proptest::prelude::*;
 use sqyre_domain::{kind, EntityName, MacroMeta, NameKey, ProgramMeta, TagName};
@@ -309,7 +309,7 @@ fn op_for(writer: &Writer, pick: &Pick) -> Option<Op> {
                 name: EntityName::new(name(*n)),
                 overwrite: false,
             },
-            VariantImage::png(vec![*n]),
+            PngImage::png(vec![*n]),
         ),
         Pick::RenameVariant(v, n) => {
             Op::rename(variant_(*v)?, EntityName::new(name(*n)), replace(true))

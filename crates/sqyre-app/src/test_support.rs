@@ -249,7 +249,7 @@ pub(crate) fn commit_variant(
     name: &str,
     bytes: &[u8],
 ) {
-    use sqyre_persist::VariantImage;
+    use sqyre_persist::PngImage;
     let item_target = app
         .core
         .library
@@ -257,13 +257,13 @@ pub(crate) fn commit_variant(
         .library()
         .target::<kind::Item>(item_id)
         .expect("item target");
-    let op = Op::create::<VariantImage>(
+    let op = Op::create::<PngImage>(
         InItem {
             item: item_target,
             name: EntityName::<kind::Variant>::new(name),
             overwrite: false,
         },
-        VariantImage::png(bytes.to_vec()),
+        PngImage::png(bytes.to_vec()),
     );
     assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();

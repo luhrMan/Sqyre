@@ -104,22 +104,20 @@ impl<E: Entity> Draft<E> {
     }
 }
 
-/// The PNG bytes of one icon variant. Create-only: replacing a variant's
-/// image is a New under its name with overwrite, so no draft edits it.
+/// An encoded PNG a change saves as a file: an icon variant's image, a
+/// mask's or a program's process icon. The op it is given to says which.
+/// Made as a New it is an icon variant, which is create-only: replacing a
+/// variant's image is a New under its name with overwrite, so no draft
+/// edits it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct VariantImage {
+pub struct PngImage {
     png: Arc<[u8]>,
 }
 
-impl VariantImage {
+impl PngImage {
     /// The bytes of an encoded PNG.
     pub fn png(bytes: impl Into<Arc<[u8]>>) -> Self {
         Self { png: bytes.into() }
-    }
-
-    /// The encoded PNG.
-    pub fn bytes(&self) -> &[u8] {
-        &self.png
     }
 
     /// The bytes, shared with a commit's file step.
@@ -132,7 +130,7 @@ impl VariantImage {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PicturedItem {
     pub item: Item,
-    pub original: VariantImage,
+    pub original: PngImage,
 }
 
 impl sealed::Made for PicturedItem {}
@@ -144,56 +142,6 @@ impl Made for PicturedItem {
         Op {
             change: Change::Create(Created::PicturedItem(place, value)),
         }
-    }
-}
-
-/// The PNG bytes of one mask's image. A mask's shape settings are its
-/// draft; its image is a file beside the mask ops, set or removed by
-/// [`Op::set_mask_image`].
-#[derive(Debug, Clone, PartialEq)]
-pub struct MaskImage {
-    png: Arc<[u8]>,
-}
-
-impl MaskImage {
-    /// The bytes of an encoded PNG.
-    pub fn png(bytes: impl Into<Arc<[u8]>>) -> Self {
-        Self { png: bytes.into() }
-    }
-
-    /// The encoded PNG.
-    pub fn bytes(&self) -> &[u8] {
-        &self.png
-    }
-
-    /// The bytes, shared with a commit's file step.
-    pub(crate) fn shared(&self) -> Arc<[u8]> {
-        self.png.clone()
-    }
-}
-
-/// The PNG bytes of one program's process icon. A program's binding is
-/// its draft; its icon is a file beside the program ops, set or removed
-/// by [`Op::set_program_icon`] in the same commit that saves the binding.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ProgramIconImage {
-    png: Arc<[u8]>,
-}
-
-impl ProgramIconImage {
-    /// The bytes of an encoded PNG.
-    pub fn png(bytes: impl Into<Arc<[u8]>>) -> Self {
-        Self { png: bytes.into() }
-    }
-
-    /// The encoded PNG.
-    pub fn bytes(&self) -> &[u8] {
-        &self.png
-    }
-
-    /// The bytes, shared with a commit's file step.
-    pub(crate) fn shared(&self) -> Arc<[u8]> {
-        self.png.clone()
     }
 }
 
@@ -317,7 +265,7 @@ impl Op {
     /// settings stay stored either way; searches fall back to them
     /// while no image file is there. One undo step: the replaced or
     /// removed file waits in the trash.
-    pub fn set_mask_image(target: Target<kind::Mask>, image: Option<MaskImage>) -> Op {
+    pub fn set_mask_image(target: Target<kind::Mask>, image: Option<PngImage>) -> Op {
         Op {
             change: Change::SetMaskImage {
                 target: target.id,
@@ -331,7 +279,7 @@ impl Op {
     /// binding stays its draft's; this only keeps its icon file in step
     /// with it. One undo step: the replaced or removed file waits in
     /// the trash.
-    pub fn set_program_icon(target: Target<kind::Program>, image: Option<ProgramIconImage>) -> Op {
+    pub fn set_program_icon(target: Target<kind::Program>, image: Option<PngImage>) -> Op {
         Op {
             change: Change::SetProgramIcon {
                 target: target.id,
@@ -391,12 +339,12 @@ pub(crate) enum Change {
     /// A mask's image set from `image`, or removed when `None`.
     SetMaskImage {
         target: EntityId<kind::Mask>,
-        image: Option<MaskImage>,
+        image: Option<PngImage>,
     },
     /// A program's process icon set from `image`, or removed when `None`.
     SetProgramIcon {
         target: EntityId<kind::Program>,
-        image: Option<ProgramIconImage>,
+        image: Option<PngImage>,
     },
     /// A whole macro document replaces the macro it names (or joins
     /// the library when `replaces` is `None`).
@@ -442,7 +390,7 @@ pub(crate) enum Created {
     Mask(InProgram<kind::Mask>, Mask),
     Atlas(InProgram<kind::Atlas>, Atlas),
     OverlayButton(InProgram<kind::OverlayButton>, OverlayButton),
-    Variant(InItem, VariantImage),
+    Variant(InItem, PngImage),
     PicturedItem(InProgram<kind::Item>, PicturedItem),
 }
 
@@ -583,5 +531,5 @@ entity! {
 }
 
 made! {
-    VariantImage => Variant at InItem;
+    PngImage => Variant at InItem;
 }

@@ -1,6 +1,6 @@
-use sqyre_persist::{Draft, Op, VariantImage};
+use sqyre_persist::{Draft, Op, PngImage};
 
-fn save(draft: Draft<VariantImage>) -> Op {
+fn save(draft: Draft<PngImage>) -> Op {
     Op::update(draft)
 }
 
