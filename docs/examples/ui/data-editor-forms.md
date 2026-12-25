@@ -180,28 +180,28 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 ### Item images
 
 - the one where Bag, holding Original, picks gold.png → a gold variant is created with the picked bytes, selected with its image showing, and both survive the item's Save and an undo/redo through the door
-  `Test: crates/sqyre-app/src/data/images/tests.rs::picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes`
 - the one where Bag has no variant yet and picks gold.png → its first variant is Original, holding the picked image rather than a blank
-  `Test: crates/sqyre-app/src/data/images/tests.rs::a_first_picked_variant_is_original_with_the_picked_bytes`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::a_first_picked_variant_is_original_with_the_picked_bytes`
 - the one where the variant pick is cancelled → Bag's variants are unchanged and no problem stands at the item form
-  `Test: crates/sqyre-app/src/data/images/tests.rs::cancelling_a_variant_image_pick_changes_nothing`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::cancelling_a_variant_image_pick_changes_nothing`
 - the one where picking fails for Bag → the failure is a problem at the item form and no variant is created
-  `Test: crates/sqyre-app/src/data/images/tests.rs::a_failed_variant_image_pick_is_a_problem_at_the_item_form_and_creates_nothing`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::a_failed_variant_image_pick_is_a_problem_at_the_item_form_and_creates_nothing`
 - the one where the picked file no longer reads → the failure is a problem at the item form and no variant is created
-  `Test: crates/sqyre-app/src/data/images/tests.rs::an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing`
 - the one where the picked file does not decode as an image → the failure is a problem at the item form and no variant is created
-  `Test: crates/sqyre-app/src/data/images/tests.rs::a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing`
 
 ### Masks
 
 - the one where a circle mask and a rectangle mask are edited → the circle's base and height and the rectangle's radius are left unused, hidden and unchecked, their values kept
   `Test: crates/sqyre-domain/src/program.rs::a_mask_leaves_unused_what_its_shape_has_not`
 - the one where Round, its shape width saved at 25, picks ring.png → the mask image is the picked bytes, the shape fields hide, the form says the shape settings stay, and the stored width is still 25 beneath the image
-  `Test: crates/sqyre-app/src/data/images/tests.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
 - the one where Round's picked image is removed and the prompt confirmed → the image file is gone and the saved shape fields stand again, width still 25
-  `Test: crates/sqyre-app/src/data/images/tests.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
 - the one where Round's mask pick is cancelled, then fails → the cancel changes nothing and reports nothing; the failure is a problem at the mask form, no image is set, and the shape fields stand
-  `Test: crates/sqyre-app/src/data/images/tests.rs::a_cancelled_or_failed_mask_image_pick_changes_nothing`
+  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::a_cancelled_or_failed_mask_image_pick_changes_nothing`
 
 ### Overlay buttons
 

@@ -84,7 +84,7 @@ use catalog::{
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
 use data::entities::data_target_at;
-use data::images::PendingImagePick;
+use data::image_picker::PendingImagePick;
 use data::{DataEdits, DataPage};
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};

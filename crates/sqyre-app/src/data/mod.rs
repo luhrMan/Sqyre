@@ -5,6 +5,7 @@ mod atlas;
 mod button;
 pub(crate) mod draft;
 pub(crate) mod entities;
+pub(crate) mod image_picker;
 pub(crate) mod images;
 pub(crate) mod lists;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
