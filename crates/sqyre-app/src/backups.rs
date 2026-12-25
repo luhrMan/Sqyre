@@ -95,7 +95,7 @@ impl SqyreApp {
 
     pub(crate) fn reveal_data_folder(&mut self) {
         let folder = self.core.library.data_dir.path().to_path_buf();
-        self.reveal(&folder, tools_scope());
+        self.core.reveal(&folder, tools_scope());
     }
 
     /// Make a backup on a job, unless something is under way.

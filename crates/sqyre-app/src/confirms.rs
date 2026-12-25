@@ -81,10 +81,7 @@ impl SqyreApp {
     /// Save `edits` of the Data Editor.
     pub(crate) fn save_data_edits(&mut self, edits: DataEdits) {
         match edits {
-            DataEdits::Form => {
-                let window = self.program_window_icon.as_ref();
-                self.data.save_form(&mut self.core, window);
-            }
+            DataEdits::Form => self.data.save_form(&mut self.core),
             DataEdits::Name | DataEdits::VariantName => {
                 let library = self.core.library.handle.library();
                 if let Some(target) = self.data.named_by(edits, library) {

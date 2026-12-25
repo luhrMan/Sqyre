@@ -90,10 +90,7 @@ impl SqyreApp {
             Surface::TreePopup => self.macros.close_popup(),
             Surface::Logs => self.logs.close(),
             Surface::Palette => self.palette.close(),
-            Surface::WindowPicker => {
-                self.window_picker = None;
-                self.window_picker_seen_open = false;
-            }
+            Surface::WindowPicker => self.data.close_window_picker(),
             Surface::Menu => self.core.cx.request_close_popups(),
             Surface::Chooser => self.run.close_chooser(),
             Surface::KeyRecorder => self.macros.cancel_key_record(&self.core),

@@ -7,13 +7,11 @@ use sqyre_domain::{
     kind, Atlas, EntityId, EntityKind, EntityName, Item, Mask, OverlayButton, Point, ProgramMeta,
     SearchArea,
 };
-use sqyre_persist::{Library, Op, PngImage};
-use sqyre_ports::ProcessIcon;
+use sqyre_persist::{Library, Op};
 use sqyre_ui::{Path, Segment};
 
 use super::entities::{name_in, selection_name, DataTarget};
-use super::window_picker::process_icon_png;
-use super::{DataEdits, VariantId};
+use super::{DataEdits, ProgramId, VariantId};
 use crate::confirms::PendingRename;
 use crate::core::Core;
 use crate::draft_slot::{OpenDraft, Rebased};
@@ -128,10 +126,6 @@ impl DataDesired {
     }
 }
 
-/// The icon a listed or picked window had, with the path and title that
-/// bind a program to it.
-pub(crate) type WindowIcon = (String, String, Option<ProcessIcon>);
-
 /// The one form on show: what it edits, and the names typed in it. All of
 /// it belongs to the loaded library.
 #[derive(Default)]
@@ -215,6 +209,14 @@ impl Form {
         self.draft.as_ref()
     }
 
+    /// The program `selected`, when that is what it edits.
+    pub(super) fn program(&self, selected: Option<ProgramId>) -> Option<&OpenDraft<ProgramMeta>> {
+        match &self.draft {
+            Some(DataDraft::Program(open)) if Some(open.id()) == selected => Some(open),
+            Some(_) | None => None,
+        }
+    }
+
     pub(super) fn edits(&self) -> Option<DataDesired> {
         self.draft.as_ref().map(DataDraft::edits)
     }
@@ -251,24 +253,13 @@ impl Form {
     }
 
     /// Save the draft as one commit (I1), at `scope`; a refused one leaves
-    /// it as it is. Whether it landed. A program takes the icon of the
-    /// window it was bound to with it.
-    pub(super) fn save(
-        &mut self,
-        core: &mut Core,
-        scope: Path,
-        window: Option<&WindowIcon>,
-    ) -> bool {
+    /// it as it is. Whether it landed. `icon` is the program's own, which
+    /// lands in the same step.
+    pub(super) fn save(&mut self, core: &mut Core, scope: Path, icon: Option<Op>) -> bool {
         let Some(draft) = self.draft.as_ref().filter(|draft| draft.is_dirty()) else {
             return false;
         };
-        let mut ops = vec![draft.update()];
-        if let DataDraft::Program(open) = draft {
-            // The icon the picked window handed over rides
-            // the binding's save in the same commit; a new
-            // binding with no icon drops the stale one.
-            ops.extend(program_icon_op(open, window));
-        }
+        let ops = std::iter::once(draft.update()).chain(icon).collect();
         let landed = core.commit(ops, &scope);
         if landed {
             core.report.forget(&scope);
@@ -393,33 +384,4 @@ impl Form {
             renaming: &mut self.variant_name,
         }
     }
-}
-
-/// The process-icon change a program save carries beside its
-/// binding (`data-editor-forms.md`): the icon a listed or
-/// picked window handed over for exactly this binding, encoded
-/// as the program's icon file; a binding changed to a path with
-/// no icon drops the stale file; an unchanged binding, or a
-/// cleared one, leaves the file alone. An icon that will not
-/// encode is noted and skipped — the binding still saves.
-fn program_icon_op(open: &OpenDraft<ProgramMeta>, window: Option<&WindowIcon>) -> Option<Op> {
-    let (target, meta) = (open.draft.target(), &open.draft.value);
-    let path = meta.process_path.trim();
-    if path.is_empty() {
-        return None;
-    }
-    if let Some((window_path, window_title, Some(icon))) = window {
-        if window_path == &meta.process_path && window_title == &meta.window_title {
-            return match process_icon_png(icon) {
-                Some(png) => Some(Op::set_program_icon(target, Some(PngImage::png(png)))),
-                None => {
-                    sqyre_ports::diag::note(
-                        "could not encode a program's process icon; its binding saved without one",
-                    );
-                    None
-                }
-            };
-        }
-    }
-    (open.base().process_path.trim() != path).then(|| Op::set_program_icon(target, None))
 }

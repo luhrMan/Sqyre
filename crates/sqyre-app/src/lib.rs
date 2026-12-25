@@ -70,10 +70,10 @@ use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{kind, EntityName, Resolution, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Settings};
-use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
+use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, Intent, Jobs, LibraryCx, Path, ProblemMark, Problems,
-    ProcessIconView, Segment, Severity, WindowPickerView, ZoomPress,
+    App, Command, Frame, FrameCx, Intent, Jobs, LibraryCx, Path, ProblemMark, Problems, Segment,
+    Severity, ZoomPress,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -85,7 +85,6 @@ use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
 use data::entities::data_target_at;
 use data::images::PendingImagePick;
-use data::window_picker::{ProgramIcon, WindowPicker};
 use data::{DataEdits, DataPage};
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
@@ -200,20 +199,9 @@ pub struct SqyreApp {
     followed_window: Option<sqyre_ports::WindowInfo>,
     palette: Palette,
     logs: LogsWindow,
-    /// The window picker over the selected program's
-    /// running-program row, while it stands open.
-    window_picker: Option<WindowPicker>,
     /// An image pick running on a job for the item or mask form,
     /// while its dialog is unanswered.
     image_pick: Option<PendingImagePick>,
-    /// Whether the picker already showed a frame (its search
-    /// takes focus when it appears, `surfaces.md`).
-    window_picker_seen_open: bool,
-    /// The OS icon of the last listed or picked window for a
-    /// binding, keyed by that binding's (path, title).
-    program_window_icon: Option<(String, String, Option<ProcessIcon>)>,
-    /// The row's effective leading icon for the draft binding.
-    program_icon: Option<ProgramIcon>,
 }
 
 impl SqyreApp {
@@ -337,11 +325,7 @@ impl SqyreApp {
             followed_window: None,
             palette: Palette::default(),
             logs: LogsWindow::default(),
-            window_picker: None,
             image_pick: None,
-            window_picker_seen_open: false,
-            program_window_icon: None,
-            program_icon: None,
         };
         if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
@@ -423,8 +407,6 @@ impl SqyreApp {
         self.macros.reload(&self.core.report);
         self.data.reload(&self.core);
         self.close_page_surfaces();
-        self.program_window_icon = None;
-        self.program_icon = None;
         if let Some(message) = seed_error {
             self.core
                 .report
@@ -542,7 +524,6 @@ impl SqyreApp {
         self.macros.warn_unknown_variables(&mut self.core);
         self.refresh_problem_flags();
         self.data.derive(&mut self.core);
-        self.sync_program_icon();
         // The Android kit snapshot follows the same rebuild: a
         // commit (or reload) replaces it wholesale, a frame never
         // touches it.
@@ -632,7 +613,10 @@ impl SqyreApp {
         // the program form (`data-editor-forms.md`).
         if path.segments().last() == Some(&Segment::Field("window-picker")) {
             if let Some(program) = path.program_id() {
-                self.open_window_picker(program);
+                if self.page == PageKind::Data && self.data.can_pick_window(program) {
+                    self.opening(Surface::WindowPicker, None);
+                    self.data.open_window_picker(&self.core.platform, program);
+                }
             }
             return;
         }
@@ -781,28 +765,6 @@ impl SqyreApp {
         }
         if path.has_field("mask-image-remove") {
             self.request_delete(path);
-            return;
-        }
-        // The running program row and its window picker
-        // (`data-editor-forms.md`): the filter refilters the
-        // picker's rows, a pick writes the draft binding, Clear
-        // empties it, and the folder reveals the draft path.
-        if path.has_field("window-search") {
-            self.recompute_window_rows();
-            return;
-        }
-        if path.has_field("window-pick") {
-            if let Some(index) = path.last_index() {
-                self.apply_window_pick(index);
-            }
-            return;
-        }
-        if path.has_field("running-clear") {
-            self.clear_running_program();
-            return;
-        }
-        if path.has_field("running-reveal") {
-            self.reveal_program_folder();
             return;
         }
         // From the status line and from Settings.
@@ -1003,11 +965,8 @@ impl SqyreApp {
                 if path == chooser_path() {
                     self.close_surface(Surface::Chooser);
                 }
-                if self
-                    .window_picker
-                    .as_ref()
-                    .is_some_and(|picker| window_picker_path(picker.program) == path)
-                {
+                let picks_for = self.data.picks_window_for();
+                if picks_for.is_some_and(|program| window_picker_path(program) == path) {
                     self.close_surface(Surface::WindowPicker);
                 }
                 if path == recorded_path() {
@@ -1297,8 +1256,7 @@ impl App for SqyreApp {
         self.drain_record_request();
         self.sync_prompt();
         self.logs.sync(&self.core);
-        self.sync_window_picker();
-        self.poll_window_picker();
+        self.data.poll(&self.core, self.showing(PageKind::Data));
         self.sync_image_pick();
         self.poll_image_pick();
         self.poll_tools();
@@ -1311,14 +1269,11 @@ impl App for SqyreApp {
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
         // The view says it again while the pointer stays.
         self.hovered_option = None;
-        let window_open_now = self.window_picker.is_some() && !self.window_picker_seen_open;
-        self.window_picker_seen_open = self.window_picker.is_some();
         self.sync_forms();
         self.core.cx.set_ask_before_close(self.any_unsaved());
         self.refresh_problem_flags();
         if self.data.selection_moved() {
             self.data.derive(&mut self.core);
-            self.sync_program_icon();
             self.reset_tools();
         }
         self.run_tools();
@@ -1431,22 +1386,6 @@ impl App for SqyreApp {
                         pending.path == broken_program_path() || pending.path.program_id().is_some()
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
-                // The running-program row's icon and picker,
-                // resolved before the draft borrow below like the
-                // reference picker (disjoint fields of `self`).
-                let program_icon_view = match &self.program_icon {
-                    Some(ProgramIcon::Window(icon)) => Some(ProcessIconView::Rgba(icon)),
-                    Some(ProgramIcon::Saved(bytes)) => Some(ProcessIconView::Bytes(bytes)),
-                    None => None,
-                };
-                let window_picker_view =
-                    self.window_picker.as_mut().map(|picker| WindowPickerView {
-                        query: &mut picker.query,
-                        rows: &picker.rows,
-                        loading: picker.loading,
-                        error: picker.error.as_deref(),
-                        fresh: window_open_now,
-                    });
                 let shown = self.data.view(library, &self.core.settings.value.ui);
                 let dirty = shown.form.dirty;
                 let (body, program_form) = match shown.form.draft {
@@ -1561,8 +1500,8 @@ impl App for SqyreApp {
                             ),
                             draft: Some(&mut open.draft),
                             dirty,
-                            icon: program_icon_view,
-                            picker: window_picker_view,
+                            icon: shown.running.icon,
+                            picker: shown.running.picker,
                         }),
                     ),
                     None if shown.tab == DataTab::ScreenCap => (

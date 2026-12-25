@@ -43,7 +43,7 @@ fn an_unbound_program_row_leads_with_the_window_glyph_and_no_folder() {
     let state = harness.state();
     assert_eq!(program_binding(state), (String::new(), String::new()));
     assert!(
-        state.program_icon.is_none(),
+        state.data.running.icon.is_none(),
         "no loaded process icon stands for an empty binding"
     );
     assert!(
@@ -69,7 +69,7 @@ fn running_program_leads_with_the_saved_process_icon_when_bound() {
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        matches!(&state.program_icon, Some(ProgramIcon::Saved(bytes)) if bytes.as_ref() == PNG.as_slice()),
+        matches!(&state.data.running.icon, Some(ProgramIcon::Saved(bytes)) if bytes.as_ref() == PNG.as_slice()),
         "the saved process icon is the leading icon while bound as saved"
     );
     assert!(harness.has_label("Pick window"));
@@ -90,7 +90,7 @@ fn window_picker_keeps_the_window_lists_own_order() {
     harness.click_label("Pick window");
     harness.run_steps(6);
     let state = harness.state();
-    let picker = state.window_picker.as_ref().expect("picker open");
+    let picker = state.data.running.picker.as_ref().expect("picker open");
     let order: Vec<usize> = picker.rows.iter().map(|row| row.window).collect();
     assert_eq!(order, vec![0, 1], "the focuser's order, not A-Z");
     let zeta = *harness
@@ -130,7 +130,9 @@ fn window_picker_filter_matches_case_folding_subsequence() {
     );
     let picker = harness
         .state()
-        .window_picker
+        .data
+        .running
+        .picker
         .as_ref()
         .expect("picker still open");
     assert_eq!(picker.rows.len(), 1);
@@ -170,9 +172,12 @@ fn window_picker_pick_sets_the_draft_binding() {
         state.data.is_unsaved(DataEdits::Form),
         "the draft is dirty until Save"
     );
-    assert!(state.window_picker.is_none(), "the picker closed on pick");
     assert!(
-        matches!(&state.program_icon, Some(ProgramIcon::Window(picked)) if *picked == icon),
+        state.data.running.picker.is_none(),
+        "the picker closed on pick"
+    );
+    assert!(
+        matches!(&state.data.running.icon, Some(ProgramIcon::Window(picked)) if *picked == icon),
         "the picked window's icon now leads the row"
     );
     assert!(
@@ -287,7 +292,13 @@ fn window_picker_rows_carry_the_window_icon() {
     let mut harness = open_data_editor(app);
     harness.click_label("Pick window");
     harness.run_steps(6);
-    let picker = harness.state().window_picker.as_ref().expect("picker open");
+    let picker = harness
+        .state()
+        .data
+        .running
+        .picker
+        .as_ref()
+        .expect("picker open");
     assert_eq!(
         picker.rows[0].icon,
         Some(icon),
@@ -313,7 +324,7 @@ fn window_picker_escape_closes_without_picking() {
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
     let state = harness.state();
-    assert!(state.window_picker.is_none(), "Esc closed the picker");
+    assert!(state.data.running.picker.is_none(), "Esc closed the picker");
     assert_eq!(program_binding(state), (String::new(), String::new()));
     assert!(
         !state.data.is_unsaved(DataEdits::Form),
@@ -343,7 +354,7 @@ fn running_program_clear_empties_the_binding() {
         state.data.is_unsaved(DataEdits::Form),
         "clearing is a draft edit"
     );
-    assert!(state.program_icon.is_none(), "no icon stands unbound");
+    assert!(state.data.running.icon.is_none(), "no icon stands unbound");
     assert!(
         !harness.has_label("/games/farm"),
         "the folder goes with the path"
@@ -444,7 +455,7 @@ fn window_picker_list_failure_is_reported_at_the_row() {
     harness.click_label("Pick window");
     harness.run_steps(6);
     let state = harness.state();
-    let picker = state.window_picker.as_ref().expect("picker open");
+    let picker = state.data.running.picker.as_ref().expect("picker open");
     assert!(
         picker
             .error

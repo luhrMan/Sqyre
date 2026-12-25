@@ -294,7 +294,7 @@ impl SqyreApp {
             self.core.report.error(screen_cap_path(), error.to_string());
             return;
         }
-        self.reveal(&folder, screen_cap_path());
+        self.core.reveal(&folder, screen_cap_path());
     }
 
     fn shot_name(&self) -> String {

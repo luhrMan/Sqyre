@@ -16,19 +16,22 @@ use sqyre_domain::{kind, Coordinates, EntityId, EntityName, Resolution};
 use sqyre_persist::{Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
+use sqyre_ports::WindowBinding;
 use sqyre_ui::{Command, Path, Segment};
 
 use crate::confirms::PendingRename;
-use crate::core::{Core, LibraryData};
+use crate::core::{Core, LibraryData, Platform};
+use crate::draft_slot::OpenDraft;
 use crate::forms::Showing;
 use crate::gate::Gate;
-use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::data::{program_path, running_program_path, DataSelection, DataTab};
 use atlas::AtlasLists;
 use button::ButtonMacro;
-use draft::{DataDesired, DataDraft, Form, WindowIcon};
+use draft::{DataDesired, DataDraft, Form};
 use entities::{data_target_at, name_in, DataTarget};
 use images::Images;
 use lists::{active_bucket, Lists};
+use window_picker::RunningProgram;
 
 type ProgramId = EntityId<kind::Program>;
 type VariantId = EntityId<kind::Variant>;
@@ -42,6 +45,7 @@ pub(crate) struct DataPage {
     button_macro: ButtonMacro,
     atlas: AtlasLists,
     images: Images,
+    running: RunningProgram,
 }
 
 /// What is selected on the page. It belongs to the loaded library; a
@@ -79,6 +83,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) button_macro: button::Shown<'a>,
     pub(crate) atlas: atlas::Shown<'a>,
     pub(crate) images: images::Shown<'a>,
+    pub(crate) running: window_picker::Shown<'a>,
     /// The selected program that does not load: its name and why.
     pub(crate) broken: Option<(String, String)>,
     pub(crate) selected_path: Option<Path>,
@@ -96,6 +101,7 @@ impl DataPage {
             button_macro: ButtonMacro::default(),
             atlas: AtlasLists::default(),
             images: Images::default(),
+            running: RunningProgram::default(),
         }
     }
 
@@ -106,6 +112,7 @@ impl DataPage {
         self.form.reload(core);
         self.atlas = AtlasLists::default();
         self.images.reload();
+        self.running = RunningProgram::default();
     }
 
     /// Take the item list's order from other settings.
@@ -272,6 +279,67 @@ impl DataPage {
         self.atlas.derive(library, program, entity, draft, recorded);
         if let Some(program) = program.filter(|_| entity.is_none()) {
             window_picker::freshen_saved_icon(core, program);
+        }
+        self.sync_program_icon(&core.library);
+    }
+
+    fn sync_program_icon(&mut self, data: &LibraryData) {
+        let edited = self.form.program(self.selection.program);
+        self.running.sync_icon(data, edited);
+    }
+
+    /// Whether a window can be picked for `program` now, and is not being.
+    pub(crate) fn can_pick_window(&self, program: ProgramId) -> bool {
+        self.tab == DataTab::Programs
+            && self.selection.program == Some(program)
+            && self.running.picks_for() != Some(program)
+    }
+
+    pub(crate) fn open_window_picker(&mut self, platform: &Platform, program: ProgramId) {
+        self.running.open_picker(platform, program);
+    }
+
+    pub(crate) fn close_window_picker(&mut self) {
+        self.running.close_picker();
+    }
+
+    /// The program whose window is being picked.
+    pub(crate) fn picks_window_for(&self) -> Option<ProgramId> {
+        self.running.picks_for()
+    }
+
+    /// Take what the page's jobs finished. Leaving a form, `showing` its
+    /// page or not, closes what was opened from it (`surfaces.md`).
+    pub(crate) fn poll(&mut self, core: &Core, showing: Showing) {
+        let edited = self.form.program(self.selection.program);
+        let edited = edited.filter(|_| showing.page && self.tab == DataTab::Programs);
+        if self.running.picks_for() != edited.map(OpenDraft::id) {
+            self.running.close_picker();
+        }
+        self.running.poll(core, edited);
+    }
+
+    /// Bind the edited program to `binding`'s window (unsaved until Save,
+    /// like every draft edit).
+    fn bind_program(&mut self, core: &Core, binding: WindowBinding) {
+        self.form.edit_program(|meta| {
+            meta.process_path = binding.process_path;
+            meta.window_title = binding.window_title;
+        });
+        self.sync_program_icon(&core.library);
+        if let Some(program) = self.selection.program {
+            core.report.forget(&running_program_path(program));
+        }
+    }
+
+    /// Open the folder of the edited program's running program (on
+    /// Android, the package's App info screen).
+    fn reveal_program(&self, core: &Core) {
+        if let Some(open) = self.form.program(self.selection.program) {
+            let path = open.draft.value.process_path.trim();
+            if !path.is_empty() {
+                core.reveal(std::path::Path::new(path), running_program_path(open.id()));
+            }
         }
     }
 
@@ -502,9 +570,30 @@ impl DataPage {
         data_target_at(path)?.delete_op(library)
     }
 
-    /// A control of the page changed: a list's search, a name, else a
-    /// field of the form.
+    /// A control of the page changed: the running-program row and its
+    /// window picker, a list's search, a name, else a field of the form.
     pub(crate) fn control_edited(&mut self, core: &mut Core, path: &Path) {
+        if path.has_field("window-search") {
+            return self
+                .running
+                .filter(self.form.program(self.selection.program));
+        }
+        if path.has_field("window-pick") {
+            let picked = path.last_index().and_then(|at| self.running.take_pick(at));
+            if let Some((program, binding)) = picked {
+                if self.form.edits() == Some(DataDesired::Program(program)) {
+                    self.bind_program(core, binding);
+                }
+            }
+            return;
+        }
+        if path.has_field("running-clear") {
+            self.running.forget_window();
+            return self.bind_program(core, WindowBinding::default());
+        }
+        if path.has_field("running-reveal") {
+            return self.reveal_program(core);
+        }
         if path.has_field("search") {
             if path.has_named("list") {
                 self.rebuild_programs(core);
@@ -523,10 +612,15 @@ impl DataPage {
         }
     }
 
-    /// Save the form's edits, a program's with the icon of the `window` it
+    /// Save the form's edits, a program's with the icon of the window it
     /// was bound to.
-    pub(crate) fn save_form(&mut self, core: &mut Core, window: Option<&WindowIcon>) {
-        if self.form.save(core, self.scope(), window) {
+    pub(crate) fn save_form(&mut self, core: &mut Core) {
+        if !self.form.is_dirty() {
+            return;
+        }
+        let program = self.form.program(self.selection.program);
+        let icon = program.and_then(|open| self.running.icon_op(open));
+        if self.form.save(core, self.scope(), icon) {
             // The saved value moved, and with it what its files show (the
             // saved process icon's gate included).
             self.images.invalidate();
@@ -655,6 +749,7 @@ impl DataPage {
             lists: self.lists.view(self.tab, &self.selection, ui),
             atlas: self.atlas.view(),
             images: self.images.view(library, self.form.draft()),
+            running: self.running.view(),
             form: self.form.view(),
             button_macro: self.button_macro.view(),
         }

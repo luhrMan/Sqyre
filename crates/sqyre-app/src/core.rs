@@ -120,6 +120,17 @@ impl Core {
         after.find(|one| !before.contains(one))
     }
 
+    /// Open a folder outside Sqyre. Success clears any earlier failure
+    /// at `scope`; failure is a problem there.
+    pub(crate) fn reveal(&self, folder: &std::path::Path, scope: Path) {
+        let revealed = self.platform.adapters.revealer.reveal(folder);
+        let mut problems = self.report.problems.lock();
+        problems.retain_not_at(&scope);
+        if let Err(error) = revealed {
+            problems.error(scope, format!("Could not open folder: {error}"));
+        }
+    }
+
     /// Play `cue` as the Sound settings say, without waiting for it.
     pub(crate) fn play(&self, cue: Cue) {
         let sound = &self.settings.value.sound;

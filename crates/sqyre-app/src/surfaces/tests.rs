@@ -25,7 +25,7 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
         (Surface::TreePopup, macros_view(app).popup.is_some()),
         (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette.view().is_some()),
-        (Surface::WindowPicker, app.window_picker.is_some()),
+        (Surface::WindowPicker, app.data.picks_window_for().is_some()),
         (
             Surface::Chooser,
             app.run
@@ -372,7 +372,7 @@ fn the_window_picker_and_the_palette_close_each_other() {
     app.show_page(PageKind::Data);
     select_program(&mut app, game);
     app.open_path(&palette_path());
-    app.open_window_picker(game);
+    app.open_path(&crate::view::data::window_picker_path(game));
     assert_eq!(open(&mut app), [Surface::WindowPicker]);
     app.open_path(&palette_path());
     assert_eq!(open(&mut app), [Surface::Palette]);
