@@ -107,8 +107,8 @@ fn palette_search_is_focused_when_it_appears() {
 }
 
 /// The toolbar opens with the brand shield at its left end,
-/// on the page tabs' row and in their box; clicking it opens
-/// the command palette (shell.md).
+/// on the page tabs' row and larger than they are (layout.md);
+/// clicking it opens the command palette (shell.md).
 #[test]
 fn brand_button_opens_the_palette() {
     let (app, _dir) = fixture_app();
@@ -128,12 +128,12 @@ fn brand_button_opens_the_palette() {
         "the brand stands left of the page tabs ({brand:?} vs {macros:?})"
     );
     assert!(
-        (brand[1] - macros[1]).abs() < 2.0,
-        "the brand shares the tabs' row ({brand:?} vs {macros:?})"
+        ((brand[1] + brand[3]) - (macros[1] + macros[3])).abs() < 2.0,
+        "the brand shares the tabs' centre ({brand:?} vs {macros:?})"
     );
     assert!(
-        ((brand[3] - brand[1]) - (macros[3] - macros[1])).abs() < 2.0,
-        "the brand fills the one button box ({brand:?} vs {macros:?})"
+        brand[3] - brand[1] > macros[3] - macros[1],
+        "the brand is larger than a tab ({brand:?} vs {macros:?})"
     );
     harness.click_button_label("Sqyre");
     harness.run_steps(4);

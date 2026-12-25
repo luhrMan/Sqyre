@@ -193,16 +193,18 @@ fn field_span(
     let mark = widgets::problem_mark::problem_mark_width(ui, problem);
     let text = Size::EditorMin.points();
     let toggle = widgets::toggle_width(ui);
+    // An optional number's checkbox, and the gap after it.
+    let set_toggle = toggle + ui.spacing().item_spacing.x;
     let number = |ui, value: &NumberMut<'_>, range| {
         let number = number_width(ui, spec, value.get(), range);
-        let toggles = match value {
+        let before = match value {
             NumberMut::Int(_)
             | NumberMut::Float(_)
             | NumberMut::Byte(_)
-            | NumberMut::Positive(_) => 0,
-            NumberMut::OptionalPositive(_) | NumberMut::OptionalFloat(_) => 1,
+            | NumberMut::Positive(_) => 0.0,
+            NumberMut::OptionalPositive(_) | NumberMut::OptionalFloat(_) => set_toggle,
         };
-        pair_width(ui, number, toggles) + mark
+        pair_width(ui, before + number, 0) + mark
     };
     let width = match field {
         // No check is about a yes or no.
@@ -216,7 +218,7 @@ fn field_span(
         }
         FieldMut::OptionalPositive(value) => {
             let value = value.map(|value| f64::from(value.get()));
-            pair_width(ui, number_width(ui, spec, value, None), 1) + mark
+            pair_width(ui, set_toggle + number_width(ui, spec, value, None), 0) + mark
         }
         // Text gives way to the mark, and scrolls.
         FieldMut::NumberExpr(_) | FieldMut::Count(_) => pair_width(ui, text, 0),

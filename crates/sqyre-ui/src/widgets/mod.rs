@@ -47,12 +47,11 @@ pub(crate) use text_edit::{
     singleline_frameless_hinted_response, singleline_response,
 };
 
-/// The width a bare icon-only button takes (icon box plus button
-/// padding and the gap before it), for bounding the text editor
+/// The width a bare icon-only button takes (its box and the gap
+/// before it), for bounding the text editor
 /// beside it.
 pub(crate) fn bare_icon_width(ui: &egui::Ui) -> f32 {
-    let spacing = ui.spacing();
-    sqyre_theme::Size::Icon.points() + spacing.button_padding.x * 2.0 + spacing.item_spacing.x
+    button::icon_button_size(ui).x + ui.spacing().item_spacing.x
 }
 
 /// Painted text with no widget node of its own: the visible
@@ -88,7 +87,7 @@ pub(crate) fn pair_frame<R>(
     theme: &sqyre_theme::Theme,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    pair_frame_slots(ui, theme, 2.0, contents)
+    pair_frame_buttons(ui, theme, 1, contents)
 }
 
 /// A form field's pair: the field icon, the editor, and up to
@@ -103,7 +102,7 @@ pub(crate) fn form_pair_frame<R>(
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let mark_width = problem_mark::problem_mark_width(ui, mark);
-    let cap = pair_cap(ui, FORM_PAIR_SLOTS);
+    let cap = pair_cap(ui, FORM_PAIR_BUTTONS);
     let width = ui.available_width().min(cap + mark_width);
     let height = pair_height(ui, theme);
     let row = egui::Layout::left_to_right(egui::Align::Center);
@@ -111,7 +110,7 @@ pub(crate) fn form_pair_frame<R>(
         let pair = egui::vec2((width - mark_width).max(0.0), height);
         let shown = ui
             .allocate_ui_with_layout(pair, egui::Layout::top_down(egui::Align::Min), |ui| {
-                pair_frame_slots(ui, theme, FORM_PAIR_SLOTS, contents)
+                pair_frame_buttons(ui, theme, FORM_PAIR_BUTTONS, contents)
             })
             .inner
             .inner;
@@ -123,21 +122,21 @@ pub(crate) fn form_pair_frame<R>(
     .inner
 }
 
-/// The icon slots of a form field's pair.
-const FORM_PAIR_SLOTS: f32 = 3.0;
+/// The most icon buttons a form field's pair holds.
+pub(crate) const FORM_PAIR_BUTTONS: usize = 2;
 
-/// The widest a pair with `slots` icons gets.
-fn pair_cap(ui: &egui::Ui, slots: f32) -> f32 {
-    ui.spacing().text_edit_width + bare_icon_width(ui) * slots
+/// The widest a pair with `buttons` icon buttons gets.
+pub(crate) fn pair_cap(ui: &egui::Ui, buttons: usize) -> f32 {
+    pair_width(ui, ui.spacing().text_edit_width, buttons)
 }
 
-fn pair_frame_slots<R>(
+fn pair_frame_buttons<R>(
     ui: &mut egui::Ui,
     theme: &sqyre_theme::Theme,
-    slots: f32,
+    buttons: usize,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let width = ui.available_width().min(pair_cap(ui, slots));
+    let width = ui.available_width().min(pair_cap(ui, buttons));
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 
@@ -179,7 +178,7 @@ pub(crate) fn key_pair(
 }
 
 /// How wide a form field's pair is around an editor `editor` wide and
-/// `buttons` icon-size controls beside it.
+/// `buttons` icon buttons beside it.
 pub(crate) fn pair_width(ui: &egui::Ui, editor: f32, buttons: usize) -> f32 {
     let gap = ui.spacing().item_spacing.x;
     let line = sqyre_theme::Line::Hairline.width();

@@ -273,7 +273,8 @@ fn icon_row(
     selected: bool,
     color: egui::Color32,
 ) -> egui::Response {
-    let (response, icon_rect) = button_chrome(ui, enabled, selected);
+    let padding = icon_button_padding(ui);
+    let (response, icon_rect) = button_chrome(ui, Size::ButtonIcon, padding, enabled, selected);
     let color = if enabled {
         color
     } else {
@@ -290,19 +291,32 @@ fn icon_row(
     response
 }
 
-/// The one icon button's box and chrome: allocates the fixed icon
-/// box as one click sense, paints the state fill/stroke and the
+/// The padding around an icon button's icon: the density's gap,
+/// smaller by as much as the icon is than a list's or a field's.
+fn icon_button_padding(ui: &egui::Ui) -> egui::Vec2 {
+    ui.spacing().button_padding * (Size::ButtonIcon.points() / Size::Icon.points())
+}
+
+/// The one size of an icon button's box.
+pub(super) fn icon_button_size(ui: &egui::Ui) -> egui::Vec2 {
+    egui::Vec2::splat(Size::ButtonIcon.points()) + icon_button_padding(ui) * 2.0
+}
+
+/// An icon button's box and chrome: allocates the `icon` square
+/// and the `padding` around it as one click sense, paints the state fill/stroke and the
 /// keyboard focus ring over it bare at rest, and returns the
 /// response with the icon square inside it. Every icon button —
 /// glyph, painted, texture, brand — paints through here, so they
-/// cannot drift apart in size or chrome.
-fn button_chrome(ui: &mut egui::Ui, enabled: bool, selected: bool) -> (egui::Response, egui::Rect) {
-    let spacing = ui.spacing().clone();
-    let icon_side = Size::Icon.points();
-    let desired = egui::vec2(
-        icon_side + spacing.button_padding.x * 2.0,
-        icon_side + spacing.button_padding.y * 2.0,
-    );
+/// cannot drift apart in chrome; only the brand's icon is larger.
+fn button_chrome(
+    ui: &mut egui::Ui,
+    icon: Size,
+    padding: egui::Vec2,
+    enabled: bool,
+    selected: bool,
+) -> (egui::Response, egui::Rect) {
+    let icon_size = egui::Vec2::splat(icon.points());
+    let desired = icon_size + padding * 2.0;
     let sense = if enabled {
         egui::Sense::click()
     } else {
@@ -349,14 +363,11 @@ fn button_chrome(ui: &mut egui::Ui, enabled: bool, selected: bool) -> (egui::Res
             egui::StrokeKind::Outside,
         );
     }
-    let icon_rect = egui::Rect::from_min_size(
-        rect.min + egui::vec2(spacing.button_padding.x, (rect.height() - icon_side) / 2.0),
-        egui::vec2(icon_side, icon_side),
-    );
+    let icon_rect = egui::Rect::from_center_size(rect.center(), icon_size);
     (response, icon_rect)
 }
 
-/// Raster size for the brand textures (displayed at icon size).
+/// Raster size for the brand textures (displayed at [`Size::BrandIcon`]).
 const BRAND_PX: u32 = 128;
 
 /// The shield texture for the brand button: the full shield, or
@@ -386,8 +397,8 @@ pub(super) fn brand_texture(
     })
 }
 
-/// The brand button at the toolbar's left end: the Sqyre shield in
-/// the one icon box. It opens the command palette — its hover tip
+/// The brand button at the toolbar's left end: the Sqyre shield,
+/// larger than any other button's icon. It opens the command palette — its hover tip
 /// says so, its accessible name is the app's name. While a macro
 /// runs, the S inside the shield becomes the trace spinner,
 /// repainting at the spinner's pace.
@@ -397,7 +408,8 @@ pub(crate) fn brand_button(
     theme: &Theme,
     running: bool,
 ) -> bool {
-    let (response, icon_rect) = button_chrome(ui, true, false);
+    let padding = ui.spacing().button_padding;
+    let (response, icon_rect) = button_chrome(ui, Size::BrandIcon, padding, true, false);
     let tex = brand_texture(ui, textures, running);
     let uv = super::image_view::full_uv();
     Pen::new(ui.painter()).image(tex.id(), icon_rect, uv, egui::Color32::WHITE);
@@ -467,6 +479,43 @@ mod tests {
             sizes.windows(2).all(|w| w[0] == w[1]),
             "all icon buttons share one size: {sizes:?}"
         );
+    }
+
+    /// An icon button is three quarters of a control's height at every
+    /// spacing density, and the brand button is larger than a control.
+    #[test]
+    fn buttons_are_smaller_than_a_control_and_the_brand_is_larger() {
+        for density in [
+            sqyre_theme::Density::Compact,
+            sqyre_theme::Density::Normal,
+            sqyre_theme::Density::Spacious,
+        ] {
+            let theme = Theme::new(sqyre_theme::Palette::brand(), 14.0, 0.0, density);
+            let ctx = egui::Context::default();
+            crate::shell::install(&ctx, &theme);
+            let mut textures = TextureStore::default();
+            let mut measured = None;
+            ctx.run_ui(egui::RawInput::default(), |ui| {
+                let control = ui.spacing().interact_size.y;
+                let icon = RowIcon::from(glyph::TRASH);
+                let button = icon_response(ui, icon, "x").rect.size();
+                let brand = ui
+                    .scope(|ui| brand_button(ui, &mut textures, &theme, false))
+                    .response
+                    .rect
+                    .size();
+                measured = Some((control, button, brand));
+            })
+            .drop_without_applying_deltas();
+            let (control, button, brand) = measured.expect("one frame ran");
+            let near = |a: f32, b: f32| (a - b).abs() < 0.1;
+            assert!(
+                near(button.x, control * 0.75) && near(button.y, control * 0.75),
+                "{density:?}: button {button:?}, control {control}"
+            );
+            let larger = control + Size::BrandIcon.points() - Size::Icon.points();
+            assert!(near(brand.y, larger), "{density:?}: brand {brand:?}");
+        }
     }
 
     /// Save glows only while there is something to save, and yellow

@@ -55,11 +55,15 @@ pub enum Size {
     /// The mark inside an icon square: a checkbox's check, a group's
     /// open/closed arrow.
     IconMark,
-    /// List / chrome / process icon side.
+    /// The icon in a button, three quarters of [`Size::Icon`].
+    ButtonIcon,
+    /// List / field / process icon side.
     Icon,
     /// A column of a form: a checkbox's pair takes three, most numbers'
     /// four.
     FieldColumn,
+    /// The Sqyre shield in the toolbar's brand button.
+    BrandIcon,
     /// The smallest item cell in a tooltip's icon grid.
     TipCell,
     /// The largest: a few items fill the tooltip's width.
@@ -77,8 +81,10 @@ impl Size {
         match self {
             Self::ScrollBar => 8.0,
             Self::IconMark => 12.0,
+            Self::ButtonIcon => 13.5,
             Self::Icon => 18.0,
             Self::FieldColumn => 21.0,
+            Self::BrandIcon => 22.0,
             Self::TipCell => 40.0,
             Self::TipCellMax => 112.0,
             Self::GridCell => 64.0,
@@ -141,9 +147,11 @@ const _: () = assert!(Space::Sm.points(Density::Normal) == 4.0);
 const _: () = assert!(Space::Sm.points(Density::Spacious) == 6.0);
 const _: () = assert!(Space::Xl.points(Density::Normal) == Space::Xs.points(Density::Normal));
 const _: () = assert!(Size::ScrollBar.points() < Size::IconMark.points());
-const _: () = assert!(Size::IconMark.points() < Size::Icon.points());
+const _: () = assert!(Size::IconMark.points() < Size::ButtonIcon.points());
+const _: () = assert!(Size::ButtonIcon.points() < Size::Icon.points());
 const _: () = assert!(Size::Icon.points() < Size::FieldColumn.points());
-const _: () = assert!(Size::FieldColumn.points() < Size::ScrollMin.points());
+const _: () = assert!(Size::FieldColumn.points() < Size::BrandIcon.points());
+const _: () = assert!(Size::BrandIcon.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
 const _: () = assert!(Line::Mark.width() < Line::Focus.width());
@@ -169,8 +177,10 @@ mod tests {
         let sizes = [
             Size::ScrollBar,
             Size::IconMark,
+            Size::ButtonIcon,
             Size::Icon,
             Size::FieldColumn,
+            Size::BrandIcon,
             Size::ScrollMin,
             Size::EditorMin,
         ];

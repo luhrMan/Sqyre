@@ -318,7 +318,7 @@ pub(crate) fn search_row(
         // Capped like every editor (`layout.md`): the pair's
         // width never derives from its container alone, or an
         // auto-sized window or popup feeds it back each frame.
-        let pair_cap = ui.spacing().text_edit_width + super::bare_icon_width(ui) * 2.0;
+        let pair_cap = super::pair_cap(ui, 1);
         let pair_width = (ui.available_width() - super::bare_icon_width(ui) * trailing as f32)
             .min(pair_cap)
             .max(sqyre_theme::Size::ScrollMin.points());

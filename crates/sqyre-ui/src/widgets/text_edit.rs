@@ -184,6 +184,7 @@ fn editor_width(ui: &egui::Ui, width: Width, value: &str, hint: Option<&str>) ->
     let around = ui.spacing().button_padding.x * 2.0 + Line::Focus.width();
     (text.width().get() + around)
         .max(Size::EditorMin.points())
+        .min(ui.spacing().text_edit_width)
         .max(crate::layout::fill_width(ui) - reserve)
         .min(room)
 }
@@ -395,13 +396,8 @@ mod tests {
             fits > text && fits < text + smallest / 2.0 && fits < widest,
             "the box hugs its text: {fits} vs {text}"
         );
-        // The widest box gives up only the pair's own padding.
-        let edge = theme.space(sqyre_theme::Space::Sm) + sqyre_theme::Line::Hairline.width();
         let (long, _, widest) = measure(&"long text ".repeat(40));
-        assert!(
-            (long - (widest - edge * 2.0)).abs() < 1.0,
-            "long: {long} vs {widest}"
-        );
+        assert!((long - widest).abs() < 1.0, "long: {long} vs {widest}");
     }
 
     /// A pair's frameless editor centres its text in the editor

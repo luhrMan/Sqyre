@@ -304,10 +304,10 @@ pub(crate) fn tip_disabled(
 }
 
 /// The widest content of a surface that sizes to what it holds: one
-/// form row — the field icon, the widest editor, its icon slots,
+/// form row — the field icon, the widest editor, its icon buttons,
 /// gaps — from theme steps.
 fn content_cap(ui: &egui::Ui) -> f32 {
-    ui.spacing().text_edit_width + crate::widgets::bare_icon_width(ui) * 3.0
+    crate::widgets::pair_cap(ui, crate::widgets::FORM_PAIR_BUTTONS)
 }
 
 /// Close every popup (a pick in a menu closes it, egui's own rule
