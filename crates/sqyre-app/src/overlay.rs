@@ -444,50 +444,16 @@ fn hub_monitor(
         })
 }
 
-/// Recordings in executor order: the primary resolution's bucket
-/// first, then the rest as stored.
-fn recordings(program: &Program, primary: Option<Resolution>) -> Vec<&Coordinates> {
-    let mut out: Vec<&Coordinates> = Vec::new();
-    if let Some(res) = primary {
-        if let Some(coords) = program.coordinates.get(&res) {
-            out.push(coords);
-        }
-    }
-    for (res, coords) in &program.coordinates {
-        if Some(*res) != primary {
-            out.push(coords);
-        }
-    }
-    out
-}
-
-fn placed(
-    recorded_scale: f64,
-    slot: MonitorSlot,
-    (x, y): (i32, i32),
-    monitors: &[sqyre_ports::Monitor],
-    live_scale: f64,
-) -> (i32, i32) {
-    let recorded = if recorded_scale > 0.0 {
-        recorded_scale
-    } else {
-        1.0
-    };
-    let factor = live_scale / recorded;
-    let (x, y) = if (factor - 1.0).abs() < f64::EPSILON {
-        (x, y)
-    } else {
-        (
-            (f64::from(x) * factor).round() as i32,
-            (f64::from(y) * factor).round() as i32,
-        )
-    };
+/// Pixels recorded in `recorded` on `slot`, on the desktop. A monitor that
+/// is not connected counts as starting at 0,0; a run refuses it.
+fn placed(recorded: &Coordinates, slot: MonitorSlot, at: (i32, i32), ctx: &PlaceCtx) -> (i32, i32) {
     let index = slot.get() as usize - 1;
-    let (ox, oy) = monitors
+    let origin = ctx
+        .monitors
         .get(index)
         .map(|m| (m.rect.x, m.rect.y))
         .unwrap_or((0, 0));
-    (ox + x, oy + y)
+    recorded.on_desktop(at, ctx.live_scale, origin)
 }
 
 fn int_value(value: &ScalarValue) -> Option<i32> {
@@ -540,28 +506,34 @@ fn resolve_named_point(
     ctx: &PlaceCtx,
 ) -> Option<(i32, i32)> {
     let program = library.program(r.program.key())?;
-    for coords in recordings(program, ctx.primary) {
+    for coords in program.recordings(ctx.primary) {
         if let Some(point) = coords.points.get(r.name.key()) {
-            return placed_point(coords.scale, point, ctx);
+            return placed_point(coords, point, ctx);
         }
     }
     None
 }
 
-/// Where a point recorded at `scale` is on the desktop.
-pub(crate) fn placed_point(scale: f64, point: &Point, ctx: &PlaceCtx) -> Option<(i32, i32)> {
+/// Where a point of `recorded` is on the desktop.
+pub(crate) fn placed_point(
+    recorded: &Coordinates,
+    point: &Point,
+    ctx: &PlaceCtx,
+) -> Option<(i32, i32)> {
     let at = (int_value(&point.x)?, int_value(&point.y)?);
-    let (monitors, live) = (&ctx.monitors, ctx.live_scale);
-    Some(placed(scale, point.monitor, at, monitors, live))
+    Some(placed(recorded, point.monitor, at, ctx))
 }
 
-/// Where a search area recorded at `scale` is on the desktop.
-pub(crate) fn placed_area(scale: f64, area: &SearchArea, ctx: &PlaceCtx) -> Option<Edges> {
+/// Where a search area of `recorded` is on the desktop.
+pub(crate) fn placed_area(
+    recorded: &Coordinates,
+    area: &SearchArea,
+    ctx: &PlaceCtx,
+) -> Option<Edges> {
     let from = (int_value(&area.left_x)?, int_value(&area.top_y)?);
     let to = (int_value(&area.right_x)?, int_value(&area.bottom_y)?);
-    let (monitors, live) = (&ctx.monitors, ctx.live_scale);
-    let (left, top) = placed(scale, area.monitor, from, monitors, live);
-    let (right, bottom) = placed(scale, area.monitor, to, monitors, live);
+    let (left, top) = placed(recorded, area.monitor, from, ctx);
+    let (right, bottom) = placed(recorded, area.monitor, to, ctx);
     Some((left, top, right, bottom))
 }
 
@@ -643,10 +615,10 @@ pub(crate) fn placed_grid(
     ctx: &PlaceCtx,
 ) -> Option<PlacedGrid> {
     let program = library.program(r.program.key())?;
-    for coords in recordings(program, ctx.primary) {
+    for coords in program.recordings(ctx.primary) {
         if let Some(area) = coords.search_areas.get(r.name.key()) {
             return Some(PlacedGrid {
-                edges: placed_area(coords.scale, area, ctx)?,
+                edges: placed_area(coords, area, ctx)?,
                 rows: i32::try_from(area.rows.get()).ok()?,
                 cols: i32::try_from(area.cols.get()).ok()?,
             });
@@ -714,13 +686,41 @@ mod tests {
     use super::*;
     use sqyre_domain::MacroMeta;
     use sqyre_persist::DataDir;
-    use sqyre_ports::{test_support::SolidCapturer, DesktopRect};
+    use sqyre_ports::test_support::{FixedMonitors, SolidCapturer};
+    use sqyre_ports::{DesktopRect, MonitorLayout};
     use std::sync::Arc;
 
     fn app() -> (SqyreApp, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("tempdir");
         let data = DataDir::at(dir.path().join("data"));
         (SqyreApp::load_headless(&data).expect("app loads"), dir)
+    }
+
+    #[test]
+    fn a_button_whose_points_monitor_is_missing_is_placed_from_0_0() {
+        let library = Library::from_yaml(
+            "programs:\n  Game:\n    coordinates:\n      1920x1080:\n        points:\n          Spot: { monitor: 2, x: 10, y: 20 }\n",
+        )
+        .expect("the library loads");
+        let button = OverlayButton {
+            point: CoordRef::parse("Game~Spot"),
+            x: 7.0,
+            y: 7.0,
+            ..Default::default()
+        };
+        let first = DesktopRect::new(0, 0, 1920, 1080);
+        let second = DesktopRect::new(1920, 0, 1920, 1080);
+        let at = |rects: Vec<DesktopRect>| {
+            let ctx = PlaceCtx {
+                monitors: FixedMonitors::new(rects).monitors(),
+                primary: None,
+                live_scale: 2.0,
+                ui_scale: 1.0,
+            };
+            resolve_xy(&library, &button, &ctx)
+        };
+        assert_eq!(at(vec![first, second]), (1940, 40));
+        assert_eq!(at(vec![first]), (20, 40));
     }
 
     #[test]

@@ -61,7 +61,7 @@ impl SqyreApp {
                         Some(DataDraft::Point(open)) => &open.draft.value,
                         _ => saved,
                     };
-                    let (x, y) = placed_point(recorded.scale, point, &ctx)?;
+                    let (x, y) = placed_point(recorded, point, &ctx)?;
                     Some(marker_rect(x, y))
                 }
                 DataSelection::SearchArea(id) => {
@@ -70,7 +70,7 @@ impl SqyreApp {
                         Some(DataDraft::SearchArea(open)) => &open.draft.value,
                         _ => saved,
                     };
-                    let (left, top, right, bottom) = placed_area(recorded.scale, area, &ctx)?;
+                    let (left, top, right, bottom) = placed_area(recorded, area, &ctx)?;
                     Some(DesktopRect::from_corners(left, top, right, bottom))
                 }
                 _ => None,

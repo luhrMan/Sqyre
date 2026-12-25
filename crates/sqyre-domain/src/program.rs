@@ -511,6 +511,18 @@ impl Program {
             c.search_areas.renew_ids();
         }
     }
+
+    /// The recordings in the order a name is looked up in them: the one made
+    /// at the `live` resolution, then the others.
+    pub fn recordings(&self, live: Option<Resolution>) -> impl Iterator<Item = &Coordinates> {
+        let preferred = live.and_then(|res| self.coordinates.get(&res));
+        let others = self
+            .coordinates
+            .iter()
+            .filter(move |(res, _)| Some(**res) != live)
+            .map(|(_, coordinates)| coordinates);
+        preferred.into_iter().chain(others)
+    }
 }
 
 /// A program's own settings: which window it is, and its tags. Its
@@ -573,6 +585,29 @@ impl Default for Coordinates {
 }
 
 impl Unused for Coordinates {}
+
+impl Coordinates {
+    /// Where a position recorded here, in pixels from its monitor's corner,
+    /// is on a desktop shown at `live_scale` with that corner at `origin`.
+    pub fn on_desktop(
+        &self,
+        (x, y): (i32, i32),
+        live_scale: f64,
+        origin: (i32, i32),
+    ) -> (i32, i32) {
+        let recorded = if self.scale > 0.0 { self.scale } else { 1.0 };
+        let factor = live_scale / recorded;
+        let (x, y) = if (factor - 1.0).abs() < f64::EPSILON {
+            (x, y)
+        } else {
+            (
+                (f64::from(x) * factor).round() as i32,
+                (f64::from(y) * factor).round() as i32,
+            )
+        };
+        (origin.0 + x, origin.1 + y)
+    }
+}
 
 /// One pixel on a monitor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, crate::Fields)]
@@ -1041,5 +1076,40 @@ mod tests {
         assert!(!mask.unused(Mask::RADIUS));
         assert!(mask.unused(Mask::BASE) && mask.unused(Mask::HEIGHT));
         assert!(mask.ignores(&Mask::BASE));
+    }
+
+    #[test]
+    fn the_live_resolutions_recording_comes_first_and_each_comes_once() {
+        let at = |w: u32, h: u32| {
+            let side = |n| NonZeroU32::new(n).unwrap();
+            Resolution::new(side(w), side(h))
+        };
+        let mut program = Program::default();
+        for (res, scale) in [(at(800, 600), 1.0), (at(1920, 1080), 2.0)] {
+            let recorded = Coordinates {
+                scale,
+                ..Default::default()
+            };
+            program.coordinates.insert(res, recorded);
+        }
+        let order = |live| -> Vec<f64> { program.recordings(live).map(|c| c.scale).collect() };
+        assert_eq!(order(Some(at(1920, 1080))), [2.0, 1.0]);
+        assert_eq!(order(Some(at(640, 480))), [1.0, 2.0], "not recorded at");
+        assert_eq!(order(None), [1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_recorded_position_scales_then_moves_to_its_monitor() {
+        let at = |scale: f64| Coordinates {
+            scale,
+            ..Default::default()
+        };
+        assert_eq!(at(1.0).on_desktop((10, 20), 1.0, (1920, 0)), (1930, 20));
+        assert_eq!(at(1.25).on_desktop((10, 20), 2.5, (1920, 5)), (1940, 45));
+        assert_eq!(
+            at(0.0).on_desktop((10, 20), 2.0, (0, 0)),
+            (20, 40),
+            "a scale that is none counts as 1"
+        );
     }
 }

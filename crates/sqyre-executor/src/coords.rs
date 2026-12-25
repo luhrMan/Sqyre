@@ -160,14 +160,6 @@ impl<'a> Coords<'a> {
             })
     }
 
-    /// The recordings to read, the live resolution's first.
-    fn recordings(&self, program: &'a Program) -> impl Iterator<Item = &'a Coordinates> + 'a {
-        let preferred = self
-            .resolution
-            .and_then(|res| program.coordinates.get(&res));
-        preferred.into_iter().chain(program.coordinates.values())
-    }
-
     fn origin(&self, slot: MonitorSlot) -> Result<(i32, i32), CoordError> {
         let index = slot.get() as usize - 1;
         match self.monitors.get(index) {
@@ -180,29 +172,14 @@ impl<'a> Coords<'a> {
         }
     }
 
-    /// Recorded pixels on `slot`, on the live desktop.
+    /// Pixels recorded in `recorded` on `slot`, on the live desktop.
     fn place(
         &self,
-        recorded_scale: f64,
+        recorded: &Coordinates,
         slot: MonitorSlot,
-        (x, y): (i32, i32),
+        at: (i32, i32),
     ) -> Result<(i32, i32), CoordError> {
-        let recorded = if recorded_scale > 0.0 {
-            recorded_scale
-        } else {
-            1.0
-        };
-        let factor = self.scale / recorded;
-        let (x, y) = if (factor - 1.0).abs() < f64::EPSILON {
-            (x, y)
-        } else {
-            (
-                (f64::from(x) * factor).round() as i32,
-                (f64::from(y) * factor).round() as i32,
-            )
-        };
-        let (ox, oy) = self.origin(slot)?;
-        Ok((ox + x, oy + y))
+        Ok(recorded.on_desktop(at, self.scale, self.origin(slot)?))
     }
 
     pub(crate) fn point(
@@ -233,8 +210,8 @@ impl<'a> Coords<'a> {
         vars: &VariableStore,
     ) -> Result<(i32, i32), CoordError> {
         let program = self.program(&r.program)?;
-        let (coords, point) = self
-            .recordings(program)
+        let (coords, point) = program
+            .recordings(self.resolution)
             .find_map(|c| Some((c, c.points.get(r.name.key())?)))
             .ok_or_else(|| CoordError::NoPoint {
                 program: r.program.clone(),
@@ -245,7 +222,7 @@ impl<'a> Coords<'a> {
         if live(&[&point.x, &point.y]) {
             return Ok((x, y));
         }
-        self.place(coords.scale, point.monitor, (x, y))
+        self.place(coords, point.monitor, (x, y))
     }
 
     /// The whole search area `r` names, with its grid.
@@ -255,8 +232,8 @@ impl<'a> Coords<'a> {
         vars: &VariableStore,
     ) -> Result<Grid, CoordError> {
         let program = self.program(&r.program)?;
-        let (coords, area) = self
-            .recordings(program)
+        let (coords, area) = program
+            .recordings(self.resolution)
             .find_map(|c| Some((c, c.search_areas.get(r.name.key())?)))
             .ok_or_else(|| CoordError::NoArea {
                 program: r.program.clone(),
@@ -269,8 +246,8 @@ impl<'a> Coords<'a> {
         let edges = if live(&[&area.left_x, &area.top_y, &area.right_x, &area.bottom_y]) {
             (left, top, right, bottom)
         } else {
-            let (l, t) = self.place(coords.scale, area.monitor, (left, top))?;
-            let (r, b) = self.place(coords.scale, area.monitor, (right, bottom))?;
+            let (l, t) = self.place(coords, area.monitor, (left, top))?;
+            let (r, b) = self.place(coords, area.monitor, (right, bottom))?;
             (l, t, r, b)
         };
         Ok(Grid {
