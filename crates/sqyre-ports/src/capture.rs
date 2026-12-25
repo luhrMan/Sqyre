@@ -62,6 +62,10 @@ pub trait ScreenCapturer: Send + Sync {
 
     /// The pixels of `rect`, which lies inside [`Self::virtual_bounds`].
     fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError>;
+
+    /// Whether captures include Sqyre's overlay buttons. While they do not,
+    /// a capture never answers with a frame from before the buttons went.
+    fn set_buttons_in_detection(&self, include: bool);
 }
 
 /// The pixels of `area`, clamped to the desktop first.

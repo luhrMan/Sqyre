@@ -39,6 +39,7 @@ pub struct SolidCapturer {
     bounds: DesktopRect,
     color: [u8; 3],
     frame: Mutex<u64>,
+    buttons_in_detection: Mutex<Vec<bool>>,
 }
 
 impl SolidCapturer {
@@ -47,7 +48,13 @@ impl SolidCapturer {
             bounds,
             color,
             frame: Mutex::new(1),
+            buttons_in_detection: Mutex::default(),
         }
+    }
+
+    /// What "appear in detection" was set to, in order.
+    pub fn buttons_in_detection(&self) -> Vec<bool> {
+        self.buttons_in_detection.lock().clone()
     }
 }
 
@@ -93,6 +100,10 @@ impl ScreenCapturer for SolidCapturer {
             rect,
             frame: FrameToken::new(frame),
         })
+    }
+
+    fn set_buttons_in_detection(&self, include: bool) {
+        self.buttons_in_detection.lock().push(include);
     }
 }
 
@@ -179,6 +190,8 @@ pub enum Sent {
     Key(Key, Stroke),
     Char(char),
     Clipboard(String),
+    ClearForRun,
+    SettleForRun,
     ReleaseAll,
 }
 
@@ -237,6 +250,14 @@ impl Input for RecordingInput {
 }
 
 impl HeldInputs for RecordingInput {
+    fn clear_for_run(&self) {
+        self.sent.lock().push(Sent::ClearForRun);
+    }
+
+    fn settle_for_run(&self) {
+        self.sent.lock().push(Sent::SettleForRun);
+    }
+
     fn release_all(&self) -> Result<(), InputError> {
         self.push(Sent::ReleaseAll)
     }

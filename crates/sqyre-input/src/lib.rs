@@ -20,9 +20,11 @@ use linux as platform;
 use win as platform;
 
 #[cfg(target_os = "android")]
-pub use android::{prepare_for_automation, release_held_inputs, OsAutomation};
+pub use android::{
+    prepare_for_automation, release_held_inputs, settle_for_automation, OsAutomation,
+};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub use desktop::release_held_inputs;
 pub use os::{OsHeldInputs, OsInput};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub use platform::{prepare_for_automation, OsAutomation};
+pub use platform::{prepare_for_automation, settle_for_automation, OsAutomation};

@@ -123,6 +123,10 @@ impl ScreenCapturer for OsCapture {
             frame: FrameToken::new(token),
         })
     }
+
+    fn set_buttons_in_detection(&self, include: bool) {
+        crate::set_overlay_buttons_in_detection(include);
+    }
 }
 
 impl CaptureSession for OsCapture {

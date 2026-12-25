@@ -10,7 +10,7 @@ use crate::held::{release_held_into, HeldReleaseSink};
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
 use sqyre_domain::{Key, MouseButton};
-use sqyre_ports::InputError;
+use sqyre_ports::{diag::note, InputError};
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -150,57 +150,54 @@ impl HeldReleaseSink for NativeHeldSink {
 ///
 /// Call from the **UI thread** (e.g. inside the Start click handler). winit's
 /// `SetCapture` / `ReleaseCapture` are thread-affine — calling this on the run
-/// worker never clears capture taken by the Start button.
+/// worker never clears capture taken by the Start button. It never waits:
+/// the run worker does, in [`settle_for_automation`].
 pub fn prepare_for_automation() {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, ReleaseCapture, SendInput, INPUT, INPUT_0, INPUT_MOUSE,
-        MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTUP, MOUSEINPUT, VK_LBUTTON,
-        VK_MBUTTON, VK_RBUTTON,
-    };
+    use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
 
     // Warm the unlock HWND on the UI thread so Move workers never pay CreateWindow.
-    let _ = win_cursor::ensure_unlock_hwnd();
-
-    // SAFETY: ReleaseCapture / GetAsyncKeyState / SendInput use process-global input
-    // state; INPUT values are stack locals.
-    unsafe {
-        let _ = ReleaseCapture();
-
-        // MSDN: SendInput does not clear already-pressed buttons — correct them first.
-        for flag in [
-            MOUSEEVENTF_LEFTUP,
-            MOUSEEVENTF_RIGHTUP,
-            MOUSEEVENTF_MIDDLEUP,
-        ] {
-            let input = INPUT {
-                r#type: INPUT_MOUSE,
-                Anonymous: INPUT_0 {
-                    mi: MOUSEINPUT {
-                        dx: 0,
-                        dy: 0,
-                        mouseData: 0,
-                        dwFlags: flag,
-                        time: 0,
-                        dwExtraInfo: 0,
-                    },
-                },
-            };
-            let _ = SendInput(&[input], std::mem::size_of::<INPUT>() as i32);
-        }
-
-        let deadline = std::time::Instant::now() + Duration::from_millis(500);
-        while std::time::Instant::now() < deadline {
-            let down = ((GetAsyncKeyState(VK_LBUTTON.0 as i32) as u16) & 0x8000) != 0
-                || ((GetAsyncKeyState(VK_RBUTTON.0 as i32) as u16) & 0x8000) != 0
-                || ((GetAsyncKeyState(VK_MBUTTON.0 as i32) as u16) & 0x8000) != 0;
-            if !down {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        // Let the Start-button mouse-up / capture release fully settle.
-        std::thread::sleep(Duration::from_millis(50));
+    if win_cursor::ensure_unlock_hwnd().is_none() {
+        note("input: no cursor-unlock window; a game holding the cursor may refuse moves");
     }
+    // SAFETY: releases this thread's own mouse capture; no handles involved.
+    if let Err(error) = unsafe { ReleaseCapture() } {
+        note(&format!("input: mouse capture not released: {error}"));
+    }
+    // MSDN: SendInput does not clear already-pressed buttons — correct them
+    // first. Only those: an up without a down opens a context menu in some apps.
+    for button in buttons_down() {
+        if let Err(error) = send_button(button, false) {
+            note(&format!("input: {button:?} not released: {error:?}"));
+        }
+    }
+}
+
+/// Wait on the run worker until the buttons [`prepare_for_automation`] let go
+/// of read as up.
+pub fn settle_for_automation() {
+    let up = desktop::poll_until(|| buttons_down().is_empty(), std::thread::sleep);
+    if !up {
+        note("input: a mouse button is still down as the run starts");
+    }
+    // Let the Start-button mouse-up / capture release fully settle.
+    std::thread::sleep(Duration::from_millis(50));
+}
+
+/// The mouse buttons Windows reads as held right now.
+fn buttons_down() -> Vec<MouseButton> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    };
+    [
+        (MouseButton::Left, VK_LBUTTON),
+        (MouseButton::Right, VK_RBUTTON),
+        (MouseButton::Middle, VK_MBUTTON),
+    ]
+    .into_iter()
+    // SAFETY: reads process-global key state by code; the sign bit means down.
+    .filter(|(_, vk)| unsafe { GetAsyncKeyState(i32::from(vk.0)) } < 0)
+    .map(|(button, _)| button)
+    .collect()
 }
 
 /// Windows cursor unlock + absolute move helpers.

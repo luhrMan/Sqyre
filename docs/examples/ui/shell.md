@@ -35,6 +35,10 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. A prompt that was already waiting stays, and answering it with a change is refused until the run ends. When a shortcut may act at all is in [surfaces.md](surfaces.md).
 - The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. A jump to a program or into one leads with that program's saved icon when it has one, and a jump to an item with the item's own icon.
 
+### Starting
+
+- On Windows a release build opens only its own window, never a console. `--version` and `--help` open no window: they print to the terminal Sqyre was started from.
+
 ### Tray
 
 - The desktop app installs a system-tray icon at startup. Its menu is Focus window, Hide application (checked while the window is hidden) and Quit, with a separator before Quit; left-clicking the icon while the window is hidden shows it.

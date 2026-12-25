@@ -66,5 +66,14 @@ pub trait Input: Send + Sync {
 
 /// Keys and buttons a run left down, released when it ends however it ends.
 pub trait HeldInputs: Send + Sync {
+    /// Let go of the pointer and of mouse buttons still down, so a run's
+    /// first click is its own. Call on the UI thread as a run starts:
+    /// Windows gives a pointer grab back only to the thread that holds it.
+    fn clear_for_run(&self);
+
+    /// Wait, briefly and bounded, until [`Self::clear_for_run`] has taken
+    /// effect. Call on the run's thread, before its first action.
+    fn settle_for_run(&self);
+
     fn release_all(&self) -> Result<(), InputError>;
 }

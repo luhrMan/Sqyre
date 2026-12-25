@@ -103,6 +103,11 @@ impl Input for TimedInput {
 }
 
 impl HeldInputs for TimedInput {
+    /// The app clears and settles before it launches; a run never does.
+    fn clear_for_run(&self) {}
+
+    fn settle_for_run(&self) {}
+
     fn release_all(&self) -> Result<(), InputError> {
         self.send(Sent::ReleaseAll)
     }
@@ -365,6 +370,10 @@ impl ScreenCapturer for FlakyCapturer {
         }
         drop(fails);
         self.inner.capture(rect, freshness)
+    }
+
+    fn set_buttons_in_detection(&self, include: bool) {
+        self.inner.set_buttons_in_detection(include);
     }
 }
 
