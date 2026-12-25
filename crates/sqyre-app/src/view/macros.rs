@@ -49,25 +49,25 @@ impl MacroCenterKind {
         }
     }
 
-    /// The view's path: the tab's `Select` target.
-    pub fn path(self) -> Path {
-        Path::named(match self {
+    /// The view's name in its path.
+    fn path_name(self) -> &'static str {
+        match self {
             MacroCenterKind::Tree => "macro-view-tree",
             MacroCenterKind::Variables => "macro-view-variables",
             MacroCenterKind::AiBuilder => "macro-view-ai",
             MacroCenterKind::YamlBuilder => "macro-view-yaml",
-        })
+        }
+    }
+
+    /// The view's path: the tab's `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(self.path_name())
     }
 
     /// The landed centre view a named path selects, if any.
     pub fn from_path_name(name: &str) -> Option<MacroCenterKind> {
-        match name {
-            "macro-view-tree" => Some(MacroCenterKind::Tree),
-            "macro-view-variables" => Some(MacroCenterKind::Variables),
-            "macro-view-ai" => Some(MacroCenterKind::AiBuilder),
-            "macro-view-yaml" => Some(MacroCenterKind::YamlBuilder),
-            _ => None,
-        }
+        let mut views = MacroCenterKind::LANDED.iter().copied();
+        views.find(|view| view.path_name() == name)
     }
 }
 

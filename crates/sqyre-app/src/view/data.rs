@@ -78,9 +78,9 @@ impl DataTab {
         }
     }
 
-    /// The tab's path: its `Select` target.
-    pub fn path(self) -> Path {
-        Path::named(match self {
+    /// The tab's name in its path.
+    fn path_name(self) -> &'static str {
+        match self {
             DataTab::Programs => "data-tab-programs",
             DataTab::Items => "data-tab-items",
             DataTab::Points => "data-tab-points",
@@ -90,23 +90,18 @@ impl DataTab {
             DataTab::OverlayButtons => "data-tab-overlay-buttons",
             DataTab::ScreenCap => "data-tab-screen-cap",
             DataTab::MatchCheck => "data-tab-match-check",
-        })
+        }
+    }
+
+    /// The tab's path: its `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(self.path_name())
     }
 
     /// The landed tab a named path selects, if any.
     pub fn from_path_name(name: &str) -> Option<DataTab> {
-        match name {
-            "data-tab-programs" => Some(DataTab::Programs),
-            "data-tab-items" => Some(DataTab::Items),
-            "data-tab-points" => Some(DataTab::Points),
-            "data-tab-search-areas" => Some(DataTab::SearchAreas),
-            "data-tab-masks" => Some(DataTab::Masks),
-            "data-tab-atlases" => Some(DataTab::Atlases),
-            "data-tab-overlay-buttons" => Some(DataTab::OverlayButtons),
-            "data-tab-screen-cap" => Some(DataTab::ScreenCap),
-            "data-tab-match-check" => Some(DataTab::MatchCheck),
-            _ => None,
-        }
+        let mut tabs = DataTab::ALL.iter().copied();
+        tabs.find(|tab| tab.path_name() == name)
     }
 
     /// Whether this tab uses what it lists without changing it.

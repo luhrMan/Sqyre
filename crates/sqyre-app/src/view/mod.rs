@@ -67,23 +67,24 @@ impl PageKind {
         }
     }
 
-    /// The page's path: the tab's `Select` target.
-    pub fn path(self) -> Path {
-        Path::named(match self {
+    /// The page's name in its path.
+    fn path_name(self) -> &'static str {
+        match self {
             PageKind::Macros => "page-macros",
             PageKind::Data => "page-data",
             PageKind::Settings => "page-settings",
-        })
+        }
+    }
+
+    /// The page's path: the tab's `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(self.path_name())
     }
 
     /// The landed page a named path selects, if any.
     pub fn from_path_name(name: &str) -> Option<PageKind> {
-        match name {
-            "page-macros" => Some(PageKind::Macros),
-            "page-data" => Some(PageKind::Data),
-            "page-settings" => Some(PageKind::Settings),
-            _ => None,
-        }
+        let mut pages = PageKind::LANDED.iter().copied();
+        pages.find(|page| page.path_name() == name)
     }
 }
 

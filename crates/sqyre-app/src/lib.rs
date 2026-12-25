@@ -1312,15 +1312,11 @@ impl SqyreApp {
                 // offered are exactly those). Leaving a page closes its
                 // surfaces first (shell.md, surfaces.md).
                 if let Some(page) = PageKind::from_path_name(name) {
-                    if PageKind::LANDED.contains(&page) {
-                        self.show_page(page);
-                    }
+                    self.show_page(page);
                 }
                 // A centre-view tab, likewise only for landed views.
                 if let Some(kind) = MacroCenterKind::from_path_name(name) {
-                    if MacroCenterKind::LANDED.contains(&kind) {
-                        self.macro_view = kind;
-                    }
+                    self.macro_view = kind;
                 }
                 // A settings section row.
                 if let Some(section) = SettingsSection::from_path_name(name) {

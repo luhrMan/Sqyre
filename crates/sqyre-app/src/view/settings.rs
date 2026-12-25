@@ -96,9 +96,9 @@ impl SettingsSection {
         }
     }
 
-    /// The section's path: its nav row's `Select` target.
-    pub fn path(self) -> Path {
-        Path::named(match self {
+    /// The section's name in its path.
+    fn path_name(self) -> &'static str {
+        match self {
             SettingsSection::General => "settings-general",
             SettingsSection::ActionDefaults => "settings-action-defaults",
             SettingsSection::Appearance => "settings-appearance",
@@ -106,21 +106,18 @@ impl SettingsSection {
             SettingsSection::Sound => "settings-sound",
             SettingsSection::Permissions => "settings-permissions",
             SettingsSection::Data => "settings-data",
-        })
+        }
+    }
+
+    /// The section's path: its nav row's `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(self.path_name())
     }
 
     /// The section a named path selects, if any.
     pub fn from_path_name(name: &str) -> Option<SettingsSection> {
-        match name {
-            "settings-general" => Some(SettingsSection::General),
-            "settings-action-defaults" => Some(SettingsSection::ActionDefaults),
-            "settings-appearance" => Some(SettingsSection::Appearance),
-            "settings-overlay" => Some(SettingsSection::Overlay),
-            "settings-sound" => Some(SettingsSection::Sound),
-            "settings-permissions" => Some(SettingsSection::Permissions),
-            "settings-data" => Some(SettingsSection::Data),
-            _ => None,
-        }
+        let mut sections = SettingsSection::ALL.iter().copied();
+        sections.find(|section| section.path_name() == name)
     }
 }
 
