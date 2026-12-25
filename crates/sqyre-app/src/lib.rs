@@ -72,16 +72,12 @@ use sqyre_bridges::Bridges;
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, Intent, Jobs, LibraryCx, Path, ProblemMark, Problems, Segment,
-    Severity,
+    App, Command, Frame, FrameCx, Intent, Jobs, Path, ProblemMark, Problems, Segment, Severity,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
 use backups::BackupState;
-use catalog::{
-    build_coord_geometries, build_ref_options, load_item_icons, load_program_icons, ItemIcons,
-    LibraryCatalog, LibraryLookup,
-};
+use catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
 use confirms::{PendingDelete, PendingReplace};
 use control::Control;
 use data::draft::DataDraft;
@@ -483,57 +479,43 @@ impl SqyreApp {
     }
 
     /// Rebuild every derived cache from the library. Called when it
-    /// changed (and once at load), never per frame.
+    /// changed (and once at load), never per frame. Each step reads the
+    /// library; what else it needs of the steps before it is said beside it.
     fn refresh_derived(&mut self) {
         self.refreshed = self.core.library.generation;
-        self.overlay.refresh();
         self.recomputes += 1;
+        self.overlay.refresh();
         // An image saved over an old one keeps its path, so a kept
         // template would still show the old picture.
         self.core.platform.adapters.templates.forget();
-        let library = self.core.library.handle.library().clone();
         self.macros.follow_selection(&self.core);
-        // The saved program icons freshen first: the macro rows'
-        // group icons and the tree rows' program icons below read
-        // this refresh's map, not the last one's.
-        self.core.library.program_icons = load_program_icons(&library, &self.core.library.data_dir);
-        self.core.library.item_icons = load_item_icons(&library, &self.core.library.data_dir);
+        self.core.library.read_icons();
         self.hotkey_tags.refresh(&mut self.core);
-        self.macros.rebuild_list(&self.core.library);
+        // The icons are on its group headers and tree rows, the armed tags
+        // on its switches, and its tree is the followed selection's.
         self.macros.refresh(&self.core);
         self.data.refresh(&self.core);
-        self.core.library.lookup = Arc::new(LibraryLookup::new(library.clone()));
-        self.core.library.catalog = Arc::new(LibraryCatalog::new(
-            library.clone(),
-            self.core.library.data_dir.clone(),
-        ));
-        let program_icons = self.core.library.program_icons.clone();
-        let options = build_ref_options(&library, &program_icons, &self.core.library.item_icons);
-        let geometries = build_coord_geometries(
-            &library,
-            &self.core.library.data_dir,
-            self.core.library.primary,
-        );
-        self.core.cx.set_library(LibraryCx {
-            options,
-            geometries,
-            program_icons,
-        });
-        self.core.cx.set_panels(
-            self.core.settings.value.ui.left_panel_open,
-            self.core.settings.value.ui.right_panel_open,
-        );
+        // The icons are in the reference pickers.
+        self.core.offer_library();
+        settings::show_panels(&mut self.core);
+        // The followed selection's variables, and the item icons.
         self.macros
             .sync_fields(&mut self.core, self.settings.open_default());
-        // The hotkey chords follow the macros' hotkeys and tags.
+        // The armed tags pick the hotkeys.
         hotkey_tags::bind_hotkeys(&mut self.core);
+        // The icons are on its rows, and the followed selection decides what
+        // it offers.
         self.rebuild_palette();
-        self.logs.refresh(&library);
+        self.logs.refresh(self.core.library.handle.library());
+        // The tree's action may have an open form, which was rebased.
         self.macros.warn_unknown_variables(&mut self.core);
+        // Every report of the steps above, on the rows they made.
         self.refresh_problem_flags();
+        // The Data Editor's followed selection and the new catalog. It may
+        // read the selected program's icon again, into what was offered.
         self.data.derive(&mut self.core);
-        // The Android kit snapshot follows the same rebuild: a
-        // commit (or reload) replaces it wholesale, a frame never
+        // The new lookup and catalog, and the settings with the chosen tags
+        // written back: a commit replaces the kit wholesale, a frame never
         // touches it.
         let kit = self.build_kit();
         let lookup = Arc::clone(&self.core.library.lookup);

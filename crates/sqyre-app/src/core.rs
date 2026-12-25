@@ -13,9 +13,12 @@ use sqyre_persist::{
     DataDir, Library, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer,
 };
 use sqyre_ports::Cue;
-use sqyre_ui::{FrameCx, Jobs, Path, Problem, Problems};
+use sqyre_ui::{FrameCx, Jobs, LibraryCx, Path, Problem, Problems};
 
-use crate::catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
+use crate::catalog::{
+    build_coord_geometries, build_ref_options, load_item_icons, load_program_icons, ItemIcons,
+    LibraryCatalog, LibraryLookup,
+};
 use crate::services::{AdapterSet, PromptService, SharedSinks};
 
 /// The services and library data every area can reach.
@@ -62,6 +65,13 @@ impl LibraryData {
     /// The tags whose macros' hotkeys are armed now; none arms them all.
     pub(crate) fn armed_tags(&self) -> &[TagName] {
         self.followed_tags.as_deref().unwrap_or(&self.live_filters)
+    }
+
+    /// Read the saved icons from the library's files.
+    pub(crate) fn read_icons(&mut self) {
+        let library = self.handle.library();
+        self.program_icons = load_program_icons(library, &self.data_dir);
+        self.item_icons = load_item_icons(library, &self.data_dir);
     }
 
     /// Hold a freshly loaded library in place of this one.
@@ -118,6 +128,21 @@ impl Core {
         }
         let mut after = held(self.library.handle.library()).into_iter();
         after.find(|one| !before.contains(one))
+    }
+
+    /// Give the runs and the fields the library as it is now, with the icons
+    /// read last.
+    pub(crate) fn offer_library(&mut self) {
+        let data = &mut self.library;
+        let library = data.handle.library().clone();
+        data.lookup = Arc::new(LibraryLookup::new(library.clone()));
+        let catalog = LibraryCatalog::new(library.clone(), data.data_dir.clone());
+        data.catalog = Arc::new(catalog);
+        self.cx.set_library(LibraryCx {
+            options: build_ref_options(&library, &data.program_icons, &data.item_icons),
+            geometries: build_coord_geometries(&library, &data.data_dir, data.primary),
+            program_icons: data.program_icons.clone(),
+        });
     }
 
     /// Open a folder outside Sqyre. Success clears any earlier failure

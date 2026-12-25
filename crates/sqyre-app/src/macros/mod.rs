@@ -244,7 +244,7 @@ impl MacroPage {
         self.actions.deselect(&core.report);
     }
 
-    /// List the macros again: with a library change, or other hotkey tags.
+    /// List the macros again.
     pub(crate) fn rebuild_list(&mut self, data: &LibraryData) {
         self.list.rebuild_rows(data);
     }
@@ -255,8 +255,10 @@ impl MacroPage {
         self.actions.mark_problems(core);
     }
 
-    /// Follow a library change in the parts that show the selected macro.
+    /// Follow a library change in the list and the parts that show the
+    /// selected macro.
     pub(crate) fn refresh(&mut self, core: &Core) {
+        self.rebuild_list(&core.library);
         self.actions.refresh(core, self.selection.loaded);
         self.meta.refresh(core);
         self.variables.refresh(core, self.selection.loaded);

@@ -276,6 +276,12 @@ pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
         SidePanel::Right => &mut ui.right_panel_open,
     };
     *open = !*open;
+    show_panels(core);
+}
+
+/// Show the side panels the settings have open.
+pub(crate) fn show_panels(core: &mut Core) {
+    let ui = &core.settings.value.ui;
     core.cx.set_panels(ui.left_panel_open, ui.right_panel_open);
 }
 
