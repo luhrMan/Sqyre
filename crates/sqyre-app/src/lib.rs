@@ -234,10 +234,9 @@ pub struct SqyreApp {
     var_draft: DraftSlot<sqyre_domain::VariableDecl>,
     /// Declared-variable rows for the selected macro (derived at refresh).
     variable_rows: Vec<VariableRow>,
-    /// Built-in catalog rows (`name — description`), monitor-count sized.
+    /// Built-in catalog rows (`name — description`), for the monitors
+    /// there were at startup.
     builtin_rows: Vec<(String, &'static str)>,
-    /// Live monitor count at load, for the built-ins catalog.
-    monitor_count: usize,
     /// The runtime variables as last snapshotted for the Variables
     /// view (read live there; untouched in other views).
     runtime_snapshot: Vec<(String, String)>,
@@ -578,7 +577,11 @@ impl SqyreApp {
         let (macro_sort, items_sort) = saved_sorts(&settings);
         let mut cx = FrameCx::new(problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
-        let monitor_count = adapters.monitors.monitors().len();
+        let builtin_rows =
+            sqyre_domain::builtin_variable_catalog(adapters.monitors.monitors().len())
+                .into_iter()
+                .map(|info| (info.name.as_str().to_string(), info.description))
+                .collect();
         let tray = adapters.tray.clone();
         let mut app = Self {
             core: Core {
@@ -690,8 +693,7 @@ impl SqyreApp {
             selected_variable: None,
             var_draft: DraftSlot::default(),
             variable_rows: Vec::new(),
-            builtin_rows: Vec::new(),
-            monitor_count,
+            builtin_rows,
             runtime_snapshot: Vec::new(),
             yaml_text: String::new(),
             yaml_loaded_text: String::new(),
@@ -1003,10 +1005,6 @@ impl SqyreApp {
             }
         }
         self.recompute_variable_rows();
-        self.builtin_rows = sqyre_domain::builtin_variable_catalog(self.monitor_count)
-            .into_iter()
-            .map(|info| (info.name.as_str().to_string(), info.description))
-            .collect();
         // The variable draft rebases like the others when its base moved.
         if self.var_draft.rebase(&library) {
             if let Some(draft) = self.var_draft.get() {
