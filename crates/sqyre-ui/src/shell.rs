@@ -257,6 +257,10 @@ impl Shell {
         }
         self.tray_hidden = now_tray_hidden;
         if cx.take_focus_request() {
+            // X11 does not focus a minimized window.
+            if ctx.input(|i| i.viewport().minimized == Some(true)) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            }
             ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
         }
         let closed = ctx.input(|i| i.viewport().close_requested());
@@ -711,10 +715,13 @@ mod tests {
         app.cx.request_focus();
         let output = ctx.run_logic(&input, |ctx| shell.poll(ctx, &mut app));
         assert_eq!(app.calls.polls, 2);
-        assert!(output
-            .viewport_commands
-            .get(&egui::ViewportId::ROOT)
-            .is_some_and(|commands| commands.contains(&egui::ViewportCommand::Focus)));
+        assert_eq!(
+            output.viewport_commands.get(&egui::ViewportId::ROOT),
+            Some(&vec![
+                egui::ViewportCommand::Minimized(false),
+                egui::ViewportCommand::Focus
+            ])
+        );
     }
 
     #[test]
