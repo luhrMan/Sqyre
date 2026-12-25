@@ -13,8 +13,12 @@ pub(crate) mod screen_pick;
 mod temporary;
 mod variables;
 
-use sqyre_domain::{kind, Action, EntityId, EntityName, Macro, MacroMeta, TagName};
+use sqyre_domain::{
+    kind, Action, CoordRef, EntityId, EntityName, Macro, MacroMeta, Resolution, TagName,
+};
 use sqyre_persist::{Draft, Library, Op, UiSettings};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_ports::DesktopRect;
 use sqyre_ui::{Command, Path, Segment, TreeMove, TreeRow};
 
 use crate::confirms::PendingRename;
@@ -34,6 +38,7 @@ use key_record::{KeyField, KeyForm, KeyRecorder};
 use list::MacroList;
 use meta::Meta;
 use ref_picker::RefPicker;
+use screen_pick::{Answer, ScreenPicker};
 use variables::Variables;
 
 type MacroId = EntityId<kind::Macro>;
@@ -48,6 +53,7 @@ pub(crate) struct MacroPage {
     popup: Option<TreePopup>,
     ref_picker: RefPicker,
     key_recorder: KeyRecorder,
+    screen_picker: ScreenPicker,
     list: MacroList,
     meta: Meta,
     actions: Actions,
@@ -153,6 +159,7 @@ impl MacroPage {
             popup: None,
             ref_picker: RefPicker::default(),
             key_recorder: KeyRecorder::default(),
+            screen_picker: ScreenPicker::default(),
             list: MacroList::new(ui),
             meta: Meta::default(),
             actions: Actions::default(),
@@ -360,7 +367,7 @@ impl MacroPage {
     /// show: that of `default`, the action default being edited, else the
     /// selected action's.
     pub(crate) fn open_ref_picker(&mut self, default: Option<&Action>, path: &Path) {
-        let form = default.or_else(|| self.actions.edited_action());
+        let form = self.actions.form_on_show(default);
         self.ref_picker.open(form, path);
     }
 
@@ -386,7 +393,7 @@ impl MacroPage {
         default: Option<&Action>,
         path: &Path,
     ) -> Option<FieldEdit> {
-        let form = default.or_else(|| self.actions.edited_action());
+        let form = self.actions.form_on_show(default);
         self.ref_picker.picked(core, form, path)
     }
 
@@ -396,7 +403,7 @@ impl MacroPage {
         core: &Core,
         default: Option<&Action>,
     ) -> Option<RefPickerView> {
-        let form = default.or_else(|| self.actions.edited_action());
+        let form = self.actions.form_on_show(default);
         self.ref_picker.view(core, form)
     }
 
@@ -408,7 +415,7 @@ impl MacroPage {
             (KeyForm::Settings, rest, self.meta.key_field(rest)?)
         } else {
             let rest = field.strip_prefix(ACTION_FORM)?;
-            let form = default.or_else(|| self.actions.edited_action())?;
+            let form = self.actions.form_on_show(default)?;
             (KeyForm::Action, rest, key_field_at(&form.kind, rest)?)
         };
         Some(KeyField {
@@ -451,6 +458,60 @@ impl MacroPage {
     /// Follow the keys pressed, for the recorder.
     pub(crate) fn poll_key_record(&mut self, core: &Core) {
         self.key_recorder.poll(&core.platform.bridges.chords);
+    }
+
+    /// Pick on the desktop for the field with the button at `path`: one of
+    /// the form on show, or of a run's Prompt.
+    pub(crate) fn pick_on_screen(&mut self, core: &Core, default: Option<&Action>, path: &Path) {
+        let form = self.actions.form_on_show(default);
+        self.screen_picker.arm_for(core, form, path);
+    }
+
+    /// Pick an area on the desktop for Screen Cap, which is at `path`.
+    pub(crate) fn pick_shot_area(&mut self, core: &Core, path: &Path) {
+        self.screen_picker.arm_for_shot(core, path);
+    }
+
+    /// Whether something is being picked on the desktop.
+    pub(crate) fn picks_on_screen(&self) -> bool {
+        self.screen_picker.is_armed()
+    }
+
+    /// The question of the run's Prompt that is picked for.
+    pub(crate) fn picked_question(&self) -> Option<usize> {
+        self.screen_picker.question()
+    }
+
+    /// What a cells pick outlines on the desktop, and what it marks.
+    /// `answered` is the area the question picked for has now.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(crate) fn cell_pick_marks(
+        &self,
+        core: &Core,
+        default: Option<&Action>,
+        answered: Option<CoordRef<kind::SearchArea>>,
+    ) -> Option<(DesktopRect, Vec<(i32, i32)>)> {
+        let form = self.actions.form_on_show(default);
+        self.screen_picker.cell_marks(core, form, answered)
+    }
+
+    /// End a pick the run's Prompt asked for: the Prompt is gone.
+    pub(crate) fn drop_prompt_pick(&mut self, core: &Core) {
+        self.screen_picker.drop_prompt_pick(core);
+    }
+
+    /// The next thing picked on the desktop, to be put where it goes
+    /// before the one after is asked for. A new point or area is made at
+    /// the `primary` resolution.
+    pub(crate) fn poll_screen_pick(
+        &mut self,
+        core: &mut Core,
+        default: Option<&Action>,
+        answered: Option<CoordRef<kind::SearchArea>>,
+        primary: Option<Resolution>,
+    ) -> Option<Answer> {
+        let form = self.actions.form_on_show(default);
+        self.screen_picker.poll(core, form, answered, primary)
     }
 
     /// Edit what has a form on show, and drop the drafts of the rest.

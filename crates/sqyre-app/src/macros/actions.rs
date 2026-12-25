@@ -226,6 +226,12 @@ impl Actions {
         self.open.draft.get().map(|draft| &draft.value)
     }
 
+    /// The action whose form shows: `default`, the action default being
+    /// edited, else the selected one, as its open form has it.
+    pub(super) fn form_on_show<'a>(&'a self, default: Option<&'a Action>) -> Option<&'a Action> {
+        default.or_else(|| self.edited_action())
+    }
+
     /// Edit the action in the open form; `change` says whether it did.
     /// Whether there was a form.
     pub(super) fn edit_open(&mut self, change: impl FnOnce(&mut Action) -> bool) -> bool {
@@ -563,7 +569,7 @@ impl Actions {
         let library = core.library.handle.library();
         let names = macro_in(library, macro_).map(variable_names);
         // From the form where one shows, else the saved action.
-        let form = default.or_else(|| self.edited_action());
+        let form = self.form_on_show(default);
         let saved = || root_in(library, macro_)?.find_by_id(self.open.selected?);
         let looks = form
             .and_then(|action| targets::looks(action, &core.library))

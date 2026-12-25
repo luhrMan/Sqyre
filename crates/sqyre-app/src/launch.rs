@@ -150,11 +150,11 @@ impl SqyreApp {
     pub(crate) fn sync_prompt(&mut self) {
         match self.run.sync_prompt(&self.core) {
             PromptChange::Asked => {
-                self.drop_prompt_pick();
+                self.macros.drop_prompt_pick(&self.core);
                 self.opening(Surface::RunPrompt, None);
             }
             PromptChange::Unchanged => {}
-            PromptChange::Nothing => self.drop_prompt_pick(),
+            PromptChange::Nothing => self.macros.drop_prompt_pick(&self.core),
         }
     }
 }

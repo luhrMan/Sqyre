@@ -16,7 +16,6 @@ use sqyre_ports::{
 };
 use sqyre_ui::{ImageViewState, JobId, MatchCheckState, Path, Segment};
 
-use crate::macros::screen_pick::ScreenPick;
 use crate::placement::{area_rect, PlaceCtx};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
@@ -244,17 +243,9 @@ impl SqyreApp {
     /// Pick two corners on the screen: a Temporary search area, selected
     /// and so taken.
     pub(crate) fn pick_shot_area(&mut self) {
-        if self.screen_pick.is_some() || !self.gate().may_change() {
-            return;
+        if !self.macros.picks_on_screen() && self.gate().may_change() {
+            self.macros.pick_shot_area(&self.core, &screen_cap_path());
         }
-        self.core.platform.bridges.chords.suspend();
-        let target = sqyre_bridges::ClickTarget::Area;
-        self.core.platform.bridges.screen_click.arm(target);
-        self.screen_pick = Some(ScreenPick {
-            action: None,
-            segments: Vec::new(),
-            path: screen_cap_path(),
-        });
     }
 
     /// Select the search area `wire` names, in Screen Cap.

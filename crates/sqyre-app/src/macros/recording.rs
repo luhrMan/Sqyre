@@ -11,7 +11,7 @@ use sqyre_domain::{kind, Action, ActionKind, CoordRef, EntityRef, NameKey, Point
 use sqyre_persist::Op;
 use sqyre_ui::Path;
 
-use super::temporary::monitor_point;
+use super::temporary::{self, monitor_point};
 use crate::placement::{nearest_point, PlaceCtx};
 use crate::surfaces::Surface;
 use crate::view::summary::build_tree_rows;
@@ -201,7 +201,7 @@ impl SqyreApp {
             move_min_px: self.core.settings.value.runtime.record_move_min_distance,
             tap_max_ms: i64::from(self.core.settings.value.runtime.record_tap_max_ms),
         };
-        let mut used_names = self.temporary_names(|at| &at.points);
+        let mut used_names = temporary::names(self.core.library.handle.library(), |at| &at.points);
         used_names.extend(typed.iter().map(|name| (*name).to_string()));
         recorder::events_to_actions(events, started, &thresholds, &used_names)
     }
@@ -221,7 +221,8 @@ impl SqyreApp {
         };
         let monitors = self.core.platform.adapters.monitors.monitors();
         let created = points.iter().map(|point| {
-            let at = self.in_temporary(&monitors, &point.name)?;
+            let library = self.core.library.handle.library();
+            let at = temporary::place(library, self.primary_resolution, &monitors, &point.name)?;
             Some(Op::create(at, monitor_point(&monitors, point.x, point.y)))
         });
         let Some(ops) = created.collect::<Option<Vec<Op>>>() else {
@@ -247,8 +248,8 @@ impl SqyreApp {
             .filter_map(ReviewedPoint::typed)
             .collect();
         let (actions, points) = self.recorded_actions(recording.started, &recording.events, &typed);
-        let mut taken: HashSet<NameKey> = self
-            .temporary_names(|at| &at.points)
+        let library = self.core.library.handle.library();
+        let mut taken: HashSet<NameKey> = temporary::names(library, |at| &at.points)
             .iter()
             .map(|name| NameKey::of(name))
             .collect();

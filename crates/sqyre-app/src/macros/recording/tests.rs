@@ -4,7 +4,7 @@ use sqyre_domain::{kind, EntityName, NameKey};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path};
 
-use super::Review;
+use super::{temporary, Review};
 use crate::test_support::{
     app_with_macro, commit_program, fixture_app, macros_view, refuse_saves, tagged_macro,
 };
@@ -100,7 +100,7 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
     }
     harness.run_steps(2);
     assert!(
-        harness.state().screen_pick.is_none(),
+        !harness.state().macros.picks_on_screen(),
         "a pick finishes in a visible window too"
     );
 }
@@ -184,7 +184,8 @@ fn a_cancelled_recording_leaves_nothing_behind() {
 #[test]
 fn a_recording_names_its_points_when_it_is_added() {
     let (mut app, _dir) = click_recorded();
-    app.create_temp_point(5, 5).expect("a pick lands");
+    let primary = app.primary_resolution;
+    temporary::create_point(&mut app.core, primary, 5, 5).expect("a pick lands");
     assert_eq!(temporary_points(&app), ["Rec001"]);
 
     app.apply(vec![Intent::Confirm(recorded_path())]);
@@ -222,7 +223,8 @@ fn only_the_checked_actions_of_a_recording_are_added() {
 #[test]
 fn a_recorded_point_takes_the_name_typed_for_it() {
     let (mut app, _dir) = click_recorded();
-    app.create_temp_point(5, 5).expect("a pick lands");
+    let primary = app.primary_resolution;
+    temporary::create_point(&mut app.core, primary, 5, 5).expect("a pick lands");
     review(&mut app).points[0].name = "rec001".into();
     app.apply(vec![Intent::Confirm(recorded_path())]);
     assert!(app.pending_recording.is_some(), "the name is taken");

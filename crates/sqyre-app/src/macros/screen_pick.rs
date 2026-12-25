@@ -5,95 +5,167 @@
 mod tests;
 
 use sqyre_bridges::{ClickTarget, Picked};
-use sqyre_domain::{kind, AreaTarget, CoordRef, EntityId};
+use sqyre_domain::{kind, Action, AreaTarget, CoordRef, EntityId, Resolution, Rgb};
 use sqyre_ui::{Path, Segment};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use {crate::placement::centre, sqyre_ports::DesktopRect};
 
-use crate::field_path::{area_field_at, coord_target_at, set_coord_field};
+use super::temporary;
+use crate::core::Core;
+use crate::field_path::{area_field_at, coord_target_at, FieldEdit, FieldValue};
 use crate::forms::ACTION_FORM;
 use crate::placement::{placed_grid, PlaceCtx, PlacedGrid};
 use crate::view::overlays::run_prompt_path;
-use crate::SqyreApp;
 
-/// A screen pick armed from a form field or a run's Prompt
-/// (`recording-input.md`): the field's walk segments below the action
-/// form or the Prompt, and its full walk path (for error reports on
-/// the asking form).
-#[derive(Clone)]
-pub(crate) struct ScreenPick {
-    /// The action whose form asked; none for Screen Cap or a Prompt.
-    pub(crate) action: Option<EntityId<kind::Action>>,
-    pub(crate) segments: Vec<Segment>,
-    pub(crate) path: Path,
+type AreaRef = CoordRef<kind::SearchArea>;
+
+/// The screen pick, while one is armed. The action whose form is open and
+/// the area a run's Prompt has as its answer are told to it.
+#[derive(Default)]
+pub(super) struct ScreenPicker {
+    armed: Option<Armed>,
 }
 
-impl SqyreApp {
-    /// Arm a screen pick for the field at `path`: a coord or color
+struct Armed {
+    asker: Asker,
+    /// The full walk path of what asked, for error reports there.
+    path: Path,
+}
+
+/// What a pick was armed from.
+enum Asker {
+    /// A field of an action's form: its walk segments below that.
+    Form {
+        action: EntityId<kind::Action>,
+        segments: Vec<Segment>,
+    },
+    /// A question of a run's Prompt.
+    Prompt(usize),
+    ScreenCap,
+}
+
+/// What was picked, as wire text, and where it goes.
+pub(crate) enum Answer {
+    /// Into the form on show.
+    Field(FieldEdit),
+    /// To a question of the run's Prompt.
+    Prompt { question: usize, wire: String },
+    /// To Screen Cap.
+    ShotArea(String),
+}
+
+impl Asker {
+    fn answer(&self, wire: String) -> Answer {
+        match self {
+            Self::Form { segments, .. } => Answer::Field(FieldEdit {
+                segments: segments.clone(),
+                value: FieldValue::Place(wire),
+            }),
+            Self::Prompt(question) => Answer::Prompt {
+                question: *question,
+                wire,
+            },
+            Self::ScreenCap => Answer::ShotArea(wire),
+        }
+    }
+}
+
+impl ScreenPicker {
+    /// Arm a pick for the field at `path`: a coord or color
     /// field (the last segment is its button's `pick-screen`), or a
-    /// search area's cells (`pick-cells`), in the action form or a
-    /// run's Prompt (`recording-input.md`): the grab takes the desktop
-    /// until the pick finishes.
-    /// Macro hotkeys suspend while it is armed.
-    pub(crate) fn open_screen_pick(&mut self, path: &Path) {
+    /// search area's cells (`pick-cells`), in `form` or a
+    /// run's Prompt (`recording-input.md`).
+    pub(super) fn arm_for(&mut self, core: &Core, form: Option<&Action>, path: &Path) {
         let segments = path.segments();
         let Some((button, field_path)) = segments.split_last() else {
             return;
         };
         let cells = *button == Segment::Field("pick-cells");
-        let form = field_path.strip_prefix(ACTION_FORM);
-        let action = form.and_then(|rest| Some((self.form_action()?, rest)));
-        let (id, rest, target) = if let Some((action, rest)) = action {
-            let Some(target) = coord_target_at(&action.kind, rest) else {
+        let (asker, target) =
+            if let (Some(rest), Some(action)) = (field_path.strip_prefix(ACTION_FORM), form) {
+                let Some(target) = coord_target_at(&action.kind, rest) else {
+                    return;
+                };
+                let asker = Asker::Form {
+                    action: action.id,
+                    segments: rest.to_vec(),
+                };
+                (asker, if cells { ClickTarget::Cells } else { target })
+            } else if let Some([Segment::Index(question)]) =
+                field_path.strip_prefix(run_prompt_path().segments())
+            {
+                (Asker::Prompt(*question), ClickTarget::Cells)
+            } else {
                 return;
             };
-            (Some(action.id), rest, target)
-        } else if let Some(rest) = field_path.strip_prefix(run_prompt_path().segments()) {
-            (None, rest, ClickTarget::Cells)
-        } else {
-            return;
-        };
-        let target = if cells { ClickTarget::Cells } else { target };
-        self.core.platform.bridges.chords.suspend();
-        self.core.platform.bridges.screen_click.arm(target);
-        self.screen_pick = Some(ScreenPick {
-            action: id,
-            segments: rest.to_vec(),
+        self.arm(core, asker, target, path);
+    }
+
+    /// Arm a pick of Screen Cap's area, its two corners.
+    pub(super) fn arm_for_shot(&mut self, core: &Core, path: &Path) {
+        self.arm(core, Asker::ScreenCap, ClickTarget::Area, path);
+    }
+
+    /// The grab takes the desktop until the pick finishes, and macro
+    /// hotkeys suspend.
+    fn arm(&mut self, core: &Core, asker: Asker, target: ClickTarget, path: &Path) {
+        core.platform.bridges.chords.suspend();
+        core.platform.bridges.screen_click.arm(target);
+        self.armed = Some(Armed {
+            asker,
             path: path.clone(),
         });
     }
 
+    pub(super) fn is_armed(&self) -> bool {
+        self.armed.is_some()
+    }
+
+    /// The question of the run's Prompt that is picked for.
+    pub(super) fn question(&self) -> Option<usize> {
+        match self.armed.as_ref()?.asker {
+            Asker::Prompt(question) => Some(question),
+            Asker::Form { .. } | Asker::ScreenCap => None,
+        }
+    }
+
     /// The search area whose cells are being picked, as its field has
     /// it now, and its grid on the desktop.
-    fn picked_cells(&self) -> Option<(AreaTarget, PlacedGrid)> {
-        let pick = self.screen_pick.as_ref()?;
-        let area = match (pick.action, pick.segments.as_slice()) {
-            (Some(id), segments) => {
-                let action = self.form_action().filter(|action| action.id == id)?;
-                area_field_at(&action.kind, segments)?
+    fn cells(
+        &self,
+        core: &Core,
+        form: Option<&Action>,
+        answered: Option<AreaRef>,
+    ) -> Option<(AreaTarget, PlacedGrid)> {
+        let area = match &self.armed.as_ref()?.asker {
+            Asker::Form { action, segments } => {
+                let form = form.filter(|form| form.id == *action)?;
+                area_field_at(&form.kind, segments)?
             }
-            (None, [Segment::Index(question)]) => self.run.answered_area(*question)?,
-            (None, _) => return None,
+            Asker::Prompt(_) => answered?,
+            Asker::ScreenCap => return None,
         };
         let CoordRef::Entity(target) = area else {
             return None;
         };
-        let library = self.core.library.handle.library();
-        let grid = placed_grid(library, &target.area, &PlaceCtx::now(&self.core))?;
+        let library = core.library.handle.library();
+        let grid = placed_grid(library, &target.area, &PlaceCtx::now(core))?;
         Some((target, grid))
     }
 
-    /// One drag of a cells pick, written into its field: it adds its
+    /// The area one drag of a cells pick leaves in its field: it adds its
     /// block of cells, or takes it away when it began on a cell already
     /// picked. With none left the field holds the whole area.
-    fn drag_cells(&mut self, press: (i32, i32), release: (i32, i32)) {
-        let Some((mut target, grid)) = self.picked_cells() else {
-            return;
-        };
-        let (Some((from, to)), Some(pick)) = (grid.block(press, release), self.screen_pick.clone())
-        else {
-            return;
-        };
+    fn dragged(
+        &self,
+        core: &Core,
+        form: Option<&Action>,
+        answered: Option<AreaRef>,
+        press: (i32, i32),
+        release: (i32, i32),
+    ) -> Option<Answer> {
+        let (mut target, grid) = self.cells(core, form, answered)?;
+        let (from, to) = grid.block(press, release)?;
         let mut cells = target.cells.take().unwrap_or_default();
         if cells.contains(from.0, from.1) {
             cells.subtract_rect(from.0, from.1, to.0, to.1);
@@ -101,20 +173,25 @@ impl SqyreApp {
             cells.union_rect(from.0, from.1, to.0, to.1);
         }
         target.cells = Some(cells).filter(|cells| !cells.is_empty());
-        let wire = CoordRef::<kind::SearchArea>::Entity(target).to_wire();
-        self.set_picked_coord(&pick, &wire);
+        let asker = &self.armed.as_ref()?.asker;
+        Some(asker.answer(AreaRef::Entity(target).to_wire()))
     }
 
     /// What a cells pick draws on the desktop (`desktop-marks.md`): the
     /// block under the drag, else the whole area, to outline, and the
     /// centre of every picked cell, to mark.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn cell_pick_marks(&self) -> Option<(DesktopRect, Vec<(i32, i32)>)> {
-        let draft = self.core.platform.bridges.screen_click.draft()?;
+    pub(super) fn cell_marks(
+        &self,
+        core: &Core,
+        form: Option<&Action>,
+        answered: Option<AreaRef>,
+    ) -> Option<(DesktopRect, Vec<(i32, i32)>)> {
+        let draft = core.platform.bridges.screen_click.draft()?;
         if draft.target != ClickTarget::Cells {
             return None;
         }
-        let (target, grid) = self.picked_cells()?;
+        let (target, grid) = self.cells(core, form, answered)?;
         let block = draft
             .first
             .and_then(|press| grid.block(press, draft.pointer))
@@ -126,90 +203,72 @@ impl SqyreApp {
         Some((block.unwrap_or(grid.whole()), centres.collect()))
     }
 
-    /// End a cells pick the run's Prompt asked for: the Prompt is gone.
-    pub(crate) fn drop_prompt_pick(&mut self) {
-        let prompt = run_prompt_path();
-        let asked = |pick: &mut ScreenPick| pick.path.segments().starts_with(prompt.segments());
-        if self.screen_pick.take_if(asked).is_some() {
-            self.core.platform.bridges.screen_click.disarm();
-            self.core.platform.bridges.chords.resume();
+    /// End a pick the run's Prompt asked for: the Prompt is gone.
+    pub(super) fn drop_prompt_pick(&mut self, core: &Core) {
+        if self.question().is_some() {
+            self.armed = None;
+            core.platform.bridges.screen_click.disarm();
+            core.platform.bridges.chords.resume();
         }
     }
 
-    /// A finished screen pick (`recording-input.md`): a point or
-    /// area becomes a Temporary-program entity and goes into its
-    /// field; a color sample is read at the picked spot, its
-    /// failure reported on the asking form. Hotkeys resume. A pick
-    /// whose form is gone changes nothing. A cells pick goes on, drag
-    /// after drag, until Esc.
-    pub(crate) fn poll_screen_pick(&mut self) {
-        if self.screen_pick.is_none() {
-            return;
-        }
-        let picked = loop {
-            match self.core.platform.bridges.screen_click.take() {
-                Some(Picked::Cells { press, release }) => self.drag_cells(press, release),
-                Some(picked) => break picked,
-                None => return,
+    /// The next thing picked (`recording-input.md`), to be put where it
+    /// goes before the one after is asked for. A finished pick's point or
+    /// area becomes a Temporary-program entity, made at `primary`; a color
+    /// sample is read at the picked spot, its failure reported on the
+    /// asking form. Hotkeys resume. A pick whose form is gone changes
+    /// nothing. A cells pick goes on, drag after drag, until Esc.
+    pub(super) fn poll(
+        &mut self,
+        core: &mut Core,
+        form: Option<&Action>,
+        answered: Option<AreaRef>,
+        primary: Option<Resolution>,
+    ) -> Option<Answer> {
+        while self.is_armed() {
+            let picked = core.platform.bridges.screen_click.take()?;
+            if let Picked::Cells { press, release } = picked {
+                let dragged = self.dragged(core, form, answered.clone(), press, release);
+                if dragged.is_some() {
+                    return dragged;
+                }
+                continue;
             }
-        };
-        let Some(pick) = self.screen_pick.take() else {
-            return;
-        };
-        self.core.platform.bridges.chords.resume();
-        if pick.action.is_some() && pick.action != self.form_action().map(|action| action.id) {
-            return;
-        }
-        match picked {
-            Picked::Cancelled | Picked::Cells { .. } => {}
-            Picked::Point { x, y } => {
-                if let Some(wire) = self.create_temp_point(x, y) {
-                    self.set_picked_coord(&pick, &wire);
+            let Armed { asker, path } = self.armed.take()?;
+            core.platform.bridges.chords.resume();
+            if let Asker::Form { action, .. } = &asker {
+                if form.is_none_or(|form| form.id != *action) {
+                    return None;
                 }
             }
-            Picked::Area { rect, .. } => {
-                if let Some(wire) = self.create_temp_area(rect) {
-                    if pick.path == crate::data::tools::screen_cap_path() {
-                        self.select_shot_area(&wire);
-                    } else {
-                        self.set_picked_coord(&pick, &wire);
+            let wire = match picked {
+                Picked::Cancelled | Picked::Cells { .. } => None,
+                Picked::Point { x, y } => temporary::create_point(core, primary, x, y),
+                Picked::Area { rect, .. } => temporary::create_area(core, primary, rect),
+                Picked::Color { x, y } => match sample_color(core, x, y) {
+                    Ok(rgb) => Some(rgb.to_string()),
+                    Err(error) => {
+                        let problem = format!("Could not sample the color: {error}");
+                        core.report.error(path, problem);
+                        None
                     }
-                }
-            }
-            Picked::Color { x, y } => match self.sample_color(x, y) {
-                Ok(rgb) => self.set_picked_coord(&pick, &rgb.to_string()),
-                Err(error) => {
-                    self.core.report.error(
-                        pick.path.clone(),
-                        format!("Could not sample the color: {error}"),
-                    );
-                }
-            },
+                },
+            };
+            return wire.map(|wire| asker.answer(wire));
         }
+        None
     }
+}
 
-    fn set_picked_coord(&mut self, pick: &ScreenPick, wire: &str) {
-        if let (None, [Segment::Index(question)]) = (pick.action, pick.segments.as_slice()) {
-            self.run.set_answer(*question, wire);
-            return;
-        }
-        self.edit_form_action(|action| set_coord_field(&mut action.kind, &pick.segments, wire));
-    }
-
-    /// The pixel at a picked spot, for a color sample.
-    fn sample_color(&self, x: i32, y: i32) -> Result<sqyre_domain::Rgb, String> {
-        let rect = sqyre_ports::DesktopRect::new(x, y, 1, 1);
-        let capture = self
-            .core
-            .platform
-            .adapters
-            .capturer
-            .capture(rect, sqyre_ports::Freshness::Fresh)
-            .map_err(|error| error.to_string())?;
-        capture
-            .image
-            .pixel(0, 0)
-            .map(|[r, g, b]| sqyre_domain::Rgb::new(r, g, b))
-            .ok_or_else(|| "the capture came back empty".to_string())
-    }
+/// The pixel at a picked spot, for a color sample.
+fn sample_color(core: &Core, x: i32, y: i32) -> Result<Rgb, String> {
+    let rect = sqyre_ports::DesktopRect::new(x, y, 1, 1);
+    let capturer = &core.platform.adapters.capturer;
+    let capture = capturer
+        .capture(rect, sqyre_ports::Freshness::Fresh)
+        .map_err(|error| error.to_string())?;
+    let pixel = capture.image.pixel(0, 0);
+    pixel
+        .map(|[r, g, b]| Rgb::new(r, g, b))
+        .ok_or_else(|| "the capture came back empty".to_string())
 }

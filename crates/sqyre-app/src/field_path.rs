@@ -22,6 +22,8 @@ pub(crate) enum FieldValue {
     /// A reference, as wire text.
     Ref(String),
     Keys(Vec<Key>),
+    /// A point, a search area or a color, as wire text.
+    Place(String),
 }
 
 impl FieldEdit {
@@ -30,6 +32,7 @@ impl FieldEdit {
         match &self.value {
             FieldValue::Ref(wire) => set_ref_field(&mut action.kind, &self.segments, wire),
             FieldValue::Keys(chord) => set_key_field(&mut action.kind, &self.segments, chord),
+            FieldValue::Place(wire) => set_coord_field(&mut action.kind, &self.segments, wire),
         }
     }
 }
@@ -191,7 +194,7 @@ pub(crate) fn area_field_at(
 }
 
 /// Write `wire` into the coord/color field at `segments`.
-pub(crate) fn set_coord_field(fields: &mut dyn Visit, segments: &[Segment], wire: &str) -> bool {
+fn set_coord_field(fields: &mut dyn Visit, segments: &[Segment], wire: &str) -> bool {
     at_mut(fields, segments, &|value| {
         match held_mut(value) {
             FieldMut::Point(slot) => *slot = CoordRef::parse(wire),

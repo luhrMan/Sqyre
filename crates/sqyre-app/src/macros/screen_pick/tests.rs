@@ -202,7 +202,7 @@ fn cells_picked_on_screen_go_into_the_field_until_esc() {
     assert!(bridges.screen_click.is_armed() && bridges.chords.is_suspended());
     assert!(bridges.screen_click.on_escape());
     harness.run_steps(1);
-    assert!(harness.state().screen_pick.is_none() && !bridges.chords.is_suspended());
+    assert!(!harness.state().macros.picks_on_screen() && !bridges.chords.is_suspended());
     assert_eq!(form_cells(harness.state()), "Game~Grid@1,2+2,1+2,2+3,4");
 
     let (mut harness, _dir) = cells_pick("Game~Grid@1,1-1,1");
@@ -248,7 +248,7 @@ fn a_failed_color_sample_is_reported_on_its_form() {
         .child(Segment::Named("form"))
         .child(Segment::Field("targetcolor"))
         .child(Segment::Field("pick-screen"));
-    app.open_screen_pick(&path);
+    app.macros.pick_on_screen(&app.core, None, &path);
     assert!(
         app.core.platform.bridges.screen_click.is_armed(),
         "the color pick armed"
@@ -259,7 +259,7 @@ fn a_failed_color_sample_is_reported_on_its_form() {
         .screen_click
         .left_press_at(2_000_000, 2_000_000);
     app.poll_screen_pick();
-    assert!(app.screen_pick.is_none(), "the pick finished");
+    assert!(!app.macros.picks_on_screen(), "the pick finished");
     assert!(
         !app.core.platform.bridges.chords.is_suspended(),
         "hotkeys resumed after the failure"

@@ -1,9 +1,13 @@
 //! What the user presses and points at on the desktop, put where it was
 //! asked for: the steps that takes across the areas (`recording-input.md`).
 
+use sqyre_domain::{kind, CoordRef};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_ports::DesktopRect;
 use sqyre_ui::Path;
 
 use crate::macros::key_record::{KeyField, KeyForm};
+use crate::macros::screen_pick::Answer;
 use crate::surfaces::Surface;
 use crate::SqyreApp;
 
@@ -32,6 +36,40 @@ impl SqyreApp {
     pub(crate) fn save_key_record(&mut self) {
         if let Some(edit) = self.macros.save_key_record(&self.core) {
             self.edit_form_action(|action| edit.write(action));
+        }
+    }
+
+    /// The search area that a question of the run's Prompt has as its
+    /// answer now, while cells are picked for it.
+    fn answered_area(&self) -> Option<CoordRef<kind::SearchArea>> {
+        self.run.answered_area(self.macros.picked_question()?)
+    }
+
+    /// What a cells pick outlines on the desktop, and what it marks.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(crate) fn cell_pick_marks(&self) -> Option<(DesktopRect, Vec<(i32, i32)>)> {
+        let default = self.settings.open_default();
+        let answered = self.answered_area();
+        self.macros.cell_pick_marks(&self.core, default, answered)
+    }
+
+    /// Put what was picked on the desktop where it goes, one by one: each
+    /// drag of a cells pick builds on the one before.
+    pub(crate) fn poll_screen_pick(&mut self) {
+        loop {
+            let answered = self.answered_area();
+            let default = self.settings.open_default();
+            let primary = self.primary_resolution;
+            let core = &mut self.core;
+            let picked = self
+                .macros
+                .poll_screen_pick(core, default, answered, primary);
+            match picked {
+                Some(Answer::Field(edit)) => self.edit_form_action(|action| edit.write(action)),
+                Some(Answer::Prompt { question, wire }) => self.run.set_answer(question, &wire),
+                Some(Answer::ShotArea(wire)) => self.select_shot_area(&wire),
+                None => return,
+            }
         }
     }
 }

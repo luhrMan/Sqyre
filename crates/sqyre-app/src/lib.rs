@@ -91,7 +91,6 @@ use data::window_picker::{ProgramIcon, WindowPicker};
 use draft_slot::Rebased;
 use logs::LogsWindow;
 use macros::recording::PendingRecording;
-use macros::screen_pick::ScreenPick;
 use macros::{MacroEdits, MacroPage};
 use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
@@ -278,8 +277,6 @@ pub struct SqyreApp {
     /// The program window the hotkey tags follow.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     followed_window: Option<sqyre_ports::WindowInfo>,
-    /// A screen pick armed from a form field, until it finishes.
-    screen_pick: Option<ScreenPick>,
     palette: Palette,
     logs: LogsWindow,
     /// The window picker over the selected program's
@@ -451,7 +448,6 @@ impl SqyreApp {
             hovered_row: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             followed_window: None,
-            screen_pick: None,
             palette: Palette::default(),
             logs: LogsWindow::default(),
             window_picker: None,
@@ -1090,7 +1086,8 @@ impl SqyreApp {
             return;
         }
         if path.has_field("pick-screen") || path.has_field("pick-cells") {
-            self.open_screen_pick(path);
+            let default = self.settings.open_default();
+            self.macros.pick_on_screen(&self.core, default, path);
             return;
         }
         // A picker pick (`shell.md`).

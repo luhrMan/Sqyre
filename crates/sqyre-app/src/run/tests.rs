@@ -445,7 +445,7 @@ fn a_prompts_cells_are_picked_on_the_desktop() {
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(state.run.answers.drafts, ["Game~Grid@1,1-1,3"]);
-    assert!(state.screen_pick.is_none());
+    assert!(!state.macros.picks_on_screen());
     assert!(
         state.core.platform.prompts.pending().is_some(),
         "still asked"
@@ -476,7 +476,7 @@ fn a_stopped_run_ends_its_prompts_pick() {
     });
     harness.run_steps(2);
     let state = harness.state();
-    assert!(state.screen_pick.is_none());
+    assert!(!state.macros.picks_on_screen());
     assert!(!state.core.platform.bridges.screen_click.is_armed());
     assert!(!state.core.platform.bridges.chords.is_suspended());
 }

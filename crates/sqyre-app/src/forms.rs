@@ -104,12 +104,6 @@ impl SqyreApp {
         }
     }
 
-    /// The action whose form shows, as it is being edited.
-    pub(crate) fn form_action(&self) -> Option<&Action> {
-        let default = self.settings.open_default();
-        default.or_else(|| self.macros.edited_action())
-    }
-
     /// Edit the action whose form shows; `change` says whether it did.
     pub(crate) fn edit_form_action(&mut self, change: impl FnOnce(&mut Action) -> bool) {
         if self.settings.open_default().is_some() {
