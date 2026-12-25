@@ -12,14 +12,12 @@ fn chain(error: &(dyn Error + 'static)) -> Vec<String> {
 }
 
 #[test]
-fn a_refused_macro_keeps_the_validate_error_and_its_rule() {
-    let yaml = "name: a~b\nroot:\n  type: loop\n  name: root\n  count: 1\n  subactions: []\n";
+fn a_refused_macro_keeps_the_validate_error_and_its_problem() {
+    let yaml = "name: a\nroot:\n  type: loop\n  name: root\n  subactions:\n  - { type: wait, waitmode: continuekey }\n";
     let error = prepare_macro_yaml(yaml).unwrap_err();
     assert!(matches!(error, MacroYamlError::Semantic(_)), "{error:?}");
-    let links = chain(&error);
-    assert_eq!(links.len(), 3, "{links:?}");
-    assert!(links[1].starts_with("macro name \"a~b\""), "{links:?}");
-    assert!(links[2].contains("catalog key delimiter"), "{links:?}");
+    let refused = "Wait: record Continue keys";
+    assert_eq!(chain(&error), [refused, refused, "record Continue keys"]);
 }
 
 #[test]

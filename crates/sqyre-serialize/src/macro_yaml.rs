@@ -1,7 +1,6 @@
-//! The pasted / edited single-macro YAML pipeline behind Validate, Apply and
-//! Import: text checks, generated JSON Schema (`additionalProperties: false`),
-//! serde decode, then the name ([`sqyre_validate::validate_named`]) and
-//! the macro ([`sqyre_validate::validate_macro`]).
+//! A pasted macro document, read in full: text checks, the field tables'
+//! schema, serde decode, then the macro ([`sqyre_validate::validate_macro`]).
+//! Its name is the library's to check and to make free.
 
 use crate::{
     check_yaml_nesting_depth, check_yaml_safety, decode_macro_document, wire_check::WireFault,
@@ -21,16 +20,16 @@ pub enum MacroYamlError {
     WholeDatabase,
     #[error("YAML document too large ({0} bytes; max {MAX_MACRO_YAML_BYTES})")]
     TooLarge(usize),
-    #[error("YAML safety: {0}")]
+    #[error("{0}")]
     Unsafe(#[source] SerializeError),
     #[error("YAML parse: {0}")]
     Parse(#[source] serde_yaml::Error),
     /// The document breaks the generated schema.
     #[error("{}", .0.summary())]
     Schema(YamlValidateReport),
-    #[error("decode: {0}")]
+    #[error("{0}")]
     Decode(#[source] SerializeError),
-    #[error("semantic: {0}")]
+    #[error("{0}")]
     Semantic(#[source] ValidateError),
 }
 
@@ -84,9 +83,9 @@ pub enum YamlValidateLayer {
 impl std::fmt::Display for YamlSchemaError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.path.is_empty() || self.path == "/" {
-            write!(f, "[{:?}] {}", self.layer(), self.problem)
+            write!(f, "{}", self.problem)
         } else {
-            write!(f, "[{:?}] {}: {}", self.layer(), self.path, self.problem)
+            write!(f, "{}: {}", self.path, self.problem)
         }
     }
 }
@@ -178,7 +177,7 @@ fn check_macro_yaml_text(yaml: &str) -> Result<(), MacroYamlError> {
     check_yaml_safety(yaml).map_err(MacroYamlError::Unsafe)
 }
 
-/// Schema + decode + semantic validation. Does not uniquify the name.
+/// Schema + decode + semantic validation.
 fn validate_macro_yaml(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro), MacroYamlError> {
     let trimmed = yaml.trim();
     if trimmed.is_empty() {
@@ -191,7 +190,7 @@ fn validate_macro_yaml(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro), M
         return Err(MacroYamlError::Schema(report));
     }
     let (name, macro_) = decode_macro_document(trimmed).map_err(MacroYamlError::Decode)?;
-    check_named_macro(&name, &macro_).map_err(MacroYamlError::Semantic)?;
+    sqyre_validate::validate_macro(&macro_).map_err(MacroYamlError::Semantic)?;
     Ok((name, macro_))
 }
 
@@ -224,7 +223,8 @@ pub fn report_macro_yaml(yaml: &str) -> YamlValidateReport {
     YamlValidateReport::ok()
 }
 
-/// Strip markdown fences, reject db.yaml wrappers, then validate.
+/// The macro in pasted text: Markdown fences come off, a whole db.yaml is
+/// refused as one, and the rest is checked in full but for the name.
 pub fn prepare_macro_yaml(raw: &str) -> Result<(EntityName<kind::Macro>, Macro), MacroYamlError> {
     let yaml = strip_yaml_fences(raw);
     if looks_like_db_yaml(&yaml) {
@@ -537,13 +537,13 @@ root:
     #[test]
     fn schema_error_display_and_multi_summary() {
         let rooted = YamlSchemaError::top(YamlProblem::Refused(MacroYamlError::Empty));
-        let top = "[Schema] Paste a macro YAML document first.";
+        let top = "Paste a macro YAML document first.";
         assert_eq!(rooted.to_string(), top);
         let nested = YamlSchemaError {
             path: "/root/type".into(),
             problem: YamlProblem::Decode(SerializeError::Message("bad")),
         };
-        assert_eq!(nested.to_string(), "[Decode] /root/type: bad");
+        assert_eq!(nested.to_string(), "/root/type: bad");
 
         let report = YamlValidateReport {
             errors: vec![rooted, nested],
@@ -569,6 +569,6 @@ extra: 1
         )
         .unwrap_err()
         .to_string();
-        assert_eq!(err, "[Schema] /extra: unknown key \"extra\"");
+        assert_eq!(err, "/extra: unknown key \"extra\"");
     }
 }

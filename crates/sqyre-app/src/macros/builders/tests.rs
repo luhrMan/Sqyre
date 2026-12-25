@@ -4,7 +4,7 @@ use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
 use sqyre_persist::DataDir;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, fixture_app, problems_at, tagged_macro};
 use crate::view::macros::MacroCenterKind;
 use crate::SqyreApp;
 
@@ -296,9 +296,137 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
         .is_some());
 }
 
+/// `reply` pasted into the AI Builder and imported.
+fn import_reply(app: &mut SqyreApp, reply: &str) {
+    app.macro_view = MacroCenterKind::AiBuilder;
+    app.ai_import = reply.to_string();
+    app.apply(vec![Intent::Edited(
+        Path::root().child(Segment::Field("ai-import")),
+    )]);
+}
+
+/// `reply` is refused: nothing is imported, the reply stays to be
+/// fixed, and the one problem reported is returned.
+fn refused_reply(reply: &str) -> String {
+    let (mut app, _dir) = fixture_app();
+    import_reply(&mut app, reply);
+    assert_eq!(app.core.library.handle.library().macros().len(), 0);
+    assert_eq!(app.ai_import, reply, "the reply stays");
+    assert_eq!(app.macro_view, MacroCenterKind::AiBuilder);
+    let messages = problems_at(&app, &Path::root());
+    let [message] = messages.as_slice() else {
+        panic!("one problem for {reply:?}: {messages:?}");
+    };
+    message.clone()
+}
+
+/// A blank macro as a document named `name`.
+fn document(name: &str) -> String {
+    sqyre_serialize::encode_macro_document(
+        &EntityName::<kind::Macro>::new(name),
+        &sqyre_domain::Macro::with_meta(MacroMeta::default()),
+    )
+    .expect("encode")
+}
+
+/// A reply in a Markdown code block imports like the YAML alone.
+#[test]
+fn a_reply_in_a_code_block_imports_like_a_bare_one() {
+    let yaml = document("Imported AI");
+    for reply in [
+        yaml.clone(),
+        format!("```yaml\n{yaml}```"),
+        format!("```yml\n{yaml}```\n"),
+        format!("\n```\n{yaml}\n```\n"),
+    ] {
+        let (mut app, _dir) = fixture_app();
+        import_reply(&mut app, &reply);
+        assert!(
+            app.core
+                .library
+                .handle
+                .library()
+                .macro_(&NameKey::of("Imported AI"))
+                .is_some(),
+            "{reply:?}: {:?}",
+            problems_at(&app, &Path::root())
+        );
+        assert!(app.ai_import.is_empty(), "import text cleared");
+    }
+}
+
+/// A whole database is refused as one, in a code block or not.
+#[test]
+fn a_whole_database_as_the_reply_is_refused_as_one() {
+    let db = "macros:\n  X: {}\nprograms: {}\n";
+    for reply in [db.to_string(), format!("```yaml\n{db}```")] {
+        let message = refused_reply(&reply);
+        assert!(message.contains("not a full db.yaml"), "{message}");
+    }
+}
+
+/// A reply that is no macro says what is wrong with it.
+#[test]
+fn a_bad_reply_says_what_is_wrong_and_stays() {
+    let with = |action: &str| {
+        format!("name: Bad\nroot:\n  type: loop\n  name: root\n  subactions:\n  - {action}\n")
+    };
+    for (reply, says) in [
+        ("root: [broken\n".to_string(), "yaml parse error"),
+        ("I cannot help with that.".to_string(), "mapping"),
+        ("root: { type: loop, name: root }\n".to_string(), "\"name\""),
+        (
+            "name: Bad\nroot: { type: wait, time: 1 }\n".to_string(),
+            "root must be a loop",
+        ),
+        (
+            with("{ type: teleport }"),
+            "unknown action type \"teleport\"",
+        ),
+        (with("{ type: wait, tiem: 1 }"), "unknown key \"tiem\""),
+        (
+            with("{ type: wait, waitmode: continuekey }"),
+            "Wait: record Continue keys",
+        ),
+    ] {
+        let message = refused_reply(&reply);
+        assert!(message.starts_with("AI import: "), "{message}");
+        assert!(message.contains(says), "{message}");
+    }
+}
+
+/// An import is named like New (entities.md): a taken or reserved name
+/// gets a counter, a blank one is "New Macro".
+#[test]
+fn an_import_gets_a_free_name_in_both_builders() {
+    for (written, saved) in [
+        ("demo", "demo 2"),
+        ("quick access hub", "quick access hub 2"),
+        ("", "New Macro"),
+    ] {
+        let by_ai = |app: &mut SqyreApp| import_reply(app, &document(written));
+        let by_yaml = |app: &mut SqyreApp| {
+            app.macro_view = MacroCenterKind::YamlBuilder;
+            app.sync_yaml();
+            app.yaml_text = document(written);
+            app.apply(vec![Intent::Run(Path::root(), Command::Save)]);
+        };
+        for import in [&by_ai as &dyn Fn(&mut SqyreApp), &by_yaml] {
+            let (mut app, _dir) = fixture_app();
+            tagged_macro(&mut app, "DEMO", &[]);
+            app.selected_macro = None;
+            import(&mut app);
+            let library = app.core.library.handle.library();
+            let names: Vec<&str> = library.macros().iter().map(|(n, _)| n.as_str()).collect();
+            assert_eq!(names.len(), 2, "{names:?}");
+            assert!(names.contains(&"DEMO"), "{names:?}");
+            assert!(names.contains(&saved), "{names:?}");
+        }
+    }
+}
+
 /// The AI Builder: describe, generate a prompt naming the actions
-/// and catalog, paste a reply, import it as a new selected macro;
-/// a whole database as the reply is refused.
+/// and catalog, paste a reply, import it as a new selected macro.
 #[test]
 fn ai_builder_generates_a_prompt_and_imports() {
     let (mut app, _dir) = fixture_app();
@@ -340,30 +468,6 @@ fn ai_builder_generates_a_prompt_and_imports() {
         "import selected"
     );
     assert!(app.ai_import.is_empty(), "import text cleared");
-    // A whole database is refused.
-    app.macro_view = MacroCenterKind::AiBuilder;
-    app.ai_import = "macros:\n  X: {}\nprograms: {}\n".to_string();
-    let before = app.core.library.handle.library().macros().len();
-    app.apply(vec![Intent::Edited(
-        Path::root().child(Segment::Field("ai-import")),
-    )]);
-    assert_eq!(
-        app.core.library.handle.library().macros().len(),
-        before,
-        "nothing imported"
-    );
-    let messages: Vec<String> = app
-        .core
-        .report
-        .problems
-        .lock()
-        .iter()
-        .map(|p| p.message.clone())
-        .collect();
-    assert!(
-        messages.iter().any(|m| m.contains("AI import:")),
-        "{messages:?}"
-    );
 }
 
 /// The AI Macro Builder is one of the four centre views,

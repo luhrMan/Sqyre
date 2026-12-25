@@ -261,14 +261,12 @@ impl SqyreApp {
         out
     }
 
-    /// Import the AI reply: decode (a whole `db.yaml` is refused —
-    /// a document decoder reads one macro document, no name at the
-    /// top level of a database), validate, and commit it as a new
-    /// macro under a free name, then select it in the tree view.
+    /// Import the AI reply: read it, in a code block or not, and commit
+    /// it as a new macro under a free name, then select it in the tree
+    /// view. A refused reply stays to be fixed.
     pub(crate) fn import_ai(&mut self) {
-        let (decoded_name, decoded) = match sqyre_serialize::decode_macro_document(&self.ai_import)
-        {
-            Ok(decoded) => decoded,
+        let (name, macro_) = match sqyre_serialize::prepare_macro_yaml(&self.ai_import) {
+            Ok(prepared) => prepared,
             Err(error) => {
                 self.core
                     .report
@@ -276,14 +274,8 @@ impl SqyreApp {
                 return;
             }
         };
-        if let Err(error) = sqyre_validate::validate_macro(&decoded) {
-            self.core
-                .report
-                .error(Path::root(), format!("AI import: {error}"));
-            return;
-        }
         let before = existing_macro_ids(self.core.library.handle.library());
-        let op = Op::replace_macro_document(None, decoded_name, decoded);
+        let op = Op::replace_macro_document(None, name, macro_);
         if self.core.commit(vec![op], &Path::root()) {
             self.ai_import.clear();
             self.select_new_macro(&before);

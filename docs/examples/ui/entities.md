@@ -97,7 +97,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where a Run Macro names "STRASSE" and the macro "Straße" reads the screen → the caller needs screen capture too  
   `Test: crates/sqyre-domain/src/macro_model.rs::run_macro_reaches_its_macro_by_name_key`
 - the one where a macro named "demo" is imported while "DEMO" exists → it is saved as "demo 2"  
-  `Test: crates/sqyre-serialize/src/macro_yaml.rs::prepare_import_uniquifies`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::an_import_gets_a_free_name_in_both_builders`
 - the one where a program holds items "bag", "Apple" and "Bag" → they load in the order Apple, Bag, bag, and Bag and bag are reported as one name twice; an item written as "Bag" twice does not load  
   `Test: crates/sqyre-domain/src/program.rs::entities_keep_name_order_and_report_twins`  
   `Test: crates/sqyre-domain/src/program.rs::a_name_is_read_once_and_written_only_as_the_key`

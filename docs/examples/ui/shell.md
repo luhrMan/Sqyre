@@ -27,7 +27,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 ### Builders
 
-- The AI Macro Builder's import checks its macro and refuses a whole `db.yaml`.
+- The AI Macro Builder imports the pasted reply, whether it is the YAML alone or that YAML in a Markdown code block. A whole `db.yaml` is refused as one, and a reply that is no good macro is refused with what is wrong; either way the reply stays to be fixed.
 - Every change that saves is one undo step, and undo and redo save like it; a new change drops what was undone. The last 100 steps are kept; moving the data folder or loading the library again clears them.
 - An AI or YAML import is a new macro ([entities.md](entities.md#names)), and saving YAML under a new name renames the macro; each is one save and one undo step.
 - The YAML builder shows the selected macro as it is saved, and its button is Save macro; with no macro there is a blank one, and the button is Import. Import, there and in the AI builder, is a green tray with an arrow into it.
@@ -114,7 +114,11 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where Settings opens → its sections and search are left, the selected section's basic settings are centre, and its advanced settings are right
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_page_edits_live_and_saves_when_settled`
 - the one where the AI Macro Builder is given a whole db.yaml → the import is refused as a whole database
-  `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_generates_a_prompt_and_imports`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_whole_database_as_the_reply_is_refused_as_one`
+- the one where the reply is a macro inside a code block marked yaml, marked yml or not marked → it is imported like the same macro without one
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_reply_in_a_code_block_imports_like_a_bare_one`
+- the one where the reply is prose, is cut short, has no name, or holds an unknown action or key → nothing is imported, the problem says what is wrong, and the reply is still there
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_bad_reply_says_what_is_wrong_and_stays`
 - the one where Ash is selected with an action and a variable selected, and another macro is then picked in the list, made by New or Duplicate, imported from AI, or repaired by saving its YAML → each time the new macro's name, action tree and variables show at once, with no action, variable or popup of Ash left
   `Test: crates/sqyre-app/src/macros/list/tests.rs::every_way_to_select_a_macro_shows_it_at_once`
 - the one where a YAML or AI import is applied → a new macro lands under a free name in one save
