@@ -25,7 +25,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 ### Prompt
 
-- Prompt is its own action in the Wait category. It opens one dialog in the main window with a section per question; each section paints that model’s picker (point list, search-area list + cell pick, item grid, atlas list grouped by program, or text field).
+- Prompt is its own action in the Wait category. It opens one dialog in the main window with a section per question; each section paints that model’s picker (point list, search-area list with the picked area's cell grid ([data-editor-forms.md](../ui/data-editor-forms.md#search-area-cells)), item grid, atlas list grouped by program, or text field).
 - Confirm is disabled until every question has a non-empty answer.
 - Confirm writes each answer into the named variable, creating it if undeclared (as Set Variable does). Cancel writes nothing.
 - Every answer is one string: catalog ref, cell-suffixed search-area ref, newline-separated item refs, or typed text.
@@ -84,8 +84,12 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_target_variable_expands_before_the_search`
 - the one where the prompt's variable already holds a value and the prompt is cancelled → it still holds that value
   `Test: crates/sqyre-executor/src/run/tests.rs::a_cancelled_prompt_writes_nothing`
-- the one where a Prompt asks point, search-area, item and atlas questions over Game → each section paints its picker, and picking Close, Grid with Cell 1,1, Sword and Gem, and Grid answers "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
+- the one where a Prompt asks point, search-area, item and atlas questions over Game → each section paints its picker, and picking Close, Grid with its one cell, Sword and Gem, and Grid answers "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
   `Test: crates/sqyre-app/src/run/tests.rs::prompt_pickers_answer_every_kind`
+- the one where a search-area question's cells are picked on the desktop, over a 3×4 Grid → the answer holds them once Esc ends the pick, the Prompt is still open, and Confirm hands it over
+  `Test: crates/sqyre-app/src/run/tests.rs::a_prompts_cells_are_picked_on_the_desktop`
+- the one where the run is stopped while its Prompt's cells are picked → the pick ends and hotkeys resume
+  `Test: crates/sqyre-app/src/run/tests.rs::a_stopped_run_ends_its_prompts_pick`
 - the one where Confirm is clicked while any answer is still empty → nothing is handed back and the dialog stays; once every question has its pick, Confirm hands the answers over
   `Test: crates/sqyre-app/src/run/tests.rs::prompt_pickers_answer_every_kind`
 

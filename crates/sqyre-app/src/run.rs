@@ -4,7 +4,7 @@
 mod tests;
 
 use sqyre_bridges::partition_pending;
-use sqyre_domain::{kind, CellSelection, EntityName, PromptQuestionKind};
+use sqyre_domain::{kind, EntityName, PromptQuestionKind};
 use sqyre_executor::{Launch, RunError, RunKit};
 use sqyre_persist::HotkeyWhileRunning;
 use sqyre_ui::Path;
@@ -22,8 +22,7 @@ use crate::SqyreApp;
 /// stays hidden; numeric editing still works).
 /// The picker options one run Prompt question offers, from the
 /// library snapshot the run launched with: each kind's catalog
-/// list as `Program~Name` answers (a search area also carries
-/// its grid, for the cell pick).
+/// list as `Program~Name` answers.
 fn build_prompt_questions(
     questions: &[sqyre_domain::PromptQuestion],
     library: &sqyre_persist::Library,
@@ -50,7 +49,6 @@ fn build_prompt_questions(
                                             options.push(PromptOptionRow {
                                                 label: wire.clone(),
                                                 wire,
-                                                grid: None,
                                             });
                                         }
                                     }
@@ -61,7 +59,6 @@ fn build_prompt_questions(
                                     options.push(PromptOptionRow {
                                         label: format!("{} · {}", program_str, name.as_str()),
                                         wire: wire(program_str, name.as_str()),
-                                        grid: None,
                                     });
                                 }
                             }
@@ -73,17 +70,13 @@ fn build_prompt_questions(
                         let program_str = program_name.as_str();
                         let mut seen: Vec<String> = Vec::new();
                         for bucket in program.coordinates.values() {
-                            for (name, area) in bucket.search_areas.iter() {
+                            for (name, _) in bucket.search_areas.iter() {
                                 let wire = wire(program_str, name.as_str());
                                 if !seen.contains(&wire) {
                                     seen.push(wire.clone());
                                     options.push(PromptOptionRow {
                                         label: wire.clone(),
                                         wire,
-                                        grid: Some((
-                                            i32::try_from(area.rows.get()).unwrap_or(i32::MAX),
-                                            i32::try_from(area.cols.get()).unwrap_or(i32::MAX),
-                                        )),
                                     });
                                 }
                             }
@@ -98,7 +91,6 @@ fn build_prompt_questions(
                             options.push(PromptOptionRow {
                                 label: wire.clone(),
                                 wire,
-                                grid: None,
                             });
                         }
                     }
@@ -356,21 +348,21 @@ impl SqyreApp {
     pub(crate) fn sync_prompt(&mut self) {
         match self.prompt_service.pending() {
             Some(pending) if self.prompt_seen_id != Some(pending.id) => {
+                self.drop_prompt_pick();
                 self.opening(Surface::RunPrompt, None);
                 self.prompt_questions =
                     build_prompt_questions(&pending.questions, self.core.library.handle.library());
                 let count = pending.questions.len();
                 self.prompt_answers = vec![String::new(); count];
-                self.prompt_cells = vec![CellSelection::default(); count];
                 self.prompt_seen_id = Some(pending.id);
                 self.prompt_focus_pending = true;
             }
             Some(_) => {}
             None => {
+                self.drop_prompt_pick();
                 self.prompt_seen_id = None;
                 self.prompt_questions.clear();
                 self.prompt_answers.clear();
-                self.prompt_cells.clear();
             }
         }
     }

@@ -13,6 +13,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Added
 
 - Prompt: an action that asks you for a point, search area, item, atlas or text during a run and saves the answers in variables.
+- Pick a search area's cells right on the screen, in an action or when a Prompt asks: click or drag over them, and press Esc when done.
 - Scroll: turning the mouse wheel is an action of its own.
 - On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
 - A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.

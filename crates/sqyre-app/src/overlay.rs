@@ -9,8 +9,8 @@ use super::{DataSelection, DataTab, PageKind, SettingsSection, SqyreApp};
 
 use crate::data::draft::DataDraft;
 use sqyre_domain::{
-    kind, CoordRef, Coordinates, EntityName, EntityRef, MonitorSlot, NameKey, OverlayButton, Point,
-    PointTarget, Program, Resolution, ScalarValue, SearchArea,
+    cell_containing, kind, CoordRef, Coordinates, EntityName, EntityRef, MonitorSlot, NameKey,
+    OverlayButton, Point, PointTarget, Program, Resolution, ScalarValue, SearchArea,
 };
 use sqyre_executor::Launch;
 use sqyre_overlay::{HubAction, OverlayClick, OverlaySnapshot, ResolvedButton};
@@ -110,20 +110,18 @@ impl SqyreApp {
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn sync_recording_host(&mut self) {
-        let preview = self.previewed_place();
+        let (picking, picked) = self.cell_pick_marks().unzip();
+        let preview = picking.or_else(|| self.previewed_place());
         let pinned = self.outlined_find_rect();
-        let points: Vec<(i32, i32)> = self
-            .core
-            .platform
-            .bridges
-            .recording
-            .events()
-            .iter()
-            .filter_map(|event| match event {
+        let recorded = || {
+            let events = self.core.platform.bridges.recording.events();
+            let moves = events.iter().filter_map(|event| match event {
                 sqyre_bridges::RecordEvent::Move { x, y, .. } => Some((*x, *y)),
                 _ => None,
-            })
-            .collect();
+            });
+            moves.collect::<Vec<(i32, i32)>>()
+        };
+        let points = picked.unwrap_or_else(recorded);
         self.recording_overlay
             .sync(sqyre_overlay::recording::RecordingSync {
                 screen_click: &self.core.platform.bridges.screen_click,
@@ -520,18 +518,15 @@ pub(crate) fn point_place(
     match target {
         PointTarget::Point(r) => resolve_named_point(library, r, ctx),
         PointTarget::Cell { area, cells } => {
-            let (edges, rows, cols) = resolve_area_edges(library, area, ctx)?;
+            let grid = placed_grid(library, area, ctx)?;
             let cell = if cells.is_filled_rect() {
-                cells.bounding_range().and_then(|(r1, c1, r2, c2)| {
-                    sqyre_domain::grid_cell_rect(edges, rows, cols, r1, c1, r2, c2)
-                })
+                let (r1, c1, r2, c2) = cells.bounding_range()?;
+                grid.rect((r1, c1), (r2, c2))
             } else {
-                cells
-                    .iter()
-                    .next()
-                    .and_then(|(r, c)| sqyre_domain::grid_cell_rect(edges, rows, cols, r, c, r, c))
+                let first = cells.iter().next()?;
+                grid.rect(first, first)
             };
-            cell.map(|(l, t, r, b)| ((l + r) / 2, (t + b) / 2))
+            cell.map(centre)
         }
     }
 }
@@ -594,20 +589,64 @@ pub(crate) fn nearest_point(
         .min_by_key(|(_, off)| *off)
 }
 
-/// A search area's placed edges `(left, top, right, bottom)`, rows, cols.
-fn resolve_area_edges(
+/// The middle of `rect`.
+pub(crate) fn centre(rect: DesktopRect) -> (i32, i32) {
+    ((rect.x + rect.right()) / 2, (rect.y + rect.bottom()) / 2)
+}
+
+/// A search area's grid, where it is on the desktop.
+pub(crate) struct PlacedGrid {
+    edges: Edges,
+    rows: i32,
+    cols: i32,
+}
+
+/// A cell of a grid, 1-based: row and column.
+type Cell = (i32, i32);
+
+impl PlacedGrid {
+    /// The whole area.
+    pub(crate) fn whole(&self) -> DesktopRect {
+        let (left, top, right, bottom) = self.edges;
+        DesktopRect::from_corners(left, top, right, bottom)
+    }
+
+    /// The block of cells between two corner cells.
+    pub(crate) fn rect(&self, from: Cell, to: Cell) -> Option<DesktopRect> {
+        let (rows, cols) = (self.rows, self.cols);
+        sqyre_domain::grid_cell_rect(self.edges, rows, cols, from.0, from.1, to.0, to.1)
+            .map(|(left, top, right, bottom)| DesktopRect::from_corners(left, top, right, bottom))
+    }
+
+    /// The corner cells of a drag from `press` to `release`, which stops
+    /// at the grid's edge; none when it began beside the grid.
+    pub(crate) fn block(&self, press: (i32, i32), release: (i32, i32)) -> Option<(Cell, Cell)> {
+        let cell = |(x, y)| cell_containing(self.edges, self.rows, self.cols, x, y);
+        let from = cell(press)?;
+        let (left, top, right, bottom) = self.edges;
+        let within = (
+            release.0.clamp(left, right - 1),
+            release.1.clamp(top, bottom - 1),
+        );
+        Some((from, cell(within)?))
+    }
+}
+
+/// The grid of the search area `r` names, as placed now; `None` where an
+/// edge is a variable, or it is not there.
+pub(crate) fn placed_grid(
     library: &Library,
     r: &EntityRef<kind::SearchArea>,
     ctx: &PlaceCtx,
-) -> Option<(Edges, i32, i32)> {
+) -> Option<PlacedGrid> {
     let program = library.program(r.program.key())?;
     for coords in recordings(program, ctx.primary) {
         if let Some(area) = coords.search_areas.get(r.name.key()) {
-            return Some((
-                placed_area(coords.scale, area, ctx)?,
-                i32::try_from(area.rows.get()).ok()?,
-                i32::try_from(area.cols.get()).ok()?,
-            ));
+            return Some(PlacedGrid {
+                edges: placed_area(coords.scale, area, ctx)?,
+                rows: i32::try_from(area.rows.get()).ok()?,
+                cols: i32::try_from(area.cols.get()).ok()?,
+            });
         }
     }
     None
@@ -620,8 +659,7 @@ pub(crate) fn area_rect(
     area: &EntityRef<kind::SearchArea>,
     ctx: &PlaceCtx,
 ) -> Option<DesktopRect> {
-    let ((left, top, right, bottom), _, _) = resolve_area_edges(library, area, ctx)?;
-    Some(DesktopRect::from_corners(left, top, right, bottom))
+    Some(placed_grid(library, area, ctx)?.whole())
 }
 
 /// The gate's search rectangle: the `show_when_found` search area

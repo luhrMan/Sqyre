@@ -5,7 +5,9 @@
 mod tests;
 
 use sqyre_bridges::ClickTarget;
-use sqyre_domain::{ColorSource, CoordRef, EntityKind, FieldMut, FieldRef, FieldSpec, Key, Visit};
+use sqyre_domain::{
+    kind, ColorSource, CoordRef, EntityKind, FieldMut, FieldRef, FieldSpec, Key, Visit,
+};
 use sqyre_ui::Segment;
 
 /// What `leaf` reads from the field at `segments` (the walk path below
@@ -149,6 +151,17 @@ pub(crate) fn coord_target_at(fields: &dyn Visit, segments: &[Segment]) -> Optio
         FieldRef::Point(_) => Some(ClickTarget::Point),
         FieldRef::Area(_) => Some(ClickTarget::Area),
         FieldRef::Color(_) => Some(ClickTarget::Color),
+        _ => None,
+    })
+}
+
+/// The search area the field at `segments` in `fields` names.
+pub(crate) fn area_field_at(
+    fields: &dyn Visit,
+    segments: &[Segment],
+) -> Option<CoordRef<kind::SearchArea>> {
+    at(fields, segments, &|_, value| match held(value) {
+        FieldRef::Area(area) => Some(area.clone()),
         _ => None,
     })
 }

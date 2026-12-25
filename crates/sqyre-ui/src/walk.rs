@@ -8,9 +8,9 @@ use std::collections::HashSet;
 use std::num::NonZeroU32;
 
 use sqyre_domain::{
-    kind, Action, Bounded, ColorSource, CoordRef, Count, EntityKind, FieldKind, FieldMut,
-    FieldSpec, Key, KeyedRows, NameKey, NumberMut, ProgramEntityKind, Rgb, RowList, ScalarValue,
-    TagFilter, TagName, Visit,
+    kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
+    FieldMut, FieldSpec, Key, KeyedRows, NameKey, NumberMut, ProgramEntityKind, Rgb, RowList,
+    ScalarValue, TagFilter, TagName, Visit,
 };
 
 use crate::intent::Intent;
@@ -18,6 +18,7 @@ use crate::path::Segment;
 use crate::problem::ProblemMark;
 use crate::shell::to_egui_color;
 use crate::view::{RefOption, ShowCx};
+use crate::widgets::coord::{area_preview, AreaCanvas, AreaGeometry, RecordedOn};
 use crate::widgets::icon::{glyph, ActionIconSpec};
 use crate::widgets::{self, Choice};
 
@@ -49,6 +50,20 @@ impl ShowCx<'_> {
         edit: impl FnOnce(&mut ShowCx<'_>) -> R,
     ) -> R {
         form_pair(self, label, help, None, edit)
+    }
+
+    /// The cells of the search area `value` names (the walk's cell
+    /// grid), under its own path `segment`; nothing for one that is not
+    /// known. Returns whether they changed.
+    pub fn cells_field(
+        &mut self,
+        segment: Segment,
+        value: &mut CoordRef<kind::SearchArea>,
+    ) -> bool {
+        let Some(geometry) = self.area_geometry(value) else {
+            return false;
+        };
+        scoped(self, segment, |cx| cells_edit(cx, value, &geometry))
     }
 
     /// A key choice by name (the walk's Key picker), shown inside a
@@ -405,51 +420,9 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                     })
                 })
             });
-            if let CoordRef::Entity(target) = &mut *value {
-                changed |= scoped(cx, Segment::Field(spec.key), |cx| {
-                    cx.vertical(|cx| {
-                        let cells_on = target.cells.is_some();
-                        let mut toggled = false;
-                        if cx.tab_button(
-                            ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
-                            "Cells grid",
-                            cells_on,
-                        ) {
-                            if cells_on {
-                                target.cells = None;
-                            } else {
-                                target.cells = Some(sqyre_domain::CellSelection::from_range(
-                                    1,
-                                    1,
-                                    geometry.grid.0 as i32,
-                                    geometry.grid.1 as i32,
-                                ));
-                            }
-                            toggled = true;
-                        }
-                        let mut canvas_changed = false;
-                        if let Some(cells) = &mut target.cells {
-                            let mut rect = geometry.rect;
-                            canvas_changed = crate::widgets::coord::area_preview(
-                                cx,
-                                &mut rect,
-                                crate::widgets::coord::AreaCanvas {
-                                    on: crate::widgets::coord::RecordedOn {
-                                        monitor: geometry.monitor,
-                                        monitor_size: geometry.monitor_size,
-                                        scale: geometry.scale,
-                                    },
-                                    grid: geometry.grid,
-                                    cells: Some(cells),
-                                    image: geometry.image.as_ref().map(|v| v.as_slice()),
-                                },
-                                "Cell selection canvas",
-                            );
-                        }
-                        toggled || canvas_changed
-                    })
-                });
-            }
+            changed |= scoped(cx, Segment::Field(spec.key), |cx| {
+                cells_edit(cx, value, &geometry)
+            });
             changed
         }
         (field, None) => generic_edit(cx, spec, problem.as_ref(), field),
@@ -458,6 +431,65 @@ fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
     if changed {
         cx.intent(Intent::Edited(path));
     }
+}
+
+/// Whether cells can be picked on the desktop: not on Android, which
+/// sees no touch in another app (`recording-input.md`).
+#[cfg(target_os = "android")]
+const PICKS_OVER_OTHER_APPS: bool = false;
+#[cfg(not(target_os = "android"))]
+const PICKS_OVER_OTHER_APPS: bool = true;
+
+/// The cells of the known search area `value` names, whose grid is
+/// `geometry`'s (`data-editor-forms.md`): the grid control, the button
+/// that picks them on the desktop, and the canvas while some are chosen.
+fn cells_edit(
+    cx: &mut ShowCx<'_>,
+    value: &mut CoordRef<kind::SearchArea>,
+    geometry: &AreaGeometry,
+) -> bool {
+    let CoordRef::Entity(target) = value else {
+        return false;
+    };
+    cx.vertical(|cx| {
+        let cells_on = target.cells.is_some();
+        let toggled = cx.horizontal(|cx| {
+            let toggled = cx.tab_button(
+                ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
+                "Cells grid",
+                cells_on,
+            );
+            if PICKS_OVER_OTHER_APPS
+                && cx.icon_button(
+                    ActionIconSpec::Glyph(glyph::MAP_PIN),
+                    "Pick cells on screen",
+                )
+            {
+                cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-cells"))));
+            }
+            toggled
+        });
+        if toggled {
+            let (rows, cols) = geometry.grid;
+            let whole = CellSelection::from_range(1, 1, rows as i32, cols as i32);
+            target.cells = (!cells_on).then_some(whole);
+        }
+        let Some(cells) = &mut target.cells else {
+            return toggled;
+        };
+        let mut rect = geometry.rect;
+        let canvas = AreaCanvas {
+            on: RecordedOn {
+                monitor: geometry.monitor,
+                monitor_size: geometry.monitor_size,
+                scale: geometry.scale,
+            },
+            grid: geometry.grid,
+            cells: Some(cells),
+            image: geometry.image.as_ref().map(|v| v.as_slice()),
+        };
+        toggled | area_preview(cx, &mut rect, canvas, "Cell selection canvas")
+    })
 }
 
 #[deny(clippy::wildcard_enum_match_arm)]

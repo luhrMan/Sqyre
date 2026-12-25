@@ -59,8 +59,6 @@ pub struct PromptOptionRow {
     pub label: String,
     /// The answer text this option writes (`Program~Name`).
     pub wire: String,
-    /// A search area's grid, for its cell pick.
-    pub grid: Option<(i32, i32)>,
 }
 
 /// One run Prompt question as painted: its label, its variable,
@@ -264,7 +262,6 @@ pub struct RunPromptView<'a> {
     pub message: String,
     pub questions: &'a [PromptDisplayQuestion],
     pub answers: &'a mut Vec<String>,
-    pub cells: &'a mut Vec<sqyre_domain::CellSelection>,
     /// This prompt replaced the last while the surface stayed
     /// open: its first text answer takes the focus again
     /// (surfaces.md).
@@ -273,7 +270,7 @@ pub struct RunPromptView<'a> {
 
 impl RunPromptView<'_> {
     fn show_body(&mut self, cx: &mut ShowCx<'_>) {
-        use sqyre_domain::PromptQuestionKind;
+        use sqyre_domain::{CoordRef, PromptQuestionKind};
         let title = if self.message.trim().is_empty() {
             "Prompt".to_string()
         } else {
@@ -307,54 +304,23 @@ impl RunPromptView<'_> {
                         for option in &question.options {
                             if cx.selectable_row(&option.label, *answer == option.wire) {
                                 *answer = option.wire.clone();
-                                self.cells[index] = sqyre_domain::CellSelection::default();
                             }
                         }
                     }
                     PromptQuestionKind::SearchArea => {
-                        let mut picked: Option<&PromptOptionRow> = None;
                         for option in &question.options {
-                            let base = answer
-                                .split_once('@')
-                                .map_or(answer.as_str(), |(base, _)| base);
+                            let base = answer.split_once('@').map_or(&**answer, |(base, _)| base);
                             if cx.selectable_row(&option.label, base == option.wire) {
-                                picked = Some(option);
+                                *answer = option.wire.clone();
                             }
                         }
-                        if let Some(option) = picked {
-                            *answer = option.wire.clone();
-                            self.cells[index] = sqyre_domain::CellSelection::default();
-                        }
-                        let base_wire = answer
-                            .split_once('@')
-                            .map_or(answer.as_str(), |(base, _)| base)
-                            .to_string();
-                        if let Some(option) = question.options.iter().find(|o| o.wire == base_wire)
-                        {
-                            if let Some((rows, cols)) = option.grid {
-                                for r in 1..=rows {
-                                    for c in 1..=cols {
-                                        let cell_label = format!("Cell {r},{c}");
-                                        let selected = self.cells[index].contains(r, c);
-                                        if cx.selectable_row(&cell_label, selected) {
-                                            if selected {
-                                                self.cells[index].remove(r, c);
-                                            } else {
-                                                self.cells[index].insert(r, c);
-                                            }
-                                            *answer = if self.cells[index].is_empty() {
-                                                option.wire.clone()
-                                            } else {
-                                                format!(
-                                                    "{}@{}",
-                                                    option.wire,
-                                                    self.cells[index].encode_suffix()
-                                                )
-                                            };
-                                        }
-                                    }
-                                }
+                        let mut area = CoordRef::parse(answer);
+                        if cx.cells_field(Segment::Index(index), &mut area) {
+                            // With no cell left it is the whole area.
+                            if let CoordRef::Entity(target) = &mut area {
+                                target.cells.take_if(|cells| cells.is_empty());
                             }
+                            *answer = area.to_wire();
                         }
                     }
                     PromptQuestionKind::Item => {

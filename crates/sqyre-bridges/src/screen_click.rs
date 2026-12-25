@@ -1,8 +1,9 @@
-//! Screen-click recording: a point, a color's spot or a search area,
-//! picked with the mouse anywhere on the desktop.
+//! Screen-click recording: a point, a color's spot, a search area or
+//! blocks of its cells, picked with the mouse anywhere on the desktop.
 
 use parking_lot::Mutex;
 use sqyre_ports::DesktopRect;
+use std::collections::VecDeque;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -20,6 +21,9 @@ pub enum ClickTarget {
     Color,
     /// Two corners: click and click, or press, hold and release.
     Area,
+    /// Blocks of a search area's cells, one a press and release, until
+    /// Esc.
+    Cells,
 }
 
 /// What a finished pick gives the UI.
@@ -38,6 +42,11 @@ pub enum Picked {
         press: (i32, i32),
         rect: DesktopRect,
     },
+    /// One drag of a cells pick, which stays open.
+    Cells {
+        press: (i32, i32),
+        release: (i32, i32),
+    },
     /// Esc ended the pick.
     Cancelled,
 }
@@ -47,15 +56,15 @@ pub enum Picked {
 pub struct ScreenClickDraft {
     pub target: ClickTarget,
     pub pointer: (i32, i32),
-    /// An area's first corner, once clicked.
+    /// An area's first corner, or where a cells drag began.
     pub first: Option<(i32, i32)>,
 }
 
 impl ScreenClickDraft {
     /// The area so far: from the first corner to the pointer, or none
-    /// before the first corner.
+    /// before the first corner. A cells drag has none of its own.
     pub fn area(&self) -> Option<DesktopRect> {
-        let (fx, fy) = self.first?;
+        let (fx, fy) = self.first.filter(|_| self.target == ClickTarget::Area)?;
         let (x, y) = self.pointer;
         Some(DesktopRect::from_corners(fx, fy, x, y))
     }
@@ -71,7 +80,8 @@ struct State {
     pointer: (i32, i32),
     first: Option<(i32, i32)>,
     pressed_at: Option<Instant>,
-    picked: Option<Picked>,
+    /// What the UI has not taken yet, oldest first.
+    picked: VecDeque<Picked>,
     /// The fullscreen selection grab has the mouse and Esc: the hook does
     /// not also deliver them.
     grab_owns_input: bool,
@@ -130,7 +140,7 @@ impl ScreenClick {
         let mut g = self.0.state.lock();
         g.first = None;
         g.pressed_at = None;
-        g.picked = None;
+        g.picked.clear();
         g.grab_owns_input = false;
         g.block_hook_clicks = false;
         self.set_armed(&mut g, Some(target));
@@ -235,7 +245,7 @@ impl ScreenClick {
             (None, _) => return,
             (Some(ClickTarget::Point), _) => Picked::Point { x, y },
             (Some(ClickTarget::Color), _) => Picked::Color { x, y },
-            (Some(ClickTarget::Area), None) => {
+            (Some(ClickTarget::Area), None) | (Some(ClickTarget::Cells), _) => {
                 g.first = Some((x, y));
                 g.pressed_at = Some(Instant::now());
                 return;
@@ -246,8 +256,15 @@ impl ScreenClick {
     }
 
     fn release(&self, g: &mut State) {
-        let (Some(ClickTarget::Area), Some(press)) = (g.armed, g.first) else {
-            return;
+        let press = match (g.armed, g.first) {
+            (Some(ClickTarget::Area), Some(press)) => press,
+            (Some(ClickTarget::Cells), Some(press)) => {
+                let release = g.pointer;
+                g.picked.push_back(Picked::Cells { press, release });
+                g.first = None;
+                return;
+            }
+            _ => return,
         };
         let held = g
             .pressed_at
@@ -266,7 +283,7 @@ impl ScreenClick {
     }
 
     fn finish(&self, g: &mut State, picked: Picked) {
-        g.picked = Some(picked);
+        g.picked.push_back(picked);
         g.first = None;
         g.pressed_at = None;
         self.set_armed(g, None);
@@ -282,9 +299,9 @@ impl ScreenClick {
         true
     }
 
-    /// The finished pick, once.
+    /// The next finished pick, once.
     pub fn take(&self) -> Option<Picked> {
-        self.0.state.lock().picked.take()
+        self.0.state.lock().picked.pop_front()
     }
 }
 

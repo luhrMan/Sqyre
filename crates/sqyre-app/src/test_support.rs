@@ -1,8 +1,8 @@
 //! Fixtures the app tests share: a loaded app, its entities and image picks.
 
 use sqyre_domain::{
-    kind, Action, ActionKind, Atlas, EntityId, EntityName, ImageSearch, Item, MacroMeta, Mask,
-    NameKey, Point, ProgramMeta, Resolution, SearchArea, TagName,
+    kind, Action, ActionKind, Atlas, EntityId, EntityName, GridSize, ImageSearch, Item, MacroMeta,
+    Mask, NameKey, Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
 };
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path};
@@ -112,6 +112,32 @@ pub(crate) fn commit_program(app: &mut SqyreApp, name: &str) -> EntityId<kind::P
         .find(|(_, n)| n == name)
         .map(|(id, _)| *id)
         .expect("program created")
+}
+
+/// Program Game with the search area Grid: 3 rows and 4 columns of
+/// 20 px cells from (100, 100).
+pub(crate) fn commit_grid(app: &mut SqyreApp) {
+    let program = commit_program(app, "Game");
+    let target = app.core.library.handle.library().target(program);
+    let size = |n: u32| std::num::NonZeroU32::new(n).expect("nonzero");
+    let area = SearchArea {
+        left_x: ScalarValue::Int(100),
+        top_y: ScalarValue::Int(100),
+        right_x: ScalarValue::Int(180),
+        bottom_y: ScalarValue::Int(160),
+        rows: GridSize::new(size(3)),
+        cols: GridSize::new(size(4)),
+        ..SearchArea::default()
+    };
+    let place = InProgram {
+        program: target.expect("program target"),
+        at: Resolution::new(size(800), size(600)),
+        name: EntityName::<kind::SearchArea>::new("Grid"),
+    };
+    assert!(app
+        .core
+        .commit(vec![Op::create(place, area)], &Path::root()));
+    app.refresh_derived();
 }
 
 pub(crate) fn find_file(dir: &std::path::Path, name: &str) -> Option<std::path::PathBuf> {

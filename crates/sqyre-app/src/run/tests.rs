@@ -10,7 +10,7 @@ use sqyre_executor::Launch;
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, commit_program, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, commit_grid, commit_program, fixture_app, tagged_macro};
 use crate::view::overlays::{chooser_path, ChooserRow};
 use crate::{env, SqyreApp};
 
@@ -349,7 +349,7 @@ fn prompt_pickers_answer_every_kind() {
     harness.run_steps(2);
     harness.click_label_after_steps("Game~Grid", 2);
     harness.run_steps(2);
-    harness.click_label_after_steps("Cell 1,1", 2);
+    harness.click_label_after_steps("Cells grid", 2);
     harness.run_steps(2);
     harness.click_label_after_steps("Game~Sword", 2);
     harness.run_steps(2);
@@ -378,6 +378,90 @@ fn prompt_pickers_answer_every_kind() {
             "Game~Grid".into(),
         ])
     );
+}
+
+/// A run's Prompt asking for a search area, answered Game~Grid, with its
+/// cells pick open.
+fn prompt_picking_cells() -> (
+    sqyre_ui::test::Harness<SqyreApp>,
+    tempfile::TempDir,
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+) {
+    use sqyre_ports::RunPrompt as _;
+    let (mut app, dir, _macro_id, _action_id) = app_with_macro();
+    commit_grid(&mut app);
+    let stopped = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let stop = sqyre_ports::StopSignal::of(stopped.clone());
+    let question = sqyre_domain::PromptQuestion {
+        label: "Where".into(),
+        variable_name: EntityName::new("Area"),
+        kind: PromptQuestionKind::SearchArea,
+    };
+    let prompt = app.prompt_service.clone();
+    app.core
+        .platform
+        .jobs
+        .spawn(move || prompt.ask("Pick cells", &[question], &stop));
+    app.running = Some(app.core.platform.jobs.spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    }));
+    crate::test_support::wait_for(&mut app, "the prompt", |app| {
+        app.prompt_service.pending().is_some()
+    });
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label_after_steps("Game~Grid", 2);
+    harness.run_steps(2);
+    harness.click_label_after_steps("Pick cells on screen", 2);
+    harness.run_steps(2);
+    let click = &harness.state().core.platform.bridges.screen_click;
+    assert!(click.is_armed(), "the pick opened");
+    (harness, dir, stopped)
+}
+
+/// A Prompt's cells picked on the desktop are its answer once Esc ends
+/// the pick; the Prompt stays for Confirm (waiting-actions.md).
+#[test]
+fn a_prompts_cells_are_picked_on_the_desktop() {
+    let (mut harness, _dir, _stopped) = prompt_picking_cells();
+    let click = harness.state().core.platform.bridges.screen_click.clone();
+    click.left_press_at(105, 105);
+    click.left_release_at(145, 105);
+    assert!(click.on_escape());
+    harness.run_steps(2);
+    let state = harness.state();
+    assert_eq!(state.prompt_answers, ["Game~Grid@1,1-1,3"]);
+    assert!(state.screen_pick.is_none());
+    assert!(state.prompt_service.pending().is_some(), "still asked");
+    // The grid is drawn over the screen, though a macro runs.
+    let first = sqyre_domain::MonitorSlot::FIRST;
+    crate::test_support::wait_for(harness.state_mut(), "the look", |app| {
+        app.poll_looks();
+        app.show_looks();
+        let look = sqyre_ui::ViewCx::monitor_look(&app.core.cx, first);
+        look.is_some_and(|look| look.picture.is_some())
+    });
+    harness.click_label_after_steps("Confirm", 2);
+    harness.run_steps(2);
+    let app = harness.state_mut();
+    crate::test_support::wait_for(app, "the answer", |app| {
+        app.prompt_service.pending().is_none()
+    });
+}
+
+/// A pick its Prompt asked for goes with the Prompt.
+#[test]
+fn a_stopped_run_ends_its_prompts_pick() {
+    let (mut harness, _dir, stopped) = prompt_picking_cells();
+    stopped.store(true, std::sync::atomic::Ordering::SeqCst);
+    crate::test_support::wait_for(harness.state_mut(), "the stop", |app| {
+        app.prompt_service.pending().is_none()
+    });
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(state.screen_pick.is_none());
+    assert!(!state.core.platform.bridges.screen_click.is_armed());
+    assert!(!state.core.platform.bridges.chords.is_suspended());
 }
 
 /// The running mark follows the run, not the selection:

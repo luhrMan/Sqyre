@@ -33,7 +33,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - A search area is drawn over the live screen, close up: about a quarter of its size shows on each side, and at least 320 pixels across where the monitor has them. A hairline box marks the area, which is what is searched.
 - A point is drawn over the live screen the same way, with a thin marker on it and 320 pixels of screen across. Clicking or dragging in the preview places it on the pixel under the pointer.
-- Opening a search area or a point looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. No look starts while a macro runs.
+- Opening a search area or a point, or choosing cells in a run's Prompt, looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. No look starts while a macro runs, unless its Prompt is waiting.
 - A look that fails says why, keeps the last picture, and is not tried again until it is asked for.
 - The area's saved example image, when it has one, is painted inside the box. Once the box is moved or resized the screen shows there instead, since the saved image is of the saved place.
 - The view stands still while the box or the point is dragged, and follows it afterwards. A drag that starts beside the box moves nothing.
@@ -41,6 +41,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 ### Search-area cells
 
 - The grid is the search area's rows and columns over its preview. A name click on a search area still selects the whole rectangle; the grid control opens the cell picker.
+- The same grid control and canvas pick a run's Prompt's cells ([waiting-actions.md](../runtime/waiting-actions.md)). The button beside the control picks them on the desktop instead ([recording-input.md](recording-input.md)).
 - Left click adds a cell and left drag unions the dragged rectangle with the selection; right click removes a cell and right drag subtracts the rectangle.
 - A drag works on the selection from when the pointer went down ([surfaces.md](surfaces.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
 - Each selected cell paints its own hairline stroke inside the cell.
@@ -148,6 +149,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::an_opened_point_shows_its_monitor`
 - the one where Zone is opened and left alone, then the look button is clicked → its whole monitor is looked at once, then once more
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::an_opened_area_shows_its_whole_monitor_and_looks_again_when_asked`
+- the one where a run's Prompt shows a search area's cells → its monitor is looked at, though the macro runs
+  `Test: crates/sqyre-app/src/run/tests.rs::a_prompts_cells_are_picked_on_the_desktop`
 - the one where another look fails → it says why, the last picture stays, and nothing is tried again
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_failed_look_says_why_and_waits_to_be_asked`
 - the one where Zone is no longer selected → its look is gone, so opening it again looks anew

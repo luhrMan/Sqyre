@@ -64,9 +64,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::{Bridges, Chord};
-use sqyre_domain::{
-    kind, Action, CellSelection, EntityId, EntityName, MacroMeta, Resolution, TagName,
-};
+use sqyre_domain::{kind, Action, EntityId, EntityName, MacroMeta, Resolution, TagName};
 use sqyre_executor::Launch;
 use sqyre_persist::{DataDir, LibraryHandle, ListSort, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
@@ -372,7 +370,6 @@ pub struct SqyreApp {
     prompt_focus_pending: bool,
     prompt_questions: Vec<PromptDisplayQuestion>,
     prompt_answers: Vec<String>,
-    prompt_cells: Vec<CellSelection>,
     /// Macro chords the hooks fired, queued by the hook thread
     /// and drained into `chooser_queue` each frame.
     fired_queue: Arc<Mutex<Vec<EntityName<kind::Macro>>>>,
@@ -736,7 +733,6 @@ impl SqyreApp {
             prompt_focus_pending: false,
             prompt_questions: Vec::new(),
             prompt_answers: Vec::new(),
-            prompt_cells: Vec::new(),
             fired_queue: Arc::new(Mutex::new(Vec::new())),
             record_request: Arc::default(),
             chooser_queue: Vec::new(),
@@ -1619,7 +1615,7 @@ impl SqyreApp {
             self.open_key_record(path);
             return;
         }
-        if field("pick-screen") {
+        if field("pick-screen") || field("pick-cells") {
             self.open_screen_pick(path);
             return;
         }
@@ -2885,7 +2881,6 @@ impl App for SqyreApp {
                 message: pending.message.clone(),
                 questions: &self.prompt_questions,
                 answers: &mut self.prompt_answers,
-                cells: &mut self.prompt_cells,
                 fresh: self.prompt_focus_pending,
             }),
             recording_keys: self.key_record.is_some()

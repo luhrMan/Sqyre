@@ -63,6 +63,42 @@ fn an_area_takes_two_clicks_or_a_held_drag() {
     drag.left_release_at(1, 1);
 }
 
+/// Each press and release of a cells pick is one drag, however short, and
+/// the pick stays open for the next until Esc; none is lost while the UI
+/// is behind.
+#[test]
+fn a_cells_pick_takes_drags_until_esc() {
+    let pick = ScreenClick::with_drag_hold(Duration::from_secs(3600));
+    pick.arm(ClickTarget::Cells);
+    pick.left_release_at(1, 1);
+    assert_eq!(pick.take(), None, "a release alone is no drag");
+    pick.left_press_at(5, 6);
+    pick.pointer_at(30, 40);
+    let draft = pick.draft().expect("draft");
+    assert_eq!((draft.first, draft.area()), (Some((5, 6)), None));
+    pick.left_release_at(30, 40);
+    assert!(pick.is_armed(), "a drag does not finish it");
+    pick.left_press_at(7, 8);
+    pick.left_release_at(7, 8);
+    assert!(pick.on_escape());
+    assert!(!pick.is_armed());
+    let taken: Vec<Picked> = std::iter::from_fn(|| pick.take()).collect();
+    assert_eq!(
+        taken,
+        [
+            Picked::Cells {
+                press: (5, 6),
+                release: (30, 40)
+            },
+            Picked::Cells {
+                press: (7, 8),
+                release: (7, 8)
+            },
+            Picked::Cancelled,
+        ]
+    );
+}
+
 #[test]
 fn a_hook_click_lands_at_the_pointer_source() {
     let pick = ScreenClick::with_drag_hold(Duration::ZERO);

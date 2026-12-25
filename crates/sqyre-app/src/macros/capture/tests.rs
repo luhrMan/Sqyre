@@ -2,14 +2,14 @@
 
 use std::num::NonZeroU32;
 
-use sqyre_domain::{kind, ActionKind, EntityName, MonitorSlot, NameKey};
+use sqyre_domain::{kind, ActionKind, CoordRef, EntityName, ForEachCell, MonitorSlot, NameKey};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::macros::capture::{monitor_relative, KeyRecord, KeyRecordOrigin, Review};
 use crate::test_support::refuse_saves;
-use crate::test_support::{app_with_macro, commit_program, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, commit_grid, commit_program, fixture_app, tagged_macro};
 use crate::view::macros::{macro_settings_path, TreePopup};
 use crate::view::overlays::recorded_path;
 use crate::view::PageKind;
@@ -507,6 +507,82 @@ fn screen_pick_point_writes_a_temporary_point() {
         ),
         other => panic!("expected Move, got {other:?}"),
     }
+}
+
+/// The harness over a For Each Cell form holding `cells`, its cells pick
+/// open.
+fn cells_pick(cells: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+    let (mut app, dir, _macro_id, _action_id) = app_with_macro();
+    commit_grid(&mut app);
+    let draft = app.draft.get_mut().expect("draft");
+    draft.value.kind = ActionKind::ForEachCell(ForEachCell {
+        cells: CoordRef::parse(cells),
+        ..ForEachCell::default()
+    });
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_button_label("Pick cells on screen");
+    harness.run_steps(2);
+    (harness, dir)
+}
+
+fn form_cells(app: &SqyreApp) -> String {
+    match &app.draft.get().expect("draft").value.kind {
+        ActionKind::ForEachCell(each) => each.cells.to_wire(),
+        other => panic!("expected For Each Cell, got {other:?}"),
+    }
+}
+
+/// Drags on the desktop pick and unpick a search area's cells, straight
+/// into the field, until Esc (`recording-input.md`).
+#[test]
+fn cells_picked_on_screen_go_into_the_field_until_esc() {
+    let (mut harness, _dir) = cells_pick("Game~Grid");
+    let bridges = harness.state().core.platform.bridges.clone();
+    let mut drag = |from: (i32, i32), to: (i32, i32)| {
+        bridges.screen_click.left_press_at(from.0, from.1);
+        bridges.screen_click.left_release_at(to.0, to.1);
+        harness.run_steps(1);
+        form_cells(harness.state())
+    };
+    assert_eq!(drag((105, 105), (125, 125)), "Game~Grid@1,1-2,2");
+    // Past the last cell: the drag stops at the grid's edge.
+    assert_eq!(
+        drag((165, 145), (900, 900)),
+        "Game~Grid@1,1+1,2+2,1+2,2+3,4"
+    );
+    assert_eq!(drag((105, 105), (105, 105)), "Game~Grid@1,2+2,1+2,2+3,4");
+    assert_eq!(drag((50, 50), (125, 125)), "Game~Grid@1,2+2,1+2,2+3,4");
+    assert!(bridges.screen_click.is_armed() && bridges.chords.is_suspended());
+    assert!(bridges.screen_click.on_escape());
+    harness.run_steps(1);
+    assert!(harness.state().screen_pick.is_none() && !bridges.chords.is_suspended());
+    assert_eq!(form_cells(harness.state()), "Game~Grid@1,2+2,1+2,2+3,4");
+
+    let (mut harness, _dir) = cells_pick("Game~Grid@1,1-1,1");
+    let click = harness.state().core.platform.bridges.screen_click.clone();
+    click.left_press_at(105, 105);
+    click.left_release_at(105, 105);
+    harness.run_steps(1);
+    assert_eq!(form_cells(harness.state()), "Game~Grid", "none is left");
+}
+
+/// The outline goes around the block under the drag, else the whole
+/// area, and a marker stands on each picked cell (`desktop-marks.md`).
+#[test]
+fn a_cells_pick_outlines_the_block_and_marks_the_picked() {
+    let (harness, _dir) = cells_pick("Game~Grid@1,2-1,2");
+    let app = harness.state();
+    let click = &app.core.platform.bridges.screen_click;
+    let picked = vec![(130, 110)];
+    let whole = DesktopRect::from_corners(100, 100, 180, 160);
+    assert_eq!(app.cell_pick_marks(), Some((whole, picked.clone())));
+    click.left_press_at(125, 105);
+    click.pointer_at(145, 105);
+    let block = DesktopRect::from_corners(120, 100, 160, 120);
+    assert_eq!(app.cell_pick_marks(), Some((block, picked)));
+    assert!(click.on_escape());
+    assert_eq!(app.cell_pick_marks(), None);
 }
 
 /// A color sample that fails is reported on the form that

@@ -31,13 +31,15 @@ enum LookError {
     Capture(#[from] CaptureError),
 }
 
-/// What is selected: a look is of the moment its canvas opened.
+/// What is selected, and the run's Prompt over it: a look is of the
+/// moment its canvas opened.
 #[derive(Clone, Copy, PartialEq)]
 struct Shown {
     page: PageKind,
     tab: DataTab,
     data: Option<DataSelection>,
     action: Option<EntityId<kind::Action>>,
+    prompt: Option<u64>,
 }
 
 #[derive(Default)]
@@ -82,8 +84,9 @@ impl SqyreApp {
     /// Look at `monitor`. A second look at it, asked for by its button,
     /// waits for the screen as it is then.
     pub(crate) fn look_at(&mut self, monitor: MonitorSlot) {
-        // A run has the screen to itself; the canvas asks again after it.
-        if self.running.is_some() {
+        // A run has the screen to itself, but while its Prompt waits; the
+        // canvas asks again after it.
+        if self.running.is_some() && self.prompt_service.pending().is_none() {
             return;
         }
         let looks = &mut self.monitor_looks;
@@ -147,6 +150,7 @@ impl SqyreApp {
             tab: self.data_tab,
             data: self.selected_data,
             action: self.selected_action,
+            prompt: self.prompt_seen_id,
         };
         let looks = &mut self.monitor_looks;
         if looks.shown != Some(shown) {

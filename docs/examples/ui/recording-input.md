@@ -11,6 +11,8 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - A finished macro recording is not added by itself: a prompt lists the actions it made, in order, and asks. **Add** puts the checked ones, all to begin with, at the selected place as one undo step; **Cancel** drops them, and nothing of the recording is kept, its points included. Esc does nothing there, since Esc is what ends a recording. Its points are named when it is added, and the first action added is selected. A recording that made no actions asks nothing.
 - The prompt also names each recorded point. A typed name is the point's when it is added; a name another Temporary point has is refused, and the prompt stays. Where a saved point is no further off than the snap distance, its nearest one is offered: checked, the Move goes to that point and no new one is made. An unchecked Move makes no point.
 - A recorded or picked place is kept on the monitor it is on. One on no monitor goes to the nearest monitor, at its edge.
+- Cells are picked on the desktop too, from the button beside a search area's grid control, in a form or a run's Prompt. A click takes one cell and a drag its block, up to the grid's edge; begun on a picked cell it takes them away, and begun beside the grid it does nothing. Each goes into the field at once and the pick stays open until Esc, which ends it and keeps what was picked. A field holding the whole area starts from no cells, and goes back to the whole area when none is left. Android has no such button: it sees no touch in another app.
+- A cells pick asked for by a run's Prompt ends when that Prompt goes.
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while screen-click or macro-action capture is armed.
 
 ## Examples
@@ -22,6 +24,12 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where a search-area field's pick button arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_area_writes_a_temporary_search_area`
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_point_writes_a_temporary_point`
+- the one where a cells pick drags out two blocks, then Esc is pressed before either is read → the pick stays open through both, and both are taken before it ends
+  `Test: crates/sqyre-bridges/src/screen_click/tests.rs::a_cells_pick_takes_drags_until_esc`
+- the one where For Each Cell holds the whole of a 3×4 area, and on the desktop cells 1,1 to 2,2 are dragged, 3,4 is clicked, 1,1 is clicked again, a drag begins beside the grid, and Esc is pressed → the field holds 1,2, 2,1, 2,2 and 3,4, and hotkeys resume only at Esc
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::cells_picked_on_screen_go_into_the_field_until_esc`
+- the one where the only picked cell is clicked again → the field holds the whole area
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::cells_picked_on_screen_go_into_the_field_until_esc`
 - the one where a place is 10 px above the second, larger monitor, or left of it below the first → it is kept on the second monitor, at the edge it is next to
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_place_off_every_monitor_goes_to_the_nearest_one`
 - the one where a pick is armed with hide-during-recording on → the window hides for the capture and shows again when it finishes; with the setting off it stays

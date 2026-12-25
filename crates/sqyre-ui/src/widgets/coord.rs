@@ -11,8 +11,8 @@
 use std::collections::HashMap;
 
 use sqyre_domain::{
-    grid_cell_rect, kind, CellSelection, EntityName, MonitorSlot, NameKey, Point, ScalarValue,
-    SearchArea,
+    cell_containing, grid_cell_rect, kind, CellSelection, EntityName, MonitorSlot, NameKey, Point,
+    ScalarValue, SearchArea,
 };
 use sqyre_ports::ImageBuf;
 use sqyre_theme::{Line, Radius, Size, Theme};
@@ -394,18 +394,9 @@ fn cell_at(
     grid: (u32, u32),
     pos: egui::Pos2,
 ) -> Option<(i32, i32)> {
-    let (l, t, r, b) = rect;
     let (rows, cols) = (grid.0.max(1) as i32, grid.1.max(1) as i32);
-    if r <= l || b <= t {
-        return None;
-    }
     let (x, y) = map.to_recorded(pos);
-    if x < l || x >= r || y < t || y >= b {
-        return None;
-    }
-    let col = (x - l) * cols / (r - l) + 1;
-    let row = (y - t) * rows / (b - t) + 1;
-    Some((row.min(rows), col.min(cols)))
+    cell_containing(rect, rows, cols, x, y)
 }
 
 /// Where a cell is on the canvas; `None` when the grid has no such
