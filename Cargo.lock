@@ -4915,6 +4915,7 @@ name = "sqyre-executor"
 version = "3.0.0"
 dependencies = [
  "parking_lot 0.13.0",
+ "rayon",
  "sqyre-domain",
  "sqyre-ports",
  "sqyre-validate",

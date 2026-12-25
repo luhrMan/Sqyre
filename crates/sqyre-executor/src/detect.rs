@@ -75,7 +75,8 @@ impl From<Vec<Find>> for Looked {
     }
 }
 
-/// Why one look found nothing: it is logged, and the look is a miss.
+/// Why one look found nothing: it is logged, and the look is a miss. A stop
+/// is neither: it ends the action.
 #[derive(Debug, Error)]
 pub(crate) enum Miss {
     #[error(transparent)]
@@ -86,6 +87,8 @@ pub(crate) enum Miss {
     Search(#[from] SearchError),
     #[error(transparent)]
     Ocr(#[from] OcrError),
+    #[error("the run was stopped")]
+    Stopped,
 }
 
 /// The last look at one frame, so a look at the same frame and area
@@ -236,8 +239,14 @@ struct Looks<'a, 's> {
 
 impl Looks<'_, '_> {
     /// Capture the area and search it, or reuse the finds of the last look
-    /// at the same frame and area. A failure is a logged miss.
-    fn look(&mut self, runner: &mut Runner<'_>, vars: &VariableStore, again: bool) -> Looked {
+    /// at the same frame and area. A failure is a logged miss; `None` when
+    /// a stop ended the search.
+    fn look(
+        &mut self,
+        runner: &mut Runner<'_>,
+        vars: &VariableStore,
+        again: bool,
+    ) -> Option<Looked> {
         self.attempt += 1;
         let s = &runner.kit.services;
         s.log.log(
@@ -245,10 +254,11 @@ impl Looks<'_, '_> {
             LogEntry::Section(format!("Attempt {}", self.attempt)),
         );
         match self.try_look(runner, vars, again) {
-            Ok(looked) => looked,
+            Ok(looked) => Some(looked),
+            Err(Miss::Stopped) => None,
             Err(miss) => {
                 runner.log(self.action, format!("Miss: {miss}"));
-                Looked::default()
+                Some(Looked::default())
             }
         }
     }
@@ -326,12 +336,13 @@ impl Runner<'_> {
         );
     }
 
-    /// Look again every `interval` until `done`, the time limit or a stop.
+    /// Look again every `interval` until `done`, the time limit or a stop,
+    /// which `done` answers with `None`.
     fn poll(
         &mut self,
         limit: Option<Duration>,
         interval: Duration,
-        mut done: impl FnMut(&mut Self) -> bool,
+        mut done: impl FnMut(&mut Self) -> Option<bool>,
     ) -> Polled {
         let clock = Arc::clone(&self.kit.services.clock);
         let deadline = limit.map(|l| clock.now() + l);
@@ -346,8 +357,10 @@ impl Runner<'_> {
             if deadline.is_some_and(|d| clock.now() >= d) {
                 return Polled::TimedOut;
             }
-            if done(self) {
-                return Polled::Done;
+            match done(self) {
+                None => return Polled::Stopped,
+                Some(true) => return Polled::Done,
+                Some(false) => {}
             }
         }
     }
@@ -375,7 +388,9 @@ impl Runner<'_> {
             wait.interval_ms(self.kit.services.poll_interval).get(),
         ));
         let limit = wait.time_limit();
-        let mut looked = looks.look(self, &frame.vars, false);
+        let Some(mut looked) = looks.look(self, &frame.vars, false) else {
+            return Ok(Flow::Stopped);
+        };
         let waits_for = if wait.wait_until_found_active() && looked.finds.is_empty() {
             Some(true)
         } else if wait.wait_while_found_active() && !looked.finds.is_empty() {
@@ -395,14 +410,17 @@ impl Runner<'_> {
             );
             let vars = &frame.vars;
             let polled = self.poll(limit, interval, |r| {
-                looked = looks.look(r, vars, true);
-                looked.finds.is_empty() != appear
+                looked = looks.look(r, vars, true)?;
+                Some(looked.finds.is_empty() != appear)
             });
             match polled {
                 Polled::Stopped => return Ok(Flow::Stopped),
                 Polled::TimedOut => {
                     self.log(action.id, "The wait timed out: one last look");
-                    looked = looks.look(self, &frame.vars, true);
+                    let Some(last) = looks.look(self, &frame.vars, true) else {
+                        return Ok(Flow::Stopped);
+                    };
+                    looked = last;
                 }
                 Polled::Done => {}
             }
@@ -429,7 +447,10 @@ impl Runner<'_> {
                     self.log(action.id, "The repeat reached its time limit");
                     break;
                 }
-                looked = looks.look(self, &frame.vars, true);
+                let Some(next) = looks.look(self, &frame.vars, true) else {
+                    return Ok(Flow::Stopped);
+                };
+                looked = next;
             }
             looks.searcher.outputs(&mut frame.vars, &looked);
             let finds = std::mem::take(&mut looked.finds);

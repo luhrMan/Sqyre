@@ -129,3 +129,49 @@ fn a_replaced_icon_is_searched_for_once_the_old_one_is_forgotten() {
         assert_eq!(at(&search), Some((8, 5)));
     });
 }
+
+/// Every cell of a cold search builds the same icon, mask and cell preps on
+/// the pool, whose workers take up other cells while they wait: none may
+/// wait for a build its own thread is in the middle of.
+#[test]
+fn cells_searched_at_once_find_what_one_after_another_does() {
+    use rayon::prelude::*;
+    crate::with_search_cache_test_lock(|| {
+        let dir = tempfile::tempdir().expect("dir");
+        let (frame, icon) = frame_and_icon(dir.path());
+        let mask = dir.path().join("mask.png");
+        image::GrayImage::from_pixel(24, 20, image::Luma([255]))
+            .save(&mask)
+            .expect("save mask");
+        let cells: Vec<sqyre_ports::DesktopRect> = (0..64)
+            .map(|n| sqyre_ports::DesktopRect::new(n % 32, n % 24, 32, 24))
+            .collect();
+        let search = VisionSearch::new();
+        let look = |cell: &sqyre_ports::DesktopRect| {
+            let region = frame.crop(*cell).expect("inside");
+            let input = SearchInput {
+                mask: Some(&mask),
+                ..input(&region, &icon, 3)
+            };
+            search.search(&input).expect("searches").hits
+        };
+        let one_by_one: Vec<_> = cells.iter().map(look).collect();
+        assert!(one_by_one.iter().any(|hits| !hits.is_empty()));
+        for _ in 0..20 {
+            search.forget();
+            let at_once: Vec<_> = cells.par_iter().map(look).collect();
+            assert_eq!(at_once, one_by_one);
+        }
+    });
+}
+
+#[test]
+fn a_prepared_region_is_the_one_every_worker_searches() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (frame, _) = frame_and_icon(dir.path());
+    let search = VisionSearch::new();
+    search.prepare(&frame, 3);
+    let prepared = search.region(&frame, 3).expect("region");
+    let seen = rayon::broadcast(|_| search.region(&frame, 3).expect("region"));
+    assert!(seen.iter().all(|region| Arc::ptr_eq(region, &prepared)));
+}

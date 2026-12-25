@@ -79,6 +79,10 @@ pub enum SearchError {
 pub trait TemplateSearch: Send + Sync {
     fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError>;
 
+    /// Make `region`, blurred by `blur`, ready once for the many searches
+    /// about to look in it at the same time.
+    fn prepare(&self, region: &ImageBuf, blur: u32);
+
     /// Forget every template and mask kept from earlier searches: their
     /// files may have changed, or no search is coming.
     fn forget(&self);

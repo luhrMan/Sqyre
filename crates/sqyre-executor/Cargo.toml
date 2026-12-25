@@ -11,6 +11,7 @@ description = "Runs a checked macro over the run's ports"
 workspace = true
 
 [dependencies]
+rayon = { workspace = true }
 thiserror = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
 sqyre-ports = { path = "../sqyre-ports" }

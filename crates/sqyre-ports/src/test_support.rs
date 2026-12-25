@@ -332,9 +332,13 @@ impl<T> Script<T> {
     }
 }
 
+/// What each search is answered by its own input.
+type SearchAnswer = dyn Fn(&SearchInput<'_>) -> SearchOutput + Send + Sync;
+
 /// Template searches answered in order; after the script, nothing is found.
-#[derive(Debug)]
+/// Searches made at the same time have no order: [`ScriptedSearch::by`].
 pub struct ScriptedSearch {
+    by: Option<Box<SearchAnswer>>,
     script: Script<Result<SearchOutput, SearchError>>,
     asked: Mutex<Vec<PathBuf>>,
     forgotten: Mutex<usize>,
@@ -343,9 +347,18 @@ pub struct ScriptedSearch {
 impl ScriptedSearch {
     pub fn new(answers: Vec<Result<SearchOutput, SearchError>>) -> Self {
         Self {
+            by: None,
             script: Script::new(answers),
             asked: Mutex::default(),
             forgotten: Mutex::default(),
+        }
+    }
+
+    /// Every search answered by what it looks for and where.
+    pub fn by(answer: impl Fn(&SearchInput<'_>) -> SearchOutput + Send + Sync + 'static) -> Self {
+        Self {
+            by: Some(Box::new(answer)),
+            ..Self::new(Vec::new())
         }
     }
 
@@ -378,8 +391,13 @@ impl ScriptedSearch {
 impl TemplateSearch for ScriptedSearch {
     fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         self.asked.lock().push(input.template.to_path_buf());
+        if let Some(by) = &self.by {
+            return Ok(by(input));
+        }
         self.script.next().unwrap_or_else(|| Ok(Self::nothing()))
     }
+
+    fn prepare(&self, _region: &ImageBuf, _blur: u32) {}
 
     fn forget(&self) {
         *self.forgotten.lock() += 1;

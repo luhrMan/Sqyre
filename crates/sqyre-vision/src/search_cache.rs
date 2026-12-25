@@ -9,14 +9,14 @@
 
 use crate::image_util::{flip_image_buf, flip_mask_u8, load_rgb_image, mask_as_u8, resize_mask};
 use crate::VisionError;
-use parking_lot::{Mutex, RwLock};
+use parking_lot::RwLock;
 use sqyre_domain::PlaneFlip;
 use sqyre_match::MatchMethod;
 use sqyre_match::{blur_image_owned, prepare_template, ImageBuf, PreparedTemplate};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 /// Soft cap on cached template + mask + prepared-template bytes (evict oldest on insert).
@@ -75,6 +75,11 @@ struct SearchCache {
     bytes: usize,
 }
 
+/// Searches that run at the same time may each build an entry that is not kept
+/// yet; every insert answers with the first one, so they share it. Nothing
+/// waits for another's build: a build uses the Rayon pool, and a pool worker
+/// that waits there can take up a second search needing the same entry, which
+/// would wait for its own thread.
 impl SearchCache {
     fn remove_key(&mut self, kind: EntryKind, key: &str) {
         match kind {
@@ -141,25 +146,45 @@ impl SearchCache {
         }
     }
 
-    fn insert_template(&mut self, key: String, entry: TemplateEntry) {
+    fn insert_template(&mut self, key: String, entry: TemplateEntry) -> Arc<ImageBuf> {
+        let held = self.templates.get(&key);
+        if let Some(held) = held.filter(|held| held.mod_time == entry.mod_time) {
+            return Arc::clone(&held.blurred);
+        }
         self.remove_key(EntryKind::Template, &key);
         self.evict_until_fits(entry.bytes);
         self.bytes += entry.bytes;
+        let kept = Arc::clone(&entry.blurred);
         self.templates.insert(key, entry);
+        kept
     }
 
-    fn insert_mask(&mut self, key: String, entry: MaskEntry) {
+    fn insert_mask(&mut self, key: String, entry: MaskEntry) -> Arc<Vec<u8>> {
+        let held = self.image_masks.get(&key);
+        if let Some(held) = held.filter(|held| held.mod_time == entry.mod_time) {
+            return Arc::clone(&held.mask);
+        }
         self.remove_key(EntryKind::Mask, &key);
         self.evict_until_fits(entry.bytes);
         self.bytes += entry.bytes;
+        let kept = Arc::clone(&entry.mask);
         self.image_masks.insert(key, entry);
+        kept
     }
 
-    fn insert_prepared(&mut self, key: String, entry: PreparedEntry) {
+    fn insert_prepared(&mut self, key: String, entry: PreparedEntry) -> Arc<PreparedTemplate> {
+        let held = self.prepared.get(&key);
+        if let Some(held) = held.filter(|held| {
+            held.tmpl_mod_time == entry.tmpl_mod_time && held.mask_mod_time == entry.mask_mod_time
+        }) {
+            return Arc::clone(&held.prepared);
+        }
         self.remove_key(EntryKind::Prepared, &key);
         self.evict_until_fits(entry.bytes);
         self.bytes += entry.bytes;
+        let kept = Arc::clone(&entry.prepared);
         self.prepared.insert(key, entry);
+        kept
     }
 
     fn clear(&mut self) {
@@ -173,21 +198,6 @@ impl SearchCache {
 fn cache() -> &'static RwLock<SearchCache> {
     static CACHE: OnceLock<RwLock<SearchCache>> = OnceLock::new();
     CACHE.get_or_init(|| RwLock::new(SearchCache::default()))
-}
-
-/// Per-key gates so parallel variant jobs do not stampede the same cold load.
-type Gates = LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>>;
-
-static TEMPLATE_GATES: Gates = LazyLock::new(Default::default);
-static MASK_GATES: Gates = LazyLock::new(Default::default);
-static PREPARED_GATES: Gates = LazyLock::new(Default::default);
-
-fn inflight_gate(gates: &Gates, key: &str) -> Arc<Mutex<()>> {
-    Arc::clone(gates.lock().entry(key.to_string()).or_default())
-}
-
-fn drop_inflight_gate(gates: &Gates, key: &str) {
-    gates.lock().remove(key);
 }
 
 fn template_cache_key(path: &Path, blur_kernel: i32, plane_flip: PlaneFlip) -> String {
@@ -247,9 +257,6 @@ pub fn search_cache_stats() -> SearchCacheStats {
 /// keep process RSS ratcheted across runs.
 pub fn clear_search_cache() {
     cache().write().clear();
-    TEMPLATE_GATES.lock().clear();
-    MASK_GATES.lock().clear();
-    PREPARED_GATES.lock().clear();
     sqyre_match::clear_match_scratch();
 }
 
@@ -333,17 +340,6 @@ pub fn get_cached_blurred_template(
         return Ok(hit);
     }
 
-    let gate = inflight_gate(&TEMPLATE_GATES, &key);
-    let _busy = gate.lock();
-    // Another variant may have filled the cache while we waited.
-    if let Some(hit) = template_cache_hit_trusted(&key, blur_kernel)
-        .or_else(|| template_cache_hit(&key, mod_time, blur_kernel))
-    {
-        drop(_busy);
-        drop_inflight_gate(&TEMPLATE_GATES, &key);
-        return Ok(hit);
-    }
-
     let raw = load_rgb_image(icon_path)?;
     let oriented = flip_image_buf(&raw, plane_flip);
     let blurred =
@@ -355,19 +351,17 @@ pub fn get_cached_blurred_template(
         );
     let bytes = blurred.data.len();
 
-    cache().write().insert_template(
-        key.clone(),
+    let kept = cache().write().insert_template(
+        key,
         TemplateEntry {
-            blurred: Arc::clone(&blurred),
+            blurred,
             mod_time,
             blur_kernel,
             bytes,
             last_used: AtomicU64::new(next_tick()),
         },
     );
-    drop(_busy);
-    drop_inflight_gate(&TEMPLATE_GATES, &key);
-    Ok(blurred)
+    Ok(kept)
 }
 
 /// Load (or reuse) a file mask resized to `template_cols` × `template_rows` as CV_8U bytes,
@@ -390,14 +384,6 @@ pub fn get_cached_image_mask(
         return Some(hit);
     }
 
-    let gate = inflight_gate(&MASK_GATES, &key);
-    let _busy = gate.lock();
-    if let Some(hit) = mask_cache_hit_trusted(&key).or_else(|| mask_cache_hit(&key, mod_time)) {
-        drop(_busy);
-        drop_inflight_gate(&MASK_GATES, &key);
-        return Some(hit);
-    }
-
     let loaded = load_rgb_image(mask_path).ok()?;
     let resized = resize_mask(&loaded, template_cols, template_rows);
     let flat = mask_as_u8(&resized);
@@ -409,18 +395,16 @@ pub fn get_cached_image_mask(
     ));
     let bytes = mask.len();
 
-    cache().write().insert_mask(
-        key.clone(),
+    let kept = cache().write().insert_mask(
+        key,
         MaskEntry {
-            mask: Arc::clone(&mask),
+            mask,
             mod_time,
             bytes,
             last_used: AtomicU64::new(next_tick()),
         },
     );
-    drop(_busy);
-    drop_inflight_gate(&MASK_GATES, &key);
-    Some(mask)
+    Some(kept)
 }
 
 fn prepared_cache_hit(
@@ -483,16 +467,6 @@ pub fn get_cached_prepared_template(
         return Ok(hit);
     }
 
-    let gate = inflight_gate(&PREPARED_GATES, &key);
-    let _busy = gate.lock();
-    if let Some(hit) = prepared_cache_hit_trusted(&key, blur_kernel)
-        .or_else(|| prepared_cache_hit(&key, tmpl_mod_time, mask_mod_time, blur_kernel))
-    {
-        drop(_busy);
-        drop_inflight_gate(&PREPARED_GATES, &key);
-        return Ok(hit);
-    }
-
     let prepared = Arc::new(prepare_template(template, mask, method).map_err(|source| {
         VisionError::Prepare {
             path: icon_path.to_path_buf(),
@@ -501,10 +475,10 @@ pub fn get_cached_prepared_template(
     })?);
     let bytes = prepared.approx_bytes();
 
-    cache().write().insert_prepared(
-        key.clone(),
+    let kept = cache().write().insert_prepared(
+        key,
         PreparedEntry {
-            prepared: Arc::clone(&prepared),
+            prepared,
             tmpl_mod_time,
             mask_mod_time,
             blur_kernel,
@@ -512,9 +486,7 @@ pub fn get_cached_prepared_template(
             last_used: AtomicU64::new(next_tick()),
         },
     );
-    drop(_busy);
-    drop_inflight_gate(&PREPARED_GATES, &key);
-    Ok(prepared)
+    Ok(kept)
 }
 
 #[cfg(test)]
@@ -612,7 +584,7 @@ mod tests {
     }
 
     #[test]
-    fn parallel_misses_single_flight() {
+    fn parallel_misses_share_one_template() {
         with_search_cache_test_lock(|| {
             reset_search_cache_for_testing();
             let dir = tempfile::tempdir().unwrap();

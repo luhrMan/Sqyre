@@ -45,6 +45,11 @@ impl SearchRegion {
         &self.image
     }
 
+    /// Build the prepared search now, before many searches need it at once.
+    pub(crate) fn prepare(&self) {
+        self.prep();
+    }
+
     /// The prepared search, built on first need and shared by every
     /// full-scale template.
     fn prep(&self) -> &SearchPrep {

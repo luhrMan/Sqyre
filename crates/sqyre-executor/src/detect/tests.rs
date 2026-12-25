@@ -1,13 +1,18 @@
-use crate::test_support::{action, failed, ms, nz, with_general, Event, FlakyCapturer, Harness};
+use crate::test_support::{
+    action, failed, ms, nz, with_general, Event, FlakyCapturer, Harness, DESKTOP,
+};
 use crate::ActionError;
 
 use sqyre_domain::{
     Action, ActionKind, ActionType, ColorSource, CoordRef, CoordinateOutputs, DetectionBranch,
-    EntityName, ItemRef, Millis, Move, RepeatMode, Rgb, ScalarValue, Seconds, SetVariable,
-    VariableAssignment,
+    EntityName, GridSize, Item, ItemRef, Millis, Move, RepeatMode, Rgb, ScalarValue, Seconds,
+    SetVariable, VariableAssignment,
 };
-use sqyre_ports::test_support::{ScriptedOcr, ScriptedPixels, ScriptedSearch};
-use sqyre_ports::{DesktopRect, Freshness, Hit, OcrOutput, OcrWord};
+use sqyre_ports::test_support::{ScriptedOcr, ScriptedPixels, ScriptedSearch, SolidCapturer};
+use sqyre_ports::{
+    Capture, CaptureError, DesktopRect, Freshness, HeldSpan, Hit, ImageBuf, OcrOutput, OcrWord,
+    ScreenCapturer,
+};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -461,50 +466,194 @@ fn a_named_variant_searches_only_its_file() {
     assert_eq!(search.asked(), [PathBuf::from("Gem~Gold.png")]);
 }
 
-#[test]
-fn over_cells_a_found_block_claims_its_cells() {
-    let mut h = harness();
-    h.program(
-        "Game",
-        &[],
-        &[
-            ("Area", (100, 100, 300, 200), (1, 1)),
-            ("Bag", (0, 0, 40, 20), (1, 2)),
-        ],
-    );
-    for item in ["Gem", "Ore"] {
-        h.catalog.variant_files.insert(
-            (
-                sqyre_domain::NameKey::of("Game"),
-                sqyre_domain::NameKey::of(item),
-            ),
-            vec![PathBuf::from(format!("{item}.png"))],
-        );
+/// A desktop whose red tells the 20-pixel column a place is in.
+struct Columns(SolidCapturer);
+
+impl ScreenCapturer for Columns {
+    fn hold(&self) -> HeldSpan {
+        self.0.hold()
     }
-    let search = Arc::new(ScriptedSearch::new(vec![Ok(hit(1, 1, (4, 4)))]));
-    h.templates = search.clone();
+
+    fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
+        self.0.virtual_bounds()
+    }
+
+    fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError> {
+        let mut capture = self.0.capture(rect, freshness)?;
+        let columns = (0..rect.h).flat_map(|_| rect.x..rect.x + rect.w);
+        let rgb: Vec<u8> = columns.flat_map(|x| [(x / 20) as u8, 0, 0]).collect();
+        capture.image = ImageBuf::new(capture.image.width(), capture.image.height(), rgb)
+            .expect("the same size");
+        Ok(capture)
+    }
+
+    fn set_buttons_in_detection(&self, include: bool) {
+        self.0.set_buttons_in_detection(include);
+    }
+}
+
+/// An Image Search for `items`, one icon file each, over a row of `cols`
+/// 20-pixel cells, answered by the icon and the column it is looked for in.
+fn over_cells(
+    items: &[&str],
+    cols: u32,
+    found: impl Fn(&str, u8) -> bool + Send + Sync + 'static,
+) -> (Harness, Action) {
+    let mut h = harness();
+    let right = 20 * i32::try_from(cols).expect("few");
+    h.program("Game", &[], &[("Bag", (0, 0, right, 20), (1, cols))]);
+    h.capturer = Arc::new(Columns(SolidCapturer::new(DESKTOP, [0, 0, 0])));
+    h.templates = Arc::new(ScriptedSearch::by(move |input| {
+        let icon = input.template.file_stem().and_then(|stem| stem.to_str());
+        let [column, ..] = input.region.pixel(0, 0).expect("a pixel");
+        if found(icon.expect("a name"), column) {
+            hit(1, 1, (4, 4))
+        } else {
+            ScriptedSearch::nothing()
+        }
+    }));
     let mut a = image(|_| {});
     let ActionKind::ImageSearch(s) = &mut a.kind else {
         unreachable!()
     };
-    s.targets = vec![ItemRef::parse("Game~Gem"), ItemRef::parse("Game~Ore")];
-    s.detection.search_area = CoordRef::parse("Game~Bag@1,1-1,2");
+    s.targets = Vec::new();
+    for item in items {
+        add_icon(&mut h, item);
+        s.targets.push(ItemRef::parse(&format!("Game~{item}")));
+    }
+    s.detection.search_area = CoordRef::parse(&format!("Game~Bag@1,1-1,{cols}"));
+    (h, a)
+}
+
+fn add_icon(h: &mut Harness, item: &str) {
+    h.catalog.variant_files.insert(
+        (
+            sqyre_domain::NameKey::of("Game"),
+            sqyre_domain::NameKey::of(item),
+        ),
+        vec![PathBuf::from(format!("{item}.png"))],
+    );
+}
+
+#[test]
+fn over_cells_a_found_block_claims_its_cells() {
+    let (h, a) = over_cells(&["Gem", "Ore"], 2, |icon, column| {
+        icon == "Gem" && column == 0
+    });
     h.run(vec![start_count(), a]).expect("runs");
     assert_eq!(
-        search.asked().len(),
-        3,
-        "two cells for the first item; the second skips the cell it claimed"
-    );
-    assert_eq!(
-        search.asked(),
+        h.templates.asked(),
         [
             PathBuf::from("Gem.png"),
             PathBuf::from("Gem.png"),
             PathBuf::from("Ore.png")
-        ]
+        ],
+        "two cells for the first item; the second skips the cell it claimed"
     );
     assert_eq!(h.var("Count").as_deref(), Some("1"));
     assert_eq!(h.var("X").as_deref(), Some("3"));
+}
+
+#[test]
+fn blocks_of_one_item_that_share_a_cell_are_one_find() {
+    let (mut h, a) = over_cells(&["Gem"], 4, |_, column| column > 0);
+    let wide = Item {
+        cols: GridSize::new(nz(2)),
+        ..Item::default()
+    };
+    let game = h
+        .catalog
+        .programs
+        .get_mut(&sqyre_domain::NameKey::of("Game"));
+    game.expect("the program")
+        .items
+        .insert(EntityName::new("Gem"), wide);
+    h.log.set_verbose(true);
+    h.run(vec![start_count(), a.clone()]).expect("runs");
+    assert_eq!(h.var("Count").as_deref(), Some("1"));
+    assert_eq!(h.var("X").as_deref(), Some("23"), "the first block found");
+    let logged = h.lines(&a);
+    let blocks = logged.iter().filter(|line| line.contains(" found, best"));
+    assert_eq!(blocks.count(), 2, "none of the block it overlaps");
+}
+
+#[test]
+fn items_searched_at_once_are_logged_and_found_in_their_order() {
+    let mut h = harness();
+    let names: Vec<String> = (10..30).map(|n| format!("Item{n}")).collect();
+    let mut a = image(|_| {});
+    let ActionKind::ImageSearch(s) = &mut a.kind else {
+        unreachable!()
+    };
+    s.targets = Vec::new();
+    for name in &names {
+        add_icon(&mut h, name);
+        s.targets.push(ItemRef::parse(&format!("Game~{name}")));
+    }
+    // The later an item, the sooner its search ends.
+    h.templates = Arc::new(ScriptedSearch::by(|input| {
+        let icon = input.template.to_string_lossy().into_owned();
+        let at: u64 = icon[4..6].parse().expect("its number");
+        std::thread::sleep(std::time::Duration::from_millis(30 - at));
+        hit(0, 0, (4, 4))
+    }));
+    h.log.set_verbose(true);
+    h.run(vec![start_count(), a.clone()]).expect("runs");
+    let lines = h.lines(&a);
+    let logged = lines.iter().filter_map(|line| {
+        let (label, _) = line.split_once(" Original: ")?;
+        label.strip_prefix("Game~")
+    });
+    assert_eq!(logged.collect::<Vec<_>>(), names);
+    assert_eq!(h.var("Count").as_deref(), Some("20"));
+}
+
+#[test]
+fn a_stop_during_an_image_search_ends_it_before_the_other_cells() {
+    let (mut h, mut a) = over_cells(&["Gem"], 40, |_, _| false);
+    let stop = Arc::clone(&h.stop);
+    h.templates = Arc::new(ScriptedSearch::by(move |_| {
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        ScriptedSearch::nothing()
+    }));
+    let ActionKind::ImageSearch(s) = &mut a.kind else {
+        unreachable!()
+    };
+    s.detection.else_actions = vec![count_up()];
+    h.run(vec![start_count(), a.clone()])
+        .expect("a stop is not an error");
+    let begun = h.templates.asked().len();
+    assert!(
+        begun <= rayon::current_num_threads(),
+        "only the searches already begun: {begun}"
+    );
+    assert_eq!(h.var("Count").as_deref(), Some("0"));
+    let lines = h.lines(&a);
+    let ended = |line: &String| line.contains("Miss") || line.contains("Found");
+    assert!(!lines.iter().any(ended), "{lines:?}");
+}
+
+#[test]
+fn a_stop_during_a_wait_until_gone_is_not_the_target_gone() {
+    let mut h = harness();
+    let (stop, looks) = (Arc::clone(&h.stop), std::sync::atomic::AtomicUsize::new(0));
+    h.templates = Arc::new(ScriptedSearch::by(move |_| {
+        use std::sync::atomic::Ordering::SeqCst;
+        if looks.fetch_add(1, SeqCst) == 0 {
+            return hit(0, 0, (4, 4));
+        }
+        stop.store(true, SeqCst);
+        ScriptedSearch::nothing()
+    }));
+    let a = image(|d| {
+        d.wait.repeat_mode = RepeatMode::WaitWhileFound;
+        d.wait.wait_til_found_seconds = Seconds(Some(5.0));
+        d.else_actions = vec![count_up()];
+    });
+    h.run(vec![start_count(), a.clone()]).expect("a stop");
+    assert_eq!(h.templates.asked().len(), 2, "not the second variant");
+    assert_eq!(h.var("Count").as_deref(), Some("0"));
+    assert!(!h.lines(&a).iter().any(|l| l.contains("Found nothing")));
 }
 
 fn word(text: &str, x: i32) -> OcrWord {

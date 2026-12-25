@@ -9,6 +9,7 @@ use parking_lot::Mutex;
 use sqyre_ports::{
     Hit, ImageBuf, PixelInput, PixelSearch, SearchError, SearchInput, SearchOutput, TemplateSearch,
 };
+use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
@@ -16,12 +17,15 @@ use std::sync::Arc;
 ///
 /// One capture is searched for many templates in a row (an item's
 /// variants, a search's targets), so the last region is kept: its blur and
-/// prepared search are built once, as [`SearchRegion`] intends.
+/// prepared search are built once, as [`SearchRegion`] intends. Each Rayon
+/// worker keeps one of its own beside it, for the grid cells that an Image
+/// Search looks in at the same time.
 /// A region is the same one when it is the same pixels (the capture's own
 /// shared buffer), not merely equal ones.
 #[derive(Default)]
 pub struct VisionSearch {
-    region: Mutex<Option<HeldRegion>>,
+    /// By the Rayon worker that built it; `None` for any other thread.
+    regions: Mutex<HashMap<Option<usize>, HeldRegion>>,
     pixels: Mutex<Option<Held<Arc<MatchImage>>>>,
 }
 
@@ -62,13 +66,16 @@ impl VisionSearch {
     }
 
     fn region(&self, image: &ImageBuf, blur: u32) -> Result<Arc<SearchRegion>, SearchError> {
-        if let Some(held) = self
-            .region
-            .lock()
-            .as_ref()
-            .filter(|h| h.blur == blur && same_pixels(&h.image, image))
-        {
-            return Ok(Arc::clone(&held.region));
+        let worker = rayon::current_thread_index();
+        let held = {
+            let regions = self.regions.lock();
+            let kept = [regions.get(&None), regions.get(&worker)];
+            let mut same = kept.into_iter().flatten();
+            same.find(|h| h.blur == blur && same_pixels(&h.image, image))
+                .map(|h| Arc::clone(&h.region))
+        };
+        if let Some(region) = held {
+            return Ok(region);
         }
         let region = SearchRegion::new(match_image(image), i32::try_from(blur).unwrap_or(i32::MAX))
             .map_err(|e| SearchError::Backend {
@@ -76,11 +83,12 @@ impl VisionSearch {
                 source: cause(e),
             })?;
         let region = Arc::new(region);
-        *self.region.lock() = Some(HeldRegion {
+        let built = HeldRegion {
             image: image.clone(),
             blur,
             region: Arc::clone(&region),
-        });
+        };
+        self.regions.lock().insert(worker, built);
         Ok(region)
     }
 
@@ -102,8 +110,15 @@ fn close_distance(d: Option<NonZeroU32>) -> i32 {
 }
 
 impl TemplateSearch for VisionSearch {
+    fn prepare(&self, region: &ImageBuf, blur: u32) {
+        // One that cannot be blurred fails each search in it, with the reason.
+        if let Ok(region) = self.region(region, blur) {
+            region.prepare();
+        }
+    }
+
     fn forget(&self) {
-        *self.region.lock() = None;
+        self.regions.lock().clear();
         *self.pixels.lock() = None;
         crate::clear_search_cache();
     }

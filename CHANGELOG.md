@@ -53,6 +53,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - An action color in Settings that cannot be read is marked.
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
 - Choosing another macro or changing a setting no longer waits for the disk.
+- An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.
 
 ### Removed
 

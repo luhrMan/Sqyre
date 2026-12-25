@@ -7,10 +7,17 @@
 //! top-left plus half the icon. Over a range of cells, each item is matched
 //! in each block of cells its size covers, and a found block claims its
 //! cells from the items after it.
+//!
+//! The items, or the blocks one item is matched in, are searched at once on
+//! every core; their finds, claims and log lines are then taken in order, as
+//! if searched one after another. A stop ends the search before the next
+//! variant.
 
 use super::{Find, ItemFind, Looked, Miss, Searcher};
 use crate::coords::{rect, Coords};
 use crate::run::{Frame, Runner, Step};
+use crate::RunKit;
+use rayon::prelude::*;
 use sqyre_domain::{
     expand_image_search_targets, grid_item_placements, kind, ordered_item_targets, variant_name,
     Action, CatalogItemRef, CoordRef, EntityId, EntityName, ImageSearch, Item, ItemRef,
@@ -29,6 +36,22 @@ struct Target {
     mask: Option<PathBuf>,
 }
 
+/// What matching one target in one region came to.
+struct Matched {
+    finds: Result<Vec<Find>, Miss>,
+    /// What to log of it, once its turn comes.
+    lines: Vec<String>,
+}
+
+/// `search` done for every one of `jobs` at once, answered in their order.
+/// The matcher spreads a lone search over the cores itself.
+fn at_once<J: Sync, T: Send>(jobs: &[J], search: impl Fn(&J) -> T + Sync) -> Vec<T> {
+    match jobs {
+        [one] => vec![search(one)],
+        many => many.par_iter().map(&search).collect(),
+    }
+}
+
 struct Items {
     action: EntityId<kind::Action>,
     area: CoordRef<kind::SearchArea>,
@@ -45,13 +68,29 @@ impl Items {
     /// desktop.
     fn match_in(
         &self,
-        runner: &Runner<'_>,
+        kit: &RunKit,
         target: &Target,
         region: &ImageBuf,
         origin: (i32, i32),
+    ) -> Matched {
+        let mut lines = Vec::new();
+        let finds = self.match_variants(kit, target, region, origin, &mut lines);
+        Matched { finds, lines }
+    }
+
+    fn match_variants(
+        &self,
+        kit: &RunKit,
+        target: &Target,
+        region: &ImageBuf,
+        origin: (i32, i32),
+        lines: &mut Vec<String>,
     ) -> Result<Vec<Find>, Miss> {
         let mut finds = Vec::new();
         for (variant, path) in &target.variants {
+            if kit.services.stop.is_stopped() {
+                return Err(Miss::Stopped);
+            }
             let input = SearchInput {
                 region,
                 template: path,
@@ -61,9 +100,9 @@ impl Items {
                 method: self.method,
                 scale: self.scale,
                 threshold: self.threshold,
-                close_distance: runner.kit.options.close_match_distance,
+                close_distance: kit.options.close_match_distance,
             };
-            let out = runner.kit.services.templates.search(&input)?;
+            let out = kit.services.templates.search(&input)?;
             let (w, h) = out.template_size;
             let (w, h) = (i32::try_from(w).unwrap_or(0), i32::try_from(h).unwrap_or(0));
             let item = |name: &str| ItemFind {
@@ -84,21 +123,26 @@ impl Items {
                 name: target.label.clone(),
                 item: Some(item(variant)),
             }));
-            if runner.verbose() {
+            if kit.services.log.verbose_enabled() {
                 let best = out.best.map_or("none".into(), |b| format!("{b:.3}"));
-                runner.log(
-                    self.action,
-                    format!(
-                        "{} {variant}: {found} found, best {best} vs {:.3}",
-                        target.label, self.threshold
-                    ),
-                );
+                lines.push(format!(
+                    "{} {variant}: {found} found, best {best} vs {:.3}",
+                    target.label, self.threshold
+                ));
             }
-            if found > 0 && runner.kit.options.variant_exit_early {
+            if found > 0 && kit.options.variant_exit_early {
                 break;
             }
         }
         Ok(finds)
+    }
+
+    /// Log what matching came to, and take its finds.
+    fn take(&self, runner: &Runner<'_>, matched: Matched) -> Result<Vec<Find>, Miss> {
+        for line in matched.lines {
+            runner.log(self.action, line);
+        }
+        matched.finds
     }
 }
 
@@ -109,12 +153,19 @@ impl Searcher for Items {
         capture: &Capture,
         vars: &VariableStore,
     ) -> Result<Looked, Miss> {
+        let kit = runner.kit;
         let origin = (capture.rect.x, capture.rect.y);
         let mut finds = Vec::new();
         let target = Coords::target(&self.area, vars, "search area")?;
         let Some(selection) = target.cells else {
-            for target in &self.targets {
-                finds.extend(self.match_in(runner, target, &capture.image, origin)?);
+            if self.targets.len() > 1 {
+                kit.services.templates.prepare(&capture.image, self.blur);
+            }
+            let matched = at_once(&self.targets, |target| {
+                self.match_in(kit, target, &capture.image, origin)
+            });
+            for matched in matched {
+                finds.extend(self.take(runner, matched)?);
             }
             return Ok(finds.into());
         };
@@ -127,19 +178,26 @@ impl Searcher for Items {
                     i32::try_from(i.cols.get()).unwrap_or(1),
                 )
             });
-            for placement in
-                grid_item_placements(grid.edges, (grid.rows, grid.cols), &selection, size)
-            {
+            let mut free =
+                grid_item_placements(grid.edges, (grid.rows, grid.cols), &selection, size);
+            free.retain(|placement| !placement.overlaps_occupied(&occupied));
+            let matched = at_once(&free, |placement| {
+                let r = rect(placement.rect);
+                let local = DesktopRect::new(r.x - origin.0, r.y - origin.1, r.w, r.h);
+                let region = capture.image.crop(local)?;
+                let at = (origin.0 + local.x.max(0), origin.1 + local.y.max(0));
+                Some(self.match_in(kit, target, &region, at))
+            });
+            for (placement, matched) in free.into_iter().zip(matched) {
+                // A block of the same item found before it may have claimed
+                // its cells.
                 if placement.overlaps_occupied(&occupied) {
                     continue;
                 }
-                let r = rect(placement.rect);
-                let local = DesktopRect::new(r.x - origin.0, r.y - origin.1, r.w, r.h);
-                let Some(region) = capture.image.crop(local) else {
+                let Some(matched) = matched else {
                     continue;
                 };
-                let at = (origin.0 + local.x.max(0), origin.1 + local.y.max(0));
-                let found = self.match_in(runner, target, &region, at)?;
+                let found = self.take(runner, matched)?;
                 if !found.is_empty() {
                     placement.claim_into(&mut occupied);
                 }

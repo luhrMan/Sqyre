@@ -37,7 +37,7 @@ const FFT_DIRECT_COST_THRESHOLD: u64 = 4_000_000;
 /// so hot match paths stay serial when this returns true. Callers that are not
 /// already on the pool (single-variant / unit tests) still get row parallelism.
 #[inline]
-fn on_rayon_worker() -> bool {
+pub(crate) fn on_rayon_worker() -> bool {
     rayon::current_thread_index().is_some()
 }
 
