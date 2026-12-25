@@ -1,365 +1,429 @@
-//! Wiring the overlay façade into the app:
+//! The overlay façade in step with the app:
 //! the snapshot rebuilt on commit/settings settle only, synced per
-//! frame; clicks launch through the one launch path; drags commit as
-//! one undo step; context picks disable or open Settings → Overlay.
+//! frame; clicks ask for the one launch path; drags commit as
+//! one undo step; menu picks disable or ask for Settings → Overlay.
 //! While screen-click or macro capture is armed the buttons clear
 //! and the fan snaps shut for that frame (recording-input.md).
 
 #[cfg(test)]
 mod tests;
 
-use super::{DataSelection, DataTab, PageKind, SettingsSection, SqyreApp};
+use std::sync::Arc;
 
-use crate::data::draft::DataDraft;
-use crate::placement::{area_rect, point_place, ui_scale, PlaceCtx};
-use sqyre_domain::{kind, CoordRef, EntityName, NameKey, OverlayButton, Program};
+use parking_lot::Mutex;
+use sqyre_domain::{kind, CoordRef, EntityId, EntityName, NameKey, OverlayButton, Program};
 use sqyre_executor::Launch;
-use sqyre_overlay::{HubAction, OverlayClick, OverlaySnapshot, ResolvedButton};
-use sqyre_persist::{Library, Op};
-use sqyre_ports::{DesktopRect, OverlayDetection, WindowBinding};
+use sqyre_overlay::{
+    HubAction, MacroOverlay, OverlayButtonContextAction, OverlayButtonMove, OverlayClick,
+    OverlaySnapshot, ResolvedButton,
+};
+use sqyre_persist::{Draft, Library, Op};
+use sqyre_ports::{DesktopRect, OverlayDetection, SpanCounter, WindowBinding};
 use sqyre_ui::Path;
 
-impl SqyreApp {
-    /// Per-frame overlay step: rebuild the snapshot only when a
-    /// commit, a settled settings change, or an editor-tab change
-    /// dirtied it; sync it (or nothing, while capturing); drain the
-    /// host queues into launches, commits, and navigation.
-    pub fn sync_overlay_frame(&mut self) {
-        let relocate_key = (
-            self.page == PageKind::Data
-                && self.data_tab == DataTab::OverlayButtons
-                && matches!(self.selected_data, Some(DataSelection::OverlayButton(_))),
-            match self.selected_data {
-                Some(DataSelection::OverlayButton(id)) => Some(id),
-                _ => None,
-            },
-        );
-        if self.overlay_relocate_key != relocate_key {
-            self.overlay_relocate_key = relocate_key;
-            self.overlay_dirty = true;
-        }
-        if self.overlay_dirty {
-            self.overlay_snapshot = Some(self.build_overlay_snapshot());
-            self.overlay_gen += 1;
-            self.overlay_dirty = false;
-            let catalog: std::sync::Arc<dyn sqyre_ports::RunCatalog> =
-                self.core.library.catalog.clone();
-            self.overlay.set_gate_catalog(catalog);
-        }
-        let capturing = self.core.platform.bridges.screen_click.is_armed()
-            || self.core.platform.bridges.recording.is_armed();
-        if capturing {
-            let empty = OverlaySnapshot::empty(
-                self.core.settings.value.overlay.clone(),
-                ui_scale(&self.core),
-            );
-            self.overlay.sync(&empty);
-            self.overlay.set_hub_fan(false, true);
-            self.hub_fan_expanded = false;
-        } else if let Some(snapshot) = self.overlay_snapshot.clone() {
-            self.overlay.sync(&snapshot);
-        }
+use crate::android::ShellEvents;
+use crate::core::Core;
+use crate::placement::{area_rect, point_place, ui_scale, PlaceCtx};
+use crate::request::Request;
+use crate::view::data::DataTab;
+use crate::view::settings::SettingsSection;
+use crate::view::PageKind;
+
+/// What Sqyre shows over the desktop: the overlay buttons with their hub,
+/// and the outlines of a place or a find.
+pub(crate) struct OverlaySync {
+    /// The façade, built once at startup; its one detection counter
+    /// serves the buttons and every run.
+    buttons: MacroOverlay,
+    /// The run-session mark the façade reads.
+    running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    /// The Android shell's queues of what was done to its buttons.
+    shell_events: ShellEvents,
+    /// What the façade was last given, but for a capture.
+    snapshot: Option<OverlaySnapshot>,
+    /// How many snapshots were built.
+    built: u64,
+    /// The snapshot is out of date.
+    dirty: bool,
+    /// Whether the last snapshot let the buttons be moved, and which one
+    /// was selected.
+    relocating: (bool, Option<EntityId<kind::OverlayButton>>),
+    /// Last `buttons_in_detection` pushed onto the detection counter.
+    detection_pushed: Option<bool>,
+    hub_fan_expanded: bool,
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    outlines: sqyre_overlay::recording::RecordingOverlay,
+}
+
+/// What the Data Editor has open of the overlay buttons.
+pub(crate) struct Editing<'a> {
+    /// The Overlay Buttons tab shows.
+    pub(crate) tab_shows: bool,
+    pub(crate) selected: Option<EntityId<kind::OverlayButton>>,
+    pub(crate) draft: Option<&'a OverlayButton>,
+}
+
+impl Editing<'_> {
+    /// Whether the buttons can be dragged to a new place.
+    fn relocates(&self) -> bool {
+        self.tab_shows && self.selected.is_some()
+    }
+}
+
+/// What to mark on the desktop besides the buttons.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) struct Marks {
+    /// The place shown in the window.
+    pub(crate) place: Option<DesktopRect>,
+    /// The centres of the cells picked so far, while picking cells.
+    pub(crate) picked: Option<Vec<(i32, i32)>>,
+    /// The Logs window's find.
+    pub(crate) find: Option<DesktopRect>,
+}
+
+impl OverlaySync {
+    /// Built over the same adapters runs use.
+    pub(crate) fn new(core: &Core, shell_events: ShellEvents) -> Self {
+        let platform = &core.platform;
+        let adapters = &platform.adapters;
+        let running = Arc::default();
+        let stop = platform.bridges.stop.clone();
+        let jobs = platform.jobs.clone();
+        let wake = Arc::new(move || jobs.wake());
+        let buttons = MacroOverlay::new(sqyre_overlay::OverlayServices {
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            host: adapters.host.clone(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            pointer: platform.bridges.pointer.clone(),
+            focuser: adapters.windows.clone(),
+            running: Arc::clone(&running),
+            stop_raiser: Arc::new(move || stop.raise()),
+            wake: wake.clone(),
+            #[cfg(target_os = "android")]
+            android: Some(android_services(&shell_events)),
+            gate: Some(sqyre_overlay::GateServices {
+                capturer: adapters.capturer.clone(),
+                search: adapters.templates.clone(),
+                catalog: core.library.catalog.clone(),
+            }),
+        });
         #[cfg(any(target_os = "linux", target_os = "windows"))]
-        {
-            self.sync_recording_host();
-            let follow = self.core.settings.value.runtime.hotkey_tags_while_focused;
-            let window = self.overlay.focused_program_window(follow);
-            self.follow_focused_window(window);
+        let outlines = {
+            use sqyre_overlay::recording::RecordingOverlay;
+            // No host values, no native surfaces (the fake set tests run on).
+            let build = match adapters.host {
+                Some(_) => RecordingOverlay::new,
+                None => RecordingOverlay::unhosted,
+            };
+            build(adapters.session.clone(), adapters.monitors.clone(), wake)
+        };
+        Self {
+            buttons,
+            running,
+            shell_events,
+            snapshot: None,
+            built: 0,
+            dirty: true,
+            relocating: (false, None),
+            detection_pushed: None,
+            hub_fan_expanded: false,
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            outlines,
         }
-        self.drain_overlay_queues();
     }
 
-    /// Push `buttons_in_detection` onto the overlay's one detection
-    /// counter, and onto the capturer, when it changes (settled
-    /// settings only; the counter itself transitions hide/show
-    /// exactly once per change).
-    pub fn push_detection_setting(&mut self) {
-        let want = self.core.settings.value.overlay.buttons_in_detection;
+    /// Follow a library change.
+    pub(crate) fn refresh(&mut self) {
+        self.dirty = true;
+    }
+
+    /// Follow settled settings: how the buttons look, and
+    /// `buttons_in_detection`, which goes onto the one detection counter
+    /// and the capturer only when it changes (the counter itself
+    /// transitions hide/show exactly once per change).
+    pub(crate) fn follow_settings(&mut self, core: &Core) {
+        self.dirty = true;
+        let want = core.settings.value.overlay.buttons_in_detection;
         if self.detection_pushed != Some(want) {
-            self.overlay.detection().set_buttons_in_detection(want);
-            let adapters = &self.core.platform.adapters;
+            self.buttons.detection().set_buttons_in_detection(want);
+            let adapters = &core.platform.adapters;
             adapters.capturer.set_buttons_in_detection(want);
             self.detection_pushed = Some(want);
         }
     }
 
-    /// Keep the façade's run-session mark beside the app's own
-    /// running-macro fields (the one place they are written together).
-    pub fn sync_overlay_running_mark(&mut self) {
-        *self.overlay_running.lock() = self.running_macro.clone();
+    /// Mark the buttons of `macro_`, which runs, or of none.
+    pub(crate) fn mark_running(&self, macro_: Option<EntityName<kind::Macro>>) {
+        *self.running.lock() = macro_;
     }
 
+    /// What hides the buttons while a run looks at the screen.
+    pub(crate) fn detection(&self) -> Arc<SpanCounter> {
+        self.buttons.detection()
+    }
+
+    /// Show the buttons as they are now, or none while capturing. The
+    /// snapshot is built again only when a commit, a settled settings
+    /// change, or an editor-tab change dirtied it.
+    pub(crate) fn sync(&mut self, core: &Core, editing: &Editing<'_>) {
+        let relocating = (editing.relocates(), editing.selected);
+        if self.relocating != relocating {
+            self.relocating = relocating;
+            self.dirty = true;
+        }
+        if self.dirty {
+            self.snapshot = Some(build_snapshot(core, editing));
+            self.built += 1;
+            self.dirty = false;
+            self.buttons.set_gate_catalog(core.library.catalog.clone());
+        }
+        let bridges = &core.platform.bridges;
+        if bridges.screen_click.is_armed() || bridges.recording.is_armed() {
+            let look = core.settings.value.overlay.clone();
+            self.buttons
+                .sync(&OverlaySnapshot::empty(look, ui_scale(core)));
+            self.hub_fan_expanded = false;
+            self.buttons.set_hub_fan(false, true);
+        } else if let Some(snapshot) = &self.snapshot {
+            self.buttons.sync(snapshot);
+        }
+    }
+
+    /// Outline `marks`, and what a recording has captured so far.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    fn sync_recording_host(&mut self) {
-        let (picking, picked) = self.cell_pick_marks().unzip();
-        let preview = picking.or_else(|| self.previewed_place());
-        let pinned = self.logs.outlined_find(&self.core.platform);
+    pub(crate) fn mark(&mut self, core: &Core, marks: Marks) {
+        let bridges = &core.platform.bridges;
         let recorded = || {
-            let events = self.core.platform.bridges.recording.events();
+            let events = bridges.recording.events();
             let moves = events.iter().filter_map(|event| match event {
                 sqyre_bridges::RecordEvent::Move { x, y, .. } => Some((*x, *y)),
                 _ => None,
             });
             moves.collect::<Vec<(i32, i32)>>()
         };
-        let points = picked.unwrap_or_else(recorded);
-        self.recording_overlay
-            .sync(sqyre_overlay::recording::RecordingSync {
-                screen_click: &self.core.platform.bridges.screen_click,
-                recording: Some(&self.core.platform.bridges.recording),
-                preview,
-                pinned_find: pinned,
-                recorded_points: &points,
-            });
+        let points = marks.picked.unwrap_or_else(recorded);
+        self.outlines.sync(sqyre_overlay::recording::RecordingSync {
+            screen_click: &bridges.screen_click,
+            recording: Some(&bridges.recording),
+            preview: marks.place,
+            pinned_find: marks.find,
+            recorded_points: &points,
+        });
     }
 
-    fn drain_overlay_queues(&mut self) {
-        let clicks = self.overlay.drain_clicks();
-        self.handle_overlay_clicks(clicks);
-        let mut moves = self.overlay.drain_moves();
+    /// The program window in front, when the hotkeys or a button follow it.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(crate) fn window_in_front(&mut self, core: &Core) -> Option<sqyre_ports::WindowInfo> {
+        let follow = core.settings.value.runtime.hotkey_tags_while_focused;
+        self.buttons.focused_program_window(follow)
+    }
+
+    /// Take the clicks since the last frame, and what they ask for.
+    pub(crate) fn poll_clicks(&mut self) -> Vec<Request> {
+        let clicks = self.buttons.drain_clicks().into_iter();
+        clicks.flat_map(|click| self.clicked(click)).collect()
+    }
+
+    fn clicked(&mut self, click: OverlayClick) -> Vec<Request> {
+        match click {
+            OverlayClick::Macro(name) => vec![Request::Launch(name, Launch::Overlay)],
+            OverlayClick::HubFace => {
+                self.expand_hub_fan(!self.hub_fan_expanded);
+                Vec::new()
+            }
+            OverlayClick::HubDismiss => {
+                self.expand_hub_fan(false);
+                Vec::new()
+            }
+            OverlayClick::Satellite(action) => self.satellite(action),
+        }
+    }
+
+    fn expand_hub_fan(&mut self, expanded: bool) {
+        self.hub_fan_expanded = expanded;
+        self.buttons.set_hub_fan(expanded, false);
+    }
+
+    fn satellite(&mut self, action: HubAction) -> Vec<Request> {
+        self.dirty = true;
+        let tab = match action {
+            HubAction::NewPoint => DataTab::Points,
+            HubAction::NewSearchArea => DataTab::SearchAreas,
+            HubAction::ScreenCap => DataTab::ScreenCap,
+            HubAction::ToggleWindow => return vec![Request::ToggleWindow],
+        };
+        vec![
+            Request::ShowPage(PageKind::Data),
+            Request::Select(tab.path()),
+        ]
+    }
+
+    /// Take the buttons dropped at a new place since the last frame.
+    pub(crate) fn poll_moves(&self) -> Vec<OverlayButtonMove> {
+        let mut moves = self.buttons.drain_moves();
         moves.extend(self.shell_events.take_overlay_moves());
-        for mv in moves {
-            self.handle_overlay_move(&mv);
-            self.refresh_if_changed();
-        }
-        let mut contexts = self.overlay.drain_context_actions();
-        contexts.extend(self.shell_events.take_overlay_contexts());
-        for action in contexts {
-            self.handle_overlay_context(action);
-            self.refresh_if_changed();
-        }
+        moves
     }
 
-    fn handle_overlay_clicks(&mut self, clicks: Vec<OverlayClick>) {
-        for click in clicks {
-            match click {
-                OverlayClick::Macro(name) => {
-                    self.launch_named(&name, Launch::Overlay);
-                }
-                OverlayClick::HubFace => {
-                    let expanded = !self.hub_fan_expanded;
-                    self.hub_fan_expanded = expanded;
-                    self.overlay.set_hub_fan(expanded, false);
-                }
-                OverlayClick::HubDismiss => {
-                    self.hub_fan_expanded = false;
-                    self.overlay.set_hub_fan(false, false);
-                }
-                OverlayClick::Satellite(action) => self.hub_satellite(action),
-            }
-        }
+    /// Take the picks from the buttons' own menus since the last frame.
+    pub(crate) fn poll_menu_picks(&self) -> Vec<OverlayButtonContextAction> {
+        let mut picks = self.buttons.drain_context_actions();
+        picks.extend(self.shell_events.take_overlay_contexts());
+        picks
     }
+}
 
-    fn hub_satellite(&mut self, action: HubAction) {
-        match action {
-            HubAction::NewPoint => {
-                self.show_page(PageKind::Data);
-                self.select(&DataTab::Points.path());
-            }
-            HubAction::NewSearchArea => {
-                self.show_page(PageKind::Data);
-                self.select(&DataTab::SearchAreas.path());
-            }
-            HubAction::ScreenCap => {
-                self.show_page(PageKind::Data);
-                self.select(&DataTab::ScreenCap.path());
-            }
-            HubAction::ToggleWindow => self.set_tray_visible(self.tray_hidden),
-        }
-        self.overlay_dirty = true;
+/// What the Android button host tells the app through.
+#[cfg(target_os = "android")]
+fn android_services(events: &ShellEvents) -> sqyre_overlay::AndroidServices {
+    let run_events = events.clone();
+    let move_events = events.clone();
+    let context_events = events.clone();
+    sqyre_overlay::AndroidServices {
+        windows: Arc::new(sqyre_overlay::overlay_windows::OverlayWindows::new()),
+        on_tap_run: Arc::new(move |name: &str| run_events.request_overlay_run(name)),
+        on_move: Arc::new(move |id: &str, x: i32, y: i32| {
+            move_events.request_overlay_move(id, x, y)
+        }),
+        on_context: Arc::new(move |id: &str, action: &str| {
+            context_events.request_overlay_context(id, action)
+        }),
     }
+}
 
-    fn handle_overlay_move(&mut self, mv: &sqyre_overlay::OverlayButtonMove) {
-        let scale = f64::from(ui_scale(&self.core).max(0.01));
-        let (program_name, button_name) = if mv.id == sqyre_overlay::HUB_FACE_ID {
-            (
-                sqyre_domain::GENERAL_PROGRAM.to_string(),
-                sqyre_domain::QUICK_ACCESS_HUB_NAME.to_string(),
-            )
-        } else {
-            match mv.id.split_once(sqyre_domain::PROGRAM_DELIMITER) {
-                Some((p, n)) => (p.to_string(), n.to_string()),
-                None => return,
-            }
-        };
-        let library = self.core.library.handle.library();
-        let Some(program) = library.program(&NameKey::of(&program_name)) else {
-            return;
-        };
-        let Some(button_id) = program.overlay_buttons.id(&NameKey::of(&button_name)) else {
-            return;
-        };
-        let Some(target) = library.target::<kind::OverlayButton>(button_id) else {
-            return;
-        };
-        let Some(mut draft) = library.draft::<OverlayButton>(target) else {
-            return;
-        };
-        draft.value.x = f64::from(mv.x) / scale;
-        draft.value.y = f64::from(mv.y) / scale;
-        let scope = library
-            .macros()
-            .id(&NameKey::of(&button_name))
-            .map(Path::macro_)
-            .unwrap_or_else(Path::root);
-        self.core.commit(vec![Op::update(draft)], &scope);
-    }
+/// Save where a button was dropped.
+pub(crate) fn save_move(core: &mut Core, mv: &OverlayButtonMove) {
+    let named = if mv.id == sqyre_overlay::HUB_FACE_ID {
+        Some((
+            sqyre_domain::GENERAL_PROGRAM,
+            sqyre_domain::QUICK_ACCESS_HUB_NAME,
+        ))
+    } else {
+        mv.id.split_once(sqyre_domain::PROGRAM_DELIMITER)
+    };
+    let library = core.library.handle.library();
+    let Some((button, mut draft)) =
+        named.and_then(|(program, button)| Some((button, button_draft(library, program, button)?)))
+    else {
+        return;
+    };
+    let scale = f64::from(ui_scale(core).max(0.01));
+    draft.value.x = f64::from(mv.x) / scale;
+    draft.value.y = f64::from(mv.y) / scale;
+    let scope = library
+        .macros()
+        .id(&NameKey::of(button))
+        .map(Path::macro_)
+        .unwrap_or_else(Path::root);
+    core.commit(vec![Op::update(draft)], &scope);
+}
 
-    fn handle_overlay_context(&mut self, action: sqyre_overlay::OverlayButtonContextAction) {
-        use sqyre_overlay::OverlayButtonContextAction;
-        let button_id = match &action {
-            OverlayButtonContextAction::Disable { button_id }
-            | OverlayButtonContextAction::OpenSettings { button_id } => button_id.clone(),
-        };
-        match action {
-            OverlayButtonContextAction::OpenSettings { .. } => {
-                self.show_page(PageKind::Settings);
-                self.selected_section = SettingsSection::Overlay;
-            }
-            OverlayButtonContextAction::Disable { .. } => {
-                let Some((program_name, button_name)) =
-                    button_id.split_once(sqyre_domain::PROGRAM_DELIMITER)
-                else {
-                    return;
-                };
-                let library = self.core.library.handle.library();
-                let Some(program) = library.program(&NameKey::of(program_name)) else {
-                    return;
-                };
-                let Some(id) = program.overlay_buttons.id(&NameKey::of(button_name)) else {
-                    return;
-                };
-                let Some(target) = library.target::<kind::OverlayButton>(id) else {
-                    return;
-                };
-                let Some(mut draft) = library.draft::<OverlayButton>(target) else {
-                    return;
-                };
+/// Carry out a pick from a button's own menu, as far as it can be here.
+pub(crate) fn menu_picked(core: &mut Core, pick: OverlayButtonContextAction) -> Vec<Request> {
+    match pick {
+        OverlayButtonContextAction::OpenSettings { .. } => vec![
+            Request::ShowPage(PageKind::Settings),
+            Request::Select(SettingsSection::Overlay.path()),
+        ],
+        OverlayButtonContextAction::Disable { button_id } => {
+            let library = core.library.handle.library();
+            let named = button_id.split_once(sqyre_domain::PROGRAM_DELIMITER);
+            let draft = named.and_then(|(program, button)| button_draft(library, program, button));
+            if let Some(mut draft) = draft {
                 draft.value.enabled = false;
-                let scope = Path::root();
-                self.core.commit(vec![Op::update(draft)], &scope);
+                core.commit(vec![Op::update(draft)], &Path::root());
             }
+            Vec::new()
         }
     }
+}
 
-    /// The app-resolved snapshot: every enabled button with its
-    /// desktop position, gate rectangle, and program binding, the
-    /// hub's rested satellites, and the editor preview while the
-    /// Overlay Buttons tab shows a selected button.
-    fn build_overlay_snapshot(&self) -> OverlaySnapshot {
-        let library = self.core.library.handle.library();
-        let ctx = PlaceCtx::now(&self.core);
-        let ui_scale = ctx.ui_scale;
-        let hub_key = NameKey::of(sqyre_domain::QUICK_ACCESS_HUB_NAME);
-        let general_key = NameKey::of(sqyre_domain::GENERAL_PROGRAM);
+/// `program`'s button named `button`, to edit.
+fn button_draft(library: &Library, program: &str, button: &str) -> Option<Draft<OverlayButton>> {
+    let buttons = &library.program(&NameKey::of(program))?.overlay_buttons;
+    let id = buttons.id(&NameKey::of(button))?;
+    library.draft(library.target::<kind::OverlayButton>(id)?)
+}
 
-        let mut buttons = Vec::new();
-        let mut hub_button: Option<OverlayButton> = None;
-        for (program_name, program) in library.programs().iter() {
-            let is_general = *program_name.key() == general_key;
-            for (btn_name, button) in program.overlay_buttons.iter() {
-                let is_hub = is_general && *btn_name.key() == hub_key;
-                if is_hub {
-                    hub_button = Some(button.clone());
-                    continue;
-                }
-                if !button.enabled {
-                    continue;
-                }
-                buttons.push(self.resolve_button(
+/// The app-resolved snapshot: every enabled button with its
+/// desktop position, gate rectangle, and program binding, the
+/// hub's rested satellites, and the editor preview while the
+/// Overlay Buttons tab shows a selected button.
+fn build_snapshot(core: &Core, editing: &Editing<'_>) -> OverlaySnapshot {
+    let library = core.library.handle.library();
+    let ctx = PlaceCtx::now(core);
+    let ui_scale = ctx.ui_scale;
+    let hub_key = NameKey::of(sqyre_domain::QUICK_ACCESS_HUB_NAME);
+    let general_key = NameKey::of(sqyre_domain::GENERAL_PROGRAM);
+
+    let mut buttons = Vec::new();
+    let mut hub_button: Option<&OverlayButton> = None;
+    for (program_name, program) in library.programs().iter() {
+        let is_general = *program_name.key() == general_key;
+        for (name, button) in program.overlay_buttons.iter() {
+            if is_general && *name.key() == hub_key {
+                hub_button = Some(button);
+            } else if button.enabled {
+                buttons.push(resolve_button(
                     library,
-                    program_name,
-                    program,
-                    btn_name.as_str(),
+                    (program_name, program),
+                    name.as_str(),
                     button,
                     &ctx,
                 ));
             }
         }
-
-        let relocate = self.page == PageKind::Data
-            && self.data_tab == DataTab::OverlayButtons
-            && matches!(self.selected_data, Some(DataSelection::OverlayButton(_)));
-        let preview = if relocate {
-            self.selected_overlay_button()
-                .map(|(program_name, name, stored)| {
-                    let button = match &self.data_draft {
-                        Some(DataDraft::OverlayButton(open)) => open.draft.value.clone(),
-                        _ => stored,
-                    };
-                    let program = library
-                        .program(program_name.key())
-                        .expect("selected program");
-                    Box::new(self.resolve_button(
-                        library,
-                        &program_name,
-                        program,
-                        &name,
-                        &button,
-                        &ctx,
-                    ))
-                })
-        } else {
-            None
-        };
-
-        let hub = match &hub_button {
-            Some(hub) if hub.enabled => {
-                let monitor = hub_monitor(&ctx.monitors, hub, ui_scale);
-                sqyre_overlay::hub_overlay_buttons(hub, monitor, 1.0, ui_scale, relocate)
-            }
-            _ => Vec::new(),
-        };
-
-        OverlaySnapshot {
-            buttons,
-            preview,
-            hub,
-            settings: self.core.settings.value.overlay.clone(),
-            relocate,
-            ui_scale,
-        }
     }
 
-    fn selected_overlay_button(
-        &self,
-    ) -> Option<(EntityName<kind::Program>, String, OverlayButton)> {
-        let Some(DataSelection::OverlayButton(id)) = self.selected_data else {
-            return None;
-        };
-        let library = self.core.library.handle.library();
-        for (program_name, program) in library.programs().iter() {
-            if let Some((name, button)) = program.overlay_buttons.by_id(id) {
-                return Some((
-                    program_name.clone(),
-                    name.as_str().to_string(),
-                    button.clone(),
-                ));
-            }
-        }
-        None
-    }
+    let relocate = editing.relocates();
+    let selected = editing.selected.filter(|_| relocate);
+    let preview = selected.and_then(|id| {
+        library.programs().iter().find_map(|(name, program)| {
+            let (button_name, stored) = program.overlay_buttons.by_id(id)?;
+            Some(Box::new(resolve_button(
+                library,
+                (name, program),
+                button_name.as_str(),
+                editing.draft.unwrap_or(stored),
+                &ctx,
+            )))
+        })
+    });
 
-    fn resolve_button(
-        &self,
-        library: &Library,
-        program_name: &EntityName<kind::Program>,
-        program: &Program,
-        button_name: &str,
-        button: &OverlayButton,
-        ctx: &PlaceCtx,
-    ) -> ResolvedButton {
-        let (x, y) = resolve_xy(library, button, ctx);
-        let gate_rect = resolve_gate_rect(library, button, ctx);
-        ResolvedButton {
-            program: program_name.clone(),
-            name: EntityName::new(button_name),
-            button: button.clone(),
-            x,
-            y,
-            binding: window_binding(program),
-            gate_rect,
+    let hub = match hub_button {
+        Some(hub) if hub.enabled => {
+            let monitor = hub_monitor(&ctx.monitors, hub, ui_scale);
+            sqyre_overlay::hub_overlay_buttons(hub, monitor, 1.0, ui_scale, relocate)
         }
+        _ => Vec::new(),
+    };
+
+    OverlaySnapshot {
+        buttons,
+        preview,
+        hub,
+        settings: core.settings.value.overlay.clone(),
+        relocate,
+        ui_scale,
+    }
+}
+
+fn resolve_button(
+    library: &Library,
+    (program_name, program): (&EntityName<kind::Program>, &Program),
+    button_name: &str,
+    button: &OverlayButton,
+    ctx: &PlaceCtx,
+) -> ResolvedButton {
+    let (x, y) = resolve_xy(library, button, ctx);
+    ResolvedButton {
+        program: program_name.clone(),
+        name: EntityName::new(button_name),
+        button: button.clone(),
+        x,
+        y,
+        binding: window_binding(program),
+        gate_rect: resolve_gate_rect(library, button, ctx),
     }
 }
 

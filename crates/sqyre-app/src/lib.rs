@@ -96,6 +96,7 @@ use macros::builders::{yaml_path, YamlSource};
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
 use macros::variables::Variables;
+use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use permissions::Permissions;
 use request::Request;
@@ -154,24 +155,7 @@ pub struct SqyreApp {
     /// bridge only on Android, its kit refreshed on commits and
     /// settings changes.
     shell_events: android::ShellEvents,
-    /// The overlay façade, built once at startup; its one detection
-    /// counter serves both service builders.
-    overlay: sqyre_overlay::MacroOverlay,
-    /// The run-session mark slot the façade reads; written beside
-    /// `running_macro` at every launch/finish (never from selection).
-    overlay_running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
-    /// The snapshot last synced to the façade (rebuilt on commit only).
-    overlay_snapshot: Option<sqyre_overlay::OverlaySnapshot>,
-    /// Snapshot generations built, for the rebuild-on-commit test.
-    overlay_gen: u64,
-    overlay_dirty: bool,
-    /// (relocate active, selected overlay button) last synced.
-    overlay_relocate_key: (bool, Option<sqyre_domain::EntityId<kind::OverlayButton>>),
-    /// Last `buttons_in_detection` pushed onto the detection counter.
-    detection_pushed: Option<bool>,
-    hub_fan_expanded: bool,
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    recording_overlay: sqyre_overlay::recording::RecordingOverlay,
+    overlay: OverlaySync,
     selected_macro: Option<EntityId<kind::Macro>>,
     /// The action whose form shows.
     selected_action: Option<EntityId<kind::Action>>,
@@ -470,112 +454,40 @@ impl SqyreApp {
         let snapshot = handle.library().clone();
         let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
         let lookup = Arc::new(LibraryLookup::new(snapshot));
-        // The overlay, built once from the same adapters runs use.
-        let overlay_running: Arc<Mutex<Option<EntityName<kind::Macro>>>> =
-            Arc::new(Mutex::new(None));
-        let overlay_wake = {
-            let jobs = jobs.clone();
-            move || jobs.wake()
-        };
-        #[cfg(target_os = "android")]
-        let android_services = {
-            let run_events = shell_events.clone();
-            let move_events = shell_events.clone();
-            let context_events = shell_events.clone();
-            Some(sqyre_overlay::AndroidServices {
-                windows: Arc::new(sqyre_overlay::overlay_windows::OverlayWindows::new()),
-                on_tap_run: Arc::new(move |name: &str| run_events.request_overlay_run(name)),
-                on_move: Arc::new(move |id: &str, x: i32, y: i32| {
-                    move_events.request_overlay_move(id, x, y)
-                }),
-                on_context: Arc::new(move |id: &str, action: &str| {
-                    context_events.request_overlay_context(id, action)
-                }),
-            })
-        };
-        let gate_catalog: Arc<dyn sqyre_ports::RunCatalog> = catalog.clone();
-        let overlay = sqyre_overlay::MacroOverlay::new(sqyre_overlay::OverlayServices {
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            host: adapters.host.clone(),
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            pointer: bridges.pointer.clone(),
-            focuser: adapters.windows.clone(),
-            running: Arc::clone(&overlay_running),
-            stop_raiser: {
-                let stop = bridges.stop.clone();
-                Arc::new(move || stop.raise())
-            },
-            wake: Arc::new(overlay_wake),
-            #[cfg(target_os = "android")]
-            android: android_services,
-            gate: Some(sqyre_overlay::GateServices {
-                capturer: adapters.capturer.clone(),
-                search: adapters.templates.clone(),
-                catalog: gate_catalog,
-            }),
-        });
-        #[cfg(any(target_os = "linux", target_os = "windows"))]
-        let recording_overlay = {
-            let wake = Arc::new({
-                let jobs = jobs.clone();
-                move || jobs.wake()
-            });
-            // No host values, no native surfaces (the fake set tests run on).
-            if adapters.host.is_some() {
-                sqyre_overlay::recording::RecordingOverlay::new(
-                    adapters.session.clone(),
-                    adapters.monitors.clone(),
-                    wake,
-                )
-            } else {
-                sqyre_overlay::recording::RecordingOverlay::unhosted(
-                    adapters.session.clone(),
-                    adapters.monitors.clone(),
-                    wake,
-                )
-            }
-        };
         let (macro_sort, items_sort) = saved_sorts(&settings);
         let mut cx = FrameCx::new(problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let variables = Variables::new(adapters.monitors.monitors().len());
         let tray = adapters.tray.clone();
-        let mut app = Self {
-            core: Core {
-                library: LibraryData {
-                    handle,
-                    generation: 0,
-                    data_dir: data_dir.clone(),
-                    live_filters,
-                    followed_tags: None,
-                    lookup,
-                    catalog,
-                    program_icons: HashMap::new(),
-                    item_icons: ItemIcons::new(),
-                },
-                platform: Platform {
-                    adapters,
-                    shared,
-                    bridges,
-                    jobs,
-                },
-                report: Report::new(problems),
-                settings: SettingsStore::new(settings, settings_error.is_some()),
-                cx,
+        let core = Core {
+            library: LibraryData {
+                handle,
+                generation: 0,
+                data_dir: data_dir.clone(),
+                live_filters,
+                followed_tags: None,
+                lookup,
+                catalog,
+                program_icons: HashMap::new(),
+                item_icons: ItemIcons::new(),
             },
+            platform: Platform {
+                adapters,
+                shared,
+                bridges,
+                jobs,
+            },
+            report: Report::new(problems),
+            settings: SettingsStore::new(settings, settings_error.is_some()),
+            cx,
+        };
+        let overlay = OverlaySync::new(&core, shell_events.clone());
+        let mut app = Self {
+            core,
             shell_events,
             tray,
             tray_hidden: false,
             overlay,
-            overlay_running,
-            overlay_snapshot: None,
-            overlay_gen: 0,
-            overlay_dirty: true,
-            overlay_relocate_key: (false, None),
-            detection_pushed: None,
-            hub_fan_expanded: false,
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            recording_overlay,
             selected_macro: None,
             selected_action: None,
             selected_actions: Vec::new(),
@@ -724,7 +636,7 @@ impl SqyreApp {
         app.sync_disk_logging();
         app.sync_run_feedback();
         app.restore_last_macro();
-        app.push_detection_setting();
+        app.overlay.follow_settings(&app.core);
         app.sync_settings_problems();
         app.refresh_derived();
         Ok(app)
@@ -736,8 +648,7 @@ impl SqyreApp {
         self.core.library.live_filters = saved_hotkey_tags(&settings.value);
         (self.macro_sort, self.items_sort) = saved_sorts(&settings.value);
         self.core.settings = settings;
-        self.push_detection_setting();
-        self.overlay_dirty = true;
+        self.overlay.follow_settings(&self.core);
     }
 
     /// Reload the library from disk (Settings → Data): a fresh handle,
@@ -853,7 +764,7 @@ impl SqyreApp {
     /// changed (and once at load), never per frame.
     fn refresh_derived(&mut self) {
         self.refreshed = self.core.library.generation;
-        self.overlay_dirty = true;
+        self.overlay.refresh();
         self.recomputes += 1;
         // An image saved over an old one keeps its path, so a kept
         // template would still show the old picture.
@@ -1102,6 +1013,51 @@ impl SqyreApp {
         }
     }
 
+    /// The overlay's part of a frame: the buttons and the marks on the
+    /// desktop follow what shows here, then what was done to the buttons
+    /// is carried out.
+    fn sync_overlay(&mut self) {
+        let selected = if let Some(DataSelection::OverlayButton(id)) = self.selected_data {
+            Some(id)
+        } else {
+            None
+        };
+        let draft = if let Some(DataDraft::OverlayButton(open)) = &self.data_draft {
+            Some(&open.draft.value)
+        } else {
+            None
+        };
+        let editing = Editing {
+            tab_shows: self.page == PageKind::Data && self.data_tab == DataTab::OverlayButtons,
+            selected,
+            draft,
+        };
+        self.overlay.sync(&self.core, &editing);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        {
+            let (picking, picked) = self.cell_pick_marks().unzip();
+            let marks = overlay::Marks {
+                place: picking.or_else(|| self.previewed_place()),
+                picked,
+                find: self.logs.outlined_find(&self.core.platform),
+            };
+            self.overlay.mark(&self.core, marks);
+            let window = self.overlay.window_in_front(&self.core);
+            self.follow_focused_window(window);
+        }
+        let asked = self.overlay.poll_clicks();
+        self.carry_out(asked);
+        for moved in self.overlay.poll_moves() {
+            overlay::save_move(&mut self.core, &moved);
+            self.refresh_if_changed();
+        }
+        for pick in self.overlay.poll_menu_picks() {
+            let asked = overlay::menu_picked(&mut self.core, pick);
+            self.carry_out(asked);
+            self.refresh_if_changed();
+        }
+    }
+
     /// Open a shell surface by its path (the palette, the Add
     /// Action picker, an action's Logs window).
     fn open_path(&mut self, path: &Path) {
@@ -1162,6 +1118,8 @@ impl SqyreApp {
                 Request::Select(path) => self.select(&path),
                 Request::Open(path) => self.open_path(&path),
                 Request::Run(path, command) => self.run_command(&path, command),
+                Request::Launch(name, origin) => self.launch_named(&name, origin),
+                Request::ToggleWindow => self.set_tray_visible(self.tray_hidden),
                 Request::NewEntity(tab) => {
                     self.data_tab = tab;
                     self.run_command(&Path::named("center"), Command::New);
@@ -2085,7 +2043,7 @@ impl App for SqyreApp {
             self.ask_recorded(started, events);
         }
         let _ = self.core.platform.bridges.recording.take_cancelled();
-        self.sync_overlay_frame();
+        self.sync_overlay();
         // Page-shell syncs: the permissions probe, the chooser queue, the
         // run Prompt's drafts, and the Logs window's follow.
         self.permissions.poll(&self.core.platform);
@@ -2715,8 +2673,7 @@ impl App for SqyreApp {
             .settings
             .save(&self.core.library.data_dir, &self.core.report)
         {
-            self.push_detection_setting();
-            self.overlay_dirty = true;
+            self.overlay.follow_settings(&self.core);
             self.recompute_program_rows();
         }
         // A settled settings change rebuilds the Android kit (its

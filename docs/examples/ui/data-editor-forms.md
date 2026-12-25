@@ -214,7 +214,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - the one where Farm's overlay button form chooses Bake while Bake already has a button in the program → the rename-onto prompt asks first, and Cancel keeps both buttons unchanged
   `Test: crates/sqyre-app/src/data/entities/tests.rs::overlay_button_pick_onto_a_taken_macro_asks_first`
 - the one where the Quick Access Hub's Enabled box is unchecked and the button saved → the library holds it disabled and no hub reaches the overlay snapshot
-  `Test: crates/sqyre-app/src/data/entities/tests.rs::hub_button_can_be_disabled`
+  `Test: crates/sqyre-app/src/overlay/tests.rs::hub_button_can_be_disabled`
 
 ### Screen Cap
 

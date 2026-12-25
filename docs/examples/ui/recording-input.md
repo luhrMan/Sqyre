@@ -75,7 +75,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where Add cannot be saved → the prompt stays, so the recording is not lost, and adding again once it can be saved lands it
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_whose_save_fails_can_be_added_again`
 - the one where macro recording is armed with the hub fan open → the fan snaps shut that frame, and syncing the empty snapshot clears every shown overlay button
-  `Test: crates/sqyre-app/src/tests.rs::capturing_snaps_the_hub_fan_shut`  
+  `Test: crates/sqyre-app/src/overlay/tests.rs::capturing_snaps_the_hub_fan_shut`  
   `Test: crates/sqyre-overlay/src/macro_overlay.rs::an_empty_snapshot_clears_every_shown_button`
 - the one where Save is clicked before anything is pressed, then again after Ctrl+A → the first click does nothing and the recorder stays open; the second saves and closes it
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_recorder_save_stays_disabled_until_a_key_is_pressed`

@@ -113,7 +113,7 @@ impl SqyreApp {
             .macros()
             .id(active.name.key());
         self.running_macro = Some(active.name);
-        self.sync_overlay_running_mark();
+        self.overlay.mark_running(self.running_macro.clone());
         self.rebuild_palette();
     }
 
@@ -128,7 +128,7 @@ impl SqyreApp {
         self.shell_events.clear_active(id);
         self.running = None;
         self.running_macro = None;
-        self.sync_overlay_running_mark();
+        self.overlay.mark_running(self.running_macro.clone());
         let scope = self
             .running_macro_id
             .map(Path::macro_)
@@ -221,7 +221,7 @@ impl SqyreApp {
         self.running = Some(job);
         self.running_macro = Some(name.clone());
         self.running_macro_id = Some(id);
-        self.sync_overlay_running_mark();
+        self.overlay.mark_running(self.running_macro.clone());
         // The palette leaves out every mutating command while a
         // macro runs (shell.md), so its entries rebuild here.
         self.rebuild_palette();

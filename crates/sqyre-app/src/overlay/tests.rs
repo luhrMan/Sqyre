@@ -2,15 +2,18 @@
 
 use super::*;
 use sqyre_domain::MacroMeta;
-use sqyre_persist::DataDir;
 use sqyre_ports::test_support::{FixedMonitors, SolidCapturer};
 use sqyre_ports::{DesktopRect, MonitorLayout};
-use std::sync::Arc;
+use sqyre_ui::{App, Command, Intent};
 
-fn app() -> (SqyreApp, tempfile::TempDir) {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let data = DataDir::at(dir.path().join("data"));
-    (SqyreApp::load_headless(&data).expect("app loads"), dir)
+use crate::data::draft::DataDraft;
+use crate::test_support::{app_with_macro, fixture_app};
+use crate::SqyreApp;
+
+/// Pick `action` in the hub's fan.
+fn pick_satellite(app: &mut SqyreApp, action: HubAction) {
+    let asked = app.overlay.satellite(action);
+    app.carry_out(asked);
 }
 
 #[test]
@@ -42,7 +45,7 @@ fn a_button_whose_points_monitor_is_missing_is_placed_from_0_0() {
 
 #[test]
 fn a_click_drained_on_a_frame_launches_through_the_one_path() {
-    let (mut app, _dir) = app();
+    let (mut app, _dir) = fixture_app();
     let scope = Path::root();
     assert!(app.core.commit(
         vec![Op::create::<MacroMeta>(
@@ -52,14 +55,16 @@ fn a_click_drained_on_a_frame_launches_through_the_one_path() {
         &scope,
     ));
     app.refresh_derived();
-    app.handle_overlay_clicks(vec![OverlayClick::Macro(EntityName::new("Farm"))]);
+    let click = OverlayClick::Macro(EntityName::new("Farm"));
+    let asked = app.overlay.clicked(click);
+    app.carry_out(asked);
     assert_eq!(
         app.running_macro.as_ref().map(|n| n.as_str()),
         Some("Farm"),
         "the click launched Farm as a run"
     );
     assert_eq!(
-        app.overlay_running.lock().as_ref().map(|n| n.as_str()),
+        app.overlay.running.lock().as_ref().map(|n| n.as_str()),
         Some("Farm"),
         "the run-session mark follows the launch"
     );
@@ -67,46 +72,46 @@ fn a_click_drained_on_a_frame_launches_through_the_one_path() {
 
 #[test]
 fn a_settings_change_pushes_detection_exactly_once() {
-    let (mut app, _dir) = app();
+    let (mut app, _dir) = fixture_app();
     // load pushed the initial value once.
     assert_eq!(
-        app.detection_pushed,
+        app.overlay.detection_pushed,
         Some(app.core.settings.value.overlay.buttons_in_detection)
     );
     app.core.settings.value.overlay.buttons_in_detection = false;
-    app.push_detection_setting();
-    app.push_detection_setting();
-    assert_eq!(app.detection_pushed, Some(false));
+    app.overlay.follow_settings(&app.core);
+    app.overlay.follow_settings(&app.core);
+    assert_eq!(app.overlay.detection_pushed, Some(false));
 }
 
 #[test]
 fn appear_in_detection_reaches_the_capturer_once_per_change() {
-    let (mut app, _dir) = app();
+    let (mut app, _dir) = fixture_app();
     let capturer = Arc::new(SolidCapturer::new(
         DesktopRect::new(0, 0, 100, 100),
         [0, 0, 0],
     ));
     app.core.platform.adapters.capturer = capturer.clone();
     app.core.settings.value.overlay.buttons_in_detection = false;
-    app.push_detection_setting();
-    app.push_detection_setting();
+    app.overlay.follow_settings(&app.core);
+    app.overlay.follow_settings(&app.core);
     app.core.settings.value.overlay.buttons_in_detection = true;
-    app.push_detection_setting();
+    app.overlay.follow_settings(&app.core);
     assert_eq!(capturer.buttons_in_detection(), [false, true]);
 }
 
 #[test]
 fn frames_without_a_commit_do_not_rebuild_the_snapshot() {
-    let (mut app, _dir) = app();
-    app.sync_overlay_frame();
-    let gen = app.overlay_gen;
+    let (mut app, _dir) = fixture_app();
+    app.sync_overlay();
+    let gen = app.overlay.built;
     assert!(gen >= 1, "first frame built the snapshot");
-    app.sync_overlay_frame();
-    app.sync_overlay_frame();
-    assert_eq!(app.overlay_gen, gen, "no commit, no rebuild");
+    app.sync_overlay();
+    app.sync_overlay();
+    assert_eq!(app.overlay.built, gen, "no commit, no rebuild");
     app.refresh_derived();
-    app.sync_overlay_frame();
-    assert_eq!(app.overlay_gen, gen + 1, "a commit rebuilds once");
+    app.sync_overlay();
+    assert_eq!(app.overlay.built, gen + 1, "a commit rebuilds once");
 }
 
 /// The hub's and a button's own navigation leaves a page as its
@@ -114,9 +119,8 @@ fn frames_without_a_commit_do_not_rebuild_the_snapshot() {
 /// lists the tab it lands on.
 #[test]
 fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
-    use crate::test_support::{app_with_macro, commit_program};
+    use crate::test_support::commit_program;
     use crate::view::macros::TreePopup;
-    use sqyre_overlay::OverlayButtonContextAction;
 
     let over_the_tree = || {
         let (mut app, dir, _, action) = app_with_macro();
@@ -141,7 +145,7 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
         app.page = PageKind::Macros;
         app.tree_popup = Some(TreePopup::Delays);
         app.logs.open(find);
-        app.hub_satellite(action);
+        pick_satellite(&mut app, action);
         assert_eq!(app.page, PageKind::Data);
         assert_eq!(app.data_tab, tab);
         assert_eq!(app.tree_popup, None, "{name}: the popup closed");
@@ -149,13 +153,15 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
         assert_eq!(app.data_rows.len(), 1, "{name}: its tab's rows");
     }
     let (mut app, _dir, _) = over_the_tree();
-    app.hub_satellite(HubAction::ToggleWindow);
+    pick_satellite(&mut app, HubAction::ToggleWindow);
     assert!(app.tray_hidden, "hidden");
-    app.hub_satellite(HubAction::ToggleWindow);
+    pick_satellite(&mut app, HubAction::ToggleWindow);
     assert!(!app.tray_hidden, "and shown again");
-    app.handle_overlay_context(OverlayButtonContextAction::OpenSettings {
+    let pick = OverlayButtonContextAction::OpenSettings {
         button_id: "Game~Farm".to_string(),
-    });
+    };
+    let asked = menu_picked(&mut app.core, pick);
+    app.carry_out(asked);
     assert_eq!(app.page, PageKind::Settings);
     assert_eq!(app.selected_section, SettingsSection::Overlay);
     assert_eq!(app.tree_popup, None, "Open Settings closed the popup");
@@ -166,7 +172,7 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
 /// and gives the hotkeys back.
 #[test]
 fn overlay_navigation_cancels_an_open_key_recorder() {
-    let (mut app, _dir, _, _) = crate::test_support::app_with_macro();
+    let (mut app, _dir, _, _) = app_with_macro();
     app.ensure_meta_draft();
     let record = crate::view::macros::macro_settings_path()
         .child(sqyre_ui::Segment::Named("Hotkey"))
@@ -175,10 +181,82 @@ fn overlay_navigation_cancels_an_open_key_recorder() {
     app.open_key_record(&record);
     assert!(app.key_record.is_some(), "the recorder opened");
     assert!(app.core.platform.bridges.chords.is_suspended());
-    app.hub_satellite(HubAction::NewPoint);
+    pick_satellite(&mut app, HubAction::NewPoint);
     assert!(app.key_record.is_none(), "leaving cancelled it");
     assert!(
         !app.core.platform.bridges.chords.is_suspended(),
         "hotkeys are back"
     );
+}
+
+/// While macro recording captures, the hub fan snaps shut
+/// (recording-input.md); the buttons themselves clear through
+/// the empty snapshot sync (overlay crate test).
+#[test]
+fn capturing_snaps_the_hub_fan_shut() {
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let state = harness.state_mut();
+    state.overlay.hub_fan_expanded = true;
+    state.core.platform.bridges.recording.arm();
+    assert!(
+        state.core.platform.bridges.recording.is_armed(),
+        "recording is armed"
+    );
+    harness.run_steps(2);
+    assert!(
+        !harness.state().overlay.hub_fan_expanded,
+        "the fan snapped shut while capturing"
+    );
+    assert!(
+        harness.state().core.platform.bridges.recording.is_armed(),
+        "the frame did not consume the recording"
+    );
+}
+
+/// The Quick Access Hub can be disabled; with it off, the
+/// overlay snapshot carries no hub (data-editor-forms.md).
+#[test]
+fn hub_button_can_be_disabled() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("General");
+    harness.run_steps(2);
+    harness.click_label("Overlay Buttons");
+    harness.run_steps(2);
+    harness.click_label("Quick Access Hub");
+    harness.run_steps(2);
+    harness.click_checkbox_label("Enabled");
+    harness.run_steps(2);
+    {
+        let state = harness.state_mut();
+        match &state.data_draft {
+            Some(DataDraft::OverlayButton(open)) => {
+                assert!(!open.draft.value.enabled, "the hub draft is disabled");
+            }
+            _other => panic!("hub draft open"),
+        }
+        let path = state.data_scope();
+        state.apply(vec![Intent::Run(path, Command::Save)]);
+    }
+    harness.run_steps(2);
+    let state = harness.state();
+    let snapshot = state
+        .overlay
+        .snapshot
+        .as_ref()
+        .expect("the overlay snapshot is built");
+    assert!(snapshot.hub.is_empty(), "no hub reaches the overlay");
+    let library = state.core.library.handle.library().clone();
+    let general = library.program(&NameKey::of("General")).expect("General");
+    let (_, _, hub) = general
+        .overlay_buttons
+        .entries()
+        .find(|(_, name, _)| name.as_str() == "Quick Access Hub")
+        .expect("the hub button");
+    assert!(!hub.enabled, "Save landed the disable");
 }

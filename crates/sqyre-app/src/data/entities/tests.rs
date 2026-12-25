@@ -508,51 +508,6 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
     );
 }
 
-/// The Quick Access Hub can be disabled; with it off, the
-/// overlay snapshot carries no hub (data-editor-forms.md).
-#[test]
-fn hub_button_can_be_disabled() {
-    let (app, _dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
-    harness.click_label("General");
-    harness.run_steps(2);
-    harness.click_label("Overlay Buttons");
-    harness.run_steps(2);
-    harness.click_label("Quick Access Hub");
-    harness.run_steps(2);
-    harness.click_checkbox_label("Enabled");
-    harness.run_steps(2);
-    {
-        let state = harness.state_mut();
-        match &state.data_draft {
-            Some(DataDraft::OverlayButton(open)) => {
-                assert!(!open.draft.value.enabled, "the hub draft is disabled");
-            }
-            _other => panic!("hub draft open"),
-        }
-        let path = state.data_scope();
-        state.apply(vec![Intent::Run(path, Command::Save)]);
-    }
-    harness.run_steps(2);
-    let state = harness.state();
-    let snapshot = state
-        .overlay_snapshot
-        .as_ref()
-        .expect("the overlay snapshot is built");
-    assert!(snapshot.hub.is_empty(), "no hub reaches the overlay");
-    let library = state.core.library.handle.library().clone();
-    let general = library.program(&NameKey::of("General")).expect("General");
-    let (_, _, hub) = general
-        .overlay_buttons
-        .entries()
-        .find(|(_, name, _)| name.as_str() == "Quick Access Hub")
-        .expect("the hub button");
-    assert!(!hub.enabled, "Save landed the disable");
-}
-
 #[test]
 fn data_editor_command_enablement_follows_kind_and_fixed_names() {
     use sqyre_persist::PngImage;

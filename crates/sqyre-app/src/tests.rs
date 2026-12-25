@@ -891,32 +891,6 @@ fn leaving_a_page_closes_its_logs_and_polling_keeps_running() {
     );
 }
 
-/// While macro recording captures, the hub fan snaps shut
-/// (recording-input.md); the buttons themselves clear through
-/// the empty snapshot sync (overlay crate test).
-#[test]
-fn capturing_snaps_the_hub_fan_shut() {
-    let (app, _dir, _macro_id, _action_id) = app_with_macro();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    let state = harness.state_mut();
-    state.hub_fan_expanded = true;
-    state.core.platform.bridges.recording.arm();
-    assert!(
-        state.core.platform.bridges.recording.is_armed(),
-        "recording is armed"
-    );
-    harness.run_steps(2);
-    assert!(
-        !harness.state().hub_fan_expanded,
-        "the fan snapped shut while capturing"
-    );
-    assert!(
-        harness.state().core.platform.bridges.recording.is_armed(),
-        "the frame did not consume the recording"
-    );
-}
-
 /// Shell shortcuts: Delete asks before deleting the
 /// selection, and Ctrl/Cmd+Z undoes (surfaces.md, shell.md).
 #[test]
