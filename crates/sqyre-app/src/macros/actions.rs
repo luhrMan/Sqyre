@@ -137,7 +137,7 @@ impl SqyreApp {
             return;
         }
         if self.core.commit(vec![Op::update(draft)], &scope) {
-            self.core.report.problems.lock().retain_not_at(&scope);
+            self.core.report.forget(&scope);
             self.draft.clear();
             self.ensure_draft();
         }
@@ -329,7 +329,7 @@ impl SqyreApp {
                     Some(error) => format!("Could not paste: {error}"),
                     None => {
                         if self.insert_actions(Vec::new(), actions) {
-                            self.core.report.problems.lock().retain_not_at(&scope);
+                            self.core.report.forget(&scope);
                         }
                         return;
                     }

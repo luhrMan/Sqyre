@@ -85,7 +85,9 @@ impl SqyreApp {
     /// Empty the YAML Builder, dropping its edits and their problems.
     pub(crate) fn close_yaml(&mut self) {
         if self.yaml_dirty() {
-            self.forget_problems(&yaml_path(self.yaml_source.as_ref()));
+            self.core
+                .report
+                .forget(&yaml_path(self.yaml_source.as_ref()));
         }
         self.yaml_source = None;
         self.yaml_text.clear();

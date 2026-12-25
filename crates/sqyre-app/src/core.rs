@@ -222,6 +222,11 @@ impl Report {
     pub(crate) fn error(&self, scope: Path, message: impl Into<String>) {
         self.problems.lock().error(scope, message);
     }
+
+    /// Drop the problems at `scope`.
+    pub(crate) fn forget(&self, scope: &Path) {
+        self.problems.lock().retain_not_at(scope);
+    }
 }
 
 /// The user's preferences, loaded at startup and saved when they settle

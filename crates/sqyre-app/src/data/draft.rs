@@ -194,7 +194,7 @@ impl SqyreApp {
             _ => self.data_scope(),
         };
         if self.core.commit(ops, &scope) {
-            self.core.report.problems.lock().retain_not_at(&scope);
+            self.core.report.forget(&scope);
             self.data_draft = None;
             // The saved value moved: file-derived state (the
             // saved process icon's gate included) re-derives

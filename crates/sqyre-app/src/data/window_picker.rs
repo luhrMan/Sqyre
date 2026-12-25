@@ -257,11 +257,7 @@ impl SqyreApp {
         }
         self.measure_data();
         self.sync_program_icon();
-        self.core
-            .report
-            .problems
-            .lock()
-            .retain_not_at(&running_program_path(program));
+        self.core.report.forget(&running_program_path(program));
     }
 
     /// The row's eraser: empty the draft binding (unsaved until
@@ -275,11 +271,7 @@ impl SqyreApp {
         self.measure_data();
         self.sync_program_icon();
         if let Some(program) = self.selected_program {
-            self.core
-                .report
-                .problems
-                .lock()
-                .retain_not_at(&running_program_path(program));
+            self.core.report.forget(&running_program_path(program));
         }
     }
 

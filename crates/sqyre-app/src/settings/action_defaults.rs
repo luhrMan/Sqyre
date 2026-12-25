@@ -56,7 +56,7 @@ impl SqyreApp {
             return;
         }
         if self.default_form.take().is_some() {
-            self.forget_problems(&form_path());
+            self.core.report.forget(&form_path());
         }
         if let Some(action_type) = wanted {
             self.default_form = Some(self.new_action(action_type));
@@ -72,7 +72,7 @@ impl SqyreApp {
         let action_type = open.action_type();
         let kept = kept_text(open);
         let blank = kept_text(&Action::blank(action_type));
-        self.forget_problems(&form_path());
+        self.core.report.forget(&form_path());
         let defaults = &mut self.core.settings.value.runtime.action_defaults;
         match kept {
             Ok(text) if blank.as_ref() == Ok(&text) => {
@@ -96,7 +96,7 @@ impl SqyreApp {
         };
         let defaults = &mut self.core.settings.value.runtime.action_defaults;
         defaults.remove(open.action_type().key());
-        self.forget_problems(&form_path());
+        self.core.report.forget(&form_path());
         self.sync_default_form();
     }
 

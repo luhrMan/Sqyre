@@ -147,7 +147,7 @@ impl SqyreApp {
             return;
         }
         if self.core.commit(vec![Op::update(draft)], &scope) {
-            self.forget_problems(&scope);
+            self.core.report.forget(&scope);
             self.var_draft.clear();
             self.ensure_var_draft();
         }

@@ -98,21 +98,21 @@ impl SqyreApp {
     /// Drop the selected action's draft, and the problems of its edits.
     pub(crate) fn close_action_draft(&mut self) {
         if let Some(id) = self.draft.close() {
-            self.forget_problems(&Path::action(id));
+            self.core.report.forget(&Path::action(id));
         }
     }
 
     /// Drop the macro settings' draft, and the problems of its edits.
     pub(crate) fn close_meta_draft(&mut self) {
         if let Some(id) = self.meta_draft.close() {
-            self.forget_problems(&Path::macro_(id));
+            self.core.report.forget(&Path::macro_(id));
         }
     }
 
     /// Drop the variable's draft, and the problems of its edits.
     pub(crate) fn close_var_draft(&mut self) {
         if let Some(id) = self.var_draft.close() {
-            self.forget_problems(&variable_path(id));
+            self.core.report.forget(&variable_path(id));
         }
     }
 
@@ -135,12 +135,8 @@ impl SqyreApp {
                 .map(|(program, _, _)| entity.path(program)),
         };
         if let Some(scope) = scope {
-            self.forget_problems(&scope);
+            self.core.report.forget(&scope);
         }
-    }
-
-    pub(crate) fn forget_problems(&self, scope: &Path) {
-        self.core.report.problems.lock().retain_not_at(scope);
     }
 
     /// The action whose form shows, as it is being edited.

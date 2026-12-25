@@ -1765,7 +1765,7 @@ impl SqyreApp {
             if let (Some(variable_id), Some(draft)) = (self.selected_variable, self.var_draft.get())
             {
                 let scope = variable_path(variable_id);
-                self.core.report.problems.lock().retain_not_at(&scope);
+                self.core.report.forget(&scope);
                 if !sqyre_validate::number_variable_start_ok(&draft.value) {
                     let name = self
                         .variable_rows
@@ -1789,7 +1789,7 @@ impl SqyreApp {
             return;
         };
         let scope = Path::action(draft.target().id());
-        self.core.report.problems.lock().retain_not_at(&scope);
+        self.core.report.forget(&scope);
         if let Err(error) = self.validate_draft_value(&draft.value) {
             self.core
                 .report

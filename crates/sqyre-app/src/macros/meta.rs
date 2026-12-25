@@ -42,7 +42,7 @@ impl SqyreApp {
         };
         let scope = Path::macro_(draft.target().id());
         if self.core.commit(vec![Op::update(draft)], &scope) {
-            self.core.report.problems.lock().retain_not_at(&scope);
+            self.core.report.forget(&scope);
             self.meta_draft.clear();
             self.ensure_meta_draft();
         }
