@@ -32,6 +32,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - A show-when-found button is looked for on its interval only while no macro is running and its program's window is in front (General buttons always); a look whose frame is unchanged reuses its last result, and found/not-found applies at once.
 - In relocate mode a drag keeps the point the button was grabbed by under the pointer, on every host. Releasing saves the new position only when the button moved. Cancelling the drag (leaving relocate mode, or the button going away) puts it back where the drag started.
 - A button being dragged keeps its live position when new specs arrive; removing it cancels the drag and its tooltip.
+- The button being edited in the Data Editor shows on the desktop as its form has it, unsaved edits included.
 - Every paint change (including only a Windows border width or hover tint) repaints the button.
 
 ### Tooltip
@@ -100,6 +101,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 - the one where a button is relocate-dragged → the point it was grabbed by stays under the pointer
   `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_keeps_the_grab_point_under_the_pointer`
+- the one where a button's X, size and corner radius are raised in its form → the button on the desktop changes with each, before Save
+  `Test: crates/sqyre-app/src/overlay/tests.rs::the_previewed_button_follows_its_form`
 - the one where new specs arrive while a button is being dragged → it keeps its live place until removed
   `Test: crates/sqyre-overlay/src/host_core.rs::a_dragged_button_keeps_its_place_until_removed`
 - the one where a button's paint changes, border width or hover tint included → the layered update repaints it

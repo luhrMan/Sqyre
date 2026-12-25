@@ -7,6 +7,7 @@ use sqyre_ports::{DesktopRect, MonitorLayout};
 use sqyre_ui::{App, Command, Intent};
 
 use crate::data::draft::DataDraft;
+use crate::data::DataEdits;
 use crate::test_support::{app_with_macro, fixture_app, macros_view, settings_view};
 use crate::SqyreApp;
 
@@ -270,4 +271,47 @@ fn hub_button_can_be_disabled() {
         .find(|(_, name, _)| name.as_str() == "Quick Access Hub")
         .expect("the hub button");
     assert!(!hub.enabled, "Save landed the disable");
+}
+
+/// The button being edited shows on the desktop as its form has it,
+/// unsaved edits included (`OverlaySnapshot::preview`).
+#[test]
+fn the_previewed_button_follows_its_form() {
+    use crate::test_support::{commit_program, open_data_editor, select_program, tagged_macro};
+    type Harness = sqyre_ui::test::Harness<SqyreApp>;
+
+    let (mut app, _dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    tagged_macro(&mut app, "Farm", &[]);
+    select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    harness.click_label("Overlay Buttons");
+    harness.run_steps(2);
+    harness.click_label("New overlay buttons");
+    harness.run_steps(3);
+    let in_form = |harness: &Harness| match harness.state().data.edited() {
+        Some(DataDraft::OverlayButton(open)) => open.draft.value.clone(),
+        _other => panic!("the button's form is open"),
+    };
+    let previewed = |harness: &Harness| {
+        let snapshot = harness.state().overlay.snapshot.as_ref();
+        let preview = snapshot.and_then(|snapshot| snapshot.preview.as_ref());
+        preview.expect("the button is previewed").button.clone()
+    };
+    assert_eq!(previewed(&harness), in_form(&harness), "as it was made");
+
+    let before = in_form(&harness);
+    for field in ["X", "Size", "Corner radius"] {
+        harness.click_button_label(&format!("Increase {field}"));
+        harness.run_steps(3);
+    }
+    let edited = in_form(&harness);
+    assert!(edited.x > before.x, "the form took the new place");
+    assert!(edited.size > before.size, "and the new size");
+    assert!(harness.state().data.is_unsaved(DataEdits::Form), "none of it is saved");
+    assert_eq!(
+        previewed(&harness),
+        edited,
+        "the button on the desktop is as the form has it"
+    );
 }

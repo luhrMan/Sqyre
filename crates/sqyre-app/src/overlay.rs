@@ -164,12 +164,17 @@ impl OverlaySync {
 
     /// Show the buttons as they are now, or none while capturing. The
     /// snapshot is built again only when a commit, a settled settings
-    /// change, or an editor-tab change dirtied it.
+    /// change, an editor-tab change or an edit of the previewed button
+    /// dirtied it.
     pub(crate) fn sync(&mut self, core: &Core, editing: &Editing<'_>) {
         let relocating = (editing.relocates(), editing.selected);
         if self.relocating != relocating {
             self.relocating = relocating;
             self.dirty = true;
+        }
+        let shown = self.snapshot.as_ref().and_then(|s| s.preview.as_ref());
+        if let (Some(shown), Some(draft)) = (shown, editing.draft) {
+            self.dirty |= shown.button != *draft;
         }
         if self.dirty {
             self.snapshot = Some(build_snapshot(core, editing));
