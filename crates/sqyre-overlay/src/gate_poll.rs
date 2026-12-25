@@ -18,14 +18,14 @@
 
 use crate::focus_gate::{button_is_focus_gated, program_owns_focus};
 use parking_lot::Mutex;
-use sqyre_domain::{kind, EntityName, MatchMethod, NameKey, Percent, PlaneFlip, PROGRAM_DELIMITER};
+use sqyre_domain::{kind, variant_name, EntityName, MatchMethod, NameKey, Percent, PlaneFlip};
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::{
     DesktopRect, FrameToken, Freshness, ImageBuf, OverlayDetection, RunCatalog, ScreenCapturer,
     SearchInput, SpanCounter, TemplateSearch, WindowBinding, WindowFocuser,
 };
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -384,20 +384,6 @@ fn eligible(watch: &GateWatch, active: Option<&sqyre_ports::WindowInfo>) -> bool
         return true;
     }
     program_owns_focus(watch.binding.as_ref(), &watch.program, active)
-}
-
-/// The variant a file holds: the stem after `{item}~`, else Original
-/// (the executor's derivation, kept identical so a gate and a search
-/// name the same variant).
-fn variant_name(path: &Path, item: &str) -> String {
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or_default();
-    match stem.split_once(PROGRAM_DELIMITER) {
-        Some((head, variant)) if NameKey::of(head) == NameKey::of(item) => variant.to_string(),
-        _ => "Original".to_string(),
-    }
 }
 
 /// Variant file paths for one target (all variants, or the one named).

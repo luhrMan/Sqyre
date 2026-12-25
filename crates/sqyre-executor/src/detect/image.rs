@@ -12,13 +12,13 @@ use super::{Find, ItemFind, Looked, Miss, Searcher};
 use crate::coords::{rect, Coords};
 use crate::run::{Frame, Runner, Step};
 use sqyre_domain::{
-    expand_image_search_targets, grid_item_placements, kind, ordered_item_targets, Action,
-    CatalogItemRef, CoordRef, EntityId, EntityName, ImageSearch, Item, ItemRef, ItemSortInfo,
-    ItemTarget, NameKey, Percent, VariableStore, PROGRAM_DELIMITER,
+    expand_image_search_targets, grid_item_placements, kind, ordered_item_targets, variant_name,
+    Action, CatalogItemRef, CoordRef, EntityId, EntityName, ImageSearch, Item, ItemRef,
+    ItemSortInfo, ItemTarget, NameKey, Percent, VariableStore, PROGRAM_DELIMITER,
 };
 use sqyre_ports::{Capture, DesktopRect, ImageBuf, SearchInput};
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// One item to look for, with its files.
 struct Target {
@@ -27,18 +27,6 @@ struct Target {
     name: String,
     variants: Vec<(String, PathBuf)>,
     mask: Option<PathBuf>,
-}
-
-/// The variant a file holds: the stem after `{item}~`, else Original.
-pub(crate) fn variant_name(path: &Path, item: &str) -> String {
-    let stem = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or_default();
-    match stem.split_once(PROGRAM_DELIMITER) {
-        Some((head, variant)) if NameKey::of(head) == NameKey::of(item) => variant.to_string(),
-        _ => "Original".to_string(),
-    }
 }
 
 struct Items {

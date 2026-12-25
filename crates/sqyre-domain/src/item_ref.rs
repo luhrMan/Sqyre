@@ -1,4 +1,5 @@
-//! Item references: [`ItemRef`].
+//! Item references: [`ItemRef`], and the variant an icon file holds:
+//! [`variant_name`].
 //!
 //! An Image Search target or an overlay button's item names its program and
 //! its item, `Program~Item`, with `~Variant` for one of the item's icons; or
@@ -11,9 +12,11 @@
 
 use crate::text_serde::text_serde;
 use crate::{
-    kind, varref, EntityChange, EntityName, EntityRef, EntityTarget, Follow, PROGRAM_DELIMITER,
+    kind, varref, EntityChange, EntityName, EntityRef, EntityTarget, Follow, NameKey,
+    ORIGINAL_VARIANT, PROGRAM_DELIMITER,
 };
 use std::fmt;
+use std::path::Path;
 
 /// An item in a program, or one of its icon variants.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,6 +143,19 @@ impl fmt::Debug for ItemRef {
 
 text_serde!(ItemRef, to_wire, |text| Self::parse(&text));
 
+/// The variant an icon file of `item` holds: the stem after `{item}~`, else
+/// Original.
+pub fn variant_name(path: &Path, item: &str) -> String {
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    match stem.split_once(PROGRAM_DELIMITER) {
+        Some((head, variant)) if NameKey::of(head) == NameKey::of(item) => variant.to_string(),
+        _ => ORIGINAL_VARIANT.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,5 +219,14 @@ mod tests {
         let mut var = ItemRef::parse("{Items}");
         let any = EntityTarget::Program(EntityName::new("Items"));
         assert_eq!(var.follow(&EntityChange::Deleted(any)), Follow::Untouched);
+    }
+
+    #[test]
+    fn a_file_names_its_variant_after_its_item() {
+        let of = |file: &str| variant_name(Path::new(file), "Gem");
+        assert_eq!(of("icons/Gem~Shiny.png"), "Shiny");
+        assert_eq!(of("icons/GEM~Shiny.png"), "Shiny", "names compare by key");
+        assert_eq!(of("icons/Gem.png"), ORIGINAL_VARIANT);
+        assert_eq!(of("icons/Ore~Shiny.png"), ORIGINAL_VARIANT);
     }
 }
