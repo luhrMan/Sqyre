@@ -323,26 +323,19 @@ impl SqyreApp {
             item: Item::default(),
             original: PngImage::png(shot.png.clone()),
         };
-        let names = |app: &Self| -> Vec<String> {
-            let library = app.core.library.handle.library();
-            let program = app
-                .selected_program
-                .and_then(|id| library.programs().by_id(id));
+        let program = self.selected_program;
+        let op = Op::create(place, made);
+        // A taken name got a counter.
+        let named = self.core.commit_new(op, &screen_cap_path(), |library| {
+            let program = program.and_then(|id| library.programs().by_id(id));
             let items = program.map(|(_, program)| program.items.entries());
             let items = items.into_iter().flatten();
             items
                 .map(|(_, name, _)| name.as_str().to_string())
                 .collect()
-        };
-        let before = names(self);
-        if self
-            .core
-            .commit(vec![Op::create(place, made)], &screen_cap_path())
-        {
-            // A taken name got a counter.
-            if let Some(name) = names(self).iter().find(|name| !before.contains(name)) {
-                self.screen_cap.said = format!("Made the item {name}");
-            }
+        });
+        if let Some(name) = named {
+            self.screen_cap.said = format!("Made the item {name}");
         }
     }
 

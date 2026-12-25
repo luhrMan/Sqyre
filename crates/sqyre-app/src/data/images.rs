@@ -12,6 +12,7 @@ use sqyre_ports::{FileFilter, FilePickError, FilePickRequest, PickOutcome, RunCa
 use sqyre_ui::{JobId, Path, Segment};
 
 use crate::data::draft::DataDraft;
+use crate::data::entities::commit_new_variant;
 use crate::view::data::{program_path, AtlasCandidateRow, DataSelection, DataTab, VariantRow};
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -323,10 +324,6 @@ impl SqyreApp {
         let Some(item_target) = library.target::<kind::Item>(item) else {
             return;
         };
-        let before: HashSet<EntityId<kind::Variant>> = library
-            .variants(item)
-            .map(|variants| variants.entries().map(|(id, _, ())| id).collect())
-            .unwrap_or_default();
         let name = picked_variant_name(&picked.stem, &library, item);
         let op = Op::create::<PngImage>(
             InItem {
@@ -336,15 +333,9 @@ impl SqyreApp {
             },
             PngImage::png(picked.png.clone()),
         );
-        if !self.core.commit(vec![op], scope) {
-            return;
-        }
-        self.core.report.forget(scope);
-        let library = self.core.library.handle.library().clone();
-        if let Some(variants) = library.variants(item) {
-            if let Some((id, _, ())) = variants.entries().find(|(id, _, ())| !before.contains(id)) {
-                self.selected_variant = Some(id);
-            }
+        if let Some(id) = commit_new_variant(&mut self.core, op, scope, item) {
+            self.core.report.forget(scope);
+            self.selected_variant = Some(id);
         }
     }
 

@@ -1,14 +1,17 @@
 //! What every area shares: the library and what derives from it. Nothing a
 //! page selects, types, filters or opens belongs here.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{NameKey, Resolution, TagName};
 use sqyre_persist::settings::bounds::SOUND_VOLUME;
-use sqyre_persist::{DataDir, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer};
+use sqyre_persist::{
+    DataDir, Library, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer,
+};
 use sqyre_ports::Cue;
 use sqyre_ui::{FrameCx, Jobs, Path, Problem, Problems};
 
@@ -99,6 +102,22 @@ impl Core {
             self.play(cue);
         }
         landed
+    }
+
+    /// Commit `op`, which makes something, and find what it made: the one
+    /// of `held` that was not there before.
+    pub(crate) fn commit_new<T: Eq + Hash>(
+        &mut self,
+        op: Op,
+        scope: &Path,
+        held: impl Fn(&Library) -> Vec<T>,
+    ) -> Option<T> {
+        let before: HashSet<T> = held(self.library.handle.library()).into_iter().collect();
+        if !self.commit(vec![op], scope) {
+            return None;
+        }
+        let mut after = held(self.library.handle.library()).into_iter();
+        after.find(|one| !before.contains(one))
     }
 
     /// Play `cue` as the Sound settings say, without waiting for it.

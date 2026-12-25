@@ -59,15 +59,9 @@ fn saved_sort(ui: &UiSettings) -> SortDir {
 
 /// Commit `op`, which makes a macro, and find the macro it made.
 pub(super) fn commit_new_macro(core: &mut Core, op: Op, scope: &Path) -> Option<MacroId> {
-    let ids = |library: &Library| -> HashSet<MacroId> {
+    core.commit_new(op, scope, |library| {
         library.macros().entries().map(|(id, _, _)| id).collect()
-    };
-    let before = ids(core.library.handle.library());
-    if !core.commit(vec![op], scope) {
-        return None;
-    }
-    let mut after = ids(core.library.handle.library()).into_iter();
-    after.find(|id| !before.contains(id))
+    })
 }
 
 /// Make a macro with the settings' defaults.

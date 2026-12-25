@@ -4,8 +4,6 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
-
 use sqyre_domain::{
     kind, Atlas, Creatable, Entities, EntityId, EntityKind, EntityName, Item, Kind, Mask, Point,
     Program, ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
@@ -14,6 +12,7 @@ use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
 use sqyre_ui::{Command, Intent, Path, Segment};
 
 use crate::confirms::PendingRename;
+use crate::core::Core;
 use crate::data::draft::DataDesired;
 use crate::data::lists::active_bucket;
 use crate::unsaved::{Edits, Then};
@@ -124,19 +123,46 @@ impl DataTarget {
     }
 }
 
-/// Every loaded program, taken before a commit that makes one.
-fn existing_program_ids(library: &Library) -> HashSet<EntityId<kind::Program>> {
-    library.programs().entries().map(|(id, _, _)| id).collect()
+/// Commit `op`, which makes a program, and find the program it made.
+fn commit_new_program(core: &mut Core, op: Op, scope: &Path) -> Option<EntityId<kind::Program>> {
+    core.commit_new(op, scope, |library| {
+        library.programs().entries().map(|(id, _, _)| id).collect()
+    })
 }
 
-/// The entities [`entities_of`] lists, taken before a commit that makes one.
-fn existing_entities(
-    program: &Program,
+/// Commit `op`, which makes an entity of `kind` in `program`, and find the
+/// one it made.
+fn commit_new_entity(
+    core: &mut Core,
+    op: Op,
+    scope: &Path,
+    program: EntityId<kind::Program>,
     kind: ProgramEntityKind,
-    bucket: Option<Resolution>,
-) -> HashSet<DataSelection> {
-    let held = entities_of(program, kind, bucket).into_iter();
-    held.map(|(entity, _)| entity).collect()
+) -> Option<DataSelection> {
+    let primary = core.library.primary;
+    core.commit_new(op, scope, |library| {
+        let programs = library.programs();
+        let Some((_, program)) = programs.by_id(program) else {
+            return Vec::new();
+        };
+        let held = entities_of(program, kind, active_bucket(program, primary)).into_iter();
+        held.map(|(entity, _)| entity).collect()
+    })
+}
+
+/// Commit `op`, which makes a variant of `item`, and find the one it made.
+pub(crate) fn commit_new_variant(
+    core: &mut Core,
+    op: Op,
+    scope: &Path,
+    item: EntityId<kind::Item>,
+) -> Option<EntityId<kind::Variant>> {
+    core.commit_new(op, scope, |library| {
+        let variants = library.variants(item).into_iter();
+        variants
+            .flat_map(|held| held.entries().map(|(id, _, ())| id))
+            .collect()
+    })
 }
 
 /// The op that makes `value` in `program`, at `at`, as `name`.
@@ -186,26 +212,17 @@ impl SqyreApp {
     /// New program from the program list's search row: one commit,
     /// selected.
     pub(crate) fn new_program(&mut self) {
-        let before = existing_program_ids(self.core.library.handle.library());
-        let scope = Path::root();
         let created = Op::create::<ProgramMeta>(
             EntityName::<kind::Program>::new("New Program"),
             ProgramMeta::default(),
         );
-        if self.core.commit(vec![created], &scope) {
-            self.select_new_program(&before);
-        }
+        let made = commit_new_program(&mut self.core, created, &Path::root());
+        self.select_new_program(made);
     }
 
-    /// Select the program a commit just made (not in `before`).
-    fn select_new_program(&mut self, before: &HashSet<EntityId<kind::Program>>) {
-        let library = self.core.library.handle.library();
-        let found = library
-            .programs()
-            .entries()
-            .find(|(id, _, _)| !before.contains(id))
-            .map(|(id, _, _)| id);
-        if let Some(id) = found {
+    /// Select the program a commit made, when it landed.
+    fn select_new_program(&mut self, made: Option<EntityId<kind::Program>>) {
+        if let Some(id) = made {
             self.selected_program = Some(id);
             self.selected_broken_program = None;
             self.selected_data = None;
@@ -234,11 +251,6 @@ impl SqyreApp {
             return;
         };
         let target = library.target(program_id).expect("selected program held");
-        let before = existing_entities(
-            program,
-            kind,
-            active_bucket(program, self.core.library.primary),
-        );
         let name = format!("New {}", kind.spec().title);
         let at = self.data_bucket.or(self.core.library.primary);
         let no_resolution = || {
@@ -270,28 +282,16 @@ impl SqyreApp {
         };
         match op {
             Ok(op) => {
-                if self.core.commit(vec![op], path) {
-                    self.select_new_data_entity(program_id, kind, &before);
-                }
+                let made = commit_new_entity(&mut self.core, op, path, program_id, kind);
+                self.select_new_data_entity(made);
             }
             Err(why) => self.core.report.error(path.clone(), why),
         }
     }
 
-    /// Select the entity of `kind` a commit just made (not in `before`).
-    fn select_new_data_entity(
-        &mut self,
-        program_id: EntityId<kind::Program>,
-        kind: ProgramEntityKind,
-        before: &HashSet<DataSelection>,
-    ) {
-        let library = self.core.library.handle.library();
-        let Some((_, program)) = library.programs().by_id(program_id) else {
-            return;
-        };
-        let bucket = active_bucket(program, self.core.library.primary);
-        let mut held = entities_of(program, kind, bucket).into_iter();
-        if let Some((selection, _)) = held.find(|(entity, _)| !before.contains(entity)) {
+    /// Select the entity a commit made, when it landed.
+    fn select_new_data_entity(&mut self, made: Option<DataSelection>) {
+        if let Some(selection) = made {
             self.selected_data = Some(selection);
             self.data_tab = selection.tab();
             self.selected_variant = None;
@@ -305,11 +305,9 @@ impl SqyreApp {
         let library = self.core.library.handle.library().clone();
         match target {
             DataTarget::Program(id) => {
-                let before = existing_program_ids(&library);
                 let op = Op::duplicate(library.target(id).expect("program held"));
-                if self.core.commit(vec![op], &scope) {
-                    self.select_new_program(&before);
-                }
+                let made = commit_new_program(&mut self.core, op, &scope);
+                self.select_new_program(made);
             }
             DataTarget::Entity(program_id, entity) => {
                 let op = match entity {
@@ -322,28 +320,12 @@ impl SqyreApp {
                     DataSelection::OverlayButton(_) => return,
                 };
                 let op = op.expect("duplicate target held");
-                let programs = library.programs();
-                let (_, program) = programs
-                    .by_id(program_id)
-                    .expect("duplicate target's program");
-                let before = existing_entities(program, entity.kind(), self.data_bucket);
-                if self.core.commit(vec![op], &scope) {
-                    self.select_new_data_entity(program_id, entity.kind(), &before);
-                }
+                let made = commit_new_entity(&mut self.core, op, &scope, program_id, entity.kind());
+                self.select_new_data_entity(made);
             }
             DataTarget::Variant(_, item, id) => {
                 let op = Op::duplicate(library.target(id).expect("variant held"));
-                if !self.core.commit(vec![op], &scope) {
-                    return;
-                }
-                let held = |id| {
-                    library
-                        .variants(item)
-                        .is_some_and(|v| v.by_id(id).is_some())
-                };
-                let now = self.core.library.handle.library().variants(item);
-                let made = now.and_then(|now| now.entries().find(|(id, _, ())| !held(*id)));
-                if let Some((id, _, ())) = made {
+                if let Some(id) = commit_new_variant(&mut self.core, op, &scope, item) {
                     self.selected_variant = Some(id);
                 }
             }
