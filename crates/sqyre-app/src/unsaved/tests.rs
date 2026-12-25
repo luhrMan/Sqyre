@@ -141,13 +141,10 @@ fn quitting_asks_about_unsaved_edits() {
             "{how}: in front of other windows"
         );
         assert!(question(&app).starts_with("Save your changes to action"));
-        *app.update.after_quit.lock() = Some("/opt/sqyre".into());
+        *app.after_quit().lock() = Some("/opt/sqyre".into());
         answer(&mut app, Answer::Cancel);
         assert!(!app.core.cx.take_quit_request() && app.macros.is_unsaved(MacroEdits::Action));
-        assert!(
-            app.update.after_quit.lock().is_none(),
-            "nor does it restart"
-        );
+        assert!(app.after_quit().lock().is_none(), "nor does it restart");
     }
     app.quit();
     answer(&mut app, Answer::Save);

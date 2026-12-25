@@ -99,6 +99,7 @@ use settings::action_defaults::new_action;
 use settings::SettingsPage;
 use surfaces::Surface;
 use unsaved::{Answer, Then};
+use updates::UpdateState;
 use view::data::{window_picker_path, DataSelection, DataTab};
 use view::macros::{
     broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, TreePopup,
@@ -154,7 +155,7 @@ pub struct SqyreApp {
     /// What starting at login was last set to.
     login_item: bool,
     monitor_looks: monitor_looks::MonitorLooks,
-    update: updates::UpdateState,
+    update: UpdateState,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     click_marker: feedback::ClickMarker,
     /// What showed after the last sync of the forms: where their unsaved
@@ -203,7 +204,7 @@ impl SqyreApp {
     /// What to start once the app has ended: set when the user restarts
     /// into an update.
     pub fn after_quit(&self) -> AfterQuit {
-        self.update.after_quit.clone()
+        self.update.after_quit()
     }
 
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
@@ -295,7 +296,7 @@ impl SqyreApp {
             intro: None,
             login_item: false,
             monitor_looks: monitor_looks::MonitorLooks::default(),
-            update: updates::UpdateState::default(),
+            update: UpdateState::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             click_marker: feedback::ClickMarker::default(),
             shown: None,
@@ -631,6 +632,7 @@ impl SqyreApp {
                 Request::Open(path) => self.open_path(&path),
                 Request::Run(path, command) => self.run_command(&path, command),
                 Request::Launch(name, origin) => self.launch(&name, origin),
+                Request::Quit => self.quit(),
                 Request::ToggleWindow => self.set_tray_visible(self.tray_hidden),
                 Request::PickShotArea => self.pick_shot_area(),
                 Request::NewEntity(tab) => {
@@ -756,20 +758,9 @@ impl SqyreApp {
         if path.has_field("intro-done") {
             return self.finish_intro();
         }
-        if path.has_field("update-check") {
-            return self.check_for_updates();
-        }
-        if path.has_field("update-install") {
-            return self.install_update();
-        }
-        if path.has_field("update-restart") {
-            return self.restart_for_update();
-        }
-        if path.has_field("update-notes") {
-            return self.show_update_notes();
-        }
-        if path.has_field("update-dismiss") {
-            return self.dismiss_update();
+        if let Some(asked) = self.update.edited(&self.core, &gate, path) {
+            self.carry_out(asked);
+            return;
         }
         for press in [ZoomPress::In, ZoomPress::Out, ZoomPress::Reset] {
             if path.has_field(view::overlays::zoom_field(press)) {
@@ -1241,7 +1232,7 @@ impl App for SqyreApp {
         if self.backup.poll(&mut self.core, &gate, showing, now) {
             self.opening(Surface::RestorePrompt, None);
         }
-        self.poll_updates(SystemTime::now());
+        self.update.poll(&mut self.core, SystemTime::now());
         self.refresh_if_changed();
     }
 
@@ -1303,11 +1294,11 @@ impl App for SqyreApp {
             )
         };
         let theme = settings::theme(&self.core.settings.value.ui);
-        let data_tools = self.backup.view(&self.core, &self.gate());
-        let update = self.update_view();
-        let update_notice = self.update_notice();
-        let run_highlight = self.run_highlight();
         let gate = self.gate();
+        let data_tools = self.backup.view(&self.core, &gate);
+        let update = self.update.view(&self.core, &gate);
+        let update_notice = self.update.notice();
+        let run_highlight = self.run_highlight();
         let unsaved_prompt = self.unsaved_prompt();
         let suspended = self.prompt_waiting() || self.leaving.is_some();
         // The Delete shortcut's target, taken before the Data

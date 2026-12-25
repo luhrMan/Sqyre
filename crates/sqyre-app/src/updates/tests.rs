@@ -3,10 +3,11 @@
 use sqyre_ports::Updates;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sqyre_ui::ViewCx;
+use sqyre_ui::{Segment, ViewCx};
 
 use super::*;
 use crate::test_support::{fixture_app, wait_for};
+use crate::SqyreApp;
 
 const HOUR: u64 = 3600;
 
@@ -70,11 +71,19 @@ fn quiet() -> Feed {
     }
 }
 
+fn button(field: &'static str) -> Path {
+    Path::root().child(Segment::Field(field))
+}
+
+fn view(app: &SqyreApp) -> UpdateView {
+    app.update.view(&app.core, &app.gate())
+}
+
 /// Poll at `now`, and see any job it started to its end.
 fn poll(app: &mut SqyreApp, now: SystemTime) {
-    app.poll_updates(now);
+    app.update.poll(&mut app.core, now);
     wait_for(app, "the update job", |app| {
-        app.finish_update_job(now);
+        app.update.finish_job(&mut app.core, now);
         !matches!(app.update.step, Step::Checking(_) | Step::Installing(..))
     });
 }
@@ -109,10 +118,7 @@ fn a_check_that_fails_is_quiet_and_tried_again_an_hour_later() {
     poll(&mut app, at(0));
     poll(&mut app, at(0) + Duration::from_secs(HOUR - 1));
     assert_eq!(feed.checks.load(Ordering::SeqCst), 1);
-    assert_eq!(
-        app.update_view().status,
-        "Could not look for updates: no network"
-    );
+    assert_eq!(view(&app).status, "Could not look for updates: no network");
     assert!(app.core.report.problems.lock().is_empty());
     poll(&mut app, at(1));
     assert_eq!(feed.checks.load(Ordering::SeqCst), 2);
@@ -132,7 +138,7 @@ fn an_update_is_offered_then_installed_then_started_after_quitting() {
     harness.run_steps(1);
     let app = harness.state_mut();
     wait_for(app, "the install", |app| {
-        app.finish_update_job(at(0));
+        app.update.finish_job(&mut app.core, at(0));
         matches!(app.update.step, Step::Installed { .. })
     });
     assert!(
@@ -141,10 +147,10 @@ fn an_update_is_offered_then_installed_then_started_after_quitting() {
     );
 
     crate::test_support::pretend_run(app);
-    app.restart_for_update();
+    app.edited(&button("update-restart"));
     assert!(app.update.after_quit.lock().is_none(), "not during a run");
     crate::test_support::forget_run(app);
-    app.restart_for_update();
+    app.edited(&button("update-restart"));
     assert!(app.core.cx.take_quit_request());
     assert_eq!(
         app.update.after_quit.lock().as_deref(),
@@ -159,25 +165,25 @@ fn a_closed_notice_stays_closed_and_a_copy_that_cannot_update_never_asks() {
         ..quiet()
     });
     poll(&mut app, at(0));
-    assert!(app.update_notice().is_some());
-    app.dismiss_update();
-    assert!(app.update_notice().is_none());
-    assert!(app.update_view().can_install, "Settings still offers it");
+    assert!(app.update.notice().is_some());
+    app.edited(&button("update-dismiss"));
+    assert!(app.update.notice().is_none());
+    assert!(view(&app).can_install, "Settings still offers it");
 
     let (mut app, feed, _dir) = app_with(Feed {
         unavailable: Some("Updates come from flatpak"),
         ..quiet()
     });
     poll(&mut app, at(0));
-    app.check_for_updates();
+    app.update.check(&app.core);
     assert_eq!(feed.checks.load(Ordering::SeqCst), 0);
-    assert_eq!(app.update_view().status, "Updates come from flatpak");
+    assert_eq!(view(&app).status, "Updates come from flatpak");
 }
 
 #[test]
 fn whats_new_is_read_before_an_update_is_installed() {
     let (app, _feed, _dir) = app_with(quiet());
-    let own = app.update_view().notes;
+    let own = view(&app).notes;
     assert_eq!(own.len(), 1, "the running version's");
     assert!(crate::VERSION.starts_with(&own[0].version));
 
@@ -193,6 +199,6 @@ fn whats_new_is_read_before_an_update_is_installed() {
     assert!(harness.has_label("What's new in 3.1"));
     assert!(harness.has_label("• Folders for macros"));
     let app = harness.state();
-    assert!(app.update_view().can_install, "nothing is installed yet");
-    assert!(app.update_notice().is_some(), "and the offer stays");
+    assert!(view(app).can_install, "nothing is installed yet");
+    assert!(app.update.notice().is_some(), "and the offer stays");
 }

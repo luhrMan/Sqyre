@@ -17,6 +17,8 @@ pub(crate) enum Request {
     Run(Path, Command),
     /// Start a macro, from an origin.
     Launch(EntityName<kind::Macro>, Launch),
+    /// End Sqyre, asking first while anything is unsaved.
+    Quit,
     /// Hide Sqyre's window in the tray, or show it again.
     ToggleWindow,
     /// Pick two corners on the screen: a Temporary search area for Screen

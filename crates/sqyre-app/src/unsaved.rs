@@ -141,7 +141,7 @@ impl SqyreApp {
                 return;
             }
             if matches!(leaving.then, Then::Quit) {
-                self.call_off_restart();
+                self.update.call_off_restart();
             }
             self.leaving = None;
         }
@@ -229,7 +229,7 @@ impl SqyreApp {
         if !go {
             if matches!(leaving.then, Then::Quit) {
                 // An update's restart was called off with it.
-                self.call_off_restart();
+                self.update.call_off_restart();
             }
             return;
         }

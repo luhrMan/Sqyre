@@ -65,7 +65,7 @@ impl SettingsPage {
         section.is_some()
     }
 
-    pub(crate) fn show(&mut self, platform: &Platform, section: SettingsSection) {
+    fn show(&mut self, platform: &Platform, section: SettingsSection) {
         self.selected = section;
         if section == SettingsSection::Permissions {
             // The first visit probes on its own, as
