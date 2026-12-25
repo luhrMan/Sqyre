@@ -10,6 +10,7 @@
 use crate::intent::Place;
 use crate::path::{Path, Segment};
 use crate::surface;
+use sqyre_theme::Size;
 
 /// A left-to-right row whose children share one vertical centre
 /// (`layout.md`). Tree, list and form rows, pairs and their helpers
@@ -159,7 +160,8 @@ impl FieldColumns {
 
 /// Show `contents` in the container `place` picks. Only a side panel
 /// reads `open`, and egui clears it when the panel's edge is double
-/// clicked or dragged shut.
+/// clicked or dragged shut. `right_open` is whether the right panel
+/// shows, for the room the left one, placed before it, leaves it.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
@@ -169,21 +171,27 @@ pub(crate) fn show_place(
     place: Place,
     path: &Path,
     open: &mut bool,
+    right_open: bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
     match place {
         Place::Toolbar => {
             egui::Panel::top(ui.make_persistent_id("sqyre-toolbar")).show(ui, contents);
         }
-        Place::Left => side_panel(
-            ui,
-            egui::Panel::left(ui.make_persistent_id("sqyre-left")),
-            open,
-            contents,
-        ),
+        Place::Left => {
+            let right = right_open.then(|| right_panel_width(ui));
+            side_panel(
+                ui,
+                egui::Panel::left(ui.make_persistent_id("sqyre-left")),
+                side_panel_cap(ui.available_width(), right),
+                open,
+                contents,
+            );
+        }
         Place::Right => side_panel(
             ui,
-            egui::Panel::right(ui.make_persistent_id("sqyre-right")),
+            egui::Panel::right(right_panel_salt(ui)),
+            side_panel_cap(ui.available_width(), None),
             open,
             contents,
         ),
@@ -202,18 +210,48 @@ pub(crate) fn show_place(
     }
 }
 
+fn right_panel_salt(ui: &egui::Ui) -> egui::Id {
+    ui.make_persistent_id("sqyre-right")
+}
+
+/// The width egui remembers for the right panel, or the narrowest
+/// one before it has first shown.
+fn right_panel_width(ui: &egui::Ui) -> f32 {
+    // egui keys a panel's state by its salt in the `Ui` it shows in.
+    let id = ui
+        .scope_id()
+        .with_salt(egui::IdSalt::new(right_panel_salt(ui)));
+    egui::PanelState::load(ui.ctx(), id).map_or(Size::SidePanelMin.points(), |state| state.size().x)
+}
+
+/// The widest a side panel gets in `available`, so the centre keeps
+/// its least width (`layout.md`). `other` is the width of the open
+/// side panel still to be placed: it keeps that width while this one
+/// has its own least width, and half the room once there is not
+/// enough for both.
+fn side_panel_cap(available: f32, other: Option<f32>) -> f32 {
+    let room = (available - Size::CenterPanelMin.points()).max(0.0);
+    match other {
+        Some(other) => (room - other).max(Size::SidePanelMin.points().min(room / 2.0)),
+        None => room,
+    }
+}
+
 fn side_panel(
     ui: &mut egui::Ui,
     panel: egui::Panel,
+    cap: f32,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
     // Sizing is egui's: its default width and persisted panel state
-    // decide, with no range of our own to fight them. Neither side
+    // decide, up to the cap that keeps the centre in view. A cap under
+    // the least width lowers that too, so it goes last. Neither side
     // panel scrolls as a whole: each view owns its scrolling (a
     // list's virtual rows, a form's scroll area) above its pinned
     // foot via [`foot`], so navigation and form actions stay
     // visible (`layout.md`).
+    let panel = panel.min_size(Size::SidePanelMin.points()).max_size(cap);
     panel.show_collapsible(ui, open, |ui| {
         // egui remembers a panel at its content's width, so content
         // narrower than the panel would shrink it.
@@ -288,7 +326,7 @@ mod tests {
                     (Place::Right, "right"),
                     (Place::Center, "centre"),
                 ] {
-                    show_place(ui, place, &Path::root(), &mut true, |ui| {
+                    show_place(ui, place, &Path::root(), &mut true, true, |ui| {
                         // A view's node nests its own `Ui` in the panel's.
                         ui.push_id("node", |ui| {
                             foot(ui, &ui.make_persistent_id(name), |ui| {
@@ -323,6 +361,97 @@ mod tests {
         assert!(close(left.0.max, centre.0.min), "{lines:?}");
         assert!(close(centre.0.max, right.0.min), "{lines:?}");
         assert!(close(right.0.max, screen.right()), "{lines:?}");
+    }
+
+    /// The widths of the left, centre and right panels after `frames`
+    /// of a `window` points wide window, each with its own events.
+    fn panel_widths(
+        ctx: &egui::Context,
+        window: f32,
+        right_open: bool,
+        frames: Vec<Vec<egui::Event>>,
+    ) -> [f32; 3] {
+        let mut widths = [0.0; 3];
+        for events in frames {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(window, 600.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            widths = [0.0; 3];
+            ctx.run_ui(input, |ui| {
+                for (place, slot) in [(Place::Left, 0), (Place::Right, 2), (Place::Center, 1)] {
+                    let mut open = place != Place::Right || right_open;
+                    show_place(ui, place, &Path::root(), &mut open, right_open, |ui| {
+                        // A panel clips its contents to its own rect.
+                        widths[slot] = ui.clip_rect().width();
+                    });
+                }
+            })
+            .textures_delta
+            .clear();
+        }
+        widths
+    }
+
+    /// Frames that drag from `from` to `to` across the window's middle.
+    fn drag(from: f32, to: f32) -> Vec<Vec<egui::Event>> {
+        let at = |x| egui::pos2(x, 300.0);
+        let button = |x, pressed| egui::Event::PointerButton {
+            pos: at(x),
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        vec![
+            vec![egui::Event::PointerMoved(at(from))],
+            vec![button(from, true)],
+            vec![egui::Event::PointerMoved(at(to))],
+            vec![button(to, false)],
+            vec![],
+        ]
+    }
+
+    /// The side panels never cover the centre (`layout.md`): a drag
+    /// stops where the centre is at its least width, and leaves the
+    /// other panel's width alone.
+    #[test]
+    fn side_panels_leave_the_centre_its_least_width() {
+        let close = |a: f32, b: f32| (a - b).abs() <= 1.0;
+        let least = Size::CenterPanelMin.points();
+        let settle = || vec![vec![]; 3];
+
+        let ctx = egui::Context::default();
+        let [left, _, right] = panel_widths(&ctx, 900.0, true, settle());
+        let dragged = panel_widths(&ctx, 900.0, true, drag(left, 880.0));
+        assert!(close(dragged[1], least), "left dragged: {dragged:?}");
+        assert!(close(dragged[2], right), "right keeps {right}: {dragged:?}");
+
+        let ctx = egui::Context::default();
+        let [left, _, right] = panel_widths(&ctx, 900.0, true, settle());
+        let dragged = panel_widths(&ctx, 900.0, true, drag(900.0 - right, 20.0));
+        assert!(close(dragged[1], least), "right dragged: {dragged:?}");
+        assert!(close(dragged[0], left), "left keeps {left}: {dragged:?}");
+
+        // A narrower window takes the room from the side panels, past
+        // their own least width when it has to.
+        for window in [600.0, 400.0] {
+            let shrunk = panel_widths(&ctx, window, true, settle());
+            assert!(close(shrunk[1], least), "{window} wide: {shrunk:?}");
+            assert!(shrunk[0] > 0.0 && shrunk[2] > 0.0, "{window}: {shrunk:?}");
+        }
+
+        // A closed right panel holds no room back.
+        let ctx = egui::Context::default();
+        let [left, ..] = panel_widths(&ctx, 900.0, false, settle());
+        let dragged = panel_widths(&ctx, 900.0, false, drag(left, 880.0));
+        assert!(
+            close(dragged[0], 900.0 - least),
+            "right closed: {dragged:?}"
+        );
     }
 
     #[test]

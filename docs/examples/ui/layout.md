@@ -22,6 +22,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - The Sqyre shield is the one larger button: its icon is 22 pt, where a list's or a field's is 18 pt and any other button's 13.5 pt.
 - A button that saves glows while there is something to save: its icon is yellow, with a yellow halo that stays inside the button, whatever the accent colour. Like Run's halo, it stands still.
 - Every panel, form and area has its own button area: the toolbar holds navigation (page tabs, palette, panel toggles) in spaced clusters and is always visible; a panel's view switches sit in a pinned foot strip at the panel's bottom, always visible while its list scrolls; a form's Save (and the form's own extra actions) sit in a pinned foot strip at the form panel's bottom, or under a popup's form; the action tree's Add action, Record, Delays, Hotkey and Tags sit in the centre panel's pinned foot. Buttons are never left at the end of scrolling content where scrolling hides them.
+- The side panels leave the middle at least 320 pt: dragging one stops there and does not move the other. In a narrower window the side panels give up their width first, the left before the right, down to 96 pt each; with less room than that they share what is left.
 - The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
 - Clusters in one area and the buttons within a cluster sit at the density's one gap.
 
@@ -122,6 +123,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-app/src/macros/list/tests.rs::panel_foot_tabs_stay_visible_with_a_long_list`
 - the one where the left, centre and right panels each have a foot strip → the three separators stand at one height and meet at the panel edges, crossing the whole window
   `Test: crates/sqyre-ui/src/layout/mod.rs::panel_feet_share_one_line_across_the_window`
+- the one where a side panel's edge is dragged across the window, then the window is made narrower → the middle stays 320 pt wide, the drag leaves the other panel's width alone, and the narrower window takes its room from the side panels
+  `Test: crates/sqyre-ui/src/layout/mod.rs::side_panels_leave_the_centre_its_least_width`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_is_bordered_at_every_zoom`
 - the one where a place's preview has no picture of its screen yet, then has one → it has one border either way
