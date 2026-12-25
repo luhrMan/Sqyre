@@ -5,7 +5,6 @@
 mod tests;
 
 use std::collections::HashSet;
-use std::num::NonZeroU32;
 use std::sync::atomic::Ordering;
 
 use crate::overlay::nearest_point;
@@ -114,28 +113,26 @@ impl ReviewedPoint {
 /// clamped inside): the one conversion recorder points and
 /// screen picks share.
 fn monitor_relative(monitors: &[sqyre_ports::Monitor], x: i32, y: i32) -> (MonitorSlot, i32, i32) {
-    let (index, rect) = monitors
-        .iter()
-        .enumerate()
-        .map(|(i, m)| (i, m.rect))
-        .find(|(_, r)| x >= r.x && x < r.x + r.w.max(1) && y >= r.y && y < r.y + r.h.max(1))
-        .unwrap_or_else(|| {
-            monitors
-                .iter()
-                .enumerate()
-                .map(|(i, m)| (i, m.rect))
-                .min_by_key(|(_, r)| {
-                    let dx = (x - r.x).max(r.x + r.w - x).max(0);
-                    let dy = (y - r.y).max(r.y + r.h - y).max(0);
-                    dx.abs() + dy.abs()
-                })
-                .unwrap_or((0, sqyre_ports::DesktopRect::new(0, 0, 1920, 1080)))
-        });
-    let rel_x = (x - rect.x).clamp(0, rect.w.max(1) - 1);
-    let rel_y = (y - rect.y).clamp(0, rect.h.max(1) - 1);
-    let number = u32::try_from(index + 1).ok().and_then(NonZeroU32::new);
-    let slot = MonitorSlot::new(number.unwrap_or(NonZeroU32::MIN));
-    (slot, rel_x, rel_y)
+    let primary = [sqyre_ports::Monitor {
+        slot: MonitorSlot::FIRST,
+        rect: sqyre_ports::DesktopRect::new(0, 0, 1920, 1080),
+    }];
+    let known = if monitors.is_empty() {
+        &primary
+    } else {
+        monitors
+    };
+    // Each monitor's own pixel nearest the place: the place itself on
+    // the monitor holding it.
+    let nearest = known.iter().map(|monitor| {
+        let rect = monitor.rect;
+        let px = x.clamp(rect.x, rect.x + rect.w.max(1) - 1);
+        let py = y.clamp(rect.y, rect.y + rect.h.max(1) - 1);
+        let off = x.abs_diff(px).saturating_add(y.abs_diff(py));
+        (off, (monitor.slot, px - rect.x, py - rect.y))
+    });
+    let nearest = nearest.min_by_key(|(off, _)| *off);
+    nearest.expect("a monitor is known").1
 }
 
 /// The point at absolute desktop pixels.

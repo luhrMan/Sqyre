@@ -10,6 +10,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - A chord or color recorded from an action editor goes back to the form that started it: an action's form, a type's default in Settings, or the record review. If two started one, the later one gets it and the other stops waiting. One started in the Hotkey popup ([shell.md](shell.md)) goes to the macro's hotkey, and the popup stays open under the prompt so it can be saved. A failed color sample shows its error on the form that asked.
 - A finished macro recording is not added by itself: a prompt lists the actions it made, in order, and asks. **Add** puts the checked ones, all to begin with, at the selected place as one undo step; **Cancel** drops them, and nothing of the recording is kept, its points included. Esc does nothing there, since Esc is what ends a recording. Its points are named when it is added, and the first action added is selected. A recording that made no actions asks nothing.
 - The prompt also names each recorded point. A typed name is the point's when it is added; a name another Temporary point has is refused, and the prompt stays. Where a saved point is no further off than the snap distance, its nearest one is offered: checked, the Move goes to that point and no new one is made. An unchecked Move makes no point.
+- A recorded or picked place is kept on the monitor it is on. One on no monitor goes to the nearest monitor, at its edge.
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while screen-click or macro-action capture is armed.
 
 ## Examples
@@ -21,6 +22,8 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where a search-area field's pick button arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_area_writes_a_temporary_search_area`
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_point_writes_a_temporary_point`
+- the one where a place is 10 px above the second, larger monitor, or left of it below the first → it is kept on the second monitor, at the edge it is next to
+  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_place_off_every_monitor_goes_to_the_nearest_one`
 - the one where a pick is armed with hide-during-recording on → the window hides for the capture and shows again when it finishes; with the setting off it stays
   `Test: crates/sqyre-app/src/macros/capture/tests.rs::hide_during_recording_follows_the_setting_and_the_arm`
   `Test: crates/sqyre-ui/src/test.rs::a_hidden_shell_shows_no_panels`
