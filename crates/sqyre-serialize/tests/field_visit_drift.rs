@@ -14,7 +14,7 @@ use sqyre_domain::{
     Action, ActionType, EntityKind, FieldKind, FieldRef, FieldSpec, Fields, NumberRef, Program,
     ProgramEntityKind, Visit,
 };
-use sqyre_serialize::{decode_macro_document, decode_program_from_yaml};
+use sqyre_serialize::{decode_macro_document, decode_program_from_map};
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
 const EVERY_ENTITY: &str = include_str!("fixtures/every_entity.yaml");
@@ -226,7 +226,9 @@ fn spec_keys(fields: &[FieldSpec], out: &mut BTreeSet<&'static str>) {
 
 #[test]
 fn every_written_program_key_is_a_visited_field_with_its_value() {
-    let program = decode_program_from_yaml(EVERY_ENTITY).expect("decode fixture");
+    let program =
+        decode_program_from_map(&serde_yaml::from_str(EVERY_ENTITY).expect("fixture is YAML"))
+            .expect("decode fixture");
     let Value::Mapping(written) = yaml!(&program) else {
         panic!("a program is a mapping");
     };
@@ -353,7 +355,9 @@ fn every_visited_value_agrees_with_its_spec_kind() {
             .visit(&mut |spec, v| agrees(spec, v, &mut seen));
         action.kind.visit(&mut |spec, v| agrees(spec, v, &mut seen));
     }
-    let program = decode_program_from_yaml(EVERY_ENTITY).expect("decode fixture");
+    let program =
+        decode_program_from_map(&serde_yaml::from_str(EVERY_ENTITY).expect("fixture is YAML"))
+            .expect("decode fixture");
     program.visit(&mut |spec, v| agrees(spec, v, &mut seen));
     assert!(seen.fields > 100, "checked only {} fields", seen.fields);
     let under: Vec<_> = seen.under.into_iter().collect();

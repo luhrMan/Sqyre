@@ -2,13 +2,13 @@
 //! its key; a macro document on its own (the YAML Builder, an import)
 //! writes the name under `name`, beside the macro's own keys.
 
-use crate::{check_yaml_nesting_depth, Result, SerializeError};
+use crate::{check_yaml_nesting_depth, mapping, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
 use sqyre_domain::Loop;
 use sqyre_domain::{kind, Action, ActionKind, EntityName, Macro};
 
 /// The key a macro document writes its macro's name under.
-pub(crate) const NAME: &str = "name";
+const NAME: &str = "name";
 
 /// Decode a macro from its entry: its keys, without its name.
 pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
@@ -32,23 +32,16 @@ pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
 
 /// Encode a macro to its entry (lowercase keys), without its name.
 pub fn encode_macro_to_map(macro_: &Macro) -> Result<Mapping> {
-    match serde_yaml::to_value(macro_)? {
-        Value::Mapping(m) => Ok(m),
-        got => Err(SerializeError::NotAMapping { got }),
-    }
+    mapping(serde_yaml::to_value(macro_)?)
 }
 
-/// Reject absurdly large single-macro YAML documents before parsing.
-pub const MAX_MACRO_YAML_BYTES: usize = 4 * 1024 * 1024;
+/// Reject absurdly large pasted or typed YAML before parsing.
+pub(crate) const MAX_YAML_BYTES: usize = 4 * 1024 * 1024;
 
 /// Parse pasted or typed YAML, once it is known safe to.
-fn parse_guarded(yaml: &str) -> Result<Value> {
-    if yaml.len() > MAX_MACRO_YAML_BYTES {
-        return Err(SerializeError::TooLarge {
-            what: "macro",
-            len: yaml.len(),
-            max: MAX_MACRO_YAML_BYTES,
-        });
+pub(crate) fn parse_guarded(yaml: &str) -> Result<Value> {
+    if yaml.len() > MAX_YAML_BYTES {
+        return Err(SerializeError::TooLarge { len: yaml.len() });
     }
     crate::check_yaml_safety(yaml)?;
     Ok(serde_yaml::from_str(yaml)?)
@@ -73,17 +66,17 @@ pub fn decode_actions(yaml: &str) -> Result<Vec<Action>> {
 
 /// A macro document: the macro's name and the macro.
 pub fn decode_macro_document(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro)> {
-    let value = parse_guarded(yaml)?;
-    let Value::Mapping(mut map) = value else {
-        return Err(SerializeError::NotAMapping { got: value });
-    };
-    let Some(Value::String(name)) = map.remove(NAME) else {
+    let (name, entry) = split_document(parse_guarded(yaml)?)?;
+    Ok((name, decode_macro_from_map(&entry)?))
+}
+
+/// A parsed macro document as its macro's name and entry.
+pub(crate) fn split_document(doc: Value) -> Result<(EntityName<kind::Macro>, Value)> {
+    let mut entry = mapping(doc)?;
+    let Some(Value::String(name)) = entry.remove(NAME) else {
         return Err(SerializeError::NoName);
     };
-    Ok((
-        EntityName::new(name),
-        decode_macro_from_map(&Value::Mapping(map))?,
-    ))
+    Ok((EntityName::new(name), Value::Mapping(entry)))
 }
 
 /// `macro_` as a document named `name`, the name first.
@@ -172,7 +165,7 @@ root:
             .to_string();
         assert!(err.contains("aliases"), "{err}");
 
-        let big = format!("name: {}\n", "x".repeat(MAX_MACRO_YAML_BYTES));
+        let big = format!("name: {}\n", "x".repeat(MAX_YAML_BYTES));
         let err = decode_macro_document(&big).unwrap_err().to_string();
         assert!(err.contains("too large"), "{err}");
     }

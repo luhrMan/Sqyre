@@ -4,7 +4,7 @@
 
 use sqyre_domain::ActionType;
 use sqyre_serialize::{
-    decode_macro_document, decode_program_from_yaml, encode_macro_document, encode_program_to_yaml,
+    decode_macro_document, decode_program_from_map, encode_macro_document, encode_program_to_map,
 };
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
@@ -30,7 +30,10 @@ fn every_action_fixture_covers_every_type() {
 
 #[test]
 fn every_entity_fixture_reencodes_byte_for_byte() {
-    let program = decode_program_from_yaml(EVERY_ENTITY).expect("decode fixture");
-    let encoded = encode_program_to_yaml(&program).expect("encode fixture");
+    let program =
+        decode_program_from_map(&serde_yaml::from_str(EVERY_ENTITY).expect("fixture is YAML"))
+            .expect("decode fixture");
+    let encoded = encode_program_to_map(&program).expect("encode fixture");
+    let encoded = serde_yaml::to_string(&encoded).expect("write fixture");
     assert_eq!(encoded, EVERY_ENTITY);
 }

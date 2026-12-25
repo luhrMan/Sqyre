@@ -62,7 +62,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 - the one where a Find Pixel waits with no time limit and the run is stopped on its third pause → the run ends at once, after three looks, without an error  
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_stop_ends_a_detection_wait_promptly`
 - the one where a detection saves an interval or max-iterations of 0 → it does not load; the same keys at 5 do
-  `Test: crates/sqyre-serialize/src/action/mod.rs::a_saved_zero_interval_or_max_iterations_does_not_load`
+  `Test: crates/sqyre-serialize/tests/actions.rs::a_saved_zero_interval_or_max_iterations_does_not_load`
 
 ### Wait
 

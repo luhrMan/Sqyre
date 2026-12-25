@@ -23,7 +23,7 @@ fn a_refused_macro_keeps_the_validate_error_and_its_problem() {
 #[test]
 fn unsafe_text_keeps_the_scan_error() {
     let error = prepare_macro_yaml("name: [unclosed").unwrap_err();
-    let MacroYamlError::Unsafe(SerializeError::Parse(scan)) = &error else {
+    let MacroYamlError::Decode(SerializeError::Parse(scan)) = &error else {
         panic!("{error:?}");
     };
     let links = chain(&error);

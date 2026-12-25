@@ -1,7 +1,7 @@
-//! Checks a parsed macro or program document against the
-//! `sqyre_domain` field tables: allowed and required keys, value
-//! shapes, enum values and number ranges. Each action is checked against its own `type`, so a
-//! problem is reported at its exact path (`/root/subactions/0/blur`).
+//! Checks a parsed macro or program entry against the `sqyre_domain` field
+//! tables: allowed and required keys, value shapes, enum values and number
+//! ranges. Each action is checked against its own `type`, so a problem is
+//! reported at its exact path (`/root/subactions/0/blur`).
 
 use serde_yaml::Value;
 use sqyre_domain::{
@@ -10,21 +10,53 @@ use sqyre_domain::{
 };
 use thiserror::Error;
 
-use crate::macro_codec::NAME;
+use crate::{check_yaml_nesting_depth, MAX_YAML_NESTING_DEPTH};
 
 /// Stop collecting after this many problems; the first ones are what matter.
 const MAX_PROBLEMS: usize = 32;
 
-/// One problem: a `/`-separated path into the document and what is wrong there.
+/// One problem: a `/`-separated path into the entry and what is wrong there.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct WireProblem {
+pub struct WireProblem {
     pub path: String,
     pub fault: WireFault,
+}
+
+impl std::fmt::Display for WireProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.path == "/" {
+            write!(f, "{}", self.fault)
+        } else {
+            write!(f, "{}: {}", self.path, self.fault)
+        }
+    }
+}
+
+/// The first problems found in an entry, in document order.
+#[derive(Debug)]
+pub struct YamlValidateReport {
+    pub errors: Vec<WireProblem>,
+}
+
+impl YamlValidateReport {
+    pub fn is_ok(&self) -> bool {
+        self.errors.is_empty()
+    }
+
+    pub fn summary(&self) -> String {
+        match self.errors.as_slice() {
+            [] => "Valid".into(),
+            [one] => one.to_string(),
+            many => format!("{} errors; first: {}", many.len(), many[0]),
+        }
+    }
 }
 
 /// What is wrong at one place in a document, by the field tables.
 #[derive(Debug, Clone, PartialEq, Error)]
 pub enum WireFault {
+    #[error("yaml nesting too deep (max {MAX_YAML_NESTING_DEPTH})")]
+    TooDeep,
     /// The value has the wrong shape: `expected` names the right one.
     #[error("expected {expected}")]
     Expected { expected: &'static str },
@@ -53,56 +85,26 @@ fn expected(expected: &'static str) -> WireFault {
     WireFault::Expected { expected }
 }
 
-/// Every problem in a macro's entry `entry` (capped at [`MAX_PROBLEMS`]),
-/// in document order.
-pub(crate) fn check_macro_entry(entry: &Value) -> Vec<WireProblem> {
+/// The format problems of a macro's entry in `db.yaml`. Its name is the
+/// entry's key, never written inside it.
+pub fn report_macro_entry_schema(entry: &Value) -> YamlValidateReport {
+    report(entry, <Macro as Fields>::FIELDS)
+}
+
+/// The format problems of a program's entry in `db.yaml`, named like a
+/// macro's.
+pub fn report_program_entry_schema(entry: &Value) -> YamlValidateReport {
+    report(entry, <Program as Fields>::FIELDS)
+}
+
+fn report(entry: &Value, fields: &'static [FieldSpec]) -> YamlValidateReport {
     let mut c = Checker::default();
-    c.object(entry, &[<Macro as Fields>::FIELDS], "", false);
-    c.problems
-}
-
-/// Every problem in a macro document `doc`: its entry's, then its name's.
-pub(crate) fn check_macro_document(doc: &Value) -> Vec<WireProblem> {
-    let Some(map) = untagged(doc).as_mapping() else {
-        return check_macro_entry(doc);
-    };
-    let mut entry = map.clone();
-    let name = entry.remove(NAME);
-    let mut c = Checker {
-        problems: check_macro_entry(&Value::Mapping(entry)),
-    };
-    match name {
-        None => c.report("", WireFault::MissingKey { key: NAME }),
-        Some(Value::String(_)) => {}
-        Some(_) => c.report(&format!("/{NAME}"), expected("text")),
+    if check_yaml_nesting_depth(entry).is_err() {
+        c.report("", WireFault::TooDeep);
+    } else {
+        c.object(entry, &[fields], "", false);
     }
-    c.problems
-}
-
-/// Every problem in a program's entry `entry` (capped at [`MAX_PROBLEMS`]),
-/// in document order.
-pub(crate) fn check_program_entry(entry: &Value) -> Vec<WireProblem> {
-    let mut c = Checker::default();
-    c.object(entry, &[<Program as Fields>::FIELDS], "", false);
-    c.problems
-}
-
-/// Every problem in a program document `doc`: its entry's, then its name's.
-pub(crate) fn check_program_document(doc: &Value) -> Vec<WireProblem> {
-    let Some(map) = untagged(doc).as_mapping() else {
-        return check_program_entry(doc);
-    };
-    let mut entry = map.clone();
-    let name = entry.remove(NAME);
-    let mut c = Checker {
-        problems: check_program_entry(&Value::Mapping(entry)),
-    };
-    match name {
-        None => c.report("", WireFault::MissingKey { key: NAME }),
-        Some(Value::String(_)) => {}
-        Some(_) => c.report(&format!("/{NAME}"), expected("text")),
-    }
-    c.problems
+    YamlValidateReport { errors: c.problems }
 }
 
 #[derive(Default)]
@@ -331,20 +333,27 @@ mod tests {
     use super::*;
 
     /// Each problem as its path and message.
-    fn problems(yaml: &str) -> Vec<(String, String)> {
-        check_macro_document(&serde_yaml::from_str(yaml).unwrap())
+    fn listed(report: YamlValidateReport) -> Vec<(String, String)> {
+        report
+            .errors
             .into_iter()
             .map(|p| (p.path, p.fault.to_string()))
             .collect()
     }
 
-    fn doc(action: &str) -> String {
-        format!("name: n\nroot:\n  type: loop\n  name: root\n  subactions:\n    - {action}\n")
+    fn problems(yaml: &str) -> Vec<(String, String)> {
+        listed(report_macro_entry_schema(
+            &serde_yaml::from_str(yaml).unwrap(),
+        ))
+    }
+
+    fn entry(action: &str) -> String {
+        format!("root:\n  type: loop\n  name: root\n  subactions:\n    - {action}\n")
     }
 
     #[test]
     fn minimal_macro_passes() {
-        assert_eq!(problems(&doc("type: wait")), vec![]);
+        assert_eq!(problems(&entry("type: wait")), vec![]);
     }
 
     #[test]
@@ -454,30 +463,76 @@ mod tests {
             ),
         ];
         for (action, path, message) in cases {
-            let p = problems(&doc(action));
+            let p = problems(&entry(action));
             assert_eq!(p, vec![(path.to_string(), message.to_string())], "{action}");
         }
     }
 
     #[test]
-    fn checks_the_macro_document_itself() {
-        let p = problems("root:\n  type: loop\n  name: root\nextra: 1\n");
+    fn checks_the_macro_entry_itself() {
+        let problem = |path: &str, message: &str| vec![(path.to_string(), message.to_string())];
         assert_eq!(
-            p,
-            vec![
-                ("/extra".to_string(), "unknown key \"extra\"".to_string()),
-                ("/".to_string(), "missing required key \"name\"".to_string()),
-            ]
+            problems("name: n\nroot:\n  type: loop\n  name: root\n"),
+            problem("/name", "unknown key \"name\"")
         );
-        let p = problems("name: n\nroot: 3\n");
-        assert_eq!(p[0].0, "/root");
+        assert_eq!(
+            problems("root: 3\n"),
+            problem("/root", "expected an action mapping")
+        );
+        assert_eq!(problems("[]"), problem("/", "expected a mapping"));
+    }
+
+    #[test]
+    fn an_entry_nested_too_deep_is_not_walked() {
+        let mut deep = Value::Null;
+        for _ in 0..MAX_YAML_NESTING_DEPTH + 10 {
+            deep = Value::Sequence(vec![deep]);
+        }
+        let report = report_macro_entry_schema(&deep);
+        assert!(!report.is_ok());
+        assert_eq!(report.summary(), "yaml nesting too deep (max 64)");
+    }
+
+    #[test]
+    fn a_summary_counts_the_problems_and_quotes_the_first() {
+        let summary =
+            |yaml: &str| report_macro_entry_schema(&serde_yaml::from_str(yaml).unwrap()).summary();
+        assert_eq!(summary(&entry("type: wait")), "Valid");
+        assert_eq!(
+            summary(&entry("type: wait\n      a: 1")),
+            "/root/subactions/0/a: unknown key \"a\""
+        );
+        assert_eq!(
+            summary(&entry("type: wait\n      a: 1\n      b: 1")),
+            "2 errors; first: /root/subactions/0/a: unknown key \"a\""
+        );
+    }
+
+    /// What each blank action is written as passes.
+    #[test]
+    fn every_blank_action_passes() {
+        for t in ActionType::ALL {
+            let mut m = Macro::new(0, vec![]);
+            m.root = sqyre_domain::root_loop(vec![sqyre_domain::Action::blank(*t)]);
+            let entry = Value::Mapping(crate::encode_macro_to_map(&m).unwrap());
+            assert_eq!(listed(report_macro_entry_schema(&entry)), vec![], "{t:?}");
+        }
+    }
+
+    #[test]
+    fn the_every_action_fixture_passes() {
+        let fixture = include_str!("../tests/fixtures/every_action.yaml");
+        let mut doc: serde_yaml::Mapping = serde_yaml::from_str(fixture).unwrap();
+        doc.remove("name").expect("the document's name");
+        assert_eq!(
+            listed(report_macro_entry_schema(&Value::Mapping(doc))),
+            vec![]
+        );
     }
 
     #[test]
     fn variable_type_is_checked_not_mistaken_for_an_action_type() {
-        let p = problems(
-            "name: n\nroot:\n  type: loop\n  name: root\nvariables:\n  v:\n    type: color\n",
-        );
+        let p = problems("root:\n  type: loop\n  name: root\nvariables:\n  v:\n    type: color\n");
         assert_eq!(p.len(), 1, "{p:?}");
         assert_eq!(p[0].0, "/variables/v/type");
     }
@@ -485,10 +540,12 @@ mod tests {
     #[test]
     fn tagged_values_are_checked_by_their_content() {
         assert_eq!(
-            problems(&doc("type: imagesearch\n      name: i\n      blur: !px 5")),
+            problems(&entry(
+                "type: imagesearch\n      name: i\n      blur: !px 5"
+            )),
             vec![]
         );
-        let p = problems(&doc(
+        let p = problems(&entry(
             "type: imagesearch\n      name: i\n      blur: !px 500",
         ));
         assert_eq!(p[0].0, "/root/subactions/0/blur");
@@ -497,40 +554,20 @@ mod tests {
     #[test]
     fn stops_after_max_problems() {
         let many: String = (0..40).map(|i| format!("\n      k{i}: 1")).collect();
-        let p = problems(&doc(&format!("type: wait{many}")));
+        let p = problems(&entry(&format!("type: wait{many}")));
         assert_eq!(p.len(), MAX_PROBLEMS);
     }
 
-    fn entry_problems(yaml: &str) -> Vec<(String, String)> {
-        check_program_entry(&serde_yaml::from_str(yaml).unwrap())
-            .into_iter()
-            .map(|p| (p.path, p.fault.to_string()))
-            .collect()
+    fn program_problems(yaml: &str) -> Vec<(String, String)> {
+        listed(report_program_entry_schema(
+            &serde_yaml::from_str(yaml).unwrap(),
+        ))
     }
 
     #[test]
     fn the_every_entity_fixture_passes() {
         let fixture = include_str!("../tests/fixtures/every_entity.yaml");
-        assert_eq!(entry_problems(fixture), vec![]);
-    }
-
-    #[test]
-    fn a_program_document_names_its_program() {
-        let problems = |yaml: &str| {
-            check_program_document(&serde_yaml::from_str(yaml).unwrap())
-                .into_iter()
-                .map(|p| (p.path, p.fault.to_string()))
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(
-            problems("items: {}"),
-            vec![("/".to_string(), "missing required key \"name\"".to_string())]
-        );
-        assert_eq!(problems("name: Game\nitems: {}"), vec![]);
-        assert_eq!(
-            problems("name: 3\nitems: {}"),
-            vec![("/name".to_string(), "expected text".to_string())]
-        );
+        assert_eq!(program_problems(fixture), vec![]);
     }
 
     #[test]
@@ -590,7 +627,7 @@ mod tests {
         ];
         for (yaml, path, message) in cases {
             assert_eq!(
-                entry_problems(yaml),
+                program_problems(yaml),
                 vec![(path.to_string(), message.to_string())],
                 "{yaml}"
             );
