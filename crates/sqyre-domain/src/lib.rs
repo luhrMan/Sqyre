@@ -75,7 +75,9 @@ pub use entity_refs::{
 };
 pub use expr::{evaluate_expression, numeric_to_scalar};
 pub use expr_error::{ExprError, ResolveError};
-pub use grid::{grid_cell_rect, grid_item_placements, CellSelection, GridPlacement};
+pub use grid::{
+    cell_containing, grid_cell_rect, grid_item_placements, CellSelection, GridPlacement,
+};
 pub use item_ref::{ItemRef, ItemTarget};
 pub use item_sort::{
     expand_image_search_targets, item_matches_tag_filters, ordered_catalog_items,
