@@ -349,6 +349,7 @@ impl View for ProgramListView<'_> {
                         Some(*id) == selected,
                         EntityKind::Program,
                         icon.as_deref(),
+                        icon.as_slice(),
                     )
                 });
                 if outcome.clicked {
@@ -407,8 +408,8 @@ pub struct DataCenterView<'a> {
     pub tab: DataTab,
     /// Entity rows for the active tab (empty on Programs).
     pub rows: &'a [DataEntityRow],
-    /// Every item's icon variants, for the Items tab's grid.
-    pub item_icons: &'a crate::catalog::ItemIcons,
+    /// The entities' saved images, for the items' grid and the rows' tooltips.
+    pub images: &'a crate::catalog::EntityImages,
     pub selected_path: Option<Path>,
     /// The entity row under the pointer.
     pub hovered: &'a mut Option<Path>,
@@ -470,6 +471,14 @@ impl View for DataCenterView<'_> {
         }
         let kind = EntityKind::Of(self.tab.entity_kind().expect("entity tab"));
         let rows = self.rows;
+        let images_of = |row: &DataEntityRow| {
+            let images = row
+                .path
+                .segments()
+                .last()
+                .and_then(|at| self.images.get(at));
+            images.cloned().unwrap_or_default()
+        };
         let selected = self.selected_path.clone();
         let total = rows.len();
         let selected_index = rows
@@ -478,14 +487,10 @@ impl View for DataCenterView<'_> {
         if self.tab.entity_kind() == Some(ProgramEntityKind::Item) {
             let picked = cx.item_grid(total, selected_index, |index| {
                 let row = &rows[index];
-                let variants = match row.path.segments().last() {
-                    Some(Segment::Item(id)) => self.item_icons.get(id).cloned(),
-                    _ => None,
-                };
                 let cell = sqyre_ui::TargetCell {
                     name: row.label.clone(),
                     tint: sqyre_ui::TargetTint::None,
-                    variants: variants.unwrap_or_default(),
+                    variants: images_of(row),
                 };
                 (&row.path, cell)
             });
@@ -500,7 +505,7 @@ impl View for DataCenterView<'_> {
             let row = &rows[index];
             let is_selected = selected.as_ref() == Some(&row.path);
             let outcome = cx.marked_row(row.problem.as_ref(), |cx| {
-                cx.menu_row(&row.path, &row.label, is_selected, kind)
+                cx.menu_row(&row.path, &row.label, is_selected, kind, &images_of(row))
             });
             if outcome.clicked {
                 cx.intent(Intent::Select(row.path.clone()));
@@ -769,7 +774,7 @@ impl View for MatchCheckToolView<'_> {
         let variants: Vec<RefOption> = self
             .variants
             .iter()
-            .map(|row| RefOption::new(&row.name, &row.name))
+            .map(|row| RefOption::new(&row.name, &row.name).with_images(row.images.clone()))
             .collect();
         let shown = |row: &&VariantRow| Some(row.id) == self.selected_variant;
         let current = self.variants.iter().find(shown);
@@ -833,6 +838,8 @@ pub struct VariantRow {
     pub id: EntityId<kind::Variant>,
     pub name: String,
     pub path: Path,
+    /// Its image, for its tooltip.
+    pub images: sqyre_ui::ItemVariants,
 }
 
 /// Right, Items tab: the item's name row and form over its draft,
@@ -907,6 +914,7 @@ impl View for ItemFormView<'_> {
                         &row.name,
                         Some(row.id) == self.selected_variant,
                         EntityKind::Variant,
+                        &row.images,
                     );
                     if outcome.clicked {
                         cx.intent(Intent::Select(row.path.clone()));

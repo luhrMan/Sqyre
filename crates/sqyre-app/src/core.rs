@@ -16,8 +16,8 @@ use sqyre_ports::Cue;
 use sqyre_ui::{FrameCx, Jobs, LibraryCx, Path, Problem, Problems};
 
 use crate::catalog::{
-    build_coord_geometries, build_ref_options, load_item_icons, load_program_icons, ItemIcons,
-    LibraryCatalog, LibraryLookup,
+    build_coord_geometries, build_ref_options, load_entity_images, load_program_icons,
+    EntityImages, LibraryCatalog, LibraryLookup,
 };
 use crate::services::{AdapterSet, PromptService, SharedSinks};
 
@@ -56,9 +56,9 @@ pub(crate) struct LibraryData {
     /// key (derived at refresh; the selected program's entry may
     /// freshen when its file derivation runs).
     pub(crate) program_icons: HashMap<NameKey, Arc<[u8]>>,
-    /// Every item's icon variants, for the icon grids (rebuilt at
-    /// commit).
-    pub(crate) item_icons: ItemIcons,
+    /// Every program entity's saved images, for the icon grids, tooltips
+    /// and canvases (rebuilt at commit).
+    pub(crate) images: EntityImages,
 }
 
 impl LibraryData {
@@ -71,7 +71,7 @@ impl LibraryData {
     pub(crate) fn read_icons(&mut self) {
         let library = self.handle.library();
         self.program_icons = load_program_icons(library, &self.data_dir);
-        self.item_icons = load_item_icons(library, &self.data_dir);
+        self.images = load_entity_images(library, &self.data_dir);
     }
 
     /// Hold a freshly loaded library in place of this one.
@@ -139,8 +139,8 @@ impl Core {
         let catalog = LibraryCatalog::new(library.clone(), data.data_dir.clone());
         data.catalog = Arc::new(catalog);
         self.cx.set_library(LibraryCx {
-            options: build_ref_options(&library, &data.program_icons, &data.item_icons),
-            geometries: build_coord_geometries(&library, &data.data_dir, data.primary),
+            options: build_ref_options(&library, &data.program_icons, &data.images),
+            geometries: build_coord_geometries(&library, &data.images, data.primary),
             program_icons: data.program_icons.clone(),
         });
     }

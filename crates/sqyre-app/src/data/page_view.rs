@@ -4,7 +4,7 @@ use sqyre_ui::{Command, Path, Segment};
 
 use super::draft::DataDraft;
 use super::DataPage;
-use crate::catalog::ItemIcons;
+use crate::catalog::EntityImages;
 use crate::confirms::PendingDelete;
 use crate::core::Core;
 use crate::gate::Gate;
@@ -33,7 +33,7 @@ impl DataPage {
     pub(crate) fn page_view<'a>(
         &'a mut self,
         core: &Core,
-        icons: &'a ItemIcons,
+        icons: &'a EntityImages,
         gate: &Gate,
         asking: Option<&PendingDelete>,
     ) -> DataPageView<'a> {
@@ -178,7 +178,7 @@ impl DataPage {
             center: DataCenterView {
                 tab: shown.tab,
                 rows: shown.lists.entities,
-                item_icons: icons,
+                images: icons,
                 selected_path: shown.selected_path,
                 hovered: shown.lists.hovered,
                 query: shown.lists.query,

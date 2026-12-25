@@ -42,7 +42,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach.
 - A framed group is one card; nothing frames a group any other way.
-- A preview image has a hairline border around what shows of it, so its edges are plain at every zoom.
+- A preview image has a hairline border around what shows of it, so its edges are plain at every zoom. This holds wherever one shows: a form, a tool, a place's screen, a log, an icon grid or a tooltip. An icon beside a name has none.
 - While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.
 - A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
 - Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
@@ -106,6 +106,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/layout/mod.rs::panel_feet_share_one_line_across_the_window`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_is_bordered_at_every_zoom`
+- the one where a place's preview has no picture of its screen yet, then has one → it has one border either way
+  `Test: crates/sqyre-ui/src/widgets/coord.rs::a_place_preview_is_bordered`
 - the one where a zoomed preview is dragged with the left button, the middle one, then the right one → it follows the first two alike and stays put for the third
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_zoomed_preview_is_dragged_with_the_left_or_middle_button`
 - the one where a bounded editor stands in an auto-sized window or modal → its width settles instead of drifting frame after frame

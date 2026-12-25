@@ -73,7 +73,7 @@ impl ShowCx<'_> {
     pub fn key_choice(&mut self, label: &str, current: &str) -> Option<String> {
         let options = key_options();
         let (ui, rest) = self.split();
-        widgets::picker_frameless(ui, rest.textures, label, current, &options)
+        widgets::picker_frameless(ui, rest.textures, rest.theme, label, current, &options)
     }
 
     /// A field's pair choosing among `options`, showing `current`: the
@@ -86,7 +86,7 @@ impl ShowCx<'_> {
     ) -> Option<String> {
         self.field_pair(label, "", |cx| {
             let (ui, rest) = cx.split();
-            widgets::picker_frameless(ui, rest.textures, label, current, options)
+            widgets::picker_frameless(ui, rest.textures, rest.theme, label, current, options)
         })
     }
 
@@ -487,7 +487,7 @@ fn cells_edit(
             },
             grid: geometry.grid,
             cells: Some(cells),
-            image: geometry.image.as_ref().map(|v| v.as_slice()),
+            image: geometry.image.as_deref(),
         };
         toggled | area_preview(cx, &mut rect, canvas, "Cell selection canvas")
     })
@@ -715,7 +715,8 @@ fn recorded_key(
     options: &[RefOption],
 ) -> Option<String> {
     let (ui, rest) = cx.split();
-    let picked = widgets::picker_frameless(ui, rest.textures, spec.label, current, options);
+    let picked =
+        widgets::picker_frameless(ui, rest.textures, rest.theme, spec.label, current, options);
     if cx.record_button(&format!("Record {}", spec.label), true, "") {
         cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
     }
@@ -753,7 +754,7 @@ fn coord_edit(
         }
         let reserve = widgets::bare_icon_width(ui) * 2.0;
         changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-        slot = widgets::picker_slot(ui, rest.textures, spec.label, &options);
+        slot = widgets::picker_slot(ui, rest.textures, rest.theme, spec.label, &options);
     }
     pick_button(cx, "Pick", spec);
     if let Some(wire) = slot.hovered {
@@ -833,7 +834,8 @@ fn item_refs_edit(
         }
         let options = cx.ref_options(sqyre_domain::EntityKind::Of(ProgramEntityKind::Item));
         let (ui, rest) = cx.split();
-        if let Some(wire) = widgets::picker(ui, rest.textures, spec.label, "", &options) {
+        if let Some(wire) = widgets::picker(ui, rest.textures, rest.theme, spec.label, "", &options)
+        {
             value.push(sqyre_domain::ItemRef::parse(&wire));
             changed = true;
         }
@@ -855,7 +857,9 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                 }
             }
             let options = key_options();
-            if let Some(wire) = widgets::picker(ui, rest.textures, spec.label, "", &options) {
+            if let Some(wire) =
+                widgets::picker(ui, rest.textures, rest.theme, spec.label, "", &options)
+            {
                 if let Some(key) = Key::try_parse(&wire) {
                     value.push(key);
                     changed = true;
@@ -996,7 +1000,14 @@ fn monitor_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut MonitorSlot) 
         .map(|monitor| RefOption::new(named(monitor), monitor.slot.get().to_string()))
         .collect();
     let (ui, rest) = cx.split();
-    let picked = widgets::picker_frameless(ui, rest.textures, spec.label, &current, &options);
+    let picked = widgets::picker_frameless(
+        ui,
+        rest.textures,
+        rest.theme,
+        spec.label,
+        &current,
+        &options,
+    );
     let monitor = picked.and_then(|wire| {
         let mut slots = monitors.iter().map(|monitor| monitor.slot);
         slots.find(|slot| slot.get().to_string() == wire)

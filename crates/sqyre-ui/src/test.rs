@@ -732,8 +732,9 @@ pub(crate) mod tests {
 
     impl View for IconRowRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let icon = cx.program_icon(&sqyre_domain::NameKey::of("Game"));
-            let game = cx.selectable_row_with_icon_outcome("Game", false, icon.as_deref());
+            let mut game = crate::RefOption::new("Game", "Game");
+            game.saved_icon = cx.program_icon(&sqyre_domain::NameKey::of("Game"));
+            let game = cx.option_row_outcome(&game, false);
             if game.clicked {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
@@ -1963,7 +1964,7 @@ pub(crate) mod tests {
     impl View for MenuRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let path = Path::macro_(self.id);
-            let outcome = cx.menu_row(&path, "Farm", false, sqyre_domain::EntityKind::Macro);
+            let outcome = cx.menu_row(&path, "Farm", false, sqyre_domain::EntityKind::Macro, &[]);
             if outcome.clicked {
                 cx.intent(Intent::Select(path));
             }

@@ -8,9 +8,9 @@ use std::sync::Arc;
 
 use sqyre_domain::{Action, ActionKind, ItemRef, Macro, NameKey};
 use sqyre_persist::Library;
-use sqyre_ui::{TargetCell, TargetGroup, TargetLook, TargetTint, TreeNode, TreeRow};
+use sqyre_ui::{Segment, TargetCell, TargetGroup, TargetLook, TargetTint, TreeNode, TreeRow};
 
-use crate::catalog::{item_icon, variant_icon, ItemIcons};
+use crate::catalog::{item_icon, variant_icon, EntityImages};
 use crate::core::LibraryData;
 use crate::view;
 
@@ -63,7 +63,7 @@ fn catalog_item_refs(library: &sqyre_persist::Library) -> Vec<sqyre_domain::Cata
 fn image_search_targets(
     search: &sqyre_domain::ImageSearch,
     library: &sqyre_persist::Library,
-    icons: &ItemIcons,
+    icons: &EntityImages,
 ) -> Arc<[TargetGroup]> {
     let catalog = catalog_item_refs(library);
     let item_of = |target: &sqyre_domain::ItemTarget| {
@@ -79,7 +79,7 @@ fn image_search_targets(
         let variants = found.and_then(|(id, _)| match &target.variant {
             // A target naming one variant searches only that one.
             Some(only) => Some(Arc::from([variant_icon(library, icons, id, only)?])),
-            None => icons.get(&id).cloned(),
+            None => icons.get(&Segment::Item(id)).cloned(),
         });
         Some(TargetCell {
             name: target.item.name.as_str().to_string(),
@@ -163,8 +163,8 @@ pub(super) fn looks(action: &Action, data: &LibraryData) -> Option<Vec<TargetLoo
             let id = items.and_then(|items| items.id(found.item.name.key()));
             let item = id.and_then(|id| items?.by_id(id));
             let icon = id.and_then(|id| match &found.variant {
-                Some(only) => variant_icon(library, &data.item_icons, id, only),
-                None => item_icon(library, &data.item_icons, id),
+                Some(only) => variant_icon(library, &data.images, id, only),
+                None => item_icon(library, &data.images, id),
             });
             TargetLook {
                 tint: tint_for_tags(
@@ -194,7 +194,7 @@ pub(super) fn tree_rows(macro_: &Macro, data: &LibraryData) -> Vec<TreeRow> {
             continue;
         };
         if let ActionKind::ImageSearch(search) = &action.kind {
-            row.targets_tip = image_search_targets(search, library, &data.item_icons);
+            row.targets_tip = image_search_targets(search, library, &data.images);
         }
         row.program_icon = action_program_icon(action, library, &data.program_icons);
     }

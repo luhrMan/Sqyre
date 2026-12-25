@@ -18,7 +18,7 @@ use sqyre_ports::ImageBuf;
 use sqyre_theme::{Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
-use super::image_view::{fit_scale, full_uv};
+use super::image_view::{fit_scale, full_uv, paint_border};
 use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
@@ -74,7 +74,7 @@ pub struct AreaGeometry {
     pub scale: f64,
     pub rect: (i32, i32, i32, i32),
     pub grid: (u32, u32),
-    pub image: Option<std::sync::Arc<Vec<u8>>>,
+    pub image: Option<std::sync::Arc<[u8]>>,
 }
 
 /// One point's recorded geometry.
@@ -246,6 +246,7 @@ fn show_close_up(
         pen.image(tex.id(), covered, full_uv(), egui::Color32::WHITE);
     }
     paint_monitor(&pen, theme, &map);
+    paint_border(&Pen::new(ui.painter()), theme, rect, content);
     CloseUp {
         map,
         response,
@@ -738,7 +739,7 @@ pub struct SearchAreaEditor<'a> {
     pub monitor_size: (u32, u32),
     /// The display scale the area was recorded at.
     pub scale: f64,
-    pub image: Option<std::sync::Arc<Vec<u8>>>,
+    pub image: Option<std::sync::Arc<[u8]>>,
 }
 
 impl View for SearchAreaEditor<'_> {
@@ -758,7 +759,7 @@ impl View for SearchAreaEditor<'_> {
                         },
                         grid,
                         cells: None,
-                        image: image.as_ref().map(|v| v.as_slice()),
+                        image: image.as_deref(),
                     },
                     "Search area",
                 );
@@ -852,6 +853,36 @@ mod tests {
         assert_eq!(close_up((0, 0, 2880, 1920), monitor), (0, 0, 2880, 1920));
         let (_, _, right, _) = close_up((2800, 0, 3200, 100), monitor);
         assert_eq!(right, 3200, "past the monitor's edge");
+    }
+
+    /// A place's preview is bordered like any other (layout.md), with a
+    /// picture of its screen or without.
+    #[test]
+    fn a_place_preview_is_bordered() {
+        let theme = Theme::brand();
+        let line = to_egui_color(theme.palette().accent_line);
+        let picture = MonitorPicture {
+            id: 1,
+            image: ImageBuf::new(400, 200, vec![0; 400 * 200 * 3]).expect("its size"),
+            scale: 1.0,
+        };
+        let on = RecordedOn {
+            monitor: MonitorSlot::FIRST,
+            monitor_size: (400, 200),
+            scale: 1.0,
+        };
+        for screen in [None, Some(&picture)] {
+            let mut textures = super::super::texture::TextureStore::new();
+            let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+                show_close_up(ui, &mut textures, &theme, (10, 10, 60, 60), on, screen);
+            });
+            let bordered = |shape: &egui::epaint::ClippedShape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.stroke.color == line);
+            assert_eq!(
+                output.shapes.iter().filter(|shape| bordered(shape)).count(),
+                1
+            );
+            output.drop_without_applying_deltas();
+        }
     }
 
     /// A picture taken at another scale than the area was recorded at

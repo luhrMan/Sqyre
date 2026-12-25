@@ -13,7 +13,6 @@ use std::hash::{Hash, Hasher};
 use sqyre_domain::{Mask, MaskShape, Percent, ScalarValue};
 use sqyre_theme::{Color, Theme};
 
-use super::drawn::Pen;
 use super::image_view::ImageViewState;
 use super::texture::decode_rgba;
 use crate::shell::to_egui_color;
@@ -218,19 +217,6 @@ pub(crate) fn ensure_mask_scrim(
     Some(tex)
 }
 
-/// Paint a scrim texture stretched over `rect`.
-pub(crate) fn paint_mask_scrim_over(pen: &Pen<'_>, rect: egui::Rect, tex: &egui::TextureHandle) {
-    if !rect.is_positive() {
-        return;
-    }
-    pen.image(
-        tex.id(),
-        rect,
-        super::image_view::full_uv(),
-        egui::Color32::WHITE,
-    );
-}
-
 /// The mask editor (data-editor-forms.md, Masks): shape fields,
 /// or — while the mask has an image — only Inverse and the note
 /// that the shape settings are kept but unused; plus a live
@@ -262,27 +248,25 @@ impl View for MaskEditor<'_> {
         let available = ui.available_width();
         let box_size = super::image_view::preview_size(available);
         let params = MaskShapeParams::from_mask(self.mask);
-        let (_response, content) = super::image_view::image_view(
-            ui,
-            textures,
-            self.zoom,
-            preview,
-            box_size,
-            "Mask preview",
-            theme,
-        );
+        let image = textures.bytes(ui.ctx(), "image-view", preview);
         let scrim_color = theme.palette().scrim;
-        if let Some(scrim_tex) = ensure_mask_scrim(
+        let scrim = ensure_mask_scrim(
             ui.ctx(),
             self.scrim_state,
             128,
             self.image_bytes,
             &params,
             scrim_color,
-        ) {
-            let pen = Pen::new(ui.painter());
-            paint_mask_scrim_over(&pen, content, &scrim_tex);
-        }
+        );
+        super::image_view::zoomable_image(
+            ui,
+            textures,
+            self.zoom,
+            [image.as_ref(), scrim.as_ref()],
+            box_size,
+            "Mask preview",
+            theme,
+        );
     }
 }
 

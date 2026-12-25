@@ -176,7 +176,7 @@ impl Palette {
             for kind in ProgramEntityKind::ALL {
                 for (entity, name) in entities_of(program, kind, bucket) {
                     let icon = match entity {
-                        DataSelection::Item(id) => item_icon(library, &data.item_icons, id),
+                        DataSelection::Item(id) => item_icon(library, &data.images, id),
                         DataSelection::Point(_)
                         | DataSelection::SearchArea(_)
                         | DataSelection::Mask(_)

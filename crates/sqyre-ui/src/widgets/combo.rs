@@ -52,6 +52,7 @@ pub(crate) fn combo(
 pub(crate) fn picker_slot(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
     label: &str,
     options: &[RefOption],
 ) -> PickerSlot {
@@ -61,7 +62,7 @@ pub(crate) fn picker_slot(
     let mut hovered: Option<String> = None;
     surface::Surface::menu(id, &anchor).show(ui, |ui| {
         for option in options {
-            if option_row(ui, textures, option, &mut picked).hovered() {
+            if option_row(ui, textures, theme, option, &mut picked).hovered() {
                 hovered = Some(option.wire.clone());
             }
         }
@@ -91,6 +92,7 @@ pub(crate) struct PickerSlot {
 fn option_row(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
     option: &RefOption,
     picked: &mut Option<String>,
 ) -> egui::Response {
@@ -103,6 +105,7 @@ fn option_row(
             texture_icon(ui, tex);
         }
         let row = ui.add(egui::Button::new(option.label.clone()));
+        super::icon_grid::image_tip(ui, textures, theme, &row, None, &option.images);
         if row.clicked() {
             *picked = Some(option.wire.clone());
             surface::close_popups(ui.ctx());
@@ -125,11 +128,12 @@ fn picker_button_text(current: &str) -> String {
 pub(crate) fn picker(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
     label: &str,
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    picker_sized(ui, textures, label, current, options, true)
+    picker_sized(ui, textures, theme, label, current, options, true)
 }
 
 /// [`picker`] frameless, for a picker inside a bordered pair
@@ -138,11 +142,12 @@ pub(crate) fn picker(
 pub(crate) fn picker_frameless(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
     label: &str,
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    picker_sized(ui, textures, label, current, options, false)
+    picker_sized(ui, textures, theme, label, current, options, false)
 }
 
 #[expect(
@@ -152,6 +157,7 @@ pub(crate) fn picker_frameless(
 fn picker_sized(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
     label: &str,
     current: &str,
     options: &[RefOption],
@@ -163,7 +169,7 @@ fn picker_sized(
     let mut picked = None;
     surface::Surface::menu(id, &response).show(ui, |ui| {
         for option in options {
-            option_row(ui, textures, option, &mut picked);
+            option_row(ui, textures, theme, option, &mut picked);
         }
     });
     picked

@@ -75,7 +75,7 @@ use sqyre_ui::{App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segme
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
 use backups::BackupState;
-use catalog::{ItemIcons, LibraryCatalog, LibraryLookup};
+use catalog::{EntityImages, LibraryCatalog, LibraryLookup};
 use confirms::{PendingDelete, PendingReplace};
 use control::Control;
 use data::draft::DataDraft;
@@ -251,7 +251,7 @@ impl SqyreApp {
                 lookup,
                 catalog,
                 program_icons: HashMap::new(),
-                item_icons: ItemIcons::new(),
+                images: EntityImages::new(),
             },
             platform: Platform {
                 adapters,
@@ -1064,7 +1064,7 @@ impl App for SqyreApp {
         let status = StatusView::of(&problems, &mut self.status_seen, notice);
         drop(problems);
         let data = if self.page == PageKind::Data {
-            let icons = &self.core.library.item_icons;
+            let icons = &self.core.library.images;
             let page = self.data.page_view(&self.core, icons, &gate, asking);
             Some(Box::new(page))
         } else {

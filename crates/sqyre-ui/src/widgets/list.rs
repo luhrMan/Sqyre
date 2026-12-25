@@ -489,40 +489,10 @@ pub(crate) fn row_menu_open(
     (secondary || keyed, anchor)
 }
 
-/// One selectable row with its row menu: returns whether the row
-/// was clicked, the picked menu command if any, and whether the
-/// row holds the keyboard focus (the list's arrow keys,
-/// `lists.md`). `id` is the row's `Path` as an egui `Id` (its
-/// menu state keys by it).
-pub(crate) fn menu_row(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    path: &Path,
-    label: &str,
-    selected: bool,
-    items: &[MenuItem],
-) -> RowOutcome {
-    menu_row_with_icon(ui, theme, path, label, selected, items, None)
-}
-
-/// [`menu_row`] leading with an icon at the one icon size
-/// (`lists.md`): a program row's saved process icon beside its
-/// name, one selectable button for the whole row.
-pub(crate) fn menu_row_with_icon(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    path: &Path,
-    label: &str,
-    selected: bool,
-    items: &[MenuItem],
-    icon: Option<egui::TextureId>,
-) -> RowOutcome {
-    let response = list_row_icon_response(ui, label, selected, icon);
-    with_row_menu(ui, theme, path, &response, items)
-}
-
-/// `response` (a list row or a grid cell) with its row menu: what
-/// [`menu_row`] returns.
+/// `response` (a list row or a grid cell) with its row menu: returns
+/// whether the row was clicked, the picked menu command if any, and
+/// whether the row holds the keyboard focus (the list's arrow keys,
+/// `lists.md`). Its menu state keys by the row's `path`.
 pub(crate) fn with_row_menu(
     ui: &mut egui::Ui,
     theme: &Theme,

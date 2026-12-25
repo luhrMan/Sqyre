@@ -44,7 +44,7 @@ struct Open {
     item: Option<Arc<[u8]>>,
     /// The selected search area's saved picture, under its canvas's grid
     /// (`data-editor-forms.md`).
-    area: Option<Arc<Vec<u8>>>,
+    area: Option<Arc<[u8]>>,
     mask: Option<Arc<[u8]>>,
     /// An item image the selected mask previews over.
     mask_preview: Option<Arc<[u8]>>,
@@ -56,7 +56,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) variants: &'a [VariantRow],
     pub(crate) item: Option<Arc<[u8]>>,
     pub(crate) item_zoom: &'a mut ImageViewState,
-    pub(crate) area: Option<Arc<Vec<u8>>>,
+    pub(crate) area: Option<Arc<[u8]>>,
     pub(crate) mask: Option<&'a [u8]>,
     pub(crate) mask_preview: Option<&'a [u8]>,
     pub(crate) mask_has_image: bool,
@@ -117,12 +117,8 @@ impl Images {
                     self.derive_mask(&data.catalog, program_name, program, mask);
                 }
                 Some(DataSelection::SearchArea(area)) => {
-                    let mut recordings = program.coordinates.values();
-                    let area = recordings.find_map(|held| held.search_areas.by_id(area));
-                    let path = area.and_then(|(name, _)| {
-                        library.search_area_file(&data.data_dir, program_name.key(), name.key())
-                    });
-                    self.open.area = path.and_then(|path| std::fs::read(path).ok().map(Arc::from));
+                    let images = data.images.get(&Segment::SearchArea(area));
+                    self.open.area = images.map(|images| images[0].clone());
                 }
                 Some(DataSelection::Atlas(_)) => {}
                 Some(DataSelection::Point(_) | DataSelection::OverlayButton(_)) | None => {
@@ -154,6 +150,11 @@ impl Images {
                 id,
                 name: name.as_str().to_string(),
                 path: path.child(Segment::Variant(id)),
+                images: data
+                    .images
+                    .get(&Segment::Variant(id))
+                    .cloned()
+                    .unwrap_or_default(),
             })
             .collect();
         let rows = &self.open.variants;

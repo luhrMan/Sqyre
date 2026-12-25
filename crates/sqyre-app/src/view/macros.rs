@@ -134,11 +134,7 @@ impl View for RefPickerView {
             options.iter().position(|option| option.wire == *current),
             |cx, index| {
                 let option = &options[index];
-                let outcome = cx.selectable_row_with_icon_outcome(
-                    &option.label,
-                    option.wire == *current,
-                    option.saved_icon.as_deref(),
-                );
+                let outcome = cx.option_row_outcome(option, option.wire == *current);
                 if outcome.clicked {
                     picked = Some(index);
                 }

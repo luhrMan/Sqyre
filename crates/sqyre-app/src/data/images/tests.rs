@@ -4,8 +4,9 @@ use sqyre_domain::{kind, EntityName, NameKey, SearchArea};
 use sqyre_persist::Op;
 use sqyre_ui::Path;
 
-use crate::test_support::{commit_program, fixture_app};
-use crate::view::data::DataSelection;
+use crate::test_support::{commit_mask, commit_program, fixture_app, ONE_PIXEL_PNG};
+use crate::view::data::{DataSelection, DataTab};
+use crate::PageKind;
 
 /// A search area's saved example image is derived for its
 /// canvases (data-editor-forms.md): selecting the area reads
@@ -68,7 +69,7 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(
-        state.data.images.open.area.as_ref().map(|v| v.as_slice()),
+        state.data.images.open.area.as_deref(),
         Some(&b"area-bytes"[..]),
         "the editor's canvas image derived from disk"
     );
@@ -82,8 +83,41 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
         .area_geometry(&coord)
         .expect("the area's geometry");
     assert_eq!(
-        geometry.image.as_ref().map(|v| v.as_slice()),
+        geometry.image.as_deref(),
         Some(&b"area-bytes"[..]),
         "the walk's cell canvas carries the same image"
     );
+}
+
+/// What has a saved image shows it, with its size, in the tooltip of
+/// its row and of its option in a picker (lists.md); a mask with none
+/// has no tooltip.
+#[test]
+fn a_saved_image_shows_in_the_tooltip_of_its_row_and_option() {
+    use sqyre_domain::{EntityKind, Mask, ProgramEntityKind};
+    use sqyre_ui::ViewCx as _;
+    let (mut app, dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    let masks = dir.path().join("data/images/masks/Game");
+    std::fs::create_dir_all(&masks).expect("masks folder");
+    std::fs::write(masks.join("Round.png"), ONE_PIXEL_PNG).expect("mask image");
+    commit_mask(&mut app, game, "Bare", Mask::default());
+    commit_mask(&mut app, game, "Round", Mask::default());
+    let kind = EntityKind::Of(ProgramEntityKind::Mask);
+    let options = app.core.cx.ref_options(kind);
+    let images = options.iter().map(|option| option.images.len());
+    assert_eq!(images.collect::<Vec<_>>(), [0, 1], "Bare, then Round");
+
+    app.page = PageKind::Data;
+    app.data.selection.program = Some(game);
+    app.data.tab = DataTab::Masks;
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.hover_label("Bare");
+    harness.run();
+    assert!(!harness.has_label("1×1 px"), "no image, no tooltip");
+    harness.hover_label("Round");
+    harness.run();
+    assert!(harness.has_label("1×1 px"), "the row's tooltip");
 }

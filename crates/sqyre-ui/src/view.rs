@@ -214,6 +214,8 @@ pub struct RefOption {
     pub label: String,
     pub wire: String,
     pub saved_icon: Option<std::sync::Arc<[u8]>>,
+    /// The saved images of what it names, for its tooltip.
+    pub images: crate::ItemVariants,
 }
 
 impl RefOption {
@@ -222,12 +224,19 @@ impl RefOption {
             label: label.into(),
             wire: wire.into(),
             saved_icon: None,
+            images: Default::default(),
         }
     }
 
     /// This option's saved icon is `icon`.
     pub fn with_saved_icon(mut self, icon: std::sync::Arc<[u8]>) -> Self {
         self.saved_icon = Some(icon);
+        self
+    }
+
+    /// What this option names has the saved `images`.
+    pub fn with_images(mut self, images: crate::ItemVariants) -> Self {
+        self.images = images;
         self
     }
 }
@@ -1114,19 +1123,16 @@ impl<'a> ShowCx<'a> {
         RowOutcome::of(&response, None)
     }
 
-    /// [`Self::selectable_row_outcome`] leading with a program's
-    /// saved process icon (`lists.md`): the icon is decoded from
-    /// `icon`'s bytes beside the label, or the row is the plain
-    /// one while `icon` is `None` or does not decode.
-    pub fn selectable_row_with_icon_outcome(
-        &mut self,
-        label: &str,
-        selected: bool,
-        icon: Option<&[u8]>,
-    ) -> RowOutcome {
+    /// [`Self::selectable_row_outcome`] for a picker's `option`
+    /// (`lists.md`): led by its saved icon, when it has one that
+    /// decodes, with its images in the tooltip.
+    pub fn option_row_outcome(&mut self, option: &RefOption, selected: bool) -> RowOutcome {
         let (ui, rest) = self.split();
+        let icon = option.saved_icon.as_deref();
         let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        let response = widgets::list::list_row_icon_response(ui, label, selected, tex);
+        let response = widgets::list::list_row_icon_response(ui, &option.label, selected, tex);
+        let images = &option.images;
+        widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &response, None, images);
         RowOutcome::of(&response, None)
     }
 
@@ -1197,20 +1203,16 @@ impl<'a> ShowCx<'a> {
     /// One selectable row with its row menu (the commands its kind
     /// allows there, built by the renderer): a secondary click or
     /// Shift+F10 on the focused row opens it; a pick emits
-    /// `Run(path, command)`.
+    /// `Run(path, command)`. Its tooltip shows its saved `images`.
     pub fn menu_row(
         &mut self,
         path: &Path,
         label: &str,
         selected: bool,
         kind: EntityKind,
+        images: &[std::sync::Arc<[u8]>],
     ) -> RowOutcome {
-        let items = widgets::list::row_menu_items(kind);
-        let outcome = widgets::list::menu_row(self.ui, self.theme, path, label, selected, &items);
-        if let Some(command) = outcome.command {
-            self.intent(Intent::Run(path.clone(), command));
-        }
-        outcome
+        self.menu_row_with_icon(path, label, selected, kind, None, images)
     }
 
     /// [`Self::menu_row`] leading with a program's saved process
@@ -1224,12 +1226,14 @@ impl<'a> ShowCx<'a> {
         selected: bool,
         kind: EntityKind,
         icon: Option<&[u8]>,
+        images: &[std::sync::Arc<[u8]>],
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
         let (ui, rest) = self.split();
         let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        let outcome =
-            widgets::list::menu_row_with_icon(ui, rest.theme, path, label, selected, &items, tex);
+        let row = widgets::list::list_row_icon_response(ui, label, selected, tex);
+        widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images);
+        let outcome = widgets::list::with_row_menu(ui, rest.theme, path, &row, &items);
         if let Some(command) = outcome.command {
             rest.intents.push(Intent::Run(path.clone(), command));
         }
@@ -1322,7 +1326,14 @@ impl<'a> ShowCx<'a> {
                             &cell,
                             is_selected,
                         );
-                        icon_grid::cell_tip(ui, rest.textures, &response, &cell);
+                        icon_grid::image_tip(
+                            ui,
+                            rest.textures,
+                            rest.theme,
+                            &response,
+                            Some(&cell.name),
+                            &cell.variants,
+                        );
                         let outcome =
                             widgets::list::with_row_menu(ui, rest.theme, path, &response, &items);
                         if outcome.clicked {

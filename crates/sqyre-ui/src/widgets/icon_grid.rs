@@ -12,7 +12,8 @@ use super::texture::TextureStore;
 use crate::shell::to_egui_color;
 use crate::TargetTint;
 
-/// An item's icon variants as image bytes, in name order.
+/// The saved images of one entity as image bytes: an item's icon
+/// variants in name order, or another's one image.
 pub type ItemVariants = Arc<[Arc<[u8]>]>;
 
 /// One cell of an Image Search tooltip grid.
@@ -113,6 +114,7 @@ pub(crate) fn paint_cell(
     let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
     if shown.is_some() {
         super::image_view::paint_checkered_image(&pen, textures, theme, image, tex.id());
+        super::image_view::paint_border(&pen, theme, rect, image);
     } else {
         pen.image(
             tex.id(),
@@ -123,24 +125,38 @@ pub(crate) fn paint_cell(
     }
 }
 
-/// A list cell's tooltip: the item's name, then each icon variant
-/// with its size in pixels.
-pub(crate) fn cell_tip(
+/// The tooltip of what has saved `images`: its `name`, when `anchor`
+/// does not show it, then each image that decodes with its size in
+/// pixels. They share the height of one hover image.
+pub(crate) fn image_tip(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
-    response: &egui::Response,
-    cell: &TargetCell,
+    theme: &Theme,
+    anchor: &egui::Response,
+    name: Option<&str>,
+    images: &[Arc<[u8]>],
 ) {
-    crate::surface::Surface::tooltip(response).show(ui, |ui| {
-        ui.label(&cell.name);
-        for bytes in cell.variants.iter() {
-            if let Some(tex) = textures.bytes(ui.ctx(), "item-icon", bytes) {
-                let [w, h] = tex.resolution();
-                crate::layout::centred_row(ui, |ui| {
-                    super::icon::texture_icon(ui, tex.id());
-                    ui.label(format!("{w}×{h} px"));
-                });
-            }
+    if !anchor.hovered() {
+        return;
+    }
+    let images = images.iter();
+    let shown: Vec<egui::TextureHandle> = images
+        .filter_map(|bytes| textures.bytes(ui.ctx(), "item-icon", bytes))
+        .collect();
+    if name.is_none() && shown.is_empty() {
+        return;
+    }
+    crate::surface::Surface::tooltip(anchor).show(ui, |ui| {
+        if let Some(name) = name {
+            ui.label(name);
+        }
+        let height = super::image_view::HOVER_BOX_H / shown.len() as f32;
+        for tex in &shown {
+            let [w, h] = tex.resolution();
+            crate::layout::centred_row(ui, |ui| {
+                super::image_view::paint_hover_texture(ui, textures, theme, tex, height);
+                ui.label(format!("{w}×{h} px"));
+            });
         }
     });
 }

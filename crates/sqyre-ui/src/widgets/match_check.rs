@@ -12,7 +12,7 @@ use sqyre_ports::{Hit, ImageBuf};
 use sqyre_theme::Theme;
 
 use super::drawn::{Measured, Pen, Points};
-use super::image_view::{full_uv, ImageViewState};
+use super::image_view::ImageViewState;
 use super::texture::shrunk;
 use crate::shell::to_egui_color;
 use crate::view::{Rest, ShowCx, View};
@@ -649,11 +649,10 @@ impl View for MatchCheckView<'_> {
             textures,
             theme,
             rect,
-            underlay.as_ref(),
+            [underlay.as_ref(), Some(&built.heatmap)],
             self.zoom,
         );
         let pen = Pen::new(ui.painter());
-        pen.image(built.heatmap.id(), content, full_uv(), egui::Color32::WHITE);
         let image_size = egui::vec2(
             self.stamp.display_w.max(1) as f32,
             self.stamp.display_h.max(1) as f32,

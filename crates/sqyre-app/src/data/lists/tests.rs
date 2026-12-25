@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use sqyre_domain::{ActionKind, EntityKind, ItemRef, NameKey, ProgramEntityKind};
 use sqyre_persist::{DataDir, Retained, Settings};
-use sqyre_ui::{App, Intent, Path};
+use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, data_view,
@@ -123,10 +123,10 @@ fn the_item_grid_shows_every_item_and_selects_by_click() {
     let variants: Vec<Vec<&[u8]>> = app
         .core
         .library
-        .item_icons
-        .values()
-        .filter(|variants| !variants.is_empty())
-        .map(|variants| variants.iter().map(|bytes| &bytes[..]).collect())
+        .images
+        .iter()
+        .filter(|(at, variants)| matches!(at, Segment::Item(_)) && !variants.is_empty())
+        .map(|(_, variants)| variants.iter().map(|bytes| &bytes[..]).collect())
         .collect();
     assert_eq!(variants, [[&b"Gold"[..], &b"Original"[..]]]);
     let game = program_named(&app, "Game");

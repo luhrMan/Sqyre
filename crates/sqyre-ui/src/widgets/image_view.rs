@@ -255,7 +255,12 @@ fn bordered_rect(viewport: egui::Rect, content: egui::Rect, width: Points) -> eg
 }
 
 /// The border every preview image has, around what shows of it.
-fn paint_border(pen: &Pen<'_>, theme: &Theme, viewport: egui::Rect, content: egui::Rect) {
+pub(super) fn paint_border(
+    pen: &Pen<'_>,
+    theme: &Theme,
+    viewport: egui::Rect,
+    content: egui::Rect,
+) {
     let width = Points::from(sqyre_theme::Line::Hairline);
     let shown = bordered_rect(viewport, content, width);
     if !shown.is_positive() {
@@ -269,16 +274,16 @@ fn paint_border(pen: &Pen<'_>, theme: &Theme, viewport: egui::Rect, content: egu
     );
 }
 
-/// Paint `tex` (or the bare checkerboard when `None`) fitted,
-/// zoomed and panned into `viewport`, bordered and clipped to it.
-/// Returns the content rect actually painted (callers overlay above
+/// Paint `tex` (or the bare checkerboard when `None`) and what lies
+/// `over` it fitted, zoomed and panned into `viewport`, bordered and
+/// clipped to it. Returns the content rect actually painted (callers overlay above
 /// it).
 pub(crate) fn paint_image(
     painter: &egui::Painter,
     textures: &mut TextureStore,
     theme: &Theme,
     viewport: egui::Rect,
-    tex: Option<&egui::TextureHandle>,
+    [tex, over]: [Option<&egui::TextureHandle>; 2],
     state: &ImageViewState,
 ) -> egui::Rect {
     let clipped = painter.with_clip_rect(viewport);
@@ -295,6 +300,9 @@ pub(crate) fn paint_image(
             content
         }
     };
+    if let Some(over) = over {
+        pen.image(over.id(), content, full_uv(), egui::Color32::WHITE);
+    }
     paint_border(&pen, theme, viewport, content);
     content
 }
@@ -370,7 +378,7 @@ pub(crate) fn handle_zoom_and_pan(
 }
 
 /// A zoomable image as it was shown.
-struct ShownImage {
+pub(super) struct ShownImage {
     response: egui::Response,
     viewport: egui::Rect,
     /// Where the image was painted, which can reach past `viewport`.
@@ -378,20 +386,20 @@ struct ShownImage {
 }
 
 /// What [`image_view`] and [`log_image_view`] share: allocate
-/// `box_size`, paint `tex` fitted and zoomed in it, take its input
-/// and name it `alt`.
-fn zoomable_image(
+/// `box_size`, paint the image and what lies over it fitted and
+/// zoomed in it, take its input and name it `alt`.
+pub(super) fn zoomable_image(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     state: &mut ImageViewState,
-    tex: Option<&egui::TextureHandle>,
+    layers: [Option<&egui::TextureHandle>; 2],
     box_size: egui::Vec2,
     alt: &str,
     theme: &Theme,
 ) -> ShownImage {
     let (viewport, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
-    let content = paint_image(ui.painter(), textures, theme, viewport, tex, state);
-    if let Some(tex) = tex {
+    let content = paint_image(ui.painter(), textures, theme, viewport, layers, state);
+    if let Some(tex) = layers[0] {
         handle_zoom_and_pan(ui, &response, viewport, tex.resolution_vec2(), state);
     }
     super::labeled(&response, egui::Role::Label, true, alt);
@@ -405,8 +413,7 @@ fn zoomable_image(
 /// The zoomable image preview widget: allocates `box_size`, paints
 /// the decoded `bytes` (checkerboard when undecodable) fitted and
 /// zoomed, and takes wheel-zoom and pan-while-zoomed input. `alt`
-/// is its accessible name. Returns the response and the content
-/// rect painted (callers overlay above it, e.g. a mask scrim).
+/// is its accessible name.
 pub(crate) fn image_view(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
@@ -415,10 +422,10 @@ pub(crate) fn image_view(
     box_size: egui::Vec2,
     alt: &str,
     theme: &Theme,
-) -> (egui::Response, egui::Rect) {
+) {
     let tex = textures.bytes(ui.ctx(), "image-view", bytes);
-    let shown = zoomable_image(ui, textures, state, tex.as_ref(), box_size, alt, theme);
-    (shown.response, shown.content)
+    let layers = [tex.as_ref(), None];
+    zoomable_image(ui, textures, state, layers, box_size, alt, theme);
 }
 
 /// Stroke `marks` (rectangles in the image's own pixels) over the
@@ -476,10 +483,29 @@ fn stroke_marks(
 /// The largest a hover tooltip's image gets: the old logs' hover
 /// box, in points.
 const HOVER_BOX_W: f32 = 360.0;
-const HOVER_BOX_H: f32 = 270.0;
+pub(super) const HOVER_BOX_H: f32 = 270.0;
 
-/// A log image fitted to the hover box (never wider than the
-/// tooltip offers), its `rest` marks stroked, then its `hot` marks
+/// `tex` fitted to the hover box (never wider than the tooltip
+/// offers) and to `max_height`, bordered: the one image a tooltip
+/// shows. Returns the painted rect.
+pub(super) fn paint_hover_texture(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    tex: &egui::TextureHandle,
+    max_height: f32,
+) -> egui::Rect {
+    let size = tex.resolution_vec2();
+    let width = HOVER_BOX_W.min(ui.available_width());
+    let size = size * fit_scale(size.x, size.y, width, max_height);
+    let (rect, _response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let pen = Pen::new(ui.painter());
+    paint_checkered_image(&pen, textures, theme, rect, tex.id());
+    paint_border(&pen, theme, rect, rect);
+    rect
+}
+
+/// A log image as [`paint_hover_texture`] shows it, its `rest` marks stroked, then its `hot` marks
 /// (the hovered find) stroked on top in the heavier line: the
 /// shared tooltip preview every log image display shows
 /// (`action-logs.md`). Returns the painted rect.
@@ -500,19 +526,9 @@ pub(crate) fn paint_hover_image(
     ) else {
         return egui::Rect::NOTHING;
     };
-    let image_size = tex.resolution_vec2();
-    let scale = fit_scale(
-        image_size.x,
-        image_size.y,
-        HOVER_BOX_W.min(ui.available_width()),
-        HOVER_BOX_H,
-    );
-    let size = image_size * scale;
-    let (rect, _response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let rect = paint_hover_texture(ui, textures, theme, &tex, HOVER_BOX_H);
     let pen = Pen::new(ui.painter());
-    paint_checkered_image(&pen, textures, theme, rect, tex.id());
-    paint_border(&pen, theme, rect, rect);
-    stroke_marks(&pen, theme, image_size, rect, rect, rest, hot);
+    stroke_marks(&pen, theme, tex.resolution_vec2(), rect, rect, rest, hot);
     rect
 }
 
@@ -550,7 +566,7 @@ pub(crate) fn log_image_view(
         ui,
         textures,
         state,
-        tex.as_ref(),
+        [tex.as_ref(), None],
         box_size,
         &image.label,
         theme,
@@ -661,7 +677,7 @@ mod tests {
                 &mut textures,
                 &theme,
                 viewport,
-                Some(&tex),
+                [Some(&tex), Some(&tex)],
                 &state,
             );
         });
@@ -674,6 +690,11 @@ mod tests {
                 _ => None,
             })
             .collect();
+        let last = output.shapes.last().map(|clipped| &clipped.shape);
+        assert!(
+            matches!(last, Some(egui::Shape::Rect(rect)) if rect.stroke.color == color),
+            "nothing lies over the border"
+        );
         output.drop_without_applying_deltas();
         let [border] = borders.as_slice() else {
             panic!("one border, got {}", borders.len());

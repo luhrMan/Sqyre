@@ -13,7 +13,7 @@ use sqyre_domain::{
 };
 use sqyre_persist::{DataDir, Library};
 use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
-use sqyre_ui::{RefOption, RefOptions};
+use sqyre_ui::{RefOption, RefOptions, Segment};
 
 /// `MacroLookup` over a snapshot: the kept checked macro, or the
 /// typed reason it cannot run. Never validates here.
@@ -86,8 +86,10 @@ impl RunCatalog for LibraryCatalog {
     }
 }
 
-/// Every item's icon variants, by the item's identity.
-pub type ItemIcons = HashMap<EntityId<kind::Item>, sqyre_ui::ItemVariants>;
+/// The saved images of every program entity that has any, by its
+/// identity: an item's icon variants, and each variant's, mask's and
+/// search area's one image.
+pub type EntityImages = HashMap<Segment, sqyre_ui::ItemVariants>;
 
 /// Every bound program's saved process icon bytes, by name key:
 /// the file beside its binding, when it is on disk and reads.
@@ -108,35 +110,50 @@ pub fn load_program_icons(library: &Library, data: &DataDir) -> HashMap<NameKey,
     icons
 }
 
-/// Every item's icon variants, by item, in the library's variant
-/// order. A file that does not read keeps its place as empty bytes,
-/// which show as no icon. Derived like [`load_program_icons`].
-pub fn load_item_icons(library: &Library, data: &DataDir) -> ItemIcons {
-    library
-        .programs()
-        .iter()
-        .flat_map(|(_, program)| program.items.entries())
-        .map(|(id, _, _)| {
-            let variants = library
-                .variant_files(data, id)
-                .iter()
-                .map(|path| Arc::from(std::fs::read(path).unwrap_or_default()))
-                .collect();
-            (id, variants)
-        })
-        .collect()
+/// Every program entity's saved images, an item's in the library's
+/// variant order. A file that does not read keeps its place as empty
+/// bytes, which show as no image. Derived like [`load_program_icons`].
+pub fn load_entity_images(library: &Library, data: &DataDir) -> EntityImages {
+    let read = |path: PathBuf| -> Arc<[u8]> { std::fs::read(path).unwrap_or_default().into() };
+    let mut images = EntityImages::new();
+    for (program_name, program) in library.programs().iter() {
+        let key = program_name.key();
+        for (id, _, _) in program.items.entries() {
+            let files = library.variant_files(data, id).into_iter();
+            let shown: sqyre_ui::ItemVariants = files.map(read).collect();
+            let variants = library.variants(id).into_iter();
+            let variants = variants.flat_map(|held| held.entries()).zip(shown.iter());
+            images.extend(variants.map(|((variant, ..), image)| {
+                (Segment::Variant(variant), Arc::from([image.clone()]))
+            }));
+            images.insert(Segment::Item(id), shown);
+        }
+        let masks = program.masks.entries().map(|(id, name, _)| {
+            let file = library.mask_file(data, key, name.key());
+            (Segment::Mask(id), file)
+        });
+        let recorded = program.coordinates.values();
+        let areas = recorded.flat_map(|held| held.search_areas.entries());
+        let areas = areas.map(|(id, name, _)| {
+            let file = library.search_area_file(data, key, name.key());
+            (Segment::SearchArea(id), file)
+        });
+        let filed = masks.chain(areas);
+        images.extend(filed.filter_map(|(at, file)| Some((at, Arc::from([read(file?)])))));
+    }
+    images
 }
 
 /// The icon of item `id`'s variant `variant`, when it reads.
 pub fn variant_icon(
     library: &Library,
-    icons: &ItemIcons,
+    icons: &EntityImages,
     id: EntityId<kind::Item>,
     variant: &EntityName<kind::Variant>,
 ) -> Option<Arc<[u8]>> {
     let mut names = library.variants(id)?.iter();
     let at = names.position(|(name, _)| name.key() == variant.key())?;
-    let bytes = icons.get(&id)?.get(at)?;
+    let bytes = icons.get(&Segment::Item(id))?.get(at)?;
     (!bytes.is_empty()).then(|| bytes.clone())
 }
 
@@ -144,12 +161,12 @@ pub fn variant_icon(
 /// Original variant, or its first that reads.
 pub fn item_icon(
     library: &Library,
-    icons: &ItemIcons,
+    icons: &EntityImages,
     id: EntityId<kind::Item>,
 ) -> Option<Arc<[u8]>> {
     let original = EntityName::new(sqyre_domain::ORIGINAL_VARIANT);
     variant_icon(library, icons, id, &original).or_else(|| {
-        let mut variants = icons.get(&id)?.iter();
+        let mut variants = icons.get(&Segment::Item(id))?.iter();
         variants.find(|bytes| !bytes.is_empty()).cloned()
     })
 }
@@ -176,33 +193,38 @@ pub(crate) fn item_refs(
 /// The pickers' options, precomputed from the snapshot: points and
 /// search areas by program, items by program, and macros by name.
 /// Wire text is `Program~Name` (a whole search area, no cells).
-/// An item's option carries its icon from `item_icons`; one without,
+/// An item's option carries its icon from `images`; one without,
 /// and any other option naming (or reaching into) a program, carries
-/// that program's from `icons`, for the picker to paint.
+/// that program's from `icons`, for the picker to paint. An option
+/// for what has saved images carries those for its tooltip.
 pub fn build_ref_options(
     library: &Library,
     icons: &HashMap<NameKey, Arc<[u8]>>,
-    item_icons: &ItemIcons,
+    images: &EntityImages,
 ) -> RefOptions {
     let mut points: Vec<RefOption> = Vec::new();
     let mut areas: Vec<RefOption> = Vec::new();
+    let images_at = |at| images.get(&at).cloned().unwrap_or_default();
     let items: Vec<RefOption> = item_refs(library)
         .map(|(program, id, wire)| {
-            let icon =
-                item_icon(library, item_icons, id).or_else(|| icons.get(program.key()).cloned());
-            stamped(wire.clone(), wire, icon)
+            let icon = item_icon(library, images, id).or_else(|| icons.get(program.key()).cloned());
+            stamped(wire.clone(), wire, icon).with_images(images_at(Segment::Item(id)))
         })
         .collect();
     for (program_name, program) in library.programs().iter() {
         let icon = || icons.get(program_name.key()).cloned();
         let mut point_names: BTreeMap<NameKey, String> = BTreeMap::new();
-        let mut area_names: BTreeMap<NameKey, String> = BTreeMap::new();
+        let mut area_names = BTreeMap::new();
         for coordinates in program.coordinates.values() {
             for (name, _point) in coordinates.points.iter() {
                 point_names.insert(name.key().clone(), program_ref(program_name, name));
             }
-            for (name, _area) in coordinates.search_areas.iter() {
-                area_names.insert(name.key().clone(), program_ref(program_name, name));
+            for (id, name, _area) in coordinates.search_areas.entries() {
+                let area = (
+                    program_ref(program_name, name),
+                    images_at(Segment::SearchArea(id)),
+                );
+                area_names.insert(name.key().clone(), area);
             }
         }
         points.extend(
@@ -213,7 +235,7 @@ pub fn build_ref_options(
         areas.extend(
             area_names
                 .into_values()
-                .map(|wire| stamped(wire.clone(), wire, icon())),
+                .map(|(wire, images)| stamped(wire.clone(), wire, icon()).with_images(images)),
         );
     }
     let macros: Vec<RefOption> = library
@@ -224,31 +246,24 @@ pub fn build_ref_options(
     // Bare-name kinds: a field holding one names its entity by its
     // bare spelling (a program, an item's mask, Navigate Select's
     // atlas), offered across every program as suggestions.
-    let bare = |names: Vec<String>| -> Vec<RefOption> {
-        names
-            .into_iter()
-            .map(|name| RefOption::new(name.clone(), name))
-            .collect()
-    };
+    let bare = |name: &str| RefOption::new(name, name);
     let programs: Vec<RefOption> = library
         .programs()
         .iter()
         .map(|(name, _)| {
-            stamped(
-                name.as_str().to_string(),
-                name.as_str().to_string(),
-                icons.get(name.key()).cloned(),
-            )
+            let icon = icons.get(name.key()).cloned();
+            let images = icon.iter().cloned().collect();
+            stamped(name.as_str().into(), name.as_str().into(), icon).with_images(images)
         })
         .collect();
-    let mut masks: Vec<String> = Vec::new();
-    let mut atlases: Vec<String> = Vec::new();
+    let mut masks: Vec<RefOption> = Vec::new();
+    let mut atlases: Vec<RefOption> = Vec::new();
     for (_program_name, program) in library.programs().iter() {
-        for (name, _) in program.masks.iter() {
-            masks.push(name.as_str().to_string());
+        for (id, name, _) in program.masks.entries() {
+            masks.push(bare(name.as_str()).with_images(images_at(Segment::Mask(id))));
         }
         for (name, _) in program.atlases.iter() {
-            atlases.push(name.as_str().to_string());
+            atlases.push(bare(name.as_str()));
         }
     }
     RefOptions::new(vec![
@@ -257,8 +272,8 @@ pub fn build_ref_options(
         (EntityKind::Of(ProgramEntityKind::Item), items),
         (EntityKind::Macro, macros),
         (EntityKind::Program, programs),
-        (EntityKind::Of(ProgramEntityKind::Mask), bare(masks)),
-        (EntityKind::Of(ProgramEntityKind::Atlas), bare(atlases)),
+        (EntityKind::Of(ProgramEntityKind::Mask), masks),
+        (EntityKind::Of(ProgramEntityKind::Atlas), atlases),
     ])
 }
 
@@ -280,7 +295,7 @@ fn stamped(label: String, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
 /// stays hidden; numeric editing still works).
 pub fn build_coord_geometries(
     library: &Library,
-    data: &DataDir,
+    images: &EntityImages,
     primary: Option<Resolution>,
 ) -> sqyre_ui::CoordGeometries {
     use sqyre_domain::Coordinates;
@@ -325,12 +340,11 @@ pub fn build_coord_geometries(
             }
         }
         for (_key, area_name) in &area_names {
-            let Some((resolution, (scale, area))) =
+            let Some((resolution, (scale, id, area))) =
                 pick(&program.coordinates, primary, |coordinates| {
-                    coordinates
-                        .search_areas
-                        .get(area_name.key())
-                        .map(|area| (coordinates.scale, area))
+                    let id = coordinates.search_areas.id(area_name.key())?;
+                    let (_, area) = coordinates.search_areas.by_id(id)?;
+                    Some((coordinates.scale, id, area))
                 })
             else {
                 continue;
@@ -344,10 +358,7 @@ pub fn build_coord_geometries(
             let (Some(l), Some(t), Some(r), Some(b)) = rect else {
                 continue;
             };
-            let image = library
-                .search_area_file(data, program_name.key(), area_name.key())
-                .and_then(|path| std::fs::read(path).ok())
-                .map(std::sync::Arc::from);
+            let image = images.get(&Segment::SearchArea(id));
             geometries.insert_area(
                 program_name,
                 area_name,
@@ -357,7 +368,7 @@ pub fn build_coord_geometries(
                     monitor_size: (resolution.width.get(), resolution.height.get()),
                     rect: (l, t, r, b),
                     grid: (area.rows.get(), area.cols.get()),
-                    image,
+                    image: image.map(|images| images[0].clone()),
                 },
             );
         }
