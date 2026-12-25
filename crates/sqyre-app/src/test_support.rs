@@ -510,6 +510,12 @@ pub(crate) fn edit_action(app: &mut SqyreApp, edit: impl FnOnce(&mut Action)) {
     });
 }
 
+/// Whether a reference field's picker shows in place of its form.
+pub(crate) fn ref_picker_open(app: &mut SqyreApp) -> bool {
+    let default = app.settings.open_default();
+    app.macros.ref_picker(&app.core, default).is_some()
+}
+
 /// Change the selected macro's settings in their form.
 pub(crate) fn edit_macro_settings(app: &mut SqyreApp, edit: impl FnOnce(&mut MacroMeta)) {
     edit(&mut macros_view(app).meta.expect("the settings").value);

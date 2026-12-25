@@ -80,7 +80,7 @@ impl SqyreApp {
                 self.close_surface(surface);
             }
         }
-        self.ref_picker = None;
+        self.macros.close_ref_picker();
     }
 
     /// Close `surface` if it is open. For a prompt or a recorder

@@ -8,7 +8,7 @@ pub(crate) mod key_record;
 mod list;
 mod meta;
 pub(crate) mod recording;
-pub(crate) mod ref_picker;
+mod ref_picker;
 pub(crate) mod screen_pick;
 mod temporary;
 mod variables;
@@ -19,16 +19,18 @@ use sqyre_ui::{Command, Path, Segment, TreeMove, TreeRow};
 
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform, Report};
+use crate::field_path::FieldEdit;
 use crate::gate::Gate;
 use crate::view::macros::{
-    ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, TreePopup, VariableFormView,
-    VariablesCenterView, YamlBuilderView,
+    ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, RefPickerView, TreePopup,
+    VariableFormView, VariablesCenterView, YamlBuilderView,
 };
 use actions::Actions;
 use builders::Builders;
 pub(crate) use builders::{YamlName, YamlSave};
 use list::MacroList;
 use meta::Meta;
+use ref_picker::RefPicker;
 use variables::Variables;
 
 type MacroId = EntityId<kind::Macro>;
@@ -41,6 +43,7 @@ pub(crate) struct MacroPage {
     center: MacroCenterKind,
     /// The open popup of the tree's toolbar.
     popup: Option<TreePopup>,
+    ref_picker: RefPicker,
     list: MacroList,
     meta: Meta,
     actions: Actions,
@@ -143,6 +146,7 @@ impl MacroPage {
             selection: Selection::default(),
             center: MacroCenterKind::Tree,
             popup: None,
+            ref_picker: RefPicker::default(),
             list: MacroList::new(ui),
             meta: Meta::default(),
             actions: Actions::default(),
@@ -155,6 +159,7 @@ impl MacroPage {
     pub(crate) fn reload(&mut self, report: &Report) {
         self.selection = Selection::default();
         self.popup = None;
+        self.ref_picker.close();
         self.list.reload();
         self.actions.reload(report);
         self.meta.reload(report);
@@ -348,6 +353,50 @@ impl MacroPage {
 
     pub(crate) fn uncover_popup(&mut self, popup: Option<TreePopup>) {
         self.popup = popup;
+    }
+
+    /// Open the picker of the reference field at `path`, in the form on
+    /// show: that of `default`, the action default being edited, else the
+    /// selected action's.
+    pub(crate) fn open_ref_picker(&mut self, default: Option<&Action>, path: &Path) {
+        let form = default.or_else(|| self.actions.edited_action());
+        self.ref_picker.open(form, path);
+    }
+
+    pub(crate) fn close_ref_picker(&mut self) {
+        self.ref_picker.close();
+    }
+
+    /// Close the picker of the field at `path`, if it is the one open.
+    pub(crate) fn close_ref_picker_at(&mut self, path: &Path) {
+        self.ref_picker.close_at(path);
+    }
+
+    /// Whether `path` is in the open picker.
+    pub(crate) fn in_ref_picker(&self, path: &Path) -> bool {
+        self.ref_picker.holds(path)
+    }
+
+    /// What the pick at `path` in the open picker writes into the form on
+    /// show.
+    pub(crate) fn picked_ref(
+        &self,
+        core: &Core,
+        default: Option<&Action>,
+        path: &Path,
+    ) -> Option<FieldEdit> {
+        let form = default.or_else(|| self.actions.edited_action());
+        self.ref_picker.picked(core, form, path)
+    }
+
+    /// The picker that stands in for the form on show, when one is open.
+    pub(crate) fn ref_picker(
+        &mut self,
+        core: &Core,
+        default: Option<&Action>,
+    ) -> Option<RefPickerView> {
+        let form = default.or_else(|| self.actions.edited_action());
+        self.ref_picker.view(core, form)
     }
 
     /// Edit what has a form on show, and drop the drafts of the rest.

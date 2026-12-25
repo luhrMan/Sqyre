@@ -10,7 +10,7 @@ use super::root_in;
 use crate::macros::MacroEdits;
 use crate::test_support::{
     app_with_macro, assert_refused_save_keeps_edits, first_macro, fixture_app, insert_action,
-    tagged_macro,
+    ref_picker_open, tagged_macro,
 };
 use crate::{env, view, SqyreApp};
 
@@ -507,7 +507,7 @@ fn reference_picker_shows_in_the_right_panel_and_picks() {
     harness.click_button_label("Macro");
     harness.run_steps(2);
     assert!(
-        harness.state().ref_picker.is_some(),
+        ref_picker_open(harness.state_mut()),
         "the picker opened for the field"
     );
     assert!(
@@ -523,7 +523,7 @@ fn reference_picker_shows_in_the_right_panel_and_picks() {
     harness.click_nth_label("Barn", 1);
     harness.run_steps(2);
     assert!(
-        harness.state().ref_picker.is_none(),
+        !ref_picker_open(harness.state_mut()),
         "picking closed the picker"
     );
     assert!(

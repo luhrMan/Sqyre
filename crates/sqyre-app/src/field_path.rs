@@ -6,9 +6,31 @@ mod tests;
 
 use sqyre_bridges::ClickTarget;
 use sqyre_domain::{
-    kind, ColorSource, CoordRef, EntityKind, FieldMut, FieldRef, FieldSpec, Key, Visit,
+    kind, Action, ColorSource, CoordRef, EntityKind, FieldMut, FieldRef, FieldSpec, Key, Visit,
 };
 use sqyre_ui::Segment;
+
+/// A value picked for one field of an action's form, to write there: the
+/// form is the action's or that of its type's default.
+pub(crate) struct FieldEdit {
+    /// The field's walk segments below the form.
+    pub(crate) segments: Vec<Segment>,
+    pub(crate) value: FieldValue,
+}
+
+pub(crate) enum FieldValue {
+    /// A reference, as wire text.
+    Ref(String),
+}
+
+impl FieldEdit {
+    /// Write the value into `action`. Whether it has the field.
+    pub(crate) fn write(&self, action: &mut Action) -> bool {
+        match &self.value {
+            FieldValue::Ref(wire) => set_ref_field(&mut action.kind, &self.segments, wire),
+        }
+    }
+}
 
 /// What `leaf` reads from the field at `segments` (the walk path below
 /// `fields`' owner: field keys and row indexes). Of fields that share a key,
@@ -107,7 +129,7 @@ pub(crate) fn ref_field_at(
 
 /// Write `wire` into the reference field at `segments` in
 /// `fields`. Returns whether the field was found.
-pub(crate) fn set_ref_field(fields: &mut dyn Visit, segments: &[Segment], wire: &str) -> bool {
+fn set_ref_field(fields: &mut dyn Visit, segments: &[Segment], wire: &str) -> bool {
     at_mut(fields, segments, &|value| match value {
         FieldMut::Ref(mut name, _) => {
             name.set(wire.to_string());

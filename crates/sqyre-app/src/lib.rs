@@ -88,12 +88,9 @@ use data::images::{DataDerivationKey, PendingImagePick};
 use data::lists::active_bucket;
 use data::window_picker::{ProgramIcon, WindowPicker};
 use draft_slot::Rebased;
-use field_path::{ref_field_at, set_ref_field};
-use forms::ACTION_FORM;
 use logs::LogsWindow;
 use macros::key_record::KeyRecord;
 use macros::recording::PendingRecording;
-use macros::ref_picker::RefPicker;
 use macros::screen_pick::ScreenPick;
 use macros::{MacroEdits, MacroPage};
 use name_edit::NameEdit;
@@ -274,9 +271,6 @@ pub struct SqyreApp {
     mask_scrim: MaskScrimState,
     /// The desktop's record shortcut asked for a recording.
     record_request: Arc<AtomicBool>,
-    /// The reference field whose picker shows in the right panel
-    /// (`shell.md`); `None` shows the form.
-    ref_picker: Option<RefPicker>,
     /// The option under the pointer in an open place picker.
     hovered_option: Option<(sqyre_domain::EntityKind, String)>,
     /// The Data Editor row under the pointer.
@@ -460,7 +454,6 @@ impl SqyreApp {
             hooks: None,
             settings: SettingsPage::default(),
             record_request: Arc::default(),
-            ref_picker: None,
             hovered_option: None,
             hovered_row: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -862,19 +855,10 @@ impl SqyreApp {
             }
             return;
         }
-        // A reference field's picker button (`shell.md`): its
-        // walk path sits under the action form (`page/form/…`);
-        // the picker shows in the right panel while `ref_picker`
-        // names its field, resolved against the form's action.
-        if let Some(segments) = path.segments().strip_prefix(ACTION_FORM) {
-            if let Some(action) = self.form_action() {
-                self.ref_picker = Some(RefPicker {
-                    action: action.id,
-                    segments: segments.to_vec(),
-                    path: path.clone(),
-                });
-            }
-        }
+        // A reference field's picker button (`shell.md`): its walk path
+        // sits under the action form (`page/form/…`).
+        self.macros
+            .open_ref_picker(self.settings.open_default(), path);
     }
 
     /// Do what an area asked for, step by step.
@@ -1118,35 +1102,13 @@ impl SqyreApp {
             self.open_screen_pick(path);
             return;
         }
-        // A picker pick (`shell.md`): the index under the open
-        // field's path names the option; write its wire text into
-        // the form's field it resolved in.
-        if let Some(open) = self.ref_picker.clone() {
-            if path.segments().starts_with(open.path.segments()) {
-                if let Some(Segment::Index(index)) = path.segments().last() {
-                    let index = *index;
-                    let segments = open.segments.clone();
-                    let wire = {
-                        use sqyre_ui::ViewCx as _;
-                        self.form_action()
-                            .and_then(|action| ref_field_at(&action.kind, &segments))
-                            .and_then(|(kind, _, _)| {
-                                self.core
-                                    .cx
-                                    .ref_options(kind)
-                                    .into_iter()
-                                    .nth(index)
-                                    .map(|option| option.wire)
-                            })
-                    };
-                    if let Some(wire) = wire {
-                        self.edit_form_action(|action| {
-                            set_ref_field(&mut action.kind, &segments, &wire)
-                        });
-                    }
-                }
-                return;
+        // A picker pick (`shell.md`).
+        if self.macros.in_ref_picker(path) {
+            let default = self.settings.open_default();
+            if let Some(edit) = self.macros.picked_ref(&self.core, default, path) {
+                self.edit_form_action(|action| edit.write(action));
             }
+            return;
         }
         // The Settings page's own controls, then the Data section's
         // buttons, which act on the whole app.
@@ -1325,13 +1287,7 @@ impl SqyreApp {
                 if path == palette_path() {
                     self.close_surface(Surface::Palette);
                 }
-                if self
-                    .ref_picker
-                    .as_ref()
-                    .is_some_and(|picker| picker.path == path)
-                {
-                    self.ref_picker = None;
-                }
+                self.macros.close_ref_picker_at(&path);
                 if path == chooser_path() {
                     self.close_surface(Surface::Chooser);
                 }
@@ -1740,15 +1696,13 @@ impl App for SqyreApp {
             PageKind::Data => Some(self.data_scope()),
             PageKind::Settings => None,
         };
-        // The reference picker, resolved before the Data page's
-        // draft borrow below (it reads the whole app, which that
-        // borrow forbids). Owned data only, so it can wait in a
-        // local until the form below asks for it.
+        // Stands in for an action's form, on either page that has one.
         let ref_picker =
             if self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Variables) {
                 None
             } else {
-                self.ref_picker_view()
+                let default = self.settings.open_default();
+                self.macros.ref_picker(&self.core, default)
             };
         let data_page = if self.page == PageKind::Data {
             Some({

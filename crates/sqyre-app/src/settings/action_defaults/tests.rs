@@ -5,7 +5,8 @@ use sqyre_ui::{App, Intent, Path, Segment};
 
 use super::form_path;
 use crate::test_support::{
-    app_with_macro, fixture_app, form_action, insert_action, problems_at, tagged_macro,
+    app_with_macro, fixture_app, form_action, insert_action, problems_at, ref_picker_open,
+    tagged_macro,
 };
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
@@ -145,10 +146,13 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     harness.click_button_label("Macro");
     harness.run_steps(2);
-    assert!(harness.state().ref_picker.is_some(), "the picker opened");
+    assert!(ref_picker_open(harness.state_mut()), "the picker opened");
     harness.click_label("Barn");
     harness.run_steps(2);
-    assert!(harness.state().ref_picker.is_none(), "and closed on a pick");
+    assert!(
+        !ref_picker_open(harness.state_mut()),
+        "and closed on a pick"
+    );
     assert!(harness.has_label("Run macro (changed)"));
     let form = harness
         .state()
