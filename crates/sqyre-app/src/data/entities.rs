@@ -91,14 +91,6 @@ pub(crate) enum DataTarget {
 }
 
 impl DataTarget {
-    /// The target as a selection, when it is a program entity.
-    pub(crate) fn selection(self) -> Option<DataSelection> {
-        match self {
-            DataTarget::Entity(_, entity) => Some(entity),
-            DataTarget::Program(_) | DataTarget::Variant(_, _, _) => None,
-        }
-    }
-
     /// Its name as spelled, when `library` holds it.
     pub(crate) fn name(self, library: &Library) -> Option<String> {
         match self {

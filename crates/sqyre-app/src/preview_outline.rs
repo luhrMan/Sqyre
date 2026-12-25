@@ -36,7 +36,10 @@ impl SqyreApp {
     /// The Points or Search Areas tab's place, as its form has it.
     fn previewed_entity(&self) -> Option<DesktopRect> {
         let hovered = self.hovered_row.as_ref().and_then(data_target_at);
-        let hovered = hovered.and_then(DataTarget::selection);
+        let hovered = hovered.and_then(|target| match target {
+            DataTarget::Entity(_, entity) => Some(entity),
+            DataTarget::Program(_) | DataTarget::Variant(_, _, _) => None,
+        });
         // Not Screen Cap's: the box would be in its picture.
         let shown = |selection: &DataSelection| {
             selection.tab() == self.data_tab
