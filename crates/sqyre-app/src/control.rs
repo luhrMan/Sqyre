@@ -64,12 +64,30 @@ impl Control {
 
     fn named_by(segment: &Segment) -> Option<Self> {
         match segment {
-            Segment::Named("palette") => Some(Self::Palette),
-            Segment::Named("chooser") => Some(Self::Chooser),
-            Segment::Named("logs") => Some(Self::Logs),
+            Segment::Named(place) => Self::of_place(place),
             Segment::Field(field) => Self::of_field(field),
-            _ => None,
+            Segment::Macro(_)
+            | Segment::Action(_)
+            | Segment::Variable(_)
+            | Segment::Program(_)
+            | Segment::Item(_)
+            | Segment::Point(_)
+            | Segment::SearchArea(_)
+            | Segment::Mask(_)
+            | Segment::Atlas(_)
+            | Segment::OverlayButton(_)
+            | Segment::Variant(_)
+            | Segment::Index(_) => None,
         }
+    }
+
+    fn of_place(place: &str) -> Option<Self> {
+        Some(match place {
+            "palette" => Self::Palette,
+            "chooser" => Self::Chooser,
+            "logs" => Self::Logs,
+            _ => return None,
+        })
     }
 
     fn of_field(field: &str) -> Option<Self> {
