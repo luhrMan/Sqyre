@@ -9,10 +9,10 @@
 //! inside other text, an empty part) is kept as written in
 //! [`ItemRef::Malformed`], and validate reports it.
 
+use crate::text_serde::text_serde;
 use crate::{
     kind, varref, EntityChange, EntityName, EntityRef, EntityTarget, Follow, PROGRAM_DELIMITER,
 };
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
 
 /// An item in a program, or one of its icon variants.
@@ -138,17 +138,7 @@ impl fmt::Debug for ItemRef {
     }
 }
 
-impl Serialize for ItemRef {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_wire())
-    }
-}
-
-impl<'de> Deserialize<'de> for ItemRef {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(Self::parse(&String::deserialize(deserializer)?))
-    }
-}
+text_serde!(ItemRef, to_wire, |text| Self::parse(&text));
 
 #[cfg(test)]
 mod tests {

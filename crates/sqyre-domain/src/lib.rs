@@ -41,6 +41,7 @@ mod scalar;
 mod set_value;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
+mod text_serde;
 mod units;
 mod variables;
 pub mod varref;

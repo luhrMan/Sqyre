@@ -1,6 +1,7 @@
 //! Hex color parsing shared by vision (find-pixel), persist (settings), and
 //! UI chrome; [`Rgb`] and [`ColorSource`], the colour field types.
 
+use crate::text_serde::text_serde;
 use crate::varref;
 use crate::{kind, EntityName};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -100,17 +101,7 @@ impl From<Rgb> for ColorSource {
     }
 }
 
-impl Serialize for ColorSource {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.to_wire())
-    }
-}
-
-impl<'de> Deserialize<'de> for ColorSource {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(Self::parse(&String::deserialize(deserializer)?))
-    }
-}
+text_serde!(ColorSource, to_wire, |text| Self::parse(&text));
 
 /// Strip `#` and leading AA when 8 hex digits; return lowercase RGB body.
 ///

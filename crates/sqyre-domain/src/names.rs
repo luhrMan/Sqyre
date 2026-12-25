@@ -12,8 +12,8 @@ use std::marker::PhantomData;
 
 use crate::kind_ops::OpKind;
 
+use crate::text_serde::text_serde;
 use caseless::Caseless;
-use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::{EntityKind, ProgramEntityKind};
@@ -325,17 +325,7 @@ macro_rules! spelled_name {
             }
         }
 
-        impl$(<$K: $Bound>)? Serialize for $Name$(<$K>)? {
-            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-                serializer.serialize_str(self.as_str())
-            }
-        }
-
-        impl<'de, $($K: $Bound)?> Deserialize<'de> for $Name$(<$K>)? {
-            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                String::deserialize(deserializer).map(Self::new)
-            }
-        }
+        text_serde!($Name$(<$K: $Bound>)?, as_str, Self::new);
     };
 }
 
@@ -486,17 +476,7 @@ impl fmt::Debug for TagName {
     }
 }
 
-impl Serialize for TagName {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.spelling)
-    }
-}
-
-impl<'de> Deserialize<'de> for TagName {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer).map(Self::new)
-    }
-}
+text_serde!(TagName, as_str, Self::new);
 
 /// An Image Search tag filter as stored: `+tag` includes, `-tag` excludes,
 /// a bare tag includes. The spelling is kept as written; two filters are
@@ -582,17 +562,7 @@ impl fmt::Debug for TagFilter {
     }
 }
 
-impl Serialize for TagFilter {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.spelling)
-    }
-}
-
-impl<'de> Deserialize<'de> for TagFilter {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        String::deserialize(deserializer).map(Self::new)
-    }
-}
+text_serde!(TagFilter, as_str, Self::new);
 
 impl From<&str> for TagName {
     fn from(spelling: &str) -> Self {
