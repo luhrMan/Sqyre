@@ -6,7 +6,7 @@ use sqyre_ports::test_support::ScriptedPicker;
 use sqyre_ui::App;
 
 use super::*;
-use crate::test_support::{fixture_app, tagged_macro, wait_for};
+use crate::test_support::{fixture_app, macro_names, tagged_macro, wait_for};
 
 const HOUR: u64 = 3600;
 
@@ -114,8 +114,7 @@ fn restoring_asks_how_and_brings_back_macros_and_settings() {
     let app = harness.state();
     assert_eq!(app.core.settings.value.data.backup_max_keep, 7);
     assert!(app.core.settings.value.data.last_backup_unix > 0);
-    let names: Vec<&str> = app.macro_names.iter().map(|row| row.1.as_str()).collect();
-    assert_eq!(names, ["Farm"]);
+    assert_eq!(macro_names(app), ["Farm"]);
 }
 
 #[test]

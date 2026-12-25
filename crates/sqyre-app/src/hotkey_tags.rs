@@ -65,7 +65,7 @@ impl SqyreApp {
         if self.core.library.followed_tags != before {
             let tags = &self.core.library.followed_tags;
             sqyre_ports::diag::note(&format!("hotkey tags: following {before:?} -> {tags:?}"));
-            self.recompute_macro_rows();
+            self.macros.rebuild_list(&self.core.library);
             self.bind_hotkeys();
         }
     }

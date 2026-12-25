@@ -4,7 +4,7 @@ use sqyre_domain::{kind, EntityName, Key, MacroMeta, TagName};
 use sqyre_persist::{DataDir, Op, Settings};
 use sqyre_ui::{Command, Path};
 
-use crate::test_support::fixture_app;
+use crate::test_support::{fixture_app, macro_named, macro_rows};
 use crate::SqyreApp;
 
 fn add(app: &mut SqyreApp, name: &str, tags: &[&str]) {
@@ -90,12 +90,7 @@ fn a_chosen_tag_goes_with_its_last_macro() {
     app.core.library.live_filters = vec![TagName::new("Raid")];
     app.refresh_derived();
     assert_eq!(armed(&app), ["Fight"]);
-    let id = app
-        .macro_names
-        .iter()
-        .find(|row| row.1 == "Fight")
-        .expect("Fight")
-        .0;
+    let id = macro_named(&app, "Fight");
     app.run_command(&Path::macro_(id), Command::Delete);
     app.confirm_delete(&Path::macro_(id));
     app.refresh_if_changed();
@@ -126,7 +121,7 @@ fn hotkey_tags_follow_the_focused_program_and_leave_the_choice_alone() {
     assert_eq!(armed(&app), ["Fight"]);
     app.follow_focused_window(None);
     assert_eq!(armed(&app), ["Fight"], "Sqyre in front keeps the last one");
-    let blocked = app.macro_rows.iter().all(|row| match row {
+    let blocked = macro_rows(&mut app).iter().all(|row| match row {
         crate::view::macros::MacroListRow::Group { hotkeys, .. } => {
             hotkeys.as_ref().is_none_or(|switch| switch.follows)
         }

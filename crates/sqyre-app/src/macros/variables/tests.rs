@@ -5,7 +5,7 @@ use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::test_support::assert_refused_save_keeps_edits;
-use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, first_macro, fixture_app, tagged_macro};
 use crate::view::macros::{variable_path, MacroCenterKind};
 
 /// The Variables view: declared rows (a bad Number start marked),
@@ -17,7 +17,7 @@ fn variables_view_marks_and_gates_a_number_start() {
     use sqyre_ports::RuntimeVars as _;
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let target = app
         .core
         .library
@@ -163,7 +163,7 @@ fn a_declared_variables_form_shows_on_the_right() {
     use sqyre_domain::VariableType;
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let target = app
         .core
         .library

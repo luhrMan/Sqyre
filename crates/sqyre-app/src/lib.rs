@@ -61,14 +61,14 @@ pub const VERSION: &str = env!("SQYRE_VERSION");
 pub use android::{ActiveRun, AndroidKit, ShellEvents};
 pub use updates::AfterQuit;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::{Bridges, Chord};
 use sqyre_domain::{kind, Action, EntityId, EntityName, MacroMeta, Resolution, TagName};
-use sqyre_persist::{DataDir, LibraryHandle, ListSort, PersistError, Replace, Retained, Settings};
+use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
     App, Command, Frame, FrameCx, ImageViewState, Intent, Jobs, LibraryCx, MaskScrimState, Path,
@@ -93,7 +93,6 @@ use forms::ACTION_FORM;
 use logs::LogsWindow;
 use macros::actions::RefPicker;
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
-use macros::list::existing_macro_ids;
 use macros::meta::macro_setting_segments;
 use macros::{MacroEdits, MacroPage};
 use name_edit::NameEdit;
@@ -112,8 +111,8 @@ use view::data::{
     PlaceFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView, VariantRow,
 };
 use view::macros::{
-    broken_path, ActionFormView, MacroCenterKind, MacroCenterView, MacroListRow, MacroListView,
-    MacroPageView, RightFormView, TreePopup,
+    broken_path, ActionFormView, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView,
+    TreePopup,
 };
 use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
@@ -180,32 +179,16 @@ pub struct SqyreApp {
     click_marker: feedback::ClickMarker,
     /// A finished recording awaiting its answer.
     pending_recording: Option<PendingRecording>,
-    /// The selected macro's name being typed.
-    macro_name: NameEdit<EntityId<kind::Macro>>,
     /// What showed after the last sync of the forms: where their unsaved
     /// edits are.
     shown: Option<unsaved::Place>,
     /// The question about unsaved edits, until it is answered.
     leaving: Option<unsaved::Leaving>,
     run: RunState,
-    /// Every loaded macro: id, name as spelled, runnable, and its tags
-    /// (the list's groups are derived from the tags at refresh).
-    macro_names: Vec<(EntityId<kind::Macro>, String, bool, Vec<TagName>)>,
-    /// The macro list's filter query; its sort choice is persisted in
-    /// `settings.ui.macro_sort` and mirrored here for the frame.
-    macro_query: String,
-    macro_sort: SortDir,
-    /// Derived display rows: `macro_names` filtered, grouped by tag
-    /// path and ordered by the sort, rebuilt on query/sort/commit/
-    /// group toggle. A macro row's problem flag is its mark (I17),
-    /// refreshed per problems generation.
-    macro_rows: Vec<MacroListRow>,
     /// The selected macro's settings being edited.
     meta_draft: DraftSlot<MacroMeta>,
     /// The popup `meta_draft` was opened for.
     meta_popup: Option<TreePopup>,
-    /// List groups collapsed for this session, by joined segment keys.
-    collapsed_groups: HashSet<String>,
     /// The open popup of the action tree's toolbar, if any.
     tree_popup: Option<TreePopup>,
     /// The OS hooks feeding the bridges, started with the app
@@ -398,10 +381,10 @@ impl SqyreApp {
         let snapshot = handle.library().clone();
         let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
         let lookup = Arc::new(LibraryLookup::new(snapshot));
-        let (macro_sort, items_sort) = saved_sorts(&settings);
+        let items_sort = saved_items_sort(&settings);
         let mut cx = FrameCx::new(problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
-        let macros = MacroPage::new(adapters.monitors.monitors().len());
+        let macros = MacroPage::new(adapters.monitors.monitors().len(), &settings.ui);
         let tray = adapters.tray.clone();
         let core = Core {
             library: LibraryData {
@@ -449,14 +432,9 @@ impl SqyreApp {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             click_marker: feedback::ClickMarker::default(),
             pending_recording: None,
-            macro_name: NameEdit::default(),
             shown: None,
             leaving: None,
             run: RunState::default(),
-            macro_names: Vec::new(),
-            macro_query: String::new(),
-            macro_sort,
-            macro_rows: Vec::new(),
             problem_gen: u64::MAX,
             status_seen: 0,
             primary_resolution,
@@ -497,7 +475,6 @@ impl SqyreApp {
             mask_scrim: MaskScrimState::default(),
             meta_draft: DraftSlot::default(),
             meta_popup: None,
-            collapsed_groups: HashSet::new(),
             tree_popup: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
@@ -561,7 +538,8 @@ impl SqyreApp {
     /// What each pushes elsewhere follows at the end of the batch.
     pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
         self.core.library.live_filters = saved_hotkey_tags(&settings.value);
-        (self.macro_sort, self.items_sort) = saved_sorts(&settings.value);
+        self.macros.follow_settings(&settings.value.ui);
+        self.items_sort = saved_items_sort(&settings.value);
         self.core.settings = settings;
         self.overlay.follow_settings(&self.core);
     }
@@ -682,18 +660,6 @@ impl SqyreApp {
         // template would still show the old picture.
         self.core.platform.adapters.templates.forget();
         let library = self.core.library.handle.library().clone();
-        self.macro_names = library
-            .macros()
-            .entries()
-            .map(|(id, name, macro_)| {
-                (
-                    id,
-                    name.as_str().to_string(),
-                    matches!(library.runnable(id), Some(Ok(_))),
-                    macro_.meta.tags.clone(),
-                )
-            })
-            .collect();
         if self.macros.follow_selection(&library) {
             self.selected_action = None;
             self.close_action_draft();
@@ -706,7 +672,7 @@ impl SqyreApp {
         self.drop_dead_hotkey_tags();
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         self.derive_followed_tags();
-        self.recompute_macro_rows();
+        self.macros.rebuild_list(&self.core.library);
         self.tree_rows = self
             .macros
             .selected()
@@ -855,23 +821,12 @@ impl SqyreApp {
     /// ancestor and its entity's list row). Gated on the generation,
     /// so a frame without a problems change computes nothing.
     fn refresh_problem_flags(&mut self) {
+        self.macros.mark_problems(&self.core);
         let problems = self.core.report.problems.lock();
         if problems.generation() == self.problem_gen {
             return;
         }
         self.problem_gen = problems.generation();
-        let library = self.core.library.handle.library();
-        for row in &mut self.macro_rows {
-            if let MacroListRow::Macro { id, problem, .. } = row {
-                // Why it cannot run stands beside what was reported.
-                let unrunnable = match library.runnable(*id) {
-                    Some(Err(error)) => Some(ProblemMark::error(&error.to_string())),
-                    Some(Ok(_)) | None => None,
-                };
-                let reported = ProblemMark::of(problems.at(&Path::macro_(*id)));
-                *problem = ProblemMark::merged(unrunnable.into_iter().chain(reported));
-            }
-        }
         for row in &mut self.program_rows {
             if let ProgramListRow::Loaded { id, problem, .. } = row {
                 // At the program or below it (its running-program
@@ -1048,6 +1003,22 @@ impl SqyreApp {
         }
     }
 
+    /// Select `id`, the one way any macro becomes selected: nothing
+    /// of the macro selected before it stays (its action, variable and
+    /// popup), and all of the new one shows at once.
+    pub(crate) fn select_macro(&mut self, id: EntityId<kind::Macro>) {
+        if !self.macros.select_macro(&self.core, id) {
+            return;
+        }
+        self.tree_popup = None;
+        self.selected_action = None;
+        if let Some((_, macro_)) = self.core.library.handle.library().macros().by_id(id) {
+            self.tree_rows = view::summary::build_tree_rows(&macro_.root);
+        }
+        self.fill_target_tips();
+        self.fill_program_icons();
+    }
+
     fn select(&mut self, path: &Path) {
         if self.page == PageKind::Data && self.select_data_path(path) {
             return;
@@ -1077,11 +1048,7 @@ impl SqyreApp {
                     }
                     return;
                 }
-                // A broken macro's list row, by its display-row index:
-                // it has no identity to target, only its name.
-                if let Some(MacroListRow::Broken { name, .. }) = self.macro_rows.get(*index) {
-                    let name = EntityName::<kind::Macro>::new(name.clone());
-                    self.macros.select_broken(name);
+                if self.macros.select_broken(*index) {
                     self.selected_action = None;
                     self.tree_rows.clear();
                 }
@@ -1398,11 +1365,6 @@ impl SqyreApp {
             }
             return;
         }
-        // The macro list's search row: query or sort changed.
-        if path.has_field("search") {
-            self.recompute_macro_rows();
-            return;
-        }
         if path.has_field("record-start") {
             self.start_recording();
             return;
@@ -1413,23 +1375,15 @@ impl SqyreApp {
         }
         // The imported macro shows in the tree view.
         if path.has_field("ai-import") {
-            let before = existing_macro_ids(self.core.library.handle.library());
-            if self.macros.import_ai(&mut self.core) {
-                self.select_new_macro(&before);
+            if let Some(id) = self.macros.import_ai(&mut self.core) {
+                self.select_macro(id);
                 self.macros.show(MacroCenterKind::Tree);
             }
             return;
         }
-        // A list group header toggled, or expand/collapse-all
-        // flipped every group (the view already flipped the
-        // collapsed set; the rows rebuild here).
         if path.has_field("hotkey-tags") {
-            self.recompute_macro_rows();
+            self.macros.rebuild_list(&self.core.library);
             self.bind_hotkeys();
-            return;
-        }
-        if path.has_field("group") || path.has_field("groups") {
-            self.recompute_macro_rows();
             return;
         }
         if self.macros.edited(&self.core, path) {
@@ -1464,15 +1418,7 @@ impl SqyreApp {
                 if let Some(target) = data_target_at(path) {
                     return self.data_command_may(target, command) && gate.may_change();
                 }
-                self.macro_at(path).is_some_and(|id| {
-                    self.core
-                        .library
-                        .handle
-                        .library()
-                        .macros()
-                        .by_id(id)
-                        .is_some()
-                }) && gate.may_change()
+                self.macros.may(path, command, library, &gate)
             }
             Command::Delete => {
                 // A broken program's only command, a Data Editor
@@ -1491,21 +1437,7 @@ impl SqyreApp {
                 if path.action_id().is_some() {
                     return !self.actions_at(path).is_empty() && gate.may_change();
                 }
-                // A declared variable's delete (the Variables view).
-                if path.variable_id().is_some() {
-                    return self.macros.may(path, command, library, &gate);
-                }
-                let loaded = self.macro_at(path).is_some_and(|id| {
-                    self.core
-                        .library
-                        .handle
-                        .library()
-                        .macros()
-                        .by_id(id)
-                        .is_some()
-                });
-                let broken = path.has_field("broken") && self.macros.selected_broken().is_some();
-                (loaded || broken) && gate.may_change()
+                self.macros.may(path, command, library, &gate)
             }
             Command::Move => self.keyboard_move(path).is_some() && gate.may_change(),
             Command::Copy => !self.actions_at(path).is_empty(),
@@ -1533,14 +1465,7 @@ impl SqyreApp {
             }
             Command::Undo => gate.may_change() && gate.undo.can_undo,
             Command::Redo => gate.may_change() && gate.undo.can_redo,
-            Command::RunMacro => {
-                !gate.running
-                    && self.macro_at(path).is_some_and(|id| {
-                        self.macro_names
-                            .iter()
-                            .any(|(mid, _, runnable, _)| *mid == id && *runnable)
-                    })
-            }
+            Command::RunMacro => self.macros.may(path, command, library, &gate),
             Command::StopRun => gate.running,
             Command::DismissWarnings => self
                 .core
@@ -1676,8 +1601,8 @@ impl SqyreApp {
             Command::Rename => {
                 if let Some(target) = data_target_at(path) {
                     self.rename_data(target);
-                } else {
-                    self.rename_selected(path);
+                } else if let Some(id) = self.macros.macro_at(path) {
+                    self.rename_macro(id);
                 }
             }
             Command::Delete => self.request_delete(path),
@@ -1707,14 +1632,18 @@ impl SqyreApp {
                 });
                 match picked {
                     Some(action_type) => self.insert_action(action_type),
-                    None => self.new_macro(),
+                    None => {
+                        if let Some(id) = self.macros.new_macro(&mut self.core) {
+                            self.select_macro(id);
+                        }
+                    }
                 }
             }
             Command::Duplicate => {
                 if let Some(target) = data_target_at(path) {
                     self.duplicate_data(target);
-                } else {
-                    self.duplicate_selected(path);
+                } else if let Some(id) = self.macros.duplicate(&mut self.core, path) {
+                    self.select_macro(id);
                 }
             }
             Command::DismissWarnings => self.core.report.problems.lock().dismiss_warnings(),
@@ -1857,17 +1786,12 @@ fn saved_hotkey_tags(settings: &Settings) -> Vec<TagName> {
     saved.iter().map(TagName::new).collect()
 }
 
-/// The macro list's and the item list's saved order.
-fn saved_sorts(settings: &Settings) -> (SortDir, SortDir) {
-    let macros = match settings.ui.macro_sort.effective() {
-        ListSort::Ascending => SortDir::Ascending,
-        ListSort::Descending => SortDir::Descending,
-    };
-    let items = match settings.ui.data_editor_items_sort.effective() {
+/// The item list's saved order.
+fn saved_items_sort(settings: &Settings) -> SortDir {
+    match settings.ui.data_editor_items_sort.effective() {
         sqyre_domain::CatalogItemSort::NameDesc => SortDir::Descending,
         _ => SortDir::Ascending,
-    };
-    (macros, items)
+    }
 }
 
 impl App for SqyreApp {
@@ -1952,11 +1876,7 @@ impl App for SqyreApp {
         let broken_delete_enabled = broken.is_some()
             && macro_path.is_none()
             && self.command_enabled(&broken_path(), Command::Delete);
-        let can_run = selected.is_some_and(|id| {
-            self.macro_names
-                .iter()
-                .any(|(mid, _, runnable, _)| *mid == id && *runnable)
-        });
+        let can_run = self.macros.selected_can_run();
         let dirty = self.draft.is_dirty();
         let (errors, warnings, mark, first, newest_since) = {
             let problems = self.core.report.problems.lock();
@@ -2343,7 +2263,12 @@ impl App for SqyreApp {
             tree_shown: self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree),
             page: self.page,
         };
-        let macros = self.macros.view(&self.core, &gate);
+        let macros = self.macros.view(
+            &self.core.platform,
+            &self.core.settings.value.ui,
+            &mut self.core.library.live_filters,
+            &gate,
+        );
         Frame {
             root: ShellRootView {
                 root: SqyreRoot {
@@ -2369,28 +2294,13 @@ impl App for SqyreApp {
                     },
                     page: match self.page {
                         PageKind::Macros => PageView::Macros(Box::new(MacroPageView {
-                            list: MacroListView {
-                                macros: &self.macro_rows,
-                                selected,
-                                selected_broken: macros.selected_broken,
-                                query: &mut self.macro_query,
-                                sort: &mut self.macro_sort,
-                                collapsed: &mut self.collapsed_groups,
-                                hotkey_tags: &mut self.core.library.live_filters,
-                                compact_headers: self
-                                    .core
-                                    .settings
-                                    .value
-                                    .ui
-                                    .compact_program_headers,
-                                macro_view: macros.center,
-                            },
+                            list: macros.list,
                             center: MacroCenterView {
                                 rows: &self.tree_rows,
                                 selected_actions: tree_selection,
                                 run: run_highlight,
                                 macro_path: macro_path.clone().unwrap_or_default(),
-                                rename_text: &mut self.macro_name.text,
+                                rename_text: macros.name,
                                 rename_enabled,
                                 confirm_delete,
                                 broken,
@@ -2444,12 +2354,8 @@ impl App for SqyreApp {
             self.refresh_if_changed();
             self.sync_forms();
         }
-        // The search row's sort toggle edits `macro_sort` in place during
-        // the frame; fold it back into the persisted choice here.
-        self.core.settings.value.ui.macro_sort = Retained::Known(match self.macro_sort {
-            SortDir::Ascending => ListSort::Ascending,
-            SortDir::Descending => ListSort::Descending,
-        });
+        // The list's own order changed during the frame, if it did.
+        self.macros.keep_sort(&mut self.core.settings.value.ui);
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
         self.sync_unknown_variable_warnings();

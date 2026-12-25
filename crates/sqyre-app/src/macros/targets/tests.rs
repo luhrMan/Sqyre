@@ -4,7 +4,9 @@ use sqyre_domain::{kind, Action, ActionKind, EntityName, Item, ItemRef, MacroMet
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path, TargetLook, TreeNode};
 
-use crate::test_support::{app_with_macro, commit_bound_program, commit_program, fixture_app};
+use crate::test_support::{
+    app_with_macro, commit_bound_program, commit_program, first_macro, fixture_app,
+};
 
 /// An Image Search's picked Sword (tagged holy, excluded by
 /// `-holy`) tints excluded in its form, and its tree tooltip
@@ -123,7 +125,7 @@ fn tree_rows_carry_the_referenced_programs_icon() {
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default());
     assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let root_id = app
         .core
         .library

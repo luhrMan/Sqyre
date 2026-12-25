@@ -5,7 +5,7 @@ use sqyre_persist::DataDir;
 use sqyre_ui::{App, Intent, Path, Segment, SortDir};
 
 use super::theme;
-use crate::test_support::fixture_app;
+use crate::test_support::{fixture_app, macros_view};
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -17,7 +17,7 @@ fn settings_save_only_when_they_change() {
     app.apply(vec![]);
     app.apply(vec![]);
     assert!(!file.exists(), "an unchanged settings writes nothing");
-    app.macro_sort = SortDir::Descending;
+    *macros_view(&mut app).list.sort = SortDir::Descending;
     app.apply(vec![]);
     let text = std::fs::read_to_string(&file).expect("settings saved");
     assert!(text.contains("macro_sort: descending"), "{text}");

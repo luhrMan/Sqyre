@@ -4,11 +4,12 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, EntityId, EntityName, MacroMeta};
+use sqyre_domain::{kind, EntityName, MacroMeta};
 use sqyre_persist::{Library, Op};
 use sqyre_ui::Path;
 
-use super::Selection;
+use super::list::commit_new_macro;
+use super::{MacroId, Selection};
 use crate::confirms::PendingRename;
 use crate::core::{Core, Report};
 use crate::gate::Gate;
@@ -47,7 +48,7 @@ struct Ai {
 /// What the YAML Builder's text was loaded from.
 #[derive(Clone, PartialEq)]
 enum YamlSource {
-    Loaded(EntityId<kind::Macro>),
+    Loaded(MacroId),
     Broken(EntityName<kind::Macro>),
     /// No macro is selected: a blank one, to import.
     New,
@@ -342,22 +343,20 @@ impl Builders {
 
     /// Import the AI reply: read it, in a code block or not, and commit
     /// it as a new macro under a free name. A refused reply stays to be
-    /// fixed. Whether it landed.
-    pub(super) fn import_ai(&mut self, core: &mut Core) -> bool {
+    /// fixed.
+    pub(super) fn import_ai(&mut self, core: &mut Core) -> Option<MacroId> {
         let (name, macro_) = match sqyre_serialize::prepare_macro_yaml(&self.ai.import) {
             Ok(prepared) => prepared,
             Err(error) => {
                 core.report
                     .error(Path::root(), format!("AI import: {error}"));
-                return false;
+                return None;
             }
         };
         let op = Op::replace_macro_document(None, name, macro_);
-        let landed = core.commit(vec![op], &Path::root());
-        if landed {
-            self.ai.import.clear();
-        }
-        landed
+        let made = commit_new_macro(core, op, &Path::root())?;
+        self.ai.import.clear();
+        Some(made)
     }
 
     pub(super) fn view(&mut self, gate: &Gate) -> (YamlBuilderView<'_>, AiBuilderView<'_>) {

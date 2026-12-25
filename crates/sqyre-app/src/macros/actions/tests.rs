@@ -7,7 +7,7 @@ use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment, Severity};
 
 use crate::test_support::assert_refused_save_keeps_edits;
-use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, first_macro, fixture_app, tagged_macro};
 use crate::{env, view, SqyreApp};
 
 #[test]
@@ -20,7 +20,7 @@ fn editing_and_saving_an_action_is_one_commit() {
     let scope = Path::root();
     assert!(app.core.commit(vec![created], &scope));
     app.refresh_derived();
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     app.macros.selection.loaded = Some(macro_id);
     app.tree_rows = {
         let (_, macro_) = app
@@ -105,7 +105,7 @@ fn large_macro_frames_from_cached_rows() {
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Big"), MacroMeta::default());
     assert!(app.core.commit(vec![created], &scope));
     app.refresh_derived();
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let root_id = app
         .core
         .library
@@ -566,7 +566,7 @@ fn brace_completion_replaces_just_the_token() {
 fn brace_completion_arrows_wrap_and_enter_picks() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let target = app
         .core
         .library
@@ -945,7 +945,7 @@ fn add_action_picker_inserts_a_mouse_move_and_saves_it() {
 fn flow_actions_insert_edit_and_save() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     type KindCheck = fn(&ActionKind) -> bool;
     let cases: [(&str, KindCheck); 8] = [
         ("Wait", |k| matches!(k, ActionKind::Wait(_))),
@@ -1000,7 +1000,7 @@ fn flow_actions_insert_edit_and_save() {
 fn detection_actions_insert_edit_and_save() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     type KindCheck = fn(&ActionKind) -> bool;
     let cases: [(&str, KindCheck); 2] = [
         ("OCR", |k| matches!(k, ActionKind::Ocr(_))),
@@ -1048,7 +1048,7 @@ fn detection_actions_insert_edit_and_save() {
 fn iteration_actions_insert_edit_and_save() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     type KindCheck = fn(&ActionKind) -> bool;
     let cases: [(&str, KindCheck); 4] = [
         ("For each row", |k| matches!(k, ActionKind::ForEachRow(_))),

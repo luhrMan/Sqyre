@@ -7,7 +7,9 @@ use sqyre_persist::{DataDir, LibraryHandle, Op, Settings};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
-use crate::test_support::{app_with_macro, fixture_app, settings_view, tagged_macro};
+use crate::test_support::{
+    app_with_macro, fixture_app, macro_names, macro_rows, macros_view, settings_view, tagged_macro,
+};
 use crate::view::macros::MacroListRow;
 use crate::view::PageKind;
 use crate::{env, SqyreApp};
@@ -390,7 +392,7 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
         .error(Path::macro_(macro_id), "cannot run");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    let state = harness.state();
+    let state = harness.state_mut();
     let flagged = state
         .tree_rows
         .iter()
@@ -401,7 +403,7 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
         "the action row and its ancestors are marked ({flagged})"
     );
     assert!(
-        state.macro_rows.iter().any(|row| matches!(
+        macro_rows(state).iter().any(|row| matches!(
             row,
             MacroListRow::Macro { id, problem: Some(_), .. } if *id == macro_id
         )),
@@ -414,9 +416,7 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
     // The mark follows the row's name, not in it, and its own tip says
     // each reason.
     assert!(harness.has_label("Farm"), "the name carries no mark");
-    let rows_mark = harness
-        .state()
-        .macro_rows
+    let rows_mark = macro_rows(harness.state_mut())
         .iter()
         .find_map(|row| match row {
             MacroListRow::Macro { problem, .. } => problem.clone(),
@@ -702,13 +702,14 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
     assert!(
         harness.rects_containing("Barley").is_empty()
             && !harness.rects_containing("Wheat").is_empty()
-            && harness.state().macro_query == "wheat",
+            && macros_view(harness.state_mut()).list.query == "wheat",
         "the filter holds Barley back"
     );
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
-    let state = harness.state();
-    assert_eq!(state.macro_query, "", "Esc cleared the macro query");
+    let state = harness.state_mut();
+    let query = macros_view(state).list.query;
+    assert_eq!(query, "", "Esc cleared the macro query");
     assert_eq!(state.page, PageKind::Macros, "and stayed on the page");
 
     harness.click_label("Settings");
@@ -913,7 +914,7 @@ fn shell_shortcuts_delete_and_undo() {
     harness.press_command_test_key(sqyre_ui::test::TestKey::Z);
     harness.run_steps(2);
     assert_eq!(
-        harness.state().macro_names.len(),
+        macro_names(harness.state()).len(),
         1,
         "Ctrl+Z undid the insert, not the macro"
     );
@@ -943,7 +944,7 @@ fn android_kit_rebuilds_only_on_commit_or_settings_change() {
         Some(built + 1),
         "a commit rebuilds the kit once"
     );
-    harness.state_mut().macro_sort = SortDir::Descending;
+    *macros_view(harness.state_mut()).list.sort = SortDir::Descending;
     harness.state_mut().apply(vec![]);
     assert_eq!(
         harness.state().shell_events.kit_generation(),

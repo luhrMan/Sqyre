@@ -47,7 +47,7 @@ fn adding_and_deleting_sound_as_the_settings_say() {
     app.core.platform.adapters.cues = heard.clone();
     app.core.settings.value.sound.sound_volume = 9.0;
     app.core.settings.value.sound.add_sound_file = "mine.mp3".to_string();
-    app.new_macro();
+    app.run_command(&Path::root(), Command::New);
     assert_eq!(
         cues(&mut app, &heard, 1),
         [(Cue::Add, 1.0, "mine.mp3".to_string())]
@@ -58,12 +58,12 @@ fn adding_and_deleting_sound_as_the_settings_say() {
     assert_eq!(cues(&mut app, &heard, 2)[1].0, Cue::Delete);
 
     app.core.settings.value.sound.play_add_sound = false;
-    app.new_macro();
+    app.run_command(&Path::root(), Command::New);
     app.core.settings.value.sound.play_add_sound = true;
     app.core.settings.value.sound.sound_volume = 0.0;
-    app.new_macro();
+    app.run_command(&Path::root(), Command::New);
     app.core.settings.value.sound.sound_volume = 0.5;
-    app.new_macro();
+    app.run_command(&Path::root(), Command::New);
     let last = cues(&mut app, &heard, 3);
     assert_eq!(last.len(), 3, "off and silent play nothing");
     assert_eq!(last[2].1, 0.5);

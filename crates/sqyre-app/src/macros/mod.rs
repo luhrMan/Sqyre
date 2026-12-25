@@ -5,22 +5,25 @@
 pub(crate) mod actions;
 mod builders;
 pub(crate) mod capture;
-pub(crate) mod list;
+mod list;
 pub(crate) mod meta;
 pub(crate) mod targets;
 mod variables;
 
-use sqyre_domain::{kind, EntityId, EntityName};
-use sqyre_persist::{Library, Op};
+use sqyre_domain::{kind, EntityId, EntityName, TagName};
+use sqyre_persist::{Library, Op, UiSettings};
 use sqyre_ui::{Command, Path, Segment};
 
-use crate::core::{Core, Report};
+use crate::confirms::PendingRename;
+use crate::core::{Core, LibraryData, Platform, Report};
 use crate::gate::Gate;
 use crate::view::macros::{
-    AiBuilderView, MacroCenterKind, VariableFormView, VariablesCenterView, YamlBuilderView,
+    AiBuilderView, MacroCenterKind, MacroListView, VariableFormView, VariablesCenterView,
+    YamlBuilderView,
 };
 use builders::Builders;
 pub(crate) use builders::{YamlName, YamlSave};
+use list::MacroList;
 use variables::Variables;
 
 type MacroId = EntityId<kind::Macro>;
@@ -30,6 +33,7 @@ pub(crate) struct MacroPage {
     selection: Selection,
     /// What the middle shows.
     center: MacroCenterKind,
+    list: MacroList,
     variables: Variables,
     builders: Builders,
 }
@@ -74,6 +78,7 @@ pub(crate) struct Showing {
 /// What on the page holds edits until they are saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MacroEdits {
+    Name,
     Variable,
     Yaml,
 }
@@ -82,6 +87,9 @@ pub(crate) enum MacroEdits {
 pub(crate) enum Saving {
     /// Nothing: they were committed, or why not was reported.
     Done,
+    /// The macro's name may be taken, for which `MacroPage::renaming` has
+    /// the rename.
+    Name(MacroId),
     /// The YAML may ask first, for which `MacroPage::read_yaml` reads it.
     Yaml,
 }
@@ -89,7 +97,9 @@ pub(crate) enum Saving {
 /// What the page's own parts put in its view.
 pub(crate) struct Shown<'a> {
     pub(crate) center: MacroCenterKind,
-    pub(crate) selected_broken: Option<&'a str>,
+    pub(crate) list: MacroListView<'a>,
+    /// The name field over the selected macro's tree.
+    pub(crate) name: &'a mut String,
     pub(crate) variables: VariablesCenterView<'a>,
     pub(crate) variable_form: VariableFormView<'a>,
     pub(crate) yaml: YamlBuilderView<'a>,
@@ -97,10 +107,11 @@ pub(crate) struct Shown<'a> {
 }
 
 impl MacroPage {
-    pub(crate) fn new(monitor_count: usize) -> Self {
+    pub(crate) fn new(monitor_count: usize, ui: &UiSettings) -> Self {
         Self {
             selection: Selection::default(),
             center: MacroCenterKind::Tree,
+            list: MacroList::new(ui),
             variables: Variables::new(monitor_count),
             builders: Builders::default(),
         }
@@ -109,13 +120,25 @@ impl MacroPage {
     /// Start anew, for a freshly loaded library.
     pub(crate) fn reload(&mut self, report: &Report) {
         self.selection = Selection::default();
+        self.list.reload();
         self.variables.reload(report);
         self.builders.reload(report);
+    }
+
+    /// Take the list's order from other settings.
+    pub(crate) fn follow_settings(&mut self, ui: &UiSettings) {
+        self.list.follow_settings(ui);
+    }
+
+    /// Put the list's order into the settings.
+    pub(crate) fn keep_sort(&self, ui: &mut UiSettings) {
+        self.list.keep_sort(ui);
     }
 
     /// Follow a library change: a selected macro that is gone gives way to
     /// the first one. Whether it did.
     pub(crate) fn follow_selection(&mut self, library: &Library) -> bool {
+        self.list.refresh(library);
         let Selection { loaded, broken } = &mut self.selection;
         broken.take_if(|name| !library.broken_macros().iter().any(|b| b.name() == name));
         let macros = library.macros();
@@ -125,6 +148,16 @@ impl MacroPage {
         }
         *loaded = macros.entries().next().map(|(id, _, _)| id);
         true
+    }
+
+    /// List the macros again: with a library change, or other hotkey tags.
+    pub(crate) fn rebuild_list(&mut self, data: &LibraryData) {
+        self.list.rebuild_rows(data);
+    }
+
+    /// Mark the list with the problems at its macros.
+    pub(crate) fn mark_problems(&mut self, core: &Core) {
+        self.list.mark_problems(core);
     }
 
     /// Follow a library change in the parts that show the selected macro.
@@ -140,6 +173,17 @@ impl MacroPage {
     /// The selected macro that does not load.
     pub(crate) fn selected_broken(&self) -> Option<&EntityName<kind::Macro>> {
         self.selection.broken.as_ref()
+    }
+
+    /// The macro that `path` names, else the selected one.
+    pub(crate) fn macro_at(&self, path: &Path) -> Option<MacroId> {
+        path.macro_id().or(self.selection.loaded)
+    }
+
+    /// Whether the selected macro can run.
+    pub(crate) fn selected_can_run(&self) -> bool {
+        let selected = self.selection.loaded;
+        selected.is_some_and(|id| self.list.is_runnable(id))
     }
 
     /// Whether `center` is what the middle shows, on whatever page.
@@ -166,14 +210,38 @@ impl MacroPage {
         true
     }
 
-    /// Select a macro that does not load, which opens its YAML in the YAML
-    /// Builder.
-    pub(crate) fn select_broken(&mut self, name: EntityName<kind::Macro>) {
+    /// Select the macro in the list's row `index`, when it is one that does
+    /// not load, which opens its YAML in the YAML Builder. Whether it was.
+    pub(crate) fn select_broken(&mut self, index: usize) -> bool {
+        let Some(name) = self.list.broken_at(index) else {
+            return false;
+        };
         self.selection = Selection {
             loaded: None,
             broken: Some(name),
         };
         self.center = MacroCenterKind::YamlBuilder;
+        true
+    }
+
+    /// Make a new macro, to be selected.
+    pub(crate) fn new_macro(&self, core: &mut Core) -> Option<MacroId> {
+        list::new_macro(core)
+    }
+
+    /// Copy the macro at `path`. The copy is to be selected.
+    pub(crate) fn duplicate(&self, core: &mut Core, path: &Path) -> Option<MacroId> {
+        list::duplicate(core, self.macro_at(path)?)
+    }
+
+    /// Renaming macro `id` to what was typed, when that is another name.
+    pub(crate) fn renaming(&self, library: &Library, id: MacroId) -> Option<PendingRename> {
+        self.list.renaming(library, id)
+    }
+
+    /// Keep the name field on the selected macro.
+    pub(crate) fn sync_name(&mut self, library: &Library) {
+        self.list.sync_name(library, self.selection.loaded);
     }
 
     /// Whether `path` names something of the page, which is then selected.
@@ -226,6 +294,10 @@ impl MacroPage {
     /// Whether `path` is one of the page's controls, which is then carried
     /// out.
     pub(crate) fn edited(&mut self, core: &Core, path: &Path) -> bool {
+        if path.has_field("search") || path.has_field("group") || path.has_field("groups") {
+            self.list.rebuild_rows(&core.library);
+            return true;
+        }
         if path.has_field("ai-generate") {
             self.builders.write_ai_prompt(core.library.handle.library());
             return true;
@@ -235,8 +307,8 @@ impl MacroPage {
             && self.variables.edited(&core.report)
     }
 
-    /// Import the AI Builder's reply as a new macro. Whether it landed.
-    pub(crate) fn import_ai(&mut self, core: &mut Core) -> bool {
+    /// Import the AI Builder's reply as a new macro, to be selected.
+    pub(crate) fn import_ai(&mut self, core: &mut Core) -> Option<MacroId> {
         self.builders.import_ai(core)
     }
 
@@ -269,19 +341,57 @@ impl MacroPage {
         library: &Library,
         gate: &Gate,
     ) -> bool {
-        let macro_ = self.selection.loaded;
-        self.variables.may(path, command, library, macro_, gate)
+        let at_variable = path.variable_id().is_some();
+        let macro_ = self.macro_at(path);
+        let loads = macro_.is_some_and(|id| library.macros().by_id(id).is_some());
+        match command {
+            Command::Save | Command::Delete if at_variable => {
+                let macro_ = self.selection.loaded;
+                self.variables.may(path, command, library, macro_, gate)
+            }
+            Command::Duplicate | Command::Rename => loads && gate.may_change(),
+            Command::Delete => {
+                // Deleting is all a macro that does not load offers.
+                let broken = path.has_field("broken") && self.selection.broken.is_some();
+                (loads || broken) && gate.may_change()
+            }
+            Command::RunMacro => {
+                !gate.running && macro_.is_some_and(|id| self.list.is_runnable(id))
+            }
+            Command::New
+            | Command::Copy
+            | Command::Cut
+            | Command::Move
+            | Command::Save
+            | Command::Undo
+            | Command::Redo
+            | Command::StopRun
+            | Command::DismissWarnings => false,
+        }
     }
 
     /// Deleting what `path` names on the page, and the question to ask
     /// first.
     pub(crate) fn delete_op(&self, library: &Library, path: &Path) -> Option<(Op, String)> {
-        variables::delete_op(library, self.selection.loaded, path.variable_id()?)
+        if path.has_field("broken") {
+            let name = self.selection.broken.clone()?;
+            let question = format!("Delete macro {}?", name.as_str());
+            return Some((Op::delete_broken_macro(name), question));
+        }
+        if let Some(id) = path.variable_id() {
+            return variables::delete_op(library, self.selection.loaded, id);
+        }
+        let id = path.macro_id()?;
+        let (name, _) = library.macros().by_id(id)?;
+        let target = library.target::<kind::Macro>(id)?;
+        let question = format!("Delete macro {}?", name.as_str());
+        Some((Op::delete(target), question))
     }
 
     /// Whether `edits` holds something to save.
     pub(crate) fn is_unsaved(&self, edits: MacroEdits) -> bool {
         match edits {
+            MacroEdits::Name => self.list.name_is_dirty(),
             MacroEdits::Variable => self.variables.is_dirty(),
             MacroEdits::Yaml => self.builders.yaml_is_dirty(),
         }
@@ -290,6 +400,7 @@ impl MacroPage {
     /// Whether the form `edits` was opened for is still on show.
     pub(crate) fn is_shown(&self, edits: MacroEdits, showing: Showing) -> bool {
         match edits {
+            MacroEdits::Name => showing.page && self.list.renamed() == self.selection.loaded,
             MacroEdits::Variable => {
                 self.variable_form_shown(showing) && self.variables.form_is_selected()
             }
@@ -302,6 +413,10 @@ impl MacroPage {
     /// Whether `library` no longer holds what `edits` are of.
     pub(crate) fn edits_gone_in(&self, edits: MacroEdits, library: &Library) -> bool {
         match edits {
+            MacroEdits::Name => {
+                let renamed = self.list.renamed();
+                renamed.is_some_and(|id| library.target::<kind::Macro>(id).is_none())
+            }
             MacroEdits::Variable => self.variables.edits_gone_in(library),
             MacroEdits::Yaml => self.builders.yaml_gone_in(library),
         }
@@ -309,6 +424,7 @@ impl MacroPage {
 
     pub(crate) fn save_edits(&mut self, core: &mut Core, edits: MacroEdits) -> Saving {
         match edits {
+            MacroEdits::Name => return self.list.renamed().map_or(Saving::Done, Saving::Name),
             MacroEdits::Variable => self.variables.save(core),
             MacroEdits::Yaml => return Saving::Yaml,
         }
@@ -317,6 +433,7 @@ impl MacroPage {
 
     pub(crate) fn drop_edits(&mut self, report: &Report, edits: MacroEdits) {
         match edits {
+            MacroEdits::Name => self.list.revert_name(),
             MacroEdits::Variable => self.variables.close_form(report),
             MacroEdits::Yaml => self.builders.close_yaml(report),
         }
@@ -325,6 +442,12 @@ impl MacroPage {
     /// `edits` in words, as a question names them.
     pub(crate) fn describe_edits(&self, edits: MacroEdits, library: &Library) -> String {
         match edits {
+            MacroEdits::Name => {
+                let macros = library.macros();
+                let named = self.list.renamed().and_then(|id| macros.by_id(id));
+                let name = named.map_or("", |(name, _)| name.as_str());
+                format!("the name of macro “{name}”")
+            }
             MacroEdits::Variable => self.variables.describe_edits(),
             MacroEdits::Yaml => self.builders.describe_yaml(library),
         }
@@ -338,15 +461,26 @@ impl MacroPage {
         inside.or_else(|| self.selection.loaded.map(Path::macro_))
     }
 
-    pub(crate) fn view(&mut self, core: &Core, gate: &Gate) -> Shown<'_> {
+    pub(crate) fn view<'a>(
+        &'a mut self,
+        platform: &Platform,
+        ui: &UiSettings,
+        hotkey_tags: &'a mut Vec<TagName>,
+        gate: &Gate,
+    ) -> Shown<'a> {
         if self.center == MacroCenterKind::Variables {
-            self.variables.read_runtime(&core.platform);
+            self.variables.read_runtime(platform);
         }
+        let compact = ui.compact_program_headers;
+        let (list, name) = self
+            .list
+            .view(&self.selection, self.center, hotkey_tags, compact);
         let (variables, variable_form) = self.variables.view();
         let (yaml, ai) = self.builders.view(gate);
         Shown {
             center: self.center,
-            selected_broken: self.selection.broken.as_ref().map(EntityName::as_str),
+            list,
+            name,
             variables,
             variable_form,
             yaml,

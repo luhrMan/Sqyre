@@ -10,7 +10,9 @@ use sqyre_executor::Launch;
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
 
-use crate::test_support::{app_with_macro, commit_grid, commit_program, fixture_app, tagged_macro};
+use crate::test_support::{
+    app_with_macro, commit_grid, commit_program, first_macro, fixture_app, tagged_macro,
+};
 use crate::view::overlays::{chooser_path, ChooserRow};
 use crate::{env, SqyreApp};
 
@@ -555,12 +557,8 @@ fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
     for origin in [Launch::Toolbar, Launch::Hotkey] {
         let (mut app, _dir) = fixture_app();
         tagged_macro(&mut app, "Bad", &[]);
-        let macro_id = app.macro_names[0].0;
-        assert!(
-            app.macro_names[0].2,
-            "Bad starts out runnable: {:?}",
-            app.macro_names
-        );
+        let macro_id = first_macro(&app);
+        assert!(app.macros.selected_can_run(), "Bad starts out runnable");
         let target = app
             .core
             .library
@@ -585,7 +583,7 @@ fn toolbar_and_hotkey_launches_of_an_invalid_macro_give_the_same_error() {
         ));
         app.refresh_derived();
         assert!(
-            !app.macro_names[0].2,
+            !app.macros.selected_can_run(),
             "the bad Number start makes it unrunnable"
         );
         app.launch(&EntityName::<kind::Macro>::new("Bad"), origin);
@@ -916,7 +914,7 @@ fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
     use sqyre_domain::VariableType;
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Bad", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let target = app
         .core
         .library

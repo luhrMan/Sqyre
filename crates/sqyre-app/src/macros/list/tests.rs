@@ -8,7 +8,8 @@ use sqyre_persist::{DataDir, ListSort, Op, Retained, Settings};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, fixture_app, macros_view, tagged_macro, ONE_PIXEL_PNG,
+    app_with_macro, commit_bound_program, first_macro, fixture_app, macro_named, macro_names,
+    macros_view, tagged_macro, ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{env, view, SqyreApp};
@@ -23,6 +24,12 @@ fn sort_toggle_persists_the_choice() {
     let state = harness.state();
     let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
     assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
+}
+
+/// Empty the search, as its clear button does.
+fn clear_search(app: &mut SqyreApp) {
+    app.macros.list.query.clear();
+    app.macros.rebuild_list(&app.core.library);
 }
 
 /// The macro list's search row filters (subsequence) and its
@@ -55,8 +62,7 @@ fn macro_list_search_filters_and_sort_reverses() {
         "the filter hides Barn"
     );
 
-    harness.state_mut().macro_query.clear();
-    harness.state_mut().recompute_macro_rows();
+    clear_search(harness.state_mut());
     harness.run_steps(1);
     harness.click_label("Sorted macros A to Z");
     harness.run_steps(2);
@@ -262,7 +268,7 @@ fn an_outside_selection_scrolls_into_view() {
         harness.rects_containing("M39").is_empty(),
         "the last row starts below the fold"
     );
-    let last_id = harness.state().macro_names[39].0;
+    let last_id = macro_named(harness.state(), "M39");
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::macro_(last_id))]);
@@ -334,7 +340,10 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     harness.run_steps(2);
     let row = |h: &sqyre_ui::test::Harness<SqyreApp>, name: &str| {
         h.state()
-            .macro_rows
+            .macros
+            .list
+            .open
+            .rows
             .iter()
             .any(|r| matches!(r, MacroListRow::Macro { name: n, .. } if n == name))
     };
@@ -352,8 +361,7 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     assert!(!row(&harness, "Barley"), "non-matching rows stay out");
     assert!(!row(&harness, "Solo"), "Solo is filtered out");
 
-    harness.state_mut().macro_query.clear();
-    harness.state_mut().recompute_macro_rows();
+    clear_search(harness.state_mut());
     harness.type_into_label("Search macros", "farm");
     harness.run_steps(2);
     assert!(
@@ -362,8 +370,7 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     );
     assert!(row(&harness, "Wheat"), "and its subgroup rows");
 
-    harness.state_mut().macro_query.clear();
-    harness.state_mut().recompute_macro_rows();
+    clear_search(harness.state_mut());
     harness.type_into_label("Search macros", "solo");
     harness.run_steps(2);
     assert!(
@@ -372,8 +379,7 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     );
     assert!(row(&harness, "Solo"), "the matching row stays");
 
-    harness.state_mut().macro_query.clear();
-    harness.state_mut().recompute_macro_rows();
+    clear_search(harness.state_mut());
     harness.run_steps(1);
     assert!(
         harness.rects_containing("Wheat").is_empty(),
@@ -501,7 +507,10 @@ fn a_group_shows_its_tags_first_spelling() {
         tagged_macro(&mut app, name, &[tag]);
     }
     let groups: Vec<_> = app
-        .macro_rows
+        .macros
+        .list
+        .open
+        .rows
         .iter()
         .filter_map(|row| match row {
             MacroListRow::Group { label, count, .. } => Some((label.as_str(), *count)),
@@ -540,7 +549,7 @@ fn macro_list_group_headers_carry_their_programs_icon() {
     assert!(app.core.commit(vec![bake], &Path::root()));
     app.refresh_derived();
     let group_icons = |label: &str| {
-        app.macro_rows.iter().find_map(|row| match row {
+        app.macros.list.open.rows.iter().find_map(|row| match row {
             MacroListRow::Group {
                 label: group,
                 icons,
@@ -632,7 +641,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         .expect("db");
         let mut app = SqyreApp::load_headless(&data).expect("app loads");
         tagged_macro(&mut app, "Ash", &[]);
-        let id = app.macro_names[0].0;
+        let id = first_macro(&app);
         let target = app
             .core
             .library
@@ -660,7 +669,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         let id = library.macros().id(&NameKey::of(name)).expect("the macro");
         assert_eq!(app.macros.selection.loaded, Some(id), "{way}: selected");
         assert_eq!(app.macros.selection.broken, None, "{way}: no broken macro");
-        assert_eq!(app.macro_name.text, name, "{way}: its name");
+        assert_eq!(app.macros.list.open.name.text, name, "{way}: its name");
         let (_, macro_) = library.macros().by_id(id).expect("the macro");
         let nodes = |rows: &[sqyre_ui::TreeRow]| rows.iter().map(|r| r.node).collect::<Vec<_>>();
         assert_eq!(
@@ -712,7 +721,10 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
 
     let (mut app, _dir) = ash_selected();
     let bad = app
-        .macro_rows
+        .macros
+        .list
+        .open
+        .rows
         .iter()
         .position(|row| matches!(row, MacroListRow::Broken { .. }))
         .expect("Bad's row");
@@ -727,10 +739,8 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     let ash = app.macros.selection.loaded.expect("Ash");
     app.tree_popup = Some(TreePopup::Delays);
     app.apply(vec![Intent::Run(Path::macro_(ash), Command::Duplicate)]);
-    let copy = app
-        .macro_names
-        .iter()
-        .map(|(_, name, _, _)| name.clone())
+    let copy = macro_names(&app)
+        .into_iter()
         .find(|name| name != "Ash")
         .expect("the copy");
     shows(&mut app, "Duplicate", &copy);

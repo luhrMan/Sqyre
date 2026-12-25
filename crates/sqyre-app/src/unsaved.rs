@@ -22,7 +22,6 @@ use crate::SqyreApp;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Edits {
     Action,
-    MacroName,
     MacroSettings,
     Macro(MacroEdits),
     Data,
@@ -35,7 +34,7 @@ impl Edits {
     /// macro anew, its actions included.
     const ALL: [Self; 8] = [
         Self::Action,
-        Self::MacroName,
+        Self::Macro(MacroEdits::Name),
         Self::MacroSettings,
         Self::Macro(MacroEdits::Variable),
         Self::Data,
@@ -125,7 +124,6 @@ impl SqyreApp {
     fn is_unsaved(&self, edits: Edits) -> bool {
         match edits {
             Edits::Action => self.draft.is_dirty(),
-            Edits::MacroName => self.macro_name.is_dirty(),
             Edits::MacroSettings => self.meta_draft.is_dirty(),
             Edits::Macro(edits) => self.macros.is_unsaved(edits),
             Edits::Data => self.data_dirty(),
@@ -138,9 +136,6 @@ impl SqyreApp {
     fn is_shown(&self, edits: Edits) -> bool {
         match edits {
             Edits::Action => self.action_form_shown() && self.draft.is_of(self.selected_action),
-            Edits::MacroName => {
-                self.page == PageKind::Macros && self.macro_name.of() == self.macros.selected()
-            }
             Edits::MacroSettings => {
                 self.tree_popup == self.meta_popup && self.meta_draft.is_of(self.macros.selected())
             }
@@ -180,10 +175,8 @@ impl SqyreApp {
 
     /// The unsaved edits of what `library` no longer holds.
     pub(crate) fn unsaved_gone_in(&self, library: &Library) -> Vec<Edits> {
-        let macro_gone = |id: EntityId<kind::Macro>| library.target::<kind::Macro>(id).is_none();
         self.unsaved(|edits| match edits {
             Edits::Action => self.draft.is_gone_from(library),
-            Edits::MacroName => self.macro_name.of().is_some_and(macro_gone),
             Edits::MacroSettings => self.meta_draft.is_gone_from(library),
             Edits::Macro(edits) => self.macros.edits_gone_in(edits, library),
             Edits::Data => {
@@ -251,7 +244,8 @@ impl SqyreApp {
     /// Ask about the unsaved edits of a macro that is about to be made
     /// anew from its YAML.
     pub(crate) fn ask_before_yaml(&mut self, then: Then) -> bool {
-        let lost = self.unsaved(|edits| matches!(edits, Edits::Action | Edits::MacroName));
+        let lost =
+            self.unsaved(|edits| matches!(edits, Edits::Action | Edits::Macro(MacroEdits::Name)));
         self.ask_first(lost, then)
     }
 
@@ -326,11 +320,6 @@ impl SqyreApp {
             }
             match edits {
                 Edits::Action => self.save_draft(),
-                Edits::MacroName => {
-                    if let Some(id) = self.macro_name.of() {
-                        self.rename_selected(&Path::macro_(id));
-                    }
-                }
                 Edits::MacroSettings => self.save_meta(),
                 Edits::Macro(edits) => self.save_macro_edits(*edits),
                 Edits::Data => self.save_data(),
@@ -358,7 +347,6 @@ impl SqyreApp {
     fn drop_unsaved(&mut self, edits: Edits) {
         match edits {
             Edits::Action => self.close_action_draft(),
-            Edits::MacroName => self.macro_name.revert(),
             Edits::MacroSettings => self.close_meta_draft(),
             Edits::Macro(edits) => self.macros.drop_edits(&self.core.report, edits),
             Edits::Data => self.close_data_draft(),
@@ -370,14 +358,7 @@ impl SqyreApp {
     /// Keep the name fields on what is selected.
     pub(crate) fn sync_names(&mut self) {
         let library = self.core.library.handle.library();
-        let macro_ = self.macros.selected().and_then(|id| {
-            let (name, _) = library.macros().by_id(id)?;
-            Some((id, name.as_str()))
-        });
-        match macro_ {
-            Some((id, name)) => self.macro_name.follow(id, name),
-            None => self.macro_name.close(),
-        }
+        self.macros.sync_name(library);
         let data = self.desired_data();
         match data.and_then(|of| Some((of, of.name(library)?))) {
             Some((of, name)) => self.data_name.follow(of, &name),
@@ -416,9 +397,6 @@ impl SqyreApp {
             Edits::Action => {
                 let name = self.draft.get().map(|draft| draft.value.display_name());
                 format!("action “{}”", name.unwrap_or_default())
-            }
-            Edits::MacroName => {
-                format!("the name of macro “{}”", macro_name(self.macro_name.of()))
             }
             Edits::MacroSettings => {
                 let id = self.meta_draft.get().map(|draft| draft.target().id());

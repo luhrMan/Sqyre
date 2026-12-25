@@ -4,7 +4,9 @@ use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
 use sqyre_persist::DataDir;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, edit_yaml, fixture_app, problems_at, tagged_macro};
+use crate::test_support::{
+    app_with_macro, edit_yaml, first_macro, fixture_app, macro_named, problems_at, tagged_macro,
+};
 use crate::view::macros::MacroCenterKind;
 use crate::SqyreApp;
 
@@ -62,7 +64,7 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
 fn yaml_builder_applies_the_edited_document() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.click_label("YAML Macro Builder");
@@ -469,11 +471,9 @@ fn ai_builder_generates_a_prompt_and_imports() {
         "imported"
     );
     assert_eq!(app.macros.center, MacroCenterKind::Tree, "shows the import");
-    assert!(
-        app.macros.selection.loaded.is_some_and(|id| app
-            .macro_names
-            .iter()
-            .any(|(mid, name, _, _)| *mid == id && name == "Imported AI")),
+    assert_eq!(
+        app.macros.selection.loaded,
+        Some(macro_named(&app, "Imported AI")),
         "import selected"
     );
     assert!(

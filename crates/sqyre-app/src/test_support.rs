@@ -9,6 +9,7 @@ use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::macros::{MacroEdits, Shown};
 use crate::run::RunState;
+use crate::view::macros::MacroListRow;
 use crate::view::settings::SettingsPageView;
 use crate::{view, SqyreApp};
 
@@ -62,7 +63,7 @@ pub(crate) fn app_with_macro() -> (
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default());
     assert!(app.core.commit(vec![created], &scope));
     app.refresh_derived();
-    let macro_id = app.macro_names[0].0;
+    let macro_id = first_macro(&app);
     let root_id = app
         .core
         .library
@@ -464,10 +465,39 @@ pub(crate) fn assert_refused_save_keeps_edits(
     assert!(problems_at(app, path).is_empty(), "and clears the problem");
 }
 
+/// The first macro's id.
+pub(crate) fn first_macro(app: &SqyreApp) -> EntityId<kind::Macro> {
+    let macros = app.core.library.handle.library().macros();
+    let (id, _, _) = macros.entries().next().expect("a macro");
+    id
+}
+
+/// The id of the macro named `name`.
+pub(crate) fn macro_named(app: &SqyreApp, name: &str) -> EntityId<kind::Macro> {
+    let macros = app.core.library.handle.library().macros();
+    macros.id(&NameKey::of(name)).expect(name)
+}
+
+/// The names of the macros that load.
+pub(crate) fn macro_names(app: &SqyreApp) -> Vec<String> {
+    let macros = app.core.library.handle.library().macros().iter();
+    macros.map(|(name, _)| name.as_str().to_string()).collect()
+}
+
+/// The macro list's rows.
+pub(crate) fn macro_rows(app: &mut SqyreApp) -> &[MacroListRow] {
+    macros_view(app).list.macros
+}
+
 /// The Macros page's own parts as they show, to read and edit through.
 pub(crate) fn macros_view(app: &mut SqyreApp) -> Shown<'_> {
     let gate = app.gate();
-    app.macros.view(&app.core, &gate)
+    app.macros.view(
+        &app.core.platform,
+        &app.core.settings.value.ui,
+        &mut app.core.library.live_filters,
+        &gate,
+    )
 }
 
 /// Change the global delay in the YAML Builder's text.

@@ -57,7 +57,7 @@ fn show_yaml(app: &mut SqyreApp) {
 fn a_typed_name_is_asked_about() {
     let (mut app, _dir, farm, _) = app_with_macro();
     app.sync_forms();
-    app.macro_name.text = "Barn".to_string();
+    *macros_view(&mut app).name = "Barn".to_string();
     let away = Intent::Select(PageKind::Data.path());
     app.apply(vec![away.clone()]);
     assert_eq!(
@@ -86,7 +86,7 @@ fn a_save_that_does_not_land_stays() {
     let (mut app, _dir, _, _) = app_with_macro();
     tagged_macro(&mut app, "Barn", &[]);
     app.sync_forms();
-    app.macro_name.text = "Barn".to_string();
+    *macros_view(&mut app).name = "Barn".to_string();
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     answer(&mut app, Answer::Save);
     assert_eq!(app.page, PageKind::Macros);
@@ -97,7 +97,7 @@ fn a_save_that_does_not_land_stays() {
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     answer(&mut app, Answer::Save);
     assert_eq!(app.page, PageKind::Macros, "nothing saves during a run");
-    assert!(app.macro_name.is_dirty());
+    assert!(app.macros.is_unsaved(MacroEdits::Name));
 }
 
 /// Leaving a page with several forms edited asks once, for all of them.
@@ -327,7 +327,7 @@ fn the_yaml_builder_offers_a_blank_macro_to_import() {
     harness.run_steps(2);
     assert_eq!(global_delay(harness.state(), "New Macro"), 7);
     let name = EntityName::<kind::Macro>::new("New Macro");
-    assert_eq!(harness.state().macro_name.text, name.as_str());
+    assert_eq!(macros_view(harness.state_mut()).name, name.as_str());
 }
 
 /// An overlay button moved to another macro is a new button, so the edits

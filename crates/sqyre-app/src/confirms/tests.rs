@@ -7,7 +7,8 @@ use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_item, commit_program, fixture_app, macros_view, tagged_macro,
+    app_with_macro, commit_item, commit_program, first_macro, fixture_app, macro_named,
+    macros_view, tagged_macro,
 };
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::overlays::replace_path;
@@ -166,24 +167,9 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
     tagged_macro(&mut app, "Bake", &[]);
     tagged_macro(&mut app, "Caller", &[]);
     app.refresh_derived();
-    let farm_id = app
-        .macro_names
-        .iter()
-        .find(|(_, n, _, _)| n == "Farm")
-        .expect("Farm")
-        .0;
-    let bake_id = app
-        .macro_names
-        .iter()
-        .find(|(_, n, _, _)| n == "Bake")
-        .expect("Bake")
-        .0;
-    let caller_id = app
-        .macro_names
-        .iter()
-        .find(|(_, n, _, _)| n == "Caller")
-        .expect("Caller")
-        .0;
+    let farm_id = macro_named(&app, "Farm");
+    let bake_id = macro_named(&app, "Bake");
+    let caller_id = macro_named(&app, "Caller");
     let caller_root = app
         .core
         .library
@@ -213,7 +199,7 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
     {
         let state = harness.state_mut();
         state.macros.select_macro(&state.core, farm_id);
-        state.macro_name.text = "bake".to_string();
+        *macros_view(state).name = "bake".to_string();
         state.apply(vec![Intent::Run(Path::macro_(farm_id), Command::Rename)]);
     }
     harness.run_steps(2);
@@ -328,7 +314,7 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
         ),
     ];
     assert!(app.core.commit(ops, &Path::root()));
-    let farm_id = app.macro_names[0].0;
+    let farm_id = first_macro(&app);
     let farm_root = app
         .core
         .library
@@ -425,18 +411,8 @@ fn deleting_a_macro_lists_its_overlay_buttons() {
     tagged_macro(&mut app, "Farm", &[]);
     tagged_macro(&mut app, "Caller", &[]);
     app.refresh_derived();
-    let farm_id = app
-        .macro_names
-        .iter()
-        .find(|(_, n, _, _)| n == "Farm")
-        .expect("Farm")
-        .0;
-    let caller_id = app
-        .macro_names
-        .iter()
-        .find(|(_, n, _, _)| n == "Caller")
-        .expect("Caller")
-        .0;
+    let farm_id = macro_named(&app, "Farm");
+    let caller_id = macro_named(&app, "Caller");
     let program_id = commit_program(&mut app, "Game");
     let caller_root = app
         .core

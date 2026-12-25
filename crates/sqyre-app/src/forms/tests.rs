@@ -7,8 +7,8 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 use crate::data::draft::DataDraft;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, fixture_app, macros_view, problems_at,
-    tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, fixture_app, macro_named, macros_view,
+    problems_at, tagged_macro,
 };
 use crate::unsaved::Answer;
 use crate::view::data::{program_path, DataSelection, DataTab};
@@ -90,8 +90,7 @@ fn edit_action(app: &mut SqyreApp) {
 fn hiding_an_actions_form_asks_about_its_edits() {
     let (mut app, _dir, farm, action) = app_with_macro();
     tagged_macro(&mut app, "Barn", &[]);
-    let barn = app.macro_names.iter().find(|row| row.1 == "Barn");
-    let barn = barn.expect("Barn").0;
+    let barn = macro_named(&app, "Barn");
     let hides = vec![
         vec![Intent::Select(PageKind::Data.path())],
         vec![Intent::Select(PageKind::Settings.path())],

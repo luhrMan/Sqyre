@@ -72,6 +72,7 @@ impl SqyreApp {
     pub(crate) fn save_macro_edits(&mut self, edits: MacroEdits) {
         match self.macros.save_edits(&mut self.core, edits) {
             Saving::Done => {}
+            Saving::Name(id) => self.rename_macro(id),
             Saving::Yaml => self.save_yaml(false),
         }
     }
@@ -100,21 +101,12 @@ impl SqyreApp {
         }
     }
 
-    pub(crate) fn rename_selected(&mut self, path: &Path) {
-        let Some(id) = self.macro_at(path) else {
-            return;
-        };
-        let new_name = EntityName::<kind::Macro>::new(self.macro_name.text.trim().to_string());
+    /// Rename macro `id` to the name typed.
+    pub(crate) fn rename_macro(&mut self, id: EntityId<kind::Macro>) {
         let library = self.core.library.handle.library();
-        let Some((current, _)) = library.macros().by_id(id) else {
-            return;
-        };
-        if current.as_str() == new_name.as_str() {
-            return;
+        if let Some(pending) = self.macros.renaming(library, id) {
+            self.commit_rename(&pending, &Path::macro_(id));
         }
-        let pending = PendingRename::Macro { id, to: new_name };
-        let scope = Path::macro_(id);
-        self.commit_rename(&pending, &scope);
     }
 
     /// The delete `path` asks for, with its prompt's first line:
@@ -151,13 +143,6 @@ impl SqyreApp {
                 format!("Delete program {}?", name.as_str()),
             ));
         }
-        if path.has_field("broken") {
-            let name = self.macros.selected_broken()?.clone();
-            return Some((
-                Op::delete_broken_macro(name.clone()),
-                format!("Delete macro {}?", name.as_str()),
-            ));
-        }
         if path.has_field("mask-image-remove") {
             let (Some(_program), Some(DataSelection::Mask(id))) =
                 (self.selected_program, self.selected_data)
@@ -190,16 +175,7 @@ impl SqyreApp {
             let noun = target.kind().spec().noun;
             return Some((op, format!("Delete {noun} {name}?")));
         }
-        if path.variable_id().is_some() {
-            return self.macros.delete_op(library, path);
-        }
-        let macro_id = path.macro_id()?;
-        let (name, _) = library.macros().by_id(macro_id)?;
-        let target = library.target::<kind::Macro>(macro_id)?;
-        Some((
-            Op::delete(target),
-            format!("Delete macro {}?", name.as_str()),
-        ))
+        self.macros.delete_op(library, path)
     }
 
     /// Ask first (a destructive command): preview the delete, remember

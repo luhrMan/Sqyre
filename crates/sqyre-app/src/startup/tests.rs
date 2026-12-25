@@ -7,7 +7,7 @@ use sqyre_ports::test_support::{FakeTray, RecordingLoginItem};
 use sqyre_ui::{App, ViewCx};
 
 use super::*;
-use crate::test_support::{fixture_app, tagged_macro};
+use crate::test_support::{fixture_app, macro_named, tagged_macro};
 
 #[test]
 fn closing_the_window_goes_to_the_tray_only_when_wanted_and_there_is_one() {
@@ -79,23 +79,16 @@ fn the_macro_selected_last_is_selected_again_unless_that_is_off() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Ash", &[]);
     tagged_macro(&mut app, "Barn", &[]);
-    let barn = app
-        .macro_names
-        .iter()
-        .find(|m| m.1 == "Barn")
-        .expect("Barn")
-        .0;
+    let barn = macro_named(&app, "Barn");
     app.select_macro(barn);
     app.apply(vec![]);
     assert_eq!(app.core.settings.value.runtime.last_selected_macro, "Barn");
     let data = app.core.library.data_dir.clone();
     let again = SqyreApp::load_headless(&data).expect("loads");
     let selected = |app: &SqyreApp| {
-        let id = app.macros.selected();
-        app.macro_names
-            .iter()
-            .find(|m| Some(m.0) == id)
-            .map(|m| m.1.clone())
+        let macros = app.core.library.handle.library().macros();
+        let found = app.macros.selected().and_then(|id| macros.by_id(id));
+        found.map(|(name, _)| name.as_str().to_string())
     };
     assert_eq!(selected(&again).as_deref(), Some("Barn"));
     app.core.settings.value.runtime.restore_last_macro = false;
