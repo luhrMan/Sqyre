@@ -9,8 +9,8 @@ use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    app_with_macro, edit_action, fixture_app, macro_names, macro_rows, macros_view, settings_view,
-    tagged_macro,
+    app_with_macro, data_view, edit_action, fixture_app, macro_names, macro_rows, macros_view,
+    settings_view, tagged_macro,
 };
 use crate::view::macros::MacroListRow;
 use crate::view::PageKind;
@@ -736,11 +736,12 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
     harness.run_steps(2);
     harness.type_into_label("Search programs", "zzz");
     harness.run_steps(2);
-    assert_eq!(harness.state().program_query, "zzz");
+    assert_eq!(data_view(harness.state_mut()).lists.programs.query, "zzz");
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
-    let state = harness.state();
-    assert_eq!(state.program_query, "", "Esc cleared the program query");
+    let state = harness.state_mut();
+    let query = data_view(state).lists.programs.query;
+    assert_eq!(query, "", "Esc cleared the program query");
     assert_eq!(state.page, PageKind::Data, "and stayed on the page");
 }
 

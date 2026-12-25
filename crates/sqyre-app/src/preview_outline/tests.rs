@@ -1,22 +1,22 @@
 //! Tests of the preview outline: what it goes around, and when there is none.
 
-use sqyre_domain::{kind, EntityId};
 use sqyre_ports::DesktopRect;
 use sqyre_ui::Path;
 
 use crate::data::draft::DataDraft;
-use crate::test_support::{app_with_macro, commit_program, open_data_editor, select_program};
+use crate::test_support::{
+    app_with_macro, commit_program, data_view, open_data_editor, program_named, select_program,
+};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
 use crate::SqyreApp;
 
-fn general(app: &SqyreApp) -> EntityId<kind::Program> {
-    let named = |(id, name): &(EntityId<kind::Program>, String)| (name == "General").then_some(*id);
-    app.program_names.iter().find_map(named).expect("General")
-}
-
-fn row(app: &SqyreApp, name: &str) -> Path {
-    let row = app.data_rows.iter().find(|row| row.label == name);
+fn row(app: &mut SqyreApp, name: &str) -> Path {
+    let row = data_view(app)
+        .lists
+        .entities
+        .iter()
+        .find(|row| row.label == name);
     row.expect("listed").path.clone()
 }
 
@@ -25,7 +25,7 @@ fn on_tab(app: SqyreApp, tab: DataTab) -> sqyre_ui::test::Harness<SqyreApp> {
     let mut harness = open_data_editor(app);
     let state = harness.state_mut();
     state.core.settings.value.ui.preview_desktop_outline = true;
-    select_program(state, general(state));
+    select_program(state, program_named(state, "General"));
     state.refresh_derived();
     state.select(&tab.path());
     harness.run_steps(2);
@@ -38,7 +38,7 @@ fn the_edited_place_is_outlined_and_the_one_under_the_pointer_first() {
     let mut harness = on_tab(app, DataTab::SearchAreas);
     assert_eq!(harness.state().previewed_place(), None, "nothing selected");
     let (edited, other) = ("Monitor 1 Center Square", "Monitor 1");
-    let path = row(harness.state(), edited);
+    let path = row(harness.state_mut(), edited);
     harness.state_mut().select(&path);
     harness.run_steps(2);
     let saved = harness.state().previewed_place().expect("outlined");
@@ -53,8 +53,8 @@ fn the_edited_place_is_outlined_and_the_one_under_the_pointer_first() {
 
     harness.hover_label(other);
     harness.run_steps(2);
-    let hovered = harness.state().hovered_row.clone();
-    assert_eq!(hovered, Some(row(harness.state(), other)));
+    let hovered = data_view(harness.state_mut()).lists.hovered.clone();
+    assert_eq!(hovered, Some(row(harness.state_mut(), other)));
     let over = harness.state().previewed_place();
     assert!(over.is_some() && over != Some(moved), "the hovered one");
 
@@ -90,7 +90,7 @@ fn a_point_is_outlined_and_nothing_is_while_it_would_be_in_the_way() {
     state.select(&area);
     state.select(&DataTab::ScreenCap.path());
     assert!(matches!(
-        state.selected_data,
+        state.data.entity(),
         Some(DataSelection::SearchArea(_))
     ));
     assert_eq!(state.previewed_place(), None, "Screen Cap");

@@ -8,7 +8,7 @@ use sqyre_ports::{FocusError, ProcessIcon};
 use crate::data::draft::DataDraft;
 use crate::data::window_picker::ProgramIcon;
 use crate::test_support::{
-    commit_bound_program, commit_program, fixture_app, open_data_editor, select_program,
+    commit_bound_program, commit_program, data_view, fixture_app, open_data_editor, select_program,
 };
 use crate::view::data::{running_program_path, ProgramListRow};
 use crate::SqyreApp;
@@ -392,8 +392,10 @@ fn running_program_reveal_failure_is_reported_at_the_row() {
             .any(|message| message.contains("Could not open folder")),
         "the failure landed as a problem at the row: {row_problems:?}"
     );
+    drop(problems);
+    let rows = data_view(harness.state_mut()).lists.programs.programs;
     assert!(
-        state.program_rows.iter().any(
+        rows.iter().any(
             |row| matches!(row, ProgramListRow::Loaded { id, problem: Some(_), .. } if *id == game)
         ),
         "the program's list row carries the mark too"

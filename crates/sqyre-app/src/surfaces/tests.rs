@@ -11,7 +11,8 @@ use super::Surface;
 use crate::confirms::PendingRename;
 use crate::macros::key_record::{KeyField, KeyForm};
 use crate::test_support::{
-    app_with_macro, commit_program, edit_yaml, macros_view, set_global_delay, tagged_macro,
+    app_with_macro, commit_program, edit_yaml, macros_view, select_program, set_global_delay,
+    tagged_macro,
 };
 use crate::view::macros::{macro_settings_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::palette_path;
@@ -369,7 +370,7 @@ fn the_window_picker_and_the_palette_close_each_other() {
     tagged_macro(&mut app, "Mine", &[]);
     let game = commit_program(&mut app, "Game");
     app.show_page(PageKind::Data);
-    app.selected_program = Some(game);
+    select_program(&mut app, game);
     app.open_path(&palette_path());
     app.open_window_picker(game);
     assert_eq!(open(&mut app), [Surface::WindowPicker]);

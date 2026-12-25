@@ -1,152 +1,176 @@
-//! The Data Editor lists: program and entity rows, and what is selected.
+//! The Data Editor's lists: the programs, and what the selected one holds of
+//! the tab's kind, with their searches and orders.
 
 #[cfg(test)]
 mod tests;
 
 use sqyre_domain::{
-    kind, ordered_catalog_items, EntityId, EntityRef, ItemRef, ItemSortInfo, ItemTarget,
-    ProgramEntityKind, Resolution, TagName,
+    ordered_catalog_items, CatalogItemSort, EntityName, EntityRef, ItemRef, ItemSortInfo,
+    ItemTarget, Program, ProgramEntityKind, Resolution, TagName,
 };
-use sqyre_ui::{name_matches, Path, ProblemMark, Segment, SortDir};
+use sqyre_persist::{Retained, UiSettings};
+use sqyre_ui::{name_matches, Path, ProblemMark, SortDir};
 
-use crate::data::entities::{data_target_at, entities_of, DataTarget};
-use crate::view::data::{program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow};
-use crate::SqyreApp;
+use super::entities::entities_of;
+use super::{ProgramId, Selection};
+use crate::core::Core;
+use crate::view::data::{
+    program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
+};
+
+/// The lists. Which tab shows and what is selected is told to them.
+pub(super) struct Lists {
+    open: Open,
+    program_query: String,
+    program_sort: SortDir,
+    /// The search and order of each tab's list, at `DataTab::entity_index`.
+    entity_queries: [String; 6],
+    entity_sorts: [SortDir; 6],
+    /// The items' order while it is by name, which the settings keep.
+    items_sort: SortDir,
+}
+
+/// What belongs to the loaded library; a reload starts it anew.
+#[derive(Default)]
+struct Open {
+    /// Filtered and ordered, the programs that do not load last.
+    programs: Vec<ProgramListRow>,
+    entities: Vec<DataEntityRow>,
+    /// The entity row under the pointer.
+    hovered: Option<Path>,
+    /// The problems generation the marks of the rows are from, once they
+    /// have any.
+    marked: Option<u64>,
+}
+
+/// The lists as the page shows them.
+pub(crate) struct Shown<'a> {
+    pub(crate) programs: ProgramListView<'a>,
+    pub(crate) entities: &'a [DataEntityRow],
+    pub(crate) hovered: &'a mut Option<Path>,
+    pub(crate) query: &'a mut String,
+    pub(crate) sort: Option<&'a mut SortDir>,
+}
 
 /// The resolution bucket the Data Editor lists points and search
 /// areas in: the one recorded at the primary resolution when the
 /// program has it, else the first (map order) — the executor's
 /// placement pick, so the editor shows what a run would place.
-pub(crate) fn active_bucket(
-    program: &sqyre_domain::Program,
-    primary: Option<Resolution>,
-) -> Option<Resolution> {
+pub(crate) fn active_bucket(program: &Program, primary: Option<Resolution>) -> Option<Resolution> {
     match primary {
         Some(resolution) if program.coordinates.contains_key(&resolution) => Some(resolution),
-        _ => program.coordinates.keys().next().copied(),
+        Some(_) | None => program.coordinates.keys().next().copied(),
     }
 }
 
 /// Whether `program` has anything `tab` lists; Programs lists every one.
-fn tab_holds(program: &sqyre_domain::Program, tab: DataTab, primary: Option<Resolution>) -> bool {
+fn tab_holds(program: &Program, tab: DataTab, primary: Option<Resolution>) -> bool {
     let bucket = active_bucket(program, primary);
     tab.entity_kind()
         .is_none_or(|kind| !entities_of(program, kind, bucket).is_empty())
 }
 
-impl SqyreApp {
-    /// The path the data draft is commanded and reported at.
-    pub(crate) fn data_scope(&self) -> Path {
-        match (self.selected_program, self.selected_data) {
-            (Some(program), Some(selection)) => selection.path(program),
-            (Some(program), None) => program_path(program),
-            _ => Path::root(),
+/// The item list's saved order, when it is one by name.
+fn saved_name_order(ui: &UiSettings) -> Option<SortDir> {
+    match ui.data_editor_items_sort.effective() {
+        CatalogItemSort::NameAsc => Some(SortDir::Ascending),
+        CatalogItemSort::NameDesc => Some(SortDir::Descending),
+        CatalogItemSort::FootprintLarge
+        | CatalogItemSort::FootprintSmall
+        | CatalogItemSort::Tags => None,
+    }
+}
+
+impl Lists {
+    pub(super) fn new(ui: &UiSettings) -> Self {
+        Self {
+            open: Open::default(),
+            program_query: String::new(),
+            program_sort: SortDir::default(),
+            entity_queries: Default::default(),
+            entity_sorts: Default::default(),
+            items_sort: saved_name_order(ui).unwrap_or_default(),
         }
     }
 
-    /// Select a Data Editor program, entity or variant by its
-    /// identity path. Returns whether `path` was one.
-    pub(crate) fn select_data_path(&mut self, path: &Path) -> bool {
-        let program_id = path.program_id();
-        let last = path.segments().last().copied();
-        let entity = last.and_then(DataSelection::at);
-        if let Some(selection) = entity {
-            let Some(program_id) = program_id.or(self.selected_program) else {
-                return true;
-            };
-            let changed =
-                self.selected_data != Some(selection) || self.selected_program != Some(program_id);
-            self.selected_program = Some(program_id);
-            self.selected_broken_program = None;
-            self.selected_data = Some(selection);
-            if !self.data_tab.lists(selection) {
-                self.data_tab = selection.tab();
-            }
-            if changed {
-                self.selected_variant = None;
-                self.data_bucket = {
-                    let library = self.core.library.handle.library();
-                    library
-                        .programs()
-                        .by_id(program_id)
-                        .and_then(|(_, program)| active_bucket(program, self.core.library.primary))
-                };
-                self.recompute_program_rows();
-                self.recompute_data_rows();
-            }
-            return true;
+    /// Start anew, for a freshly loaded library.
+    pub(super) fn reload(&mut self) {
+        self.open = Open::default();
+    }
+
+    /// Take the items' order from other settings.
+    pub(super) fn follow_settings(&mut self, ui: &UiSettings) {
+        self.items_sort = saved_name_order(ui).unwrap_or_default();
+    }
+
+    /// Put the items' order into the settings, when `tab` lists them: the
+    /// search row's toggle changes only the list's own. An order that is
+    /// not by name has no toggle, and stays.
+    pub(super) fn keep_sort(&self, ui: &mut UiSettings, tab: DataTab) {
+        let items = tab.entity_kind() == Some(ProgramEntityKind::Item);
+        if items && saved_name_order(ui).is_some() {
+            ui.data_editor_items_sort = Retained::Known(match self.items_sort {
+                SortDir::Ascending => CatalogItemSort::NameAsc,
+                SortDir::Descending => CatalogItemSort::NameDesc,
+            });
         }
-        match last {
-            Some(Segment::Variant(_)) => {
-                if let Some(DataTarget::Variant(program, item, variant)) = data_target_at(path) {
-                    let item = DataSelection::Item(item);
-                    self.selected_program = Some(program);
-                    self.selected_broken_program = None;
-                    self.selected_data = Some(item);
-                    if !self.data_tab.lists(item) {
-                        self.data_tab = DataTab::Items;
-                    }
-                    self.selected_variant = Some(variant);
-                }
-                true
-            }
-            Some(Segment::Program(id)) => {
-                if self.selected_program != Some(id) || self.selected_broken_program.is_some() {
-                    let program = self.core.library.handle.library().programs().by_id(id);
-                    let bucket = program
-                        .and_then(|(_, program)| active_bucket(program, self.core.library.primary));
-                    self.selected_program = Some(id);
-                    self.selected_broken_program = None;
-                    self.selected_data = None;
-                    self.selected_variant = None;
-                    self.data_bucket = bucket;
-                    self.recompute_program_rows();
-                    self.recompute_data_rows();
-                }
-                true
-            }
-            _ => false,
+    }
+
+    /// The program in row `index`, when it is one that does not load: it
+    /// has no identity, only its name.
+    pub(super) fn broken_at(
+        &self,
+        index: usize,
+    ) -> Option<EntityName<sqyre_domain::kind::Program>> {
+        match self.open.programs.get(index)? {
+            ProgramListRow::Broken { name, .. } => Some(EntityName::new(name.clone())),
+            ProgramListRow::Loaded { .. } => None,
         }
+    }
+
+    /// The entity under the pointer.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(super) fn hovered(&self) -> Option<DataSelection> {
+        let row = self.open.hovered.as_ref()?;
+        DataSelection::at(*row.segments().last()?)
     }
 
     /// Rebuild the program list's display rows: loaded programs in
     /// name order (reversed when Z–A), filtered by the query, then
     /// the programs that do not load in name order.
-    pub(crate) fn recompute_program_rows(&mut self) {
+    pub(super) fn rebuild_programs(
+        &mut self,
+        core: &Core,
+        tab: DataTab,
+        selected: Option<ProgramId>,
+    ) {
         let descending = self.program_sort == SortDir::Descending;
-        let library = self.core.library.handle.library();
+        let library = core.library.handle.library();
         let searching = !self.program_query.trim().is_empty();
         // A search finds any program, and the selected one stays.
-        let all = searching || self.core.settings.value.ui.show_empty_program_headers;
-        let holds = |id: EntityId<kind::Program>| {
-            let program = library.programs().by_id(id);
-            program.is_some_and(|(_, p)| tab_holds(p, self.data_tab, self.core.library.primary))
-        };
-        let mut loaded: Vec<ProgramListRow> = self
-            .program_names
-            .iter()
-            .filter(|(_, name)| !searching || name_matches(&self.program_query, name))
-            .filter(|(id, _)| all || self.selected_program == Some(*id) || holds(*id))
-            .map(|(id, name)| ProgramListRow::Loaded {
-                id: *id,
-                name: name.clone(),
+        let all = searching || core.settings.value.ui.show_empty_program_headers;
+        let primary = core.library.primary;
+        let programs = library.programs();
+        let mut loaded: Vec<ProgramListRow> = programs
+            .entries()
+            .filter(|(_, name, _)| !searching || name_matches(&self.program_query, name.as_str()))
+            .filter(|(id, _, program)| {
+                all || selected == Some(*id) || tab_holds(program, tab, primary)
+            })
+            .map(|(id, name, _)| ProgramListRow::Loaded {
+                id,
+                name: name.as_str().to_string(),
                 problem: None,
             })
             .collect();
         if descending {
             loaded.reverse();
         }
-        let mut broken: Vec<(String, String)> = self
-            .core
-            .library
-            .handle
-            .library()
+        let mut broken: Vec<(String, String)> = library
             .broken_programs()
             .iter()
             .map(|b| (b.name().as_str().to_string(), b.error().to_string()))
-            .filter(|(name, _)| {
-                self.program_query.trim().is_empty() || name_matches(&self.program_query, name)
-            })
+            .filter(|(name, _)| !searching || name_matches(&self.program_query, name))
             .collect();
         broken.sort();
         loaded.extend(
@@ -157,36 +181,38 @@ impl SqyreApp {
                     problem: ProblemMark::error(&error),
                 }),
         );
-        self.program_rows = loaded;
+        self.open.programs = loaded;
         // The new rows take their problem marks from the next check.
-        self.problem_gen = u64::MAX;
+        self.open.marked = None;
     }
 
     /// Rebuild the active tab's entity rows from the selected
     /// program: filtered by the tab's query, ordered by its sort
     /// (items by the persisted catalog order). Points and search
     /// areas list in the active bucket only.
-    pub(crate) fn recompute_data_rows(&mut self) {
-        self.data_rows = Vec::new();
-        let Some(kind) = self.data_tab.entity_kind() else {
+    pub(super) fn rebuild_entities(
+        &mut self,
+        core: &Core,
+        tab: DataTab,
+        selected: Option<ProgramId>,
+    ) {
+        self.clear_entities();
+        let (Some(kind), Some(program_id)) = (tab.entity_kind(), selected) else {
             return;
         };
-        let Some(program_id) = self.selected_program else {
-            return;
-        };
-        let index = self.data_tab.entity_index().expect("entity tab");
-        let query = self.entity_queries[index].clone();
-        let library = self.core.library.handle.library().clone();
+        let index = tab.entity_index().expect("entity tab");
+        let query = &self.entity_queries[index];
+        let library = core.library.handle.library();
         let Some((program_name, program)) = library.programs().by_id(program_id) else {
             return;
         };
-        let matches = |name: &str| query.trim().is_empty() || name_matches(&query, name);
+        let matches = |name: &str| query.trim().is_empty() || name_matches(query, name);
         let row = |entity: DataSelection, name: &str| DataEntityRow {
             path: entity.path(program_id),
             label: name.to_string(),
             problem: None,
         };
-        self.data_rows = match kind {
+        self.open.entities = match kind {
             ProgramEntityKind::Item => {
                 let (rows, infos): (Vec<DataEntityRow>, Vec<ItemSortInfo>) = program
                     .items
@@ -206,7 +232,7 @@ impl SqyreApp {
                         )
                     })
                     .unzip();
-                let ui = &self.core.settings.value.ui;
+                let ui = &core.settings.value.ui;
                 let priority = ui.data_editor_items_tag_priority.iter();
                 let priority: Vec<TagName> = priority.map(TagName::new).collect();
                 ordered_catalog_items(&infos, ui.data_editor_items_sort.effective(), &priority)
@@ -214,8 +240,13 @@ impl SqyreApp {
                     .map(|i| rows[i].clone())
                     .collect()
             }
-            _ => {
-                let mut listed = entities_of(program, kind, self.data_bucket);
+            ProgramEntityKind::Point
+            | ProgramEntityKind::SearchArea
+            | ProgramEntityKind::Mask
+            | ProgramEntityKind::Atlas
+            | ProgramEntityKind::OverlayButton => {
+                let bucket = active_bucket(program, core.library.primary);
+                let mut listed = entities_of(program, kind, bucket);
                 listed.retain(|(_, name)| matches(name));
                 if self.entity_sorts[index] == SortDir::Descending {
                     listed.reverse();
@@ -224,5 +255,69 @@ impl SqyreApp {
                 listed.map(|(entity, name)| row(entity, name)).collect()
             }
         };
+    }
+
+    pub(super) fn clear_entities(&mut self) {
+        self.open.entities.clear();
+    }
+
+    /// Mark every row with the problems at it, when they changed.
+    pub(super) fn mark_problems(&mut self, core: &Core) {
+        let problems = core.report.problems.lock();
+        let now = Some(problems.generation());
+        if self.open.marked == now {
+            return;
+        }
+        self.open.marked = now;
+        for row in &mut self.open.programs {
+            if let ProgramListRow::Loaded { id, problem, .. } = row {
+                // At the program or below it (its running-program
+                // row included): the list row carries the mark (I17).
+                let base = program_path(*id);
+                *problem = ProblemMark::of(
+                    problems
+                        .iter()
+                        .filter(|p| p.scope.segments().starts_with(base.segments())),
+                );
+            }
+        }
+        for row in &mut self.open.entities {
+            row.problem = ProblemMark::of(problems.at(&row.path));
+        }
+    }
+
+    pub(super) fn view<'a>(
+        &'a mut self,
+        tab: DataTab,
+        selection: &'a Selection,
+        ui: &UiSettings,
+    ) -> Shown<'a> {
+        let at = tab.entity_index().unwrap_or(0);
+        let sort = match tab {
+            DataTab::Programs => None,
+            DataTab::Items | DataTab::MatchCheck => {
+                saved_name_order(ui).map(|_| &mut self.items_sort)
+            }
+            DataTab::Points
+            | DataTab::SearchAreas
+            | DataTab::Masks
+            | DataTab::Atlases
+            | DataTab::OverlayButtons
+            | DataTab::ScreenCap => Some(&mut self.entity_sorts[at]),
+        };
+        Shown {
+            programs: ProgramListView {
+                programs: &self.open.programs,
+                selected: selection.program,
+                selected_broken: selection.broken.as_ref().map(EntityName::as_str),
+                query: &mut self.program_query,
+                sort: &mut self.program_sort,
+                tab,
+            },
+            entities: &self.open.entities,
+            hovered: &mut self.open.hovered,
+            query: &mut self.entity_queries[at],
+            sort,
+        }
     }
 }

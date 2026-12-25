@@ -126,12 +126,13 @@ impl SqyreApp {
     /// What the Data Editor draft should hold: the selected
     /// program's meta on the Programs tab, else the selected entity.
     pub(crate) fn desired_data(&self) -> Option<DataDesired> {
-        match self.data_tab {
-            DataTab::Programs => self.selected_program.map(DataDesired::Program),
+        let (tab, selection) = (self.data.tab, &self.data.selection);
+        match tab {
+            DataTab::Programs => selection.program.map(DataDesired::Program),
             tab if tab.is_tool() => None,
-            _ => self
-                .selected_data
-                .filter(|sel| sel.tab() == self.data_tab)
+            _ => selection
+                .entity
+                .filter(|held| held.tab() == tab)
                 .map(DataDesired::Entity),
         }
     }
@@ -156,7 +157,7 @@ impl SqyreApp {
         // What shows beside the form comes from the draft.
         self.data_derived_for = None;
         if self.data_draft.is_none() && matches!(desired, DataDesired::Entity(_)) {
-            self.selected_data = None;
+            self.data.selection.entity = None;
         }
     }
 
@@ -191,7 +192,7 @@ impl SqyreApp {
                 ));
                 program_path(open.id())
             }
-            _ => self.data_scope(),
+            _ => self.data.scope(),
         };
         if self.core.commit(ops, &scope) {
             self.core.report.forget(&scope);

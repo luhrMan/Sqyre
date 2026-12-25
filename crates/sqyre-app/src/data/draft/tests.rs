@@ -57,11 +57,13 @@ fn data_editor_point_new_edit_and_save_in_its_bucket() {
     harness.run_steps(2);
     let (point_path, point_id) = {
         let state = harness.state();
-        let Some(DataSelection::Point(id)) = state.selected_data else {
-            panic!("new point selected, got {:?}", state.selected_data);
+        let Some(DataSelection::Point(id)) = state.data.selection.entity else {
+            panic!("new point selected, got {:?}", state.data.selection.entity);
         };
-        assert_eq!(state.data_bucket, Some(resolution), "active bucket");
-        (state.data_scope(), id)
+        let recording = state.data.recording(&state.core.library);
+        let bucket = recording.map(|(at, _)| at);
+        assert_eq!(bucket, Some(resolution), "active bucket");
+        (state.data.scope(), id)
     };
     {
         let state = harness.state_mut();
@@ -132,7 +134,7 @@ fn data_editor_mask_form_edits_its_shape() {
             _other => panic!("mask draft open"),
         }
         state.measure_data();
-        let path = state.data_scope();
+        let path = state.data.scope();
         state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
         path
     };
@@ -176,9 +178,9 @@ fn atlas_candidates_offer_every_non_member_and_edit_opens_its_tab() {
     );
     harness.click_label("Edit point Close");
     harness.run_steps(2);
-    assert_eq!(harness.state().data_tab, DataTab::Points);
+    assert_eq!(harness.state().data.tab, DataTab::Points);
     assert_eq!(
-        harness.state().selected_data,
+        harness.state().data.selection.entity,
         Some(DataSelection::Point(point_id))
     );
     harness.click_label("Atlases");
@@ -187,9 +189,9 @@ fn atlas_candidates_offer_every_non_member_and_edit_opens_its_tab() {
     harness.run_steps(2);
     harness.click_label("Edit search area Tiny");
     harness.run_steps(2);
-    assert_eq!(harness.state().data_tab, DataTab::SearchAreas);
+    assert_eq!(harness.state().data.tab, DataTab::SearchAreas);
     assert_eq!(
-        harness.state().selected_data,
+        harness.state().data.selection.entity,
         Some(DataSelection::SearchArea(tiny_id))
     );
 }
@@ -237,7 +239,7 @@ fn atlas_member_remove_touches_only_the_draft() {
     }
     {
         let state = harness.state_mut();
-        let path = state.data_scope();
+        let path = state.data.scope();
         state.apply(vec![Intent::Run(path, Command::Save)]);
     }
     harness.run_steps(2);
@@ -324,7 +326,7 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
             }
             _other => panic!("atlas draft open"),
         }
-        let path = state.data_scope();
+        let path = state.data.scope();
         state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
         path
     };

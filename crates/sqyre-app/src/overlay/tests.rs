@@ -122,12 +122,13 @@ fn frames_without_a_commit_do_not_rebuild_the_snapshot() {
 /// lists the tab it lands on.
 #[test]
 fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
-    use crate::test_support::commit_program;
+    use crate::test_support::{commit_program, data_view, select_program};
     use crate::view::macros::TreePopup;
 
     let over_the_tree = || {
         let (mut app, dir, _, action) = app_with_macro();
-        app.selected_program = Some(commit_program(&mut app, "Game"));
+        let game = commit_program(&mut app, "Game");
+        select_program(&mut app, game);
         app.macros.open_popup(TreePopup::Delays);
         app.logs.open(action);
         (app, dir, action)
@@ -138,25 +139,26 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
         (HubAction::ScreenCap, DataTab::ScreenCap, "Zone"),
     ] {
         let (mut app, _dir, find) = over_the_tree();
-        app.data_tab = match tab {
+        app.data.go_to_tab(match tab {
             DataTab::ScreenCap => DataTab::SearchAreas,
             tab => tab,
-        };
-        app.new_data_entity(&Path::root());
-        app.data_tab = DataTab::Items;
-        app.recompute_data_rows();
+        });
+        app.data.new_entity(&mut app.core, &Path::root());
+        app.data.go_to_tab(DataTab::Items);
+        app.data.rebuild_lists(&app.core);
         app.page = PageKind::Macros;
         app.macros.open_popup(TreePopup::Delays);
         app.logs.open(find);
         pick_satellite(&mut app, action);
         assert_eq!(app.page, PageKind::Data);
-        assert_eq!(app.data_tab, tab);
+        assert_eq!(app.data.tab(), tab);
         assert!(
             macros_view(&mut app).popup.is_none(),
             "{name}: the popup closed"
         );
         assert!(app.logs.view().is_none(), "{name}: Logs closed");
-        assert_eq!(app.data_rows.len(), 1, "{name}: its tab's rows");
+        let rows = data_view(&mut app).lists.entities;
+        assert_eq!(rows.len(), 1, "{name}: its tab's rows");
     }
     let (mut app, _dir, _) = over_the_tree();
     pick_satellite(&mut app, HubAction::ToggleWindow);
@@ -249,7 +251,7 @@ fn hub_button_can_be_disabled() {
             }
             _other => panic!("hub draft open"),
         }
-        let path = state.data_scope();
+        let path = state.data.scope();
         state.apply(vec![Intent::Run(path, Command::Save)]);
     }
     harness.run_steps(2);

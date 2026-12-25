@@ -45,7 +45,7 @@ fn a_picked_area_is_selected_and_its_picture_shown() {
     let (harness, _dir) = with_a_shot();
     assert!(harness.has_label("Picture name"), "its name can be typed");
     let app = harness.state();
-    assert_eq!(app.data_tab, DataTab::ScreenCap, "the tab stays");
+    assert_eq!(app.data.tab, DataTab::ScreenCap, "the tab stays");
     assert_eq!(app.screen_cap.name, "Rec001");
     let shot = app.screen_cap.shot.as_ref().expect("a picture");
     let image = image::load_from_memory(&shot.png).expect("a PNG");
@@ -84,7 +84,7 @@ fn an_item_made_of_a_picture_is_one_undo_step() {
     let library = app.core.library.handle.library();
     let (_, program) = library
         .programs()
-        .by_id(app.selected_program.expect("a program"))
+        .by_id(app.data.selection.program.expect("a program"))
         .expect("it is there");
     let id = program
         .items
@@ -111,8 +111,10 @@ fn a_tool_lists_without_new_or_row_changes() {
     assert!(!harness.has_label("New Search Area"));
     let app = harness.state_mut();
     let path = app
-        .selected_data
-        .zip(app.selected_program)
+        .data
+        .selection
+        .entity
+        .zip(app.data.selection.program)
         .map(|(selection, program)| selection.path(program))
         .expect("a selection");
     assert!(!app.command_enabled(&path, sqyre_ui::Command::Delete));
@@ -184,7 +186,7 @@ fn one_hit() -> SearchOutput {
 #[test]
 fn match_check_looks_again_and_again_until_held() {
     let (mut app, search, _dir) = matching(vec![Ok(one_hit()), Ok(ScriptedSearch::nothing())]);
-    assert_eq!(app.data_tab, DataTab::MatchCheck, "an item keeps the tab");
+    assert_eq!(app.data.tab, DataTab::MatchCheck, "an item keeps the tab");
     check(&mut app);
     let checked = app.match_check.checked.as_ref().expect("a result");
     assert_eq!(checked.output.hits.len(), 1);

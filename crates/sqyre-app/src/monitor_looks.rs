@@ -148,8 +148,8 @@ impl SqyreApp {
     pub(crate) fn show_looks(&mut self) {
         let shown = Shown {
             page: self.page,
-            tab: self.data_tab,
-            data: self.selected_data,
+            tab: self.data.tab(),
+            data: self.data.entity(),
             action: self.macros.selected_action(),
             prompt: self.core.platform.prompts.pending().map(|asked| asked.id),
         };

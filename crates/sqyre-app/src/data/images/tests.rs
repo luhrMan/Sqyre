@@ -116,7 +116,7 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
             .map(|row| row.id)
             .expect("gold row");
         assert_eq!(
-            state.selected_variant,
+            state.data.selection.variant,
             Some(gold_id),
             "the picked variant is selected afterwards"
         );
@@ -211,7 +211,7 @@ fn a_first_picked_variant_is_original_with_the_picked_bytes() {
         .collect();
     assert_eq!(names, ["Original"], "an item's first variant is Original");
     assert_eq!(
-        state.selected_variant,
+        state.data.selection.variant,
         state.variant_rows.first().map(|row| row.id),
         "the picked variant is selected"
     );
@@ -531,8 +531,8 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        state.selected_program = Some(program_id);
-        state.selected_data = Some(DataSelection::SearchArea(area_id));
+        state.data.selection.program = Some(program_id);
+        state.data.selection.entity = Some(DataSelection::SearchArea(area_id));
     }
     harness.run_steps(2);
     let state = harness.state();

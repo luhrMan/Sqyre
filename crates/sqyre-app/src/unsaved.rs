@@ -4,15 +4,15 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, EntityId, EntityName};
+use sqyre_domain::kind;
 use sqyre_persist::{Library, Replace};
 use sqyre_ui::{Command, Intent, Path};
 
 use crate::confirms::PendingRename;
-use crate::data::draft::DataDesired;
 use crate::data::entities::DataTarget;
+use crate::data::{self, draft::DataDesired};
 use crate::macros::{self, MacroEdits};
-use crate::view::data::{DataSelection, DataTab};
+use crate::view::data::DataSelection;
 use crate::view::macros::TreePopup;
 use crate::view::overlays::{push_listed, UnsavedPrompt};
 use crate::view::PageKind;
@@ -48,11 +48,7 @@ pub(crate) struct Place {
     page: PageKind,
     right_panel: bool,
     macros: macros::Place,
-    data_tab: DataTab,
-    selected_program: Option<EntityId<kind::Program>>,
-    selected_broken_program: Option<EntityName<kind::Program>>,
-    selected_data: Option<DataSelection>,
-    selected_variant: Option<EntityId<kind::Variant>>,
+    data: data::Place,
 }
 
 /// What the user was doing when unsaved edits stood in its way.
@@ -88,11 +84,7 @@ impl SqyreApp {
             page: self.page,
             right_panel: self.core.settings.value.ui.right_panel_open,
             macros: self.macros.place(),
-            data_tab: self.data_tab,
-            selected_program: self.selected_program,
-            selected_broken_program: self.selected_broken_program.clone(),
-            selected_data: self.selected_data,
-            selected_variant: self.selected_variant,
+            data: self.data.place(),
         }
     }
 
@@ -100,11 +92,7 @@ impl SqyreApp {
         self.page = place.page;
         self.core.settings.value.ui.right_panel_open = place.right_panel;
         self.macros.go_to(place.macros);
-        self.data_tab = place.data_tab;
-        self.selected_program = place.selected_program;
-        self.selected_broken_program = place.selected_broken_program;
-        self.selected_data = place.selected_data;
-        self.selected_variant = place.selected_variant;
+        self.data.go_to(place.data);
         // The rows of both lists, the tree and the panels follow.
         self.refresh_derived();
     }
@@ -136,7 +124,7 @@ impl SqyreApp {
     pub(crate) fn renamed_variant(&self) -> Option<DataTarget> {
         let id = self.variant_name.of()?;
         let (Some(program), Some(DataSelection::Item(item))) =
-            (self.selected_program, self.selected_data)
+            (self.data.program(), self.data.entity())
         else {
             return None;
         };
@@ -354,7 +342,7 @@ impl SqyreApp {
 
     /// What the Data Editor's name field renames.
     fn data_name_target(&self) -> Option<DataTarget> {
-        let program = self.selected_program?;
+        let program = self.data.program()?;
         Some(match self.data_name.of()? {
             DataDesired::Program(id) => DataTarget::Program(id),
             DataDesired::Entity(entity) => DataTarget::Entity(program, entity),

@@ -166,14 +166,14 @@ pub fn match_check_path() -> Path {
 
 impl SqyreApp {
     fn tool_shows(&self, tab: DataTab) -> bool {
-        self.page == PageKind::Data && self.data_tab == tab && !self.run.is_running()
+        self.page == PageKind::Data && self.data.tab == tab && !self.run.is_running()
     }
 
     /// Start what the showing tool needs. Called as it is drawn, so a
     /// window nobody can see looks at nothing.
     pub(crate) fn run_tools(&mut self) {
         if self.tool_shows(DataTab::ScreenCap) {
-            let Some(DataSelection::SearchArea(area)) = self.selected_data else {
+            let Some(DataSelection::SearchArea(area)) = self.data.selection.entity else {
                 return;
             };
             let have = self.screen_cap.shot.as_ref().map(|shot| shot.area);
@@ -203,7 +203,7 @@ impl SqyreApp {
             .handle
             .library()
             .programs()
-            .by_id(self.selected_program?)?;
+            .by_id(self.data.selection.program?)?;
         let name = program
             .coordinates
             .values()
@@ -215,7 +215,7 @@ impl SqyreApp {
 
     /// Take the selected search area's picture.
     pub(crate) fn take_shot(&mut self) {
-        let Some(DataSelection::SearchArea(id)) = self.selected_data else {
+        let Some(DataSelection::SearchArea(id)) = self.data.selection.entity else {
             return;
         };
         if self.screen_cap.taking.is_some() {
@@ -307,7 +307,11 @@ impl SqyreApp {
     /// Make an item of the picture: its Original icon, in one step.
     pub(crate) fn item_from_shot(&mut self) {
         let library = self.core.library.handle.library();
-        let program = self.selected_program.and_then(|id| library.target(id));
+        let program = self
+            .data
+            .selection
+            .program
+            .and_then(|id| library.target(id));
         let (Some(shot), Some(program)) = (&self.screen_cap.shot, program) else {
             return;
         };
@@ -323,7 +327,7 @@ impl SqyreApp {
             item: Item::default(),
             original: PngImage::png(shot.png.clone()),
         };
-        let program = self.selected_program;
+        let program = self.data.selection.program;
         let op = Op::create(place, made);
         // A taken name got a counter.
         let named = self.core.commit_new(op, &screen_cap_path(), |library| {
@@ -346,7 +350,7 @@ impl SqyreApp {
             self.screen_cap.taking = None;
             let cap = &mut self.screen_cap;
             // Another area may have been selected since.
-            if self.selected_data == Some(DataSelection::SearchArea(area)) {
+            if self.data.selection.entity == Some(DataSelection::SearchArea(area)) {
                 match jobs.drain::<Result<Arc<[u8]>, ToolError>>(job) {
                     Some(Ok(png)) => cap.shot = Some(Shot { area, png }),
                     Some(Err(error)) => cap.said = error.to_string(),
@@ -405,7 +409,7 @@ impl SqyreApp {
     /// matched again only with something new.
     fn check_match(&mut self) {
         let (Some(DataSelection::Item(item)), Some(variant)) =
-            (self.selected_data, self.selected_variant)
+            (self.data.selection.entity, self.data.selection.variant)
         else {
             self.match_check.checked = None;
             return;
@@ -447,7 +451,9 @@ impl SqyreApp {
     fn start_match(&mut self, asked: &Asked, frozen: Option<ImageBuf>) -> Result<JobId, ToolError> {
         let library = self.core.library.handle.library();
         let program = self
-            .selected_program
+            .data
+            .selection
+            .program
             .and_then(|id| library.programs().by_id(id));
         let found = program.and_then(|(name, program)| {
             let (item_name, item) = program.items.by_id(asked.item)?;

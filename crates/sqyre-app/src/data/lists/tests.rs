@@ -8,7 +8,7 @@ use sqyre_ui::{App, Intent, Path};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, edit_action,
-    fixture_app, open_data_editor, search_palette, select_program,
+    fixture_app, open_data_editor, program_named, search_palette, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -52,10 +52,10 @@ fn data_editor_new_program_and_tabs_render() {
     harness.click_label("New programs");
     harness.run_steps(2);
     let state = harness.state();
+    let programs = state.core.library.handle.library().programs();
     assert!(
-        state.program_names.iter().any(|(_, n)| n == "New Program"),
-        "New in the search row made a program: {:?}",
-        state.program_names
+        programs.contains(&NameKey::of("New Program")),
+        "New in the search row made a program"
     );
     assert_eq!(
         state.data_name.text, "New Program",
@@ -128,21 +128,16 @@ fn the_item_grid_shows_every_item_and_selects_by_click() {
         .map(|variants| variants.iter().map(|bytes| &bytes[..]).collect())
         .collect();
     assert_eq!(variants, [[&b"Gold"[..], &b"Original"[..]]]);
-    let game = app
-        .program_names
-        .iter()
-        .find(|(_, name)| name == "Game")
-        .expect("Game")
-        .0;
+    let game = program_named(&app, "Game");
     select_program(&mut app, game);
-    app.data_tab = DataTab::Items;
+    app.data.tab = DataTab::Items;
     app.refresh_derived();
     let mut harness = open_data_editor(app);
     assert!(harness.has_label("Bag"));
     harness.click_label("Rope");
     harness.run_steps(2);
     let state = harness.state();
-    let Some(DataSelection::Item(id)) = state.selected_data else {
+    let Some(DataSelection::Item(id)) = state.data.selection.entity else {
         panic!("an item is selected");
     };
     let library = state.core.library.handle.library();
@@ -169,7 +164,7 @@ fn the_saved_program_icon_reaches_the_program_list_row() {
     assert!(harness.has_label("Game"), "the row paints beside its icon");
     harness.click_label("Game");
     harness.run_steps(2);
-    assert_eq!(harness.state().selected_program, Some(game));
+    assert_eq!(harness.state().data.selection.program, Some(game));
 }
 
 #[test]
@@ -210,8 +205,8 @@ fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
     for name in ["Zebra", "apple", "Mango"] {
         commit_item(&mut app, program, name);
     }
-    app.selected_program = Some(program);
-    app.data_tab = DataTab::Items;
+    app.data.selection.program = Some(program);
+    app.data.tab = DataTab::Items;
     for (sort, expected) in [
         (NameAsc, ["apple", "Mango", "Zebra"]),
         (NameDesc, ["Zebra", "Mango", "apple"]),
@@ -220,8 +215,15 @@ fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
         (Tags, ["apple", "Mango", "Zebra"]),
     ] {
         app.core.settings.value.ui.data_editor_items_sort = Retained::Known(sort);
-        app.recompute_data_rows();
-        let shown: Vec<&str> = app.data_rows.iter().map(|row| row.label.as_str()).collect();
+        app.data.rebuild_entities(&app.core);
+        let shown: Vec<&str> = app
+            .data
+            .lists
+            .open
+            .entities
+            .iter()
+            .map(|row| row.label.as_str())
+            .collect();
         assert_eq!(shown, expected, "{sort}");
     }
 }
@@ -305,7 +307,7 @@ fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
     let _item = commit_item(&mut app, game, "Bag");
     let _quest = commit_bound_program(&mut app, "Quest", "", "");
     let listed = |app: &SqyreApp| -> Vec<String> {
-        let names = app.program_rows.iter().map(|row| match row {
+        let names = app.data.lists.open.programs.iter().map(|row| match row {
             ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name, .. } => {
                 name.clone()
             }
@@ -321,10 +323,10 @@ fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
     app.core.settings.value.ui.show_empty_program_headers = false;
     app.apply(Vec::new());
     assert_eq!(listed(&app), ["Game"]);
-    app.program_query = "que".to_string();
-    app.recompute_program_rows();
+    app.data.lists.program_query = "que".to_string();
+    app.data.rebuild_programs(&app.core);
     assert_eq!(listed(&app), ["Quest"], "a search finds it");
-    app.program_query.clear();
+    app.data.lists.program_query.clear();
     app.select(&DataTab::Masks.path());
     assert_eq!(listed(&app), ["Game"], "the selected one stays");
     app.select(&DataTab::Programs.path());

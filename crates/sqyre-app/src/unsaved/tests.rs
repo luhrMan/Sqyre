@@ -9,7 +9,8 @@ use super::Answer;
 use crate::macros::MacroEdits;
 use crate::test_support::{
     answer, app_with_macro, commit_item, commit_program, edit_action, edit_macro_settings,
-    edit_yaml, fixture_app, insert_action, macros_view, set_global_delay, tagged_macro,
+    edit_yaml, fixture_app, insert_action, macros_view, select_program, set_global_delay,
+    tagged_macro,
 };
 use crate::view::data::DataSelection;
 use crate::view::macros::{MacroCenterKind, TreePopup};
@@ -327,7 +328,7 @@ fn moving_an_edited_overlay_button_asks_first() {
     let (mut app, _dir) = fixture_app();
     let game = commit_program(&mut app, "Game");
     tagged_macro(&mut app, "Farm", &[]);
-    app.selected_program = Some(game);
+    select_program(&mut app, game);
     app.apply(vec![
         Intent::Select(PageKind::Data.path()),
         Intent::Select(crate::view::data::DataTab::OverlayButtons.path()),

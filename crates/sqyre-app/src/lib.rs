@@ -69,12 +69,11 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_domain::{kind, EntityId, EntityName, Resolution, TagName};
-use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Retained, Settings};
+use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
     App, Command, Frame, FrameCx, ImageViewState, Intent, Jobs, LibraryCx, MaskScrimState, Path,
-    ProblemMark, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
-    ZoomPress,
+    ProblemMark, Problems, ProcessIconView, Segment, Severity, WindowPickerView, ZoomPress,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -84,10 +83,10 @@ use catalog::{
 };
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::{DataDesired, DataDraft};
-use data::entities::{data_target_at, name_in, DataTarget};
+use data::entities::data_target_at;
 use data::images::{DataDerivationKey, PendingImagePick};
-use data::lists::active_bucket;
 use data::window_picker::{ProgramIcon, WindowPicker};
+use data::DataPage;
 use draft_slot::Rebased;
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
@@ -103,9 +102,9 @@ use surfaces::Surface;
 use unsaved::{Answer, Then};
 use view::data::{
     broken_program_path, program_path, window_picker_path, AtlasCandidateRow, AtlasFormView,
-    DataCenterView, DataEntityRow, DataFormBody, DataFormView, DataPageView, DataSelection,
-    DataTab, ItemFormView, MaskFormView, MatchCheckToolView, NameRowView, OverlayButtonFormView,
-    PlaceFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView, VariantRow,
+    DataCenterView, DataFormBody, DataFormView, DataPageView, DataSelection, DataTab, ItemFormView,
+    MaskFormView, MatchCheckToolView, NameRowView, OverlayButtonFormView, PlaceFormView,
+    ProgramFormView, ScreenCapView, VariantRow,
 };
 use view::macros::{
     broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, TreePopup,
@@ -186,8 +185,6 @@ pub struct SqyreApp {
     /// hide/show (tray picks today) writes it.
     tray_hidden: bool,
     settings: SettingsPage,
-    /// Problems generation the row flags were last computed for.
-    problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
     status_seen: u64,
     recomputes: u64,
@@ -195,46 +192,14 @@ pub struct SqyreApp {
     refreshed: u64,
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
-    /// The Data Editor tab showing now.
-    data_tab: DataTab,
-    /// The selected program (loaded), by identity.
-    selected_program: Option<EntityId<kind::Program>>,
-    /// A selected program that does not load, by its typed name.
-    selected_broken_program: Option<EntityName<kind::Program>>,
-    /// Every loaded program: id and name as spelled (the list's rows
-    /// derive from it at refresh).
-    program_names: Vec<(EntityId<kind::Program>, String)>,
-    /// The program list's filter query and sort choice (session).
-    program_query: String,
-    program_sort: SortDir,
-    /// Derived program display rows (filtered, ordered, broken last).
-    program_rows: Vec<ProgramListRow>,
-    /// Per-entity-tab filter queries and sort choices (session),
-    /// indexed by `DataTab::entity_index`.
-    entity_queries: [String; 6],
-    entity_sorts: [SortDir; 6],
-    /// The items list's sort mirror: the search row toggles between
-    /// the name orders, folded back into the persisted
-    /// `data_editor_items_sort` when it is a name order.
-    items_sort: SortDir,
-    /// Derived entity rows for the active tab.
-    data_rows: Vec<DataEntityRow>,
-    /// The selected program entity, by kind and identity.
-    selected_data: Option<DataSelection>,
+    data: DataPage,
     /// The Data Editor draft (program meta or the selected entity).
     data_draft: Option<DataDraft>,
     /// The selected program's or entity's name being typed.
     data_name: NameEdit<DataDesired>,
-    /// The active resolution bucket of the selected program: the
-    /// bucket recorded at the primary resolution when it holds one,
-    /// else the first (map order). Points and search areas list and
-    /// edit in this bucket; New adds at it.
-    data_bucket: Option<Resolution>,
     /// The selected item's icon variants (derived rows).
     variant_rows: Vec<VariantRow>,
-    /// The item's variant selected for its image, and the variant
-    /// being renamed inline with its name text.
-    selected_variant: Option<EntityId<kind::Variant>>,
+    /// The variant being renamed inline, with its name text.
     variant_name: NameEdit<EntityId<kind::Variant>>,
     /// Derived image bytes (read at refresh, never per frame): the
     /// selected variant's, the selected mask's own image, and an
@@ -266,8 +231,6 @@ pub struct SqyreApp {
     record_request: Arc<AtomicBool>,
     /// The option under the pointer in an open place picker.
     hovered_option: Option<(sqyre_domain::EntityKind, String)>,
-    /// The Data Editor row under the pointer.
-    hovered_row: Option<Path>,
     /// The program window the hotkey tags follow.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     followed_window: Option<sqyre_ports::WindowInfo>,
@@ -345,10 +308,10 @@ impl SqyreApp {
         let snapshot = handle.library().clone();
         let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
         let lookup = Arc::new(LibraryLookup::new(snapshot));
-        let items_sort = saved_items_sort(&settings);
         let mut cx = FrameCx::new(problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let macros = MacroPage::new(adapters.monitors.monitors().len(), &settings.ui);
+        let data = DataPage::new(&settings.ui);
         let tray = adapters.tray.clone();
         let core = Core {
             library: LibraryData {
@@ -396,28 +359,14 @@ impl SqyreApp {
             shown: None,
             leaving: None,
             run: RunState::default(),
-            problem_gen: u64::MAX,
             status_seen: 0,
             recomputes: 0,
             refreshed: 0,
             page: PageKind::Macros,
-            data_tab: DataTab::Programs,
-            selected_program: None,
-            selected_broken_program: None,
-            program_names: Vec::new(),
-            program_query: String::new(),
-            program_sort: SortDir::Ascending,
-            program_rows: Vec::new(),
-            entity_queries: Default::default(),
-            entity_sorts: [SortDir::Ascending; 6],
-            items_sort,
-            data_rows: Vec::new(),
-            selected_data: None,
+            data,
             data_draft: None,
             data_name: NameEdit::default(),
-            data_bucket: None,
             variant_rows: Vec::new(),
-            selected_variant: None,
             variant_name: NameEdit::default(),
             item_image_bytes: None,
             area_image_bytes: None,
@@ -437,7 +386,6 @@ impl SqyreApp {
             settings: SettingsPage::default(),
             record_request: Arc::default(),
             hovered_option: None,
-            hovered_row: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             followed_window: None,
             palette: Palette::default(),
@@ -491,7 +439,7 @@ impl SqyreApp {
     pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
         self.core.library.live_filters = saved_hotkey_tags(&settings.value);
         self.macros.follow_settings(&settings.value.ui);
-        self.items_sort = saved_items_sort(&settings.value);
+        self.data.follow_settings(&settings.value.ui);
         self.core.settings = settings;
         self.overlay.follow_settings(&self.core);
     }
@@ -526,11 +474,8 @@ impl SqyreApp {
         }
         self.core.library.replace(handle);
         self.macros.reload(&self.core.report);
-        self.selected_program = None;
-        self.selected_broken_program = None;
-        self.selected_data = None;
+        self.data.reload();
         self.close_data_draft();
-        self.selected_variant = None;
         self.close_page_surfaces();
         self.program_window_icon = None;
         self.program_icon = None;
@@ -620,51 +565,17 @@ impl SqyreApp {
         self.derive_followed_tags();
         self.macros.rebuild_list(&self.core.library);
         self.macros.refresh(&self.core);
-        // The Data Editor's caches: program names, the selected
-        // program and entity, the active bucket, and the rows. The
-        // data draft rebases like the others when its base moved.
-        self.program_names = library
-            .programs()
-            .entries()
-            .map(|(id, name, _)| (id, name.as_str().to_string()))
-            .collect();
-        if self
-            .selected_broken_program
-            .as_ref()
-            .is_some_and(|name| !library.broken_programs().iter().any(|b| b.name() == name))
-        {
-            self.selected_broken_program = None;
-        }
-        if self.selected_broken_program.is_none()
-            && !self
-                .program_names
-                .iter()
-                .any(|(id, _)| Some(*id) == self.selected_program)
-        {
-            self.selected_program = self.program_names.first().map(|(id, _)| *id);
-            self.selected_data = None;
+        // The Data Editor's caches: the selected program and entity, and
+        // the rows. The data draft rebases like the others when its base
+        // moved.
+        if self.data.follow_selection(&library) {
             self.close_data_draft();
-        }
-        self.data_bucket = self
-            .selected_program
-            .and_then(|id| library.programs().by_id(id))
-            .map(|(_, program)| program)
-            .and_then(|program| active_bucket(program, self.core.library.primary));
-        if let (Some(program_id), Some(selection)) = (self.selected_program, self.selected_data) {
-            let (_, program) = library
-                .programs()
-                .by_id(program_id)
-                .expect("selected program held above");
-            if name_in(program, selection).is_none() {
-                self.selected_data = None;
-                self.close_data_draft();
-            }
         }
         if let Some(mut draft) = self.data_draft.take() {
             let rebased = draft.rebase(&library);
             if rebased == Rebased::Moved {
                 self.core.report.problems.lock().warning(
-                    self.data_scope(),
+                    self.data.scope(),
                     format!(
                         "This {} changed elsewhere; your edits still apply on top of the new version",
                         draft.noun()
@@ -682,8 +593,7 @@ impl SqyreApp {
                 self.overlay_current_macro = name;
             }
         }
-        self.recompute_program_rows();
-        self.recompute_data_rows();
+        self.data.rebuild_lists(&self.core);
 
         self.core.library.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.core.library.catalog = Arc::new(LibraryCatalog::new(
@@ -730,33 +640,14 @@ impl SqyreApp {
     /// so a frame without a problems change computes nothing.
     fn refresh_problem_flags(&mut self) {
         self.macros.mark_problems(&self.core);
-        let problems = self.core.report.problems.lock();
-        if problems.generation() == self.problem_gen {
-            return;
-        }
-        self.problem_gen = problems.generation();
-        for row in &mut self.program_rows {
-            if let ProgramListRow::Loaded { id, problem, .. } = row {
-                // At the program or below it (its running-program
-                // row included): the list row carries the mark (I17).
-                let base = program_path(*id);
-                *problem = ProblemMark::of(
-                    problems
-                        .iter()
-                        .filter(|p| p.scope.segments().starts_with(base.segments())),
-                );
-            }
-        }
-        for row in &mut self.data_rows {
-            row.problem = ProblemMark::of(problems.at(&row.path));
-        }
+        self.data.mark_problems(&self.core);
     }
 
     /// The overlay's part of a frame: the buttons and the marks on the
     /// desktop follow what shows here, then what was done to the buttons
     /// is carried out.
     fn sync_overlay(&mut self) {
-        let selected = if let Some(DataSelection::OverlayButton(id)) = self.selected_data {
+        let selected = if let Some(DataSelection::OverlayButton(id)) = self.data.entity() {
             Some(id)
         } else {
             None
@@ -767,7 +658,7 @@ impl SqyreApp {
             None
         };
         let editing = Editing {
-            tab_shows: self.page == PageKind::Data && self.data_tab == DataTab::OverlayButtons,
+            tab_shows: self.page == PageKind::Data && self.data.tab() == DataTab::OverlayButtons,
             selected,
             draft,
         };
@@ -851,7 +742,7 @@ impl SqyreApp {
                 Request::Launch(name, origin) => self.launch(&name, origin),
                 Request::ToggleWindow => self.set_tray_visible(self.tray_hidden),
                 Request::NewEntity(tab) => {
-                    self.data_tab = tab;
+                    self.data.go_to_tab(tab);
                     self.run_command(&Path::named("center"), Command::New);
                 }
             }
@@ -877,7 +768,7 @@ impl SqyreApp {
     }
 
     fn select(&mut self, path: &Path) {
-        if self.page == PageKind::Data && self.select_data_path(path) {
+        if self.page == PageKind::Data && self.data.select(&self.core, path) {
             return;
         }
         if self.settings.select(&self.core.platform, path) || self.macros.select(path) {
@@ -890,16 +781,7 @@ impl SqyreApp {
                 // by display-row index: it has no identity, only its
                 // name; selecting it shows its Programs-tab centre.
                 if self.page == PageKind::Data {
-                    if let Some(ProgramListRow::Broken { name, .. }) = self.program_rows.get(*index)
-                    {
-                        self.selected_broken_program =
-                            Some(EntityName::<kind::Program>::new(name.clone()));
-                        self.selected_program = None;
-                        self.selected_data = None;
-                        self.selected_variant = None;
-                        self.data_tab = DataTab::Programs;
-                        self.data_rows.clear();
-                    }
+                    self.data.select_broken(*index);
                     return;
                 }
                 self.macros.select_broken(&self.core, *index);
@@ -913,17 +795,8 @@ impl SqyreApp {
                 }
                 // A Data Editor tab.
                 if let Some(tab) = DataTab::from_path_name(name) {
-                    self.data_tab = tab;
+                    self.data.show_tab(&self.core, tab);
                     self.reset_tools();
-                    if self
-                        .selected_data
-                        .is_some_and(|selection| !tab.lists(selection))
-                    {
-                        self.selected_data = None;
-                        self.selected_variant = None;
-                    }
-                    self.recompute_program_rows();
-                    self.recompute_data_rows();
                 }
             }
             _ => {}
@@ -1120,36 +993,7 @@ impl SqyreApp {
         // picker renames the button; every other edit (form fields,
         // canvases, atlas member edits) re-measures the data draft.
         if self.page == PageKind::Data {
-            if path.has_field("search") {
-                if path.has_named("list") {
-                    self.recompute_program_rows();
-                } else {
-                    if self.data_tab.entity_index() == DataTab::Items.entity_index() {
-                        match self
-                            .core
-                            .settings
-                            .value
-                            .ui
-                            .data_editor_items_sort
-                            .effective()
-                        {
-                            sqyre_domain::CatalogItemSort::NameAsc
-                            | sqyre_domain::CatalogItemSort::NameDesc => {
-                                self.core.settings.value.ui.data_editor_items_sort =
-                                    Retained::Known(match self.items_sort {
-                                        SortDir::Ascending => {
-                                            sqyre_domain::CatalogItemSort::NameAsc
-                                        }
-                                        SortDir::Descending => {
-                                            sqyre_domain::CatalogItemSort::NameDesc
-                                        }
-                                    });
-                            }
-                            _ => {}
-                        }
-                    }
-                    self.recompute_data_rows();
-                }
+            if self.data.searched(&mut self.core, path) {
                 return;
             }
             if path.has_field("entity-name") || path.has_field("variant-name") {
@@ -1199,24 +1043,11 @@ impl SqyreApp {
         let library = self.core.library.handle.library();
         match command {
             Command::New => gate.may_change(),
-            Command::Duplicate | Command::Rename => {
-                // A Data Editor target by its path, else a macro.
-                if let Some(target) = data_target_at(path) {
-                    return self.data_command_may(target, command) && gate.may_change();
-                }
-                self.macros.may(path, command, library, &gate)
-            }
-            Command::Delete => {
-                // A broken program's only command, a Data Editor
-                // target's delete, a broken macro's only command,
-                // and a loaded macro's delete with everything else.
-                let broken_program =
-                    path.has_field("broken-program") && self.selected_broken_program.is_some();
-                if broken_program {
-                    return gate.may_change();
-                }
-                if let Some(target) = data_target_at(path) {
-                    return self.data_command_may(target, command) && gate.may_change();
+            Command::Duplicate | Command::Rename | Command::Delete => {
+                // A Data Editor target or broken program by its path,
+                // else the Macros page's.
+                if data_target_at(path).is_some() || path.has_field("broken-program") {
+                    return self.data.may(path, command, library, &gate);
                 }
                 self.macros.may(path, command, library, &gate)
             }
@@ -1383,9 +1214,9 @@ impl SqyreApp {
                     // The centre list's search row New makes an entity
                     // of the active tab; the program list's, a program.
                     if path.has_named("center") {
-                        self.new_data_entity(path);
+                        self.data.new_entity(&mut self.core, path);
                     } else {
-                        self.new_program();
+                        self.data.new_program(&mut self.core);
                     }
                     return;
                 }
@@ -1408,7 +1239,7 @@ impl SqyreApp {
             }
             Command::Duplicate => {
                 if let Some(target) = data_target_at(path) {
-                    self.duplicate_data(target);
+                    self.data.duplicate(&mut self.core, target);
                 } else {
                     self.macros.duplicate(&mut self.core, path);
                 }
@@ -1549,14 +1380,6 @@ fn saved_hotkey_tags(settings: &Settings) -> Vec<TagName> {
     saved.iter().map(TagName::new).collect()
 }
 
-/// The item list's saved order.
-fn saved_items_sort(settings: &Settings) -> SortDir {
-    match settings.ui.data_editor_items_sort.effective() {
-        sqyre_domain::CatalogItemSort::NameDesc => SortDir::Descending,
-        _ => SortDir::Ascending,
-    }
-}
-
 impl App for SqyreApp {
     type Root<'a> = ShellRootView<'a>;
 
@@ -1600,13 +1423,7 @@ impl App for SqyreApp {
         self.sync_forms();
         self.core.cx.set_ask_before_close(self.any_unsaved());
         self.refresh_problem_flags();
-        if self.data_derived_for
-            != Some(DataDerivationKey {
-                program: self.selected_program,
-                selection: self.selected_data,
-                variant: self.selected_variant,
-            })
-        {
+        if self.data_images_moved() {
             self.derive_data_images();
             self.reset_tools();
         }
@@ -1672,7 +1489,7 @@ impl App for SqyreApp {
         // app, which that borrow forbids).
         let selected_path = match self.page {
             PageKind::Macros => self.macros.shortcut_path(),
-            PageKind::Data => Some(self.data_scope()),
+            PageKind::Data => Some(self.data.scope()),
             PageKind::Settings => None,
         };
         // Stands in for an action's form, on either page that has one.
@@ -1686,48 +1503,28 @@ impl App for SqyreApp {
         let data_page = if self.page == PageKind::Data {
             Some({
                 let program_rename_enabled = self
-                    .selected_program
+                    .data
+                    .program()
                     .is_some_and(|id| self.command_enabled(&program_path(id), Command::Rename));
-                let entity_path = self.data_scope();
+                let entity_path = self.data.scope();
                 let entity_rename_enabled = self.data_draft.as_ref().is_some_and(|draft| {
                     !matches!(draft, DataDraft::Program(_) | DataDraft::OverlayButton(_))
                 }) && self
                     .command_enabled(&entity_path, Command::Rename);
                 let image_actions_enabled = self.gate().may_change() && self.image_pick.is_none();
-                let variant_rename_enabled = match (
-                    self.selected_program,
-                    self.selected_data,
-                    self.selected_variant,
-                ) {
-                    (Some(program), Some(DataSelection::Item(item)), Some(variant)) => self
-                        .command_enabled(
-                            &DataTarget::Variant(program, item, variant).path(),
-                            Command::Rename,
-                        ),
-                    _ => false,
-                };
-                let broken_program = self.selected_broken_program.as_ref().and_then(|name| {
-                    self.core
-                        .library
-                        .handle
-                        .library()
-                        .broken_programs()
-                        .iter()
-                        .find(|b| b.name() == name)
-                        .map(|b| (name.as_str().to_string(), b.error().to_string()))
-                });
-                let broken_delete_enabled = broken_program.is_some()
-                    && self.command_enabled(&broken_program_path(), Command::Delete);
-                let monitor_size = self
-                    .data_bucket
-                    .map_or((1, 1), |bucket| (bucket.width.get(), bucket.height.get()));
+                let variant_rename_enabled = self
+                    .data
+                    .variant()
+                    .is_some_and(|variant| self.command_enabled(&variant.path(), Command::Rename));
+                let broken_delete_enabled =
+                    self.command_enabled(&broken_program_path(), Command::Delete);
                 let library = self.core.library.handle.library();
-                let recorded_scale = self
-                    .selected_program
-                    .and_then(|id| library.programs().by_id(id))
-                    .zip(self.data_bucket)
-                    .and_then(|((_, program), bucket)| program.coordinates.get(&bucket))
-                    .map_or(1.0, |coordinates| coordinates.scale);
+                let (monitor_size, recorded_scale) = self
+                    .data
+                    .recording(&self.core.library)
+                    .map_or(((1, 1), 1.0), |(at, recorded)| {
+                        ((at.width.get(), at.height.get()), recorded.scale)
+                    });
                 // The saved image is of the saved place: a moved
                 // box shows the screen under it instead.
                 let area_image = match &self.data_draft {
@@ -1773,6 +1570,7 @@ impl App for SqyreApp {
                         error: picker.error.as_deref(),
                         fresh: window_open_now,
                     });
+                let shown = self.data.view(library, &self.core.settings.value.ui);
                 let (body, program_form) = match &mut self.data_draft {
                     Some(DataDraft::Item(open)) => (
                         DataFormBody::Item(Box::new(ItemFormView {
@@ -1784,7 +1582,7 @@ impl App for SqyreApp {
                             draft: &mut open.draft,
                             dirty,
                             variants: &self.variant_rows,
-                            selected_variant: self.selected_variant,
+                            selected_variant: shown.selected_variant,
                             renaming: &mut self.variant_name,
                             variant_rename_enabled,
                             pick_enabled: image_actions_enabled,
@@ -1889,24 +1687,24 @@ impl App for SqyreApp {
                             picker: window_picker_view,
                         }),
                     ),
-                    None if self.data_tab == DataTab::ScreenCap => (
+                    None if shown.tab == DataTab::ScreenCap => (
                         DataFormBody::ScreenCap(ScreenCapView {
                             cap: &mut self.screen_cap,
-                            area: self.selected_data.is_some(),
+                            area: shown.selected_path.is_some(),
                             may_change: image_actions_enabled,
                         }),
                         None,
                     ),
-                    None if self.data_tab == DataTab::MatchCheck => (
+                    None if shown.tab == DataTab::MatchCheck => (
                         DataFormBody::MatchCheck(MatchCheckToolView {
                             check: &mut self.match_check,
                             variants: &self.variant_rows,
-                            selected_variant: self.selected_variant,
+                            selected_variant: shown.selected_variant,
                         }),
                         None,
                     ),
                     None => (
-                        DataFormBody::None(match self.data_tab {
+                        DataFormBody::None(match shown.tab {
                             DataTab::Programs | DataTab::ScreenCap | DataTab::MatchCheck => "",
                             DataTab::Items => "Select an item",
                             DataTab::Points => "Select a point",
@@ -1918,49 +1716,19 @@ impl App for SqyreApp {
                         None,
                     ),
                 };
-                let tab_index = self.data_tab.entity_index().unwrap_or(0);
-                let sort: Option<&mut SortDir> = match self.data_tab {
-                    DataTab::Programs => None,
-                    DataTab::Items | DataTab::MatchCheck => match self
-                        .core
-                        .settings
-                        .value
-                        .ui
-                        .data_editor_items_sort
-                        .effective()
-                    {
-                        sqyre_domain::CatalogItemSort::NameAsc
-                        | sqyre_domain::CatalogItemSort::NameDesc => Some(&mut self.items_sort),
-                        _ => None,
-                    },
-                    _ => Some(&mut self.entity_sorts[tab_index]),
-                };
                 Box::new(DataPageView {
-                    list: ProgramListView {
-                        programs: &self.program_rows,
-                        selected: self.selected_program,
-                        selected_broken: self
-                            .selected_broken_program
-                            .as_ref()
-                            .map(|name| name.as_str()),
-                        query: &mut self.program_query,
-                        sort: &mut self.program_sort,
-                        tab: self.data_tab,
-                    },
+                    list: shown.lists.programs,
                     center: DataCenterView {
-                        tab: self.data_tab,
-                        rows: &self.data_rows,
+                        tab: shown.tab,
+                        rows: shown.lists.entities,
                         item_icons: &self.core.library.item_icons,
-                        selected_path: self
-                            .selected_data
-                            .zip(self.selected_program)
-                            .map(|(selection, program)| selection.path(program)),
-                        hovered: &mut self.hovered_row,
-                        query: &mut self.entity_queries[tab_index],
-                        sort,
-                        program_selected: self.selected_program.is_some(),
+                        selected_path: shown.selected_path,
+                        hovered: shown.lists.hovered,
+                        query: shown.lists.query,
+                        sort: shown.lists.sort,
+                        program_selected: shown.program_selected,
                         program_form,
-                        broken: broken_program,
+                        broken: shown.broken,
                         broken_delete_enabled,
                         confirm_delete: data_confirm,
                     },
@@ -2113,7 +1881,7 @@ impl App for SqyreApp {
             .save(&self.core.library.data_dir, &self.core.report)
         {
             self.overlay.follow_settings(&self.core);
-            self.recompute_program_rows();
+            self.data.rebuild_programs(&self.core);
         }
         // A settled settings change rebuilds the Android kit (its
         // run options changed); an unchanged batch rebuilds

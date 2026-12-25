@@ -177,22 +177,36 @@ fn picked_variant_name(
 /// selected program, entity and variant.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct DataDerivationKey {
-    pub(crate) program: Option<EntityId<kind::Program>>,
-    pub(crate) selection: Option<DataSelection>,
-    pub(crate) variant: Option<EntityId<kind::Variant>>,
+    program: Option<EntityId<kind::Program>>,
+    selection: Option<DataSelection>,
+    variant: Option<EntityId<kind::Variant>>,
 }
 
 impl SqyreApp {
+    fn derivation_key(&self) -> DataDerivationKey {
+        DataDerivationKey {
+            program: self.data.selection.program,
+            selection: self.data.selection.entity,
+            variant: self.data.selection.variant,
+        }
+    }
+
+    /// Whether something else is selected than what the images were
+    /// derived for.
+    pub(crate) fn data_images_moved(&self) -> bool {
+        self.data_derived_for != Some(self.derivation_key())
+    }
+
     /// The item form's pick: a new variant's image, picked off the
     /// UI thread (the `FilePicker` blocks, so it rides a Job like
     /// the window list, never a frame).
     pub(crate) fn start_variant_pick(&mut self) {
         let (Some(program), Some(DataSelection::Item(item))) =
-            (self.selected_program, self.selected_data)
+            (self.data.selection.program, self.data.selection.entity)
         else {
             return;
         };
-        if self.page != PageKind::Data || self.data_tab != DataTab::Items {
+        if self.page != PageKind::Data || self.data.tab != DataTab::Items {
             return;
         }
         self.start_image_pick(
@@ -205,11 +219,11 @@ impl SqyreApp {
     /// had. Same shape as the variant pick.
     pub(crate) fn start_mask_pick(&mut self) {
         let (Some(program), Some(DataSelection::Mask(mask))) =
-            (self.selected_program, self.selected_data)
+            (self.data.selection.program, self.data.selection.entity)
         else {
             return;
         };
-        if self.page != PageKind::Data || self.data_tab != DataTab::Masks {
+        if self.page != PageKind::Data || self.data.tab != DataTab::Masks {
             return;
         }
         self.start_image_pick(ImagePickTarget::Mask { program, mask }, "Pick mask image");
@@ -248,14 +262,14 @@ impl SqyreApp {
             self.page == PageKind::Data
                 && match pending.target {
                     ImagePickTarget::Variant { program, item } => {
-                        self.data_tab == DataTab::Items
-                            && self.selected_program == Some(program)
-                            && self.selected_data == Some(DataSelection::Item(item))
+                        self.data.tab == DataTab::Items
+                            && self.data.selection.program == Some(program)
+                            && self.data.selection.entity == Some(DataSelection::Item(item))
                     }
                     ImagePickTarget::Mask { program, mask } => {
-                        self.data_tab == DataTab::Masks
-                            && self.selected_program == Some(program)
-                            && self.selected_data == Some(DataSelection::Mask(mask))
+                        self.data.tab == DataTab::Masks
+                            && self.data.selection.program == Some(program)
+                            && self.data.selection.entity == Some(DataSelection::Mask(mask))
                     }
                 }
         });
@@ -335,7 +349,7 @@ impl SqyreApp {
         );
         if let Some(id) = commit_new_variant(&mut self.core, op, scope, item) {
             self.core.report.forget(scope);
-            self.selected_variant = Some(id);
+            self.data.selection.variant = Some(id);
         }
     }
 
@@ -372,29 +386,29 @@ impl SqyreApp {
         self.mask_has_image = false;
         self.atlas_candidates.clear();
         self.atlas_member_paths.clear();
-        let Some(program_id) = self.selected_program else {
-            self.selected_variant = None;
+        let Some(program_id) = self.data.selection.program else {
+            self.data.selection.variant = None;
             self.data_derived_for = Some(DataDerivationKey {
                 program: None,
-                selection: self.selected_data,
-                variant: self.selected_variant,
+                selection: self.data.selection.entity,
+                variant: self.data.selection.variant,
             });
             self.sync_program_icon();
             return;
         };
         let library = self.core.library.handle.library().clone();
         let Some((program_name, program)) = library.programs().by_id(program_id) else {
-            self.selected_variant = None;
+            self.data.selection.variant = None;
             self.data_derived_for = Some(DataDerivationKey {
                 program: None,
-                selection: self.selected_data,
-                variant: self.selected_variant,
+                selection: self.data.selection.entity,
+                variant: self.data.selection.variant,
             });
             self.sync_program_icon();
             return;
         };
         let program_name = program_name.clone();
-        match self.selected_data {
+        match self.data.selection.entity {
             Some(DataSelection::Item(item_id)) => {
                 let item_path = DataSelection::Item(item_id).path(program_id);
                 let entries: Vec<(EntityId<kind::Variant>, String)> = library
@@ -416,12 +430,12 @@ impl SqyreApp {
                     .collect();
                 if !entries
                     .iter()
-                    .any(|(id, _)| Some(*id) == self.selected_variant)
+                    .any(|(id, _)| Some(*id) == self.data.selection.variant)
                 {
-                    self.selected_variant = entries.first().map(|(id, _)| *id);
+                    self.data.selection.variant = entries.first().map(|(id, _)| *id);
                 }
                 if let (Some(selected), Some((item_name, _))) =
-                    (self.selected_variant, program.items.by_id(item_id))
+                    (self.data.selection.variant, program.items.by_id(item_id))
                 {
                     let files = self.core.library.catalog.variant_files(
                         program_name.key(),
@@ -480,8 +494,9 @@ impl SqyreApp {
                         .unwrap_or_default(),
                 };
                 let bucket = self
-                    .data_bucket
-                    .and_then(|bucket| program.coordinates.get(&bucket));
+                    .data
+                    .recording(&self.core.library)
+                    .map(|(_, coordinates)| coordinates);
                 let resolve = |target: &sqyre_domain::AtlasTarget| -> Option<Path> {
                     let coordinates = bucket?;
                     match target {
@@ -543,14 +558,14 @@ impl SqyreApp {
                 }
             }
             _ => {
-                self.selected_variant = None;
+                self.data.selection.variant = None;
                 // No entity selected: the Programs tab's form.
                 // Its saved process icon (when one is on disk)
                 // leads the running-program row while the draft
                 // path is the saved path (`sync_program_icon`);
                 // freshen its entry in the icons map the walk
                 // reads, as at refresh.
-                if self.selected_data.is_none() {
+                if self.data.selection.entity.is_none() {
                     if let Some(path) =
                         library.process_icon_file(&self.core.library.data_dir, program_name.key())
                     {
@@ -566,11 +581,7 @@ impl SqyreApp {
                 }
             }
         }
-        self.data_derived_for = Some(DataDerivationKey {
-            program: self.selected_program,
-            selection: self.selected_data,
-            variant: self.selected_variant,
-        });
+        self.data_derived_for = Some(self.derivation_key());
         self.sync_program_icon();
     }
 }

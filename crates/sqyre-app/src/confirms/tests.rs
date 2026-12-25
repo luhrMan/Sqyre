@@ -10,7 +10,7 @@ use crate::test_support::{
     app_with_macro, commit_item, commit_program, first_macro, fixture_app, macro_named,
     macros_view, tagged_macro,
 };
-use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::data::{program_path, DataSelection};
 use crate::view::overlays::replace_path;
 use crate::view::PageKind;
 
@@ -547,9 +547,7 @@ fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
         commit_item(&mut app, game, "Gem");
         let sword = commit_item(&mut app, game, "Sword");
         app.page = PageKind::Data;
-        app.data_tab = DataTab::Items;
-        app.selected_program = Some(game);
-        app.selected_data = Some(DataSelection::Item(sword));
+        app.select(&DataSelection::Item(sword).path(game));
         app.sync_forms();
         app.data_name.text = "Gem".to_string();
         app.run_command(&DataSelection::Item(sword).path(game), Command::Rename);

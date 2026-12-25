@@ -6,7 +6,6 @@ use sqyre_ports::outline_geometry::marker_rect;
 use sqyre_ports::DesktopRect;
 
 use crate::data::draft::{DataDesired, DataDraft};
-use crate::data::entities::{data_target_at, DataTarget};
 use crate::placement::{area_rect, placed_area, placed_point, point_place, PlaceCtx};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
@@ -35,19 +34,15 @@ impl SqyreApp {
 
     /// The Points or Search Areas tab's place, as its form has it.
     fn previewed_entity(&self) -> Option<DesktopRect> {
-        let hovered = self.hovered_row.as_ref().and_then(data_target_at);
-        let hovered = hovered.and_then(|target| match target {
-            DataTarget::Entity(_, entity) => Some(entity),
-            DataTarget::Program(_) | DataTarget::Variant(_, _, _) => None,
-        });
         // Not Screen Cap's: the box would be in its picture.
         let shown = |selection: &DataSelection| {
-            selection.tab() == self.data_tab
-                && matches!(self.data_tab, DataTab::Points | DataTab::SearchAreas)
+            selection.tab() == self.data.tab()
+                && matches!(self.data.tab(), DataTab::Points | DataTab::SearchAreas)
         };
-        let selection = hovered.filter(shown).or(self.selected_data.filter(shown))?;
+        let hovered = self.data.hovered().filter(shown);
+        let selection = hovered.or(self.data.entity().filter(shown))?;
         let library = self.core.library.handle.library();
-        let (_, program) = library.programs().by_id(self.selected_program?)?;
+        let (_, program) = library.programs().by_id(self.data.program()?)?;
         let draft = self.data_draft.as_ref();
         let draft = draft.filter(|draft| draft.edits() == DataDesired::Entity(selection));
         let ctx = PlaceCtx::now(&self.core);

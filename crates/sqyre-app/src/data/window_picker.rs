@@ -5,7 +5,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use sqyre_domain::{kind, EntityId, NameKey};
+use sqyre_domain::{kind, EntityId};
 use sqyre_ports::{FocusError, ProcessIcon, WindowInfo};
 use sqyre_ui::{name_matches, JobId, WindowPickerRow};
 
@@ -68,12 +68,12 @@ impl SqyreApp {
     /// closes its surfaces (`surfaces.md`).
     pub(crate) fn sync_window_picker(&mut self) {
         let valid = self.page == PageKind::Data
-            && self.data_tab == DataTab::Programs
+            && self.data.tab == DataTab::Programs
             && self
                 .window_picker
                 .as_ref()
-                .is_some_and(|picker| Some(picker.program) == self.selected_program)
-            && matches!(&self.data_draft, Some(DataDraft::Program(open)) if Some(open.id()) == self.selected_program);
+                .is_some_and(|picker| Some(picker.program) == self.data.selection.program)
+            && matches!(&self.data_draft, Some(DataDraft::Program(open)) if Some(open.id()) == self.data.selection.program);
         if !valid {
             self.window_picker = None;
             self.window_picker_seen_open = false;
@@ -85,8 +85,8 @@ impl SqyreApp {
     /// probe. Reopening the open picker keeps its list and query.
     pub(crate) fn open_window_picker(&mut self, program: EntityId<kind::Program>) {
         if self.page != PageKind::Data
-            || self.data_tab != DataTab::Programs
-            || self.selected_program != Some(program)
+            || self.data.tab != DataTab::Programs
+            || self.data.selection.program != Some(program)
         {
             return;
         }
@@ -240,7 +240,7 @@ impl SqyreApp {
         };
         self.window_picker_seen_open = false;
         let program = picker.program;
-        if self.selected_program != Some(program) {
+        if self.data.selection.program != Some(program) {
             return;
         }
         if let Some(DataDraft::Program(open)) = &mut self.data_draft {
@@ -270,7 +270,7 @@ impl SqyreApp {
         self.program_window_icon = None;
         self.measure_data();
         self.sync_program_icon();
-        if let Some(program) = self.selected_program {
+        if let Some(program) = self.data.selection.program {
             self.core.report.forget(&running_program_path(program));
         }
     }
@@ -280,7 +280,7 @@ impl SqyreApp {
     /// revealer service. Success clears any earlier failure at
     /// the row; failure is a problem there, never silence.
     pub(crate) fn reveal_program_folder(&mut self) {
-        let Some(program) = self.selected_program else {
+        let Some(program) = self.data.selection.program else {
             return;
         };
         let path = match &self.data_draft {
@@ -312,7 +312,7 @@ impl SqyreApp {
     /// path is the saved path, else the window glyph (`None`).
     pub(crate) fn sync_program_icon(&mut self) {
         let binding = match &self.data_draft {
-            Some(DataDraft::Program(open)) if Some(open.id()) == self.selected_program => (
+            Some(DataDraft::Program(open)) if Some(open.id()) == self.data.selection.program => (
                 open.draft.value.process_path.clone(),
                 open.draft.value.window_title.clone(),
             ),
@@ -333,26 +333,12 @@ impl SqyreApp {
         }
         // The saved icon while the draft path is the saved path
         // (the library's meta, read here once per sync).
-        let saved = self.selected_program.and_then(|program_id| {
-            let saved_path = self
-                .core
-                .library
-                .handle
-                .library()
-                .programs()
-                .by_id(program_id)
-                .map(|(_, program)| program.meta.process_path.clone());
-            let key = self
-                .program_names
-                .iter()
-                .find(|(id, _)| *id == program_id)
-                .map(|(_, name)| NameKey::of(name));
-            match (key, saved_path) {
-                (Some(key), Some(saved_path)) if saved_path == binding.0 => {
-                    self.core.library.program_icons.get(&key).cloned()
-                }
-                _ => None,
-            }
+        let saved = self.data.selection.program.and_then(|program_id| {
+            let library = &self.core.library;
+            let (name, program) = library.handle.library().programs().by_id(program_id)?;
+            let icon = library.program_icons.get(name.key());
+            icon.filter(|_| program.meta.process_path == binding.0)
+                .cloned()
         });
         self.program_icon = saved.map(ProgramIcon::Saved);
     }

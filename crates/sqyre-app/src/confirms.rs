@@ -9,7 +9,7 @@ use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEnti
 use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
 use sqyre_ui::{Command, Intent, Path};
 
-use crate::data::entities::{data_target_at, selection_name, DataTarget};
+use crate::data::entities::selection_name;
 use crate::macros::{MacroEdits, Saving, YamlName};
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
@@ -136,46 +136,8 @@ impl SqyreApp {
 
     fn delete_op_for(&self, path: &Path) -> Option<(Op, String)> {
         let library = self.core.library.handle.library();
-        if path.has_field("broken-program") {
-            let name = self.selected_broken_program.clone()?;
-            return Some((
-                Op::delete_broken_program(name.clone()),
-                format!("Delete program {}?", name.as_str()),
-            ));
-        }
-        if path.has_field("mask-image-remove") {
-            let (Some(_program), Some(DataSelection::Mask(id))) =
-                (self.selected_program, self.selected_data)
-            else {
-                return None;
-            };
-            let name = selection_name(library, DataSelection::Mask(id))?;
-            let target = library.target::<kind::Mask>(id)?;
-            return Some((
-                Op::set_mask_image(target, None),
-                format!(
-                    "Remove the mask image for “{name}”? Searches fall back to the shape settings."
-                ),
-            ));
-        }
-        if let Some(target) = data_target_at(path) {
-            let name = target.name(library)?;
-            let op = match target {
-                DataTarget::Program(id) => Op::delete(library.target(id)?),
-                DataTarget::Variant(_, _, id) => Op::delete(library.target(id)?),
-                DataTarget::Entity(_, entity) => match entity {
-                    DataSelection::Item(id) => Op::delete(library.target(id)?),
-                    DataSelection::Point(id) => Op::delete(library.target(id)?),
-                    DataSelection::SearchArea(id) => Op::delete(library.target(id)?),
-                    DataSelection::Mask(id) => Op::delete(library.target(id)?),
-                    DataSelection::Atlas(id) => Op::delete(library.target(id)?),
-                    DataSelection::OverlayButton(id) => Op::delete(library.target(id)?),
-                },
-            };
-            let noun = target.kind().spec().noun;
-            return Some((op, format!("Delete {noun} {name}?")));
-        }
-        self.macros.delete_op(library, path)
+        let data = self.data.delete_op(library, path);
+        data.or_else(|| self.macros.delete_op(library, path))
     }
 
     /// Ask first (a destructive command): preview the delete, remember
@@ -548,12 +510,8 @@ impl SqyreApp {
                 program, picked, ..
             } => {
                 let key = sqyre_domain::NameKey::of(picked);
-                let library = self.core.library.handle.library().clone();
-                if let Some((_, program_value)) = library.programs().by_id(*program) {
-                    if let Some(new_id) = program_value.overlay_buttons.id(&key) {
-                        self.selected_data = Some(DataSelection::OverlayButton(new_id));
-                    }
-                }
+                let library = self.core.library.handle.library();
+                self.data.select_button(library, *program, &key);
             }
             PendingRename::Yaml { decoded_name, .. } => {
                 if let Some(id) = self

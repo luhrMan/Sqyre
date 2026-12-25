@@ -7,9 +7,11 @@ use sqyre_domain::{
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
+use crate::data;
 use crate::macros::{MacroEdits, Shown};
 use crate::run::RunState;
 use crate::settings::action_defaults::new_action;
+use crate::view::data::program_path;
 use crate::view::macros::{macro_settings_path, MacroListRow};
 use crate::view::settings::SettingsPageView;
 use crate::SqyreApp;
@@ -127,11 +129,7 @@ pub(crate) fn commit_program(app: &mut SqyreApp, name: &str) -> EntityId<kind::P
     );
     assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
-    app.program_names
-        .iter()
-        .find(|(_, n)| n == name)
-        .map(|(id, _)| *id)
-        .expect("program created")
+    program_named(app, name)
 }
 
 /// Program Game with the search area Grid: 3 rows and 4 columns of
@@ -192,12 +190,7 @@ pub(crate) fn commit_bound_program(
     let op = Op::create::<ProgramMeta>(EntityName::<kind::Program>::new(name), meta);
     assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
-    let id = app
-        .program_names
-        .iter()
-        .find(|(_, n)| n == name)
-        .map(|(id, _)| *id)
-        .expect("program created");
+    let id = program_named(app, name);
     select_program(app, id);
     id
 }
@@ -215,9 +208,7 @@ pub(crate) fn open_data_editor(app: SqyreApp) -> sqyre_ui::test::Harness<SqyreAp
 /// Select `id` as the Data Editor's program (its draft
 /// rebuilds on the next frame).
 pub(crate) fn select_program(app: &mut SqyreApp, id: EntityId<kind::Program>) {
-    app.selected_program = Some(id);
-    app.selected_broken_program = None;
-    app.selected_data = None;
+    app.data.select(&app.core, &program_path(id));
     app.data_draft = None;
 }
 
@@ -468,6 +459,12 @@ pub(crate) fn macro_named(app: &SqyreApp, name: &str) -> EntityId<kind::Macro> {
     macros.id(&NameKey::of(name)).expect(name)
 }
 
+/// The id of the program named `name`.
+pub(crate) fn program_named(app: &SqyreApp, name: &str) -> EntityId<kind::Program> {
+    let programs = app.core.library.handle.library().programs();
+    programs.id(&NameKey::of(name)).expect(name)
+}
+
 /// The names of the macros that load.
 pub(crate) fn macro_names(app: &SqyreApp) -> Vec<String> {
     let macros = app.core.library.handle.library().macros().iter();
@@ -477,6 +474,12 @@ pub(crate) fn macro_names(app: &SqyreApp) -> Vec<String> {
 /// The macro list's rows.
 pub(crate) fn macro_rows(app: &mut SqyreApp) -> &[MacroListRow] {
     macros_view(app).list.macros
+}
+
+/// The Data Editor's own parts as they show, to read and edit through.
+pub(crate) fn data_view(app: &mut SqyreApp) -> data::Shown<'_> {
+    let library = app.core.library.handle.library();
+    app.data.view(library, &app.core.settings.value.ui)
 }
 
 /// The Macros page's own parts as they show, to read and edit through.

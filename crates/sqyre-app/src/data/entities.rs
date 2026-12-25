@@ -5,8 +5,8 @@
 mod tests;
 
 use sqyre_domain::{
-    kind, Atlas, Creatable, Entities, EntityId, EntityKind, EntityName, Item, Kind, Mask, Point,
-    Program, ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
+    kind, Atlas, Creatable, Entities, EntityId, EntityKind, EntityName, Item, Kind, Mask, NameKey,
+    OpKind, Point, Program, ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
 };
 use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
 use sqyre_ui::{Command, Intent, Path, Segment};
@@ -121,6 +121,73 @@ impl DataTarget {
             DataTarget::Entity(program, entity) => entity.path(program),
         }
     }
+
+    /// Whether `command` can act on it: `library` holds it and its kind
+    /// allows the change. A fixed entity (General, Original, the hub
+    /// button) is neither renamed nor deleted, and an item keeps its last
+    /// variant.
+    pub(super) fn allows(self, command: Command, library: &Library) -> bool {
+        let Some(name) = self.name(library) else {
+            return false;
+        };
+        let kind = self.kind();
+        let fixed = kind.spec().is_fixed(&NameKey::of(&name));
+        let allowed = |op: OpKind| kind.ops().contains(&op);
+        match command {
+            Command::Duplicate => allowed(OpKind::Duplicate),
+            Command::Rename => !fixed && allowed(OpKind::Rename),
+            Command::Delete => {
+                let last = match self {
+                    DataTarget::Variant(_, item, _) => library
+                        .variants(item)
+                        .is_none_or(|variants| variants.len() <= 1),
+                    DataTarget::Program(_) | DataTarget::Entity(_, _) => false,
+                };
+                !fixed && !last && allowed(OpKind::Delete)
+            }
+            Command::New
+            | Command::Save
+            | Command::Copy
+            | Command::Cut
+            | Command::Move
+            | Command::Undo
+            | Command::Redo
+            | Command::RunMacro
+            | Command::StopRun
+            | Command::DismissWarnings => false,
+        }
+    }
+
+    /// Deleting it, and the question to ask first.
+    pub(super) fn delete_op(self, library: &Library) -> Option<(Op, String)> {
+        let name = self.name(library)?;
+        let op = match self {
+            DataTarget::Program(id) => Op::delete(library.target(id)?),
+            DataTarget::Variant(_, _, id) => Op::delete(library.target(id)?),
+            DataTarget::Entity(_, entity) => match entity {
+                DataSelection::Item(id) => Op::delete(library.target(id)?),
+                DataSelection::Point(id) => Op::delete(library.target(id)?),
+                DataSelection::SearchArea(id) => Op::delete(library.target(id)?),
+                DataSelection::Mask(id) => Op::delete(library.target(id)?),
+                DataSelection::Atlas(id) => Op::delete(library.target(id)?),
+                DataSelection::OverlayButton(id) => Op::delete(library.target(id)?),
+            },
+        };
+        let noun = self.kind().spec().noun;
+        Some((op, format!("Delete {noun} {name}?")))
+    }
+}
+
+/// Removing the image of `mask`, and the question to ask first.
+pub(super) fn remove_mask_image(
+    library: &Library,
+    mask: EntityId<kind::Mask>,
+) -> Option<(Op, String)> {
+    let name = selection_name(library, DataSelection::Mask(mask))?;
+    let target = library.target::<kind::Mask>(mask)?;
+    let question =
+        format!("Remove the mask image for “{name}”? Searches fall back to the shape settings.");
+    Some((Op::set_mask_image(target, None), question))
 }
 
 /// Commit `op`, which makes a program, and find the program it made.
@@ -208,130 +275,102 @@ pub(crate) fn data_target_at(path: &Path) -> Option<DataTarget> {
     target
 }
 
+/// Make a program with a name of its own.
+pub(super) fn new_program(core: &mut Core) -> Option<DataTarget> {
+    let created = Op::create::<ProgramMeta>(
+        EntityName::<kind::Program>::new("New Program"),
+        ProgramMeta::default(),
+    );
+    commit_new_program(core, created, &Path::root()).map(DataTarget::Program)
+}
+
+/// Make an entity of `kind` in `program`, blank of its kind. A point or
+/// search area joins at the active bucket; an overlay button is named
+/// after the first macro without one in the program. When none can be
+/// made, `path` says why.
+pub(super) fn new_entity(
+    core: &mut Core,
+    path: &Path,
+    program_id: EntityId<kind::Program>,
+    kind: ProgramEntityKind,
+) -> Option<DataTarget> {
+    let library = core.library.handle.library();
+    let (program_name, program) = library.programs().by_id(program_id)?;
+    let target = library.target(program_id)?;
+    let name = format!("New {}", kind.spec().title);
+    let primary = core.library.primary;
+    let at = active_bucket(program, primary).or(primary);
+    let no_resolution = || {
+        "No screen resolution is recorded for this program, and no primary monitor is available"
+            .to_string()
+    };
+    let op = match kind {
+        ProgramEntityKind::Item => Ok(create_in(target, (), &name, Item::default())),
+        ProgramEntityKind::Point => at
+            .map(|at| create_in(target, at, &name, Point::default()))
+            .ok_or_else(no_resolution),
+        ProgramEntityKind::SearchArea => at
+            .map(|at| create_in(target, at, &name, SearchArea::default()))
+            .ok_or_else(no_resolution),
+        ProgramEntityKind::Mask => Ok(create_in(target, (), &name, Mask::default())),
+        ProgramEntityKind::Atlas => Ok(create_in(target, (), &name, Atlas::default())),
+        ProgramEntityKind::OverlayButton => {
+            let mut macros = library.macros().iter();
+            macros
+                .find(|(name, _)| !program.overlay_buttons.contains(name.key()))
+                .map(|(name, _)| {
+                    let button = core.settings.value.overlay.new_button();
+                    create_in(target, (), name.as_str(), button)
+                })
+                .ok_or_else(|| {
+                    format!("Every macro already has an overlay button in {program_name}")
+                })
+        }
+    };
+    match op {
+        Ok(op) => {
+            let made = commit_new_entity(core, op, path, program_id, kind)?;
+            Some(DataTarget::Entity(program_id, made))
+        }
+        Err(why) => {
+            core.report.error(path.clone(), why);
+            None
+        }
+    }
+}
+
+/// Make a copy of `target` beside it. An icon variant's file is copied the
+/// same way.
+pub(super) fn duplicate(core: &mut Core, target: DataTarget) -> Option<DataTarget> {
+    let scope = target.path();
+    let library = core.library.handle.library();
+    match target {
+        DataTarget::Program(id) => {
+            let op = Op::duplicate(library.target(id)?);
+            commit_new_program(core, op, &scope).map(DataTarget::Program)
+        }
+        DataTarget::Entity(program, entity) => {
+            let op = match entity {
+                DataSelection::Item(id) => Op::duplicate(library.target(id)?),
+                DataSelection::Point(id) => Op::duplicate(library.target(id)?),
+                DataSelection::SearchArea(id) => Op::duplicate(library.target(id)?),
+                DataSelection::Mask(id) => Op::duplicate(library.target(id)?),
+                DataSelection::Atlas(id) => Op::duplicate(library.target(id)?),
+                // Its kind has no duplicate op.
+                DataSelection::OverlayButton(_) => return None,
+            };
+            let made = commit_new_entity(core, op, &scope, program, entity.kind())?;
+            Some(DataTarget::Entity(program, made))
+        }
+        DataTarget::Variant(program, item, id) => {
+            let op = Op::duplicate(library.target(id)?);
+            let made = commit_new_variant(core, op, &scope, item)?;
+            Some(DataTarget::Variant(program, item, made))
+        }
+    }
+}
+
 impl SqyreApp {
-    /// New program from the program list's search row: one commit,
-    /// selected.
-    pub(crate) fn new_program(&mut self) {
-        let created = Op::create::<ProgramMeta>(
-            EntityName::<kind::Program>::new("New Program"),
-            ProgramMeta::default(),
-        );
-        let made = commit_new_program(&mut self.core, created, &Path::root());
-        self.select_new_program(made);
-    }
-
-    /// Select the program a commit made, when it landed.
-    fn select_new_program(&mut self, made: Option<EntityId<kind::Program>>) {
-        if let Some(id) = made {
-            self.selected_program = Some(id);
-            self.selected_broken_program = None;
-            self.selected_data = None;
-            self.selected_variant = None;
-        }
-    }
-
-    /// New entity of the active tab in the selected program, from
-    /// the centre list's search row: blank of its kind, one commit,
-    /// selected. A point or search area joins at the active bucket;
-    /// an overlay button is named after the first macro without one
-    /// in the program, and when every macro has one nothing is
-    /// created and the status line says so.
-    pub(crate) fn new_data_entity(&mut self, path: &Path) {
-        let Some(program_id) = self.selected_program else {
-            self.core
-                .report
-                .error(path.clone(), "Select a program first");
-            return;
-        };
-        let Some(kind) = self.data_tab.entity_kind() else {
-            return;
-        };
-        let library = self.core.library.handle.library().clone();
-        let Some((program_name, program)) = library.programs().by_id(program_id) else {
-            return;
-        };
-        let target = library.target(program_id).expect("selected program held");
-        let name = format!("New {}", kind.spec().title);
-        let at = self.data_bucket.or(self.core.library.primary);
-        let no_resolution = || {
-            "No screen resolution is recorded for this program, and no primary monitor is available"
-                .to_string()
-        };
-        let op = match kind {
-            ProgramEntityKind::Item => Ok(create_in(target, (), &name, Item::default())),
-            ProgramEntityKind::Point => at
-                .map(|at| create_in(target, at, &name, Point::default()))
-                .ok_or_else(no_resolution),
-            ProgramEntityKind::SearchArea => at
-                .map(|at| create_in(target, at, &name, SearchArea::default()))
-                .ok_or_else(no_resolution),
-            ProgramEntityKind::Mask => Ok(create_in(target, (), &name, Mask::default())),
-            ProgramEntityKind::Atlas => Ok(create_in(target, (), &name, Atlas::default())),
-            ProgramEntityKind::OverlayButton => {
-                let mut macros = library.macros().iter();
-                macros
-                    .find(|(name, _)| !program.overlay_buttons.contains(name.key()))
-                    .map(|(name, _)| {
-                        let button = self.core.settings.value.overlay.new_button();
-                        create_in(target, (), name.as_str(), button)
-                    })
-                    .ok_or_else(|| {
-                        format!("Every macro already has an overlay button in {program_name}")
-                    })
-            }
-        };
-        match op {
-            Ok(op) => {
-                let made = commit_new_entity(&mut self.core, op, path, program_id, kind);
-                self.select_new_data_entity(made);
-            }
-            Err(why) => self.core.report.error(path.clone(), why),
-        }
-    }
-
-    /// Select the entity a commit made, when it landed.
-    fn select_new_data_entity(&mut self, made: Option<DataSelection>) {
-        if let Some(selection) = made {
-            self.selected_data = Some(selection);
-            self.data_tab = selection.tab();
-            self.selected_variant = None;
-        }
-    }
-
-    /// Duplicate the entity `path` names, beside it, one commit,
-    /// selected. An icon variant duplicates its file the same way.
-    pub(crate) fn duplicate_data(&mut self, target: DataTarget) {
-        let scope = target.path();
-        let library = self.core.library.handle.library().clone();
-        match target {
-            DataTarget::Program(id) => {
-                let op = Op::duplicate(library.target(id).expect("program held"));
-                let made = commit_new_program(&mut self.core, op, &scope);
-                self.select_new_program(made);
-            }
-            DataTarget::Entity(program_id, entity) => {
-                let op = match entity {
-                    DataSelection::Item(id) => library.target(id).map(Op::duplicate),
-                    DataSelection::Point(id) => library.target(id).map(Op::duplicate),
-                    DataSelection::SearchArea(id) => library.target(id).map(Op::duplicate),
-                    DataSelection::Mask(id) => library.target(id).map(Op::duplicate),
-                    DataSelection::Atlas(id) => library.target(id).map(Op::duplicate),
-                    // Its kind has no duplicate op.
-                    DataSelection::OverlayButton(_) => return,
-                };
-                let op = op.expect("duplicate target held");
-                let made = commit_new_entity(&mut self.core, op, &scope, program_id, entity.kind());
-                self.select_new_data_entity(made);
-            }
-            DataTarget::Variant(_, item, id) => {
-                let op = Op::duplicate(library.target(id).expect("variant held"));
-                if let Some(id) = commit_new_variant(&mut self.core, op, &scope, item) {
-                    self.selected_variant = Some(id);
-                }
-            }
-        }
-    }
-
     /// Rename the entity `path` names to the name-row text, one
     /// commit (every reference and file follows in persist). A
     /// variant's rename is two-phase: the row menu's Rename only
@@ -352,7 +391,7 @@ impl SqyreApp {
                     let variants = library.variants(item);
                     if let Some((name, ())) = variants.and_then(|variants| variants.by_id(id)) {
                         self.variant_name.follow(id, name.as_str());
-                        self.selected_variant = Some(id);
+                        self.data.selection.variant = Some(id);
                     }
                     return;
                 }
@@ -413,7 +452,7 @@ impl SqyreApp {
     /// when that macro already has a button (`entities.md`).
     pub(crate) fn rename_overlay_button(&mut self, picked: &str) {
         let (Some(program_id), Some(DataSelection::OverlayButton(id))) =
-            (self.selected_program, self.selected_data)
+            (self.data.selection.program, self.data.selection.entity)
         else {
             return;
         };
@@ -433,44 +472,5 @@ impl SqyreApp {
         };
         let scope = DataSelection::OverlayButton(id).path(program_id);
         self.commit_rename(&pending, &scope);
-    }
-
-    /// Whether `command` at `path` may run right now — the one table
-    /// every offer of a command (button, menu, shortcut, palette)
-    /// reads, and dispatch re-checks (`shell.md` Commands). While a
-    /// macro runs, every command that changes it is unavailable.
-    /// Whether `command` may act on a Data Editor target: the
-    /// entity exists, its kind allows the change, a fixed entity
-    /// (General, Original, the hub button) is neither renamed nor
-    /// deleted, an item keeps its last variant, and a tool changes
-    /// nothing it lists.
-    pub(crate) fn data_command_may(&self, target: DataTarget, command: Command) -> bool {
-        if self.data_tab.is_tool() {
-            return false;
-        }
-        let library = self.core.library.handle.library();
-        let Some(name) = target.name(library) else {
-            return false;
-        };
-        let kind = target.kind();
-        let fixed = kind.spec().is_fixed(&sqyre_domain::NameKey::of(&name));
-        let allowed = |op: sqyre_domain::OpKind| kind.ops().contains(&op);
-        match command {
-            Command::Duplicate => allowed(sqyre_domain::OpKind::Duplicate),
-            Command::Rename => !fixed && allowed(sqyre_domain::OpKind::Rename),
-            Command::Delete => {
-                if fixed || !allowed(sqyre_domain::OpKind::Delete) {
-                    return false;
-                }
-                match target {
-                    DataTarget::Variant(_, item, _) => library
-                        .variants(item)
-                        .map(|variants| variants.len() > 1)
-                        .unwrap_or(false),
-                    _ => true,
-                }
-            }
-            _ => false,
-        }
     }
 }

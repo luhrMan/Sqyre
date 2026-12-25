@@ -7,7 +7,8 @@ use sqyre_ui::{App, Command, Intent, Path};
 use crate::data::draft::DataDraft;
 use crate::data::entities::DataTarget;
 use crate::test_support::{
-    commit_bound_program, commit_program, find_file, fixture_app, open_data_editor, tagged_macro,
+    commit_bound_program, commit_program, find_file, fixture_app, open_data_editor, program_named,
+    tagged_macro,
 };
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::PageKind;
@@ -90,10 +91,10 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     harness.run_steps(2);
     let (new_item, new_path) = {
         let state = harness.state();
-        let Some(DataSelection::Item(id)) = state.selected_data else {
-            panic!("new item selected, got {:?}", state.selected_data);
+        let Some(DataSelection::Item(id)) = state.data.selection.entity else {
+            panic!("new item selected, got {:?}", state.data.selection.entity);
         };
-        (id, state.data_scope())
+        (id, state.data.scope())
     };
     assert_ne!(new_item, bag);
     // Edit the draft and Save as one commit.
@@ -384,7 +385,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     {
         let state = harness.state_mut();
         state.page = PageKind::Data;
-        state.data_tab = DataTab::OverlayButtons;
+        state.data.tab = DataTab::OverlayButtons;
         state.overlay_macro_pick = Some("Farm".to_string());
         let path = Path::root()
             .child(sqyre_ui::Segment::Named("form"))
@@ -512,12 +513,7 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
 fn data_editor_command_enablement_follows_kind_and_fixed_names() {
     use sqyre_persist::PngImage;
     let (mut app, _dir) = fixture_app();
-    let general_id = app
-        .program_names
-        .iter()
-        .find(|(_, n)| n == "General")
-        .map(|(id, _)| *id)
-        .expect("General seeded");
+    let general_id = program_named(&app, "General");
     let general_path = program_path(general_id);
     assert!(
         !app.command_enabled(&general_path, Command::Rename),
@@ -609,7 +605,7 @@ fn a_button_newly_shown_when_found_looks_as_often_as_the_setting_says() {
     let state = harness.state_mut();
     state.select(&program_path(game));
     state.select(&DataTab::OverlayButtons.path());
-    state.new_data_entity(&Path::root());
+    state.data.new_entity(&mut state.core, &Path::root());
     harness.run_steps(2);
     harness.click_checkbox_label("Show when found");
     harness.run_steps(2);

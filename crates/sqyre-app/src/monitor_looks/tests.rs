@@ -8,7 +8,10 @@ use sqyre_ui::test::Harness;
 use sqyre_ui::{Path, ViewCx as _};
 
 use super::*;
-use crate::test_support::{commit_program, fixture_app, open_data_editor, select_program};
+use crate::test_support::{
+    commit_program, fixture_app, open_data_editor, program_named, select_program,
+};
+use crate::view::data::program_path;
 
 /// Game's search area Zone, selected in the Data Editor.
 fn with_an_area() -> (Harness<SqyreApp>, tempfile::TempDir) {
@@ -113,7 +116,8 @@ fn an_opened_point_shows_its_monitor() {
 fn a_look_ends_with_the_selection() {
     let (mut harness, _dir) = with_an_area();
     next_picture(&mut harness, None);
-    harness.state_mut().selected_data = None;
+    let app = harness.state_mut();
+    app.select(&program_path(program_named(app, "General")));
     harness.run_steps(1);
     assert!(look(&harness).is_none(), "nothing is drawn over it now");
 }
