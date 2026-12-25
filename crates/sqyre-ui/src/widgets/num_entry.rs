@@ -25,6 +25,9 @@ fn step<N: Numeric>(range: Option<&Bounded>) -> f64 {
     }
 }
 
+/// The most decimals a number shows.
+const MOST_DECIMALS: usize = 2;
+
 /// The one number entry. Returns whether the value changed.
 #[expect(
     clippy::disallowed_methods,
@@ -58,7 +61,7 @@ pub(crate) fn number<N: Numeric>(
                 .speed(step)
                 .range(bounds.clone())
                 .clamp_existing_to_range(false)
-                .max_decimals(2)
+                .max_decimals(MOST_DECIMALS)
                 .suffix(suffix),
         );
         super::labeled(&entry, egui::Role::SpinButton, true, spec.label);
@@ -78,13 +81,25 @@ fn split_s_width(ui: &egui::Ui) -> f32 {
 }
 
 /// How wide a number's box and its split S are, showing either end of
-/// `range` with its unit.
-pub(crate) fn number_width(ui: &egui::Ui, spec: &FieldSpec, range: Option<&Bounded>) -> f32 {
+/// `range` with its unit, or `value` where that is wider: nothing
+/// bounds one with no range, or one stored out of its range.
+pub(crate) fn number_width(
+    ui: &egui::Ui,
+    spec: &FieldSpec,
+    value: Option<f64>,
+    range: Option<&Bounded>,
+) -> f32 {
     let unit = spec
         .unit
         .map_or_else(String::new, |unit| format!(" {unit}"));
-    let ends = range.map_or([0.0, 0.0], |range| [range.min, range.max]);
-    let texts = ends.map(|end| format!("{end}{unit}"));
+    let ends = range.map(|range| [range.min, range.max]);
+    let shown = ends.into_iter().flatten().chain(value);
+    let texts: Vec<_> = shown
+        .map(|number| {
+            let number = egui::emath::format_with_decimals_in_range(number, 0..=MOST_DECIMALS);
+            format!("{number}{unit}")
+        })
+        .collect();
     let number = super::choice_width(ui, texts.iter().map(String::as_str));
     number.max(ui.spacing().interact_size.x) + split_s_width(ui)
 }

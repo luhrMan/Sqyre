@@ -57,6 +57,9 @@ pub enum Size {
     IconMark,
     /// List / chrome / process icon side.
     Icon,
+    /// A column of a form: a checkbox's pair takes three, most numbers'
+    /// four.
+    FieldColumn,
     /// The smallest item cell in a tooltip's icon grid.
     TipCell,
     /// The largest: a few items fill the tooltip's width.
@@ -65,8 +68,6 @@ pub enum Size {
     GridCell,
     /// Soft floor for scrollable list / body panes.
     ScrollMin,
-    /// A column of a form: a checkbox's pair. A number's takes two.
-    FieldColumn,
     /// Soft floor for editor panes needing more than a short scroll strip.
     EditorMin,
 }
@@ -77,11 +78,11 @@ impl Size {
             Self::ScrollBar => 8.0,
             Self::IconMark => 12.0,
             Self::Icon => 18.0,
+            Self::FieldColumn => 21.0,
             Self::TipCell => 40.0,
             Self::TipCellMax => 112.0,
             Self::GridCell => 64.0,
             Self::ScrollMin => 40.0,
-            Self::FieldColumn => 66.0,
             Self::EditorMin => 80.0,
         }
     }
@@ -141,9 +142,9 @@ const _: () = assert!(Space::Sm.points(Density::Spacious) == 6.0);
 const _: () = assert!(Space::Xl.points(Density::Normal) == Space::Xs.points(Density::Normal));
 const _: () = assert!(Size::ScrollBar.points() < Size::IconMark.points());
 const _: () = assert!(Size::IconMark.points() < Size::Icon.points());
-const _: () = assert!(Size::Icon.points() < Size::ScrollMin.points());
-const _: () = assert!(Size::ScrollMin.points() < Size::FieldColumn.points());
-const _: () = assert!(Size::FieldColumn.points() < Size::EditorMin.points());
+const _: () = assert!(Size::Icon.points() < Size::FieldColumn.points());
+const _: () = assert!(Size::FieldColumn.points() < Size::ScrollMin.points());
+const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
 const _: () = assert!(Line::Mark.width() < Line::Focus.width());
 const _: () = assert!(Radius::Xs.points() < Radius::Sm.points());
@@ -169,8 +170,8 @@ mod tests {
             Size::ScrollBar,
             Size::IconMark,
             Size::Icon,
-            Size::ScrollMin,
             Size::FieldColumn,
+            Size::ScrollMin,
             Size::EditorMin,
         ];
         assert!(sizes.windows(2).all(|w| w[0].points() < w[1].points()));

@@ -27,8 +27,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 ### Form alignment
 
 - Every form field is one bordered pair: a single hairline frame whose left side holds that field's icon. The icon shows what the field does; fields that mean the same thing share one across forms, and two fields of one section never do. The field's name is the icon's accessible name and tooltip, with the field's help on the same tip. A nested group's name stays a text heading above its card.
-- A form's fields stand on columns of one width, a theme size, from the same left edge in every section; there are as many as the panel has room for, down to one. A field with a short value (a number, a checkbox, a choice, a colour, a key, a monitor) stands beside the ones around it, on as many columns as hold the widest it can get with a problem mark: one for a checkbox, two for most numbers, three for a colour. Its pair fills those columns, so pairs on a row are one gap apart and their edges line up from row to row; a problem mark takes its room from the pair. A field whose value may be long (text, a reference, a coordinate, tags), or which shows more below itself (a list, a nested group, a switch with fields of its own), has the whole row. Fields keep their order.
-- How many columns a field takes follows from what it can hold, never from what it holds now, so typing in one moves no other.
+- A form's fields stand on narrow columns of one width, a theme size, from the same left edge in every section; there are as many as the panel has room for, down to one. A field with a short value (a number, a checkbox, a choice, a colour, a key, a monitor) stands beside the ones around it, on as few columns as hold the widest it can get: three for a checkbox, four for most numbers, seven for a colour. Its pair fills those columns, so pairs on a row are one gap apart and their edges line up from row to row. A problem mark takes its room from a text box, which scrolls; any other field takes a column more while it has one, so no form keeps room for marks it does not show. A field whose value may be long (text, a reference, a coordinate, tags), or which shows more below itself (a list, a nested group, a switch with fields of its own), has the whole row. Fields keep their order.
+- How many columns a field takes follows from what it can hold, not from what it holds now, so typing in one moves no other. Only a number that nothing bounds, or one stored out of its range, takes more once it is wider than its columns.
 - The fields of one entry of a rows block follow each other on that entry's line.
 - A hairline separator stands between a pair's leading icon and its editor, in the frame's own colour, with the density's one gap on each side. An icon that belongs to the value (a program's or an item's saved icon) sits on the editor's side, and a pair with no leading icon has no separator.
 - An editor with trailing icon buttons (a reference's picker, a coordinate's picker and pin, a colour's sample pin, a key's record, a row's remove) keeps those icons inside the same pair, the editor frameless. Inside a pair, the icon, the editor and its buttons sit at the density's one gap, and the editor's text is centred in the editor.
@@ -85,13 +85,15 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
 - the one where every action's and program entity's form is shown in a narrow, a middling and a wide panel → each section's fields start on its columns and stay in the panel, and no pair reaches into another
   `Test: crates/sqyre-ui/src/test.rs::small_fields_stand_on_columns_at_every_width`
-- the one where Image Search's five Matching fields are shown 260, 600, then 1200 wide → they take five rows, two rows, then one, in the same order, and pairs on a row are one gap apart
+- the one where Image Search's five Matching fields are shown 260, 600, then 1200 wide → they take four rows, two rows, then one, in the same order, and pairs on a row are one gap apart
   `Test: crates/sqyre-ui/src/test.rs::a_wider_panel_puts_more_small_fields_on_a_row`
 - the one where a long expression is typed in a search area's Left → its box stays in its columns and scrolls, and no other field moves
   `Test: crates/sqyre-ui/src/test.rs::typing_in_a_small_field_moves_no_other`
 - the one where a mask's Centre x gains an error → its pair narrows, the mark stands between it and Centre y, and Centre y stays where it was
   `Test: crates/sqyre-ui/src/test.rs::a_problem_mark_fits_in_its_fields_columns`
-- the one where a popup holds the three delays → two stand side by side and the third below the first, frame after frame
+- the one where Image Search's Tolerance gains an error → its pair keeps its width, and Blur moves one column over to make room for the mark
+  `Test: crates/sqyre-ui/src/test.rs::a_marked_number_keeps_its_width_and_takes_a_column_more`
+- the one where a popup holds the three delays → they stand side by side on one row, frame after frame
   `Test: crates/sqyre-ui/src/test.rs::a_popups_fields_keep_their_columns`
 - the one where every action's, macro's and program entity's form is listed → each field has an icon, and no two in one section share it  
   `Test: crates/sqyre-ui/src/test.rs::every_form_field_has_its_own_icon`

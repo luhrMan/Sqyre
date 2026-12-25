@@ -10,12 +10,7 @@ use crate::problem::{ProblemMark, Severity};
 
 /// The room a mark takes beside what it marks; none for no mark.
 pub(crate) fn problem_mark_width(ui: &egui::Ui, mark: Option<&ProblemMark>) -> f32 {
-    mark.map_or(0.0, |_| mark_room(ui))
-}
-
-/// The room any mark takes.
-pub(crate) fn mark_room(ui: &egui::Ui) -> f32 {
-    Size::Icon.points() + ui.spacing().item_spacing.x
+    mark.map_or(0.0, |_| Size::Icon.points() + ui.spacing().item_spacing.x)
 }
 
 /// Paint `mark` with its tooltip.

@@ -178,18 +178,23 @@ fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool
 const WIDEST_MONITOR: &str = "Monitor 10 (not connected)";
 
 /// How much of a form's width `field` takes (`layout.md`): one with a
-/// short value as many columns as hold the widest it gets, its problem
-/// mark included; one whose value may be long, or which shows more
-/// below itself, the whole row.
+/// short value as many columns as hold the widest it gets, and the
+/// problem mark it has; one whose value may be long, or which shows
+/// more below itself, the whole row.
 #[deny(clippy::wildcard_enum_match_arm)]
-fn field_span(ui: &egui::Ui, spec: &FieldSpec, field: &FieldMut<'_>) -> FieldSpan {
+fn field_span(
+    ui: &egui::Ui,
+    spec: &FieldSpec,
+    field: &FieldMut<'_>,
+    problem: Option<&ProblemMark>,
+) -> FieldSpan {
     use widgets::{choice_width, number_width, pair_width};
 
-    let mark = widgets::problem_mark::mark_room(ui);
+    let mark = widgets::problem_mark::problem_mark_width(ui, problem);
     let text = Size::EditorMin.points();
     let toggle = widgets::toggle_width(ui);
     let number = |ui, value: &NumberMut<'_>, range| {
-        let number = number_width(ui, spec, range);
+        let number = number_width(ui, spec, value.get(), range);
         let toggles = match value {
             NumberMut::Int(_)
             | NumberMut::Float(_)
@@ -205,8 +210,14 @@ fn field_span(ui: &egui::Ui, spec: &FieldSpec, field: &FieldMut<'_>) -> FieldSpa
         FieldMut::OptionalBool(_) => pair_width(ui, toggle, 1),
         FieldMut::Number(value) => number(ui, value, None),
         FieldMut::Bounded(value, range) => number(ui, value, Some(range)),
-        FieldMut::Positive(_) => pair_width(ui, number_width(ui, spec, None), 0) + mark,
-        FieldMut::OptionalPositive(_) => pair_width(ui, number_width(ui, spec, None), 1) + mark,
+        FieldMut::Positive(value) => {
+            let value = Some(f64::from(value.get()));
+            pair_width(ui, number_width(ui, spec, value, None), 0) + mark
+        }
+        FieldMut::OptionalPositive(value) => {
+            let value = value.map(|value| f64::from(value.get()));
+            pair_width(ui, number_width(ui, spec, value, None), 1) + mark
+        }
         // Text gives way to the mark, and scrolls.
         FieldMut::NumberExpr(_) | FieldMut::Count(_) => pair_width(ui, text, 0),
         FieldMut::Color(_) | FieldMut::FixedColor(_) => pair_width(ui, text, 1),
@@ -258,9 +269,11 @@ fn show_section(
             if spec.section == section && is_shown(spec, ignored, advanced) {
                 let path = cx.path().clone();
                 let (ui, mut rest) = cx.split();
-                let span = field_span(ui, spec, &field);
+                let at = path.child(Segment::Field(spec.key));
+                let problem = ProblemMark::of(&rest.cx.problems_at(&at));
+                let span = field_span(ui, spec, &field, problem.as_ref());
                 columns.place(ui, span, |ui| {
-                    edit_field(&mut rest.at(ui, path), spec, field);
+                    edit_field(&mut rest.at(ui, path), spec, field, problem);
                 });
             }
         });
@@ -472,9 +485,13 @@ fn form_pair<R>(
 /// Label, problem mark, and the one editor for a field. Emits
 /// `Edited(path)` when the value changed.
 #[deny(clippy::wildcard_enum_match_arm)]
-fn edit_field(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) {
+fn edit_field(
+    cx: &mut ShowCx<'_>,
+    spec: &'static FieldSpec,
+    field: FieldMut<'_>,
+    problem: Option<ProblemMark>,
+) {
     let path = cx.child_path(Segment::Field(spec.key));
-    let problem = ProblemMark::of(&cx.problems_at(&path));
     // A reference to a known area carries the grid control
     // (`data-editor-forms.md`): whole-area by default, the Cells
     // toggle opens its cell canvas full-width below the

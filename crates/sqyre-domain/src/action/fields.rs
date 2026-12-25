@@ -630,6 +630,21 @@ pub enum NumberMut<'a> {
     OptionalFloat(&'a mut Option<f64>),
 }
 
+impl NumberMut<'_> {
+    /// The number; `None` when unset.
+    pub fn get(&self) -> Option<f64> {
+        match self {
+            Self::Int(n) => n.number_ref(),
+            Self::Float(n) => n.number_ref(),
+            Self::Byte(n) => n.number_ref(),
+            Self::Positive(n) => NumberRef::Positive(n.get()),
+            Self::OptionalPositive(n) => n.number_ref(),
+            Self::OptionalFloat(n) => n.number_ref(),
+        }
+        .get()
+    }
+}
+
 /// A type a `kind = Bounded(..)` field may have: a number.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not a number, so it cannot be `kind = Bounded(..)`"

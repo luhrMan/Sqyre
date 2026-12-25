@@ -1358,8 +1358,7 @@ pub(crate) mod tests {
         let first = pairs(&harness);
         let [global, keyboard, mouse] = first;
         assert_eq!(global.top(), keyboard.top(), "side by side: {first:?}");
-        assert_eq!(global.left(), mouse.left(), "on one column: {first:?}");
-        assert!(mouse.top() > global.bottom(), "the next row: {first:?}");
+        assert_eq!(global.top(), mouse.top(), "side by side: {first:?}");
         harness.run_steps(20);
         assert_eq!(pairs(&harness), first);
         audit_shot(&mut harness, "section-popup-columns");
@@ -1610,6 +1609,7 @@ pub(crate) mod tests {
                 }
                 FieldMut::Bounded(NumberMut::Int(value), range) => *value = range.max as i32,
                 FieldMut::Bounded(NumberMut::Float(value), range) => *value = range.max,
+                FieldMut::Positive(value) => *value = std::num::NonZeroU32::MAX,
                 FieldMut::FixedColor(value) => *value = Some(sqyre_domain::Rgb::WHITE),
                 _ => {}
             });
@@ -1722,7 +1722,7 @@ pub(crate) mod tests {
         use sqyre_domain::{ActionKind, ActionType};
 
         let fields = ["Tolerance", "Blur", "Match scale", "Method", "Plane flip"];
-        for (width, rows) in [(260.0, 5), (600.0, 2), (1200.0, 1)] {
+        for (width, rows) in [(260.0, 4), (600.0, 2), (1200.0, 1)] {
             let blank = ActionKind::blank(ActionType::ImageSearch);
             let mut harness = Harness::with_size(form_app(blank), [width, 2000.0]);
             harness.run_steps(2);
@@ -1778,6 +1778,45 @@ pub(crate) mod tests {
         );
     }
 
+    /// A number is as narrow as its range allows, and keeps that width
+    /// with a problem mark, which takes a column more (`layout.md`).
+    #[test]
+    fn a_marked_number_keeps_its_width_and_takes_a_column_more() {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
+        let mut app = form_app(ActionKind::blank(ActionType::ImageSearch));
+        app.cx = FrameCx::new(problems.clone());
+        let mut harness = Harness::with_size(app, [600.0, 900.0]);
+        harness.run_steps(3);
+        if harness.has_label("Advanced") {
+            harness.click_label("Advanced");
+            harness.run();
+        }
+        let pairs = |harness: &Harness<_>| {
+            ["Tolerance", "Blur"].map(|label| field_pair_frame(harness, label).expect(label))
+        };
+        let [clean, next] = pairs(&harness);
+        assert!(clean.width() < column_step() * 4.0, "{clean:?}");
+        let field = Path::root().child(crate::path::Segment::Field("tolerance"));
+        problems.lock().error(field, "bad tolerance");
+        harness.run_steps(3);
+        let [marked, after] = pairs(&harness);
+        assert!(
+            marked.width() >= clean.width() - 1.0,
+            "{marked:?} vs {clean:?}"
+        );
+        assert!(
+            (after.left() - next.left() - column_step()).abs() < 1.0,
+            "{after:?}"
+        );
+        let mark = harness.label_rects("Error: bad tolerance")[0];
+        assert!(
+            mark[0] >= marked.right() && mark[2] <= after.left(),
+            "{mark:?}"
+        );
+    }
+
     /// Typing in a field moves none of the others, and its box stays
     /// in its columns (`layout.md`).
     #[test]
@@ -1794,7 +1833,7 @@ pub(crate) mod tests {
         harness.run_steps(3);
         assert_eq!(others(&harness), before);
         let typed = field_pair_frame(&harness, "Left").expect("its pair");
-        assert!(typed.width() < column_step() * 2.0, "{typed:?}");
+        assert!(typed.width() < column_step() * 5.0, "{typed:?}");
         audit_shot(&mut harness, "form-columns-typed");
     }
 
