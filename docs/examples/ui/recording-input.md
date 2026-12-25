@@ -22,6 +22,11 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-overlay/src/recording.rs::the_grab_feeds_the_bridge_and_disarms_when_the_pick_finishes`
 - the one where the macro hotkey's Record is pressed, Ctrl+A goes down, and Save is clicked → the prompt shows the chord, Save writes it to the meta form with hotkeys suspended until the chord is released, and a later Cancel changes nothing
   `Test: crates/sqyre-app/src/macros/key_record/tests.rs::key_recorder_records_the_hotkey_and_resumes_on_release`
+- the one where Ctrl+A is saved and Record is pressed again with it still held → hotkeys resume when every key is up, whether Ctrl+B is then saved or the recording cancelled
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::recording_again_with_the_saved_chord_held_gives_the_hotkeys_back`
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::cancelling_a_recording_with_the_saved_chord_held_gives_the_hotkeys_back`
+- the one where Record is double-clicked and the recording cancelled → hotkeys resume
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::a_quick_double_click_on_record_gives_the_hotkeys_back`
 - the one where a search-area field's pick button arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::screen_pick_area_writes_a_temporary_search_area`
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::screen_pick_point_writes_a_temporary_point`

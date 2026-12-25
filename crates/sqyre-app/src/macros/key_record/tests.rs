@@ -396,3 +396,97 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
         "the action draft was never the target"
     );
 }
+
+/// Hold down `keys` and nothing else, and let the app see it.
+fn hold(harness: &mut sqyre_ui::test::Harness<SqyreApp>, keys: &[sqyre_domain::Key]) {
+    let chords = &harness.state().core.platform.bridges.chords;
+    chords.on_pressed_keys(&keys.iter().copied().collect());
+    harness.run_steps(2);
+}
+
+/// Click the button `label` with the pointer, which a prompt in front
+/// keeps from what is behind it.
+fn click(harness: &mut sqyre_ui::test::Harness<SqyreApp>, label: &str) {
+    harness.pointer_click_largest_label_containing(label);
+    harness.run_steps(3);
+}
+
+fn hotkeys_are_off(harness: &sqyre_ui::test::Harness<SqyreApp>) -> bool {
+    harness.state().core.platform.bridges.chords.is_suspended()
+}
+
+/// Farm with its Hotkey popup open.
+fn hotkey_popup() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+    let (app, dir, _macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_button_label("Hotkey");
+    harness.run_steps(3);
+    (harness, dir)
+}
+
+/// A hotkey recorded again while a key of the chord just saved is still
+/// down: once every key is up the macro hotkeys are back
+/// (recording-input.md).
+#[test]
+fn recording_again_with_the_saved_chord_held_gives_the_hotkeys_back() {
+    use sqyre_domain::Key;
+    let (mut harness, _dir) = hotkey_popup();
+    click(&mut harness, "Record Hotkey");
+    assert!(harness.state().macros.records_key(), "the recorder opened");
+    hold(&mut harness, &[Key::Ctrl, Key::A]);
+    click(&mut harness, "Save");
+    assert!(!harness.state().macros.records_key(), "the first saved");
+    hold(&mut harness, &[Key::Ctrl]);
+    click(&mut harness, "Record Hotkey");
+    assert!(harness.state().macros.records_key(), "it opened again");
+    hold(&mut harness, &[Key::Ctrl, Key::B]);
+    click(&mut harness, "Save");
+    assert!(!harness.state().macros.records_key(), "the second saved");
+    let meta = macros_view(harness.state_mut()).meta.expect("meta draft");
+    assert_eq!(meta.value.hotkey, [Key::Ctrl, Key::B]);
+    assert!(hotkeys_are_off(&harness), "off while the chord is held");
+    hold(&mut harness, &[]);
+    assert!(
+        !hotkeys_are_off(&harness),
+        "releasing every key gives the macro hotkeys back"
+    );
+}
+
+/// The same with the second recording cancelled.
+#[test]
+fn cancelling_a_recording_with_the_saved_chord_held_gives_the_hotkeys_back() {
+    use sqyre_domain::Key;
+    let (mut harness, _dir) = hotkey_popup();
+    click(&mut harness, "Record Hotkey");
+    hold(&mut harness, &[Key::Ctrl, Key::A]);
+    click(&mut harness, "Save");
+    click(&mut harness, "Record Hotkey");
+    assert!(harness.state().macros.records_key(), "it opened again");
+    click(&mut harness, "Cancel");
+    assert!(!harness.state().macros.records_key(), "cancelled");
+    assert!(hotkeys_are_off(&harness), "off while the chord is held");
+    hold(&mut harness, &[]);
+    assert!(
+        !hotkeys_are_off(&harness),
+        "releasing every key gives the macro hotkeys back"
+    );
+}
+
+/// A double click on Record, its second click landing before the prompt
+/// is in front of the button, still leaves one recording to end
+/// (recording-input.md).
+#[test]
+fn a_quick_double_click_on_record_gives_the_hotkeys_back() {
+    let (mut harness, _dir) = hotkey_popup();
+    harness.pointer_click_largest_label_containing("Record Hotkey");
+    harness.pointer_click_largest_label_containing("Record Hotkey");
+    harness.run_steps(3);
+    assert!(harness.state().macros.records_key(), "the recorder opened");
+    click(&mut harness, "Cancel");
+    assert!(!harness.state().macros.records_key(), "cancelled");
+    assert!(
+        !hotkeys_are_off(&harness),
+        "Cancel gives the macro hotkeys back"
+    );
+}

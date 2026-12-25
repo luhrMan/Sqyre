@@ -28,12 +28,12 @@ pub(crate) enum KeyForm {
     Settings,
 }
 
-/// The key recorder: one prompt.
+/// The key recorder: one prompt. Macro hotkeys are suspended once for it,
+/// while a recording is open or a saved chord is held.
 #[derive(Default)]
 pub(super) struct KeyRecorder {
     open: Option<Recording>,
-    /// The chord last saved, until it is released: macro hotkeys stay
-    /// suspended for it.
+    /// The chord last saved, until it is released.
     held: Option<Chord>,
 }
 
@@ -46,9 +46,11 @@ struct Recording {
 }
 
 impl KeyRecorder {
-    /// Wait on a chord for `field`: macro hotkeys suspend until it settles.
+    /// Wait on a chord for `field`, in place of any waited on.
     pub(super) fn open(&mut self, chords: &MacroChords, field: KeyField) {
-        chords.suspend();
+        if !self.suspends() {
+            chords.suspend();
+        }
         self.open = Some(Recording {
             field,
             chord: Vec::new(),
@@ -60,11 +62,21 @@ impl KeyRecorder {
         self.open.is_some()
     }
 
-    /// Cancel the recording, if one is open, and give the macro hotkeys
-    /// back.
+    fn suspends(&self) -> bool {
+        self.open.is_some() || self.held.is_some()
+    }
+
+    /// Give the macro hotkeys back, unless something still suspends them.
+    fn settle(&self, chords: &MacroChords) {
+        if !self.suspends() {
+            chords.resume();
+        }
+    }
+
+    /// Cancel the recording, if one is open.
     pub(super) fn cancel(&mut self, chords: &MacroChords) {
         if self.open.take().is_some() {
-            chords.resume();
+            self.settle(chords);
         }
     }
 
@@ -74,7 +86,7 @@ impl KeyRecorder {
     pub(super) fn save(&mut self, chords: &MacroChords) -> Option<(KeyField, Vec<Key>)> {
         let recording = self.open.take()?;
         if recording.chord.is_empty() {
-            chords.resume();
+            self.settle(chords);
             return None;
         }
         self.held = Some(Chord::new(&recording.chord));
@@ -89,7 +101,7 @@ impl KeyRecorder {
             recording.follow(chords.pressed_keys());
         }
         if self.held.take_if(|held| chords.released(held)).is_some() {
-            chords.resume();
+            self.settle(chords);
         }
     }
 
