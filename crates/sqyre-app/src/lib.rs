@@ -28,6 +28,7 @@ mod launch;
 mod logs;
 mod macros;
 mod monitor_looks;
+mod name_edit;
 mod overlay;
 mod palette;
 mod placement;
@@ -95,6 +96,7 @@ use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::list::existing_macro_ids;
 use macros::meta::macro_setting_segments;
 use macros::{MacroEdits, MacroPage};
+use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use request::Request;
@@ -179,7 +181,7 @@ pub struct SqyreApp {
     /// A finished recording awaiting its answer.
     pending_recording: Option<PendingRecording>,
     /// The selected macro's name being typed.
-    macro_name: unsaved::NameEdit<EntityId<kind::Macro>>,
+    macro_name: NameEdit<EntityId<kind::Macro>>,
     /// What showed after the last sync of the forms: where their unsaved
     /// edits are.
     shown: Option<unsaved::Place>,
@@ -262,7 +264,7 @@ pub struct SqyreApp {
     /// The Data Editor draft (program meta or the selected entity).
     data_draft: Option<DataDraft>,
     /// The selected program's or entity's name being typed.
-    data_name: unsaved::NameEdit<DataDesired>,
+    data_name: NameEdit<DataDesired>,
     /// The active resolution bucket of the selected program: the
     /// bucket recorded at the primary resolution when it holds one,
     /// else the first (map order). Points and search areas list and
@@ -273,7 +275,7 @@ pub struct SqyreApp {
     /// The item's variant selected for its image, and the variant
     /// being renamed inline with its name text.
     selected_variant: Option<EntityId<kind::Variant>>,
-    variant_name: unsaved::NameEdit<EntityId<kind::Variant>>,
+    variant_name: NameEdit<EntityId<kind::Variant>>,
     /// Derived image bytes (read at refresh, never per frame): the
     /// selected variant's, the selected mask's own image, and an
     /// item image the selected mask previews over.
@@ -447,7 +449,7 @@ impl SqyreApp {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             click_marker: feedback::ClickMarker::default(),
             pending_recording: None,
-            macro_name: unsaved::NameEdit::default(),
+            macro_name: NameEdit::default(),
             shown: None,
             leaving: None,
             run: RunState::default(),
@@ -475,11 +477,11 @@ impl SqyreApp {
             data_rows: Vec::new(),
             selected_data: None,
             data_draft: None,
-            data_name: unsaved::NameEdit::default(),
+            data_name: NameEdit::default(),
             data_bucket: None,
             variant_rows: Vec::new(),
             selected_variant: None,
-            variant_name: unsaved::NameEdit::default(),
+            variant_name: NameEdit::default(),
             item_image_bytes: None,
             area_image_bytes: None,
             mask_image_bytes: None,

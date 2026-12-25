@@ -12,7 +12,7 @@ use sqyre_ui::{
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
-use crate::unsaved::NameEdit;
+use crate::name_edit::NameEdit;
 
 use super::{draft_form, CHANGE_BLOCKED};
 
