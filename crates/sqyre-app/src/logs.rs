@@ -23,8 +23,7 @@ type FindAt = (usize, usize);
 #[derive(Default)]
 pub(crate) struct LogsWindow {
     following: Option<Following>,
-    /// Each image's zoom, by its place in the log. One log's zooms carry
-    /// over to the next.
+    /// Each image's zoom, by its place in the log.
     zoom_states: Vec<ImageViewState>,
 }
 
@@ -77,6 +76,7 @@ fn title_of(library: &Library, action: ActionId) -> String {
 impl LogsWindow {
     /// Follow `action`, from the top.
     pub(crate) fn open(&mut self, action: ActionId) {
+        self.zoom_states.clear();
         self.following = Some(Following {
             action,
             open: true,

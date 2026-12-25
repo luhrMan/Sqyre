@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use sqyre_ui::{App, Intent, Path, Segment};
 
-use crate::test_support::app_with_macro;
+use crate::test_support::{app_with_macro, macros_view};
 use crate::view::overlays::LogDisplayRow;
 use crate::{env, SqyreApp};
 
@@ -322,5 +322,83 @@ fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
         hot_rect(&harness),
         Some(DesktopRect::new(1, 0, 2, 2)),
         "the pinned find stays marked hot in the zoom view"
+    );
+}
+
+/// Farm with two actions, a picture in the log of each: "first shot" and
+/// "second shot".
+fn two_logged_images() -> (SqyreApp, tempfile::TempDir, [super::ActionId; 2]) {
+    use sqyre_domain::{Action, ActionKind, InsertSlot, TreeNodeRef, Wait};
+    use sqyre_ports::{ActionLogger, LogEntry, LogImage};
+    let (mut app, dir, macro_id, first) = app_with_macro();
+    let library = app.core.library.handle.library();
+    let (_, farm) = library.macros().by_id(macro_id).expect("Farm");
+    let place = sqyre_persist::InTree {
+        parent: TreeNodeRef::Action(farm.root.id),
+        slot: InsertSlot::Last,
+    };
+    let wait = Action::new(ActionKind::Wait(Wait::default()));
+    let made = sqyre_persist::Op::create::<Action>(place, wait);
+    assert!(app.core.commit(vec![made], &Path::root()));
+    app.refresh_derived();
+    let rows = macros_view(&mut app).rows;
+    let second = rows.last().expect("the new action's row").node.owner();
+    assert_ne!(first, second);
+    for (action, label) in [(first, "first shot"), (second, "second shot")] {
+        let image = LogImage::from_rgba(label.into(), 4, 4, vec![255; 64]).expect("4x4 RGBA");
+        let log = &app.core.platform.shared.log;
+        log.log(action, LogEntry::Section("Attempt 1".into()));
+        log.log(action, LogEntry::Image(image));
+    }
+    (app, dir, [first, second])
+}
+
+/// Open `action`'s log.
+fn open_log(harness: &mut sqyre_ui::test::Harness<SqyreApp>, action: super::ActionId) {
+    harness.state_mut().apply(vec![Intent::Open(
+        Path::action(action).child(Segment::Named("logs")),
+    )]);
+    harness.run_steps(3);
+}
+
+/// Open `action`'s log, expand its picture `label` and zoom into it with
+/// the wheel.
+fn zoom_into(
+    harness: &mut sqyre_ui::test::Harness<SqyreApp>,
+    action: super::ActionId,
+    label: &str,
+) {
+    open_log(harness, action);
+    harness.click_largest_label_containing(label);
+    harness.run_steps(2);
+    assert_eq!(shown(harness.state()).expanded, Some(0), "expanded");
+    assert!(!harness.state().logs.zoom_states[0].is_zoomed());
+    harness.wheel_largest_label_containing(label, 1000.0);
+    assert!(
+        harness.state().logs.zoom_states[0].is_zoomed(),
+        "the wheel zoomed the picture"
+    );
+}
+
+/// A log opens with its images whole, however they or another log's
+/// were zoomed before (action-logs.md).
+#[test]
+fn a_log_opens_with_its_images_unzoomed() {
+    let (app, _dir, [first, second]) = two_logged_images();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    zoom_into(&mut harness, first, "first shot");
+    open_log(&mut harness, second);
+    assert_eq!(shown(harness.state()).action, second);
+    assert!(harness.has_label("second shot"), "the second log shows");
+    assert_eq!(shown(harness.state()).expanded, None, "nothing expanded");
+    assert!(
+        !harness.state().logs.zoom_states[0].is_zoomed(),
+        "the second log's picture is shown whole"
+    );
+    open_log(&mut harness, first);
+    assert!(
+        !harness.state().logs.zoom_states[0].is_zoomed(),
+        "and so is the first's, opened again"
     );
 }

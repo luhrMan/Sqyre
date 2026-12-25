@@ -217,20 +217,41 @@ impl<A: App> Harness<A> {
         self.pointer_click_with(needle, egui::Modifiers::NONE);
     }
 
+    /// Turn the wheel up by `points` over the largest node whose label
+    /// contains `needle`; panics when absent.
+    pub fn wheel_largest_label_containing(&mut self, needle: &str, points: f32) {
+        let pos = self.largest_center(needle);
+        let events = &mut self.inner.input_mut().events;
+        events.push(egui::Event::PointerMoved(pos));
+        self.run_steps(1);
+        let events = &mut self.inner.input_mut().events;
+        events.push(egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, points),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: egui::Modifiers::NONE,
+        });
+        self.run_steps(12);
+    }
+
     /// The same click with the platform command modifier held, which
     /// adds a tree's row to its selection or takes it out.
     pub fn command_click_largest_label_containing(&mut self, needle: &str) {
         self.pointer_click_with(needle, egui::Modifiers::COMMAND);
     }
 
-    fn pointer_click_with(&mut self, needle: &str, modifiers: egui::Modifiers) {
-        let pos = self
-            .inner
+    fn largest_center(&self, needle: &str) -> egui::Pos2 {
+        self.inner
             .query_all_by_label_contains(needle)
             .map(|node| node.rect())
             .max_by(|a, b| (a.width() * a.height()).total_cmp(&(b.width() * b.height())))
             .unwrap_or_else(|| panic!("no node labelled containing {needle:?}"))
-            .center();
+            .center()
+    }
+
+    fn pointer_click_with(&mut self, needle: &str, modifiers: egui::Modifiers) {
+        let pos = self.largest_center(needle);
         self.inner
             .input_mut()
             .events
