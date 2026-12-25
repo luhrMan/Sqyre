@@ -80,8 +80,8 @@ pub use grid::{
 };
 pub use item_ref::{ItemRef, ItemTarget};
 pub use item_sort::{
-    apply_display_reorder, cmp_display_name, expand_image_search_targets, item_matches_tag_filters,
-    ordered_catalog_items, ordered_item_targets, CatalogItemRef, CatalogItemSort, ItemSortInfo,
+    expand_image_search_targets, item_matches_tag_filters, ordered_catalog_items,
+    ordered_item_targets, CatalogItemRef, CatalogItemSort, ItemSortInfo,
 };
 pub use keys::{
     failsafe_modifiers_held, is_failsafe_chord, join_keys, validate_continue_key,

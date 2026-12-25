@@ -245,42 +245,6 @@ pub fn ordered_catalog_items(
     }
 }
 
-/// Move `from` → `to` in display order, write back to `targets`, and force Manual.
-///
-/// Returns `true` when `targets` / `sort_by` changed.
-pub fn apply_display_reorder(
-    targets: &mut Vec<ItemRef>,
-    sort_by: &mut ItemSortBy,
-    sort_then: ItemSortThen,
-    tag_priority: &[TagName],
-    infos: &[ItemSortInfo],
-    from: usize,
-    to: usize,
-) -> bool {
-    if from == to || infos.len() != targets.len() {
-        return false;
-    }
-    let mut order = ordered_item_targets(infos, *sort_by, sort_then, tag_priority);
-    if from >= order.len() || to >= order.len() {
-        return false;
-    }
-    if from < to {
-        order[from..=to].rotate_left(1);
-    } else {
-        order[to..=from].rotate_right(1);
-    }
-    let changed = *targets != order || *sort_by != ItemSortBy::Manual;
-    *targets = order;
-    *sort_by = ItemSortBy::Manual;
-    changed
-}
-
-/// Display-name order by [`NameKey`], the original string breaking ties so
-/// the order is stable.
-pub fn cmp_display_name(a: &str, b: &str) -> std::cmp::Ordering {
-    NameKey::of(a).cmp(&NameKey::of(b)).then_with(|| a.cmp(b))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -434,24 +398,6 @@ mod tests {
             ordered_catalog_items(&items, CatalogItemSort::Tags, &priority),
             refs(&["P~a", "P~c", "P~b"])
         );
-    }
-
-    #[test]
-    fn drag_switches_to_manual() {
-        let infos = vec![info("P~bravo", 1, 1, &[]), info("P~alpha", 1, 1, &[])];
-        let mut targets = refs(&["P~bravo", "P~alpha"]);
-        let mut sort_by = ItemSortBy::Name;
-        assert!(apply_display_reorder(
-            &mut targets,
-            &mut sort_by,
-            ItemSortThen::NameAsc,
-            &[],
-            &infos,
-            0,
-            1
-        ));
-        assert_eq!(sort_by, ItemSortBy::Manual);
-        assert_eq!(targets, refs(&["P~bravo", "P~alpha"]));
     }
 
     fn catalog(target: &str, tags: &[&str]) -> CatalogItemRef {
