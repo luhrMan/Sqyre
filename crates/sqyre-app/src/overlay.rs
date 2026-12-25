@@ -80,12 +80,15 @@ impl SqyreApp {
     }
 
     /// Push `buttons_in_detection` onto the overlay's one detection
-    /// counter when it changes (settled settings only; the counter
-    /// itself transitions hide/show exactly once per change).
+    /// counter, and onto the capturer, when it changes (settled
+    /// settings only; the counter itself transitions hide/show
+    /// exactly once per change).
     pub fn push_detection_setting(&mut self) {
         let want = self.core.settings.value.overlay.buttons_in_detection;
         if self.detection_pushed != Some(want) {
             self.overlay.detection().set_buttons_in_detection(want);
+            let adapters = &self.core.platform.adapters;
+            adapters.capturer.set_buttons_in_detection(want);
             self.detection_pushed = Some(want);
         }
     }
@@ -711,6 +714,8 @@ mod tests {
     use super::*;
     use sqyre_domain::MacroMeta;
     use sqyre_persist::DataDir;
+    use sqyre_ports::{test_support::SolidCapturer, DesktopRect};
+    use std::sync::Arc;
 
     fn app() -> (SqyreApp, tempfile::TempDir) {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -755,6 +760,22 @@ mod tests {
         app.push_detection_setting();
         app.push_detection_setting();
         assert_eq!(app.detection_pushed, Some(false));
+    }
+
+    #[test]
+    fn appear_in_detection_reaches_the_capturer_once_per_change() {
+        let (mut app, _dir) = app();
+        let capturer = Arc::new(SolidCapturer::new(
+            DesktopRect::new(0, 0, 100, 100),
+            [0, 0, 0],
+        ));
+        app.core.platform.adapters.capturer = capturer.clone();
+        app.core.settings.value.overlay.buttons_in_detection = false;
+        app.push_detection_setting();
+        app.push_detection_setting();
+        app.core.settings.value.overlay.buttons_in_detection = true;
+        app.push_detection_setting();
+        assert_eq!(capturer.buttons_in_detection(), [false, true]);
     }
 
     #[test]

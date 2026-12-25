@@ -16,6 +16,9 @@ pub fn release_held_inputs() {}
 /// No per-thread input state to reset on Android.
 pub fn prepare_for_automation() {}
 
+/// Nothing was cleared, so there is nothing to wait for.
+pub fn settle_for_automation() {}
+
 pub struct OsAutomation {
     pointer: PointerPlanner,
 }

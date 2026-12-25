@@ -1,3 +1,5 @@
+// Release builds open no console window on Windows; debug keeps one for stderr.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 
 use sqyre_persist::Home;
@@ -8,6 +10,8 @@ fn main() -> ExitCode {
     if handle_cli_args() {
         return ExitCode::SUCCESS;
     }
+    // Before the first window, tray icon or capture: it cannot change after.
+    sqyre_capture::enable_per_monitor_dpi_v2();
     let home = match Home::from_env() {
         Ok(home) => home,
         Err(error) => {
@@ -79,6 +83,9 @@ fn main() -> ExitCode {
 /// process should exit without opening a window.
 fn handle_cli_args() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        sqyre_capture::attach_parent_console();
+    }
     handle_cli_args_from(&args)
 }
 

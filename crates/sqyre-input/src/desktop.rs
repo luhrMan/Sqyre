@@ -11,6 +11,8 @@ use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::InputError;
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
+#[cfg(any(test, target_os = "windows"))]
+use std::time::Duration;
 
 /// Keys/buttons currently held via `key_down` / click-down.
 static HELD: LazyLock<Mutex<HeldInputs>> = LazyLock::new(|| Mutex::new(HeldInputs::default()));
@@ -80,6 +82,20 @@ pub(crate) fn write_clipboard(
     })?;
     clip.set_text(s.to_string())
         .map_err(|e| backend("write the clipboard", e))
+}
+
+/// Ask `ready` every 10 ms for up to half a second, pausing with `sleep`.
+/// Returns whether it became ready.
+#[cfg(any(test, target_os = "windows"))]
+pub(crate) fn poll_until(mut ready: impl FnMut() -> bool, mut sleep: impl FnMut(Duration)) -> bool {
+    const LOOKS: u32 = 50;
+    for _ in 0..LOOKS {
+        if ready() {
+            return true;
+        }
+        sleep(Duration::from_millis(10));
+    }
+    ready()
 }
 
 /// Windows smooth-move duration from [`MovePlan`].
@@ -182,6 +198,27 @@ pub(crate) fn virtual_desk_normalized(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_settle_ends_when_ready_and_gives_up_after_half_a_second() {
+        let slept = std::cell::Cell::new(Duration::ZERO);
+        let sleep = |pause| slept.set(slept.get() + pause);
+
+        assert!(poll_until(|| true, sleep));
+        assert_eq!(slept.get(), Duration::ZERO, "ready at once: no pause");
+
+        let mut looks = 0;
+        let third_look = || {
+            looks += 1;
+            looks == 3
+        };
+        assert!(poll_until(third_look, sleep));
+        assert_eq!(slept.get(), Duration::from_millis(20));
+
+        slept.set(Duration::ZERO);
+        assert!(!poll_until(|| false, sleep));
+        assert_eq!(slept.get(), Duration::from_millis(500));
+    }
 
     #[test]
     fn smooth_move_time_clamped() {

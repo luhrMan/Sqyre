@@ -228,11 +228,12 @@ impl SqyreApp {
         self.core.platform.bridges.stop.lower();
         let kit = self.build_kit();
         let job_name = name.clone();
-        let job = self
-            .core
-            .platform
-            .jobs
-            .spawn(move || kit.launch(origin, &job_name));
+        let held = self.core.platform.adapters.held.clone();
+        held.clear_for_run();
+        let job = self.core.platform.jobs.spawn(move || {
+            held.settle_for_run();
+            kit.launch(origin, &job_name)
+        });
         self.shell_events.note_active(name.clone(), job);
         self.running = Some(job);
         self.running_macro = Some(name.clone());

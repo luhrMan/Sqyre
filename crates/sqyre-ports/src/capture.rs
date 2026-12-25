@@ -74,6 +74,10 @@ pub trait ScreenCapturer: Send + Sync {
         let _ = closest;
         HeldSpan::none()
     }
+
+    /// Whether captures include Sqyre's overlay buttons. While they do not,
+    /// a capture never answers with a frame from before the buttons went.
+    fn set_buttons_in_detection(&self, include: bool);
 }
 
 /// The pixels of `area`, clamped to the desktop first.

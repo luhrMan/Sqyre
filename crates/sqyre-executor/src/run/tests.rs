@@ -631,6 +631,8 @@ impl sqyre_ports::ScreenCapturer for HeldCapturer {
     ) -> Result<sqyre_ports::Capture, sqyre_ports::CaptureError> {
         Err(sqyre_ports::CaptureError::Unsupported)
     }
+
+    fn set_buttons_in_detection(&self, _include: bool) {}
 }
 
 /// Notes whether the screen is held when it asks, then breaks the run off.

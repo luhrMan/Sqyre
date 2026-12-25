@@ -598,6 +598,18 @@ pub fn enable_per_monitor_dpi_v2() {
     }
 }
 
+/// Let a windowed (no console) Windows build print to the terminal it was
+/// started from. No-op elsewhere, and when there is no such terminal.
+///
+/// Only for a process about to print and exit: closing a terminal ends
+/// every process attached to it.
+pub fn attach_parent_console() {
+    #[cfg(target_os = "windows")]
+    {
+        win::console::attach_parent_console();
+    }
+}
+
 /// Number of displays from the live capturer, or `1` when capture is unavailable.
 pub fn monitor_count() -> usize {
     let Ok(capturer) = shared_capturer() else {

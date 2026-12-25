@@ -99,6 +99,9 @@ impl HeldReleaseSink for NativeHeldSink {
 /// No OS capture state to clear before a run on Linux.
 pub fn prepare_for_automation() {}
 
+/// Nothing was cleared, so there is nothing to wait for.
+pub fn settle_for_automation() {}
+
 /// Timed interpolation between `start` and `end`, calling `warp` each step.
 fn run_linux_smooth_move(
     start: (i32, i32),

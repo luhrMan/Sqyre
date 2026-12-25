@@ -686,3 +686,31 @@ fn a_run_whose_thread_panicked_ends() {
     app.launch_named(&EntityName::new("Farm"), Launch::Toolbar);
     assert!(app.running.is_some(), "the next run starts");
 }
+
+/// Every launch lets go of the pointer on the UI thread before the run's
+/// thread starts, and that thread waits for it before the first action
+/// (playback-input.md).
+#[test]
+fn a_launch_clears_the_mouse_then_settles_before_the_run() {
+    use sqyre_ports::test_support::{RecordingInput, Sent};
+    for origin in [Launch::Toolbar, Launch::Hotkey, Launch::Overlay] {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let held = std::sync::Arc::new(RecordingInput::new());
+        app.core.platform.adapters.held = held.clone();
+        app.launch_named(&EntityName::<kind::Macro>::new("Farm"), origin);
+        assert_eq!(
+            held.sent().first(),
+            Some(&Sent::ClearForRun),
+            "cleared before the launch returns to the UI"
+        );
+        let job = app.running.expect("running");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !app.core.platform.jobs.is_done(job) {
+            assert!(std::time::Instant::now() < deadline, "the run never ended");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let sent = held.sent();
+        assert_eq!(sent[..2], [Sent::ClearForRun, Sent::SettleForRun]);
+        assert!(!sent[2..].contains(&Sent::ClearForRun), "once: {sent:?}");
+    }
+}

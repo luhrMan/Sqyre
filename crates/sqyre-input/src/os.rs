@@ -64,6 +64,14 @@ impl Input for OsInput {
 pub struct OsHeldInputs;
 
 impl HeldInputs for OsHeldInputs {
+    fn clear_for_run(&self) {
+        crate::prepare_for_automation();
+    }
+
+    fn settle_for_run(&self) {
+        crate::settle_for_automation();
+    }
+
     fn release_all(&self) -> Result<(), InputError> {
         // Best effort by design: what cannot be released yet stays held
         // for the next call.

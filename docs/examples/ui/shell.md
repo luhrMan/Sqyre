@@ -46,6 +46,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - The macro selected last is selected again, unless that is turned off.
 - On Linux the window uses X11 wherever an X server answers, XWayland included, because a native Wayland window cannot be hidden.
 - With the setting on, Sqyre starts when the user logs in. Where that cannot be set the error says why and the setting goes back.
+- On Windows a release build opens only its own window, never a console. `--version` and `--help` open no window: they print to the terminal Sqyre was started from.
 
 ### Tray
 

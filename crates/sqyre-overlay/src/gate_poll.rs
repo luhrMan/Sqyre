@@ -485,6 +485,9 @@ mod tests {
                 frame: FrameToken::new(token),
             })
         }
+
+        /// Its frames are scripted, buttons or not.
+        fn set_buttons_in_detection(&self, _include: bool) {}
     }
 
     fn hit() -> SearchOutput {

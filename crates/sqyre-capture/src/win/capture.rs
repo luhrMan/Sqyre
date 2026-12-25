@@ -355,9 +355,13 @@ pub(crate) fn primary_monitor_scale() -> Option<f32> {
 
 /// Per-Monitor DPI awareness V2 so GDI / metrics / input use physical pixels.
 pub(crate) fn enable_per_monitor_dpi_v2() {
-    // Ignore failure (already set, or older Windows) — best-effort.
     // SAFETY: the awareness constant is a documented process-wide value; no handles involved.
-    let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    let set = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+    // Already set, or an older Windows: Sqyre still runs, but on a scaled
+    // monitor captures and clicks may miss, so the log has to say why.
+    if let Err(error) = set {
+        sqyre_ports::diag::note(&format!("dpi: per-monitor awareness not set: {error}"));
+    }
 }
 
 unsafe extern "system" fn monitor_enum_proc(
