@@ -96,13 +96,12 @@ fn a_refused_op_commits_nothing() {
 
 #[test]
 fn when_the_save_fails_nothing_changes_and_the_failure_is_kept_until_a_save_succeeds() {
-    let (tmp, data) = data_with(DB);
+    let (_tmp, data) = data_with(DB);
     let mut handle = LibraryHandle::load(&data);
-    let blocked = DataDir::at(tmp.path().join("a-file"));
-    std::fs::write(blocked.path(), "not a folder").unwrap();
+    std::fs::remove_dir_all(data.path()).unwrap();
+    std::fs::write(data.path(), "not a folder").unwrap();
     let mut filters = no_live();
     let writer = handle.writer().unwrap();
-    writer.set_saves(Saves::To(blocked));
     let live = LiveHolders {
         hotkey_tag_filters: &mut filters,
     };
@@ -121,7 +120,7 @@ fn when_the_save_fails_nothing_changes_and_the_failure_is_kept_until_a_save_succ
         "nothing changed"
     );
 
-    writer.set_saves(Saves::To(data.clone()));
+    std::fs::remove_file(data.path()).unwrap();
     let live = LiveHolders {
         hotkey_tag_filters: &mut filters,
     };
@@ -769,7 +768,7 @@ fn a_failed_file_step_moves_every_file_back_and_saves_nothing() {
 /// A `db.yaml` save that fails after the files moved puts them back.
 #[test]
 fn a_failed_save_after_the_files_moved_puts_them_back() {
-    let (tmp, data) = data_with(PROGRAM);
+    let (_tmp, data) = data_with(PROGRAM);
     let icons = data.path().join("images/icons/Game");
     std::fs::create_dir_all(&icons).unwrap();
     std::fs::write(icons.join("Bag~Original.png"), b"one").unwrap();
@@ -780,22 +779,9 @@ fn a_failed_save_after_the_files_moved_puts_them_back() {
     let mut filters = no_live();
     let writer = handle.writer().unwrap();
 
-    let blocked = DataDir::at(tmp.path().join("blocked"));
-    blocked.create().unwrap();
-    std::fs::create_dir_all(blocked.path().join("images/icons/Game")).unwrap();
-    std::fs::write(
-        blocked.path().join("images/icons/Game/Bag~Original.png"),
-        b"one",
-    )
-    .unwrap();
-    std::fs::write(
-        blocked.path().join("images/icons/Game/Bag~Gold.png"),
-        b"gold",
-    )
-    .unwrap();
     // `db.yaml` is a folder: the save cannot replace it.
-    std::fs::create_dir_all(blocked.db_file()).unwrap();
-    writer.set_saves(Saves::To(blocked.clone()));
+    std::fs::remove_file(data.db_file()).unwrap();
+    std::fs::create_dir_all(data.db_file()).unwrap();
 
     let err = writer
         .preview(
@@ -810,10 +796,10 @@ fn a_failed_save_after_the_files_moved_puts_them_back() {
         "{err}"
     );
     assert_eq!(
-        content(&blocked, "images/icons/Game/Bag~Gold.png").as_deref(),
+        content(&data, "images/icons/Game/Bag~Gold.png").as_deref(),
         Some(&b"gold"[..])
     );
-    assert!(content(&blocked, "images/icons/Game/Bag~Shiny.png").is_none());
+    assert!(content(&data, "images/icons/Game/Bag~Shiny.png").is_none());
     assert!(writer
         .library()
         .variants(bag.id())
@@ -1026,20 +1012,16 @@ fn ensure_quick_access_hub_creates_repairs_and_then_leaves_it_alone() {
     assert!(!writer.ensure_quick_access_hub(live(&mut filters)).unwrap());
 
     // A failed save reports as SeedHubError::Save and changes nothing.
-    let blocked = DataDir::at(_tmp.path().join("a-file"));
-    std::fs::write(blocked.path(), "not a folder").unwrap();
-    writer.set_saves(Saves::To(blocked));
     let mut tampered: crate::Draft<sqyre_domain::OverlayButton> =
         writer.library().draft(target).unwrap();
     tampered.value.icon = "play".into();
-    writer.set_saves(Saves::To(data.clone()));
     writer
         .preview(vec![Op::update(tampered)], &live(&mut filters))
         .unwrap()
         .commit(live(&mut filters))
         .unwrap();
-    let blocked = DataDir::at(_tmp.path().join("a-file"));
-    writer.set_saves(Saves::To(blocked));
+    std::fs::remove_dir_all(data.path()).unwrap();
+    std::fs::write(data.path(), "not a folder").unwrap();
     let err = writer
         .ensure_quick_access_hub(live(&mut filters))
         .unwrap_err();

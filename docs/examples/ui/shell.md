@@ -130,9 +130,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/unsaved/tests.rs::saving_yaml_asks_about_the_action_edited_beside_it`
 - the one where the YAML builder opens with no macros → it holds a blank one, and Import adds it  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::the_yaml_builder_offers_a_blank_macro_to_import`
-- the one where a change is made and the library is reloaded, and where its saves are moved to another folder → history starts empty either way
+- the one where a change is made and the library is reloaded → history starts empty  
   `Test: crates/sqyre-app/src/tests.rs::reload_clears_undo`
-  `Test: crates/sqyre-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
 - the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on one row, and the status line in the row under them shows the newest problem
   `Test: crates/sqyre-app/src/tests.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens

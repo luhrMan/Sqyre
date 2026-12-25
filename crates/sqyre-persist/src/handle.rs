@@ -228,13 +228,6 @@ impl Writer {
         Ok(true)
     }
 
-    /// Save to `saves` from now on (the data folder moved). The history
-    /// goes: its steps belong to the library where it was.
-    pub fn set_saves(&mut self, saves: Saves) {
-        self.saves = saves;
-        self.history.clear();
-    }
-
     /// Whether there is a commit to undo and an undo to redo.
     pub fn undo_state(&self) -> UndoState {
         self.history.state()

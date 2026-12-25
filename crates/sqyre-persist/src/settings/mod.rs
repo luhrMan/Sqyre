@@ -529,11 +529,6 @@ impl<E: RetainedChoice> Retained<E> {
             Self::Unknown(_) => E::default(),
         }
     }
-
-    /// Whether the stored word names a known value.
-    pub fn is_known(&self) -> bool {
-        matches!(self, Self::Known(_))
-    }
 }
 
 impl<E: RetainedChoice> Serialize for Retained<E> {
@@ -857,7 +852,6 @@ sound:
     #[test]
     fn choosing_a_usable_value_replaces_the_unknown_word() {
         let mut choice: Retained<ListSort> = Retained::Unknown("sideways".into());
-        assert!(!choice.is_known());
         assert_eq!(choice.effective(), ListSort::Ascending);
         let wire: &mut dyn WireEnum = &mut choice;
         assert!(wire.set_wire("descending"));

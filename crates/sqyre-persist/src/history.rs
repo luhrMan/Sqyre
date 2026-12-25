@@ -86,11 +86,6 @@ impl History {
     pub(crate) fn put_back_redo(&mut self, step: Step) {
         self.redo.push(step);
     }
-
-    pub(crate) fn clear(&mut self) {
-        self.undo.clear();
-        self.redo.clear();
-    }
 }
 
 /// One entry of a kind as a step keeps it: its identity, and its name and

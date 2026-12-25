@@ -187,12 +187,6 @@ fn each_commit_is_one_step_and_a_new_one_drops_what_was_undone() {
         !writer.undo_state().can_redo,
         "a new commit drops the redo steps"
     );
-    writer.set_saves(Saves::Never);
-    assert_eq!(
-        writer.undo_state(),
-        crate::UndoState::default(),
-        "a move clears it"
-    );
 }
 
 #[test]
