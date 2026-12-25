@@ -6,7 +6,7 @@ The program form identifies a bound app with one icon, and the folder opens that
 
 A collection picks out parts of the catalog: an atlas collects search areas and points from the active resolution bucket, and a search-area cell pick collects cells of one search area's grid. Editing a collection changes only the collection; what it refers to stays in the catalog.
 
-An item's icon variants and a mask's image can start from a picked image file; a mask without one keeps its shape settings.
+An item's icon variants can start from a picked image file. A mask is a rectangle or a circle, drawn over the icon of an item that uses it.
 
 An overlay button belongs to a program and starts one macro; how it is named after that macro and follows it is in [entities.md](entities.md).
 
@@ -62,9 +62,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 ### Masks
 
 - A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md)): hidden, not checked, kept.
-- Pick mask image sets the mask's image from the picked file, replacing any image it had. While an image is set the shape geometry is hidden, the shape settings stay stored, and the editor previews over the image. Searches read the shape settings, never the image ([search-detection.md](../runtime/search-detection.md)).
-- Remove mask image asks first ([surfaces.md](surfaces.md)); removing the image falls back to the stored shape settings.
-- Cancelling the pick changes nothing and reports nothing. A failed pick is a problem at the mask form, and the mask is unchanged.
+- A mask has no image, only its shape. What a search does with it is in [search-detection.md](../runtime/search-detection.md).
+
 ### Overlay buttons
 
 - Overlay buttons are stored in their program.
@@ -214,12 +213,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - the one where a circle mask and a rectangle mask are edited → the circle's base and height and the rectangle's radius are left unused, hidden and unchecked, their values kept
   `Test: crates/sqyre-domain/src/program.rs::a_mask_leaves_unused_what_its_shape_has_not`
-- the one where Round, its shape width saved at 25, picks ring.png → the mask image is the picked bytes, the shape fields hide, the form says the shape settings stay, and the stored width is still 25 beneath the image
-  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
-- the one where Round's picked image is removed and the prompt confirmed → the image file is gone and the saved shape fields stand again, width still 25
-  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::picking_a_mask_image_hides_the_shape_and_removing_it_falls_back`
-- the one where Round's mask pick is cancelled, then fails → the cancel changes nothing and reports nothing; the failure is a problem at the mask form, no image is set, and the shape fields stand
-  `Test: crates/sqyre-app/src/data/image_picker/tests.rs::a_cancelled_or_failed_mask_image_pick_changes_nothing`
+- the one where a rectangle mask is edited → its shape fields show, over a preview of the icon it covers
+  `Test: crates/sqyre-ui/src/test.rs::mask_editor_shows_geometry_and_preview`
 
 ### Overlay buttons
 

@@ -1,7 +1,7 @@
 use super::*;
-use crate::op::{InItem, InProgram, PngImage, Replace};
+use crate::op::{InItem, PngImage, Replace};
 use crate::Target;
-use sqyre_domain::{kind, EntityName, MacroMeta, Mask, NameKey};
+use sqyre_domain::{kind, EntityName, MacroMeta, NameKey};
 
 const DB: &str = r#"macros:
   Farm:
@@ -401,88 +401,6 @@ fn overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restore
     assert!(matches!(taken, CommitError::Taken(_)), "{taken}");
 }
 
-/// A mask's image is set, replaced and removed through the door: the
-/// mask itself never changes, the old bytes wait in the trash, and
-/// undo walks each step back.
-#[test]
-fn a_masks_image_is_set_replaced_and_removed_and_undo_restores_it() {
-    let (_tmp, data) = data_with(PROGRAM);
-    let mut handle = LibraryHandle::load(&data);
-    let mut filters = no_live();
-    let writer = handle.writer().unwrap();
-    let game = writer.library().programs().id(&key("Game")).unwrap();
-    let game_target = writer.library().target(game).unwrap();
-    commit(
-        writer,
-        &mut filters,
-        vec![Op::create::<Mask>(
-            InProgram {
-                program: game_target,
-                at: (),
-                name: EntityName::new("Round"),
-            },
-            Mask::default(),
-        )],
-    );
-    let mask = {
-        let library = writer.library();
-        let id = library
-            .programs()
-            .by_id(game)
-            .unwrap()
-            .1
-            .masks
-            .id(&key("Round"))
-            .unwrap();
-        library.target(id).unwrap()
-    };
-    let file = "images/masks/Game/Round.png";
-    assert!(content(&data, file).is_none(), "no image yet");
-
-    commit(
-        writer,
-        &mut filters,
-        vec![Op::set_mask_image(
-            mask,
-            Some(PngImage::png(b"one".to_vec())),
-        )],
-    );
-    assert_eq!(content(&data, file).as_deref(), Some(&b"one"[..]));
-
-    commit(
-        writer,
-        &mut filters,
-        vec![Op::set_mask_image(
-            mask,
-            Some(PngImage::png(b"two".to_vec())),
-        )],
-    );
-    assert_eq!(content(&data, file).as_deref(), Some(&b"two"[..]));
-    assert!(
-        trashed(&data, file, b"one"),
-        "the replaced bytes wait in the trash"
-    );
-
-    commit(writer, &mut filters, vec![Op::set_mask_image(mask, None)]);
-    assert!(content(&data, file).is_none(), "removing takes the file");
-    assert!(trashed(&data, file, b"two"));
-
-    writer.undo(live(&mut filters)).unwrap();
-    assert_eq!(
-        content(&data, file).as_deref(),
-        Some(&b"two"[..]),
-        "undo removal"
-    );
-    writer.undo(live(&mut filters)).unwrap();
-    assert_eq!(
-        content(&data, file).as_deref(),
-        Some(&b"one"[..]),
-        "undo replace"
-    );
-    writer.undo(live(&mut filters)).unwrap();
-    assert!(content(&data, file).is_none(), "undo set");
-}
-
 /// A program's process icon is set, replaced and removed through the
 /// door beside its binding: the old bytes wait in the trash, undo
 /// walks each step back, and a rename afterwards moves what is left.
@@ -687,17 +605,20 @@ fn renaming_an_item_moves_its_variant_files_and_undo_moves_them_back() {
     assert_eq!(listing(&data), before);
 }
 
-/// A mask's and a search area's images follow their rename and delete
-/// (delete to the trash); undo restores them.
+/// A search area's image follows its rename and delete (delete to the
+/// trash); undo restores it. An image an older version kept for a mask
+/// is left where it is.
 #[test]
-fn mask_and_search_area_images_follow_rename_delete_and_undo() {
+fn a_search_areas_image_follows_rename_delete_and_undo_and_a_masks_stays() {
     let text = "macros: {}\nprograms:\n  Game:\n    masks:\n      Round: {}\n    coordinates:\n      1920x1080:\n        searchareas:\n          Inv: { leftx: 0, topy: 0, rightx: 10, bottomy: 10 }\n";
     let (_tmp, data) = data_with(text);
+    let old = "images/masks/Game/Round.png";
     std::fs::create_dir_all(data.path().join("images/masks/Game")).unwrap();
-    std::fs::write(data.path().join("images/masks/Game/Round.png"), b"mask").unwrap();
+    std::fs::write(data.path().join(old), b"mask").unwrap();
     std::fs::create_dir_all(data.path().join("images/SearchAreas/Game")).unwrap();
     std::fs::write(data.path().join("images/SearchAreas/Game/Inv.png"), b"area").unwrap();
     let mut handle = LibraryHandle::load(&data);
+    let game_id = handle.library().programs().id(&key("Game")).unwrap();
     let game = handle.library().program(&key("Game")).unwrap().clone();
     let mask_id = game.masks.id(&key("Round")).unwrap();
     let mask = handle.library().target(mask_id).unwrap();
@@ -717,20 +638,29 @@ fn mask_and_search_area_images_follow_rename_delete_and_undo() {
     commit(
         writer,
         &mut filters,
-        vec![Op::rename(mask, EntityName::new("Oval"), None)],
+        vec![
+            Op::rename(area, EntityName::new("Bank"), None),
+            Op::rename(mask, EntityName::new("Oval"), None),
+        ],
     );
-    assert_eq!(
-        content(&data, "images/masks/Game/Oval.png").as_deref(),
-        Some(&b"mask"[..]),
-        "the mask image followed its rename"
+    let image = "images/SearchAreas/Game/Bank.png";
+    assert_eq!(content(&data, image).as_deref(), Some(&b"area"[..]));
+
+    commit(
+        writer,
+        &mut filters,
+        vec![Op::delete(area), Op::delete(mask)],
     );
+    assert!(content(&data, image).is_none());
+    assert!(trashed(&data, image, b"area"));
 
-    commit(writer, &mut filters, vec![Op::delete(area)]);
-    assert!(content(&data, "images/SearchAreas/Game/Inv.png").is_none());
-    assert!(trashed(&data, "images/SearchAreas/Game/Inv.png", b"area"));
+    let game = writer.library().target(game_id).unwrap();
+    commit(writer, &mut filters, vec![Op::delete(game)]);
+    assert_eq!(content(&data, old).as_deref(), Some(&b"mask"[..]));
 
-    writer.undo(live(&mut filters)).unwrap();
-    writer.undo(live(&mut filters)).unwrap();
+    for _ in 0..3 {
+        writer.undo(live(&mut filters)).unwrap();
+    }
     assert_eq!(listing(&data), before);
 }
 

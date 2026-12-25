@@ -69,7 +69,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Files
 
-- An entity's files follow it: item icons and icon variants, mask and search-area images, and a program's image folders are renamed with it and removed with it. A deleted entity's files go to the trash, and undo brings them back.
+- An entity's files follow it: item icons and icon variants, search-area images, and a program's image folders are renamed with it and removed with it. A deleted entity's files go to the trash, and undo brings them back.
 - A program's process icon is one of its files: setting it, replacing it and removing it are each one change, and undo restores the file it replaced.
 - Every file an Overwrite replaces goes to the trash too. Startup empties trash older than 30 days.
 - A change and its files are all or nothing: when a file can't be written, moved or removed, or the save fails, every move is undone and nothing changes.
@@ -205,8 +205,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-persist/src/handle/tests.rs::a_failed_save_after_the_files_moved_puts_them_back`
 - the one where item Bag is renamed Sack → its variant files move with it, and undo moves them back
   `Test: crates/sqyre-persist/src/handle/tests.rs::renaming_an_item_moves_its_variant_files_and_undo_moves_them_back`
-- the one where mask Round is renamed and search area Inv is deleted → the mask image moves with the rename, the area image goes to the trash, and undoing both restores every file
-  `Test: crates/sqyre-persist/src/handle/tests.rs::mask_and_search_area_images_follow_rename_delete_and_undo`
+- the one where search area Inv is renamed and then deleted → its image moves with the rename, then goes to the trash, and undoing both restores it; an image an older version kept for mask Round stays where it is throughout
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_search_areas_image_follows_rename_delete_and_undo_and_a_masks_stays`
 - the one where program Game is deleted → its icon folder and process icon go to the trash, and undo brings them back
   `Test: crates/sqyre-persist/src/handle/tests.rs::deleting_a_program_trashes_its_files_and_undo_restores_them`
 - the one where Game's process icon is set, replaced and removed → each step is one undo step, the replaced bytes wait in the trash, and undoing walks every step back

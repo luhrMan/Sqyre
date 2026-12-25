@@ -838,8 +838,6 @@ impl SqyreApp {
                 self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }
             (Control::Replace(answer), _) => self.confirm_replace(answer),
-            // Asked first, like every delete of saved data (`surfaces.md`).
-            (Control::RemoveMaskImage, _) => self.request_delete(path),
             (Control::FinishIntro, _) => self.finish_intro(),
             (Control::Update(press), _) => {
                 let asked = self.update.pressed(&self.core, &gate, press);

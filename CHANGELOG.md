@@ -36,7 +36,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - What new actions start with is set in Settings, under Action defaults.
 - Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.
 - Preview images have a border, so you can see where they end.
-- Point at a program, item, icon variant, mask or search area, in a list or a picker, to see its saved image larger.
+- Point at a program, item, icon variant or search area, in a list or a picker, to see its saved image larger.
 - Drag a zoomed preview image with the left mouse button to move it, as the middle button does.
 - The monitor of a point or search area is chosen from a list of your connected monitors, with their sizes. One that is not connected says so, there and in the preview.
 - The preview of a search area or a point shows the live screen around it, with a thin box or marker and a button to look again.
@@ -59,5 +59,6 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Removed
 
 - The performance and log settings: worker threads, saved log images, the log entry limit, memory logging and pausing capture when idle.
+- Mask images: a mask is only its shape now, a rectangle or a circle. Image files you picked for masks stay in your `.sqyre` folder, unused.
 - Copying a log.
 - On Android, the run status text, the notification request and the choice of screenshot method.

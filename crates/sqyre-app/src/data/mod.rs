@@ -591,12 +591,6 @@ impl DataPage {
             let question = format!("Delete program {}?", name.as_str());
             return Some((Op::delete_broken_program(name), question));
         }
-        if path.has_field("mask-image-remove") {
-            let Some(DataSelection::Mask(mask)) = self.selection.entity else {
-                return None;
-            };
-            return entities::remove_mask_image(library, mask);
-        }
         data_target_at(path)?.delete_op(library)
     }
 
@@ -604,7 +598,7 @@ impl DataPage {
     /// running-program row and its window picker, a list's search, a name,
     /// else a field of the form.
     pub(crate) fn control_edited(&mut self, core: &mut Core, gate: &Gate, path: &Path) {
-        if path.has_field("variant-pick") || path.has_field("mask-pick") {
+        if path.has_field("variant-pick") {
             if let Some(target) = ImagePickTarget::on(self.tab, &self.selection) {
                 self.image_picker.start(&core.platform, target, gate);
             }

@@ -114,7 +114,6 @@ struct Ids {
     game: EntityId<kind::Program>,
     tiny: DataSelection,
     item: DataSelection,
-    mask: DataSelection,
     atlas: DataSelection,
     button: DataSelection,
     revealer: Arc<RecordingRevealer>,
@@ -216,7 +215,7 @@ fn stocked_app() -> (SqyreApp, Ids, tempfile::TempDir) {
     let (game, _, _, tiny) = commit_atlas_game(&mut app);
     let item = commit_item(&mut app, game, "Bag");
     commit_variant(&mut app, item, "Original", &ONE_PIXEL_PNG);
-    let mask = commit_mask(&mut app, game, "Round", Mask::default());
+    commit_mask(&mut app, game, "Round", Mask::default());
     let at = InProgram {
         program: app
             .core
@@ -250,7 +249,6 @@ fn stocked_app() -> (SqyreApp, Ids, tempfile::TempDir) {
         game,
         tiny: DataSelection::SearchArea(tiny),
         item: DataSelection::Item(item),
-        mask: DataSelection::Mask(mask),
         atlas: DataSelection::Atlas(atlas),
         button: DataSelection::OverlayButton(button),
         revealer,
@@ -1292,18 +1290,6 @@ const EDITS: &[Edit] = &[
         before: |app, ids| select_in_data(app, ids, ids.item),
         path: |_| data_form(&[Segment::Field("variant-pick")]),
         reaches: &[(DATA, &[Area::ImagePicker])],
-    },
-    Edit {
-        name: "a mask's Choose image",
-        before: |app, ids| select_in_data(app, ids, ids.mask),
-        path: |_| data_form(&[Segment::Field("mask-pick")]),
-        reaches: &[(DATA, &[Area::ImagePicker])],
-    },
-    Edit {
-        name: "a mask's Remove image",
-        before: |app, ids| select_in_data(app, ids, ids.mask),
-        path: |_| data_form(&[Segment::Field("mask-image-remove")]),
-        reaches: &[(EVERYWHERE, &[Area::DeletePrompt])],
     },
     Edit {
         name: "a cell taken as an atlas member",

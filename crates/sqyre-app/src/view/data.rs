@@ -956,60 +956,19 @@ impl<E: View> View for PlaceFormView<'_, E> {
     }
 }
 
-/// Right, Masks tab: the mask's name row, its image actions
-/// (pick one, or remove the one it has), its editor (shape fields
-/// or, while it has an image, only Inverse — plus the live preview
-/// scrim), and the Update strip.
+/// Right, Masks tab: the mask's name row, its editor (shape fields and
+/// the live preview scrim), and the Update strip.
 pub struct MaskFormView<'a> {
     pub name: NameRowView<'a>,
     pub editor: MaskEditor<'a>,
     pub dirty: bool,
-    /// Whether the mask has an image on disk (its Remove stands
-    /// only then).
-    pub has_image: bool,
-    /// Whether picking or removing the image may run.
-    pub image_actions_enabled: bool,
-    /// A mask-image removal awaiting confirmation: its path and prompt.
-    pub confirm_remove: Option<(Path, String)>,
 }
 
 impl View for MaskFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         self.name.show(cx);
         draft_form(cx, &self.name.path, "mask", self.dirty, |cx| {
-            cx.horizontal(|cx| {
-                if cx.icon_button_enabled(
-                    ActionIconSpec::Glyph(glyph::IMAGE),
-                    "Pick mask image",
-                    self.image_actions_enabled,
-                    CHANGE_BLOCKED,
-                ) {
-                    let path = cx.child_path(Segment::Field("mask-pick"));
-                    cx.intent(Intent::Edited(path));
-                }
-                if self.has_image
-                    && cx.icon_button_kind(
-                        ActionIconSpec::Glyph(glyph::ERASER),
-                        "Remove mask image",
-                        sqyre_ui::ButtonKind::Danger,
-                        self.image_actions_enabled,
-                        CHANGE_BLOCKED,
-                    )
-                {
-                    let path = cx.child_path(Segment::Field("mask-image-remove"));
-                    cx.intent(Intent::Edited(path));
-                }
-            });
             self.editor.show(cx);
-            if let Some((path, message)) = &self.confirm_remove {
-                cx.confirm_prompt(
-                    path,
-                    message,
-                    "Remove",
-                    ActionIconSpec::Glyph(glyph::ERASER),
-                    sqyre_ui::ButtonKind::Danger,
-                );
-            }
         });
     }
 }

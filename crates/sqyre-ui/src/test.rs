@@ -2411,8 +2411,6 @@ pub(crate) mod tests {
 
     struct MaskRoot {
         mask: sqyre_domain::Mask,
-        has_image: bool,
-        image_bytes: Option<Vec<u8>>,
         preview_bytes: Option<Vec<u8>>,
         zoom: crate::ImageViewState,
         scrim: crate::MaskScrimState,
@@ -2422,8 +2420,6 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             crate::MaskEditor {
                 mask: &mut self.mask,
-                has_image: self.has_image,
-                image_bytes: self.image_bytes.as_deref(),
                 preview_bytes: self.preview_bytes.as_deref(),
                 zoom: &mut self.zoom,
                 scrim_state: &mut self.scrim,
@@ -2432,12 +2428,10 @@ pub(crate) mod tests {
         }
     }
 
-    fn mask_app(has_image: bool) -> TestApp<MaskRoot> {
+    fn mask_app() -> TestApp<MaskRoot> {
         let png = png_bytes(16, 16, &vec![200u8; 16 * 16 * 4]);
         TestApp::new(MaskRoot {
             mask: sqyre_domain::Mask::default(),
-            has_image,
-            image_bytes: has_image.then(|| png.clone()),
             preview_bytes: Some(png),
             zoom: crate::ImageViewState::default(),
             scrim: Default::default(),
@@ -2445,8 +2439,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn mask_editor_without_image_shows_geometry_and_preview() {
-        let mut harness = Harness::new(mask_app(false));
+    fn mask_editor_shows_geometry_and_preview() {
+        let mut harness = Harness::new(mask_app());
         harness.run_steps(2);
         assert!(
             !harness.rects_containing("Inverse").is_empty(),
@@ -2458,21 +2452,6 @@ pub(crate) mod tests {
             "geometry fields render"
         );
         audit_shot(&mut harness, "mask-editor");
-    }
-
-    #[test]
-    fn mask_editor_with_image_hides_geometry_but_keeps_inverse() {
-        let mut harness = Harness::new(mask_app(true));
-        harness.run_steps(2);
-        assert!(
-            harness.rects_containing("Centre x").is_empty(),
-            "geometry is hidden while the image is the mask"
-        );
-        assert!(
-            !harness.rects_containing("Inverse").is_empty(),
-            "inverse still edits"
-        );
-        assert!(harness.has_label_contains("kept but not used"));
     }
 
     struct ImageViewRoot {

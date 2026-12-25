@@ -100,9 +100,7 @@ pub(crate) fn entity_file(
 ) -> Option<PathBuf> {
     match kind {
         EntityKind::Program => Some(process_icon(program)),
-        EntityKind::Of(ProgramEntityKind::SearchArea | ProgramEntityKind::Mask) => {
-            Some(file_in(kind, program, name))
-        }
+        EntityKind::Of(ProgramEntityKind::SearchArea) => Some(file_in(kind, program, name)),
         _ => None,
     }
 }
@@ -194,7 +192,7 @@ pub(crate) fn confined_join(
 pub(crate) enum FileStep {
     /// `from` (file or folder) to `to`. `required`: a missing `from` is an
     /// error (a variant is its file); otherwise a missing `from` is skipped
-    /// (an item may have no mask image yet).
+    /// (a search area may have no image yet).
     Move {
         from: PathBuf,
         to: PathBuf,

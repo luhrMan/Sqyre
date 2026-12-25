@@ -56,7 +56,7 @@ impl MacroLookup for LibraryLookup {
 }
 
 /// `RunCatalog` over a snapshot: programs in domain types, item
-/// variant files and mask images as paths under the data dir,
+/// variant files as paths under the data dir,
 /// answered by persist (the file layout's one owner).
 pub struct LibraryCatalog {
     library: Library,
@@ -66,12 +66,6 @@ pub struct LibraryCatalog {
 impl LibraryCatalog {
     pub fn new(library: Library, data_dir: DataDir) -> Self {
         Self { library, data_dir }
-    }
-
-    /// A mask's image file, when it has one: the mask editor's, no search
-    /// reads it.
-    pub fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf> {
-        self.library.mask_file(&self.data_dir, program, mask)
     }
 }
 
@@ -89,7 +83,7 @@ impl RunCatalog for LibraryCatalog {
 }
 
 /// The saved images of every program entity that has any, by its
-/// identity: an item's icon variants, and each variant's, mask's and
+/// identity: an item's icon variants, and each variant's and
 /// search area's one image.
 pub type EntityImages = HashMap<Segment, sqyre_ui::ItemVariants>;
 
@@ -130,18 +124,13 @@ pub fn load_entity_images(library: &Library, data: &DataDir) -> EntityImages {
             }));
             images.insert(Segment::Item(id), shown);
         }
-        let masks = program.masks.entries().map(|(id, name, _)| {
-            let file = library.mask_file(data, key, name.key());
-            (Segment::Mask(id), file)
-        });
         let recorded = program.coordinates.values();
         let areas = recorded.flat_map(|held| held.search_areas.entries());
         let areas = areas.map(|(id, name, _)| {
             let file = library.search_area_file(data, key, name.key());
             (Segment::SearchArea(id), file)
         });
-        let filed = masks.chain(areas);
-        images.extend(filed.filter_map(|(at, file)| Some((at, Arc::from([read(file?)])))));
+        images.extend(areas.filter_map(|(at, file)| Some((at, Arc::from([read(file?)])))));
     }
     images
 }
@@ -261,8 +250,8 @@ pub fn build_ref_options(
     let mut masks: Vec<RefOption> = Vec::new();
     let mut atlases: Vec<RefOption> = Vec::new();
     for (_program_name, program) in library.programs().iter() {
-        for (id, name, _) in program.masks.entries() {
-            masks.push(bare(name.as_str()).with_images(images_at(Segment::Mask(id))));
+        for (name, _) in program.masks.iter() {
+            masks.push(bare(name.as_str()));
         }
         for (name, _) in program.atlases.iter() {
             atlases.push(bare(name.as_str()));

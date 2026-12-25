@@ -104,8 +104,8 @@ impl<E: Entity> Draft<E> {
     }
 }
 
-/// An encoded PNG a change saves as a file: an icon variant's image, a
-/// mask's or a program's process icon. The op it is given to says which.
+/// An encoded PNG a change saves as a file: an icon variant's image
+/// or a program's process icon. The op it is given to says which.
 /// Made as a New it is an icon variant, which is create-only: replacing a
 /// variant's image is a New under its name with overwrite, so no draft
 /// edits it.
@@ -260,20 +260,6 @@ impl Op {
         }
     }
 
-    /// The mask `target`'s image set from `image`, replacing the one it
-    /// had, or removed when `image` is `None`. The mask's shape
-    /// settings stay stored either way; searches fall back to them
-    /// while no image file is there. One undo step: the replaced or
-    /// removed file waits in the trash.
-    pub fn set_mask_image(target: Target<kind::Mask>, image: Option<PngImage>) -> Op {
-        Op {
-            change: Change::SetMaskImage {
-                target: target.id,
-                image,
-            },
-        }
-    }
-
     /// The program `target`'s process icon set from `image`, replacing
     /// the one it had, or removed when `image` is `None`. The program's
     /// binding stays its draft's; this only keeps its icon file in step
@@ -336,11 +322,6 @@ pub(crate) enum Change {
     /// The Quick Access Hub button is seeded into General (or its
     /// locked face repaired): created with General, never by a user op.
     SeedQuickAccessHub,
-    /// A mask's image set from `image`, or removed when `None`.
-    SetMaskImage {
-        target: EntityId<kind::Mask>,
-        image: Option<PngImage>,
-    },
     /// A program's process icon set from `image`, or removed when `None`.
     SetProgramIcon {
         target: EntityId<kind::Program>,
