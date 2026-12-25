@@ -40,9 +40,9 @@ use sqyre_ports::{
     WindowFocuser,
 };
 use std::collections::HashMap;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-use std::sync::atomic::AtomicBool;
 use std::sync::atomic::Ordering;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use std::thread::{self, JoinHandle};
@@ -186,6 +186,17 @@ impl OverlaySnapshot {
             ui_scale,
         }
     }
+
+    /// Whether what shows depends on the window in front: a program's
+    /// button does, and so does every button that hides over Sqyre and one
+    /// being placed. The hub does not.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn needs_focus(&self) -> bool {
+        self.relocate
+            || self.buttons.iter().any(|b| {
+                !self.settings.buttons_over_sqyre || button_is_focus_gated(b.program.as_str())
+            })
+    }
 }
 
 /// One drained button click: a macro to launch, or a hub action.
@@ -215,6 +226,13 @@ impl OverlayClick {
             Self::Macro(EntityName::new(token))
         }
     }
+}
+
+/// The running focus poller. It ends when its sender is dropped.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+struct FocusPoller {
+    stop: mpsc::Sender<()>,
+    thread: JoinHandle<()>,
 }
 
 /// The overlay façade: owns the host thread, the focus poller, and the
@@ -251,7 +269,7 @@ pub struct MacroOverlay {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     follow_focus: bool,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    focus_poller: Mutex<Option<(Arc<AtomicBool>, JoinHandle<()>)>>,
+    focus_poller: Mutex<Option<FocusPoller>>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     last_focus_err_log: Option<Instant>,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -371,7 +389,11 @@ impl MacroOverlay {
             return;
         }
 
-        self.ensure_focus_poller();
+        if self.follow_focus || snapshot.needs_focus() {
+            self.ensure_focus_poller();
+        } else {
+            self.stop_focus_poller();
+        }
         let (focus, last_foreign, sqyre_focused) = self.resolve_focus_views();
         let hide_over_sqyre = suppress_over_sqyre(
             snapshot.settings.buttons_over_sqyre,
@@ -685,18 +707,15 @@ impl MacroOverlay {
         if slot.is_some() {
             return;
         }
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_t = Arc::clone(&stop);
+        let (stop, stopped) = mpsc::channel();
         let focus_slot = Arc::clone(&self.focus_slot);
         let focuser = Arc::clone(&self.focuser);
         let wake = Arc::clone(&self.wake);
-        let join = thread::Builder::new()
+        *slot = thread::Builder::new()
             .name("sqyre-overlay-focus".into())
-            .spawn(move || focus_poll_loop(focus_slot, stop_t, focuser, wake))
-            .ok();
-        if let Some(join) = join {
-            *slot = Some((stop, join));
-        }
+            .spawn(move || focus_poll_loop(focus_slot, stopped, focuser, wake))
+            .ok()
+            .map(|thread| FocusPoller { stop, thread });
     }
 
     /// The window in front that is not Sqyre's, watched while `follow`
@@ -715,9 +734,9 @@ impl MacroOverlay {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn stop_focus_poller(&self) {
         let mut slot = self.focus_poller.lock();
-        if let Some((stop, join)) = slot.take() {
-            stop.store(true, Ordering::Relaxed);
-            let _ = join.join();
+        if let Some(FocusPoller { stop, thread }) = slot.take() {
+            drop(stop);
+            let _ = thread.join();
         }
     }
 
@@ -849,11 +868,11 @@ fn omit_call(slot: &Arc<Mutex<Option<OmitHook>>>, omit: bool) {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn focus_poll_loop(
     focus_slot: Arc<Mutex<FocusSlot>>,
-    stop: Arc<AtomicBool>,
+    stopped: mpsc::Receiver<()>,
     focuser: Arc<dyn WindowFocuser>,
     wake: WakeFn,
 ) {
-    while !stop.load(Ordering::Relaxed) {
+    loop {
         match focuser.active() {
             Ok(Some(active)) => {
                 let mut g = focus_slot.lock();
@@ -879,13 +898,8 @@ fn focus_poll_loop(
                 g.last_err_at = Some(Instant::now());
             }
         }
-        // Short slices so stop_focus_poller can join quickly on quit.
-        let deadline = Instant::now() + FOCUS_POLL;
-        while Instant::now() < deadline {
-            if stop.load(Ordering::Relaxed) {
-                break;
-            }
-            thread::sleep(Duration::from_millis(50));
+        if stopped.recv_timeout(FOCUS_POLL) != Err(RecvTimeoutError::Timeout) {
+            return;
         }
     }
 }
@@ -1191,6 +1205,71 @@ mod tests {
             relocate: false,
             ui_scale: 1.0,
         }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn the_window_in_front_is_followed_only_while_a_button_depends_on_it() {
+        let over_sqyre = |buttons, relocate| {
+            let mut snap = snapshot(buttons);
+            snap.settings.buttons_over_sqyre = true;
+            snap.relocate = relocate;
+            snap
+        };
+        let general = || vec![resolved("General", "Farm")];
+        let mut hides_over_sqyre = over_sqyre(general(), false);
+        hides_over_sqyre.settings.buttons_over_sqyre = false;
+        let mut hub_only = OverlaySnapshot::empty(OverlaySettings::default(), 1.0);
+        let hub = OverlayButton {
+            enabled: true,
+            ..OverlayButton::default()
+        };
+        let monitor = DesktopRect::from_corners(0, 0, 1920, 1080);
+        hub_only.hub = crate::hub_overlay_buttons(&hub, monitor, 1.0, 1.0, false);
+        assert!(!hub_only.hub.is_empty());
+        let cases = [
+            ("the hub alone", hub_only, false),
+            ("General over Sqyre", over_sqyre(general(), false), false),
+            ("General hidden over Sqyre", hides_over_sqyre, true),
+            (
+                "a program's button",
+                over_sqyre(vec![resolved("Raid", "Loot")], false),
+                true,
+            ),
+            ("placing a button", over_sqyre(general(), true), true),
+        ];
+        for (case, snap, follows) in cases {
+            assert_eq!(snap.needs_focus(), follows, "{case}");
+        }
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn the_focus_poller_follows_the_window_in_front_until_stopped() {
+        use sqyre_ports::test_support::window;
+
+        let windows = Arc::new(ListedWindows::new(vec![]));
+        let slot = Arc::new(Mutex::new(FocusSlot::idle()));
+        let (changed, changes) = mpsc::channel();
+        let (stop, stopped) = mpsc::channel();
+        let poller = {
+            let (slot, windows) = (Arc::clone(&slot), Arc::clone(&windows));
+            let wake: WakeFn = Arc::new(move || changed.send(()).expect("test listens"));
+            thread::spawn(move || focus_poll_loop(slot, stopped, windows, wake))
+        };
+        for title in ["Raid", "Notes"] {
+            windows
+                .activate(&window(title, title, title))
+                .expect("activate");
+            changes
+                .recv_timeout(Duration::from_secs(10))
+                .expect("a new window in front wakes the app");
+            let front = slot.lock().cached.clone().expect("a window in front");
+            assert_eq!(front.title, title);
+        }
+        drop(stop);
+        poller.join().expect("the poller ends once stopped");
+        assert!(changes.try_recv().is_err(), "the same window wakes nothing");
     }
 
     fn busy_by_id(overlay: &MacroOverlay) -> Vec<(String, bool)> {

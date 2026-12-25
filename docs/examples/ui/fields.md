@@ -84,7 +84,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/unsaved/tests.rs::several_edits_are_one_question`
 - the one where an action is added inside one that is being edited, and Save is answered → the edit is saved and the new action is in it  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::saving_after_adding_inside_an_edited_action_keeps_both`
-- the one where Sqyre is quit from the tray, or its window closed, with an action edited → it asks; Cancel stays open and calls off an update's restart, Save saves and quits  
+- the one where Sqyre is quit from the tray, or its window closed, with an action edited → it asks, in front of other windows; Cancel stays open and calls off an update's restart, Save saves and quits  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::quitting_asks_about_unsaved_edits`  
   `Test: crates/sqyre-ui/src/shell.rs::a_closed_window_stays_while_the_app_has_something_to_ask`
 - the one where an edited overlay button is given another macro → it asks, and Save keeps the edit on the button's new macro  

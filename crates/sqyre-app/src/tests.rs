@@ -83,6 +83,7 @@ fn tray_quit_requests_close_without_showing_the_window() {
     tray.queue(TrayCommand::Quit);
     app.poll_tray();
     assert!(app.tray_hidden, "Quit did not show the window");
+    assert!(!app.core.cx.take_focus_request(), "nor raise it");
     assert!(
         app.core.cx.take_quit_request(),
         "the shell was asked to close"

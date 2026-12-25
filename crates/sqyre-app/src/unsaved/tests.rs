@@ -155,6 +155,10 @@ fn quitting_asks_about_unsaved_edits() {
             app.quit();
         }
         assert!(!app.core.cx.take_quit_request(), "{how}: asks first");
+        assert!(
+            app.core.cx.take_focus_request(),
+            "{how}: in front of other windows"
+        );
         assert!(question(&app).starts_with("Save your changes to action"));
         *app.update.after_quit.lock() = Some("/opt/sqyre".into());
         answer(&mut app, Answer::Cancel);

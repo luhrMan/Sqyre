@@ -30,6 +30,8 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Forms have no Revert button. Leaving a form with unsaved changes, or quitting, asks whether to save or discard them.
 - The YAML builder has a Save button in place of Apply, and always shows the macro as it is saved.
 - Save buttons glow yellow while there is something to save.
+- On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
+- On COSMIC, overlay buttons follow every program, not only those that run through X11.
 - What new actions start with is set in Settings, under Action defaults.
 - Preview images have a border, so you can see where they end.
 - Drag a zoomed preview image with the left mouse button to move it, as the middle button does.

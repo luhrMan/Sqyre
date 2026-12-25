@@ -1,5 +1,6 @@
 //! Linux window list / focus: Wayland (foreign-toplevel + AT-SPI) merged with X11.
 
+use super::foreign_toplevel::Front;
 use super::{atspi_windows, clients, foreign_toplevel};
 use crate::linux::x11::focus as x11_focus;
 use crate::window_match::{paths_equal, titles_equal};
@@ -73,18 +74,20 @@ pub(crate) fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
     Ok(merged)
 }
 
+/// The window in front, without its icon.
 pub(crate) fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     // Hybrid GNOME/etc.: X11 `_NET_ACTIVE_WINDOW` is cheap and correct for XWayland
-    // games. foreign-toplevel + AT-SPI each open a new connection and round-trip the
-    // session; doing that every overlay focus poll makes gated buttons laggy whenever
-    // an X11 window holds focus.
+    // games. The AT-SPI walk asks every running app; it is only for a compositor
+    // that does not tell which window is in front, since the overlay polls this.
     if std::env::var_os("DISPLAY").is_some() {
         if let Ok(Some(w)) = x11_focus::get_active_window() {
             return Ok(Some(w));
         }
     }
-    if let Ok(Some(w)) = foreign_toplevel::active_window() {
-        return Ok(Some(w));
+    match foreign_toplevel::front() {
+        Ok(Front::Window(w)) => return Ok(Some(w)),
+        Ok(Front::Nothing) => return Ok(None),
+        Ok(Front::Untold) | Err(_) => {}
     }
     if let Ok(Some(w)) = atspi_windows::active_window() {
         return Ok(Some(w));

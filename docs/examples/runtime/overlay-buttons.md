@@ -20,6 +20,13 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - Hub buttons are disks. A disabled hub sends nothing; relocate mode sends the raw face only.
 - The fan animates outward from the hub.
 
+### Following the program in front
+
+- A program's button shows only while that program's window is in front; a General button shows whatever is in front. While Sqyre itself is in front every button hides, unless buttons are set to show over Sqyre.
+- Sqyre looks for a change of the window in front twice a second, and only while something depends on it: a shown button that hides or shows by it, a button being placed, or hotkeys set to follow the focused program. The hub alone needs no looking.
+- On Wayland the window in front is known where the desktop tells it (COSMIC, wlroots desktops, and any app running through X11). Elsewhere, as on GNOME, Sqyre asks the running apps through the accessibility service.
+- Looking costs next to nothing while nothing changes: the app of a window is worked out once, when that window first comes to the front, and never for windows behind it.
+
 ### Placement and paint
 
 - A show-when-found button is looked for on its interval only while no macro is running and its program's window is in front (General buttons always); a look whose frame is unchanged reuses its last result, and found/not-found applies at once.
@@ -55,6 +62,18 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - the one where a button's context menu opens → its rows are Open settings then Disable, a pick maps to its action, and Esc or Cancel closes with no pick
   `Test: crates/sqyre-overlay/src/context_menu.rs::rows_are_open_then_disable`  
   `Test: crates/sqyre-overlay/src/popup_menu.rs::context_picks_map_to_actions_and_esc_cancels`
+
+### Following the program in front
+
+- the one where Raid's window comes to the front, then Notes → the buttons follow each change, and nothing is redrawn while the same window stays in front
+  `Test: crates/sqyre-overlay/src/macro_overlay.rs::the_focus_poller_follows_the_window_in_front_until_stopped`
+- the one where only the hub shows, or only General buttons that may show over Sqyre → Sqyre does not look for the window in front; with a program's button, a button that hides over Sqyre, or a button being placed, it does
+  `Test: crates/sqyre-overlay/src/macro_overlay.rs::the_window_in_front_is_followed_only_while_a_button_depends_on_it`
+- the one where Farm is in front of Fish and its title changes → Farm's app is worked out once and Fish's not until Fish comes to the front; where the desktop does not mark the window in front, no app is worked out at all
+  `Test: crates/sqyre-capture/src/linux/wayland/foreign_toplevel.rs::only_the_window_in_front_has_its_app_read_and_only_once`
+  `Test: crates/sqyre-capture/src/linux/wayland/foreign_toplevel.rs::a_list_without_active_marks_reads_no_app_to_say_so`
+- the one where the desktop is COSMIC or a wlroots one and marks a window as activated → that window is the one in front; maximized or fullscreen alone does not make it so
+  `Test: crates/sqyre-capture/src/linux/wayland/foreign_toplevel.rs::wlr_and_cosmic_mark_the_window_in_front_alike`
 
 ### Visibility gate
 

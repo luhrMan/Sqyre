@@ -7,6 +7,7 @@ use super::app_resolve::process_from_pid;
 use crate::window_match::titles_equal;
 use crate::AutomationError;
 use crate::{window_matches_process, CaptureError, WindowInfo};
+use parking_lot::Mutex;
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::OwnedObjectPath;
 
@@ -67,25 +68,38 @@ pub(crate) fn list_windows() -> Result<Vec<WindowInfo>, CaptureError> {
     Ok(out)
 }
 
+/// The connection the active-window read is repeated on; opening one is most
+/// of what a read costs. The list opens its own, since it registers for events
+/// and every app sends those for as long as that connection lives.
+static ACTIVE_CONN: Mutex<Option<Connection>> = Mutex::new(None);
+
 pub(crate) fn active_window() -> Result<Option<WindowInfo>, CaptureError> {
-    let conn = a11y_connection()?;
-    let mut focused = None;
-    let root = AtspiRef {
-        dest: REGISTRY.into(),
-        path: ROOT_PATH
-            .try_into()
-            .map_err(|e: zbus::zvariant::Error| CaptureError::Message(e.to_string()))?,
+    let kept = ACTIVE_CONN.lock().take().filter(|c| !c.is_closed());
+    let conn = match kept {
+        Some(conn) => conn,
+        None => a11y_connection()?,
     };
-    for app in children(&conn, &root)? {
-        if !is_application(&conn, &app) {
+    let focused = active_on(&conn)?;
+    *ACTIVE_CONN.lock() = Some(conn);
+    Ok(focused)
+}
+
+fn active_on(conn: &Connection) -> Result<Option<WindowInfo>, CaptureError> {
+    let mut focused = None;
+    for app in children(conn, &root_ref()?)? {
+        if !is_application(conn, &app) {
             continue;
         }
-        for frame in children(&conn, &app)? {
-            if !is_window(&conn, &frame) || has_state(&conn, &frame, STATE_DEFUNCT) {
+        for frame in children(conn, &app)? {
+            if !is_window(conn, &frame) {
                 continue;
             }
-            if has_state(&conn, &frame, STATE_FOCUSED) || has_state(&conn, &frame, STATE_ACTIVE) {
-                focused = window_info(&conn, &app, &frame);
+            let states = states_of(conn, &frame);
+            if state_bit(&states, STATE_DEFUNCT) {
+                continue;
+            }
+            if state_bit(&states, STATE_FOCUSED) || state_bit(&states, STATE_ACTIVE) {
+                focused = window_info(conn, &app, &frame);
                 break;
             }
         }
@@ -440,13 +454,18 @@ fn role_name(conn: &Connection, node: &AtspiRef) -> Result<String, CaptureError>
 }
 
 fn has_state(conn: &Connection, node: &AtspiRef, bit: u32) -> bool {
-    let Ok(proxy) = accessible(conn, node) else {
-        return false;
-    };
-    let Ok(states) = proxy.call::<&str, (), Vec<u32>>("GetState", &()) else {
-        return false;
-    };
-    state_bit(&states, bit)
+    state_bit(&states_of(conn, node), bit)
+}
+
+/// The node's state bits; none when it does not answer.
+fn states_of(conn: &Connection, node: &AtspiRef) -> Vec<u32> {
+    accessible(conn, node)
+        .and_then(|proxy| {
+            proxy
+                .call("GetState", &())
+                .map_err(|e| CaptureError::Message(format!("GetState: {e}")))
+        })
+        .unwrap_or_default()
 }
 
 fn state_bit(states: &[u32], bit: u32) -> bool {

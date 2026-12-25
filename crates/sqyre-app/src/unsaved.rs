@@ -343,10 +343,11 @@ impl SqyreApp {
 
     /// Quit, asking first while anything is unsaved.
     pub(crate) fn quit(&mut self) {
-        if !self.ask_first(self.unsaved(|_| true), Then::Quit) {
-            self.quit_now();
-        } else if self.tray_hidden {
+        if self.ask_first(self.unsaved(|_| true), Then::Quit) {
+            // The tray quits from behind any window: the question must be seen.
             self.set_tray_visible(true);
+        } else {
+            self.quit_now();
         }
     }
 

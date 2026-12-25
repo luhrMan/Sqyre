@@ -51,7 +51,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A minimized, covered or hidden window draws nothing, and everything else goes on: macro hotkeys, the tray, on-screen buttons and a run's end work as if it were shown.
 - The desktop app installs a system-tray icon at startup. Its menu is Focus window, Hide application (checked while the window is hidden) and Quit, with a separator before Quit; left-clicking the icon while the window is hidden shows it.
-- Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first, unless unsaved edits are to be asked about.
+- Hide application hides the main window in the tray; the tray goes on answering while hidden, so the toggle (or Focus, or a left click) brings it back, focused. Quit closes the app without showing the window first, unless unsaved edits are to be asked about: then the window comes to the front, whether it was hidden, minimized or behind another.
 - With the settings on, closing the window hides it in the tray instead of quitting, and Sqyre starts hidden there. Without a tray neither happens.
 - A tray that cannot install is logged and the app runs without one; nothing else changes.
 
