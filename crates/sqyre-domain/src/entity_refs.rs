@@ -507,6 +507,7 @@ fn follow_field(
         | FieldMut::Number(_)
         | FieldMut::Bounded(..)
         | FieldMut::Positive(_)
+        | FieldMut::Monitor(_)
         | FieldMut::OptionalPositive(_)
         | FieldMut::Value(_)
         | FieldMut::NumberExpr(_)

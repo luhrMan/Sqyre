@@ -84,6 +84,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::OptionalKey(k) => yaml!(&k),
         FieldRef::Keys(k) => yaml!(&k),
         FieldRef::Positive(n) => Value::from(n),
+        FieldRef::Monitor(m) => yaml!(&m),
         FieldRef::OptionalPositive(n) => yaml!(n),
         FieldRef::FixedColor(c) => yaml!(&c),
         FieldRef::Keyed(rows) => Value::Mapping(
@@ -278,6 +279,7 @@ fn agrees(spec: &FieldSpec, value: FieldRef<'_>, seen: &mut Seen) {
         | (FieldRef::Bool(_) | FieldRef::OptionalBool(_), FieldKind::Bool)
         | (FieldRef::Number(_), FieldKind::Number)
         | (FieldRef::Positive(_) | FieldRef::OptionalPositive(_), FieldKind::Positive)
+        | (FieldRef::Monitor(_), FieldKind::Monitor)
         | (FieldRef::Value(_), FieldKind::Value)
         | (FieldRef::NumberExpr(_), FieldKind::NumberExpr)
         | (FieldRef::Point(_), FieldKind::Coord(ProgramEntityKind::Point))

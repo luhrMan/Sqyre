@@ -24,6 +24,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Coordinates
 
+- A point's or search area's monitor is chosen from the connected ones, each listed with its size. A saved monitor that is not connected stays chosen and says it is not connected; its coordinates stay when another is chosen.
 - A decimal coordinate of a point or search area is the pixel nearest it, in a run as in the editor, its outline and an overlay button.
 - A place on a monitor that is not connected is nowhere: a run that needs it fails and says so, and no outline or overlay button is put there.
 
@@ -39,7 +40,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - A search area is drawn over the live screen, close up: about a quarter of its size shows on each side, and at least 320 pixels across where the monitor has them. A hairline box marks the area, which is what is searched.
 - A point is drawn over the live screen the same way, with a thin marker on it and 320 pixels of screen across. Clicking or dragging in the preview places it on the pixel under the pointer.
 - Opening a search area or a point, or choosing cells in a run's Prompt, looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. No look starts while a macro runs, unless its Prompt is waiting.
-- A look that fails says why, keeps the last picture, and is not tried again until it is asked for.
+- A look that fails says why, keeps the last picture, and is not tried again until it is asked for. For a monitor that is not connected there is no picture, never another monitor's screen.
 - The area's saved example image, when it has one, is painted inside the box. Once the box is moved or resized the screen shows there instead, since the saved image is of the saved place.
 - The view stands still while the box or the point is dragged, and follows it afterwards. A drag that starts beside the box moves nothing.
 
@@ -140,6 +141,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Coordinates
 
+- the one where a point is saved on monitor 3 and two monitors are connected → Monitor reads "Monitor 3 (not connected)" and lists both with their sizes; "Monitor 2 (2560×1440)" is picked and the point is on it
+  `Test: crates/sqyre-ui/src/test.rs::a_monitor_is_chosen_among_the_connected_ones`
 - the one where a coordinate is 100.7, a variable holding 100.7, or 201 / 2 → it is pixel 101 each time, and 100.4 is pixel 100
   `Test: crates/sqyre-domain/src/set_value.rs::a_decimal_coordinate_is_the_nearest_pixel`
 - the one where point Spot is on monitor 2 and only monitor 1 is connected → a run that needs it fails, naming the monitor
@@ -165,6 +168,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/run/tests.rs::a_prompts_cells_are_picked_on_the_desktop`
 - the one where another look fails → it says why, the last picture stays, and nothing is tried again
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_failed_look_says_why_and_waits_to_be_asked`
+- the one where Zone is put on monitor 2, which is not connected → no screen shows and it says why; once it is connected the look button shows it
+  `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_place_on_a_missing_monitor_shows_no_screen_and_says_so`
 - the one where Zone is no longer selected → its look is gone, so opening it again looks anew
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_look_ends_with_the_selection`
 - the one where only the box's left edge is changed → it is no longer the saved place, so its saved image is not shown

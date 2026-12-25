@@ -44,8 +44,8 @@ use super::press::Press;
 use crate::variables::VariableType;
 use crate::{
     kind, ActionType, BindingRole, Bounded, ColorSource, CoordRef, Count, EntityKind, EntityName,
-    ItemRef, Key, Kind, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb, ScalarValue,
-    TagFilter, TagName,
+    ItemRef, Key, Kind, MonitorSlot, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb,
+    ScalarValue, TagFilter, TagName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -90,6 +90,8 @@ pub enum FieldKind {
     Bounded(Bounded),
     /// A whole number from 1.
     Positive,
+    /// One of the desktop's monitors, by its number from 1.
+    Monitor,
     /// An opaque colour, or unset for the default.
     FixedColor,
     /// Name of one entity of this kind.
@@ -157,6 +159,7 @@ impl FieldKind {
             | Self::Number
             | Self::Bounded(_)
             | Self::Positive
+            | Self::Monitor
             | Self::FixedColor
             | Self::Ref(_)
             | Self::Color
@@ -191,6 +194,7 @@ impl FieldKind {
             | Self::Number
             | Self::Bounded(_)
             | Self::Positive
+            | Self::Monitor
             | Self::FixedColor
             | Self::Ref(_)
             | Self::Color
@@ -423,6 +427,7 @@ field_types! {
     f64 => FieldKind::Number, Number(v => v.number_ref()), Number(v => v.number_mut());
     Option<f64> => FieldKind::Number, Number(v => v.number_ref()), Number(v => v.number_mut());
     NonZeroU32 => FieldKind::Positive, Positive(v => v.get()), Positive(v => v);
+    MonitorSlot => FieldKind::Monitor, Monitor(v => *v), Monitor(v => v);
     Option<NonZeroU32> => FieldKind::Positive,
         OptionalPositive(v => v.map(NonZeroU32::get)), OptionalPositive(v => v);
     ScalarValue => FieldKind::Value, Value(v => v), Value(v => v);
@@ -517,6 +522,7 @@ pub enum FieldRef<'a> {
     Bounded(NumberRef, Bounded),
     /// A whole number from 1.
     Positive(u32),
+    Monitor(MonitorSlot),
     /// A whole number from 1, or unset.
     OptionalPositive(Option<u32>),
     /// Number, text, true/false or nothing.
@@ -563,6 +569,7 @@ pub enum FieldMut<'a> {
     Number(NumberMut<'a>),
     Bounded(NumberMut<'a>, Bounded),
     Positive(&'a mut NonZeroU32),
+    Monitor(&'a mut MonitorSlot),
     OptionalPositive(&'a mut Option<NonZeroU32>),
     Value(&'a mut ScalarValue),
     NumberExpr(&'a mut ScalarValue),

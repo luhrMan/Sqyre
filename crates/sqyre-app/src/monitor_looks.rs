@@ -8,7 +8,7 @@ mod tests;
 use std::time::Duration;
 
 use sqyre_domain::{kind, EntityId, MonitorSlot};
-use sqyre_ports::{capture_area, CaptureError, Freshness, ImageBuf, ScreenCapturer};
+use sqyre_ports::{capture_area, CaptureError, Freshness, ImageBuf, Monitor, ScreenCapturer};
 use sqyre_ui::{JobId, MonitorLook, MonitorPicture};
 
 use crate::core::Core;
@@ -27,6 +27,8 @@ const ASKS: usize = 20;
 enum LookError {
     #[error("there is no monitor to look at")]
     NoMonitor,
+    #[error("monitor {0} is not connected")]
+    NotConnected(u32),
     #[error("looking at the screen failed")]
     Lost,
     #[error(transparent)]
@@ -98,10 +100,16 @@ impl MonitorLooks {
             return;
         }
         let monitors = core.platform.adapters.monitors.monitors();
-        // A place on a monitor that is not there is taken as on the first.
-        let at = monitors.iter().find(|held| held.slot == monitor);
-        let Some(rect) = at.or(monitors.first()).map(|held| held.rect) else {
-            self.of(monitor).error = Some(LookError::NoMonitor.to_string());
+        let Some(rect) = Monitor::in_slot(&monitors, monitor).map(|held| held.rect) else {
+            let error = match monitors.is_empty() {
+                true => LookError::NoMonitor,
+                false => LookError::NotConnected(monitor.get()),
+            };
+            // A picture from while it was connected would pass for now.
+            *self.of(monitor) = MonitorLook {
+                picture: None,
+                error: Some(error.to_string()),
+            };
             return;
         };
         let capturer = core.platform.adapters.capturer.clone();
@@ -140,8 +148,8 @@ impl MonitorLooks {
         }
     }
 
-    /// Hand the looks to the frame, less those of what was `shown`
-    /// before.
+    /// Hand the frame the connected monitors, and the looks less those of
+    /// what was `shown` before.
     pub(crate) fn show(&mut self, core: &mut Core, shown: Shown) {
         let prompt = core.platform.prompts.pending().map(|asked| asked.id);
         let shown = Some((shown, prompt));
@@ -150,5 +158,7 @@ impl MonitorLooks {
             self.looks.clear();
         }
         core.cx.set_monitor_looks(self.looks.clone());
+        let monitors = core.platform.adapters.monitors.monitors();
+        core.cx.set_monitors(monitors);
     }
 }

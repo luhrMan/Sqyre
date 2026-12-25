@@ -428,6 +428,7 @@ fn field_summary_text(spec: &FieldSpec, value: FieldRef<'_>) -> String {
         FieldRef::Number(number) => number.get().map_or_else(String::new, format_float),
         FieldRef::Bounded(number, _) => number.get().map_or_else(String::new, format_float),
         FieldRef::Positive(number) => number.to_string(),
+        FieldRef::Monitor(monitor) => monitor.get().to_string(),
         FieldRef::OptionalPositive(number) => {
             number.map_or_else(String::new, |number| number.to_string())
         }

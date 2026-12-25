@@ -9,9 +9,10 @@ use std::num::NonZeroU32;
 
 use sqyre_domain::{
     kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
-    FieldMut, FieldSpec, Key, KeyedRows, NameKey, NumberMut, ProgramEntityKind, Rgb, RowList,
-    ScalarValue, TagFilter, TagName, Visit,
+    FieldMut, FieldSpec, Key, KeyedRows, MonitorSlot, NameKey, NumberMut, ProgramEntityKind, Rgb,
+    RowList, ScalarValue, TagFilter, TagName, Visit,
 };
+use sqyre_ports::Monitor;
 
 use crate::intent::Intent;
 use crate::path::Segment;
@@ -570,6 +571,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::OptionalPositive(value) => {
             number_edit(cx, spec, NumberMut::OptionalPositive(value), None)
         }
+        FieldMut::Monitor(value) => monitor_edit(cx, spec, value),
         FieldMut::Value(value) | FieldMut::NumberExpr(value) => {
             let mut text = value.as_display();
             let changed = variable_text(cx, spec, &mut text, 0.0);
@@ -973,6 +975,36 @@ fn positive_edit(
     let changed = widgets::number(cx, spec, &mut number, range);
     *value = NonZeroU32::new(number).unwrap_or(NonZeroU32::MIN);
     changed
+}
+
+/// A choice among the connected monitors, each with its size. One that is
+/// not connected stays chosen, and says so.
+fn monitor_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut MonitorSlot) -> bool {
+    let named = |monitor: &Monitor| {
+        let (w, h) = (monitor.rect.w, monitor.rect.h);
+        format!("Monitor {} ({w}×{h})", monitor.slot.get())
+    };
+    let monitors = cx.monitors().to_vec();
+    let current = match Monitor::in_slot(&monitors, *value) {
+        Some(monitor) => named(&monitor),
+        // Which monitors there are is not known yet.
+        None if monitors.is_empty() => format!("Monitor {}", value.get()),
+        None => format!("Monitor {} (not connected)", value.get()),
+    };
+    let options: Vec<RefOption> = monitors
+        .iter()
+        .map(|monitor| RefOption::new(named(monitor), monitor.slot.get().to_string()))
+        .collect();
+    let (ui, rest) = cx.split();
+    let picked = widgets::picker_frameless(ui, rest.textures, spec.label, &current, &options);
+    let monitor = picked.and_then(|wire| {
+        let mut slots = monitors.iter().map(|monitor| monitor.slot);
+        slots.find(|slot| slot.get().to_string() == wire)
+    });
+    match monitor {
+        Some(monitor) => std::mem::replace(value, monitor) != monitor,
+        None => false,
+    }
 }
 
 fn key_options() -> Vec<RefOption> {

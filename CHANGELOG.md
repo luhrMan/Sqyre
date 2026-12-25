@@ -36,6 +36,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.
 - Preview images have a border, so you can see where they end.
 - Drag a zoomed preview image with the left mouse button to move it, as the middle button does.
+- The monitor of a point or search area is chosen from a list of your connected monitors, with their sizes. One that is not connected says so, there and in the preview.
 - The preview of a search area or a point shows the live screen around it, with a thin box or marker and a button to look again.
 - On Wayland, your screen is recorded only while a macro, a preview, a recording or an overlay button needs it, which saves power. There is no setting for it.
 - A decimal coordinate is the nearest pixel everywhere: 100.7 is pixel 101 in a run, the editor and overlay buttons.

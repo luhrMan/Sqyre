@@ -599,6 +599,7 @@ fn collect_field_warnings(
             | FieldRef::OptionalBool(_)
             | FieldRef::Number(_)
             | FieldRef::Positive(_)
+            | FieldRef::Monitor(_)
             | FieldRef::OptionalPositive(_)
             | FieldRef::Tags(_)
             | FieldRef::TagFilters(_)
@@ -827,6 +828,7 @@ impl FieldCheck<'_> {
             | FieldRef::OptionalBool(_)
             | FieldRef::Number(_)
             | FieldRef::Positive(_)
+            | FieldRef::Monitor(_)
             | FieldRef::OptionalPositive(_)
             | FieldRef::NumberExpr(_)
             | FieldRef::Point(_)
@@ -936,6 +938,7 @@ fn is_empty(value: FieldRef<'_>) -> bool {
         | FieldRef::Enum(_)
         | FieldRef::Nested(_)
         | FieldRef::Positive(_)
+        | FieldRef::Monitor(_)
         | FieldRef::Key(_)
         | FieldRef::Action(_) => false,
         FieldRef::Toggle(fields) => fields.is_none(),

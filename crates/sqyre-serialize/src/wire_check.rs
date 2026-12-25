@@ -241,7 +241,7 @@ impl Checker {
                 path,
                 "a colour",
             ),
-            FieldKind::Positive => self.expect(
+            FieldKind::Positive | FieldKind::Monitor => self.expect(
                 v.as_u64()
                     .is_some_and(|n| n >= 1 && u32::try_from(n).is_ok()),
                 path,

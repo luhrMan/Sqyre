@@ -438,6 +438,12 @@ macro_rules! positive {
             }
         }
 
+    )+};
+}
+
+/// Whole numbers from 1 a form edits as numbers.
+macro_rules! number_fields {
+    ($($Name:ident),+) => {$(
         impl FieldType for $Name {
             const KIND: FieldKind = FieldKind::Positive;
             fn field_ref(&self) -> FieldRef<'_> {
@@ -458,6 +464,8 @@ positive! {
     /// How many of an item one cell holds.
     StackSize, ONE, is_one;
 }
+
+number_fields!(GridSize, StackSize);
 
 crate::wire_default! {
     /// A display scale nothing was recorded at.

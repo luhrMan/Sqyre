@@ -525,6 +525,20 @@ impl<A: App> Harness<A> {
             .and_then(|node| node.value())
     }
 
+    /// Whether `text` was drawn: what a control shows that is not its
+    /// accessible name, as a drop-down's chosen value.
+    pub fn draws_text(&self, text: &str) -> bool {
+        fn draws(shape: &egui::Shape, text: &str) -> bool {
+            match shape {
+                egui::Shape::Text(drawn) => drawn.galley.text() == text,
+                egui::Shape::Vec(shapes) => shapes.iter().any(|shape| draws(shape, text)),
+                _ => false,
+            }
+        }
+        let shapes = &self.inner.output().shapes;
+        shapes.iter().any(|clipped| draws(&clipped.shape, text))
+    }
+
     /// `[x0, y0, x1, y1]` of the node labelled `label`, if present.
     pub fn label_rect(&self, label: &str) -> Option<[f32; 4]> {
         self.inner.query_by_label(label).map(|node| {
@@ -2556,6 +2570,41 @@ pub(crate) mod tests {
         harness.run_steps(1);
         let rect = harness.label_rect("Point").expect("canvas renders");
         (harness, rect)
+    }
+
+    /// Monitor lists the connected monitors with their sizes; a saved one
+    /// that is not connected stays and says so (data-editor-forms.md).
+    #[test]
+    fn a_monitor_is_chosen_among_the_connected_ones() {
+        use sqyre_domain::MonitorSlot;
+        use sqyre_ports::test_support::FixedMonitors;
+        use sqyre_ports::{DesktopRect, MonitorLayout as _};
+        let slot = |n| MonitorSlot::new(std::num::NonZeroU32::new(n).expect("from 1"));
+        let (mut harness, _) = point_harness((1000, 500), (1920, 1080));
+        let monitors = FixedMonitors::new(vec![
+            DesktopRect::new(0, 0, 1920, 1080),
+            DesktopRect::new(1920, 0, 2560, 1440),
+        ]);
+        harness.state_mut().view.point.monitor = slot(3);
+        harness.run_steps(1);
+        assert!(harness.draws_text("Monitor 3"), "none known yet");
+        harness.state_mut().cx.set_monitors(monitors.monitors());
+        harness.run_steps(1);
+        assert!(harness.draws_text("Monitor 3 (not connected)"));
+        let open = |harness: &mut Harness<TestApp<PointRoot>>| {
+            harness
+                .inner
+                .get_by_role_and_label(egui::accesskit::Role::ComboBox, "Monitor")
+                .click();
+            harness.run_steps(2);
+        };
+        open(&mut harness);
+        audit_shot(&mut harness, "monitor-list");
+        assert!(harness.has_label("Monitor 1 (1920×1080)"));
+        harness.click_label("Monitor 2 (2560×1440)");
+        harness.run_steps(2);
+        assert_eq!(harness.state().view.point.monitor, slot(2));
+        assert!(harness.draws_text("Monitor 2 (2560×1440)"));
     }
 
     /// A point is shown close up over the screen, and a place clicked

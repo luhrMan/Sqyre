@@ -17,6 +17,10 @@ use crate::SqyreApp;
 
 /// Game's search area Zone, selected in the Data Editor.
 fn with_an_area() -> (Harness<SqyreApp>, tempfile::TempDir) {
+    with_an_area_on(MonitorSlot::FIRST)
+}
+
+fn with_an_area_on(monitor: MonitorSlot) -> (Harness<SqyreApp>, tempfile::TempDir) {
     let (mut app, dir) = fixture_app();
     let game = commit_program(&mut app, "Game");
     select_program(&mut app, game);
@@ -28,6 +32,7 @@ fn with_an_area() -> (Harness<SqyreApp>, tempfile::TempDir) {
             name: sqyre_domain::EntityName::new("Zone"),
         },
         SearchArea {
+            monitor,
             left_x: ScalarValue::Int(100),
             top_y: ScalarValue::Int(100),
             right_x: ScalarValue::Int(300),
@@ -150,6 +155,37 @@ fn a_failed_look_says_why_and_waits_to_be_asked() {
     let error = failed.error.expect("why");
     assert!(harness.has_label(&error), "it is said: {error}");
     assert!(harness.state().monitor_looks.taking.is_empty());
+}
+
+/// The screen of another monitor is not the place's: with its own not
+/// connected there is no picture, until it is connected and asked for.
+#[test]
+fn a_place_on_a_missing_monitor_shows_no_screen_and_says_so() {
+    use sqyre_ports::test_support::FixedMonitors;
+    use sqyre_ports::DesktopRect;
+    let second = MonitorSlot::new(std::num::NonZeroU32::new(2).expect("from 1"));
+    let (mut harness, _dir) = with_an_area_on(second);
+    harness.run_steps(3);
+    let missing = harness.state().core.cx.monitor_look(second).expect("asked");
+    assert!(missing.picture.is_none(), "not another monitor's screen");
+    assert_eq!(missing.error.as_deref(), Some("monitor 2 is not connected"));
+    assert!(harness.has_label("monitor 2 is not connected"));
+    assert!(harness.draws_text("Monitor 2 (not connected)"));
+    let screen = DesktopRect::new(0, 0, 1920, 1080);
+    let app = harness.state_mut();
+    app.core.platform.adapters.monitors =
+        std::sync::Arc::new(FixedMonitors::new(vec![screen, screen]));
+    harness.click_button_label("Look at the screen again");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        harness.run_steps(1);
+        let look = harness.state().core.cx.monitor_look(second);
+        if look.is_some_and(|look| look.picture.is_some() && look.error.is_none()) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the picture never came");
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// The saved picture is of the saved place: moving the box shows the

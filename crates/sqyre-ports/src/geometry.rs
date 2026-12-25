@@ -118,13 +118,18 @@ impl Monitor {
             .copied()
     }
 
+    /// The monitor in `slot`; `None` when it is not connected.
+    pub fn in_slot(monitors: &[Self], slot: MonitorSlot) -> Option<Self> {
+        monitors.iter().find(|m| m.slot == slot).copied()
+    }
+
     /// Where the monitor in `slot` starts on the desktop; `None` when it is
     /// not connected. Where no monitor is known, slot 1 starts at 0, 0.
     pub fn origin(monitors: &[Self], slot: MonitorSlot) -> Option<(i32, i32)> {
         if monitors.is_empty() && slot == MonitorSlot::FIRST {
             return Some((0, 0));
         }
-        let monitor = monitors.get(slot.get() as usize - 1)?;
+        let monitor = Self::in_slot(monitors, slot)?;
         Some((monitor.rect.x, monitor.rect.y))
     }
 }

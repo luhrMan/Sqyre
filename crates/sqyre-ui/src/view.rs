@@ -10,6 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey};
+use sqyre_ports::Monitor;
 use sqyre_theme::Theme;
 
 use crate::intent::{Command, Intent, Place};
@@ -189,6 +190,11 @@ pub trait ViewCx: Send + Sync {
         None
     }
 
+    /// The monitors connected now, in the desktop's order.
+    fn monitors(&self) -> &[Monitor] {
+        &[]
+    }
+
     /// The saved process icon of the program `program` names, when
     /// the app derived one: rows and fields naming that program (or
     /// a reference into it) paint it beside the name. Default: no
@@ -315,6 +321,8 @@ pub struct FrameCx {
     looks: Vec<TargetLook>,
     /// The app's looks at monitors, for the canvases drawn over them.
     monitor_looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
+    /// The connected monitors, for the fields that name one.
+    monitors: Vec<Monitor>,
     /// Locked, not borrowed: the shell takes requests from it through
     /// the `&dyn ViewCx` a frame lends out.
     window: parking_lot::Mutex<WindowCx>,
@@ -368,6 +376,7 @@ impl FrameCx {
             variables: Vec::new(),
             looks: Vec::new(),
             monitor_looks: Vec::new(),
+            monitors: Vec::new(),
             window: parking_lot::Mutex::default(),
         }
     }
@@ -407,6 +416,11 @@ impl FrameCx {
         looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
     ) {
         self.monitor_looks = looks;
+    }
+
+    /// Set the connected monitors.
+    pub fn set_monitors(&mut self, monitors: Vec<Monitor>) {
+        self.monitors = monitors;
     }
 
     /// Set the selected Image Search action's picked targets'
@@ -575,6 +589,10 @@ impl ViewCx for FrameCx {
     fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
         let look = self.monitor_looks.iter().find(|(slot, _)| *slot == monitor);
         look.map(|(_, look)| look.clone())
+    }
+
+    fn monitors(&self) -> &[Monitor] {
+        &self.monitors
     }
 
     fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
@@ -764,6 +782,11 @@ impl<'a> ShowCx<'a> {
     /// What the app's look at `monitor` came to.
     pub fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
         self.cx.monitor_look(monitor)
+    }
+
+    /// The monitors connected now, in the desktop's order.
+    pub fn monitors(&self) -> &[Monitor] {
+        self.cx.monitors()
     }
 
     /// Show a child view in the container `place` picks, under its
