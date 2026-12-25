@@ -1,10 +1,31 @@
 # Plan: consolidate the overlay button hosts
 
-Status: planned; Phase I done (2026-12-10). Scope: `crates/sqyre-overlay` (X11, Wayland layer-shell, and
-Windows button hosts, the Linux façade, and `MacroOverlay`), plus the
-capture-side marks windows in `crates/sqyre-capture` (Phase I, added
-2026-12-09 from the structural-duplication review). Android keeps its
-own host.
+Status: every code phase (0 and A to I) is done, checked against the code
+2026-12-24; only the checks by hand below are owed. Scope:
+`crates/sqyre-overlay` (X11, Wayland layer-shell, and Windows button hosts, the
+Linux façade, and `MacroOverlay`), plus the marks windows (Phase I, added
+2026-12-09 from the structural-duplication review; since moved from
+`sqyre-capture` to `sqyre-overlay`). Android keeps its own host.
+
+| Phase | Where it is now | Commit |
+|---|---|---|
+| 0 | `docs/examples/runtime/overlay-buttons.md` | `85e17bca` and later |
+| A | `HostQueues` in `host_common.rs`; `HostCmd`, `HostHandle` and `HostStartError` in `host_handle.rs` | `3714fcf2`, `81ffa791`, `71da95b2`, `cf23d657` |
+| B | `linux/x11/`: `relocate.rs`, `passthrough.rs`, `events.rs`, and `menu.rs` for `chooser.rs` | `c4d38655` |
+| C | `HostCore`, `Live` and `HubFanHost` in `host_core.rs` | `d24e9491` |
+| D | `reconcile_specs` in `host_core.rs`, `SpecDelta` in `host_common.rs` | `52ae4100` |
+| E | `press_button`, `release_button` and `enqueue_click` in `host_core.rs`, `PressMachine` in `host_press.rs` | `15422f35` |
+| F | `outside_press` in `hub_dismiss.rs` | `5c43d433` |
+| G | `layout_tip` in `os_popup.rs` | `64ec09df` |
+| H | `PopupMenu` in `popup_menu.rs` | `a6338878` |
+| I | `MarkSurface` in `marks.rs` | `e1bb7faf` |
+
+Owed by hand, on X11, Wayland and Windows: the clicks of step 17, and the
+search-area outline, point markers and click flash of Phase I. When they pass,
+remove this plan and its links.
+
+The rest is the plan as it was written, so what it says the code does was true
+before the work.
 
 ## Why
 
@@ -167,9 +188,6 @@ handling, its tooltip, and its menu. Several copies have drifted apart:
     `context_button_id` stay for the follow-up.
 
 ## Phase I — One marks surface per platform (`sqyre-capture`)
-
-**Done (2026-12-10)**, steps 21–25, headless; the hand checks on X11,
-Wayland and Windows below are still owed.
 
 Needs `DesktopRect` as the only rectangle type (landed 2026-12-09)
 first.
