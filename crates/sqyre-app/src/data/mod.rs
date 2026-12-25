@@ -126,6 +126,7 @@ impl DataPage {
         self.images.reload();
         self.running = RunningProgram::default();
         self.image_picker = ImagePicker::default();
+        self.tools.reset();
     }
 
     /// Take the item list's order from other settings.

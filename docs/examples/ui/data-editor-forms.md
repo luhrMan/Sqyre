@@ -88,6 +88,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Both tools
 
+- Loading the library again clears the picture, and why a look failed.
 - Android has neither: a phone shows one app at a time, so they would only see Sqyre.
 - Neither offers New, nor changes to its rows.
 - Neither looks at the screen while a macro runs or while its tab is not showing.
@@ -255,6 +256,10 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Both tools
 
+- the one where Screen Cap shows a picture and the library is loaded again → it shows none and asks for a search area
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::loading_the_library_again_drops_screen_caps_picture`
+- the one where Match Check says that an icon cannot be read and the library is loaded again → it no longer says so
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::loading_the_library_again_drops_match_checks_failure`
 - the one where Screen Cap shows with a search area selected → there is no New Search Area, and Delete is off for its row  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::a_tool_lists_without_new_or_row_changes`
 - the one where a macro runs, or Macros shows → Match Check does not look at the screen  

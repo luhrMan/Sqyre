@@ -265,3 +265,57 @@ fn no_tool_looks_at_the_screen_unshown_or_during_a_run() {
     assert!(search.asked().is_empty());
     assert_eq!(match_check_path(), Path::named("match-check"));
 }
+
+/// Load the library again as Settings' button does, and come back.
+fn reload_and_come_back(harness: &mut Harness<SqyreApp>) {
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.click_label("Data");
+    harness.run_steps(2);
+    let before = harness.state().core.library.generation;
+    harness.click_button_label("Reload library");
+    harness.run_steps(2);
+    let app = harness.state();
+    assert_ne!(app.core.library.generation, before, "loaded again");
+    harness.click_label("Data Editor");
+    harness.run_steps(3);
+    assert_eq!(harness.state().data.selection.entity, None);
+}
+
+/// A library that is loaded again starts with nothing selected, so Screen
+/// Cap has no picture of a selected search area to show, save or use.
+#[test]
+fn loading_the_library_again_drops_screen_caps_picture() {
+    let (mut harness, _dir) = with_a_shot();
+    assert!(harness.has_label("Search area picture"));
+    reload_and_come_back(&mut harness);
+    assert!(
+        harness.has_label("Select a search area, or pick two corners on the screen"),
+        "it asks for a search area"
+    );
+    assert!(
+        !harness.has_label("Search area picture"),
+        "and shows no picture of the last one"
+    );
+}
+
+/// The same for why Match Check's last look failed.
+#[test]
+fn loading_the_library_again_drops_match_checks_failure() {
+    let failed = SearchError::Template {
+        path: "ore.png".into(),
+        source: Arc::new(std::io::Error::other("gone")),
+    };
+    let (app, _search, _dir) = matching(vec![Err(failed)]);
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    settle(&mut harness, "the failure", |app| {
+        app.data.tools.check.error.is_some()
+    });
+    harness.run_steps(1);
+    let why = harness.state().data.tools.check.error.clone();
+    let why = why.expect("the reason");
+    assert!(harness.has_label(&why), "{why} shows");
+    reload_and_come_back(&mut harness);
+    assert!(harness.has_label("Select an item with an icon"));
+    assert!(!harness.has_label(&why), "{why} was of the last item");
+}

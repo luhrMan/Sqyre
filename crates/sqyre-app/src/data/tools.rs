@@ -166,8 +166,8 @@ pub fn match_check_path() -> Path {
     Path::named("match-check")
 }
 
-/// The two tools. What they show outlasts a reload of the library, until
-/// something else is selected.
+/// The two tools. What they show goes when something else is selected or
+/// the library is loaded again; their settings stay.
 #[derive(Default)]
 pub(super) struct Tools {
     cap: ScreenCap,
@@ -213,7 +213,8 @@ impl Tools {
         }
     }
 
-    /// Another entity or tab was selected: what a tool said was of the last.
+    /// Another entity or tab was selected, or the library was loaded again:
+    /// what a tool said was of the last.
     pub(super) fn reset(&mut self) {
         self.cap.said.clear();
         self.cap.shot = None;
