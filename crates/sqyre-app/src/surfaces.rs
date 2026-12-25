@@ -88,11 +88,7 @@ impl SqyreApp {
     pub(crate) fn close_surface(&mut self, surface: Surface) {
         match surface {
             Surface::TreePopup => self.tree_popup = None,
-            Surface::Logs => {
-                self.logs_action = None;
-                self.logs_open = false;
-                self.logs_for = None;
-            }
+            Surface::Logs => self.logs.close(),
             Surface::Palette => self.palette_open = false,
             Surface::WindowPicker => {
                 self.window_picker = None;

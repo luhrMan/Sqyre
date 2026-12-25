@@ -812,9 +812,9 @@ pub struct ShellOverlaysView<'a> {
     pub key_record: Option<KeyRecordView>,
     /// What a finished recording asks before it is added.
     pub recorded: Option<(&'a str, &'a mut Review)>,
-    /// The Logs window's open state (its close button writes it).
-    pub logs_open: &'a mut bool,
-    pub logs: Option<LogsWindowView<'a>>,
+    /// The Logs window, and whether it stays open (its close button
+    /// writes it).
+    pub logs: Option<(&'a mut bool, LogsWindowView<'a>)>,
     /// A prompt asking which way to go ahead, while it waits.
     pub choice: Option<ChoicePromptView>,
     /// The first-start prompt: what Sqyre needs, before it asks.
@@ -990,10 +990,10 @@ impl View for ShellOverlaysView<'_> {
         if let Some(choice) = &self.choice {
             cx.prompt_dialog(&choice.path, |cx| choice.show_body(cx));
         }
-        if let Some(logs) = self.logs.as_mut() {
+        if let Some((open, logs)) = self.logs.as_mut() {
             let path = logs.path.clone();
             let title = logs.title.clone();
-            cx.window_surface(&path, &title, self.logs_open, logs);
+            cx.window_surface(&path, &title, open, logs);
         }
         if let Some(prompt) = self.prompt.as_mut() {
             let path = run_prompt_path();

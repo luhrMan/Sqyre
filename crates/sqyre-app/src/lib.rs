@@ -88,6 +88,7 @@ use data::window_picker::{ProgramIcon, WindowPicker};
 use draft_slot::{DraftSlot, Rebased};
 use field_path::{ref_field_at, set_ref_field};
 use forms::ACTION_FORM;
+use logs::LogsWindow;
 use macros::actions::RefPicker;
 use macros::builders::{yaml_path, YamlSource};
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
@@ -110,8 +111,8 @@ use view::macros::{
 };
 use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
-    run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ChooserRow, LogDisplayRow,
-    LogsWindowView, PromptDisplayQuestion, RunPromptView, ShellOverlaysView,
+    run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ChooserRow,
+    PromptDisplayQuestion, RunPromptView, ShellOverlaysView,
 };
 use view::settings::{
     DefaultFormView, PermissionRowView, PermissionsView, SettingsPageView, SettingsSection,
@@ -400,22 +401,7 @@ pub struct SqyreApp {
     palette_entries: Vec<PaletteEntry>,
     palette_filtered: Vec<usize>,
     palette_row_views: Vec<PaletteRowView>,
-    /// The Logs window: the action whose log it follows, its
-    /// derived rows and per-image zoom states.
-    logs_action: Option<EntityId<kind::Action>>,
-    logs_open: bool,
-    logs_title: String,
-    logs_for: Option<EntityId<kind::Action>>,
-    logs_seen_len: usize,
-    logs_query: String,
-    logs_rows: Vec<LogDisplayRow>,
-    logs_collapsed: HashSet<usize>,
-    logs_zoom_states: Vec<ImageViewState>,
-    logs_expanded: Option<usize>,
-    logs_pinned: Option<(usize, usize)>,
-    /// The find row under the pointer in the Logs window, for
-    /// its desktop outline (`action-logs.md`).
-    logs_hovered: Option<(usize, usize)>,
+    logs: LogsWindow,
     /// The Permissions probe's rows and refresh job.
     permission_rows: Vec<sqyre_probe::PermissionRow>,
     permissions_probing: bool,
@@ -719,18 +705,7 @@ impl SqyreApp {
             palette_entries: Vec::new(),
             palette_filtered: Vec::new(),
             palette_row_views: Vec::new(),
-            logs_action: None,
-            logs_open: false,
-            logs_title: String::new(),
-            logs_for: None,
-            logs_seen_len: 0,
-            logs_query: String::new(),
-            logs_rows: Vec::new(),
-            logs_collapsed: HashSet::new(),
-            logs_zoom_states: Vec::new(),
-            logs_expanded: None,
-            logs_pinned: None,
-            logs_hovered: None,
+            logs: LogsWindow::default(),
             permission_rows: Vec::new(),
             permissions_probing: false,
             permissions_job: None,
@@ -1077,16 +1052,7 @@ impl SqyreApp {
         // The hotkey chords follow the macros' hotkeys and tags.
         self.bind_hotkeys();
         self.rebuild_palette();
-        if self.logs_action.is_some_and(|action_id| {
-            !library
-                .macros()
-                .iter()
-                .any(|(_, macro_)| macro_.root.find_by_id(action_id).is_some())
-        }) {
-            self.logs_action = None;
-            self.logs_open = false;
-            self.logs_for = None;
-        }
+        self.logs.refresh(&library);
         self.sync_unknown_variable_warnings();
         self.refresh_problem_flags();
         self.derive_data_images();
@@ -1199,13 +1165,7 @@ impl SqyreApp {
         if path.has_named("logs") {
             if let Some(action_id) = path.action_id() {
                 self.opening(Surface::Logs, None);
-                self.logs_action = Some(action_id);
-                self.logs_open = true;
-                self.logs_for = None;
-                self.logs_query.clear();
-                self.logs_expanded = None;
-                self.logs_pinned = None;
-                self.logs_hovered = None;
+                self.logs.open(action_id);
             }
             return;
         }
@@ -1354,43 +1314,7 @@ impl SqyreApp {
             return;
         }
         if path.has_named("logs") {
-            if path.has_field("log-clear") {
-                if let Some(action_id) = self.logs_action {
-                    self.core.platform.shared.log.clear_for(action_id);
-                    self.logs_seen_len = 0;
-                }
-            } else if path.has_field("log-section") {
-                if let Some(index) = last_index {
-                    if !self.logs_collapsed.remove(&index) {
-                        self.logs_collapsed.insert(index);
-                    }
-                }
-            } else if path.has_field("log-image") {
-                if let Some(index) = last_index {
-                    self.logs_expanded = if self.logs_expanded == Some(index) {
-                        None
-                    } else {
-                        Some(index)
-                    };
-                }
-            } else if path.has_field("log-find") {
-                let indices: Vec<usize> = path
-                    .segments()
-                    .iter()
-                    .filter_map(|segment| match segment {
-                        Segment::Index(index) => Some(*index),
-                        _ => None,
-                    })
-                    .collect();
-                if let [entry, find] = indices.as_slice() {
-                    let pin = (*entry, *find);
-                    self.logs_pinned = if self.logs_pinned == Some(pin) {
-                        None
-                    } else {
-                        Some(pin)
-                    };
-                }
-            }
+            self.logs.edited(&self.core.platform, path);
             return;
         }
         if path.has_named("unsaved") {
@@ -2200,7 +2124,7 @@ impl App for SqyreApp {
         self.drain_fired();
         self.drain_record_request();
         self.sync_prompt();
-        self.sync_logs();
+        self.logs.sync(&self.core);
         self.sync_window_picker();
         self.poll_window_picker();
         self.sync_image_pick();
@@ -2668,16 +2592,7 @@ impl App for SqyreApp {
                 .pending_recording
                 .as_mut()
                 .map(|recording| (recording.message.as_str(), &mut recording.review)),
-            logs_open: &mut self.logs_open,
-            logs: self.logs_action.map(|action_id| LogsWindowView {
-                path: Path::action(action_id).child(Segment::Named("logs")),
-                title: self.logs_title.clone(),
-                rows: &self.logs_rows,
-                query: &mut self.logs_query,
-                expanded_image: self.logs_expanded,
-                zoom_states: &mut self.logs_zoom_states,
-                hovered: &mut self.logs_hovered,
-            }),
+            logs: self.logs.view(),
             intro: self.intro.as_deref(),
             choice: self
                 .pending_replace

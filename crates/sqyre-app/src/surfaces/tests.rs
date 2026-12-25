@@ -17,10 +17,10 @@ use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// Which of the app's surfaces are open.
-fn open(app: &SqyreApp) -> Vec<Surface> {
+fn open(app: &mut SqyreApp) -> Vec<Surface> {
     [
         (Surface::TreePopup, app.tree_popup.is_some()),
-        (Surface::Logs, app.logs_open),
+        (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette_open),
         (Surface::WindowPicker, app.window_picker.is_some()),
         (Surface::Chooser, !app.chooser_rows.is_empty()),
@@ -194,12 +194,12 @@ fn opening_any_surface_closes_the_one_that_was_open() {
             }
             let (mut app, _dir) = shared_hotkey_app();
             open_one(&mut app, first);
-            assert_eq!(open(&app), [first], "{first:?} opened");
+            assert_eq!(open(&mut app), [first], "{first:?} opened");
             open_one(&mut app, second);
             if first == Surface::RunPrompt {
                 prompt_gone(&app);
             }
-            assert_eq!(open(&app), [second], "{second:?} over {first:?}");
+            assert_eq!(open(&mut app), [second], "{second:?} over {first:?}");
             assert_eq!(
                 app.core.platform.bridges.chords.is_suspended(),
                 second == Surface::KeyRecorder,
@@ -215,9 +215,9 @@ fn loading_the_library_again_closes_what_was_open() {
     for surface in ON_THE_MACROS_PAGE.into_iter().filter(|s| s.of_page()) {
         let (mut app, _dir) = shared_hotkey_app();
         open_one(&mut app, surface);
-        assert_eq!(open(&app), [surface]);
+        assert_eq!(open(&mut app), [surface]);
         app.reload_library();
-        assert_eq!(open(&app), [], "{surface:?}");
+        assert_eq!(open(&mut app), [], "{surface:?}");
     }
 }
 
@@ -238,13 +238,13 @@ fn a_lone_esc_cancels_a_prompt() {
         harness.run_steps(2);
         harness.press_command_test_key(TestKey::Escape);
         harness.run_steps(2);
-        assert_eq!(open(harness.state()), [surface], "Ctrl+Esc");
+        assert_eq!(open(harness.state_mut()), [surface], "Ctrl+Esc");
         harness.press_test_key(TestKey::Escape);
         harness.run_steps(2);
         if surface == Surface::RunPrompt {
             prompt_gone(harness.state());
         }
-        assert_eq!(open(harness.state()), [], "{surface:?}");
+        assert_eq!(open(harness.state_mut()), [], "{surface:?}");
         assert_eq!(
             harness.state().core.library.handle.library().macros().len(),
             2
@@ -263,9 +263,9 @@ fn a_surface_opened_from_inside_another_keeps_it() {
         .child(Segment::Field("hotkey"))
         .child(Segment::Field("record"));
     app.apply(vec![Intent::Edited(record)]);
-    assert_eq!(open(&app), [Surface::TreePopup, Surface::KeyRecorder]);
+    assert_eq!(open(&mut app), [Surface::TreePopup, Surface::KeyRecorder]);
     app.close_surface(Surface::KeyRecorder);
-    assert_eq!(open(&app), [Surface::TreePopup]);
+    assert_eq!(open(&mut app), [Surface::TreePopup]);
 }
 
 /// A run that reaches a Prompt while its Logs are followed closes
@@ -276,7 +276,7 @@ fn a_run_prompt_closes_logs_and_cancels_a_waiting_delete() {
         let (mut app, _dir) = shared_hotkey_app();
         open_one(&mut app, waiting);
         let job = ask_prompt(&mut app);
-        assert_eq!(open(&app), [Surface::RunPrompt], "over {waiting:?}");
+        assert_eq!(open(&mut app), [Surface::RunPrompt], "over {waiting:?}");
         assert_eq!(
             app.core.library.handle.library().macros().len(),
             2,
@@ -297,7 +297,7 @@ fn a_run_prompt_closes_logs_and_cancels_a_waiting_delete() {
             std::thread::yield_now();
         };
         assert_eq!(answer, PromptOutcome::Cancelled);
-        assert!(open(&app).is_empty(), "nothing comes back");
+        assert!(open(&mut app).is_empty(), "nothing comes back");
     }
 }
 
@@ -307,7 +307,7 @@ fn the_hotkey_chooser_closes_a_waiting_rename() {
     let (mut app, _dir) = shared_hotkey_app();
     open_one(&mut app, Surface::ReplacePrompt);
     fire_shared_hotkey(&mut app);
-    assert_eq!(open(&app), [Surface::Chooser]);
+    assert_eq!(open(&mut app), [Surface::Chooser]);
     let names = app.core.library.handle.library().macros().len();
     assert_eq!(names, 2, "the rename was cancelled");
 }
@@ -323,16 +323,16 @@ fn a_row_menu_and_the_apps_surfaces_close_each_other() {
     let logs = Path::action(action).child(Segment::Named("logs"));
     harness.state_mut().open_path(&logs);
     harness.run_steps(2);
-    assert_eq!(open(harness.state()), [Surface::Logs]);
+    assert_eq!(open(harness.state_mut()), [Surface::Logs]);
     harness.secondary_click_largest_label_containing("Mine");
     harness.run_steps(2);
     assert!(harness.has_label("Duplicate"), "the row menu opened");
-    assert!(open(harness.state()).is_empty(), "the menu closed Logs");
+    assert!(open(harness.state_mut()).is_empty(), "the menu closed Logs");
 
     harness.state_mut().open_path(&logs);
     harness.run_steps(2);
     assert!(!harness.has_label("Duplicate"), "Logs closed the row menu");
-    assert_eq!(open(harness.state()), [Surface::Logs]);
+    assert_eq!(open(harness.state_mut()), [Surface::Logs]);
 }
 
 /// A choice list opened from inside a tree popup is nested in it.
@@ -343,10 +343,10 @@ fn a_choice_opened_inside_a_popup_keeps_it() {
     harness.run_steps(2);
     harness.click_label("Hotkey");
     harness.run_steps(3);
-    assert_eq!(open(harness.state()), [Surface::TreePopup]);
+    assert_eq!(open(harness.state_mut()), [Surface::TreePopup]);
     harness.click_label("Trigger");
     harness.run_steps(3);
-    assert_eq!(open(harness.state()), [Surface::TreePopup]);
+    assert_eq!(open(harness.state_mut()), [Surface::TreePopup]);
 }
 
 /// The Data page's window picker follows the rule too.
@@ -359,9 +359,9 @@ fn the_window_picker_and_the_palette_close_each_other() {
     app.selected_program = Some(game);
     app.open_path(&palette_path());
     app.open_window_picker(game);
-    assert_eq!(open(&app), [Surface::WindowPicker]);
+    assert_eq!(open(&mut app), [Surface::WindowPicker]);
     app.open_path(&palette_path());
-    assert_eq!(open(&app), [Surface::Palette]);
+    assert_eq!(open(&mut app), [Surface::Palette]);
 }
 
 /// Whatever is open, leaving the page closes it first, and coming
@@ -377,9 +377,9 @@ fn leaving_a_page_closes_its_surfaces_and_coming_back_reopens_none() {
         open_one(&mut app, surface);
         app.apply(vec![Intent::Select(PageKind::Settings.path())]);
         assert_eq!(app.page, PageKind::Settings);
-        assert!(open(&app).is_empty(), "leaving closed {surface:?}");
+        assert!(open(&mut app).is_empty(), "leaving closed {surface:?}");
         app.apply(vec![Intent::Select(PageKind::Macros.path())]);
-        assert!(open(&app).is_empty(), "{surface:?} stays closed");
+        assert!(open(&mut app).is_empty(), "{surface:?} stays closed");
     }
 
     let (app, _dir) = shared_hotkey_app();

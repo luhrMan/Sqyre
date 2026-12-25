@@ -862,15 +862,15 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
 /// saving keeps running on other pages (shell.md).
 #[test]
 fn leaving_a_page_closes_its_logs_and_polling_keeps_running() {
-    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    harness.state_mut().logs_open = true;
+    harness.state_mut().logs.open(action_id);
     harness.click_label("Settings");
     harness.run_steps(2);
     assert_eq!(harness.state().page, PageKind::Settings);
     assert!(
-        !harness.state().logs_open,
+        harness.state_mut().logs.view().is_none(),
         "leaving the page closed its Logs window"
     );
     harness.click_label("Data Editor");

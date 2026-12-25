@@ -8,6 +8,11 @@ use crate::test_support::app_with_macro;
 use crate::view::overlays::LogDisplayRow;
 use crate::{env, SqyreApp};
 
+/// The log being followed.
+fn shown(app: &SqyreApp) -> &super::Following {
+    app.logs.following.as_ref().expect("the window is open")
+}
+
 /// The Logs window follows its action: sections collapse,
 /// finds pin, and Clear empties it (action-logs.md).
 #[test]
@@ -61,7 +66,7 @@ fn logs_window_sections_finds_and_clear() {
     harness.click_label("Find #1 screen (10,20)-(40,60)");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().logs_pinned,
+        shown(harness.state()).pinned,
         Some((2, 0)),
         "the find pinned (entry 2, find 0)"
     );
@@ -76,7 +81,7 @@ fn logs_window_sections_finds_and_clear() {
     assert!(
         harness.has_label("No logs yet"),
         "Clear emptied the log: {:?}",
-        harness.state().logs_rows
+        shown(harness.state()).rows
     );
 }
 
@@ -152,11 +157,15 @@ fn logs_image_click_expands_it() {
         Path::action(action_id).child(Segment::Named("logs")),
     )]);
     harness.run_steps(3);
-    assert_eq!(harness.state().logs_expanded, None, "nothing expanded yet");
+    assert_eq!(
+        shown(harness.state()).expanded,
+        None,
+        "nothing expanded yet"
+    );
     harness.click_largest_label_containing("region");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().logs_expanded,
+        shown(harness.state()).expanded,
         Some(0),
         "the image expanded to its zoom view"
     );
@@ -259,10 +268,13 @@ fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
         },
     );
     let hot_rect = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
-        harness.state().logs_rows.iter().find_map(|row| match row {
-            LogDisplayRow::Image { hot, .. } => *hot,
-            _ => None,
-        })
+        shown(harness.state())
+            .rows
+            .iter()
+            .find_map(|row| match row {
+                LogDisplayRow::Image { hot, .. } => *hot,
+                _ => None,
+            })
     };
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -270,13 +282,13 @@ fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
         Path::action(action_id).child(Segment::Named("logs")),
     )]);
     harness.run_steps(3);
-    assert_eq!(harness.state().logs_hovered, None, "nothing hovered yet");
+    assert_eq!(shown(harness.state()).hovered, None, "nothing hovered yet");
     assert_eq!(hot_rect(&harness), None, "no find marked hot yet");
 
     harness.hover_label("Find #1 screen (10,20)-(40,60)");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().logs_hovered,
+        shown(harness.state()).hovered,
         Some((2, 0)),
         "the hovered find is tracked for its desktop outline"
     );
@@ -289,7 +301,7 @@ fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
     harness.hover_largest_label_containing("region");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().logs_hovered,
+        shown(harness.state()).hovered,
         None,
         "the outline leaves with the hover when nothing is pinned"
     );
@@ -299,13 +311,13 @@ fn hovering_a_find_outlines_it_and_marks_it_in_the_zoom() {
     harness.click_label("Find #1 screen (10,20)-(40,60)");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().logs_pinned,
+        shown(harness.state()).pinned,
         Some((2, 0)),
         "the find pinned on click"
     );
     harness.hover_largest_label_containing("region");
     harness.run_steps(2);
-    assert_eq!(harness.state().logs_hovered, None, "hover left");
+    assert_eq!(shown(harness.state()).hovered, None, "hover left");
     assert_eq!(
         hot_rect(&harness),
         Some(DesktopRect::new(1, 0, 2, 2)),

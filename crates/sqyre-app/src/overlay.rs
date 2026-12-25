@@ -115,7 +115,7 @@ impl SqyreApp {
     fn sync_recording_host(&mut self) {
         let (picking, picked) = self.cell_pick_marks().unzip();
         let preview = picking.or_else(|| self.previewed_place());
-        let pinned = self.outlined_find_rect();
+        let pinned = self.logs.outlined_find(&self.core.platform);
         let recorded = || {
             let events = self.core.platform.bridges.recording.events();
             let moves = events.iter().filter_map(|event| match event {
@@ -133,16 +133,6 @@ impl SqyreApp {
                 pinned_find: pinned,
                 recorded_points: &points,
             });
-    }
-
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    /// The find outlined on the desktop now: the hovered one
-    /// while the pointer is on it, else the pinned (selected)
-    /// one whose outline stays (`action-logs.md`).
-    fn outlined_find_rect(&self) -> Option<DesktopRect> {
-        let (entry, find) = self.logs_hovered.or(self.logs_pinned)?;
-        let entries = self.core.platform.shared.log.entries_for(self.logs_action?);
-        entries.get(entry)?.finds().get(find).map(|f| f.screen)
     }
 
     fn drain_overlay_queues(&mut self) {
@@ -802,18 +792,18 @@ mod tests {
         use sqyre_overlay::OverlayButtonContextAction;
 
         let over_the_tree = || {
-            let (mut app, dir, _, _) = app_with_macro();
+            let (mut app, dir, _, action) = app_with_macro();
             app.selected_program = Some(commit_program(&mut app, "Game"));
             app.tree_popup = Some(TreePopup::Delays);
-            app.logs_open = true;
-            (app, dir)
+            app.logs.open(action);
+            (app, dir, action)
         };
         for (action, tab, name) in [
             (HubAction::NewPoint, DataTab::Points, "Spot"),
             (HubAction::NewSearchArea, DataTab::SearchAreas, "Zone"),
             (HubAction::ScreenCap, DataTab::ScreenCap, "Zone"),
         ] {
-            let (mut app, _dir) = over_the_tree();
+            let (mut app, _dir, find) = over_the_tree();
             app.data_tab = match tab {
                 DataTab::ScreenCap => DataTab::SearchAreas,
                 tab => tab,
@@ -823,15 +813,15 @@ mod tests {
             app.recompute_data_rows();
             app.page = PageKind::Macros;
             app.tree_popup = Some(TreePopup::Delays);
-            app.logs_open = true;
+            app.logs.open(find);
             app.hub_satellite(action);
             assert_eq!(app.page, PageKind::Data);
             assert_eq!(app.data_tab, tab);
             assert_eq!(app.tree_popup, None, "{name}: the popup closed");
-            assert!(!app.logs_open, "{name}: Logs closed");
+            assert!(app.logs.view().is_none(), "{name}: Logs closed");
             assert_eq!(app.data_rows.len(), 1, "{name}: its tab's rows");
         }
-        let (mut app, _dir) = over_the_tree();
+        let (mut app, _dir, _) = over_the_tree();
         app.hub_satellite(HubAction::ToggleWindow);
         assert!(app.tray_hidden, "hidden");
         app.hub_satellite(HubAction::ToggleWindow);
@@ -842,7 +832,7 @@ mod tests {
         assert_eq!(app.page, PageKind::Settings);
         assert_eq!(app.selected_section, SettingsSection::Overlay);
         assert_eq!(app.tree_popup, None, "Open Settings closed the popup");
-        assert!(!app.logs_open, "Open Settings closed Logs");
+        assert!(app.logs.view().is_none(), "Open Settings closed Logs");
     }
 
     /// A key recorder is the page's surface too: leaving cancels it
