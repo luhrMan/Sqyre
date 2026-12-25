@@ -87,7 +87,7 @@ impl SqyreApp {
     /// that is its Cancel: nothing it was editing is kept.
     pub(crate) fn close_surface(&mut self, surface: Surface) {
         match surface {
-            Surface::TreePopup => self.tree_popup = None,
+            Surface::TreePopup => self.macros.close_popup(),
             Surface::Logs => self.logs.close(),
             Surface::Palette => self.palette.close(),
             Surface::WindowPicker => {

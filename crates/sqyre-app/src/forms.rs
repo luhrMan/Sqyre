@@ -29,7 +29,7 @@ impl SqyreApp {
             || self.macros.selected().is_none()
             || self.core.platform.bridges.recording.status().is_some()
         {
-            self.tree_popup = None;
+            self.macros.close_popup();
         }
         self.hold_unsaved();
         if self.action_form_shown() {
@@ -37,12 +37,6 @@ impl SqyreApp {
         } else {
             self.close_action_draft();
         }
-        // While the question shows, the popup it is about is only covered.
-        if self.leaving.is_none() && self.meta_popup != self.tree_popup {
-            self.meta_popup = self.tree_popup;
-            self.close_meta_draft();
-        }
-        self.ensure_meta_draft();
         self.macros.sync_forms(&self.core, self.macros_showing());
         if self.data_form_shown() {
             self.ensure_data_draft();
@@ -85,6 +79,7 @@ impl SqyreApp {
         Showing {
             page: self.page == PageKind::Macros,
             right_panel: self.right_panel_open(),
+            asking: self.leaving.is_some(),
         }
     }
 
@@ -102,13 +97,6 @@ impl SqyreApp {
     pub(crate) fn close_action_draft(&mut self) {
         if let Some(id) = self.draft.close() {
             self.core.report.forget(&Path::action(id));
-        }
-    }
-
-    /// Drop the macro settings' draft, and the problems of its edits.
-    pub(crate) fn close_meta_draft(&mut self) {
-        if let Some(id) = self.meta_draft.close() {
-            self.core.report.forget(&Path::macro_(id));
         }
     }
 

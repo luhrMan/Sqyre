@@ -67,7 +67,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::{Bridges, Chord};
-use sqyre_domain::{kind, Action, EntityId, EntityName, MacroMeta, Resolution, TagName};
+use sqyre_domain::{kind, Action, EntityId, EntityName, Resolution, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
@@ -93,7 +93,6 @@ use forms::ACTION_FORM;
 use logs::LogsWindow;
 use macros::actions::RefPicker;
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
-use macros::meta::macro_setting_segments;
 use macros::{MacroEdits, MacroPage};
 use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
@@ -185,12 +184,6 @@ pub struct SqyreApp {
     /// The question about unsaved edits, until it is answered.
     leaving: Option<unsaved::Leaving>,
     run: RunState,
-    /// The selected macro's settings being edited.
-    meta_draft: DraftSlot<MacroMeta>,
-    /// The popup `meta_draft` was opened for.
-    meta_popup: Option<TreePopup>,
-    /// The open popup of the action tree's toolbar, if any.
-    tree_popup: Option<TreePopup>,
     /// The OS hooks feeding the bridges, started with the app
     /// (`global-keys.md`; dropping stops them). `None` when they did
     /// not start, and in tests. Platforms without global hooks
@@ -473,9 +466,6 @@ impl SqyreApp {
             item_zoom: ImageViewState::default(),
             mask_zoom: ImageViewState::default(),
             mask_scrim: MaskScrimState::default(),
-            meta_draft: DraftSlot::default(),
-            meta_popup: None,
-            tree_popup: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
             settings: SettingsPage::default(),
@@ -576,7 +566,6 @@ impl SqyreApp {
         self.macros.reload(&self.core.report);
         self.selected_action = None;
         self.close_action_draft();
-        self.close_meta_draft();
         self.selected_program = None;
         self.selected_broken_program = None;
         self.selected_data = None;
@@ -699,15 +688,6 @@ impl SqyreApp {
                 self.core.report.problems.lock().warning(
                     Path::action(draft.target().id()),
                     "This action changed elsewhere; your edits still apply on top of the new version",
-                );
-            }
-        }
-        // The meta draft rebases like the action draft when its base moved.
-        if self.meta_draft.rebase(&library) {
-            if let Some(draft) = self.meta_draft.get() {
-                self.core.report.problems.lock().warning(
-                    Path::macro_(draft.target().id()),
-                    "This macro's settings changed elsewhere; your edits still apply on top of the new version",
                 );
             }
         }
@@ -932,7 +912,7 @@ impl SqyreApp {
                 && self.macros.selected().is_some()
             {
                 self.opening(Surface::TreePopup, None);
-                self.tree_popup = Some(popup);
+                self.macros.open_popup(popup);
             }
             return;
         }
@@ -1010,7 +990,6 @@ impl SqyreApp {
         if !self.macros.select_macro(&self.core, id) {
             return;
         }
-        self.tree_popup = None;
         self.selected_action = None;
         if let Some((_, macro_)) = self.core.library.handle.library().macros().by_id(id) {
             self.tree_rows = view::summary::build_tree_rows(&macro_.root);
@@ -1084,14 +1063,6 @@ impl SqyreApp {
         // on every page: the palette's search and picks, the
         // chooser's picks, the Logs window's controls.
         if self.tool_edited(path) {
-            return;
-        }
-        if macro_setting_segments(path.segments()).is_some() {
-            if path.has_field("record") {
-                self.open_key_record(path);
-            } else {
-                self.meta_draft.measure();
-            }
             return;
         }
         if path.has_named("palette") {
@@ -1454,13 +1425,10 @@ impl SqyreApp {
                     return self.data_dirty() && gate.may_change();
                 }
                 let has_action = path.action_id().is_some();
-                let has_variable = path.variable_id().is_some();
                 if has_action {
                     self.draft.is_dirty() && gate.may_change()
-                } else if has_variable {
-                    self.macros.may(path, command, library, &gate)
                 } else {
-                    self.meta_draft.is_dirty() && gate.may_change()
+                    self.macros.may(path, command, library, &gate)
                 }
             }
             Command::Undo => gate.may_change() && gate.undo.can_undo,
@@ -1578,7 +1546,7 @@ impl SqyreApp {
                 } else if has_variable {
                     self.save_macro_edits(MacroEdits::Variable);
                 } else {
-                    self.save_meta();
+                    self.save_macro_edits(MacroEdits::Settings);
                 }
             }
             Command::Undo | Command::Redo => {
@@ -2257,7 +2225,7 @@ impl App for SqyreApp {
             recording_keys: self.key_record.is_some()
                 || self.core.platform.bridges.recording.status().is_some(),
             suspended,
-            popup_open: self.tree_popup.is_some(),
+            popup_open: self.macros.popup_open(),
             running,
             selected_path,
             tree_shown: self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree),
@@ -2305,9 +2273,9 @@ impl App for SqyreApp {
                                 confirm_delete,
                                 broken,
                                 broken_delete_enabled,
-                                popup: &mut self.tree_popup,
-                                meta_dirty: self.meta_draft.is_dirty(),
-                                meta: self.meta_draft.get_mut(),
+                                popup: macros.popup,
+                                meta_dirty: macros.meta_dirty,
+                                meta: macros.meta,
                                 view: macros.center,
                                 yaml: macros.yaml,
                                 ai: macros.ai,

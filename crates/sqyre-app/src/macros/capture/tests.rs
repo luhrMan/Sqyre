@@ -10,8 +10,11 @@ use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::macros::capture::{monitor_relative, KeyRecord, KeyRecordOrigin, Review};
+use crate::macros::MacroEdits;
 use crate::test_support::refuse_saves;
-use crate::test_support::{app_with_macro, commit_grid, commit_program, fixture_app, tagged_macro};
+use crate::test_support::{
+    app_with_macro, commit_grid, commit_program, fixture_app, macros_view, tagged_macro,
+};
 use crate::view::macros::{macro_settings_path, TreePopup};
 use crate::view::overlays::recorded_path;
 use crate::view::settings::SettingsSection;
@@ -61,7 +64,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
         "Save closed the recorder"
     );
     {
-        let draft = harness.state().meta_draft.get().expect("meta draft");
+        let draft = macros_view(harness.state_mut()).meta.expect("meta draft");
         assert_eq!(
             draft.value.hotkey.len(),
             2,
@@ -110,10 +113,8 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
         "Cancel resumes at once"
     );
     assert_eq!(
-        harness
-            .state()
-            .meta_draft
-            .get()
+        macros_view(harness.state_mut())
+            .meta
             .expect("meta draft")
             .value
             .hotkey
@@ -250,7 +251,7 @@ fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
 fn a_later_key_recorder_takes_the_chord_from_the_first() {
     use sqyre_domain::Key;
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    app.ensure_meta_draft();
+    app.sync_forms();
     {
         let draft = app.draft.get_mut().expect("action draft");
         draft.value.kind = ActionKind::Wait(sqyre_domain::Wait::default());
@@ -311,7 +312,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
         ),
         other => panic!("expected Wait, got {other:?}"),
     }
-    let meta = app.meta_draft.get().expect("meta draft");
+    let meta = macros_view(&mut app).meta.expect("meta draft");
     assert!(
         meta.value.hotkey.is_empty(),
         "the first form got nothing: {:?}",
@@ -352,15 +353,18 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
     harness.run_steps(2);
     harness.pointer_click_largest_label_containing("ctrl + b");
     harness.run_steps(2);
-    assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+    assert_eq!(harness.state().macros.popup, Some(TreePopup::Hotkey));
     harness.click_button_label("Save");
     harness.run_steps(3);
-    let state = harness.state();
+    let state = harness.state_mut();
     assert!(state.key_record.is_none(), "Save closed the recorder");
-    assert_eq!(state.tree_popup, Some(TreePopup::Hotkey));
-    let meta = state.meta_draft.get().expect("meta draft");
+    assert_eq!(state.macros.popup, Some(TreePopup::Hotkey));
+    let meta = macros_view(state).meta.expect("meta draft");
     assert_eq!(meta.value.hotkey, vec![Key::Ctrl, Key::B]);
-    assert!(state.meta_draft.is_dirty(), "the chord is there to save");
+    assert!(
+        state.macros.is_unsaved(MacroEdits::Settings),
+        "the chord is there to save"
+    );
     assert!(
         !state.draft.is_dirty(),
         "the action draft was never the target"

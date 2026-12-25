@@ -22,7 +22,7 @@ use crate::field_path::{
     area_field_at, coord_target_at, key_field_at, set_coord_field, set_key_field,
 };
 use crate::forms::ACTION_FORM;
-use crate::macros::meta::macro_setting_segments;
+use crate::macros::meta::setting_segments;
 use crate::surfaces::Surface;
 use crate::view::overlays::run_prompt_path;
 use crate::view::summary::build_tree_rows;
@@ -163,10 +163,9 @@ impl SqyreApp {
         let Some((_, field_path)) = segments.split_last() else {
             return;
         };
-        let resolved = if let Some(rest) = macro_setting_segments(field_path) {
-            self.meta_draft
-                .get()
-                .and_then(|draft| key_field_at(&draft.value, rest))
+        let resolved = if let Some(rest) = setting_segments(field_path) {
+            self.macros
+                .settings_key_field(rest)
                 .map(|single| (KeyRecordOrigin::Meta(rest.to_vec()), single))
         } else if let Some(rest) = field_path.strip_prefix(ACTION_FORM) {
             self.form_action()
@@ -225,11 +224,7 @@ impl SqyreApp {
                 });
             }
             KeyRecordOrigin::Meta(segments) => {
-                if let Some(draft) = self.meta_draft.get_mut() {
-                    if set_key_field(&mut draft.value, segments, &record.chord) {
-                        self.meta_draft.measure();
-                    }
-                }
+                self.macros.set_settings_key(segments, &record.chord);
             }
         }
         self.record_release = Some(record.chord);

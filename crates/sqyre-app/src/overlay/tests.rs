@@ -128,7 +128,7 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
     let over_the_tree = || {
         let (mut app, dir, _, action) = app_with_macro();
         app.selected_program = Some(commit_program(&mut app, "Game"));
-        app.tree_popup = Some(TreePopup::Delays);
+        app.macros.open_popup(TreePopup::Delays);
         app.logs.open(action);
         (app, dir, action)
     };
@@ -146,12 +146,12 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
         app.data_tab = DataTab::Items;
         app.recompute_data_rows();
         app.page = PageKind::Macros;
-        app.tree_popup = Some(TreePopup::Delays);
+        app.macros.open_popup(TreePopup::Delays);
         app.logs.open(find);
         pick_satellite(&mut app, action);
         assert_eq!(app.page, PageKind::Data);
         assert_eq!(app.data_tab, tab);
-        assert_eq!(app.tree_popup, None, "{name}: the popup closed");
+        assert!(!app.macros.popup_open(), "{name}: the popup closed");
         assert!(app.logs.view().is_none(), "{name}: Logs closed");
         assert_eq!(app.data_rows.len(), 1, "{name}: its tab's rows");
     }
@@ -167,7 +167,7 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
     app.carry_out(asked);
     assert_eq!(app.page, PageKind::Settings);
     assert_eq!(settings_view(&mut app).selected, SettingsSection::Overlay);
-    assert_eq!(app.tree_popup, None, "Open Settings closed the popup");
+    assert!(!app.macros.popup_open(), "Open Settings closed the popup");
     assert!(app.logs.view().is_none(), "Open Settings closed Logs");
 }
 
@@ -176,7 +176,7 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
 #[test]
 fn overlay_navigation_cancels_an_open_key_recorder() {
     let (mut app, _dir, _, _) = app_with_macro();
-    app.ensure_meta_draft();
+    app.sync_forms();
     let record = crate::view::macros::macro_settings_path()
         .child(sqyre_ui::Segment::Named("Hotkey"))
         .child(sqyre_ui::Segment::Field("hotkey"))

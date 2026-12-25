@@ -22,7 +22,6 @@ use crate::SqyreApp;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Edits {
     Action,
-    MacroSettings,
     Macro(MacroEdits),
     Data,
     DataName,
@@ -35,7 +34,7 @@ impl Edits {
     const ALL: [Self; 8] = [
         Self::Action,
         Self::Macro(MacroEdits::Name),
-        Self::MacroSettings,
+        Self::Macro(MacroEdits::Settings),
         Self::Macro(MacroEdits::Variable),
         Self::Data,
         Self::DataName,
@@ -52,7 +51,6 @@ pub(crate) struct Place {
     macros: macros::Place,
     selected_action: Option<EntityId<kind::Action>>,
     selected_actions: Vec<EntityId<kind::Action>>,
-    tree_popup: Option<TreePopup>,
     data_tab: DataTab,
     selected_program: Option<EntityId<kind::Program>>,
     selected_broken_program: Option<EntityName<kind::Program>>,
@@ -95,7 +93,6 @@ impl SqyreApp {
             macros: self.macros.place(),
             selected_action: self.selected_action,
             selected_actions: self.selected_actions.clone(),
-            tree_popup: self.tree_popup,
             data_tab: self.data_tab,
             selected_program: self.selected_program,
             selected_broken_program: self.selected_broken_program.clone(),
@@ -110,7 +107,6 @@ impl SqyreApp {
         self.macros.go_to(place.macros);
         self.selected_action = place.selected_action;
         self.selected_actions = place.selected_actions;
-        self.tree_popup = place.tree_popup;
         self.data_tab = place.data_tab;
         self.selected_program = place.selected_program;
         self.selected_broken_program = place.selected_broken_program;
@@ -124,7 +120,6 @@ impl SqyreApp {
     fn is_unsaved(&self, edits: Edits) -> bool {
         match edits {
             Edits::Action => self.draft.is_dirty(),
-            Edits::MacroSettings => self.meta_draft.is_dirty(),
             Edits::Macro(edits) => self.macros.is_unsaved(edits),
             Edits::Data => self.data_dirty(),
             Edits::DataName => self.data_name.is_dirty(),
@@ -136,9 +131,6 @@ impl SqyreApp {
     fn is_shown(&self, edits: Edits) -> bool {
         match edits {
             Edits::Action => self.action_form_shown() && self.draft.is_of(self.selected_action),
-            Edits::MacroSettings => {
-                self.tree_popup == self.meta_popup && self.meta_draft.is_of(self.macros.selected())
-            }
             Edits::Macro(edits) => self.macros.is_shown(edits, self.macros_showing()),
             Edits::Data => {
                 self.data_form_shown()
@@ -177,7 +169,6 @@ impl SqyreApp {
     pub(crate) fn unsaved_gone_in(&self, library: &Library) -> Vec<Edits> {
         self.unsaved(|edits| match edits {
             Edits::Action => self.draft.is_gone_from(library),
-            Edits::MacroSettings => self.meta_draft.is_gone_from(library),
             Edits::Macro(edits) => self.macros.edits_gone_in(edits, library),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();
@@ -199,7 +190,7 @@ impl SqyreApp {
     pub(crate) fn hold_unsaved(&mut self) {
         if let Some(leaving) = &self.leaving {
             let mut held = self.shown.clone().unwrap_or_else(|| self.place());
-            held.tree_popup = None;
+            held.macros = held.macros.without_popup();
             if self.place() == held {
                 return;
             }
@@ -230,7 +221,7 @@ impl SqyreApp {
     fn ask_about(&mut self, lost: Vec<Edits>, then: Then) {
         let popup = match self.leaving.take() {
             Some(leaving) => leaving.popup,
-            None => self.tree_popup.take(),
+            None => self.macros.cover_popup(),
         };
         self.leaving = Some(Leaving { lost, then, popup });
     }
@@ -270,7 +261,7 @@ impl SqyreApp {
         let Some(leaving) = self.leaving.take() else {
             return;
         };
-        self.tree_popup = leaving.popup;
+        self.macros.uncover_popup(leaving.popup);
         let from = self.macros.selected();
         let go = match answer {
             Answer::Cancel => false,
@@ -320,7 +311,6 @@ impl SqyreApp {
             }
             match edits {
                 Edits::Action => self.save_draft(),
-                Edits::MacroSettings => self.save_meta(),
                 Edits::Macro(edits) => self.save_macro_edits(*edits),
                 Edits::Data => self.save_data(),
                 Edits::DataName => {
@@ -347,7 +337,6 @@ impl SqyreApp {
     fn drop_unsaved(&mut self, edits: Edits) {
         match edits {
             Edits::Action => self.close_action_draft(),
-            Edits::MacroSettings => self.close_meta_draft(),
             Edits::Macro(edits) => self.macros.drop_edits(&self.core.report, edits),
             Edits::Data => self.close_data_draft(),
             Edits::DataName => self.data_name.revert(),
@@ -389,18 +378,10 @@ impl SqyreApp {
     /// `edits` in words, as the question names it.
     fn describe(&self, edits: Edits) -> String {
         let library = self.core.library.handle.library();
-        let macro_name = |id: Option<EntityId<kind::Macro>>| {
-            let found = id.and_then(|id| library.macros().by_id(id));
-            found.map_or(String::new(), |(name, _)| name.as_str().to_string())
-        };
         match edits {
             Edits::Action => {
                 let name = self.draft.get().map(|draft| draft.value.display_name());
                 format!("action “{}”", name.unwrap_or_default())
-            }
-            Edits::MacroSettings => {
-                let id = self.meta_draft.get().map(|draft| draft.target().id());
-                format!("the settings of macro “{}”", macro_name(id))
             }
             Edits::Macro(edits) => self.macros.describe_edits(edits, library),
             Edits::Data => {

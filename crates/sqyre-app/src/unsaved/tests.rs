@@ -7,8 +7,8 @@ use sqyre_ui::{App, Command, Intent, Path, Segment, ViewCx as _};
 use super::Answer;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, edit_yaml, fixture_app, macros_view,
-    set_global_delay, tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, edit_macro_settings, edit_yaml,
+    fixture_app, macros_view, set_global_delay, tagged_macro,
 };
 use crate::view::data::DataSelection;
 use crate::view::macros::{MacroCenterKind, TreePopup};
@@ -107,12 +107,7 @@ fn several_edits_are_one_question() {
     app.sync_forms();
     app.apply(vec![Intent::Open(TreePopup::Delays.path())]);
     edit_action(&mut app);
-    app.meta_draft
-        .get_mut()
-        .expect("settings")
-        .value
-        .global_delay = 9;
-    app.meta_draft.measure();
+    edit_macro_settings(&mut app, |meta| meta.global_delay = 9);
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     let asked = question(&app);
     assert!(asked.starts_with("Save your changes?"), "{asked}");
@@ -214,20 +209,15 @@ fn removing_what_is_edited_asks_or_says_so() {
 fn the_question_waits_for_a_prompt_in_front() {
     let (mut app, _dir, farm, _) = app_with_macro();
     app.apply(vec![Intent::Open(TreePopup::Delays.path())]);
-    app.meta_draft
-        .get_mut()
-        .expect("settings")
-        .value
-        .global_delay = 9;
-    app.meta_draft.measure();
+    edit_macro_settings(&mut app, |meta| meta.global_delay = 9);
     app.apply(vec![Intent::Run(Path::macro_(farm), Command::Delete)]);
     assert!(app.pending_delete.is_some() && app.leaving.is_some());
     assert!(app.unsaved_prompt().is_none(), "one at a time");
     app.apply(vec![Intent::Close(Path::macro_(farm))]);
     assert!(app.unsaved_prompt().is_some());
     answer(&mut app, Answer::Cancel);
-    assert_eq!(app.tree_popup, Some(TreePopup::Delays));
-    assert!(app.meta_draft.is_dirty());
+    assert_eq!(*macros_view(&mut app).popup, Some(TreePopup::Delays));
+    assert!(app.macros.is_unsaved(MacroEdits::Settings));
 }
 
 #[test]

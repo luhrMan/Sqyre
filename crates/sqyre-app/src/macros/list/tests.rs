@@ -690,7 +690,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         assert_eq!(variables.selected, None, "{way}: no variable");
         assert_eq!(app.selected_action, None, "{way}: no action");
         assert!(app.draft.get().is_none(), "{way}: no action draft");
-        assert_eq!(app.tree_popup, None, "{way}: no popup");
+        assert_eq!(app.macros.popup, None, "{way}: no popup");
     }
     let document = |name: &str| {
         sqyre_serialize::encode_macro_document(
@@ -710,12 +710,12 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         .macros()
         .id(&NameKey::of("Farm"))
         .expect("Farm");
-    app.tree_popup = Some(TreePopup::Delays);
+    app.macros.popup = Some(TreePopup::Delays);
     app.apply(vec![Intent::Select(Path::macro_(farm))]);
     shows(&mut app, "the list", "Farm");
 
     let (mut app, _dir) = ash_selected();
-    app.tree_popup = Some(TreePopup::Delays);
+    app.macros.popup = Some(TreePopup::Delays);
     app.apply(vec![Intent::Run(Path::root(), Command::New)]);
     shows(&mut app, "New", "New Macro");
 
@@ -737,7 +737,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
 
     let (mut app, _dir) = ash_selected();
     let ash = app.macros.selection.loaded.expect("Ash");
-    app.tree_popup = Some(TreePopup::Delays);
+    app.macros.popup = Some(TreePopup::Delays);
     app.apply(vec![Intent::Run(Path::macro_(ash), Command::Duplicate)]);
     let copy = macro_names(&app)
         .into_iter()
@@ -746,7 +746,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     shows(&mut app, "Duplicate", &copy);
 
     let (mut app, _dir) = ash_selected();
-    app.tree_popup = Some(TreePopup::Delays);
+    app.macros.popup = Some(TreePopup::Delays);
     *macros_view(&mut app).ai.import = document("Imported");
     app.apply(vec![Intent::Edited(
         Path::root().child(Segment::Field("ai-import")),
@@ -770,7 +770,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
 fn a_new_macro_over_open_settings_warns_of_nothing() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &["night"]);
-    app.ensure_meta_draft();
+    app.sync_forms();
     app.apply(vec![Intent::Run(Path::root(), Command::New)]);
     assert_eq!(app.core.report.problems.lock().iter().count(), 0);
 }

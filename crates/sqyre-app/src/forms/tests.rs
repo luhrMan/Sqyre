@@ -7,8 +7,8 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 use crate::data::draft::DataDraft;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, fixture_app, macro_named, macros_view,
-    problems_at, tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, edit_macro_settings, fixture_app,
+    macro_named, macros_view, problems_at, tagged_macro,
 };
 use crate::unsaved::Answer;
 use crate::view::data::{program_path, DataSelection, DataTab};
@@ -167,30 +167,47 @@ fn a_row_menu_edit_saves_while_the_form_is_hidden() {
 #[test]
 fn closing_a_macro_settings_popup_asks_about_its_edits() {
     let (mut app, _dir, farm, _action) = app_with_macro();
-    app.tree_popup = Some(TreePopup::Delays);
+    app.macros.open_popup(TreePopup::Delays);
     app.sync_forms();
     for next in [None, Some(TreePopup::Hotkey), Some(TreePopup::AddAction)] {
-        let meta = app.meta_draft.get_mut().expect("the settings");
-        meta.value.tags = vec![sqyre_domain::TagName::new("night")];
-        app.meta_draft.measure();
+        edit_macro_settings(&mut app, |meta| {
+            meta.tags = vec![sqyre_domain::TagName::new("night")];
+        });
         let scope = Path::macro_(farm);
         app.core.report.error(scope.clone(), "wrong".to_string());
         app.sync_forms();
-        assert!(app.meta_draft.is_dirty(), "kept while it is open");
-        app.tree_popup = next;
+        assert!(
+            app.macros.is_unsaved(MacroEdits::Settings),
+            "kept while it is open"
+        );
+        app.macros.uncover_popup(next);
         app.sync_forms();
         assert!(app.unsaved_prompt().is_some(), "asked for {next:?}");
-        assert_eq!(app.tree_popup, None, "covered by the question");
+        assert_eq!(
+            *macros_view(&mut app).popup,
+            None,
+            "covered by the question"
+        );
         answer(&mut app, Answer::Cancel);
-        assert_eq!(app.tree_popup, Some(TreePopup::Delays), "back in it");
-        assert!(app.meta_draft.is_dirty(), "with its edits");
-        app.tree_popup = next;
+        assert_eq!(
+            *macros_view(&mut app).popup,
+            Some(TreePopup::Delays),
+            "back in it"
+        );
+        assert!(
+            app.macros.is_unsaved(MacroEdits::Settings),
+            "with its edits"
+        );
+        app.macros.uncover_popup(next);
         app.sync_forms();
         answer(&mut app, Answer::Discard);
-        assert_eq!(app.tree_popup, next);
-        assert!(!app.meta_draft.is_dirty(), "dropped for {next:?}");
+        assert_eq!(*macros_view(&mut app).popup, next);
+        assert!(
+            !app.macros.is_unsaved(MacroEdits::Settings),
+            "dropped for {next:?}"
+        );
         assert!(problems_at(&app, &scope).is_empty());
-        app.tree_popup = Some(TreePopup::Delays);
+        app.macros.open_popup(TreePopup::Delays);
         app.sync_forms();
     }
 }

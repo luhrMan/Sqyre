@@ -14,13 +14,13 @@ use crate::{env, SqyreApp};
 #[test]
 fn macro_meta_saves_as_one_commit() {
     let (mut app, _dir, macro_id, _action_id) = app_with_macro();
-    app.ensure_meta_draft();
+    app.sync_forms();
     {
-        let draft = app.meta_draft.get_mut().expect("meta draft");
+        let draft = app.macros.meta.open.draft.get_mut().expect("meta draft");
         draft.value.global_delay = 42;
     }
-    app.meta_draft.measure();
-    assert!(app.meta_draft.is_dirty());
+    app.macros.meta.open.draft.measure();
+    assert!(app.macros.meta.open.draft.is_dirty());
     let path = Path::macro_(macro_id);
     assert!(
         app.command_enabled(&path, Command::Save),
@@ -36,7 +36,7 @@ fn macro_meta_saves_as_one_commit() {
         .by_id(macro_id)
         .expect("macro");
     assert_eq!(macro_.meta.global_delay, 42);
-    assert!(!app.meta_draft.is_dirty(), "clean after save");
+    assert!(!app.macros.meta.open.draft.is_dirty(), "clean after save");
 }
 
 /// Each of the tree toolbar's buttons opens its own popup, one at
@@ -81,13 +81,13 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
     harness.click_label("Increase Global delay");
     harness.run_steps(2);
     assert!(
-        harness.state().meta_draft.is_dirty(),
+        harness.state().macros.meta.open.draft.is_dirty(),
         "the edit marks the settings"
     );
     harness.click_label("Save macro");
     harness.run_steps(2);
     let state = harness.state();
-    assert_eq!(state.tree_popup, Some(TreePopup::Delays), "Save keeps it");
+    assert_eq!(state.macros.popup, Some(TreePopup::Delays), "Save keeps it");
     let (_, macro_) = state
         .core
         .library
@@ -100,7 +100,7 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
 
     harness.click_button_label("Hotkey");
     harness.run_steps(3);
-    assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+    assert_eq!(harness.state().macros.popup, Some(TreePopup::Hotkey));
     assert!(
         !harness.has_label("Increase Global delay"),
         "Delays gave way"
@@ -127,14 +127,22 @@ fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(3);
     assert!(!harness.has_label("On release"), "Esc closed the choices");
-    assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+    assert_eq!(harness.state().macros.popup, Some(TreePopup::Hotkey));
     harness.pointer_click_largest_label_containing("Hotkey trigger");
     harness.run_steps(3);
     harness.pointer_click_largest_label_containing("On release");
     harness.run_steps(3);
-    assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+    assert_eq!(harness.state().macros.popup, Some(TreePopup::Hotkey));
     let trigger = |h: &sqyre_ui::test::Harness<SqyreApp>| {
-        h.state().meta_draft.get().unwrap().value.hotkey_trigger
+        h.state()
+            .macros
+            .meta
+            .open
+            .draft
+            .get()
+            .unwrap()
+            .value
+            .hotkey_trigger
     };
     assert_eq!(trigger(&harness), HotkeyTrigger::Release);
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
@@ -142,13 +150,17 @@ fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
     assert!(harness.has_label("Discard"), "Esc closes it by asking");
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(3);
-    assert_eq!(harness.state().tree_popup, Some(TreePopup::Hotkey));
+    assert_eq!(harness.state().macros.popup, Some(TreePopup::Hotkey));
     assert_eq!(trigger(&harness), HotkeyTrigger::Release, "Esc cancels");
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(3);
     harness.click_label("Discard");
     harness.run_steps(3);
-    assert_eq!(harness.state().tree_popup, None, "Discard closed the popup");
+    assert_eq!(
+        harness.state().macros.popup,
+        None,
+        "Discard closed the popup"
+    );
     assert_eq!(trigger(&harness), HotkeyTrigger::default());
 
     harness.click_button_label("Tags");
@@ -160,10 +172,10 @@ fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
     harness.click_label("Discard");
     harness.run_steps(3);
     let state = harness.state();
-    assert_eq!(state.tree_popup, None, "a press outside closed it");
-    let meta = &state.meta_draft.get().unwrap().value;
+    assert_eq!(state.macros.popup, None, "a press outside closed it");
+    let meta = &state.macros.meta.open.draft.get().unwrap().value;
     assert!(meta.tags.is_empty(), "the tag went with it");
-    assert!(!state.meta_draft.is_dirty());
+    assert!(!state.macros.meta.open.draft.is_dirty());
 
     // A form that grows while open grows its popup.
     harness.state_mut().selected_action = None;
@@ -194,17 +206,17 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
     harness.run_steps(3);
     harness.click_label("Increase Global delay");
     harness.run_steps(2);
-    assert!(harness.state().draft.is_dirty() && harness.state().meta_draft.is_dirty());
+    assert!(harness.state().draft.is_dirty() && harness.state().macros.meta.open.draft.is_dirty());
     harness.press_test_key(sqyre_ui::test::TestKey::Delete);
     harness.run_steps(2);
     assert!(harness.state().pending_delete.is_none(), "Delete waits");
     harness.press_command_test_key(sqyre_ui::test::TestKey::A);
     harness.run_steps(2);
-    assert_eq!(harness.state().tree_popup, Some(TreePopup::Delays));
+    assert_eq!(harness.state().macros.popup, Some(TreePopup::Delays));
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     assert!(
-        !harness.state().meta_draft.is_dirty(),
+        !harness.state().macros.meta.open.draft.is_dirty(),
         "Enter saved the popup"
     );
     assert!(
@@ -216,12 +228,22 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
 #[test]
 fn a_refused_save_keeps_the_macro_settings_edits() {
     let (mut app, _dir, farm, _) = app_with_macro();
-    app.ensure_meta_draft();
+    app.sync_forms();
     let tag = sqyre_domain::TagName::new("night");
-    app.meta_draft.get_mut().expect("draft").value.tags = vec![tag.clone()];
-    app.meta_draft.measure();
+    app.macros
+        .meta
+        .open
+        .draft
+        .get_mut()
+        .expect("draft")
+        .value
+        .tags = vec![tag.clone()];
+    app.macros.meta.open.draft.measure();
     assert_refused_save_keeps_edits(&mut app, &Path::macro_(farm), |app| {
-        let draft = app.meta_draft.get().expect("draft");
-        (app.meta_draft.is_dirty(), draft.value.tags == [tag.clone()])
+        let draft = app.macros.meta.open.draft.get().expect("draft");
+        (
+            app.macros.meta.open.draft.is_dirty(),
+            draft.value.tags == [tag.clone()],
+        )
     });
 }

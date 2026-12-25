@@ -252,7 +252,7 @@ impl SqyreApp {
     pub(crate) fn insert_action(&mut self, action_type: ActionType) {
         let action = new_action(&self.core, action_type);
         if self.insert_actions(Vec::new(), vec![action]) {
-            self.tree_popup = None;
+            self.macros.close_popup();
         }
     }
 

@@ -21,7 +21,7 @@ use crate::SqyreApp;
 /// Which of the app's surfaces are open.
 fn open(app: &mut SqyreApp) -> Vec<Surface> {
     [
-        (Surface::TreePopup, app.tree_popup.is_some()),
+        (Surface::TreePopup, app.macros.popup_open()),
         (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette.view().is_some()),
         (Surface::WindowPicker, app.window_picker.is_some()),
@@ -83,8 +83,7 @@ fn shared_hotkey_app() -> (SqyreApp, tempfile::TempDir) {
         &Path::root(),
     ));
     app.refresh_derived();
-    app.ensure_draft();
-    app.ensure_meta_draft();
+    app.sync_forms();
     (app, dir)
 }
 

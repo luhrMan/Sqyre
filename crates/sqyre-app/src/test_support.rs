@@ -5,11 +5,11 @@ use sqyre_domain::{
     Mask, NameKey, Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
 };
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
-use sqyre_ui::{App, Command, Intent, Path};
+use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::macros::{MacroEdits, Shown};
 use crate::run::RunState;
-use crate::view::macros::MacroListRow;
+use crate::view::macros::{macro_settings_path, MacroListRow};
 use crate::view::settings::SettingsPageView;
 use crate::{view, SqyreApp};
 
@@ -498,6 +498,15 @@ pub(crate) fn macros_view(app: &mut SqyreApp) -> Shown<'_> {
         &mut app.core.library.live_filters,
         &gate,
     )
+}
+
+/// Change the selected macro's settings in their form.
+pub(crate) fn edit_macro_settings(app: &mut SqyreApp, edit: impl FnOnce(&mut MacroMeta)) {
+    edit(&mut macros_view(app).meta.expect("the settings").value);
+    let field = macro_settings_path()
+        .child(Segment::Named("Tags"))
+        .child(Segment::Field("tags"));
+    assert!(app.macros.edited(&app.core, &field));
 }
 
 /// Change the global delay in the YAML Builder's text.
