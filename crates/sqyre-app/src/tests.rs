@@ -1,5 +1,7 @@
 //! Tests that cross areas: startup, the shell, commands and surfaces.
 
+mod edits;
+
 use std::path::PathBuf;
 
 use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
