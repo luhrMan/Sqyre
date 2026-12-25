@@ -219,7 +219,7 @@ unsafe extern "system" fn mark_wnd_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    crate::catch_ffi("win_marks.mark_wnd_proc", None, || {
+    sqyre_ports::catch_ffi("win_marks.mark_wnd_proc", None, || {
         Some(if msg == WM_NCHITTEST {
             // Click-through so screen-click recording still receives the clicks.
             LRESULT(HTTRANSPARENT as isize)

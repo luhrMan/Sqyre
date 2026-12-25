@@ -131,7 +131,7 @@ fn enum_top_level_windows() -> Result<Vec<HWND>, AutomationError> {
 }
 
 unsafe extern "system" fn enum_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    crate::catch_ffi("win_focus.enum_windows_proc", BOOL(1), || {
+    sqyre_ports::catch_ffi("win_focus.enum_windows_proc", BOOL(1), || {
         // SAFETY: `lparam` is the `Vec<HWND>` pointer passed from `enum_top_level_windows`.
         unsafe {
             let list = &mut *(lparam.0 as *mut Vec<HWND>);

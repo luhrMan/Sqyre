@@ -353,7 +353,7 @@ unsafe extern "system" fn monitor_enum_proc(
     lparam: LPARAM,
 ) -> BOOL {
     // Continue enumeration after a panic so one bad monitor does not abort the walk.
-    crate::catch_ffi("win_capture.monitor_enum_proc", BOOL(1), || {
+    sqyre_ports::catch_ffi("win_capture.monitor_enum_proc", BOOL(1), || {
         // SAFETY: `lparam` is the `&mut Vec<DesktopRect>` passed by EnumDisplayMonitors' caller, live
         // and unaliased for the synchronous enumeration; `lprc` is null-checked before reading.
         unsafe {

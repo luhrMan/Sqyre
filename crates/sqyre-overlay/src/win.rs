@@ -18,6 +18,7 @@ use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::popup_menu::{MenuEvent, PopupMenu};
 use crate::raster::{self, tip_corner_px, ButtonPaint};
 use parking_lot::Mutex;
+use sqyre_ports::catch_ffi;
 use sqyre_ports::diag::{mark_site, note};
 use sqyre_theme::brand_s::SWEEP_PER_SEC;
 use std::cell::Cell;
@@ -51,22 +52,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_NCHITTEST, WM_RBUTTONUP, WM_SETCURSOR, WNDCLASSW,
     WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
-
-/// Run `f` inside `catch_unwind`, the panic containment every FFI
-/// callback here needs (unwinding across `extern "system"` is
-/// undefined). Copied from `sqyre-ports`' `ffi_guard.rs` at
-/// `f40e66e1`, minus its tests; on panic: mark the site, note it,
-/// return `fallback`.
-fn catch_ffi<R>(site: &str, fallback: R, f: impl FnOnce() -> R) -> R {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
-        Ok(v) => v,
-        Err(_) => {
-            mark_site(site);
-            note(&format!("ffi panic at {site}"));
-            fallback
-        }
-    }
-}
 
 const CLASS_NAME: windows::core::PCWSTR = w!("SqyreOverlayButton");
 const POLL_MS: u64 = 16;

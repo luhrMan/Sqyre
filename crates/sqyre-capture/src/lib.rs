@@ -4,7 +4,6 @@
 mod android;
 mod automation_error;
 mod error;
-mod ffi;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod grab_stub;
 #[cfg(target_os = "linux")]
@@ -34,7 +33,6 @@ mod ports_bridge;
 
 pub use automation_error::{AutomationError, WindowFocuser};
 pub use error::{CaptureError, NotReady};
-pub use ffi::catch_ffi;
 pub use ports::{OsCapture, OsWindows};
 pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
 pub use session_desktop::{

@@ -14,6 +14,7 @@ mod cue;
 mod detection;
 pub mod diag;
 mod env;
+mod ffi;
 mod files;
 mod geometry;
 mod highlight;
@@ -44,6 +45,7 @@ pub use capture::{
 pub use click_fx::{ClickFx, SharedClickFx};
 pub use cue::{Cue, CuePlayer};
 pub use detection::{HeldSpan, OverlayDetection, SpanCounter};
+pub use ffi::catch_ffi;
 pub use files::{
     FileFilter, FilePickError, FilePickRequest, FilePicker, LoginItem, PathRevealer, PickOutcome,
     RevealError,
