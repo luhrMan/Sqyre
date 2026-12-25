@@ -28,7 +28,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 ### Builders
 
 - The AI Macro Builder imports the pasted reply, whether it is the YAML alone or that YAML in a Markdown code block. A whole `db.yaml` is refused as one, and a reply that is no good macro is refused with what is wrong; either way the reply stays to be fixed.
-- Every change that saves is one undo step, and undo and redo save like it; a new change drops what was undone. The last 100 steps are kept; moving the data folder or loading the library again clears them.
+- Every change that saves is one undo step, and undo and redo save like it; a new change drops what was undone. The last 100 steps are kept; loading the library again clears them.
 - An AI or YAML import is a new macro ([entities.md](entities.md#names)), and saving YAML under a new name renames the macro; each is one save and one undo step.
 - The YAML builder shows the selected macro as it is saved, and its button is Save macro; with no macro there is a blank one, and the button is Import. Import, there and in the AI builder, is a green tray with an arrow into it.
 - Text nobody edited follows every change to the macro. Edited text stays and says that the macro changed, and Save then asks whether to **Overwrite** the macro or **Reload** its YAML.
