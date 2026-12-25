@@ -100,7 +100,7 @@ use palette::{Offer, Palette};
 use request::Request;
 use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
-use settings::permissions::Permissions;
+use settings::SettingsPage;
 use surfaces::Surface;
 use unsaved::{Answer, Then};
 use view::data::{
@@ -117,7 +117,6 @@ use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
     run_prompt_path, stale_yaml_path, unsaved_path, ChoicePromptView, ShellOverlaysView,
 };
-use view::settings::{DefaultFormView, SettingsPageView, SettingsSection};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
 
 /// Whether hiding the window for an armed capture is possible
@@ -239,17 +238,7 @@ pub struct SqyreApp {
     /// tray's check mark mirrors it through `set_hidden`, and every
     /// hide/show (tray picks today) writes it.
     tray_hidden: bool,
-    /// The Settings section showing now, and the search over them.
-    selected_section: SettingsSection,
-    /// The action type selected in Settings, Action defaults.
-    default_type: sqyre_domain::ActionType,
-    /// That type's default being edited, while its section shows.
-    default_form: Option<Action>,
-    settings_query: String,
-    settings_sections: Vec<SettingsSection>,
-    /// Panic-key capture state (General section).
-    panic_capturing: bool,
-    panic_captured: Option<String>,
+    settings: SettingsPage,
     /// Problems generation the row flags were last computed for.
     problem_gen: u64,
     /// Pop-once watermark for the status line (I17).
@@ -353,7 +342,6 @@ pub struct SqyreApp {
     screen_pick: Option<ScreenPick>,
     palette: Palette,
     logs: LogsWindow,
-    permissions: Permissions,
     /// The window picker over the selected program's
     /// running-program row, while it stands open.
     window_picker: Option<WindowPicker>,
@@ -541,13 +529,7 @@ impl SqyreApp {
             ai_import: String::new(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
-            selected_section: SettingsSection::General,
-            default_type: sqyre_domain::ActionType::Move,
-            default_form: None,
-            settings_query: String::new(),
-            settings_sections: SettingsSection::ALL.to_vec(),
-            panic_capturing: false,
-            panic_captured: None,
+            settings: SettingsPage::default(),
             record_request: Arc::default(),
             ref_picker: None,
             hovered_option: None,
@@ -559,7 +541,6 @@ impl SqyreApp {
             screen_pick: None,
             palette: Palette::default(),
             logs: LogsWindow::default(),
-            permissions: Permissions::default(),
             window_picker: None,
             image_pick: None,
             window_picker_seen_open: false,
@@ -1113,7 +1094,7 @@ impl SqyreApp {
         if self.page == PageKind::Data && self.select_data_path(path) {
             return;
         }
-        if self.select_default_type(path) {
+        if self.settings.select(&self.core.platform, path) {
             return;
         }
         match path.segments().last() {
@@ -1163,15 +1144,6 @@ impl SqyreApp {
                 // A centre-view tab, likewise only for landed views.
                 if let Some(kind) = MacroCenterKind::from_path_name(name) {
                     self.macro_view = kind;
-                }
-                // A settings section row.
-                if let Some(section) = SettingsSection::from_path_name(name) {
-                    self.selected_section = section;
-                    if section == SettingsSection::Permissions {
-                        // The first visit probes on its own, as
-                        // the old panel did on paint.
-                        self.permissions.probe(&self.core.platform);
-                    }
                 }
                 // A Data Editor tab.
                 if let Some(tab) = DataTab::from_path_name(name) {
@@ -1393,33 +1365,13 @@ impl SqyreApp {
                 return;
             }
         }
-        // The Settings page: its search, panic-key row and reload are
-        // its own; live field edits need nothing here (the settled
-        // save and problem sync run at the end of apply()).
+        // The Settings page's own controls, then the Data section's
+        // buttons, which act on the whole app.
         if self.page == PageKind::Settings {
-            if path.segments().starts_with(ACTION_FORM) {
-                if path.has_field("default-reset") {
-                    self.reset_default();
-                } else {
-                    self.save_default();
-                }
+            if self.settings.edited(&mut self.core, path) {
                 return;
             }
-            if path.has_field("search") {
-                self.recompute_settings_sections();
-            } else if self.permissions.edited(&self.core.platform, path) {
-                // One of its own buttons.
-            } else if path.has_field("panic-save") {
-                if let Some(wire) = self.panic_captured.take() {
-                    if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
-                        self.core.settings.value.runtime.panic_key =
-                            Some(sqyre_persist::PanicKey::Key(key));
-                    }
-                }
-                self.panic_capturing = false;
-            } else if path.has_field("panic-off") {
-                self.core.settings.value.runtime.panic_key = None;
-            } else if path.has_field("settings-reload") {
+            if path.has_field("settings-reload") {
                 self.reload_library();
             } else if path.has_field("backup-now") {
                 self.back_up(std::time::SystemTime::now());
@@ -1999,7 +1951,7 @@ impl App for SqyreApp {
         self.sync_overlay();
         // Page-shell syncs: the permissions probe, the chooser queue, the
         // run Prompt's drafts, and the Logs window's follow.
-        self.permissions.poll(&self.core.platform);
+        self.settings.poll(&self.core.platform);
         self.drain_fired();
         self.drain_record_request();
         self.sync_prompt();
@@ -2126,11 +2078,6 @@ impl App for SqyreApp {
             } else {
                 self.ref_picker_view()
             };
-        let defaults = if self.selected_section == SettingsSection::ActionDefaults {
-            self.default_rows()
-        } else {
-            Vec::new()
-        };
         let data_page = if self.page == PageKind::Data {
             Some({
                 let program_rename_enabled = self
@@ -2418,7 +2365,6 @@ impl App for SqyreApp {
         } else {
             None
         };
-        let default_changed = defaults.iter().any(|row| row.selected && row.changed);
         let running = self.run.is_running();
         let run = self.run.view(&self.core.platform.prompts);
         let overlays = ShellOverlaysView {
@@ -2553,27 +2499,12 @@ impl App for SqyreApp {
                             },
                         })),
                         PageKind::Data => PageView::Data(data_page.expect("data page built above")),
-                        PageKind::Settings => PageView::Settings(Box::new(SettingsPageView {
-                            sections: &self.settings_sections,
-                            selected: self.selected_section,
-                            query: &mut self.settings_query,
-                            settings: &mut self.core.settings.value,
-                            panic_capturing: &mut self.panic_capturing,
-                            panic_captured: &mut self.panic_captured,
+                        PageKind::Settings => PageView::Settings(Box::new(self.settings.view(
+                            &mut self.core.settings,
                             data_tools,
                             update,
-                            defaults,
-                            default_form: match ref_picker {
-                                Some(picker) => Some(DefaultFormView::RefPicker(picker)),
-                                None => self
-                                    .default_form
-                                    .as_mut()
-                                    .map(|open| DefaultFormView::of(open, default_changed)),
-                            },
-                            permissions_missing: self.permissions.any_needed(),
-                            permissions: (self.selected_section == SettingsSection::Permissions)
-                                .then(|| self.permissions.view()),
-                        })),
+                            ref_picker,
+                        ))),
                     },
                 },
                 overlays,
@@ -2595,7 +2526,8 @@ impl App for SqyreApp {
             SortDir::Ascending => ListSort::Ascending,
             SortDir::Descending => ListSort::Descending,
         });
-        self.sync_default_form();
+        self.settings
+            .sync_form(&self.core, self.page == PageKind::Settings);
         self.sync_unknown_variable_warnings();
         self.sync_variable_names();
         self.sync_target_looks();

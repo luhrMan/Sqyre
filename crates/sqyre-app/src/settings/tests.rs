@@ -183,7 +183,7 @@ fn settings_search_and_reload() {
     harness.click_label("Data");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().selected_section,
+        harness.state().settings.selected,
         SettingsSection::Data,
         "section selected"
     );
@@ -225,25 +225,26 @@ fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        state.settings_sections.contains(&SettingsSection::General),
+        state.settings.sections.contains(&SettingsSection::General),
         "General holds advanced knobs"
     );
     assert!(
-        state.settings_sections.contains(&SettingsSection::Data),
+        state.settings.sections.contains(&SettingsSection::Data),
         "Data holds advanced knobs"
     );
     assert!(
-        !state.settings_sections.contains(&SettingsSection::Sound),
+        !state.settings.sections.contains(&SettingsSection::Sound),
         "Sound holds none"
     );
     assert!(
         !state
-            .settings_sections
+            .settings
+            .sections
             .contains(&SettingsSection::Permissions),
         "Permissions holds none"
     );
     assert_eq!(
-        state.selected_section,
+        state.settings.selected,
         SettingsSection::General,
         "the first match is selected"
     );
@@ -269,19 +270,19 @@ fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
     harness.run_steps(2);
     harness.type_into_label("Search settings", "advanced");
     harness.run_steps(2);
-    let shown = harness.state().settings_sections.clone();
+    let shown = harness.state().settings.sections.clone();
     assert!(shown.len() > 1, "there is a second row to land on");
     for (key, expected) in [
         (TestKey::ArrowDown, shown[0]),
         (TestKey::ArrowUp, shown[shown.len() - 1]),
     ] {
-        harness.state_mut().selected_section = SettingsSection::Sound;
+        harness.state_mut().settings.selected = SettingsSection::Sound;
         harness.run_steps(1);
         harness.focus_label(shown[0].label());
         harness.run_steps(1);
         harness.press_test_key(key);
         harness.run_steps(2);
-        assert_eq!(harness.state().selected_section, expected);
+        assert_eq!(harness.state().settings.selected, expected);
     }
 }
 

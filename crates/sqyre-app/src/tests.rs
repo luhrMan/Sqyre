@@ -7,7 +7,7 @@ use sqyre_persist::{DataDir, LibraryHandle, Op, Settings};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
-use crate::test_support::{app_with_macro, fixture_app, tagged_macro};
+use crate::test_support::{app_with_macro, fixture_app, settings_view, tagged_macro};
 use crate::view::macros::MacroListRow;
 use crate::view::PageKind;
 use crate::{env, SqyreApp};
@@ -715,11 +715,12 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
     harness.run_steps(2);
     harness.type_into_label("Search settings", "panic");
     harness.run_steps(2);
-    assert_eq!(harness.state().settings_query, "panic");
+    assert_eq!(settings_view(harness.state_mut()).query, "panic");
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
-    let state = harness.state();
-    assert_eq!(state.settings_query, "", "Esc cleared the settings query");
+    let state = harness.state_mut();
+    let query = settings_view(state).query;
+    assert_eq!(query, "", "Esc cleared the settings query");
     assert_eq!(
         state.page,
         PageKind::Settings,

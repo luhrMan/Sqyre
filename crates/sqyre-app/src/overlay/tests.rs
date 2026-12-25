@@ -7,7 +7,7 @@ use sqyre_ports::{DesktopRect, MonitorLayout};
 use sqyre_ui::{App, Command, Intent};
 
 use crate::data::draft::DataDraft;
-use crate::test_support::{app_with_macro, fixture_app};
+use crate::test_support::{app_with_macro, fixture_app, settings_view};
 use crate::SqyreApp;
 
 /// Pick `action` in the hub's fan.
@@ -166,7 +166,7 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
     let asked = menu_picked(&mut app.core, pick);
     app.carry_out(asked);
     assert_eq!(app.page, PageKind::Settings);
-    assert_eq!(app.selected_section, SettingsSection::Overlay);
+    assert_eq!(settings_view(&mut app).selected, SettingsSection::Overlay);
     assert_eq!(app.tree_popup, None, "Open Settings closed the popup");
     assert!(app.logs.view().is_none(), "Open Settings closed Logs");
 }

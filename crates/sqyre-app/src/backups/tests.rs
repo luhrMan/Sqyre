@@ -80,8 +80,10 @@ fn restoring_asks_how_and_brings_back_macros_and_settings() {
     app.core.settings.value.runtime.hotkey_tag_filters = vec![];
     app.core.settings.value.data.backup_max_keep = 7;
     app.apply(vec![]);
-    app.apply(vec![sqyre_ui::Intent::Select(PageKind::Settings.path())]);
-    app.selected_section = crate::view::settings::SettingsSection::Data;
+    app.apply(vec![
+        sqyre_ui::Intent::Select(PageKind::Settings.path()),
+        sqyre_ui::Intent::Select(crate::view::settings::SettingsSection::Data.path()),
+    ]);
     harness.run_steps(2);
     assert!(harness.has_label("No backup yet"));
     harness.click_label("Back up now");

@@ -2,7 +2,9 @@
 
 use std::num::NonZeroU32;
 
-use sqyre_domain::{kind, ActionKind, CoordRef, EntityName, ForEachCell, MonitorSlot, NameKey};
+use sqyre_domain::{
+    kind, ActionKind, ActionType, CoordRef, EntityName, ForEachCell, MonitorSlot, NameKey,
+};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
@@ -12,6 +14,7 @@ use crate::test_support::refuse_saves;
 use crate::test_support::{app_with_macro, commit_grid, commit_program, fixture_app, tagged_macro};
 use crate::view::macros::{macro_settings_path, TreePopup};
 use crate::view::overlays::recorded_path;
+use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -1028,8 +1031,11 @@ fn capture_polling_keeps_running_on_another_page() {
     // The window is hidden while the capture is armed, so the
     // tab cannot be clicked; show the other page as it would.
     let state = harness.state_mut();
-    state.selected_section = crate::view::settings::SettingsSection::ActionDefaults;
-    state.default_type = sqyre_domain::ActionType::ImageSearch;
+    let section = SettingsSection::ActionDefaults.path();
+    let row = section.child(Segment::Named(ActionType::ImageSearch.label()));
+    for path in [section, row] {
+        assert!(state.settings.select(&state.core.platform, &path));
+    }
     state.show_page(PageKind::Settings);
     harness.run_steps(2);
     assert_eq!(harness.state().page, PageKind::Settings);
@@ -1064,7 +1070,7 @@ fn capture_polling_keeps_running_on_another_page() {
         !state.core.platform.bridges.chords.is_suspended(),
         "hotkeys resumed"
     );
-    let default = state.default_form.as_ref().expect("the default's form");
+    let default = state.settings.open_default().expect("the default's form");
     for kind in [saved_kind(state), default.kind.clone()] {
         match kind {
             ActionKind::ImageSearch(search) => assert_ne!(

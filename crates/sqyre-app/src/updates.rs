@@ -253,7 +253,8 @@ impl SqyreApp {
     /// Show what the found release, or else this version, brings.
     pub(crate) fn show_update_notes(&mut self) {
         self.show_page(PageKind::Settings);
-        self.selected_section = SettingsSection::Data;
+        self.settings
+            .show(&self.core.platform, SettingsSection::Data);
     }
 }
 

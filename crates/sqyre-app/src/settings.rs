@@ -1,18 +1,196 @@
-//! The Settings page: its sections and search, saving settings when they
-//! settle, and the problems of unusable values.
+//! The Settings page: its sections and search, and the panic key being
+//! chosen. Also what the settings decide elsewhere: the look, the panic
+//! key, the diagnostic log and the problems of unusable values.
 
 pub(crate) mod action_defaults;
-pub(crate) mod permissions;
+mod permissions;
 #[cfg(test)]
 mod tests;
 
-use sqyre_persist::{Settings, UiSettings};
+use sqyre_domain::Action;
+use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Palette, Theme};
 use sqyre_ui::{name_matches, Path, Segment, ZoomPress};
 
-use crate::core::Core;
-use crate::view::settings::SettingsSection;
-use crate::SqyreApp;
+use crate::core::{Core, Platform, SettingsStore};
+use crate::forms::ACTION_FORM;
+use crate::view::macros::RefPickerView;
+use crate::view::settings::{DataToolsView, SettingsPageView, SettingsSection, UpdateView};
+use action_defaults::ActionDefaults;
+use permissions::Permissions;
+
+/// The Settings page. The settings themselves are the core's: an edit is
+/// live, so the page holds no draft of them.
+pub(crate) struct SettingsPage {
+    selected: SettingsSection,
+    query: String,
+    /// The sections the query finds.
+    sections: Vec<SettingsSection>,
+    /// The panic key's row waits for a key.
+    panic_capturing: bool,
+    /// The key chosen in it, until it is saved.
+    panic_captured: Option<String>,
+    defaults: ActionDefaults,
+    permissions: Permissions,
+}
+
+impl Default for SettingsPage {
+    fn default() -> Self {
+        Self {
+            selected: SettingsSection::General,
+            query: String::new(),
+            sections: SettingsSection::ALL.to_vec(),
+            panic_capturing: false,
+            panic_captured: None,
+            defaults: ActionDefaults::default(),
+            permissions: Permissions::default(),
+        }
+    }
+}
+
+impl SettingsPage {
+    /// Whether `path` is a section's or a default's row, which is then
+    /// selected.
+    pub(crate) fn select(&mut self, platform: &Platform, path: &Path) -> bool {
+        if self.defaults.select(path) {
+            return true;
+        }
+        let Some(Segment::Named(name)) = path.segments().last() else {
+            return false;
+        };
+        let section = SettingsSection::from_path_name(name);
+        if let Some(section) = section {
+            self.show(platform, section);
+        }
+        section.is_some()
+    }
+
+    pub(crate) fn show(&mut self, platform: &Platform, section: SettingsSection) {
+        self.selected = section;
+        if section == SettingsSection::Permissions {
+            // The first visit probes on its own, as
+            // the old panel did on paint.
+            self.permissions.probe(platform);
+        }
+    }
+
+    /// Follow a probe of the permissions.
+    pub(crate) fn poll(&mut self, platform: &Platform) {
+        self.permissions.poll(platform);
+    }
+
+    /// Whether `path` is one of the page's own controls, which is then
+    /// carried out. A setting's field needs nothing here: its edit is
+    /// live, and saved when it settles.
+    pub(crate) fn edited(&mut self, core: &mut Core, path: &Path) -> bool {
+        if path.segments().starts_with(ACTION_FORM) {
+            self.defaults.edited(core, path);
+        } else if path.has_field("search") {
+            self.filter();
+        } else if self.permissions.edited(&core.platform, path) {
+            // One of its own buttons.
+        } else if path.has_field("panic-save") {
+            if let Some(wire) = self.panic_captured.take() {
+                if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
+                    core.settings.value.runtime.panic_key = Some(PanicKey::Key(key));
+                }
+            }
+            self.panic_capturing = false;
+        } else if path.has_field("panic-off") {
+            core.settings.value.runtime.panic_key = None;
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Show the sections the query finds: by their label and keywords, or
+    /// by the label and help of any field in them.
+    fn filter(&mut self) {
+        let query = &self.query;
+        self.sections = SettingsSection::ALL
+            .iter()
+            .copied()
+            .filter(|section| {
+                query.trim().is_empty()
+                    || name_matches(query, section.label())
+                    || section.keywords().iter().any(|k| name_matches(query, k))
+                    || (*section == SettingsSection::ActionDefaults
+                        && sqyre_domain::action_type_table()
+                            .iter()
+                            .any(|meta| name_matches(query, meta.label)))
+                    || section.specs().iter().any(|spec| {
+                        name_matches(query, spec.label) || name_matches(query, spec.help)
+                    })
+                    // "advanced" names every Advanced knob
+                    // (lists.md): a section holding one stays,
+                    // its advanced panel showing them unwrapped.
+                    || (name_matches(query, "advanced")
+                        && section.specs().iter().any(|spec| spec.advanced))
+            })
+            .collect();
+        if !self.sections.contains(&self.selected) {
+            if let Some(first) = self.sections.first() {
+                self.selected = *first;
+            }
+        }
+    }
+
+    /// Edit the selected type's default while its section is on show:
+    /// `shown` is whether this page is.
+    pub(crate) fn sync_form(&mut self, core: &Core, shown: bool) {
+        let shown = shown && self.selected == SettingsSection::ActionDefaults;
+        self.defaults.sync_form(core, shown);
+    }
+
+    /// The default being edited, as its form has it: what the field
+    /// pickers and recorders of the other pages' forms work on then.
+    pub(crate) fn open_default(&self) -> Option<&Action> {
+        self.defaults.open()
+    }
+
+    /// Edit the open default; `change` says whether it did.
+    pub(crate) fn edit_default(
+        &mut self,
+        core: &mut Core,
+        change: impl FnOnce(&mut Action) -> bool,
+    ) {
+        self.defaults.edit(core, change);
+    }
+
+    /// The page over the settings in `store`, with what the Data section
+    /// shows of the backups and the updates. `ref_picker` stands in for
+    /// the open default's form.
+    pub(crate) fn view<'a>(
+        &'a mut self,
+        store: &'a mut SettingsStore,
+        data_tools: DataToolsView,
+        update: UpdateView,
+        ref_picker: Option<RefPickerView>,
+    ) -> SettingsPageView<'a> {
+        let selected = self.selected;
+        let defaults = if selected == SettingsSection::ActionDefaults {
+            self.defaults.rows(&store.value)
+        } else {
+            Vec::new()
+        };
+        SettingsPageView {
+            sections: &self.sections,
+            selected,
+            query: &mut self.query,
+            settings: &mut store.value,
+            panic_capturing: &mut self.panic_capturing,
+            panic_captured: &mut self.panic_captured,
+            data_tools,
+            update,
+            default_form: self.defaults.view(&defaults, ref_picker),
+            defaults,
+            permissions_missing: self.permissions.any_needed(),
+            permissions: (selected == SettingsSection::Permissions)
+                .then(|| self.permissions.view()),
+        }
+    }
+}
 
 /// Whether the desktop draws the window's title bar.
 #[cfg(not(target_os = "android"))]
@@ -131,37 +309,4 @@ pub(crate) fn sync_problems(core: &mut Core) {
         })
         .collect();
     core.report.sync_settings(desired);
-}
-impl SqyreApp {
-    /// Recompute the visible settings sections from the search query
-    /// (section label/keywords, or any field's label/help in it).
-    pub(crate) fn recompute_settings_sections(&mut self) {
-        let query = self.settings_query.clone();
-        self.settings_sections = SettingsSection::ALL
-            .iter()
-            .copied()
-            .filter(|section| {
-                query.trim().is_empty()
-                    || name_matches(&query, section.label())
-                    || section.keywords().iter().any(|k| name_matches(&query, k))
-                    || (*section == SettingsSection::ActionDefaults
-                        && sqyre_domain::action_type_table()
-                            .iter()
-                            .any(|meta| name_matches(&query, meta.label)))
-                    || section.specs().iter().any(|spec| {
-                        name_matches(&query, spec.label) || name_matches(&query, spec.help)
-                    })
-                    // "advanced" names every Advanced knob
-                    // (lists.md): a section holding one stays,
-                    // its advanced panel showing them unwrapped.
-                    || (name_matches(&query, "advanced")
-                        && section.specs().iter().any(|spec| spec.advanced))
-            })
-            .collect();
-        if !self.settings_sections.contains(&self.selected_section) {
-            if let Some(first) = self.settings_sections.first() {
-                self.selected_section = *first;
-            }
-        }
-    }
 }

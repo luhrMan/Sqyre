@@ -51,7 +51,8 @@ impl SqyreApp {
         }
         self.sync_yaml();
         self.sync_names();
-        self.sync_default_form();
+        self.settings
+            .sync_form(&self.core, self.page == PageKind::Settings);
         let form = ACTION_FORM
             .iter()
             .fold(Path::root(), |at, segment| at.child(*segment));
@@ -131,18 +132,14 @@ impl SqyreApp {
 
     /// The action whose form shows, as it is being edited.
     pub(crate) fn form_action(&self) -> Option<&Action> {
-        match &self.default_form {
-            Some(open) => Some(open),
-            None => self.draft.get().map(|draft| &draft.value),
-        }
+        let default = self.settings.open_default();
+        default.or_else(|| self.draft.get().map(|draft| &draft.value))
     }
 
     /// Edit the action whose form shows; `change` says whether it did.
     pub(crate) fn edit_form_action(&mut self, change: impl FnOnce(&mut Action) -> bool) {
-        if let Some(open) = &mut self.default_form {
-            if change(open) {
-                self.save_default();
-            }
+        if self.settings.open_default().is_some() {
+            self.settings.edit_default(&mut self.core, change);
         } else if let Some(draft) = self.draft.get_mut() {
             if change(&mut draft.value) {
                 self.draft.measure();

@@ -11,6 +11,7 @@ use sqyre_ui::{Command, Intent, Path, Segment};
 use sqyre_validate::{ValidateError, WarningSeg};
 
 use crate::field_path::ref_field_at;
+use crate::settings::action_defaults::new_action;
 use crate::unsaved::Then;
 use crate::{view, SqyreApp};
 
@@ -248,7 +249,7 @@ impl SqyreApp {
     /// Insert a new action of `action_type` at the selected place, as its
     /// saved default or blank. One commit; the new action is selected.
     pub(crate) fn insert_action(&mut self, action_type: ActionType) {
-        let action = self.new_action(action_type);
+        let action = new_action(&self.core, action_type);
         if self.insert_actions(Vec::new(), vec![action]) {
             self.tree_popup = None;
         }

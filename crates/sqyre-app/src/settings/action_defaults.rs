@@ -5,12 +5,13 @@
 mod tests;
 
 use sqyre_domain::{Action, ActionType};
+use sqyre_persist::Settings;
 use sqyre_ui::{Path, Segment};
 
+use crate::core::Core;
 use crate::forms::ACTION_FORM;
-use crate::view::settings::{has_default_fields, DefaultRow, SettingsSection};
-use crate::view::PageKind;
-use crate::SqyreApp;
+use crate::view::macros::RefPickerView;
+use crate::view::settings::{has_default_fields, DefaultFormView, DefaultRow, SettingsSection};
 
 /// Where the form's problems are reported.
 fn form_path() -> Path {
@@ -27,53 +28,87 @@ fn kept_text(action: &Action) -> Result<String, String> {
     Ok(text)
 }
 
-impl SqyreApp {
-    /// What Add action adds: the type's default, or blank. A default that
-    /// cannot be read is reported and left; the action is blank then.
-    pub(crate) fn new_action(&mut self, action_type: ActionType) -> Action {
-        let blank = Action::blank(action_type);
-        let saved = &self.core.settings.value.runtime.action_defaults;
-        let Some(text) = saved.get(action_type.key()) else {
-            return blank;
-        };
-        let label = action_type.label();
-        let problem = match sqyre_serialize::decode_actions(text).map(|mut held| held.pop()) {
-            Ok(Some(action)) if action.action_type() == action_type => return action,
-            Ok(_) => format!("The saved default for {label} is for something else"),
-            Err(error) => format!("The saved default for {label} cannot be read: {error}"),
-        };
-        self.core.report.error(Path::root(), problem);
-        blank
-    }
+/// What Add action adds: the type's default, or blank. A default that
+/// cannot be read is reported and left; the action is blank then.
+pub(crate) fn new_action(core: &Core, action_type: ActionType) -> Action {
+    let blank = Action::blank(action_type);
+    let saved = &core.settings.value.runtime.action_defaults;
+    let Some(text) = saved.get(action_type.key()) else {
+        return blank;
+    };
+    let label = action_type.label();
+    let problem = match sqyre_serialize::decode_actions(text).map(|mut held| held.pop()) {
+        Ok(Some(action)) if action.action_type() == action_type => return action,
+        Ok(_) => format!("The saved default for {label} is for something else"),
+        Err(error) => format!("The saved default for {label} cannot be read: {error}"),
+    };
+    core.report.error(Path::root(), problem);
+    blank
+}
 
-    /// Open the selected type's default while its section shows, and
-    /// close it when it does not.
-    pub(crate) fn sync_default_form(&mut self) {
-        let shown = self.page == PageKind::Settings
-            && self.selected_section == SettingsSection::ActionDefaults;
-        let wanted = shown.then_some(self.default_type);
-        if self.default_form.as_ref().map(Action::action_type) == wanted {
+/// The Action defaults section.
+pub(super) struct ActionDefaults {
+    selected: ActionType,
+    /// The selected type's default being edited, while the section shows.
+    form: Option<Action>,
+}
+
+impl Default for ActionDefaults {
+    fn default() -> Self {
+        Self {
+            selected: ActionType::Move,
+            form: None,
+        }
+    }
+}
+
+impl ActionDefaults {
+    /// Open the selected type's default while the section is `shown`, and
+    /// close it when it is not.
+    pub(super) fn sync_form(&mut self, core: &Core, shown: bool) {
+        let wanted = shown.then_some(self.selected);
+        if self.form.as_ref().map(Action::action_type) == wanted {
             return;
         }
-        if self.default_form.take().is_some() {
-            self.core.report.forget(&form_path());
+        if self.form.take().is_some() {
+            core.report.forget(&form_path());
         }
         if let Some(action_type) = wanted {
-            self.default_form = Some(self.new_action(action_type));
+            self.form = Some(new_action(core, action_type));
+        }
+    }
+
+    pub(super) fn open(&self) -> Option<&Action> {
+        self.form.as_ref()
+    }
+
+    /// Edit the open default, and keep it when `change` says it did.
+    pub(super) fn edit(&mut self, core: &mut Core, change: impl FnOnce(&mut Action) -> bool) {
+        if self.form.as_mut().is_some_and(change) {
+            self.save(core);
+        }
+    }
+
+    /// A field of the form changed, or its reset was pressed.
+    pub(super) fn edited(&mut self, core: &mut Core, path: &Path) {
+        if path.has_field("default-reset") {
+            self.reset(core);
+        } else {
+            self.save(core);
         }
     }
 
     /// Keep the open form as its type's default. One that would not load
     /// again is reported and not kept; a blank one needs no keeping.
-    pub(crate) fn save_default(&mut self) {
-        let Some(open) = &self.default_form else {
+    fn save(&self, core: &mut Core) {
+        let Some(open) = &self.form else {
             return;
         };
         let action_type = open.action_type();
         let kept = kept_text(open);
         let blank = kept_text(&Action::blank(action_type));
-        self.core.report.forget(&form_path());
-        let defaults = &mut self.core.settings.value.runtime.action_defaults;
+        core.report.forget(&form_path());
+        let defaults = &mut core.settings.value.runtime.action_defaults;
         match kept {
             Ok(text) if blank.as_ref() == Ok(&text) => {
                 defaults.remove(action_type.key());
@@ -84,24 +119,24 @@ impl SqyreApp {
             Err(error) => {
                 let label = action_type.label();
                 let problem = format!("Could not keep this as the default for {label}: {error}");
-                self.core.report.error(form_path(), problem);
+                core.report.error(form_path(), problem);
             }
         }
     }
 
     /// Start new actions of the open form's type blank again.
-    pub(crate) fn reset_default(&mut self) {
-        let Some(open) = self.default_form.take() else {
+    fn reset(&mut self, core: &mut Core) {
+        let Some(open) = self.form.take() else {
             return;
         };
-        let defaults = &mut self.core.settings.value.runtime.action_defaults;
+        let defaults = &mut core.settings.value.runtime.action_defaults;
         defaults.remove(open.action_type().key());
-        self.core.report.forget(&form_path());
-        self.sync_default_form();
+        core.report.forget(&form_path());
+        self.sync_form(core, true);
     }
 
     /// Select the type whose default `path` names.
-    pub(crate) fn select_default_type(&mut self, path: &Path) -> bool {
+    pub(super) fn select(&mut self, path: &Path) -> bool {
         let section = SettingsSection::ActionDefaults.path();
         let Some([Segment::Named(name)]) = path.segments().strip_prefix(section.segments()) else {
             return false;
@@ -110,23 +145,38 @@ impl SqyreApp {
             .iter()
             .find(|meta| meta.label == *name);
         if let Some(meta) = named {
-            self.default_type = meta.action_type;
+            self.selected = meta.action_type;
         }
         named.is_some()
     }
 
     /// The types that have fields to set, and whether each starts as
     /// something but blank.
-    pub(crate) fn default_rows(&self) -> Vec<DefaultRow> {
-        let defaults = &self.core.settings.value.runtime.action_defaults;
+    pub(super) fn rows(&self, settings: &Settings) -> Vec<DefaultRow> {
+        let defaults = &settings.runtime.action_defaults;
         sqyre_domain::action_type_table()
             .iter()
             .filter(|meta| has_default_fields(&Action::blank(meta.action_type).kind))
             .map(|meta| DefaultRow {
                 label: meta.label,
-                selected: meta.action_type == self.default_type,
+                selected: meta.action_type == self.selected,
                 changed: defaults.contains_key(meta.action_type.key()),
             })
             .collect()
+    }
+
+    /// The open default's form, or `picker` for one of its fields, beside
+    /// the section's `rows`.
+    pub(super) fn view(
+        &mut self,
+        rows: &[DefaultRow],
+        picker: Option<RefPickerView>,
+    ) -> Option<DefaultFormView<'_>> {
+        if let Some(picker) = picker {
+            return Some(DefaultFormView::RefPicker(picker));
+        }
+        let changed = rows.iter().any(|row| row.selected && row.changed);
+        let open = self.form.as_mut()?;
+        Some(DefaultFormView::of(open, changed))
     }
 }

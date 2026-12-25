@@ -8,6 +8,7 @@ use sqyre_persist::{DataDir, InItem, InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::run::RunState;
+use crate::view::settings::SettingsPageView;
 use crate::{view, SqyreApp};
 
 pub(crate) fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
@@ -460,6 +461,13 @@ pub(crate) fn assert_refused_save_keeps_edits(
     app.poll();
     assert_eq!(state(app), (false, true), "saving again lands it");
     assert!(problems_at(app, path).is_empty(), "and clears the problem");
+}
+
+/// The Settings page as it shows, to read and edit through.
+pub(crate) fn settings_view(app: &mut SqyreApp) -> SettingsPageView<'_> {
+    let (data_tools, update) = (app.data_tools(), app.update_view());
+    let store = &mut app.core.settings;
+    app.settings.view(store, data_tools, update, None)
 }
 
 /// Open the palette and type `query` into its search. What it lists.
