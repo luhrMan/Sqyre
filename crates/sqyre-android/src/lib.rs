@@ -28,7 +28,9 @@ pub use picks::DocumentPicks;
 pub use pointer::{
     Gesture, PointerError, PointerPlanner, LONG_PRESS_MS, MAX_GESTURE_MS, SCROLL_MS, TAP_MS,
 };
-pub use screenshot::{enter_screenshot_capture, prefer_screenshot, shot_delay, ScreenshotGuard};
+pub use screenshot::{
+    enter_screenshot_capture, prefer_screenshot, screenshots_keep_up, shot_delay, ScreenshotGuard,
+};
 pub use sqyre_domain::MouseButton;
 
 use parking_lot::Mutex;

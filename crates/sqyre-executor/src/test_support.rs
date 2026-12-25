@@ -12,9 +12,9 @@ use sqyre_ports::test_support::{
     ScriptedPrompt, ScriptedSearch, ScriptedWaiter, Sent, SolidCapturer,
 };
 use sqyre_ports::{
-    Capture, CaptureError, DesktopRect, Freshness, HeldInputs, Input, InputError, LogEntry, Motion,
-    ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter, SharedRuntimeVars,
-    StopSignal, Stroke,
+    Capture, CaptureError, DesktopRect, Freshness, HeldInputs, HeldSpan, Input, InputError,
+    LogEntry, Motion, ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter,
+    SharedRuntimeVars, StopSignal, Stroke,
 };
 use sqyre_validate::RunnableMacro;
 use std::num::NonZeroU32;
@@ -350,6 +350,10 @@ pub(crate) struct FlakyCapturer {
     pub(crate) fails: Mutex<usize>,
     pub(crate) inner: SolidCapturer,
     pub(crate) asked: Mutex<Vec<(DesktopRect, Freshness)>>,
+    /// The closest looks of the run going on now, as it was paced.
+    pub(crate) pace: Arc<Mutex<Option<Option<Duration>>>>,
+    /// The pace each capture was made at.
+    pub(crate) paced: Mutex<Vec<Option<Option<Duration>>>>,
 }
 
 impl FlakyCapturer {
@@ -358,13 +362,21 @@ impl FlakyCapturer {
             fails: Mutex::new(fails),
             inner: SolidCapturer::new(DESKTOP, [0, 0, 0]),
             asked: Mutex::default(),
+            pace: Arc::default(),
+            paced: Mutex::default(),
         }
     }
 }
 
 impl ScreenCapturer for FlakyCapturer {
-    fn hold(&self) -> sqyre_ports::HeldSpan {
+    fn hold(&self) -> HeldSpan {
         self.inner.hold()
+    }
+
+    fn pace(&self, closest: Option<Duration>) -> HeldSpan {
+        *self.pace.lock() = Some(closest);
+        let pace = Arc::clone(&self.pace);
+        HeldSpan::new(move || *pace.lock() = None)
     }
 
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
@@ -373,6 +385,7 @@ impl ScreenCapturer for FlakyCapturer {
 
     fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError> {
         self.asked.lock().push((rect, freshness));
+        self.paced.lock().push(*self.pace.lock());
         let mut fails = self.fails.lock();
         if *fails > 0 {
             *fails -= 1;

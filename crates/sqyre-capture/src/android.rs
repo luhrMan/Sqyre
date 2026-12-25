@@ -12,9 +12,10 @@ use crate::{
 };
 use image::RgbaImage;
 use sqyre_android::{
-    bridge, frames, prefer_screenshot, AndroidError, Frame, LaunchableApp, Projection,
+    bridge, enter_screenshot_capture, frames, prefer_screenshot, screenshots_keep_up, AndroidError,
+    Frame, LaunchableApp, Projection,
 };
-use sqyre_ports::DesktopRect;
+use sqyre_ports::{DesktopRect, HeldSpan};
 use std::time::Duration;
 
 /// How long one capture waits for the projection to deliver a frame.
@@ -115,6 +116,25 @@ impl OsCapturer {
             .map(|r| (r.w, r.h))
             .collect())
     }
+}
+
+/// Screenshots for this thread until the span drops, when they keep up with
+/// looks no closer together than `closest`; else its first look asks for
+/// recording.
+pub(crate) fn pace(closest: Option<Duration>) -> HeldSpan {
+    let supported = bridge::screenshot_supported().unwrap_or_else(|e| {
+        sqyre_ports::diag::note(&format!("cap: screenshot support unknown: {e}"));
+        false
+    });
+    let shots = supported && screenshots_keep_up(closest);
+    sqyre_ports::diag::note(&format!(
+        "cap: run paced shots={shots} supported={supported} closest={closest:?}"
+    ));
+    if !shots {
+        return HeldSpan::none();
+    }
+    let guard = enter_screenshot_capture();
+    HeldSpan::new(move || drop(guard))
 }
 
 /// Projection stream when recording is up or this thread did not ask for screenshots.

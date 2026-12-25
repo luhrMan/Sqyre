@@ -1,4 +1,4 @@
-use crate::test_support::{action, macro_of, ms, Event, Harness};
+use crate::test_support::{action, macro_of, ms, nz, with_general, Event, FlakyCapturer, Harness};
 use crate::{Launch, RunError};
 use sqyre_domain::{
     Action, ActionKind, Condition, ConditionClause, ConditionOperator, Conditional, Count,
@@ -688,4 +688,74 @@ fn a_run_starts_with_an_empty_log_and_no_variables_and_forgets_its_templates() {
         .expect("runs");
     assert!(h.log.entries_for(first_root).is_empty());
     assert_eq!(h.var("Old"), None);
+}
+
+/// Before a run starts, capture is told how close together its looks can be,
+/// so it can pick a way that keeps up; it is told nothing once the run ends.
+#[test]
+fn a_run_says_how_close_together_its_looks_can_be() {
+    use sqyre_domain::{ActionType, RepeatMode};
+    let look = |mode, interval: Option<u32>| {
+        let mut a = Action::blank(ActionType::FindPixel);
+        let wait = &mut a.kind.detection_mut().expect("a detection").wait;
+        wait.repeat_mode = mode;
+        wait.wait_til_found_interval_ms = Millis(interval.map(nz));
+        wait.max_iterations = Some(nz(1));
+        a
+    };
+    let once = || look(RepeatMode::Once, Some(20));
+    let repeat = |interval| look(RepeatMode::RepeatUntilFound, interval);
+    let off = |mut a: Action| {
+        a.flags.disabled = true;
+        a
+    };
+    for (what, actions, closest) in [
+        ("one look", vec![once()], None),
+        (
+            "its own interval",
+            vec![once(), repeat(Some(400))],
+            Some(400),
+        ),
+        (
+            "the platform's interval",
+            vec![once(), repeat(None)],
+            Some(100),
+        ),
+        (
+            "the closest of several",
+            vec![
+                once(),
+                repeat(Some(400)),
+                looped(Some(Count::Times(1)), None, vec![repeat(Some(200))]),
+            ],
+            Some(200),
+        ),
+        ("one that is off", vec![once(), off(repeat(Some(20)))], None),
+        (
+            "macros it runs, one that runs it again included",
+            vec![once(), run_macro("Quick")],
+            Some(50),
+        ),
+    ] {
+        let mut h = Harness::new();
+        with_general(&mut h);
+        let again = off(run_macro("Farm"));
+        h.lookup = h
+            .lookup
+            .clone()
+            .with("Farm", Ok(checked(actions)))
+            .with("Quick", Ok(checked(vec![repeat(Some(50)), again])));
+        let capturer = Arc::new(FlakyCapturer::new(0));
+        h.capturer = Arc::clone(&capturer) as _;
+        h.kit()
+            .launch(Launch::Toolbar, &EntityName::new("Farm"))
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+        let closest = closest.map(std::time::Duration::from_millis);
+        assert_eq!(
+            capturer.paced.lock().first(),
+            Some(&Some(closest)),
+            "{what}"
+        );
+        assert_eq!(*capturer.pace.lock(), None, "{what}: the run is over");
+    }
 }

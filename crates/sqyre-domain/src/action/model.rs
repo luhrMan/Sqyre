@@ -487,6 +487,18 @@ impl WaitTilFoundConfig {
     pub fn max_iterations_or(&self, loop_limit: NonZeroU32) -> NonZeroU32 {
         self.max_iterations.unwrap_or(loop_limit)
     }
+
+    /// The shortest pause between two of its looks; none when it looks once.
+    /// A wait pauses no longer than its time limit.
+    pub fn look_gap(&self, platform_default: NonZeroU32) -> Option<std::time::Duration> {
+        let interval =
+            std::time::Duration::from_millis(self.interval_ms(platform_default).get().into());
+        if self.wait_until_found_active() || self.wait_while_found_active() {
+            Some(self.time_limit().map_or(interval, |l| l.min(interval)))
+        } else {
+            self.uses_max_iterations().then_some(interval)
+        }
+    }
 }
 
 /// The variables a detection writes each match's position to.
@@ -1938,6 +1950,34 @@ mod tests {
         assert_eq!(wait.max_iterations_or(ms(100_000)), ms(100_000));
         wait.max_iterations = Some(ms(3));
         assert_eq!(wait.max_iterations_or(ms(100_000)), ms(3));
+    }
+
+    #[test]
+    fn the_gap_between_looks_is_the_interval_or_a_shorter_time_limit() {
+        use RepeatMode::{
+            Once, RepeatUntilFound, RepeatWhileFound, WaitUntilFound, WaitWhileFound,
+        };
+        for (mode, seconds, interval, gap) in [
+            (Once, None, Some(20), None),
+            (WaitUntilFound, None, None, Some(500)),
+            (WaitUntilFound, Some(2.0), Some(200), Some(200)),
+            (WaitUntilFound, Some(0.0), Some(200), None),
+            (WaitWhileFound, Some(0.2), None, Some(200)),
+            (RepeatUntilFound, Some(0.2), None, Some(500)),
+            (RepeatWhileFound, None, Some(20), Some(20)),
+        ] {
+            let wait = WaitTilFoundConfig {
+                repeat_mode: mode,
+                wait_til_found_seconds: Seconds(seconds),
+                wait_til_found_interval_ms: Millis(interval.map(ms)),
+                ..Default::default()
+            };
+            assert_eq!(
+                wait.look_gap(ms(500)),
+                gap.map(std::time::Duration::from_millis),
+                "{mode:?} {seconds:?} {interval:?}"
+            );
+        }
     }
 }
 

@@ -28,4 +28,5 @@ Sqyre costs no power while it waits: the screen is recorded only while something
 
 ## Out of scope
 
+- An Android run that takes screenshots instead of recording ([waiting-actions.md](waiting-actions.md))
 - What a search does with a frame ([search-detection.md](search-detection.md)) and when a button looks ([overlay-buttons.md](overlay-buttons.md))

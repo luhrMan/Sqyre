@@ -3,6 +3,7 @@
 
 use crate::{BackendCause, Capture, DesktopRect, Freshness, HeldSpan, Monitor};
 use sqyre_domain::Resolution;
+use std::time::Duration;
 use thiserror::Error;
 
 /// Capture is not broken, only not ready to give out a frame yet: try again
@@ -65,6 +66,14 @@ pub trait ScreenCapturer: Send + Sync {
     /// Keep the screen coming between captures until the span drops. With no
     /// span held, capture rests soon after the last one asked for a frame.
     fn hold(&self) -> HeldSpan;
+
+    /// Choose how this thread captures until the span drops, for looks that
+    /// are never closer together than `closest` (none: it never waits or
+    /// repeats). A platform with one way to capture has nothing to choose.
+    fn pace(&self, closest: Option<Duration>) -> HeldSpan {
+        let _ = closest;
+        HeldSpan::none()
+    }
 }
 
 /// The pixels of `area`, clamped to the desktop first.

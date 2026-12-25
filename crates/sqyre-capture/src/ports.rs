@@ -113,6 +113,11 @@ impl ScreenCapturer for OsCapture {
         self.holds.enter()
     }
 
+    #[cfg(target_os = "android")]
+    fn pace(&self, closest: Option<std::time::Duration>) -> HeldSpan {
+        crate::android::pace(closest)
+    }
+
     fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
         let none = DesktopRect::default();
         self.capturer(none)?

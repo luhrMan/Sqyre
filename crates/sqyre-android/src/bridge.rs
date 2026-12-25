@@ -6,7 +6,7 @@
 
 use crate::frame::FrameLayout;
 use crate::pointer::Gesture;
-use crate::screenshot::shot_delay;
+use crate::screenshot::{shot_delay, MIN_GAP};
 use crate::{
     frames, insets, parse_app_line, parse_app_list, picks, request_continue, request_stop, status,
     AndroidError, AppIcon, Insets, LaunchableApp,
@@ -24,10 +24,6 @@ use std::time::Instant;
 
 /// Time of the last screenshot that Android accepted.
 static LAST_SHOT: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// Accessibility screenshots are refused when closer together than this
-/// (AOSP `ACCESSIBILITY_TAKE_SCREENSHOT_REQUEST_INTERVAL_TIMES_MS`).
-const MIN_GAP: std::time::Duration = std::time::Duration::from_millis(333);
 
 /// Android 11 refuses a second screenshot for a full second.
 const SLOW_GAP: std::time::Duration = std::time::Duration::from_millis(1000);

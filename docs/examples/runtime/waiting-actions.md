@@ -15,6 +15,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 - An Image Search, OCR or Find Pixel that waits or repeats looks for up to its **Wait seconds**; with none set it has no time limit and waits until found (or gone) or stopped, and 0 seconds looks once.
 - It pauses its **Interval** between looks: a whole number of milliseconds from 1, or, unset, the platform's own (500 ms on Android).
 - A repeat makes at most its **Max iterations** passes, a whole number from 1; unset, it makes up to the run's loop limit, the same limit an empty Loop count runs to (100,000 unless changed in settings).
+- On Android, how close together a run's looks can be decides how it sees the screen. When every wait or repeat pauses at least 333 ms, it takes screenshots and asks nothing; when any pauses less, it records the screen from its first look and asks for that permission. The macros it runs count, actions that are off do not. Android 10 has no such screenshots, so there every run that looks records. While a recording is already up, every look uses it. There is no setting for this.
 - No time, interval or limit is a stand-in 0: a saved 0 interval or limit is refused.
 
 ### Wait
@@ -57,6 +58,12 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/sqyre-executor/src/detect/tests.rs::the_pause_between_looks_is_the_actions_else_the_platforms`
 - the one where a detection sets no Interval → it pauses 500 ms on Android, 100 ms elsewhere  
   `Test: crates/sqyre-app/src/services.rs::an_unset_detection_interval_uses_the_platforms_own_pause`
+- the one where a macro repeats a look every 400 ms and every 200 ms, or runs one that repeats every 50 ms → before it starts, its closest looks are known to be 200 ms apart, or 50; a repeat that is off does not count, and a macro that looks once has none  
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_run_says_how_close_together_its_looks_can_be`
+- the one where a wait of 0.2 seconds has no Interval → its looks are 200 ms apart, not the platform's 500  
+  `Test: crates/sqyre-domain/src/action/model.rs::the_gap_between_looks_is_the_interval_or_a_shorter_time_limit`
+- the one where a run on Android looks once, or every 333 ms, then every 332 ms → screenshots keep up with the first two; the last records  
+  `Test: crates/sqyre-android/src/screenshot.rs::screenshots_keep_up_with_looks_a_third_of_a_second_apart`
 - the one where a Repeat Until Found never finds, with max iterations 3, then none under a loop limit of 4 → it looks 3 times, then 4  
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_repeat_makes_at_most_its_max_iterations_else_the_loop_limit`
 - the one where a Find Pixel waits with no time limit and the run is stopped on its third pause → the run ends at once, after three looks, without an error  

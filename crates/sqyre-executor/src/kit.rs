@@ -1,16 +1,17 @@
 //! The run kit: everything a run reads, given as values (`structure/README.md`).
 
 use crate::{run, Clock, RunError};
-use sqyre_domain::{kind, EntityName, RunOptions};
+use sqyre_domain::{kind, Action, ActionKind, EntityName, NameKey, RunMacro, RunOptions};
 use sqyre_ports::{
     ActionLogger, ClickFx, ContinueWaiter, HeldInputs, Highlighter, Input, LogEntry, MacroLookup,
-    MonitorLayout, Ocr, OverlayDetection, PixelSearch, RunCatalog, RunPrompt, RuntimeVars,
-    ScreenCapturer, StopSignal, TemplateSearch, WindowFocuser,
+    MonitorLayout, NamedMacro, Ocr, OverlayDetection, PixelSearch, RunCatalog, RunPrompt,
+    RuntimeVars, ScreenCapturer, StopSignal, TemplateSearch, WindowFocuser,
 };
 use std::fmt;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The ports a run uses, one value each.
 #[derive(Clone)]
@@ -108,11 +109,52 @@ impl RunKit {
         );
         // A run has the screen to itself, ready for its next look.
         let screen = s.capturer.hold();
+        let paced = s.capturer.pace(self.closest_looks(&named));
         let result = run(&named.name, &named.macro_, self);
+        drop(paced);
         // Nothing searches or captures until the next run: what this one
         // kept for its own speed goes.
         s.templates.forget();
         drop(screen);
         result
+    }
+
+    /// The shortest pause between two looks of one detection in a run of
+    /// `named`, the macros it runs included; none when none looks twice.
+    fn closest_looks(&self, named: &NamedMacro) -> Option<Duration> {
+        fn visit(
+            kit: &RunKit,
+            actions: &[Action],
+            seen: &mut Vec<NameKey>,
+            closest: &mut Option<Duration>,
+        ) {
+            for action in actions.iter().filter(|a| !a.flags.disabled) {
+                if let Some(detection) = action.kind.detection() {
+                    let gap = detection.wait.look_gap(kit.services.poll_interval);
+                    *closest = (*closest).into_iter().chain(gap).min();
+                }
+                if let ActionKind::RunMacro(RunMacro { macro_name }) = &action.kind {
+                    let key = macro_name.key();
+                    if !seen.contains(key) {
+                        seen.push(key.clone());
+                        // One that cannot run ends the run when it is reached.
+                        if let Ok(named) = kit.macros.get(key) {
+                            visit(kit, named.macro_.root.children(), seen, closest);
+                        }
+                    }
+                }
+                visit(kit, action.children(), seen, closest);
+                visit(
+                    kit,
+                    action.else_children().unwrap_or_default(),
+                    seen,
+                    closest,
+                );
+            }
+        }
+        let mut closest = None;
+        let mut seen = vec![named.name.key().clone()];
+        visit(self, named.macro_.root.children(), &mut seen, &mut closest);
+        closest
     }
 }
