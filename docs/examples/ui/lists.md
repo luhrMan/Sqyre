@@ -54,6 +54,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
 - the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too, its tooltip saying each reason
   `Test: crates/sqyre-app/src/tests.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
+- the one where an action of Farm has a problem, and Barn then Farm is selected while the settings cannot be saved → the action's row is marked again
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved`
 - the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_saved_program_icon_reaches_the_program_list_row`
   `Test: crates/sqyre-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`

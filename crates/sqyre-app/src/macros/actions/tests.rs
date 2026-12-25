@@ -10,7 +10,7 @@ use super::root_in;
 use crate::macros::MacroEdits;
 use crate::test_support::{
     app_with_macro, assert_refused_save_keeps_edits, first_macro, fixture_app, insert_action,
-    ref_picker_open, tagged_macro,
+    macros_view, ref_picker_open, tagged_macro,
 };
 use crate::{env, view, SqyreApp};
 
@@ -1705,4 +1705,37 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
             .all(|p| p.scope != value_path),
         "fixing the text clears the warning"
     );
+}
+
+/// A problem marks its action's row whenever its macro shows (`lists.md`),
+/// also when the settings, which hold the macro selected last, cannot be
+/// saved.
+#[test]
+fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
+    let (mut app, _dir, _, find) = app_with_macro();
+    tagged_macro(&mut app, "Barn", &[]);
+    app.core.report.error(Path::action(find), "bad blur");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    let marked = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let mut rows = macros_view(harness.state_mut()).rows.iter();
+        rows.any(|row| row.node.owner() == find && row.problem.is_some())
+    };
+    harness.run_steps(2);
+    harness.state_mut().apply(vec![]);
+    let file = harness.state().core.library.data_dir.settings_file();
+    std::fs::remove_file(&file).expect("Farm was saved as the macro selected last");
+    std::fs::create_dir(&file).expect("stand a directory in the settings' place");
+    harness.run_steps(2);
+    assert!(marked(&mut harness), "marked to begin with");
+
+    harness.click_label("Barn");
+    harness.run_steps(2);
+    assert!(
+        harness.has_label_contains("Failed to save settings"),
+        "the settings cannot be saved"
+    );
+    assert!(!marked(&mut harness), "Barn does not have the action");
+    harness.click_label("Farm");
+    harness.run_steps(2);
+    assert!(marked(&mut harness), "Farm's action has its mark again");
 }
