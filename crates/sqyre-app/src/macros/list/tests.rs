@@ -649,11 +649,11 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         app.refresh_derived();
         app.apply(vec![Intent::Select(Path::macro_(id))]);
         app.insert_action(sqyre_domain::ActionType::Wait);
-        let variable = app.variable_rows[0].id;
+        let variable = app.variables.view().0.declared[0].id;
         app.apply(vec![Intent::Select(variable_path(variable))]);
         (app, dir)
     }
-    fn shows(app: &SqyreApp, way: &str, name: &str) {
+    fn shows(app: &mut SqyreApp, way: &str, name: &str) {
         let library = app.core.library.handle.library();
         let id = library.macros().id(&NameKey::of(name)).expect("the macro");
         assert_eq!(app.selected_macro, Some(id), "{way}: selected");
@@ -666,8 +666,9 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
             nodes(&view::summary::build_tree_rows(&macro_.root)),
             "{way}: its tree"
         );
+        let (variables, _) = app.variables.view();
         assert_eq!(
-            app.variable_rows.iter().map(|r| r.id).collect::<Vec<_>>(),
+            variables.declared.iter().map(|r| r.id).collect::<Vec<_>>(),
             macro_
                 .variable_decls
                 .entries()
@@ -675,7 +676,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
                 .collect::<Vec<_>>(),
             "{way}: its variables"
         );
-        assert_eq!(app.selected_variable, None, "{way}: no variable");
+        assert_eq!(variables.selected, None, "{way}: no variable");
         assert_eq!(app.selected_action, None, "{way}: no action");
         assert!(app.draft.get().is_none(), "{way}: no action draft");
         assert_eq!(app.tree_popup, None, "{way}: no popup");
@@ -700,12 +701,12 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         .expect("Farm");
     app.tree_popup = Some(TreePopup::Delays);
     app.apply(vec![Intent::Select(Path::macro_(farm))]);
-    shows(&app, "the list", "Farm");
+    shows(&mut app, "the list", "Farm");
 
     let (mut app, _dir) = ash_selected();
     app.tree_popup = Some(TreePopup::Delays);
     app.apply(vec![Intent::Run(Path::root(), Command::New)]);
-    shows(&app, "New", "New Macro");
+    shows(&mut app, "New", "New Macro");
 
     let (mut app, _dir) = ash_selected();
     let bad = app
@@ -718,7 +719,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     )]);
     assert!(app.selected_broken.is_some());
     app.apply(vec![Intent::Run(Path::root(), Command::New)]);
-    shows(&app, "New over a broken macro", "New Macro");
+    shows(&mut app, "New over a broken macro", "New Macro");
 
     let (mut app, _dir) = ash_selected();
     let ash = app.selected_macro.expect("Ash");
@@ -730,14 +731,14 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         .map(|(_, name, _, _)| name.clone())
         .find(|name| name != "Ash")
         .expect("the copy");
-    shows(&app, "Duplicate", &copy);
+    shows(&mut app, "Duplicate", &copy);
 
     let (mut app, _dir) = ash_selected();
     app.tree_popup = Some(TreePopup::Delays);
     app.ai_import = document("Imported");
     app.import_ai();
     app.sync_forms();
-    shows(&app, "AI import", "Imported");
+    shows(&mut app, "AI import", "Imported");
 
     let (mut app, _dir) = ash_selected();
     app.apply(vec![Intent::Select(
@@ -747,7 +748,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     app.yaml_text = document("Bad");
     app.save_yaml(false);
     app.sync_forms();
-    shows(&app, "YAML save", "Bad");
+    shows(&mut app, "YAML save", "Bad");
 }
 
 /// A new macro is not mistaken for the settings of the one before it,

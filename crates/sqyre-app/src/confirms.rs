@@ -10,6 +10,7 @@ use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
 use sqyre_ui::Path;
 
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
+use crate::macros::variables;
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
@@ -158,14 +159,7 @@ impl SqyreApp {
             return Some((op, format!("Delete {noun} {name}?")));
         }
         if let Some(variable_id) = path.variable_id() {
-            let target = library.target::<kind::Variable>(variable_id)?;
-            let name = self
-                .selected_macro
-                .and_then(|id| library.macros().by_id(id))
-                .and_then(|(_, macro_)| macro_.variable_decls.by_id(variable_id))
-                .map(|(name, _)| name.as_str().to_string())
-                .unwrap_or_else(|| "variable".to_string());
-            return Some((Op::delete(target), format!("Delete variable {name}?")));
+            return variables::delete_op(library, self.selected_macro, variable_id);
         }
         let macro_id = path.macro_id()?;
         let (name, _) = library.macros().by_id(macro_id)?;

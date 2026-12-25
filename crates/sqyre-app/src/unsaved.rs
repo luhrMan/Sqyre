@@ -12,6 +12,7 @@ use crate::confirms::PendingRename;
 use crate::data::draft::DataDesired;
 use crate::data::entities::DataTarget;
 use crate::macros::builders::YamlSource;
+use crate::macros::variables;
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::macros::{MacroCenterKind, TreePopup};
 use crate::view::overlays::{push_listed, UnsavedPrompt};
@@ -105,7 +106,7 @@ pub(crate) struct Place {
     selected_broken: Option<EntityName<kind::Macro>>,
     selected_action: Option<EntityId<kind::Action>>,
     selected_actions: Vec<EntityId<kind::Action>>,
-    selected_variable: Option<EntityId<kind::Variable>>,
+    variables: variables::Place,
     tree_popup: Option<TreePopup>,
     data_tab: DataTab,
     selected_program: Option<EntityId<kind::Program>>,
@@ -151,7 +152,7 @@ impl SqyreApp {
             selected_broken: self.selected_broken.clone(),
             selected_action: self.selected_action,
             selected_actions: self.selected_actions.clone(),
-            selected_variable: self.selected_variable,
+            variables: self.variables.place(),
             tree_popup: self.tree_popup,
             data_tab: self.data_tab,
             selected_program: self.selected_program,
@@ -169,7 +170,7 @@ impl SqyreApp {
         self.selected_broken = place.selected_broken;
         self.selected_action = place.selected_action;
         self.selected_actions = place.selected_actions;
-        self.selected_variable = place.selected_variable;
+        self.variables.go_to(place.variables);
         self.tree_popup = place.tree_popup;
         self.data_tab = place.data_tab;
         self.selected_program = place.selected_program;
@@ -186,7 +187,7 @@ impl SqyreApp {
             Edits::Action => self.draft.is_dirty(),
             Edits::MacroName => self.macro_name.is_dirty(),
             Edits::MacroSettings => self.meta_draft.is_dirty(),
-            Edits::Variable => self.var_draft.is_dirty(),
+            Edits::Variable => self.variables.is_dirty(),
             Edits::Data => self.data_dirty(),
             Edits::DataName => self.data_name.is_dirty(),
             Edits::VariantName => self.variant_name.is_dirty(),
@@ -208,10 +209,7 @@ impl SqyreApp {
                 self.tree_popup == self.meta_popup
                     && self.meta_draft.get().map(|d| d.target().id()) == self.selected_macro
             }
-            Edits::Variable => {
-                self.variable_form_shown()
-                    && self.var_draft.get().map(|d| d.target().id()) == self.selected_variable
-            }
+            Edits::Variable => self.variable_form_shown() && self.variables.form_is_selected(),
             Edits::Data => {
                 self.data_form_shown()
                     && self.data_draft.as_ref().map(|d| d.edits()) == self.desired_data()
@@ -261,10 +259,7 @@ impl SqyreApp {
                 let draft = self.meta_draft.get();
                 draft.is_some_and(|draft| macro_gone(draft.target().id()))
             }
-            Edits::Variable => self.var_draft.get().is_some_and(|draft| {
-                let id = draft.target().id();
-                library.target::<kind::Variable>(id).is_none()
-            }),
+            Edits::Variable => self.variables.edits_gone_in(library),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();
                 draft.is_some_and(|draft| draft.edits().name(library).is_none())
@@ -419,7 +414,7 @@ impl SqyreApp {
                     }
                 }
                 Edits::MacroSettings => self.save_meta(),
-                Edits::Variable => self.save_var(),
+                Edits::Variable => self.variables.save(&mut self.core),
                 Edits::Data => self.save_data(),
                 Edits::DataName => {
                     if let Some(target) = self.data_name_target() {
@@ -448,7 +443,7 @@ impl SqyreApp {
             Edits::Action => self.close_action_draft(),
             Edits::MacroName => self.macro_name.revert(),
             Edits::MacroSettings => self.close_meta_draft(),
-            Edits::Variable => self.close_var_draft(),
+            Edits::Variable => self.variables.close_form(&self.core.report),
             Edits::Data => self.close_data_draft(),
             Edits::DataName => self.data_name.revert(),
             Edits::VariantName => self.variant_name.close(),
@@ -513,11 +508,7 @@ impl SqyreApp {
                 let id = self.meta_draft.get().map(|draft| draft.target().id());
                 format!("the settings of macro “{}”", macro_name(id))
             }
-            Edits::Variable => {
-                let id = self.var_draft.get().map(|draft| draft.target().id());
-                let row = self.variable_rows.iter().find(|row| Some(row.id) == id);
-                format!("variable “{}”", row.map_or("", |row| row.name.as_str()))
-            }
+            Edits::Variable => self.variables.describe_edits(),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();
                 draft.map_or(String::new(), |draft| {

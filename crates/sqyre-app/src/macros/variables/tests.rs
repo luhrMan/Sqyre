@@ -39,7 +39,7 @@ fn variables_view_marks_and_gates_a_number_start() {
     );
     assert!(app.core.commit(vec![created], &Path::root()));
     app.refresh_derived();
-    let row = &app.variable_rows[0];
+    let row = &app.variables.open.declared[0];
     assert_eq!(row.name, "count");
     assert!(row.problem.is_some(), "a non-number Number start is marked");
     let variable_id = row.id;
@@ -69,14 +69,14 @@ fn variables_view_marks_and_gates_a_number_start() {
     harness.click_label("count: Number");
     harness.run_steps(2);
     let state = harness.state_mut();
-    assert_eq!(state.selected_variable, Some(variable_id));
-    state.ensure_var_draft();
+    assert_eq!(state.variables.open.selected, Some(variable_id));
+    state.variables.sync_form(&state.core, true);
     // A non-number start is refused at Save; fixing it saves.
     {
-        let draft = state.var_draft.get_mut().expect("var draft");
+        let draft = state.variables.open.draft.get_mut().expect("var draft");
         draft.value.initial_value = "xyz".to_string();
     }
-    state.var_draft.measure();
+    state.variables.open.draft.measure();
     state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
     let saved = state
         .core
@@ -96,10 +96,10 @@ fn variables_view_marks_and_gates_a_number_start() {
         "refused save kept the stored value"
     );
     {
-        let draft = state.var_draft.get_mut().expect("var draft");
+        let draft = state.variables.open.draft.get_mut().expect("var draft");
         draft.value.initial_value = "42".to_string();
     }
-    state.var_draft.measure();
+    state.variables.open.draft.measure();
     state.apply(vec![Intent::Run(variable_path(variable_id), Command::Save)]);
     let saved = state
         .core
@@ -190,10 +190,10 @@ fn a_declared_variables_form_shows_on_the_right() {
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        state.selected_variable.is_some(),
+        state.variables.open.selected.is_some(),
         "the declared row selected the variable"
     );
-    let draft = state.var_draft.get().expect("variable draft");
+    let draft = state.variables.open.draft.get().expect("variable draft");
     assert_eq!(
         draft.value.initial_value, "3",
         "the form edits the declaration"
@@ -240,14 +240,23 @@ fn a_refused_save_keeps_the_variable_edits() {
     );
     assert!(app.core.commit(vec![op], &Path::root()));
     app.refresh_derived();
-    let count = app.variable_rows[0].id;
-    app.selected_variable = Some(count);
+    let count = app.variables.open.declared[0].id;
+    app.variables.select(count);
     app.macro_view = MacroCenterKind::Variables;
-    app.ensure_var_draft();
-    app.var_draft.get_mut().expect("draft").value.initial_value = "5".to_string();
-    app.var_draft.measure();
+    app.variables.sync_form(&app.core, true);
+    app.variables
+        .open
+        .draft
+        .get_mut()
+        .expect("draft")
+        .value
+        .initial_value = "5".to_string();
+    app.variables.open.draft.measure();
     assert_refused_save_keeps_edits(&mut app, &variable_path(count), |app| {
-        let draft = app.var_draft.get().expect("draft");
-        (app.var_draft.is_dirty(), draft.value.initial_value == "5")
+        let draft = app.variables.open.draft.get().expect("draft");
+        (
+            app.variables.open.draft.is_dirty(),
+            draft.value.initial_value == "5",
+        )
     });
 }

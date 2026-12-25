@@ -31,13 +31,12 @@ impl SqyreApp {
         self.selected_broken = None;
         self.tree_popup = None;
         self.selected_action = None;
-        self.selected_variable = None;
         if let Some((_, macro_)) = self.core.library.handle.library().macros().by_id(id) {
             self.tree_rows = view::summary::build_tree_rows(&macro_.root);
         }
         self.fill_target_tips();
         self.fill_program_icons();
-        self.recompute_variable_rows();
+        self.variables.show_macro(&self.core, id);
     }
 
     /// Select the macro a commit just made: the one not in `before`.

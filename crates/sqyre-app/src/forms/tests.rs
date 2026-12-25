@@ -211,7 +211,8 @@ fn hiding_a_variables_form_asks_about_its_edits() {
     let (mut app, _dir, farm, _action) = app_with_macro();
     commit_variable(&mut app, farm, "count");
     commit_variable(&mut app, farm, "score");
-    let (count, score) = (app.variable_rows[0].id, app.variable_rows[1].id);
+    let (center, _) = app.variables.view();
+    let (count, score) = (center.declared[0].id, center.declared[1].id);
     let back = [
         Intent::Select(PageKind::Macros.path()),
         Intent::Select(MacroCenterKind::Variables.path()),
@@ -225,11 +226,12 @@ fn hiding_a_variables_form_asks_about_its_edits() {
         vec![right_panel_toggle()],
     ];
     let edit = |app: &mut SqyreApp| {
-        let draft = app.var_draft.get_mut().expect("the form");
+        let (_, form) = app.variables.view();
+        let draft = form.draft.expect("the form");
         draft.value.initial_value = "5".to_string();
-        app.var_draft.measure();
+        assert!(app.variables.edited(&app.core.report));
     };
-    let dirty = |app: &SqyreApp| app.var_draft.is_dirty();
+    let dirty = |app: &SqyreApp| app.variables.is_dirty();
     assert_hiding_asks(&mut app, &variable_path(count), edit, dirty, hides, &back);
 }
 

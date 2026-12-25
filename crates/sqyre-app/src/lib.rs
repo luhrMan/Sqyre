@@ -92,6 +92,7 @@ use macros::actions::RefPicker;
 use macros::builders::{yaml_path, YamlSource};
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
+use macros::variables::Variables;
 use palette::PaletteEntry;
 use permissions::mark_portal_revoked;
 use services::{AdapterSet, PromptService, SharedSinks};
@@ -104,9 +105,8 @@ use view::data::{
     PlaceFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView, VariantRow,
 };
 use view::macros::{
-    broken_path, variable_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView,
-    MacroListRow, MacroListView, MacroPageView, RightFormView, TreePopup, VariableFormView,
-    VariableRow, VariablesCenterView, YamlBuilderView,
+    broken_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView, MacroListRow,
+    MacroListView, MacroPageView, RightFormView, TreePopup, YamlBuilderView,
 };
 use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
@@ -228,18 +228,8 @@ pub struct SqyreApp {
     tree_popup: Option<TreePopup>,
     /// Which centre view shows now.
     macro_view: MacroCenterKind,
-    /// The declared variable selected in the Variables view.
-    selected_variable: Option<EntityId<kind::Variable>>,
-    /// The selected variable being edited.
-    var_draft: DraftSlot<sqyre_domain::VariableDecl>,
-    /// Declared-variable rows for the selected macro (derived at refresh).
-    variable_rows: Vec<VariableRow>,
-    /// Built-in catalog rows (`name — description`), for the monitors
-    /// there were at startup.
-    builtin_rows: Vec<(String, &'static str)>,
-    /// The runtime variables as last snapshotted for the Variables
-    /// view (read live there; untouched in other views).
-    runtime_snapshot: Vec<(String, String)>,
+    /// The Variables view of the selected macro.
+    variables: Variables,
     /// The YAML Builder's text, the text it was loaded with, and the
     /// library generation that was last compared with.
     yaml_text: String,
@@ -577,11 +567,7 @@ impl SqyreApp {
         let (macro_sort, items_sort) = saved_sorts(&settings);
         let mut cx = FrameCx::new(problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
-        let builtin_rows =
-            sqyre_domain::builtin_variable_catalog(adapters.monitors.monitors().len())
-                .into_iter()
-                .map(|info| (info.name.as_str().to_string(), info.description))
-                .collect();
+        let variables = Variables::new(adapters.monitors.monitors().len());
         let tray = adapters.tray.clone();
         let mut app = Self {
             core: Core {
@@ -690,11 +676,7 @@ impl SqyreApp {
             collapsed_groups: HashSet::new(),
             tree_popup: None,
             macro_view: MacroCenterKind::Tree,
-            selected_variable: None,
-            var_draft: DraftSlot::default(),
-            variable_rows: Vec::new(),
-            builtin_rows,
-            runtime_snapshot: Vec::new(),
+            variables,
             yaml_text: String::new(),
             yaml_loaded_text: String::new(),
             yaml_source: None,
@@ -842,10 +824,9 @@ impl SqyreApp {
         self.selected_macro = None;
         self.selected_action = None;
         self.selected_broken = None;
-        self.selected_variable = None;
         self.close_action_draft();
         self.close_meta_draft();
-        self.close_var_draft();
+        self.variables.reload(&self.core.report);
         self.selected_program = None;
         self.selected_broken_program = None;
         self.selected_data = None;
@@ -1004,16 +985,7 @@ impl SqyreApp {
                 );
             }
         }
-        self.recompute_variable_rows();
-        // The variable draft rebases like the others when its base moved.
-        if self.var_draft.rebase(&library) {
-            if let Some(draft) = self.var_draft.get() {
-                self.core.report.problems.lock().warning(
-                    variable_path(draft.target().id()),
-                    "This variable changed elsewhere; your edits still apply on top of the new version",
-                );
-            }
-        }
+        self.variables.refresh(&self.core, self.selected_macro);
         // The Data Editor's caches: program names, the selected
         // program and entity, the active bucket, and the rows. The
         // data draft rebases like the others when its base moved.
@@ -1303,7 +1275,7 @@ impl SqyreApp {
                 }
             }
             Some(Segment::Variable(id)) => {
-                self.selected_variable = Some(*id);
+                self.variables.select(*id);
             }
             Some(Segment::Named(name)) => {
                 // A page tab: only landed pages can be selected (the tabs
@@ -1754,19 +1726,11 @@ impl SqyreApp {
             return;
         }
         // The variable form's fields (Variables view, no action
-        // segment): dirty measure and the Number-start gate.
+        // segment).
         if self.macro_view == MacroCenterKind::Variables
             && path.action_id().is_none()
-            && self.var_draft.get().is_some()
+            && self.variables.edited(&self.core.report)
         {
-            self.var_draft.measure();
-            if let Some(draft) = self.var_draft.get() {
-                let scope = variable_path(draft.target().id());
-                self.core.report.forget(&scope);
-                if let Some(error) = self.var_start_error() {
-                    self.core.report.error(scope, error.to_string());
-                }
-            }
             return;
         }
         // The right panel's form fields: the selected action's.
@@ -1790,6 +1754,7 @@ impl SqyreApp {
 
     fn command_enabled(&self, path: &Path, command: Command) -> bool {
         let gate = self.gate();
+        let library = self.core.library.handle.library();
         match command {
             Command::New => gate.may_change(),
             Command::Duplicate | Command::Rename => {
@@ -1825,20 +1790,10 @@ impl SqyreApp {
                     return !self.actions_at(path).is_empty() && gate.may_change();
                 }
                 // A declared variable's delete (the Variables view).
-                let variable_id = path.variable_id();
-                if let Some(variable_id) = variable_id {
-                    let exists = self.selected_macro.is_some_and(|id| {
-                        self.core
-                            .library
-                            .handle
-                            .library()
-                            .macros()
-                            .by_id(id)
-                            .is_some_and(|(_, macro_)| {
-                                macro_.variable_decls.by_id(variable_id).is_some()
-                            })
-                    });
-                    return exists && gate.may_change();
+                if path.variable_id().is_some() {
+                    return self
+                        .variables
+                        .may(path, command, library, self.selected_macro, &gate);
                 }
                 let loaded = self.macro_at(path).is_some_and(|id| {
                     self.core
@@ -1872,7 +1827,8 @@ impl SqyreApp {
                 if has_action {
                     self.draft.is_dirty() && gate.may_change()
                 } else if has_variable {
-                    self.var_draft.is_dirty() && gate.may_change()
+                    self.variables
+                        .may(path, command, library, self.selected_macro, &gate)
                 } else {
                     self.meta_draft.is_dirty() && gate.may_change()
                 }
@@ -1999,7 +1955,7 @@ impl SqyreApp {
                 if has_action {
                     self.save_draft();
                 } else if has_variable {
-                    self.save_var();
+                    self.variables.save(&mut self.core);
                 } else {
                     self.save_meta();
                 }
@@ -2311,7 +2267,6 @@ impl App for SqyreApp {
                 .any(|(mid, _, runnable, _)| *mid == id && *runnable)
         });
         let dirty = self.draft.is_dirty();
-        let var_dirty = self.var_draft.is_dirty();
         let (errors, warnings, mark, first, newest_since) = {
             let problems = self.core.report.problems.lock();
             let errors = problems
@@ -2338,15 +2293,7 @@ impl App for SqyreApp {
         let tree_selection = self.tree_selection();
         let run_highlight = self.run_highlight();
         if self.macro_view == MacroCenterKind::Variables {
-            self.runtime_snapshot = self
-                .core
-                .platform
-                .shared
-                .live_vars
-                .snapshot()
-                .into_iter()
-                .map(|(name, value)| (name.as_str().to_string(), value))
-                .collect();
+            self.variables.read_runtime(&self.core.platform);
         }
         let yaml_can_save = self.yaml_dirty() && self.gate().may_change();
         let yaml_save_path = yaml_path(self.yaml_source.as_ref());
@@ -2358,8 +2305,8 @@ impl App for SqyreApp {
         // app, which that borrow forbids).
         let selected_path = match self.page {
             PageKind::Macros if self.macro_view == MacroCenterKind::Variables => self
-                .selected_variable
-                .map(variable_path)
+                .variables
+                .shortcut_path()
                 .or_else(|| self.selected_macro.map(Path::macro_)),
             PageKind::Macros => self
                 .selected_action
@@ -2759,6 +2706,7 @@ impl App for SqyreApp {
         };
         // This frame's paint takes the fresh prompt's focus.
         self.prompt_focus_pending = false;
+        let (variables, variable_form) = self.variables.view();
         Frame {
             root: ShellRootView {
                 root: SqyreRoot {
@@ -2838,19 +2786,10 @@ impl App for SqyreApp {
                                     .recording
                                     .status()
                                     .map(|status| status.events),
-                                variables: VariablesCenterView {
-                                    declared: &self.variable_rows,
-                                    selected: self.selected_variable,
-                                    runtime: &self.runtime_snapshot,
-                                    builtins: &self.builtin_rows,
-                                },
+                                variables,
                             },
                             form: if self.macro_view == MacroCenterKind::Variables {
-                                RightFormView::Variable(VariableFormView {
-                                    draft: self.var_draft.get_mut(),
-                                    variable_id: self.selected_variable,
-                                    dirty: var_dirty,
-                                })
+                                RightFormView::Variable(variable_form)
                             } else if let Some(picker) = ref_picker {
                                 RightFormView::RefPicker(picker)
                             } else {

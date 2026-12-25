@@ -9,7 +9,7 @@ use sqyre_ui::{Path, Segment};
 use crate::data::draft::DataDesired;
 use crate::data::entities::name_in;
 use crate::view::data::program_path;
-use crate::view::macros::{variable_path, MacroCenterKind};
+use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -42,11 +42,8 @@ impl SqyreApp {
             self.close_meta_draft();
         }
         self.ensure_meta_draft();
-        if self.variable_form_shown() {
-            self.ensure_var_draft();
-        } else {
-            self.close_var_draft();
-        }
+        let variable_shown = self.variable_form_shown();
+        self.variables.sync_form(&self.core, variable_shown);
         if self.data_form_shown() {
             self.ensure_data_draft();
         } else {
@@ -106,13 +103,6 @@ impl SqyreApp {
     pub(crate) fn close_meta_draft(&mut self) {
         if let Some(id) = self.meta_draft.close() {
             self.core.report.forget(&Path::macro_(id));
-        }
-    }
-
-    /// Drop the variable's draft, and the problems of its edits.
-    pub(crate) fn close_var_draft(&mut self) {
-        if let Some(id) = self.var_draft.close() {
-            self.core.report.forget(&variable_path(id));
         }
     }
 
