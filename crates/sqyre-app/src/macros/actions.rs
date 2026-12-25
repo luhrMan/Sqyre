@@ -1,5 +1,6 @@
 //! The action tree and the selected action's form: its draft, its reference
-//! picker, and inserting and moving actions.
+//! picker, inserting and moving actions, and the variable names their
+//! fields use.
 
 #[cfg(test)]
 mod tests;
@@ -7,7 +8,7 @@ mod tests;
 use sqyre_domain::{kind, Action, ActionType, EntityId};
 use sqyre_persist::Op;
 use sqyre_ui::{Command, Intent, Path, Segment};
-use sqyre_validate::ValidateError;
+use sqyre_validate::{ValidateError, WarningSeg};
 
 use crate::field_path::ref_field_at;
 use crate::unsaved::Then;
@@ -338,5 +339,74 @@ impl SqyreApp {
             _ => "The clipboard holds no actions".to_string(),
         };
         self.core.report.error(scope, refused);
+    }
+
+    /// The selected macro's known variable spellings, for
+    /// `{variable}`/`@` completion (`fields.md`): declared and
+    /// bound names in name order, from the one collection in
+    /// domain. Runs at commits and intent batches, never per
+    /// frame.
+    pub(crate) fn sync_variable_names(&mut self) {
+        let names = match self
+            .selected_macro
+            .and_then(|id| self.core.library.handle.library().macros().by_id(id))
+        {
+            Some((_, macro_)) => {
+                let known = sqyre_domain::collect_known_variable_names(macro_);
+                let mut names: Vec<String> =
+                    known.iter().map(|name| name.as_str().to_string()).collect();
+                names.sort_by(|a, b| {
+                    sqyre_domain::NameKey::of(a).cmp(&sqyre_domain::NameKey::of(b))
+                });
+                names
+            }
+            None => Vec::new(),
+        };
+        self.core.cx.set_variable_names(names);
+    }
+
+    /// Unknown-variable warnings on the selected macro's action
+    /// fields (fields.md: shown on the field, never blocking a
+    /// save), synced like the settings problems: the desired set
+    /// comes from the selected action's draft where there is one
+    /// and from the saved tree elsewhere, diffed against what was
+    /// reported. Runs on commits and intent batches, never per
+    /// frame.
+    pub(crate) fn sync_unknown_variable_warnings(&mut self) {
+        let desired: Vec<(Path, String)> = match self.selected_macro {
+            None => Vec::new(),
+            Some(macro_id) => {
+                let library = self.core.library.handle.library();
+                match library.macros().by_id(macro_id) {
+                    None => Vec::new(),
+                    Some((_, macro_)) => {
+                        let selected_action = self.selected_action;
+                        let draft_value = self.draft.get().map(|draft| &draft.value);
+                        let mut desired = Vec::new();
+                        macro_.root.walk(&mut |action| {
+                            let value = if Some(action.id) == selected_action {
+                                draft_value.unwrap_or(action)
+                            } else {
+                                action
+                            };
+                            let warnings =
+                                sqyre_validate::action_unknown_variable_warnings(value, macro_);
+                            for warning in warnings {
+                                let mut path = Path::action(action.id);
+                                for seg in warning.path {
+                                    path = path.child(match seg {
+                                        WarningSeg::Field(key) => Segment::Field(key),
+                                        WarningSeg::Row(index) => Segment::Index(index),
+                                    });
+                                }
+                                desired.push((path, warning.unknown.to_string()));
+                            }
+                        });
+                        desired
+                    }
+                }
+            }
+        };
+        self.core.report.sync_variables(desired);
     }
 }

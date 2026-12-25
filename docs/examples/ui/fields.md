@@ -106,7 +106,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where an action's output variable is left empty → running the action writes no variable
   `Test: crates/sqyre-executor/src/text/tests.rs::an_empty_output_writes_nothing`
 - the one where a field references a variable the macro does not know → the field warns, a mark after it in its row says why on hover, saving still lands, and fixing the text clears the warning
-  `Test: crates/sqyre-app/src/macros/variables/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
   `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_carry_field_pills_and_tips`
