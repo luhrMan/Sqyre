@@ -77,7 +77,7 @@ impl Permissions {
 
     /// Whether `path` is one of the section's buttons, which is then
     /// carried out.
-    pub(crate) fn edited(&mut self, platform: &Platform, path: &Path) -> bool {
+    pub(crate) fn edited(&mut self, platform: &Platform, path: &Path) {
         let mut fixes = PermissionFix::ALL.iter();
         if path.has_field("perm-refresh") {
             self.probe(platform);
@@ -94,10 +94,7 @@ impl Permissions {
             if let Err(error) = sqyre_probe::open_fix(fix) {
                 self.error = Some(error.to_string());
             }
-        } else {
-            return false;
         }
-        true
     }
 
     /// Whether Sqyre is missing a permission it needs.

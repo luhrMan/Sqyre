@@ -79,4 +79,13 @@ impl SqyreApp {
             self.macros.edit_action(change);
         }
     }
+
+    /// Write what was picked at `path`, in the open reference picker, into
+    /// the form it stands in for.
+    pub(crate) fn pick_reference(&mut self, path: &Path) {
+        let default = self.settings.open_default();
+        if let Some(edit) = self.macros.picked_ref(&self.core, default, path) {
+            self.edit_form_action(|action| edit.write(action));
+        }
+    }
 }

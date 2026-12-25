@@ -1,0 +1,112 @@
+//! Which control an edit came from. One pass over its path says, so no
+//! control depends on which others are looked for first.
+
+use sqyre_persist::{Replace, RestoreMode};
+use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
+
+use crate::backups::BackupPress;
+use crate::macros::RowChange;
+use crate::unsaved::Answer;
+use crate::updates::UpdatePress;
+use crate::view::overlays::zoom_field;
+
+/// What was edited. All but `OnPage` mean the same thing on every page that
+/// has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Control {
+    /// This button or field of Screen Cap or Match Check.
+    Tool(&'static str),
+    Palette,
+    Chooser,
+    Logs,
+    Unsaved(Answer),
+    /// Save the YAML over the macro that changed under it.
+    OverwriteYaml,
+    /// Drop the YAML for the macro that changed under it.
+    ReloadYaml,
+    Replace(Replace),
+    RemoveMaskImage,
+    FinishIntro,
+    Update(UpdatePress),
+    Zoom(ZoomPress),
+    Panel(SidePanel),
+    /// A change from a tree row's menu.
+    Row(RowChange),
+    SaveKeys,
+    CancelKeys,
+    /// A key field's Record button.
+    RecordKeys,
+    /// A place field's Pick on screen, or Pick cells.
+    PickOnScreen,
+    Backup(BackupPress),
+    ReloadLibrary,
+    Restore(RestoreMode),
+    /// The choice of an overlay button's macro.
+    ButtonMacro,
+    StartRecording,
+    StopRecording,
+    ImportAi,
+    HotkeyTags,
+    /// Any other: a field, search or button that the page on show knows.
+    OnPage,
+}
+
+impl Control {
+    pub(crate) fn at(path: &Path) -> Self {
+        if let [Segment::Named("screen-cap" | "match-check"), Segment::Field(field)] =
+            path.segments()
+        {
+            return Self::Tool(field);
+        }
+        let mut segments = path.segments().iter();
+        segments.find_map(Self::named_by).unwrap_or(Self::OnPage)
+    }
+
+    fn named_by(segment: &Segment) -> Option<Self> {
+        match segment {
+            Segment::Named("palette") => Some(Self::Palette),
+            Segment::Named("chooser") => Some(Self::Chooser),
+            Segment::Named("logs") => Some(Self::Logs),
+            Segment::Field(field) => Self::of_field(field),
+            _ => None,
+        }
+    }
+
+    fn of_field(field: &str) -> Option<Self> {
+        Some(match field {
+            "unsaved-save" => Self::Unsaved(Answer::Save),
+            "unsaved-discard" => Self::Unsaved(Answer::Discard),
+            "yaml-overwrite" => Self::OverwriteYaml,
+            "yaml-reload" => Self::ReloadYaml,
+            "replace-overwrite" => Self::Replace(Replace::Overwrite),
+            "replace-clear" => Self::Replace(Replace::Clear),
+            "mask-image-remove" => Self::RemoveMaskImage,
+            "intro-done" => Self::FinishIntro,
+            "left-panel-toggle" => Self::Panel(SidePanel::Left),
+            "right-panel-toggle" => Self::Panel(SidePanel::Right),
+            "key-record-save" => Self::SaveKeys,
+            "key-record-cancel" => Self::CancelKeys,
+            "record" => Self::RecordKeys,
+            "pick-screen" | "pick-cells" => Self::PickOnScreen,
+            "settings-reload" => Self::ReloadLibrary,
+            "restore-overwrite" => Self::Restore(RestoreMode::Overwrite),
+            "restore-merge" => Self::Restore(RestoreMode::Merge),
+            "overlay-macro" => Self::ButtonMacro,
+            "record-start" => Self::StartRecording,
+            "record-stop" => Self::StopRecording,
+            "ai-import" => Self::ImportAi,
+            "hotkey-tags" => Self::HotkeyTags,
+            _ => return Self::of_area(field),
+        })
+    }
+
+    /// The control of an area that names its own.
+    fn of_area(field: &str) -> Option<Self> {
+        let zooms = [ZoomPress::In, ZoomPress::Out, ZoomPress::Reset];
+        let zoom = zooms.into_iter().find(|press| zoom_field(*press) == field);
+        zoom.map(Self::Zoom)
+            .or_else(|| UpdatePress::of(field).map(Self::Update))
+            .or_else(|| BackupPress::of(field).map(Self::Backup))
+            .or_else(|| RowChange::of(field).map(Self::Row))
+    }
+}

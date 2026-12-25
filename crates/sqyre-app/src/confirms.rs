@@ -125,6 +125,15 @@ impl SqyreApp {
         }
     }
 
+    /// Give the overlay button on show to the macro picked for it, whose
+    /// name it takes.
+    pub(crate) fn rename_button(&mut self) {
+        let library = self.core.library.handle.library();
+        if let Some((rename, scope)) = self.data.take_button_pick(library) {
+            self.commit_rename(&rename, &scope);
+        }
+    }
+
     /// Rename a program, one of its entities or an icon variant to the name
     /// typed for it, one commit (every reference and file follows in
     /// persist).

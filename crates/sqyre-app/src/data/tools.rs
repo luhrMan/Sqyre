@@ -14,7 +14,7 @@ use sqyre_ports::{
     capture_area, CaptureError, DesktopRect, Freshness, ImageBuf, RunCatalog, SearchError,
     SearchInput, SearchOutput,
 };
-use sqyre_ui::{ImageViewState, JobId, Jobs, MatchCheckState, Path, Segment};
+use sqyre_ui::{ImageViewState, JobId, Jobs, MatchCheckState, Path};
 
 use super::{ProgramId, Selection};
 use crate::core::Core;
@@ -227,30 +227,27 @@ impl Tools {
         self.check.poll(&core.platform.jobs);
     }
 
-    /// Do what the tool's button at `path` says, when it is one: what is
-    /// asked of the rest of the app.
+    /// Do what the button `field` of a tool says, and give back what it asks
+    /// of the rest of the app.
     pub(super) fn edited(
         &mut self,
         core: &mut Core,
         gate: &Gate,
         selection: &Selection,
-        path: &Path,
-    ) -> Option<Vec<Request>> {
-        let field = match path.segments() {
-            [Segment::Named("screen-cap" | "match-check"), Segment::Field(field)] => *field,
-            _ => return None,
-        };
+        field: &str,
+    ) -> Vec<Request> {
         match field {
             "take" => self.cap.take(core, selection),
-            "pick" => return Some(vec![Request::PickShotArea]),
+            "pick" => return vec![Request::PickShotArea],
             "save" => self.cap.save(core),
             "folder" => ScreenCap::reveal_folder(core),
             "new-item" => self.cap.make_item(core, gate, selection),
             "pause" => self.check.paused = true,
             "resume" => self.check.resume(),
+            // A name or a setting: read when it is used.
             _ => {}
         }
-        Some(Vec::new())
+        Vec::new()
     }
 
     pub(super) fn view(&mut self) -> Shown<'_> {

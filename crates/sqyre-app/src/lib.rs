@@ -14,6 +14,7 @@ mod capture;
 mod catalog;
 mod changelog;
 mod confirms;
+mod control;
 mod core;
 mod data;
 mod draft_slot;
@@ -68,11 +69,11 @@ use std::time::SystemTime;
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
-use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Settings};
+use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{
     App, Command, Frame, FrameCx, Intent, Jobs, LibraryCx, Path, ProblemMark, Problems, Segment,
-    Severity, ZoomPress,
+    Severity,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -82,6 +83,7 @@ use catalog::{
     LibraryCatalog, LibraryLookup,
 };
 use confirms::{PendingDelete, PendingReplace};
+use control::Control;
 use data::draft::DataDraft;
 use data::entities::data_target_at;
 use data::{DataEdits, DataPage};
@@ -748,173 +750,88 @@ impl SqyreApp {
     }
 
     fn edited(&mut self, path: &Path) {
-        // The shell overlays (page-shell) own their Edited paths
-        // on every page: the palette's search and picks, the
-        // chooser's picks, the Logs window's controls.
         let gate = self.gate();
-        if let Some(asked) = self.data.tool_edited(&mut self.core, &gate, path) {
-            self.carry_out(asked);
-            return;
-        }
-        if path.has_named("palette") {
-            let asked = self.palette.edited(path);
-            self.carry_out(asked);
-            return;
-        }
-        if path.has_named("chooser") {
-            let asked = self.run.edited(path);
-            self.carry_out(asked);
-            return;
-        }
-        if path.has_named("logs") {
-            self.logs.edited(&self.core.platform, path);
-            return;
-        }
-        if path.has_named("unsaved") {
-            if path.has_field("unsaved-save") {
-                self.answer_unsaved(Answer::Save);
-            } else if path.has_field("unsaved-discard") {
-                self.answer_unsaved(Answer::Discard);
+        match (Control::at(path), self.page) {
+            (Control::Tool(field), _) => {
+                let asked = self.data.tool_edited(&mut self.core, &gate, field);
+                self.carry_out(asked);
             }
-            return;
-        }
-        if path.has_named("stale-yaml") {
-            self.close_surface(Surface::StaleYaml);
-            if path.has_field("yaml-overwrite") {
+            (Control::Palette, _) => {
+                let asked = self.palette.edited(path);
+                self.carry_out(asked);
+            }
+            (Control::Chooser, _) => {
+                let asked = self.run.edited(path);
+                self.carry_out(asked);
+            }
+            (Control::Logs, _) => self.logs.edited(&self.core.platform, path),
+            (Control::Unsaved(answer), _) => self.answer_unsaved(answer),
+            (Control::OverwriteYaml, _) => {
+                self.close_surface(Surface::StaleYaml);
                 self.save_yaml(true);
-            } else if path.has_field("yaml-reload") {
+            }
+            (Control::ReloadYaml, _) => {
+                self.close_surface(Surface::StaleYaml);
                 self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }
-            return;
-        }
-        if path.has_named("replace") {
-            if path.has_field("replace-overwrite") {
-                self.confirm_replace(Replace::Overwrite);
-            } else if path.has_field("replace-clear") {
-                self.confirm_replace(Replace::Clear);
+            (Control::Replace(answer), _) => self.confirm_replace(answer),
+            // Asked first, like every delete of saved data (`surfaces.md`).
+            (Control::RemoveMaskImage, _) => self.request_delete(path),
+            (Control::FinishIntro, _) => self.finish_intro(),
+            (Control::Update(press), _) => {
+                let asked = self.update.pressed(&self.core, &gate, press);
+                self.carry_out(asked);
             }
-            return;
-        }
-        // Removing a mask's image asks first, like every delete of
-        // saved data (`surfaces.md`).
-        if path.has_field("mask-image-remove") {
-            self.request_delete(path);
-            return;
-        }
-        // From the status line and from Settings.
-        if path.has_field("intro-done") {
-            return self.finish_intro();
-        }
-        if let Some(asked) = self.update.edited(&self.core, &gate, path) {
-            self.carry_out(asked);
-            return;
-        }
-        for press in [ZoomPress::In, ZoomPress::Out, ZoomPress::Reset] {
-            if path.has_field(view::overlays::zoom_field(press)) {
-                return settings::zoom(&mut self.core.settings.value.ui, press);
+            (Control::Zoom(press), _) => {
+                settings::zoom(&mut self.core.settings.value.ui, press);
             }
-        }
-        // The panel toggles (`shell.md`): flip the saved
-        // open state and tell the walk; the settled save at the end
-        // of apply() persists it.
-        let ui = &mut self.core.settings.value.ui;
-        let panel = if path.has_field("left-panel-toggle") {
-            Some(&mut ui.left_panel_open)
-        } else if path.has_field("right-panel-toggle") {
-            Some(&mut ui.right_panel_open)
-        } else {
-            None
-        };
-        if let Some(open) = panel {
-            *open = !*open;
-            self.core
-                .cx
-                .set_panels(ui.left_panel_open, ui.right_panel_open);
-            return;
-        }
-        // The tree row menu's mutations (`action-tree.md`).
-        let showing = self.showing(PageKind::Macros);
-        if self.macros.row_edited(&mut self.core, path, showing) {
-            return;
-        }
-        // The key recorder (`recording-input.md`): a field's
-        // Record button opens it; its prompt's Save/Cancel act on
-        // the recording it opened.
-        if path.has_field("key-record-save") {
-            self.save_key_record();
-            return;
-        }
-        if path.has_field("key-record-cancel") {
-            self.macros.cancel_key_record(&self.core);
-            return;
-        }
-        if path.has_field("record") {
-            self.open_key_record(path);
-            return;
-        }
-        if path.has_field("pick-screen") || path.has_field("pick-cells") {
-            let default = self.settings.open_default();
-            self.macros.pick_on_screen(&self.core, default, path);
-            return;
-        }
-        // A picker pick (`shell.md`).
-        if self.macros.in_ref_picker(path) {
-            let default = self.settings.open_default();
-            if let Some(edit) = self.macros.picked_ref(&self.core, default, path) {
-                self.edit_form_action(|action| edit.write(action));
+            (Control::Panel(side), _) => settings::toggle_panel(&mut self.core, side),
+            (Control::Row(change), _) => {
+                let showing = self.showing(PageKind::Macros);
+                self.macros
+                    .change_row(&mut self.core, path, change, showing);
             }
-            return;
-        }
-        // The Settings page's own controls, then the Data section's
-        // buttons, which act on the whole app.
-        if self.page == PageKind::Settings {
-            if self.settings.edited(&mut self.core, path)
-                || self.backup.edited(&mut self.core, &gate, path)
-            {
-                return;
+            (Control::SaveKeys, _) => self.save_key_record(),
+            (Control::CancelKeys, _) => self.macros.cancel_key_record(&self.core),
+            (Control::RecordKeys, _) => self.open_key_record(path),
+            (Control::PickOnScreen, _) => {
+                let default = self.settings.open_default();
+                self.macros.pick_on_screen(&self.core, default, path);
             }
-            if path.has_field("settings-reload") {
-                self.reload_library();
-            } else if path.has_field("restore-overwrite") {
-                self.restore_backup(sqyre_persist::RestoreMode::Overwrite);
-            } else if path.has_field("restore-merge") {
-                self.restore_backup(sqyre_persist::RestoreMode::Merge);
+            (Control::OnPage, _) if self.macros.in_ref_picker(path) => self.pick_reference(path),
+            (Control::OnPage, PageKind::Macros) => {
+                self.macros.edited(&self.core, path);
             }
-            return;
-        }
-        // The Data Editor: its search rows recompute their lists
-        // (the items sort folds back into its persisted choice);
-        // the name rows' text is bound in the view state; the macro
-        // picker renames the button; every other edit (form fields,
-        // canvases, atlas member edits) re-measures the data draft.
-        if self.page == PageKind::Data {
-            if path.has_field("overlay-macro") {
-                let library = self.core.library.handle.library();
-                if let Some((rename, scope)) = self.data.take_button_pick(library) {
-                    self.commit_rename(&rename, &scope);
-                }
-                return;
+            (Control::OnPage, PageKind::Data) => {
+                self.data.control_edited(&mut self.core, &gate, path);
             }
-            self.data.control_edited(&mut self.core, &gate, path);
-            return;
+            (Control::OnPage, PageKind::Settings) => self.settings.edited(&mut self.core, path),
+            (Control::StartRecording, PageKind::Macros) => self.start_recording(),
+            (Control::StopRecording, PageKind::Macros) => {
+                self.core.platform.bridges.recording.on_escape();
+            }
+            (Control::ImportAi, PageKind::Macros) => self.macros.import_ai(&mut self.core),
+            (Control::HotkeyTags, PageKind::Macros) => self.arm_other_tags(),
+            (Control::ButtonMacro, PageKind::Data) => self.rename_button(),
+            (Control::Backup(press), PageKind::Settings) => {
+                self.backup.pressed(&mut self.core, &gate, press);
+            }
+            (Control::ReloadLibrary, PageKind::Settings) => self.reload_library(),
+            (Control::Restore(mode), PageKind::Settings) => self.restore_backup(mode),
+            // The page of these is no longer the one on show.
+            (
+                Control::StartRecording
+                | Control::StopRecording
+                | Control::ImportAi
+                | Control::HotkeyTags,
+                PageKind::Data | PageKind::Settings,
+            )
+            | (Control::ButtonMacro, PageKind::Macros | PageKind::Settings)
+            | (
+                Control::Backup(_) | Control::ReloadLibrary | Control::Restore(_),
+                PageKind::Macros | PageKind::Data,
+            ) => {}
         }
-        if path.has_field("record-start") {
-            self.start_recording();
-            return;
-        }
-        if path.has_field("record-stop") {
-            self.core.platform.bridges.recording.on_escape();
-            return;
-        }
-        if path.has_field("ai-import") {
-            self.macros.import_ai(&mut self.core);
-            return;
-        }
-        if path.has_field("hotkey-tags") {
-            self.arm_other_tags();
-            return;
-        }
-        self.macros.edited(&self.core, path);
     }
 
     fn command_enabled(&self, path: &Path, command: Command) -> bool {

@@ -10,7 +10,7 @@ mod tests;
 use sqyre_domain::Action;
 use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Palette, Theme};
-use sqyre_ui::{name_matches, Path, Segment, ZoomPress};
+use sqyre_ui::{name_matches, Path, Segment, SidePanel, ZoomPress};
 
 use crate::core::{Core, Platform, SettingsStore};
 use crate::forms::ACTION_FORM;
@@ -82,13 +82,11 @@ impl SettingsPage {
     /// Whether `path` is one of the page's own controls, which is then
     /// carried out. A setting's field needs nothing here: its edit is
     /// live, and saved when it settles.
-    pub(crate) fn edited(&mut self, core: &mut Core, path: &Path) -> bool {
+    pub(crate) fn edited(&mut self, core: &mut Core, path: &Path) {
         if path.segments().starts_with(ACTION_FORM) {
             self.defaults.edited(core, path);
         } else if path.has_field("search") {
             self.filter();
-        } else if self.permissions.edited(&core.platform, path) {
-            // One of its own buttons.
         } else if path.has_field("panic-save") {
             if let Some(wire) = self.panic_captured.take() {
                 if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
@@ -99,9 +97,8 @@ impl SettingsPage {
         } else if path.has_field("panic-off") {
             core.settings.value.runtime.panic_key = None;
         } else {
-            return false;
+            self.permissions.edited(&core.platform, path);
         }
-        true
     }
 
     /// Show the sections the query finds: by their label and keywords, or
@@ -269,6 +266,17 @@ pub(crate) fn zoom(ui: &mut UiSettings, press: ZoomPress) {
         ZoomPress::Reset => 10.0,
     };
     *scale = sqyre_persist::settings::bounds::UI_SCALE.clamp(to / 10.0);
+}
+
+/// Open or close a side panel.
+pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
+    let ui = &mut core.settings.value.ui;
+    let open = match side {
+        SidePanel::Left => &mut ui.left_panel_open,
+        SidePanel::Right => &mut ui.right_panel_open,
+    };
+    *open = !*open;
+    core.cx.set_panels(ui.left_panel_open, ui.right_panel_open);
 }
 
 /// Keep the settings problems in sync with the stored values:

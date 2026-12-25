@@ -36,6 +36,7 @@ use crate::view::macros::{
 };
 use crate::view::overlays::KeyRecordView;
 use actions::Actions;
+pub(crate) use actions::RowChange;
 use builders::Builders;
 pub(crate) use builders::{YamlName, YamlSave};
 use key_record::{KeyField, KeyForm, KeyRecorder};
@@ -629,11 +630,18 @@ impl MacroPage {
         self.actions.edited(core, self.selection.loaded, path)
     }
 
-    /// Whether `path` is one of a tree row menu's changes, which is then
-    /// made.
-    pub(crate) fn row_edited(&mut self, core: &mut Core, path: &Path, showing: Showing) -> bool {
+    /// Make a tree row menu's change to the action at `path`.
+    pub(crate) fn change_row(
+        &mut self,
+        core: &mut Core,
+        path: &Path,
+        change: RowChange,
+        showing: Showing,
+    ) {
         let shown = self.action_form_shown(showing);
-        self.actions.row_edited(core, path, shown)
+        if let Some(id) = path.action_id() {
+            self.actions.change_row(core, id, change, shown);
+        }
     }
 
     /// Import the AI Builder's reply as a new macro, which then shows in

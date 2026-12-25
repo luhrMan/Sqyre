@@ -75,6 +75,26 @@ fn validate(value: &Action, macro_: Option<&Macro>) -> Result<(), ValidateError>
     sqyre_validate::validate_action_tree_persist(value, macro_)
 }
 
+/// A change that an action's row menu makes (`action-tree.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RowChange {
+    AddElse,
+    HideElse,
+    ToggleDisabled,
+}
+
+impl RowChange {
+    /// The change that is the control `field`.
+    pub(crate) fn of(field: &str) -> Option<Self> {
+        Some(match field {
+            "add-else" => Self::AddElse,
+            "hide-else" => Self::HideElse,
+            "toggle-disabled" => Self::ToggleDisabled,
+            _ => return None,
+        })
+    }
+}
+
 impl Actions {
     /// Start anew, for a freshly loaded library.
     pub(super) fn reload(&mut self, report: &Report) {
@@ -262,30 +282,29 @@ impl Actions {
         true
     }
 
-    /// Whether `path` is one of a row menu's changes (`action-tree.md`),
-    /// which is then made: Add else, Hide else, or Disable and Enable. It
-    /// goes into the form while that is `shown` for the action (they save
-    /// together), else it is one commit.
-    pub(super) fn row_edited(&mut self, core: &mut Core, path: &Path, shown: bool) -> bool {
+    /// Make `row`'s change to action `id`. It goes into the form while that
+    /// is `shown` for the action (they save together), else it is one commit.
+    pub(super) fn change_row(
+        &mut self,
+        core: &mut Core,
+        id: ActionId,
+        row: RowChange,
+        shown: bool,
+    ) {
         let change = |action: &mut Action| {
-            if path.has_field("add-else") {
-                action.enable_else_folder();
-            } else if path.has_field("hide-else") {
-                action.disable_else_folder();
-            } else {
-                action.flags.disabled = !action.flags.disabled;
+            match row {
+                RowChange::AddElse => {
+                    action.enable_else_folder();
+                }
+                RowChange::HideElse => {
+                    action.disable_else_folder();
+                }
+                RowChange::ToggleDisabled => action.flags.disabled = !action.flags.disabled,
             }
             true
         };
-        let fields = ["add-else", "hide-else", "toggle-disabled"];
-        if !fields.iter().any(|field| path.has_field(field)) {
-            return false;
-        }
-        let Some(id) = path.action_id() else {
-            return true;
-        };
         if self.open.selected == Some(id) && shown && self.edit_open(change) {
-            return true;
+            return;
         }
         let library = core.library.handle.library();
         let target = library.target::<kind::Action>(id);
@@ -293,7 +312,6 @@ impl Actions {
             change(&mut draft.value);
             core.commit(vec![Op::update(draft)], &Path::action(id));
         }
-        true
     }
 
     pub(super) fn save(&mut self, core: &mut Core, macro_: Option<MacroId>) {

@@ -67,6 +67,32 @@ fn unavailable(core: &Core) -> Option<String> {
     }
 }
 
+/// A button about updates: of the status line's notice or of the Data
+/// section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum UpdatePress {
+    Check,
+    Install,
+    Restart,
+    /// Show what the found release, or else this version, brings.
+    Notes,
+    Dismiss,
+}
+
+impl UpdatePress {
+    /// The button that is the control `field`.
+    pub(crate) fn of(field: &str) -> Option<Self> {
+        Some(match field {
+            "update-check" => Self::Check,
+            "update-install" => Self::Install,
+            "update-restart" => Self::Restart,
+            "update-notes" => Self::Notes,
+            "update-dismiss" => Self::Dismiss,
+            _ => return None,
+        })
+    }
+}
+
 impl UpdateState {
     /// Adopt what finished, and look for an update when it is time.
     pub(crate) fn poll(&mut self, core: &mut Core, now: SystemTime) {
@@ -97,27 +123,22 @@ impl UpdateState {
         }
     }
 
-    /// Do what the button at `path` says, when it is one of the updates'
-    /// own: of the status line's notice or of the Data section.
-    pub(crate) fn edited(&mut self, core: &Core, gate: &Gate, path: &Path) -> Option<Vec<Request>> {
-        if path.has_field("update-check") {
-            self.check(core);
-        } else if path.has_field("update-install") {
-            self.install(core);
-        } else if path.has_field("update-restart") {
-            return Some(self.restart(core, gate));
-        } else if path.has_field("update-notes") {
-            // What the found release, or else this version, brings.
-            return Some(vec![
-                Request::ShowPage(PageKind::Settings),
-                Request::Select(SettingsSection::Data.path()),
-            ]);
-        } else if path.has_field("update-dismiss") {
-            self.dismissed = true;
-        } else {
-            return None;
+    /// Do what `press` says, and give back what it asks of the rest of the
+    /// app.
+    pub(crate) fn pressed(&mut self, core: &Core, gate: &Gate, press: UpdatePress) -> Vec<Request> {
+        match press {
+            UpdatePress::Check => self.check(core),
+            UpdatePress::Install => self.install(core),
+            UpdatePress::Restart => return self.restart(core, gate),
+            UpdatePress::Notes => {
+                return vec![
+                    Request::ShowPage(PageKind::Settings),
+                    Request::Select(SettingsSection::Data.path()),
+                ]
+            }
+            UpdatePress::Dismiss => self.dismissed = true,
         }
-        Some(Vec::new())
+        Vec::new()
     }
 
     /// Look for a newer release on a job, unless one is under way.

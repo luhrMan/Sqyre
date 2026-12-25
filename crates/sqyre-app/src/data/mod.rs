@@ -296,9 +296,9 @@ impl DataPage {
         &mut self,
         core: &mut Core,
         gate: &Gate,
-        path: &Path,
-    ) -> Option<Vec<Request>> {
-        self.tools.edited(core, gate, &self.selection, path)
+        field: &str,
+    ) -> Vec<Request> {
+        self.tools.edited(core, gate, &self.selection, field)
     }
 
     /// Make what shows beside the form from the library and its files.

@@ -76,6 +76,30 @@ fn set_folder(core: &mut Core, folder: &str) {
     core.settings.save(&core.library.data_dir, &core.report);
 }
 
+/// A button of the Data section about the data folder and its backups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BackupPress {
+    Now,
+    Restore,
+    ChooseFolder,
+    DefaultFolder,
+    OpenDataFolder,
+}
+
+impl BackupPress {
+    /// The button that is the control `field`.
+    pub(crate) fn of(field: &str) -> Option<Self> {
+        Some(match field {
+            "backup-now" => Self::Now,
+            "backup-restore" => Self::Restore,
+            "backup-folder" => Self::ChooseFolder,
+            "backup-folder-default" => Self::DefaultFolder,
+            "data-folder-open" => Self::OpenDataFolder,
+            _ => return None,
+        })
+    }
+}
+
 impl BackupState {
     /// Adopt what finished, and start the scheduled backup when it is
     /// due. Not during a run, which wants the disk for itself. Whether that
@@ -104,24 +128,17 @@ impl BackupState {
         asks
     }
 
-    /// Whether `path` is one of the Data section's buttons about the data
-    /// folder and its backups, which is then carried out.
-    pub(crate) fn edited(&mut self, core: &mut Core, gate: &Gate, path: &Path) -> bool {
-        if path.has_field("backup-now") {
-            self.back_up(core, SystemTime::now());
-        } else if path.has_field("backup-restore") {
-            self.pick_backup(core, gate);
-        } else if path.has_field("backup-folder") {
-            self.choose_folder(core);
-        } else if path.has_field("backup-folder-default") {
-            set_folder(core, "");
-        } else if path.has_field("data-folder-open") {
-            let folder = core.library.data_dir.path().to_path_buf();
-            core.reveal(&folder, tools_scope());
-        } else {
-            return false;
+    pub(crate) fn pressed(&mut self, core: &mut Core, gate: &Gate, press: BackupPress) {
+        match press {
+            BackupPress::Now => self.back_up(core, SystemTime::now()),
+            BackupPress::Restore => self.pick_backup(core, gate),
+            BackupPress::ChooseFolder => self.choose_folder(core),
+            BackupPress::DefaultFolder => set_folder(core, ""),
+            BackupPress::OpenDataFolder => {
+                let folder = core.library.data_dir.path().to_path_buf();
+                core.reveal(&folder, tools_scope());
+            }
         }
-        true
     }
 
     /// Make a backup on a job, unless something is under way.
