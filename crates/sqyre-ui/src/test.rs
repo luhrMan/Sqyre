@@ -551,7 +551,6 @@ mod tests {
     use crate::jobs::Jobs;
     use crate::path::Path;
     use crate::problem::Problems;
-    use crate::services::Services;
     use crate::view::{Frame, Rest, ShowCx, View};
     use sqyre_theme::Theme;
 
@@ -591,10 +590,9 @@ mod tests {
             Self {
                 clicks: 0,
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -659,10 +657,9 @@ mod tests {
                 sqyre_domain::NameKey::of("Game"),
                 std::sync::Arc::from(&ONE_PIXEL_PNG[..]),
             );
-            let mut cx = crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            );
+            let mut cx = crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            )));
             cx.set_library(crate::view::LibraryCx {
                 program_icons: icons,
                 ..Default::default()
@@ -747,10 +744,9 @@ mod tests {
                     row(EntityId::new(), "Wait", None),
                 ],
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -828,10 +824,9 @@ mod tests {
         fn new() -> Self {
             Self {
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -932,10 +927,9 @@ mod tests {
                 closed: false,
                 open_now: true,
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -1058,10 +1052,9 @@ mod tests {
         let mut harness = Harness::new(WindowOpenApp {
             open: true,
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run();
         assert!(harness.has_label("Log content"), "window contents show");
@@ -1138,10 +1131,9 @@ mod tests {
             state: crate::ImageViewState::default(),
             clicked: false,
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run();
         assert!(harness.has_label("region"), "the frame is named");
@@ -1212,10 +1204,9 @@ mod tests {
         let mut harness = Harness::new(HoverPaintApp {
             painted: None,
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(2);
         let rect = harness.state().painted.expect("the hover image painted");
@@ -1259,10 +1250,9 @@ mod tests {
                 prompt_text: String::new(),
                 open: true,
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -1340,10 +1330,9 @@ mod tests {
             Self {
                 intents: Vec::new(),
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -1465,7 +1454,6 @@ mod tests {
                 cx.ui(),
                 crate::widgets::icon::glyph::PLUS.into(),
                 "Open choices",
-                None,
             );
             let id = cx.ui().make_persistent_id("choice-menu");
             crate::surface::Surface::menu(id, &anchor).show(cx.ui(), |ui| {
@@ -1494,10 +1482,9 @@ mod tests {
             Self {
                 picked: None,
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -1594,10 +1581,9 @@ mod tests {
             meta: sqyre_domain::MacroMeta::default(),
             open: true,
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         // The popup's width, and its entry box's.
         let widths = |harness: &Harness<SectionPopupApp>| {
@@ -1713,10 +1699,9 @@ mod tests {
     fn pill_renders_its_text_at_a_measured_size() {
         let mut harness = Harness::new(PillApp {
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run();
         assert!(harness.has_label("Sample pill"), "pill text renders");
@@ -1773,10 +1758,9 @@ mod tests {
     fn spinner_shows_and_keeps_repainting() {
         let mut harness = Harness::new(SpinnerApp {
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(2);
         assert!(harness.has_label("Loading windows"));
@@ -1829,10 +1813,9 @@ mod tests {
             Self {
                 value,
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -2042,10 +2025,9 @@ mod tests {
                 saved_queries: Vec::new(),
                 intents: Vec::new(),
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -2207,10 +2189,9 @@ mod tests {
         let mut harness = Harness::new(HintApp {
             query: String::new(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(2);
         harness.type_into_label("Search things", "some text");
@@ -2462,10 +2443,9 @@ mod tests {
             id: sqyre_domain::EntityId::new(),
             intents: Vec::new(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(1);
         assert!(harness.has_label("Farm"), "the row renders");
@@ -2558,10 +2538,9 @@ mod tests {
             dirty: false,
             intents: Vec::new(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(1);
         assert!(harness.has_label("Save action"), "strip renders named");
@@ -2640,10 +2619,9 @@ mod tests {
                 mark: None,
                 text: String::new(),
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             },
             [240.0, 200.0],
         );
@@ -2720,10 +2698,9 @@ mod tests {
             newest: 0,
             seen: 0,
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(1);
         assert!(!harness.has_label("Boom"), "nothing to pop yet");
@@ -2796,10 +2773,9 @@ mod tests {
             zoom: crate::ImageViewState::default(),
             scrim: Default::default(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         }
     }
 
@@ -2894,10 +2870,9 @@ mod tests {
             bytes: png,
             state: crate::ImageViewState::default(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(1);
         assert!(harness.has_label("Preview"), "the preview renders named");
@@ -2966,10 +2941,9 @@ mod tests {
             zoom: crate::ImageViewState::default(),
             state: Default::default(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(2);
         assert!(
@@ -3088,10 +3062,9 @@ mod tests {
             },
             monitor_size,
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(1);
         let rect = harness.label_rect("Search area").expect("canvas renders");
@@ -3257,10 +3230,9 @@ mod tests {
             },
             monitor_size,
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         };
         let looks = vec![(
             sqyre_domain::MonitorSlot::FIRST,
@@ -3649,10 +3621,9 @@ mod tests {
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TooltipApp {
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run();
         assert!(!harness.has_label("Tip text"), "no tip before hover");
@@ -3720,10 +3691,9 @@ mod tests {
         fn new() -> Self {
             Self {
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -3786,10 +3756,9 @@ mod tests {
         fn new() -> Self {
             Self {
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -3895,10 +3864,9 @@ mod tests {
                 query: String::new(),
                 sort: crate::SortDir::default(),
                 jobs: Jobs::new(),
-                cx: crate::view::FrameCx::new(
-                    std::sync::Arc::new(Services::unavailable()),
-                    std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-                ),
+                cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                    Problems::new(),
+                ))),
             }
         }
     }
@@ -4091,10 +4059,9 @@ mod tests {
         let mut harness = Harness::new(HeadingApp {
             intents: Vec::new(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run();
         assert!(harness.has_label("Attempts"), "the section title shows");
@@ -4173,10 +4140,9 @@ mod tests {
         let mut harness = Harness::new(HintApp {
             query: String::new(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run();
         assert!(
@@ -4306,10 +4272,9 @@ mod tests {
             farm: sqyre_domain::EntityId::new(),
             mine: sqyre_domain::EntityId::new(),
             jobs: Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                Problems::new(),
+            ))),
         });
         harness.run_steps(2);
         use egui_kittest::kittest::NodeT as _;

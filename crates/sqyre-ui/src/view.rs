@@ -17,7 +17,6 @@ use crate::jobs::Jobs;
 use crate::layout;
 use crate::path::{Path, Segment};
 use crate::problem::Problem;
-use crate::services::{Capability, Services};
 use crate::widgets;
 use crate::widgets::icon::{glyph, ActionIconSpec};
 use crate::widgets::list::SortDir;
@@ -30,7 +29,7 @@ pub trait View {
     fn show(&mut self, cx: &mut ShowCx<'_>);
 }
 
-/// What one frame's rendering may ask: which capabilities exist, what
+/// What one frame's rendering may ask: what
 /// problems sit at a path, and which references a picker may offer.
 /// How a tag filter tints one Image Search target row
 /// (`action-tree.md`): included by a `+` filter, excluded by a
@@ -72,11 +71,6 @@ impl SidePanel {
 }
 
 pub trait ViewCx: Send + Sync {
-    fn unavailable(&self, capability: Capability) -> Option<&'static str> {
-        let _ = capability;
-        None
-    }
-
     /// Whether `side`'s panel shows this frame. The default (both
     /// show) is for fixtures; the app answers from saved settings.
     fn panel_open(&self, side: SidePanel) -> bool {
@@ -306,7 +300,6 @@ impl RefOptions {
 /// tell each other about the window. The app keeps one for its whole
 /// life, so a library change replaces only [`LibraryCx`].
 pub struct FrameCx {
-    services: std::sync::Arc<Services>,
     problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
     library: LibraryCx,
     /// Whether the left and right panels show: the app saves it in
@@ -366,12 +359,8 @@ struct WindowCx {
 
 impl FrameCx {
     /// Both panels open, and nothing derived yet.
-    pub fn new(
-        services: std::sync::Arc<Services>,
-        problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
-    ) -> Self {
+    pub fn new(problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>) -> Self {
         Self {
-            services,
             problems,
             library: LibraryCx::default(),
             panels: (true, true),
@@ -476,10 +465,6 @@ impl FrameCx {
 }
 
 impl ViewCx for FrameCx {
-    fn unavailable(&self, capability: Capability) -> Option<&'static str> {
-        self.services.unavailable_reason(capability)
-    }
-
     fn problems_at(&self, path: &Path) -> Vec<Problem> {
         let edited = self.form_scope.as_ref().and_then(|(form, edited)| {
             let field = path.segments().strip_prefix(form.segments())?;
@@ -742,12 +727,6 @@ impl<'a> ShowCx<'a> {
     /// paced one [`Repaint::At`](crate::Repaint::At).
     pub fn repaint(&self, repaint: crate::Repaint) {
         repaint.apply(self.ui.ctx());
-    }
-
-    /// Whether `capability` is missing, and why (the field then shows
-    /// read-only with its reason).
-    pub fn unavailable(&self, capability: Capability) -> Option<&'static str> {
-        self.cx.unavailable(capability)
     }
 
     /// Problems reported exactly at `path`.
@@ -1770,8 +1749,6 @@ impl<'a> ShowCx<'a> {
         picker: Option<&mut WindowPickerView<'_>>,
     ) -> RunningProgramOutcome {
         let problem = crate::ProblemMark::of(&self.cx.problems_at(row_path));
-        let pick_reason = self.cx.unavailable(Capability::WindowFocus);
-        let reveal_reason = self.cx.unavailable(Capability::FolderReveal);
         let path = process_path.trim();
         let title = window_title.trim();
         let name = if path.is_empty() {
@@ -1802,7 +1779,7 @@ impl<'a> ShowCx<'a> {
                 Some(tex) => widgets::RowIcon::Texture(tex.id()),
                 None => glyph::APP_WINDOW.into(),
             };
-            let anchor = widgets::icon_response(ui, icon, "Pick window", pick_reason);
+            let anchor = widgets::icon_response(ui, icon, "Pick window");
             if anchor.clicked() {
                 outcome.pick_clicked = true;
             }
@@ -1831,7 +1808,7 @@ impl<'a> ShowCx<'a> {
             }
             if !path.is_empty() {
                 let icon = glyph::FOLDER.into();
-                let folder = widgets::icon_response(ui, icon, path, reveal_reason);
+                let folder = widgets::icon_response(ui, icon, path);
                 if folder.clicked() {
                     outcome.reveal_clicked = true;
                 }
@@ -2276,10 +2253,9 @@ mod tests {
     fn program_icons_answer_by_name_key_and_freshen() {
         let mut icons = std::collections::HashMap::new();
         icons.insert(NameKey::of("Game"), std::sync::Arc::from(&b"icon"[..]));
-        let mut cx = FrameCx::new(
-            std::sync::Arc::new(crate::Services::unavailable()),
-            std::sync::Arc::new(parking_lot::Mutex::new(crate::problem::Problems::new())),
-        );
+        let mut cx = FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+            crate::problem::Problems::new(),
+        )));
         cx.set_library(LibraryCx {
             program_icons: icons,
             ..LibraryCx::default()

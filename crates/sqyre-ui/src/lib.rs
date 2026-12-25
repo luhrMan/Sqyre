@@ -23,7 +23,6 @@ mod jobs;
 mod path;
 mod problem;
 mod repaint;
-mod services;
 mod shell;
 mod view;
 mod walk;
@@ -38,7 +37,6 @@ pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};
 pub use problem::{Problem, ProblemMark, Problems, Severity};
 pub use repaint::Repaint;
-pub use services::{Capability, Services};
 #[cfg(target_os = "android")]
 pub use shell::run_android;
 pub use shell::{run, RunError, ShellOptions};

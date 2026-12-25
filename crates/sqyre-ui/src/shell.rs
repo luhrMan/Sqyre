@@ -553,10 +553,9 @@ mod tests {
             calls: Calls::default(),
             theme: Theme::brand(),
             jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                Arc::new(crate::Services::unavailable()),
-                Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(Arc::new(
+                parking_lot::Mutex::new(crate::Problems::new()),
+            )),
         };
         let mut shell = Shell::default();
         frame(&ctx, &mut shell, &mut app);
@@ -588,10 +587,9 @@ mod tests {
             calls: Calls::default(),
             theme: Theme::brand().with_zoom(1.5).with_window(bare),
             jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(crate::Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                crate::Problems::new(),
+            ))),
         };
         let mut shell = Shell::default();
         let mut title_bar = |app: &mut ThemeApp| {
@@ -626,10 +624,9 @@ mod tests {
             calls: Calls::default(),
             theme: Theme::brand(),
             jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(crate::Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                crate::Problems::new(),
+            ))),
         };
         app.cx.set_tray_hidden(true);
         app.cx.request_quit();
@@ -656,10 +653,9 @@ mod tests {
             calls: Calls::default(),
             theme: Theme::brand(),
             jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(crate::Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                crate::Problems::new(),
+            ))),
         };
         let mut shell = Shell::default();
         let mut close = |app: &mut ThemeApp| {
@@ -693,10 +689,9 @@ mod tests {
             calls: Calls::default(),
             theme: Theme::brand(),
             jobs: crate::Jobs::new(),
-            cx: crate::view::FrameCx::new(
-                std::sync::Arc::new(crate::Services::unavailable()),
-                std::sync::Arc::new(parking_lot::Mutex::new(crate::Problems::new())),
-            ),
+            cx: crate::view::FrameCx::new(std::sync::Arc::new(parking_lot::Mutex::new(
+                crate::Problems::new(),
+            ))),
         };
         let mut shell = Shell::default();
         frame(&ctx, &mut shell, &mut app);

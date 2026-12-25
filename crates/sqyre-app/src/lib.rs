@@ -94,7 +94,7 @@ use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
 use palette::PaletteEntry;
 use permissions::mark_portal_revoked;
-use services::{build_ui_services, AdapterSet, PromptService, SharedSinks};
+use services::{AdapterSet, PromptService, SharedSinks};
 use surfaces::Surface;
 use unsaved::{Answer, Then};
 use view::data::{
@@ -510,8 +510,7 @@ impl SqyreApp {
         let snapshot = handle.library().clone();
         let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
         let lookup = Arc::new(LibraryLookup::new(snapshot));
-        // The overlay, built once from the same values the services
-        // are built from. Its one SpanCounter serves both builders.
+        // The overlay, built once from the same adapters runs use.
         let overlay_running: Arc<Mutex<Option<EntityName<kind::Macro>>>> =
             Arc::new(Mutex::new(None));
         let overlay_wake = {
@@ -555,7 +554,6 @@ impl SqyreApp {
                 catalog: gate_catalog,
             }),
         });
-        let detection = overlay.detection();
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         let recording_overlay = {
             let wake = Arc::new({
@@ -577,15 +575,8 @@ impl SqyreApp {
                 )
             }
         };
-        let services = Arc::new(build_ui_services(
-            &adapters,
-            &bridges,
-            &shared,
-            &prompt_service,
-            detection,
-        ));
         let (macro_sort, items_sort) = saved_sorts(&settings);
-        let mut cx = FrameCx::new(services, problems.clone());
+        let mut cx = FrameCx::new(problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
         let monitor_count = adapters.monitors.monitors().len();
         let tray = adapters.tray.clone();

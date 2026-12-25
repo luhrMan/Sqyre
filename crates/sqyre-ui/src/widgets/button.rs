@@ -226,17 +226,10 @@ fn toggle_response(
 
 /// An icon-only button's response, for callers that anchor a popup on
 /// it (the picker slot) or show a texture instead of a glyph (a process
-/// icon). The label is its accessible name and hover tip; `blocked` is
-/// why it stands disabled.
-pub(crate) fn icon_response(
-    ui: &mut egui::Ui,
-    icon: RowIcon,
-    label: &str,
-    blocked: Option<&str>,
-) -> egui::Response {
-    let enabled = blocked.is_none();
-    let response = icon_row(ui, icon, label, enabled, false, enabled_color(ui));
-    finish_tip(ui, &response, label, enabled, blocked.unwrap_or_default());
+/// icon). The label is its accessible name and hover tip.
+pub(crate) fn icon_response(ui: &mut egui::Ui, icon: RowIcon, label: &str) -> egui::Response {
+    let response = icon_row(ui, icon, label, true, false, enabled_color(ui));
+    crate::surface::tip(ui, &response, label);
     response
 }
 

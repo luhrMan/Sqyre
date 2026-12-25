@@ -1,5 +1,4 @@
-//! Building the service sets from the adapters and bridges: the UI's
-//! `Services` and a run's `RunServices`, from the same adapter values
+//! The platform services, and a run's `RunServices` built from them
 //! (one `OsCapture` serves capture and monitors; one `VisionSearch`
 //! serves template and pixel search). The app is where values meet.
 
@@ -25,7 +24,6 @@ use sqyre_ports::{
     SharedClickFx, SharedHighlighter, SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch,
     Tray, Updates, WindowFocuser,
 };
-use sqyre_ui::Services;
 use sqyre_vision::{VisionOcr, VisionSearch};
 
 /// The platform services, built once at startup and shared by every
@@ -292,35 +290,6 @@ impl RunPrompt for PromptService {
             }
             self.wake.wait_for(&mut state, STOP_POLL);
         }
-    }
-}
-
-/// The renderer's services: platform capabilities over the adapters,
-/// run sinks over the shared handles, bridges for waits.
-pub fn build_ui_services(
-    adapters: &AdapterSet,
-    bridges: &Bridges,
-    shared: &SharedSinks,
-    prompt: &PromptService,
-    detection: Arc<SpanCounter>,
-) -> Services {
-    Services {
-        capturer: Some(adapters.capturer.clone()),
-        ocr: Some(adapters.ocr.clone()),
-        focuser: Some(adapters.windows.clone()),
-        picker: Some(adapters.picker.clone()),
-        revealer: Some(adapters.revealer.clone()),
-        input: adapters.input.clone(),
-        held: adapters.held.clone(),
-        templates: adapters.templates.clone(),
-        pixels: adapters.pixels.clone(),
-        waiter: Arc::new(bridges.continue_wait.clone()),
-        prompt: Arc::new(prompt.clone()),
-        detection: Arc::new(detection),
-        log: shared.log.clone(),
-        highlights: shared.highlights.clone(),
-        click_fx: shared.click_fx.clone(),
-        live_vars: shared.live_vars.clone(),
     }
 }
 

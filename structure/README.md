@@ -6,7 +6,7 @@ landed. History lives in git.
 ## Crate tree
 
 ```text
-app (root value, view state, intent dispatcher, builds Services; no UI code)
+app (root value, view state, intent dispatcher, builds the platform services; no UI code)
  ├─ ui (the renderer; the only egui crate besides overlay) ─ theme (look as data)
  ├─ persist ─ serialize ─ validate ─────────────────────────────┐
  ├─ bridges (pure hook↔UI state)                                │
