@@ -2096,6 +2096,12 @@ fn same_place(a: &sqyre_domain::SearchArea, b: &sqyre_domain::SearchArea) -> boo
         && a.bottom_y == b.bottom_y
 }
 
+/// Derived coordinate geometries for the walk's canvases, from
+/// the library snapshot. Bucket choice mirrors the executor's
+/// placement rule: the bucket recorded at the primary monitor's
+/// resolution when it holds the name, else the first that does
+/// (map order). Non-literal edges have no geometry (the canvas
+/// stays hidden; numeric editing still works).
 fn build_coord_geometries(
     library: &sqyre_persist::Library,
     data: &sqyre_persist::DataDir,

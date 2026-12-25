@@ -4,106 +4,89 @@
 mod tests;
 
 use sqyre_bridges::partition_pending;
-use sqyre_domain::{kind, EntityName, PromptQuestionKind};
+use sqyre_domain::{kind, Coordinates, Entities, EntityName, Kind, PromptQuestionKind};
 use sqyre_executor::{Launch, RunError, RunKit};
 use sqyre_persist::HotkeyWhileRunning;
 use sqyre_ui::Path;
 
+use crate::catalog::{item_refs, program_ref};
 use crate::services::build_run_services;
 use crate::surfaces::Surface;
 use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, PromptOptionRow};
 use crate::SqyreApp;
 
-/// Derived coordinate geometries for the walk's canvases, from
-/// the library snapshot. Bucket choice mirrors the executor's
-/// placement rule: the bucket recorded at the primary monitor's
-/// resolution when it holds the name, else the first that does
-/// (map order). Non-literal edges have no geometry (the canvas
-/// stays hidden; numeric editing still works).
-/// The picker options one run Prompt question offers, from the
-/// library snapshot the run launched with: each kind's catalog
-/// list as `Program~Name` answers.
+/// What each of a run Prompt's questions shows, its options from the
+/// library as it is now.
 fn build_prompt_questions(
     questions: &[sqyre_domain::PromptQuestion],
     library: &sqyre_persist::Library,
 ) -> Vec<PromptDisplayQuestion> {
-    use sqyre_domain::PROGRAM_DELIMITER;
-    let wire = |program: &str, name: &str| format!("{program}{PROGRAM_DELIMITER}{name}");
     questions
         .iter()
-        .map(|question| {
-            let mut options = Vec::new();
-            match question.kind {
-                PromptQuestionKind::Text => {}
-                PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
-                    for (program_name, program) in library.programs().iter() {
-                        let program_str = program_name.as_str();
-                        match question.kind {
-                            PromptQuestionKind::Point => {
-                                let mut seen: Vec<String> = Vec::new();
-                                for bucket in program.coordinates.values() {
-                                    for (name, _) in bucket.points.iter() {
-                                        let wire = wire(program_str, name.as_str());
-                                        if !seen.contains(&wire) {
-                                            seen.push(wire.clone());
-                                            options.push(PromptOptionRow {
-                                                label: wire.clone(),
-                                                wire,
-                                            });
-                                        }
-                                    }
-                                }
-                            }
-                            _ => {
-                                for (name, _) in program.atlases.iter() {
-                                    options.push(PromptOptionRow {
-                                        label: format!("{} · {}", program_str, name.as_str()),
-                                        wire: wire(program_str, name.as_str()),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-                PromptQuestionKind::SearchArea => {
-                    for (program_name, program) in library.programs().iter() {
-                        let program_str = program_name.as_str();
-                        let mut seen: Vec<String> = Vec::new();
-                        for bucket in program.coordinates.values() {
-                            for (name, _) in bucket.search_areas.iter() {
-                                let wire = wire(program_str, name.as_str());
-                                if !seen.contains(&wire) {
-                                    seen.push(wire.clone());
-                                    options.push(PromptOptionRow {
-                                        label: wire.clone(),
-                                        wire,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-                PromptQuestionKind::Item => {
-                    for (program_name, program) in library.programs().iter() {
-                        let program_str = program_name.as_str();
-                        for (name, _) in program.items.iter() {
-                            let wire = wire(program_str, name.as_str());
-                            options.push(PromptOptionRow {
-                                label: wire.clone(),
-                                wire,
-                            });
-                        }
-                    }
-                }
-            }
-            PromptDisplayQuestion {
-                label: question.label.clone(),
-                variable: question.variable_name.as_str().to_string(),
-                kind: question.kind,
-                options,
-            }
+        .map(|question| PromptDisplayQuestion {
+            label: question.label.clone(),
+            variable: question.variable_name.as_str().to_string(),
+            kind: question.kind,
+            options: prompt_options(question.kind, library),
         })
         .collect()
+}
+
+/// The answers a question of `kind` offers, each a `Program~Name`.
+fn prompt_options(
+    kind: PromptQuestionKind,
+    library: &sqyre_persist::Library,
+) -> Vec<PromptOptionRow> {
+    let named_by_wire = |wire: String| PromptOptionRow {
+        label: wire.clone(),
+        wire,
+    };
+    match kind {
+        PromptQuestionKind::Text => Vec::new(),
+        PromptQuestionKind::Point => recorded_refs(library, |at| &at.points)
+            .into_iter()
+            .map(named_by_wire)
+            .collect(),
+        PromptQuestionKind::SearchArea => recorded_refs(library, |at| &at.search_areas)
+            .into_iter()
+            .map(named_by_wire)
+            .collect(),
+        PromptQuestionKind::Item => item_refs(library)
+            .map(|(_, _, wire)| named_by_wire(wire))
+            .collect(),
+        PromptQuestionKind::Atlas => {
+            let programs = library.programs().iter();
+            programs
+                .flat_map(|(program, held)| {
+                    held.atlases.iter().map(move |(name, _)| PromptOptionRow {
+                        label: format!("{program} · {name}"),
+                        wire: program_ref(program, name),
+                    })
+                })
+                .collect()
+        }
+    }
+}
+
+/// Every point, or every search area, by program: resolution by resolution,
+/// each spelling once.
+fn recorded_refs<K: Kind, T>(
+    library: &sqyre_persist::Library,
+    list: impl Fn(&Coordinates) -> &Entities<K, T>,
+) -> Vec<String> {
+    let mut refs = Vec::new();
+    for (program_name, program) in library.programs().iter() {
+        let mut seen: Vec<&str> = Vec::new();
+        for coordinates in program.coordinates.values() {
+            for (name, _) in list(coordinates).iter() {
+                if !seen.contains(&name.as_str()) {
+                    seen.push(name.as_str());
+                    refs.push(program_ref(program_name, name));
+                }
+            }
+        }
+    }
+    refs
 }
 
 impl SqyreApp {

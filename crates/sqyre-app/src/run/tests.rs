@@ -714,3 +714,110 @@ fn a_launch_clears_the_mouse_then_settles_before_the_run() {
         assert!(!sent[2..].contains(&Sent::ClearForRun), "once: {sent:?}");
     }
 }
+
+/// The order of the options a run Prompt and a form's picker offer. Both go
+/// by program, and list items by name. They part on points and search areas
+/// recorded at several resolutions: the Prompt goes resolution by resolution
+/// and offers each spelling, the picker lists every name once, by name.
+#[test]
+fn prompt_and_picker_options_keep_their_order() {
+    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+    let side = |n| std::num::NonZeroU32::new(n).expect("a side");
+    let small = Resolution::new(side(800), side(600));
+    let large = Resolution::new(side(1920), side(1080));
+    for program in ["Zeta", "Game"] {
+        let id = commit_program(&mut app, program);
+        let library = app.core.library.handle.library();
+        let program = library.target::<kind::Program>(id).expect("program target");
+        let mut ops = Vec::new();
+        for (at, name) in [
+            (small, "Zoo"),
+            (small, "close"),
+            (large, "Close"),
+            (large, "Zoo"),
+            (large, "Bank"),
+        ] {
+            ops.push(Op::create::<Point>(
+                InProgram {
+                    program,
+                    at,
+                    name: EntityName::new(name),
+                },
+                Point::default(),
+            ));
+            ops.push(Op::create::<SearchArea>(
+                InProgram {
+                    program,
+                    at,
+                    name: EntityName::new(name),
+                },
+                SearchArea::default(),
+            ));
+        }
+        for name in ["sword", "Gem"] {
+            ops.push(Op::create::<Item>(
+                InProgram {
+                    program,
+                    at: (),
+                    name: EntityName::new(name),
+                },
+                Item::default(),
+            ));
+        }
+        assert!(app.core.commit(ops, &Path::root()));
+    }
+    app.refresh_derived();
+
+    let prompt = |kind| {
+        let question = sqyre_domain::PromptQuestion {
+            label: "Which".into(),
+            variable_name: EntityName::new("Answer"),
+            kind,
+        };
+        let library = app.core.library.handle.library();
+        let options = super::build_prompt_questions(&[question], library)
+            .remove(0)
+            .options;
+        assert!(options.iter().all(|option| option.label == option.wire));
+        let wires = options.into_iter().map(|option| option.wire);
+        wires
+            .filter(|wire| !wire.starts_with("General~"))
+            .collect::<Vec<_>>()
+    };
+    let picker = |kind| {
+        use sqyre_ui::ViewCx as _;
+        let options = app.core.cx.ref_options(sqyre_domain::EntityKind::Of(kind));
+        assert!(options.iter().all(|option| option.label == option.wire));
+        let wires = options.into_iter().map(|option| option.wire);
+        wires
+            .filter(|wire| !wire.starts_with("General~"))
+            .collect::<Vec<_>>()
+    };
+    use sqyre_domain::ProgramEntityKind;
+
+    let by_resolution = [
+        "Game~close",
+        "Game~Zoo",
+        "Game~Bank",
+        "Game~Close",
+        "Zeta~close",
+        "Zeta~Zoo",
+        "Zeta~Bank",
+        "Zeta~Close",
+    ];
+    assert_eq!(prompt(PromptQuestionKind::Point), by_resolution);
+    assert_eq!(prompt(PromptQuestionKind::SearchArea), by_resolution);
+    let by_name = [
+        "Game~Bank",
+        "Game~Close",
+        "Game~Zoo",
+        "Zeta~Bank",
+        "Zeta~Close",
+        "Zeta~Zoo",
+    ];
+    assert_eq!(picker(ProgramEntityKind::Point), by_name);
+    assert_eq!(picker(ProgramEntityKind::SearchArea), by_name);
+    let items = ["Game~Gem", "Game~sword", "Zeta~Gem", "Zeta~sword"];
+    assert_eq!(prompt(PromptQuestionKind::Item), items);
+    assert_eq!(picker(ProgramEntityKind::Item), items);
+}

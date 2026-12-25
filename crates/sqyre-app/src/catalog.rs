@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, EntityId, EntityKind, EntityName, NameKey, ProgramEntityKind, PROGRAM_DELIMITER,
+    kind, EntityId, EntityKind, EntityName, Kind, NameKey, ProgramEntityKind, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{DataDir, Library};
 use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
@@ -153,6 +153,25 @@ pub fn item_icon(
     })
 }
 
+/// The reference text of `name` in `program`: `Program~Name`.
+pub(crate) fn program_ref<K: Kind>(
+    program: &EntityName<kind::Program>,
+    name: &EntityName<K>,
+) -> String {
+    format!("{}{PROGRAM_DELIMITER}{}", program.as_str(), name.as_str())
+}
+
+/// Every item's program, identity and reference text, by program and then
+/// by name.
+pub(crate) fn item_refs(
+    library: &Library,
+) -> impl Iterator<Item = (&EntityName<kind::Program>, EntityId<kind::Item>, String)> {
+    library.programs().iter().flat_map(|(program, held)| {
+        let items = held.items.entries();
+        items.map(move |(id, name, _)| (program, id, program_ref(program, name)))
+    })
+}
+
 /// The pickers' options, precomputed from the snapshot: points and
 /// search areas by program, items by program, and macros by name.
 /// Wire text is `Program~Name` (a whole search area, no cells).
@@ -166,29 +185,23 @@ pub fn build_ref_options(
 ) -> RefOptions {
     let mut points: Vec<RefOption> = Vec::new();
     let mut areas: Vec<RefOption> = Vec::new();
-    let mut items: Vec<RefOption> = Vec::new();
+    let items: Vec<RefOption> = item_refs(library)
+        .map(|(program, id, wire)| {
+            let icon =
+                item_icon(library, item_icons, id).or_else(|| icons.get(program.key()).cloned());
+            stamped(wire.clone(), wire, icon)
+        })
+        .collect();
     for (program_name, program) in library.programs().iter() {
-        let program_str = program_name.as_str();
         let icon = || icons.get(program_name.key()).cloned();
-        for (id, item_name, _item) in program.items.entries() {
-            let wire = format!("{program_str}{PROGRAM_DELIMITER}{}", item_name.as_str());
-            let icon = item_icon(library, item_icons, id).or_else(icon);
-            items.push(stamped(wire.clone(), wire, icon));
-        }
         let mut point_names: BTreeMap<NameKey, String> = BTreeMap::new();
         let mut area_names: BTreeMap<NameKey, String> = BTreeMap::new();
         for coordinates in program.coordinates.values() {
             for (name, _point) in coordinates.points.iter() {
-                point_names.insert(
-                    name.key().clone(),
-                    format!("{program_str}{PROGRAM_DELIMITER}{}", name.as_str()),
-                );
+                point_names.insert(name.key().clone(), program_ref(program_name, name));
             }
             for (name, _area) in coordinates.search_areas.iter() {
-                area_names.insert(
-                    name.key().clone(),
-                    format!("{program_str}{PROGRAM_DELIMITER}{}", name.as_str()),
-                );
+                area_names.insert(name.key().clone(), program_ref(program_name, name));
             }
         }
         points.extend(
