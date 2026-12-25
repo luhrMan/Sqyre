@@ -340,11 +340,6 @@ impl FrameStore {
         s.demand_at = None;
     }
 
-    /// Bytes held by the cached frame (0 when released).
-    pub fn cached_bytes(&self) -> usize {
-        self.state.lock().frame.as_ref().map_or(0, |f| f.rgba.len())
-    }
-
     fn wait_until(
         &self,
         s: &mut MutexGuard<'_, State>,
@@ -450,7 +445,7 @@ mod tests {
         assert_eq!(store.projection(), Projection::NotStarted);
         store.mark_running();
         assert_eq!(store.projection(), Projection::Running);
-        assert_eq!(store.cached_bytes(), 0);
+        assert!(store.state.lock().frame.is_none());
     }
 
     #[test]
@@ -468,9 +463,9 @@ mod tests {
         assert!(store.wants_frames());
         store.publish(layout, &src).expect("publish");
         assert_eq!(store.latest(Duration::ZERO).expect("frame").1.width(), 3);
-        assert_eq!(store.cached_bytes(), 3 * 2 * 4);
+        assert!(store.state.lock().frame.is_some());
         store.release();
-        assert_eq!(store.cached_bytes(), 0);
+        assert!(store.state.lock().frame.is_none());
         assert!(!store.wants_frames());
     }
 

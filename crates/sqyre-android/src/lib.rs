@@ -21,8 +21,7 @@ pub use error::AndroidError;
 pub use frame::{Frame, FrameLayout, FrameStore, Projection, ShotRequest, DEMAND_WINDOW};
 pub use insets::{InsetStore, Insets};
 pub use overlay_input::{
-    clear_overlay_input_handlers, clear_overlay_run_handler, request_overlay_run,
-    set_overlay_run_handler,
+    clear_overlay_input_handlers, request_overlay_run, set_overlay_run_handler,
 };
 pub use picks::DocumentPicks;
 pub use pointer::{

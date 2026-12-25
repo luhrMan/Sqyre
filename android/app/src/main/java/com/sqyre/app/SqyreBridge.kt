@@ -77,9 +77,6 @@ object SqyreBridge {
 
     @JvmStatic external fun nativeOnProjectionStopped()
 
-    /** The notification permission dialog from [requestNotifications] closed (or was not needed). */
-    @JvmStatic external fun nativeOnNotificationsAnswered()
-
     /** [MainActivity] started or stopped; frames seen while hidden become the editor backdrop. */
     @JvmStatic external fun nativeOnShellVisible(visible: Boolean)
 
@@ -260,15 +257,6 @@ object SqyreBridge {
         act.runOnUiThread { act.requestProjection() }
     }
 
-    /** Ask for notifications; false when there is nothing to ask (no answer will follow). */
-    @JvmStatic
-    fun requestNotifications(): Boolean {
-        val act = activity.get() ?: return false
-        if (!act.notificationsAskable()) return false
-        act.runOnUiThread { act.requestNotifications() }
-        return true
-    }
-
     @JvmStatic
     fun accessibilityEnabled(): Boolean = SqyreAccessibilityService.instance != null
 
@@ -278,16 +266,6 @@ object SqyreBridge {
         ctx.startActivity(
             Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-    }
-
-    /** Mirror the macro status line into the projection notification while Sqyre is hidden. */
-    @JvmStatic
-    fun setRunStatus(text: String) {
-        try {
-            ProjectionService.updateStatus(text)
-        } catch (e: Exception) {
-            Log.w(TAG, "setRunStatus failed", e)
-        }
     }
 
     /** False when the user blocked Sqyre's notifications (that hides Stop / Continue). */

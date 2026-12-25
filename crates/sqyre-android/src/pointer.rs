@@ -112,11 +112,6 @@ impl PointerPlanner {
         }))
     }
 
-    /// Drop an open press (run stopped before its release).
-    pub fn cancel_press(&mut self) {
-        self.press = None;
-    }
-
     /// Swipe a quarter screen at the pointer (screen center before any move).
     ///
     /// Scrolling content up means the finger travels down.
@@ -241,13 +236,9 @@ mod tests {
     }
 
     #[test]
-    fn release_without_press_and_cancel_dispatch_nothing() {
+    fn a_release_without_a_press_dispatches_nothing() {
         let mut p = at(3, 3);
-        let t = Instant::now();
-        assert_eq!(p.click(MouseButton::Left, false, t), Ok(None));
-        p.click(MouseButton::Left, true, t).expect("down");
-        p.cancel_press();
-        assert_eq!(p.click(MouseButton::Left, false, t), Ok(None));
+        assert_eq!(p.click(MouseButton::Left, false, Instant::now()), Ok(None));
     }
 
     #[test]
