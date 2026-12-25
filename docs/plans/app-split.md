@@ -1,8 +1,9 @@
 # Plan: split `SqyreApp` into areas
 
-Status: approved by the owner 2026-12-23; Phases 0 to 3 are done, Phase 4 is
-next. Scope: `crates/sqyre-app` only. No new crate, no change to `sqyre-ui`'s
-`App` trait, and no user-visible change except the fixes in Phase 2.
+Status: approved by the owner 2026-12-23; Phases 0 to 4 are done, and
+Phase 5 is next. Scope: `crates/sqyre-app` only. No new crate, no change to
+`sqyre-ui`'s `App` trait, and no user-visible change except the fixes in
+Phase 2.
 
 ## Why
 
@@ -246,10 +247,33 @@ Phase 3 also stands on its own: one commit path and one draft implementation.
     need: a selection from elsewhere, a draft, commits, refusals, problems,
     command enablement and a view.
 
+As built: `Variables` in `macros/variables.rs`, with its library-bound state in
+`Open`. What the later areas can copy:
+
+- `view()` returns the area's view types, and tests outside the area read and
+  edit through it as the page does.
+- `Place` is the area's part of `unsaved::Place`: private fields, so the
+  coordinator can only compare it and hand it back.
+- `reload`, `refresh` and `sync_form` are the area's one line each in
+  `reload_library`, `refresh_derived` and `sync_forms`. The selected macro is
+  passed in, never kept.
+- A form with a draft also answers for its unsaved edits (`is_dirty`,
+  `form_is_selected`, `edits_gone_in`, `describe_edits`, `save`, `close_form`).
+
+It needed no request type. The variable names offered in fields and the
+unknown-variable warnings read the action draft, so they are in
+`macros/actions.rs` and become the actions part's.
+
 **Go or no-go.** Continue only if the area reads more simply than the code it
 replaced, needed no accessor that exposes its fields, and changed no test's
 asserted behaviour. Otherwise revise the plan. The logs, permissions and palette
 areas cannot answer this: they have no drafts or commits.
+
+**Go (2026-12-24).** What five files did to the view is behind one struct, and
+`lib.rs` keeps one call for each step; the cost is about 110 more lines. No
+method hands out a field, and no test asserts anything else. One change for the
+areas with drafts: whether a draft's entity is gone, and whether it is a given
+one, are questions for `DraftSlot`, not for each area to answer again.
 
 ## Phase 5: Small areas
 
