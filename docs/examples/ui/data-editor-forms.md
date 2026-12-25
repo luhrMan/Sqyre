@@ -69,7 +69,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - Overlay buttons are stored in their program.
 - New Overlay Button picks the first macro without a button in the selected program; when every macro has one, nothing is created and the banner says so.
-- Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
+- The form names the macro of the button it edits. Choosing another macro in the form renames the button. Choosing a macro that already has a button in that program is a rename onto a taken name ([entities.md](entities.md)).
 - The Quick Access Hub is a button in the General program. It is created with General and can be disabled.
 
 ### Screen Cap
@@ -226,6 +226,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-persist/src/op/apply/tests.rs::the_hub_seeds_through_the_door_and_creation_still_refuses_its_name`
 - the one where New Overlay Button is asked for in a program → it is made for the first macro without a button there; when every macro has one, nothing is created and the refusal is reported
   `Test: crates/sqyre-app/src/data/entities/tests.rs::data_editor_overlay_button_names_first_free_macro`
+- the one where buttons are made for Bake and Farm, and Bake's is then clicked → its form says Bake
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::the_overlay_button_form_shows_the_selected_buttons_macro`
 - the one where Bake's overlay button, its stored position set, is pointed at Farm by choosing Farm in its form → the button is Farm's now, at the same stored position
   `Test: crates/sqyre-app/src/data/entities/tests.rs::data_editor_overlay_button_names_first_free_macro`
 - the one where Farm's overlay button form chooses Bake while Bake already has a button in the program → the rename-onto prompt asks first, and Cancel keeps both buttons unchanged

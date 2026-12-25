@@ -87,7 +87,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) tab: DataTab,
     pub(crate) lists: lists::Shown<'a>,
     pub(crate) form: draft::Shown<'a>,
-    pub(crate) button_macro: button::Shown<'a>,
+    pub(crate) button_pick: &'a mut Option<String>,
     pub(crate) atlas: atlas::Shown<'a>,
     pub(crate) images: images::Shown<'a>,
     pub(crate) running: window_picker::Shown<'a>,
@@ -139,11 +139,6 @@ impl DataPage {
             self.form.close(core);
         }
         self.form.rebase(core, self.scope());
-        let entity = self.selection.entity;
-        if let Some(button) = entity.filter(|_| self.tab == DataTab::OverlayButtons) {
-            let library = core.library.handle.library();
-            self.button_macro.refresh(library, button);
-        }
         self.rebuild_lists(core);
     }
 
@@ -794,7 +789,7 @@ impl DataPage {
             picking_image: self.image_picker.is_picking(),
             tools: self.tools.view(),
             form: self.form.view(),
-            button_macro: self.button_macro.view(),
+            button_pick: self.button_macro.view(),
         }
     }
 }

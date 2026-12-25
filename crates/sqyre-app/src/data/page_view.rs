@@ -3,6 +3,7 @@
 use sqyre_ui::{Command, Path, Segment};
 
 use super::draft::DataDraft;
+use super::entities::selection_name;
 use super::DataPage;
 use crate::catalog::EntityImages;
 use crate::confirms::PendingDelete;
@@ -10,8 +11,8 @@ use crate::core::Core;
 use crate::gate::Gate;
 use crate::view::data::{
     broken_program_path, AtlasFormView, DataCenterView, DataFormBody, DataFormView, DataPageView,
-    DataTab, ItemFormView, MaskFormView, MatchCheckToolView, NameRowView, OverlayButtonFormView,
-    PlaceFormView, ProgramFormView, ScreenCapView,
+    DataSelection, DataTab, ItemFormView, MaskFormView, MatchCheckToolView, NameRowView,
+    OverlayButtonFormView, PlaceFormView, ProgramFormView, ScreenCapView,
 };
 
 fn is_variant(path: &Path) -> bool {
@@ -130,16 +131,20 @@ impl DataPage {
                 })),
                 None,
             ),
-            Some(DataDraft::OverlayButton(open)) => (
-                DataFormBody::OverlayButton(Box::new(OverlayButtonFormView {
-                    draft: &mut open.draft,
-                    dirty,
-                    path: scope,
-                    current_macro: shown.button_macro.current,
-                    macro_pick: shown.button_macro.picked,
-                })),
-                None,
-            ),
+            Some(DataDraft::OverlayButton(open)) => {
+                let button = DataSelection::OverlayButton(open.id());
+                let current_macro = selection_name(library, button).unwrap_or_default();
+                (
+                    DataFormBody::OverlayButton(Box::new(OverlayButtonFormView {
+                        draft: &mut open.draft,
+                        dirty,
+                        path: scope,
+                        current_macro,
+                        macro_pick: shown.button_pick,
+                    })),
+                    None,
+                )
+            }
             Some(DataDraft::Program(open)) => (
                 DataFormBody::None(""),
                 Some(ProgramFormView {

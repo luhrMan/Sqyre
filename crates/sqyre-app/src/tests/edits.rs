@@ -1327,7 +1327,7 @@ const EDITS: &[Edit] = &[
         name: "an overlay button's macro",
         before: |app, ids| {
             select_in_data(app, ids, ids.button);
-            *data_view(app).button_macro.picked = Some("Mine".into());
+            *data_view(app).button_pick = Some("Mine".into());
         },
         path: |_| data_form(&[Segment::Field("overlay-macro")]),
         reaches: &[(DATA, &[Area::Library])],

@@ -1131,7 +1131,7 @@ pub struct OverlayButtonFormView<'a> {
     pub dirty: bool,
     pub path: Path,
     /// The button's current macro, as spelled.
-    pub current_macro: &'a str,
+    pub current_macro: String,
     /// The macro picked this frame, for the app to rename to.
     pub macro_pick: &'a mut Option<String>,
 }
@@ -1139,7 +1139,7 @@ pub struct OverlayButtonFormView<'a> {
 impl View for OverlayButtonFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         draft_form(cx, &self.path, "overlay button", self.dirty, |cx| {
-            if let Some(wire) = cx.ref_choice("Macro", self.current_macro, EntityKind::Macro) {
+            if let Some(wire) = cx.ref_choice("Macro", &self.current_macro, EntityKind::Macro) {
                 *self.macro_pick = Some(wire);
                 let path = cx.child_path(Segment::Field("overlay-macro"));
                 cx.intent(Intent::Edited(path));

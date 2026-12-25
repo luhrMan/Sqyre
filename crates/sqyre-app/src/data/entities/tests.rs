@@ -11,7 +11,7 @@ use crate::test_support::{
     commit_bound_program, commit_program, data_view, edit_data, find_file, fixture_app,
     open_data_editor, program_named, tagged_macro,
 };
-use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::data::{program_path, DataFormBody, DataSelection, DataTab};
 use crate::view::PageKind;
 
 #[test]
@@ -389,7 +389,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
         let state = harness.state_mut();
         state.page = PageKind::Data;
         state.data.tab = DataTab::OverlayButtons;
-        *data_view(state).button_macro.picked = Some("Farm".to_string());
+        *data_view(state).button_pick = Some("Farm".to_string());
         let path = Path::root()
             .child(sqyre_ui::Segment::Named("form"))
             .child(sqyre_ui::Segment::Field("overlay-macro"));
@@ -471,7 +471,7 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        *data_view(state).button_macro.picked = Some("Bake".to_string());
+        *data_view(state).button_pick = Some("Bake".to_string());
         let path = Path::root()
             .child(sqyre_ui::Segment::Named("form"))
             .child(sqyre_ui::Segment::Field("overlay-macro"));
@@ -617,4 +617,38 @@ fn a_button_newly_shown_when_found_looks_as_often_as_the_setting_says() {
     };
     let gate = open.draft.value.show_when_found.as_ref().expect("on");
     assert_eq!(gate.interval, sqyre_domain::Millis(900));
+}
+
+/// The overlay button form names the macro of the button it edits.
+#[test]
+fn the_overlay_button_form_shows_the_selected_buttons_macro() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    tagged_macro(&mut app, "Farm", &[]);
+    tagged_macro(&mut app, "Bake", &[]);
+    crate::test_support::select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    harness.click_label("Overlay Buttons");
+    harness.run_steps(2);
+    for _ in ["Bake", "Farm"] {
+        harness.click_label("New overlay buttons");
+        harness.run_steps(2);
+    }
+    // Whose form it is, and what its Macro field shows.
+    let shown = |harness: &mut sqyre_ui::test::Harness<crate::SqyreApp>| {
+        let app = harness.state_mut();
+        let edited = app.data.edited().expect("a form").edits();
+        let button = edited.name(app.core.library.handle.library());
+        let (icons, gate) = (&app.core.library.images, app.gate());
+        let page = app.data.page_view(&app.core, icons, &gate, None);
+        let DataFormBody::OverlayButton(form) = page.form.body else {
+            panic!("an overlay button's form");
+        };
+        (button.expect("its button"), form.current_macro)
+    };
+    let both = |name: &str| (name.to_string(), name.to_string());
+    assert_eq!(shown(&mut harness), both("Farm"), "the new button's");
+    harness.click_label("Bake");
+    harness.run_steps(2);
+    assert_eq!(shown(&mut harness), both("Bake"), "the clicked button's");
 }
