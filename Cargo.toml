@@ -1,16 +1,6 @@
 [workspace]
 resolver = "2"
-members = [
-    "crates/*",
-    "crates/sqyre-match",
-    "crates/sqyre-vision",
-    "crates/sqyre-input",
-    "crates/sqyre-capture",
-    "crates/sqyre-hotkeys",
-    "crates/sqyre-update",
-    "crates/sqyre-android",
-    "crates/sqyre-probe",
-]
+members = ["crates/*"]
 default-members = [
     "crates/sqyre-match",
     "crates/sqyre-app",
