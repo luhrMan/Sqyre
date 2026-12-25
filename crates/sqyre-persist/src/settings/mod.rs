@@ -25,8 +25,8 @@ pub use ui::{ActionColorPrefs, UiSettings};
 
 use serde::{Deserialize, Serialize};
 use sqyre_domain::{
-    Bounded, CatalogItemSort, Choice, FieldKind, FieldMut, FieldRef, FieldType, HotkeyTrigger, Key,
-    WireEnum,
+    string_enum, Bounded, CatalogItemSort, Choice, FieldKind, FieldMut, FieldRef, FieldType,
+    HotkeyTrigger, Key, WireEnum,
 };
 
 fn io_error(path: std::path::PathBuf, error: crate::PersistError) -> SettingsError {
@@ -598,267 +598,85 @@ impl<E: RetainedChoice> WireEnum for Retained<E> {
     }
 }
 
-/// What a macro's hotkey does when pressed while a macro runs.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum HotkeyWhileRunning {
-    /// Extra presses are dropped while the macro runs.
-    #[default]
-    Ignore,
-    /// Pressing the hotkey again stops the run.
-    Stop,
-    /// Pressing the hotkey again restarts the macro.
-    Restart,
+/// Lets a [`Retained`] hold each of these string enums.
+macro_rules! retained_choices {
+    ($($Name:ident),+ $(,)?) => {$(
+        impl RetainedChoice for $Name {
+            const CHOICES: &'static [Choice] = $Name::CHOICES;
+
+            fn try_parse_word(word: &str) -> Option<Self> {
+                $Name::try_parse(word)
+            }
+
+            fn wire_of(&self) -> &'static str {
+                self.as_str()
+            }
+
+            fn label_of(&self) -> &'static str {
+                self.label()
+            }
+        }
+    )+};
 }
 
-impl RetainedChoice for HotkeyWhileRunning {
-    const CHOICES: &'static [Choice] = &[
-        Choice {
-            wire: "ignore",
-            label: "Ignore",
-        },
-        Choice {
-            wire: "stop",
-            label: "Stop the run",
-        },
-        Choice {
-            wire: "restart",
-            label: "Restart",
-        },
-    ];
+retained_choices!(
+    CatalogItemSort,
+    HotkeyTrigger,
+    HotkeyWhileRunning,
+    ListSort,
+    UiDensity,
+    UiFontFamily,
+);
 
-    fn try_parse_word(word: &str) -> Option<Self> {
-        match word.trim().to_ascii_lowercase().as_str() {
-            "ignore" => Some(Self::Ignore),
-            "stop" => Some(Self::Stop),
-            "restart" => Some(Self::Restart),
-            _ => None,
-        }
-    }
-
-    fn wire_of(&self) -> &'static str {
-        match self {
-            Self::Ignore => "ignore",
-            Self::Stop => "stop",
-            Self::Restart => "restart",
-        }
-    }
-
-    fn label_of(&self) -> &'static str {
-        match self {
-            Self::Ignore => "Ignore",
-            Self::Stop => "Stop the run",
-            Self::Restart => "Restart",
-        }
+string_enum! {
+    /// What a macro's hotkey does when pressed while a macro runs.
+    #[derive(Default)]
+    pub enum HotkeyWhileRunning {
+        /// Extra presses are dropped while the macro runs.
+        #[default]
+        Ignore = "ignore" => "Ignore",
+        /// Pressing the hotkey again stops the run.
+        Stop = "stop" => "Stop the run",
+        /// Pressing the hotkey again restarts the macro.
+        Restart = "restart" => "Restart",
     }
 }
 
-/// Spacing density for the theme's one gap.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum UiDensity {
-    /// Tight gaps.
-    Compact,
-    /// The default gap.
-    #[default]
-    Normal,
-    /// Loose gaps.
-    Spacious,
-}
-
-impl RetainedChoice for UiDensity {
-    const CHOICES: &'static [Choice] = &[
-        Choice {
-            wire: "compact",
-            label: "Compact",
-        },
-        Choice {
-            wire: "normal",
-            label: "Normal",
-        },
-        Choice {
-            wire: "spacious",
-            label: "Spacious",
-        },
-    ];
-
-    fn try_parse_word(word: &str) -> Option<Self> {
-        match word.trim().to_ascii_lowercase().as_str() {
-            "compact" => Some(Self::Compact),
-            "normal" => Some(Self::Normal),
-            "spacious" => Some(Self::Spacious),
-            _ => None,
-        }
-    }
-
-    fn wire_of(&self) -> &'static str {
-        match self {
-            Self::Compact => "compact",
-            Self::Normal => "normal",
-            Self::Spacious => "spacious",
-        }
-    }
-
-    fn label_of(&self) -> &'static str {
-        match self {
-            Self::Compact => "Compact",
-            Self::Normal => "Normal",
-            Self::Spacious => "Spacious",
-        }
+string_enum! {
+    /// Spacing density for the theme's one gap.
+    #[derive(Default)]
+    pub enum UiDensity {
+        /// Tight gaps.
+        Compact = "compact" => "Compact",
+        /// The default gap.
+        #[default]
+        Normal = "normal" => "Normal",
+        /// Loose gaps.
+        Spacious = "spacious" => "Spacious",
     }
 }
 
-/// The UI text font family.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum UiFontFamily {
-    /// The standard UI font.
-    #[default]
-    Standard,
-    /// Monospace for all UI text.
-    Monospace,
-}
-
-impl RetainedChoice for UiFontFamily {
-    const CHOICES: &'static [Choice] = &[
-        Choice {
-            wire: "standard",
-            label: "Standard",
-        },
-        Choice {
-            wire: "monospace",
-            label: "Monospace",
-        },
-    ];
-
-    fn try_parse_word(word: &str) -> Option<Self> {
-        match word.trim().to_ascii_lowercase().as_str() {
-            "standard" => Some(Self::Standard),
-            "monospace" => Some(Self::Monospace),
-            _ => None,
-        }
-    }
-
-    fn wire_of(&self) -> &'static str {
-        match self {
-            Self::Standard => "standard",
-            Self::Monospace => "monospace",
-        }
-    }
-
-    fn label_of(&self) -> &'static str {
-        match self {
-            Self::Standard => "Standard",
-            Self::Monospace => "Monospace",
-        }
+string_enum! {
+    /// The UI text font family.
+    #[derive(Default)]
+    pub enum UiFontFamily {
+        /// The standard UI font.
+        #[default]
+        Standard = "standard" => "Standard",
+        /// Monospace for all UI text.
+        Monospace = "monospace" => "Monospace",
     }
 }
 
-/// A list's name order.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum ListSort {
-    /// A–Z by name key.
-    #[default]
-    Ascending,
-    /// Z–A by name key.
-    Descending,
-}
-
-impl RetainedChoice for ListSort {
-    const CHOICES: &'static [Choice] = &[
-        Choice {
-            wire: "ascending",
-            label: "A to Z",
-        },
-        Choice {
-            wire: "descending",
-            label: "Z to A",
-        },
-    ];
-
-    fn try_parse_word(word: &str) -> Option<Self> {
-        match word.trim().to_ascii_lowercase().as_str() {
-            "ascending" => Some(Self::Ascending),
-            "descending" => Some(Self::Descending),
-            _ => None,
-        }
-    }
-
-    fn wire_of(&self) -> &'static str {
-        match self {
-            Self::Ascending => "ascending",
-            Self::Descending => "descending",
-        }
-    }
-
-    fn label_of(&self) -> &'static str {
-        match self {
-            Self::Ascending => "A to Z",
-            Self::Descending => "Z to A",
-        }
-    }
-}
-
-impl RetainedChoice for HotkeyTrigger {
-    const CHOICES: &'static [Choice] = HotkeyTrigger::CHOICES;
-
-    fn try_parse_word(word: &str) -> Option<Self> {
-        Self::try_parse(word)
-    }
-
-    fn wire_of(&self) -> &'static str {
-        self.as_str()
-    }
-
-    fn label_of(&self) -> &'static str {
-        self.label()
-    }
-}
-
-impl RetainedChoice for CatalogItemSort {
-    const CHOICES: &'static [Choice] = &[
-        Choice {
-            wire: "name_asc",
-            label: "Name A→Z",
-        },
-        Choice {
-            wire: "name_desc",
-            label: "Name Z→A",
-        },
-        Choice {
-            wire: "footprint_large",
-            label: "Larger footprint",
-        },
-        Choice {
-            wire: "footprint_small",
-            label: "Smaller footprint",
-        },
-        Choice {
-            wire: "tags",
-            label: "Tags",
-        },
-    ];
-
-    fn try_parse_word(word: &str) -> Option<Self> {
-        match word.trim().to_ascii_lowercase().as_str() {
-            "name_asc" => Some(Self::NameAsc),
-            "name_desc" => Some(Self::NameDesc),
-            "footprint_large" => Some(Self::FootprintLarge),
-            "footprint_small" => Some(Self::FootprintSmall),
-            "tags" => Some(Self::Tags),
-            _ => None,
-        }
-    }
-
-    fn wire_of(&self) -> &'static str {
-        match self {
-            Self::NameAsc => "name_asc",
-            Self::NameDesc => "name_desc",
-            Self::FootprintLarge => "footprint_large",
-            Self::FootprintSmall => "footprint_small",
-            Self::Tags => "tags",
-        }
-    }
-
-    fn label_of(&self) -> &'static str {
-        self.label()
+string_enum! {
+    /// A list's name order.
+    #[derive(Default)]
+    pub enum ListSort {
+        /// A–Z by name key.
+        #[default]
+        Ascending = "ascending" => "A to Z",
+        /// Z–A by name key.
+        Descending = "descending" => "Z to A",
     }
 }
 
@@ -976,6 +794,64 @@ sound:
             reloaded.runtime.hotkey_while_running,
             Retained::Unknown("bogus".into())
         );
+    }
+
+    /// Each choice's stored word and label, in the order the dropdown
+    /// lists them. The words are what settings files hold.
+    #[test]
+    fn every_choice_keeps_its_stored_word_and_label() {
+        fn check<E: RetainedChoice>(expected: &[(E, &str, &str)]) {
+            let listed: Vec<_> = E::CHOICES.iter().map(|c| (c.wire, c.label)).collect();
+            let words: Vec<_> = expected.iter().map(|(_, w, l)| (*w, *l)).collect();
+            assert_eq!(listed, words);
+            for (value, word, label) in expected {
+                let known = Retained::Known(value.clone());
+                assert_eq!(WireEnum::wire(&known), *word);
+                assert_eq!(WireEnum::label(&known), *label);
+                assert_eq!(serde_yaml::to_string(&known).unwrap(), format!("{word}\n"));
+                for spelled in [word.to_string(), format!("'  {} '", word.to_uppercase())] {
+                    let read: Retained<E> = serde_yaml::from_str(&spelled).unwrap();
+                    assert_eq!(read, known, "{spelled}");
+                }
+            }
+        }
+        check(&[
+            (HotkeyWhileRunning::Ignore, "ignore", "Ignore"),
+            (HotkeyWhileRunning::Stop, "stop", "Stop the run"),
+            (HotkeyWhileRunning::Restart, "restart", "Restart"),
+        ]);
+        check(&[
+            (HotkeyTrigger::Press, "press", "On press"),
+            (HotkeyTrigger::Release, "release", "On release"),
+        ]);
+        check(&[
+            (UiDensity::Compact, "compact", "Compact"),
+            (UiDensity::Normal, "normal", "Normal"),
+            (UiDensity::Spacious, "spacious", "Spacious"),
+        ]);
+        check(&[
+            (UiFontFamily::Standard, "standard", "Standard"),
+            (UiFontFamily::Monospace, "monospace", "Monospace"),
+        ]);
+        check(&[
+            (ListSort::Ascending, "ascending", "A to Z"),
+            (ListSort::Descending, "descending", "Z to A"),
+        ]);
+        check(&[
+            (CatalogItemSort::NameAsc, "name_asc", "Name A→Z"),
+            (CatalogItemSort::NameDesc, "name_desc", "Name Z→A"),
+            (
+                CatalogItemSort::FootprintLarge,
+                "footprint_large",
+                "Larger footprint",
+            ),
+            (
+                CatalogItemSort::FootprintSmall,
+                "footprint_small",
+                "Smaller footprint",
+            ),
+            (CatalogItemSort::Tags, "tags", "Tags"),
+        ]);
     }
 
     #[test]

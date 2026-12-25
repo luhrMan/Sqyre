@@ -198,36 +198,17 @@ pub fn ordered_item_targets(
         .collect()
 }
 
-/// Simple single-key order for Data Editor / catalog item grids.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum CatalogItemSort {
-    #[default]
-    NameAsc,
-    NameDesc,
-    FootprintLarge,
-    FootprintSmall,
-    /// Tag priority list, then name A→Z within each rank (see `tag_priority`).
-    Tags,
-}
-
-impl CatalogItemSort {
-    pub const ALL: &'static [Self] = &[
-        Self::NameAsc,
-        Self::NameDesc,
-        Self::FootprintLarge,
-        Self::FootprintSmall,
-        Self::Tags,
-    ];
-
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::NameAsc => "Name A→Z",
-            Self::NameDesc => "Name Z→A",
-            Self::FootprintLarge => "Larger footprint",
-            Self::FootprintSmall => "Smaller footprint",
-            Self::Tags => "Tags",
-        }
+crate::string_enum! {
+    /// Simple single-key order for Data Editor / catalog item grids.
+    #[derive(Default)]
+    pub enum CatalogItemSort {
+        #[default]
+        NameAsc = "name_asc" => "Name A→Z",
+        NameDesc = "name_desc" => "Name Z→A",
+        FootprintLarge = "footprint_large" => "Larger footprint",
+        FootprintSmall = "footprint_small" => "Smaller footprint",
+        /// Tag priority list, then name A→Z within each rank (see `tag_priority`).
+        Tags = "tags" => "Tags",
     }
 }
 
