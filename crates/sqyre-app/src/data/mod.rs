@@ -5,7 +5,7 @@ mod atlas;
 mod button;
 pub(crate) mod draft;
 pub(crate) mod entities;
-pub(crate) mod image_picker;
+mod image_picker;
 pub(crate) mod images;
 pub(crate) mod lists;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -30,6 +30,7 @@ use atlas::AtlasLists;
 use button::ButtonMacro;
 use draft::{DataDesired, DataDraft, Form};
 use entities::{data_target_at, name_in, DataTarget};
+use image_picker::{ImagePickTarget, ImagePicker};
 use images::Images;
 use lists::{active_bucket, Lists};
 use window_picker::RunningProgram;
@@ -47,6 +48,7 @@ pub(crate) struct DataPage {
     atlas: AtlasLists,
     images: Images,
     running: RunningProgram,
+    image_picker: ImagePicker,
 }
 
 /// What is selected on the page. It belongs to the loaded library; a
@@ -85,6 +87,8 @@ pub(crate) struct Shown<'a> {
     pub(crate) atlas: atlas::Shown<'a>,
     pub(crate) images: images::Shown<'a>,
     pub(crate) running: window_picker::Shown<'a>,
+    /// An image is being picked, so no other can be.
+    pub(crate) picking_image: bool,
     /// The selected program that does not load: its name and why.
     pub(crate) broken: Option<(String, String)>,
     pub(crate) selected_path: Option<Path>,
@@ -103,6 +107,7 @@ impl DataPage {
             atlas: AtlasLists::default(),
             images: Images::default(),
             running: RunningProgram::default(),
+            image_picker: ImagePicker::default(),
         }
     }
 
@@ -114,6 +119,7 @@ impl DataPage {
         self.atlas = AtlasLists::default();
         self.images.reload();
         self.running = RunningProgram::default();
+        self.image_picker = ImagePicker::default();
     }
 
     /// Take the item list's order from other settings.
@@ -311,13 +317,17 @@ impl DataPage {
 
     /// Take what the page's jobs finished. Leaving a form, `showing` its
     /// page or not, closes what was opened from it (`surfaces.md`).
-    pub(crate) fn poll(&mut self, core: &Core, showing: Showing) {
+    pub(crate) fn poll(&mut self, core: &mut Core, showing: Showing) {
         let edited = self.form.program(self.selection.program);
         let edited = edited.filter(|_| showing.page && self.tab == DataTab::Programs);
         if self.running.picks_for() != edited.map(OpenDraft::id) {
             self.running.close_picker();
         }
         self.running.poll(core, edited);
+        let picks = ImagePickTarget::on(self.tab, &self.selection).filter(|_| showing.page);
+        if let Some(made) = self.image_picker.poll(core, picks) {
+            self.selection.variant = Some(made);
+        }
     }
 
     /// Bind the edited program to `binding`'s window (unsaved until Save,
@@ -571,9 +581,16 @@ impl DataPage {
         data_target_at(path)?.delete_op(library)
     }
 
-    /// A control of the page changed: the running-program row and its
-    /// window picker, a list's search, a name, else a field of the form.
-    pub(crate) fn control_edited(&mut self, core: &mut Core, path: &Path) {
+    /// A control of the page changed: a form's image pick, the
+    /// running-program row and its window picker, a list's search, a name,
+    /// else a field of the form.
+    pub(crate) fn control_edited(&mut self, core: &mut Core, gate: &Gate, path: &Path) {
+        if path.has_field("variant-pick") || path.has_field("mask-pick") {
+            if let Some(target) = ImagePickTarget::on(self.tab, &self.selection) {
+                self.image_picker.start(&core.platform, target, gate);
+            }
+            return;
+        }
         if path.has_field("window-search") {
             return self
                 .running
@@ -751,6 +768,7 @@ impl DataPage {
             atlas: self.atlas.view(),
             images: self.images.view(library, self.form.draft()),
             running: self.running.view(),
+            picking_image: self.image_picker.is_picking(),
             form: self.form.view(),
             button_macro: self.button_macro.view(),
         }

@@ -84,7 +84,6 @@ use catalog::{
 use confirms::{PendingDelete, PendingReplace};
 use data::draft::DataDraft;
 use data::entities::data_target_at;
-use data::image_picker::PendingImagePick;
 use data::{DataEdits, DataPage};
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
@@ -199,9 +198,6 @@ pub struct SqyreApp {
     followed_window: Option<sqyre_ports::WindowInfo>,
     palette: Palette,
     logs: LogsWindow,
-    /// An image pick running on a job for the item or mask form,
-    /// while its dialog is unanswered.
-    image_pick: Option<PendingImagePick>,
 }
 
 impl SqyreApp {
@@ -325,7 +321,6 @@ impl SqyreApp {
             followed_window: None,
             palette: Palette::default(),
             logs: LogsWindow::default(),
-            image_pick: None,
         };
         if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
@@ -751,18 +746,8 @@ impl SqyreApp {
             }
             return;
         }
-        // The Data Editor's image picks (`data-editor-forms.md`):
-        // the item and mask forms' Pick buttons start a pick on a
-        // job; removing a mask's image asks first, like every
-        // delete of saved data (`surfaces.md`).
-        if path.has_field("variant-pick") {
-            self.start_variant_pick();
-            return;
-        }
-        if path.has_field("mask-pick") {
-            self.start_mask_pick();
-            return;
-        }
+        // Removing a mask's image asks first, like every delete of
+        // saved data (`surfaces.md`).
         if path.has_field("mask-image-remove") {
             self.request_delete(path);
             return;
@@ -880,7 +865,8 @@ impl SqyreApp {
                 }
                 return;
             }
-            self.data.control_edited(&mut self.core, path);
+            let gate = self.gate();
+            self.data.control_edited(&mut self.core, &gate, path);
             return;
         }
         if path.has_field("record-start") {
@@ -1256,9 +1242,8 @@ impl App for SqyreApp {
         self.drain_record_request();
         self.sync_prompt();
         self.logs.sync(&self.core);
-        self.data.poll(&self.core, self.showing(PageKind::Data));
-        self.sync_image_pick();
-        self.poll_image_pick();
+        let showing = self.showing(PageKind::Data);
+        self.data.poll(&mut self.core, showing);
         self.poll_tools();
         self.poll_looks();
         self.poll_backups(std::time::SystemTime::now());
@@ -1353,7 +1338,6 @@ impl App for SqyreApp {
             Some({
                 let entity_path = self.data.scope();
                 let rename_enabled = self.command_enabled(&entity_path, Command::Rename);
-                let image_actions_enabled = self.gate().may_change() && self.image_pick.is_none();
                 let variant_rename_enabled = self
                     .data
                     .variant()
@@ -1387,6 +1371,7 @@ impl App for SqyreApp {
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
                 let shown = self.data.view(library, &self.core.settings.value.ui);
+                let image_actions_enabled = gate.may_change() && !shown.picking_image;
                 let dirty = shown.form.dirty;
                 let (body, program_form) = match shown.form.draft {
                     Some(DataDraft::Item(open)) => (

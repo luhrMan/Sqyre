@@ -29,7 +29,9 @@ fn write_pick(dir: &tempfile::TempDir, name: &str, bytes: &[u8]) -> PathBuf {
 fn pick(harness: &mut sqyre_ui::test::Harness<SqyreApp>, label: &str) {
     harness.click_label(label);
     harness.run_steps(2);
-    settle(harness, "the picked file", |app| app.image_pick.is_none());
+    settle(harness, "the picked file", |app| {
+        !app.data.image_picker.is_picking()
+    });
     harness.run_steps(2);
 }
 

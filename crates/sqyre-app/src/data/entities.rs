@@ -215,7 +215,7 @@ fn commit_new_entity(
 }
 
 /// Commit `op`, which makes a variant of `item`, and find the one it made.
-pub(crate) fn commit_new_variant(
+pub(super) fn commit_new_variant(
     core: &mut Core,
     op: Op,
     scope: &Path,

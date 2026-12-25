@@ -489,7 +489,8 @@ pub(crate) fn data_draft(app: &mut SqyreApp) -> &mut DataDraft {
 /// Change what the Data Editor's open form edits.
 pub(crate) fn edit_data(app: &mut SqyreApp, edit: impl FnOnce(&mut DataDraft)) {
     edit(data_draft(app));
-    app.data.control_edited(&mut app.core, &Path::root());
+    let gate = app.gate();
+    app.data.control_edited(&mut app.core, &gate, &Path::root());
 }
 
 /// The Macros page's own parts as they show, to read and edit through.

@@ -12,40 +12,67 @@ use sqyre_ports::{FileFilter, FilePickError, FilePickRequest, PickOutcome};
 use sqyre_ui::{JobId, Path};
 
 use super::entities::commit_new_variant;
+use super::{ProgramId, Selection, VariantId};
+use crate::core::{Core, Platform};
+use crate::gate::Gate;
 use crate::view::data::{DataSelection, DataTab};
-use crate::view::PageKind;
-use crate::SqyreApp;
 
-/// An image pick running on a job for one Data Editor form: a new
-/// icon variant's image in the item form, or a mask's image in the
-/// mask form (`data-editor-forms.md`). The native dialog replaces
-/// the window picker's list fetch; the answer lands the same way.
+/// Whose image is picked: a new icon variant's in the item form, or a
+/// mask's in the mask form (`data-editor-forms.md`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ImagePickTarget {
+pub(super) enum ImagePickTarget {
     Variant {
-        program: EntityId<kind::Program>,
+        program: ProgramId,
         item: EntityId<kind::Item>,
     },
     Mask {
-        program: EntityId<kind::Program>,
+        program: ProgramId,
         mask: EntityId<kind::Mask>,
     },
 }
 
 impl ImagePickTarget {
+    /// What the form of `selection` on `tab` picks an image for.
+    pub(super) fn on(tab: DataTab, selection: &Selection) -> Option<Self> {
+        let program = selection.program?;
+        match selection.entity? {
+            DataSelection::Item(item) if tab == DataTab::Items => {
+                Some(Self::Variant { program, item })
+            }
+            DataSelection::Mask(mask) if tab == DataTab::Masks => {
+                Some(Self::Mask { program, mask })
+            }
+            DataSelection::Item(_)
+            | DataSelection::Mask(_)
+            | DataSelection::Point(_)
+            | DataSelection::SearchArea(_)
+            | DataSelection::Atlas(_)
+            | DataSelection::OverlayButton(_) => None,
+        }
+    }
+
     /// The asking form's path, where a failed pick is a problem.
-    pub(crate) fn scope(self) -> Path {
+    fn scope(self) -> Path {
         match self {
-            ImagePickTarget::Variant { program, item } => DataSelection::Item(item).path(program),
-            ImagePickTarget::Mask { program, mask } => DataSelection::Mask(mask).path(program),
+            Self::Variant { program, item } => DataSelection::Item(item).path(program),
+            Self::Mask { program, mask } => DataSelection::Mask(mask).path(program),
+        }
+    }
+
+    /// The title of the file dialog.
+    fn title(self) -> &'static str {
+        match self {
+            Self::Variant { .. } => "Pick variant image",
+            Self::Mask { .. } => "Pick mask image",
         }
     }
 }
 
-/// A pick field while its job runs.
-pub(crate) struct PendingImagePick {
-    pub(crate) target: ImagePickTarget,
-    pub(crate) job: JobId,
+/// The image picks: one at a time, on a job, as its dialog blocks. It
+/// belongs to the loaded library.
+#[derive(Default)]
+pub(super) struct ImagePicker {
+    pending: Option<(ImagePickTarget, JobId)>,
 }
 
 /// One picked image, read and encoded as PNG on its job: its file's
@@ -172,181 +199,108 @@ fn picked_variant_name(
     EntityName::new(candidate)
 }
 
-impl SqyreApp {
-    /// The item form's pick: a new variant's image, picked off the
-    /// UI thread (the `FilePicker` blocks, so it rides a Job like
-    /// the window list, never a frame).
-    pub(crate) fn start_variant_pick(&mut self) {
-        let (Some(program), Some(DataSelection::Item(item))) =
-            (self.data.selection.program, self.data.selection.entity)
-        else {
-            return;
-        };
-        if self.page != PageKind::Data || self.data.tab != DataTab::Items {
-            return;
-        }
-        self.start_image_pick(
-            ImagePickTarget::Variant { program, item },
-            "Pick variant image",
-        );
-    }
-
-    /// The mask form's pick: the mask's image, replacing the one it
-    /// had. Same shape as the variant pick.
-    pub(crate) fn start_mask_pick(&mut self) {
-        let (Some(program), Some(DataSelection::Mask(mask))) =
-            (self.data.selection.program, self.data.selection.entity)
-        else {
-            return;
-        };
-        if self.page != PageKind::Data || self.data.tab != DataTab::Masks {
-            return;
-        }
-        self.start_image_pick(ImagePickTarget::Mask { program, mask }, "Pick mask image");
-    }
-
-    /// Run one image pick on a job: the dialog, then the picked
+impl ImagePicker {
+    /// Pick an image for `target` on a job: the dialog, then the picked
     /// file read and encoded as PNG off the UI thread. A second
     /// pick while one runs, or while a macro runs or the library
     /// is read-only, starts nothing (its button stands disabled).
-    fn start_image_pick(&mut self, target: ImagePickTarget, title: &'static str) {
-        if self.image_pick.is_some() || !self.gate().may_change() {
+    pub(super) fn start(&mut self, platform: &Platform, target: ImagePickTarget, gate: &Gate) {
+        if self.is_picking() || !gate.may_change() {
             return;
         }
-        let picker = self.core.platform.adapters.picker.clone();
+        let picker = platform.adapters.picker.clone();
         let request = FilePickRequest {
-            title: title.to_string(),
+            title: target.title().to_string(),
             start_dir: None,
             filter: FileFilter::Images,
         };
-        let job = self.core.platform.jobs.spawn(
-            move || -> Result<Option<PickedImage>, ImagePickError> {
+        let job = platform
+            .jobs
+            .spawn(move || -> Result<Option<PickedImage>, ImagePickError> {
                 match picker.pick_file(&request)? {
                     PickOutcome::Cancelled => Ok(None),
                     PickOutcome::Picked(path) => Ok(Some(picked_image_as_png(&path)?)),
                 }
-            },
-        );
-        self.image_pick = Some(PendingImagePick { target, job });
+            });
+        self.pending = Some((target, job));
     }
 
-    /// Forget a pick whose asking form is no longer showing (another
-    /// page, tab, program or entity): its answer, when it lands,
-    /// goes nowhere, like a closed window picker's list.
-    pub(crate) fn sync_image_pick(&mut self) {
-        let valid = self.image_pick.as_ref().is_some_and(|pending| {
-            self.page == PageKind::Data
-                && match pending.target {
-                    ImagePickTarget::Variant { program, item } => {
-                        self.data.tab == DataTab::Items
-                            && self.data.selection.program == Some(program)
-                            && self.data.selection.entity == Some(DataSelection::Item(item))
-                    }
-                    ImagePickTarget::Mask { program, mask } => {
-                        self.data.tab == DataTab::Masks
-                            && self.data.selection.program == Some(program)
-                            && self.data.selection.entity == Some(DataSelection::Mask(mask))
-                    }
-                }
-        });
-        if !valid {
-            self.image_pick = None;
-        }
+    /// Whether a pick waits for its answer.
+    pub(super) fn is_picking(&self) -> bool {
+        self.pending.is_some()
     }
 
-    /// Poll a finished pick job into its form: a cancel changes
-    /// nothing and reports nothing; a failure or an unreadable or
-    /// undecodable file is a problem at the form, with the draft
-    /// and the library untouched; a picked image commits through
-    /// the door as one undo step.
-    pub(crate) fn poll_image_pick(&mut self) {
-        let Some(pending) = self.image_pick.as_ref() else {
-            return;
-        };
-        if !self.core.platform.jobs.is_done(pending.job) {
-            return;
-        }
-        let pending = self.image_pick.take().expect("pick checked above");
-        let scope = pending.target.scope();
-        match self
-            .core
-            .platform
-            .jobs
-            .drain::<Result<Option<PickedImage>, ImagePickError>>(pending.job)
-        {
-            Some(Ok(Some(picked))) => match pending.target {
-                ImagePickTarget::Variant { program, item } => {
-                    self.apply_picked_variant(program, item, &picked, &scope)
-                }
-                ImagePickTarget::Mask { program, mask } => {
-                    self.apply_picked_mask_image(program, mask, &picked, &scope)
-                }
-            },
-            Some(Ok(None)) => {}
-            Some(Err(error)) => {
-                self.core
-                    .report
-                    .problems
-                    .lock()
-                    .error(scope, format!("Could not pick an image: {error}"));
-            }
-            None => {
-                self.core
-                    .report
-                    .problems
-                    .lock()
-                    .error(scope, "Could not pick an image: the pick result was lost");
-            }
-        }
-    }
-
-    /// A picked image becomes a new variant of `item` through the
-    /// door (its file written by persist in the same step), and is
-    /// selected afterwards like the other variant commands.
-    fn apply_picked_variant(
+    /// Take a finished pick into its form, while that is what `showing`
+    /// picks for; the answer of any other goes nowhere, like a closed
+    /// window picker's list. A cancel changes nothing and reports
+    /// nothing; a failure or an unreadable or undecodable file is a
+    /// problem at the form, with the draft and the library untouched; a
+    /// picked image commits through the door as one undo step. The icon
+    /// variant that made.
+    pub(super) fn poll(
         &mut self,
-        _program: EntityId<kind::Program>,
-        item: EntityId<kind::Item>,
-        picked: &PickedImage,
-        scope: &Path,
-    ) {
-        let library = self.core.library.handle.library().clone();
-        let Some(item_target) = library.target::<kind::Item>(item) else {
-            return;
+        core: &mut Core,
+        showing: Option<ImagePickTarget>,
+    ) -> Option<VariantId> {
+        self.pending.take_if(|(target, _)| Some(*target) != showing);
+        let jobs = &core.platform.jobs;
+        let (target, job) = self.pending.take_if(|(_, job)| jobs.is_done(*job))?;
+        let scope = target.scope();
+        let why = match jobs.drain::<Result<Option<PickedImage>, ImagePickError>>(job) {
+            Some(Ok(Some(picked))) => {
+                return match target {
+                    ImagePickTarget::Variant { item, .. } => {
+                        add_variant(core, item, &picked, &scope)
+                    }
+                    ImagePickTarget::Mask { mask, .. } => {
+                        set_mask_image(core, mask, picked, &scope);
+                        None
+                    }
+                }
+            }
+            Some(Ok(None)) => return None,
+            Some(Err(error)) => error.to_string(),
+            None => "the pick result was lost".to_string(),
         };
-        let name = picked_variant_name(&picked.stem, &library, item);
-        let op = Op::create::<PngImage>(
-            InItem {
-                item: item_target,
-                name,
-                overwrite: false,
-            },
-            PngImage::png(picked.png.clone()),
-        );
-        if let Some(id) = commit_new_variant(&mut self.core, op, scope, item) {
-            self.core.report.forget(scope);
-            self.data.selection.variant = Some(id);
-        }
+        let problem = format!("Could not pick an image: {why}");
+        core.report.error(scope, problem);
+        None
     }
+}
 
-    /// A picked image becomes `mask`'s image through the door: the
-    /// editor then previews over it with the geometry hidden,
-    /// exactly as for an image already on disk, and the stored
-    /// shape settings stay stored beneath it.
-    fn apply_picked_mask_image(
-        &mut self,
-        _program: EntityId<kind::Program>,
-        mask: EntityId<kind::Mask>,
-        picked: &PickedImage,
-        scope: &Path,
-    ) {
-        let library = self.core.library.handle.library().clone();
-        let Some(mask_target) = library.target::<kind::Mask>(mask) else {
-            return;
-        };
-        let op = Op::set_mask_image(mask_target, Some(PngImage::png(picked.png.clone())));
-        if self.core.commit(vec![op], scope) {
-            self.core.report.forget(scope);
-        }
+/// A picked image becomes a new variant of `item` through the
+/// door (its file written by persist in the same step).
+fn add_variant(
+    core: &mut Core,
+    item: EntityId<kind::Item>,
+    picked: &PickedImage,
+    scope: &Path,
+) -> Option<VariantId> {
+    let library = core.library.handle.library();
+    let op = Op::create::<PngImage>(
+        InItem {
+            item: library.target::<kind::Item>(item)?,
+            name: picked_variant_name(&picked.stem, library, item),
+            overwrite: false,
+        },
+        PngImage::png(picked.png.clone()),
+    );
+    let made = commit_new_variant(core, op, scope, item)?;
+    core.report.forget(scope);
+    Some(made)
+}
+
+/// A picked image becomes `mask`'s image through the door: the
+/// editor then previews over it with the geometry hidden,
+/// exactly as for an image already on disk, and the stored
+/// shape settings stay stored beneath it.
+fn set_mask_image(core: &mut Core, mask: EntityId<kind::Mask>, picked: PickedImage, scope: &Path) {
+    let library = core.library.handle.library();
+    let Some(mask) = library.target::<kind::Mask>(mask) else {
+        return;
+    };
+    let op = Op::set_mask_image(mask, Some(PngImage::png(picked.png)));
+    if core.commit(vec![op], scope) {
+        core.report.forget(scope);
     }
 }
