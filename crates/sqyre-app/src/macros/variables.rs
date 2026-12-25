@@ -3,9 +3,10 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, EntityName};
+use sqyre_domain::EntityName;
 use sqyre_persist::Op;
 use sqyre_ui::ProblemMark;
+use sqyre_validate::ValidateError;
 
 use crate::view::macros::{variable_path, VariableRow};
 use crate::SqyreApp;
@@ -52,6 +53,18 @@ impl SqyreApp {
         }
     }
 
+    /// Why the edited starting value cannot be saved, when it cannot.
+    pub(crate) fn var_start_error(&self) -> Option<ValidateError> {
+        let draft = self.var_draft.get()?;
+        if sqyre_validate::number_variable_start_ok(&draft.value) {
+            return None;
+        }
+        let id = draft.target().id();
+        let row = self.variable_rows.iter().find(|row| row.id == id);
+        let name = EntityName::new(row.map_or("", |row| row.name.as_str()));
+        Some(ValidateError::NumberVariableStart { name })
+    }
+
     pub(crate) fn save_var(&mut self) {
         if !self.var_draft.is_dirty() {
             return;
@@ -59,19 +72,11 @@ impl SqyreApp {
         let Some(draft) = self.var_draft.get().cloned() else {
             return;
         };
-        let variable_id = draft.target().id();
-        let scope = variable_path(variable_id);
-        // The Number-start check is this draft's own gate: an unusable
-        // start keeps the draft for fixing (the walk shows the row's
-        // problem; saving elsewhere would not rewrite it either way).
-        if !sqyre_validate::number_variable_start_ok(&draft.value) {
-            let name = self
-                .variable_rows
-                .iter()
-                .find(|row| row.id == variable_id)
-                .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
-                .unwrap_or_else(|| EntityName::new(""));
-            let error = sqyre_validate::ValidateError::NumberVariableStart { name };
+        let scope = variable_path(draft.target().id());
+        // This draft's own gate: an unusable start keeps the draft for
+        // fixing (the walk shows the row's problem; saving elsewhere
+        // would not rewrite it either way).
+        if let Some(error) = self.var_start_error() {
             self.core.report.error(scope, error.to_string());
             return;
         }

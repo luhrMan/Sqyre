@@ -1762,21 +1762,11 @@ impl SqyreApp {
             && self.var_draft.get().is_some()
         {
             self.var_draft.measure();
-            if let (Some(variable_id), Some(draft)) = (self.selected_variable, self.var_draft.get())
-            {
-                let scope = variable_path(variable_id);
+            if let Some(draft) = self.var_draft.get() {
+                let scope = variable_path(draft.target().id());
                 self.core.report.forget(&scope);
-                if !sqyre_validate::number_variable_start_ok(&draft.value) {
-                    let name = self
-                        .variable_rows
-                        .iter()
-                        .find(|row| row.id == variable_id)
-                        .map(|row| EntityName::<kind::Variable>::new(row.name.clone()))
-                        .unwrap_or_else(|| EntityName::new(""));
-                    self.core.report.problems.lock().error(
-                        scope,
-                        sqyre_validate::ValidateError::NumberVariableStart { name }.to_string(),
-                    );
+                if let Some(error) = self.var_start_error() {
+                    self.core.report.error(scope, error.to_string());
                 }
             }
             return;
