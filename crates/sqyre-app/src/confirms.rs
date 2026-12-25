@@ -611,11 +611,20 @@ impl SqyreApp {
         let refused = self
             .gate()
             .refuses(&self.core.report, restore_path(), "restore a backup");
-        if refused || !self.backup.restore(&self.core.report, mode) {
+        if refused {
             return;
         }
-        match Settings::load(&self.core.library.data_dir) {
-            Ok(settings) => self.adopt_settings(SettingsStore::new(settings, false)),
+        // The restore keeps some of them, and none may land on top of it.
+        self.core.settings.file().write_now();
+        if !self.backup.restore(&self.core.report, mode) {
+            return;
+        }
+        let data_dir = &self.core.library.data_dir;
+        match Settings::load(data_dir) {
+            Ok(settings) => {
+                let store = SettingsStore::new(settings, data_dir, false);
+                self.adopt_settings(store);
+            }
             Err(error) => self
                 .core
                 .report

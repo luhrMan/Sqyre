@@ -4,12 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{kind, EntityName, MacroMeta, NameKey, ProgramMeta, TagName};
-use sqyre_persist::{DataDir, ListSort, Op, Retained, Settings};
+use sqyre_persist::{DataDir, ListSort, Op, Retained};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, first_macro, fixture_app, insert_action, macro_named,
-    macro_names, macros_view, tagged_macro, ONE_PIXEL_PNG,
+    macro_names, macros_view, saved_settings, tagged_macro, ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{env, view, SqyreApp};
@@ -22,7 +22,7 @@ fn sort_toggle_persists_the_choice() {
     harness.click_label("Sorted macros A to Z");
     harness.run_steps(2);
     let state = harness.state();
-    let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
+    let loaded = saved_settings(state);
     assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
 }
 

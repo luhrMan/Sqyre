@@ -5,14 +5,14 @@ mod edits;
 use std::path::PathBuf;
 
 use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
-use sqyre_persist::{DataDir, LibraryHandle, Op, Settings};
+use sqyre_persist::{DataDir, LibraryHandle, Op};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
 use crate::macros::MacroEdits;
 use crate::test_support::{
     app_with_macro, data_view, edit_action, fixture_app, macro_names, macro_rows, macros_view,
-    settings_view, tagged_macro,
+    saved_settings, settings_view, tagged_macro,
 };
 use crate::view::macros::MacroListRow;
 use crate::view::PageKind;
@@ -315,8 +315,7 @@ fn side_panels_close_and_their_open_state_is_saved() {
         harness.label_rects("Blur").is_empty(),
         "the closed panel stays closed across a derived refresh"
     );
-    let loaded = sqyre_persist::Settings::load(&harness.state().core.library.data_dir)
-        .expect("settings load");
+    let loaded = saved_settings(harness.state());
     assert!(
         loaded.ui.left_panel_open && !loaded.ui.right_panel_open,
         "the open states persisted: left {} right {}",
@@ -346,8 +345,7 @@ fn a_double_click_on_a_side_panels_edge_closes_it() {
     harness.double_click_at(middle(right));
     harness.run_steps(4);
     assert!(harness.has_label("Show right panel"));
-    let loaded = sqyre_persist::Settings::load(&harness.state().core.library.data_dir)
-        .expect("settings load");
+    let loaded = saved_settings(harness.state());
     assert!(!loaded.ui.left_panel_open && !loaded.ui.right_panel_open);
 }
 
@@ -881,7 +879,7 @@ fn leaving_a_page_closes_its_logs_and_polling_keeps_running() {
     state.core.settings.value.runtime.panic_key =
         Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     state.apply(vec![]);
-    let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
+    let loaded = saved_settings(state);
     assert!(
         matches!(
             &loaded.runtime.panic_key,

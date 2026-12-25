@@ -5,7 +5,7 @@ use sqyre_persist::DataDir;
 use sqyre_ui::{App, Intent, Path, Segment, SortDir};
 
 use super::theme;
-use crate::test_support::{fixture_app, macros_view};
+use crate::test_support::{fixture_app, macros_view, saved_settings};
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -19,15 +19,13 @@ fn settings_save_only_when_they_change() {
     assert!(!file.exists(), "an unchanged settings writes nothing");
     *macros_view(&mut app).list.sort = SortDir::Descending;
     app.apply(vec![]);
+    app.core.settings.file().write_now();
     let text = std::fs::read_to_string(&file).expect("settings saved");
     assert!(text.contains("macro_sort: descending"), "{text}");
-    assert_eq!(app.core.settings.value, app.core.settings.saved);
+    std::fs::remove_file(&file).expect("take the file away");
     app.apply(vec![]);
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap(),
-        text,
-        "a second unchanged batch rewrites nothing"
-    );
+    app.core.settings.file().write_now();
+    assert!(!file.exists(), "a second unchanged batch rewrites nothing");
 }
 
 #[test]
@@ -68,6 +66,17 @@ fn an_unusable_settings_value_loads_as_written_and_is_reported() {
     );
 }
 
+#[test]
+fn quitting_writes_the_settings_that_still_wait() {
+    let (mut app, dir) = fixture_app();
+    app.core.settings.value.runtime.loop_limit = 5;
+    app.apply(vec![]);
+    app.exit();
+    let data = DataDir::at(dir.path().join("data"));
+    let reopened = SqyreApp::load_headless(&data).expect("app loads");
+    assert_eq!(reopened.core.settings.value.runtime.loop_limit, 5);
+}
+
 /// A settings save that fails says so, instead of dropping
 /// the error (settings-preferences.md).
 #[test]
@@ -79,6 +88,8 @@ fn settings_save_failure_is_reported() {
     app.core.settings.value.runtime.panic_key =
         Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
     app.apply(vec![]);
+    app.core.settings.file().write_now();
+    app.poll();
     let problems = app.core.report.problems.lock();
     let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
     assert!(
@@ -138,8 +149,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
     }
     harness.run_steps(1);
     let state = harness.state();
-    let text = std::fs::read_to_string(state.core.library.data_dir.settings_file()).expect("saved");
-    assert!(text.contains("loop_limit: 5"), "{text}");
+    assert_eq!(saved_settings(state).runtime.loop_limit, 5);
     // The panic row shows the stored key and can turn it off.
     assert!(harness.has_label_contains("Panic key"));
     harness.click_label("Turn off");

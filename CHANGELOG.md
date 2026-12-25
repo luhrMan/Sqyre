@@ -51,6 +51,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The close match distance can be set back to 0, the matcher's own distance.
 - An action color in Settings that cannot be read is marked.
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
+- Choosing another macro or changing a setting no longer waits for the disk.
 
 ### Removed
 

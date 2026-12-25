@@ -261,7 +261,7 @@ impl SqyreApp {
                 jobs,
             },
             report: Report::new(problems),
-            settings: SettingsStore::new(settings, settings_error.is_some()),
+            settings: SettingsStore::new(settings, data_dir, settings_error.is_some()),
             cx,
         };
         let overlay = OverlaySync::new(&core, shell_events.clone());
@@ -1010,6 +1010,7 @@ impl App for SqyreApp {
     type Root<'a> = ShellRootView<'a>;
 
     fn poll(&mut self) {
+        self.core.settings.report_failure(&self.core.report);
         self.adopt_overlay_run();
         self.poll_run();
         self.poll_tray();
@@ -1163,11 +1164,7 @@ impl App for SqyreApp {
         self.feedback.follow_settings(&mut self.core);
         self.sync_startup();
         self.macros.keep_last(&mut self.core);
-        if self
-            .core
-            .settings
-            .save(&self.core.library.data_dir, &self.core.report)
-        {
+        if self.core.settings.save(&self.core.platform.jobs) {
             self.overlay.follow_settings(&self.core);
             self.data.rebuild_programs(&self.core);
         }
@@ -1185,6 +1182,10 @@ impl App for SqyreApp {
 
     fn jobs(&self) -> &Jobs {
         &self.core.platform.jobs
+    }
+
+    fn exit(&mut self) {
+        self.core.settings.file().write_now();
     }
 }
 

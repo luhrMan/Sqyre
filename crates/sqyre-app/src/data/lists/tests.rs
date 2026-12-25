@@ -3,12 +3,13 @@
 use std::path::PathBuf;
 
 use sqyre_domain::{ActionKind, EntityKind, ItemRef, NameKey, ProgramEntityKind};
-use sqyre_persist::{DataDir, Retained, Settings};
+use sqyre_persist::{DataDir, Retained};
 use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, data_view,
-    edit_action, fixture_app, open_data_editor, program_named, search_palette, select_program,
+    edit_action, fixture_app, open_data_editor, program_named, saved_settings, search_palette,
+    select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -191,7 +192,7 @@ fn data_editor_items_sort_toggle_persists_the_name_order() {
         sqyre_domain::CatalogItemSort::NameDesc,
         "the toggle folds back into the persisted choice"
     );
-    let loaded = Settings::load(&state.core.library.data_dir).expect("settings load");
+    let loaded = saved_settings(state);
     assert_eq!(
         loaded.ui.data_editor_items_sort,
         state.core.settings.value.ui.data_editor_items_sort

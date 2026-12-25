@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
@@ -294,45 +295,118 @@ impl Report {
 /// (after each intent batch, when changed).
 pub(crate) struct SettingsStore {
     pub(crate) value: Settings,
-    /// The settings as last saved to disk; a save happens only when
-    /// `value` differs from this.
-    pub(crate) saved: Settings,
-    /// The settings as last attempted to save; a failed save is not
-    /// retried until the settings change again.
-    attempted: Settings,
+    /// The settings as last handed to `file`. A failed write is not tried
+    /// again until the settings change again.
+    settled: Settings,
     /// Whether saving is blocked (the file did not load).
     blocked: bool,
+    file: SettingsFile,
 }
 
 impl SettingsStore {
-    /// `value` as loaded, or the defaults standing in for a file that
-    /// did not load, which is then never written over.
-    pub(crate) fn new(value: Settings, blocked: bool) -> Self {
+    /// `value` as loaded from `data_dir`, or the defaults standing in for a
+    /// file that did not load, which is then never written over.
+    pub(crate) fn new(value: Settings, data_dir: &DataDir, blocked: bool) -> Self {
         Self {
-            saved: value.clone(),
-            attempted: value.clone(),
+            settled: value.clone(),
             value,
             blocked,
+            file: SettingsFile::new(data_dir.clone()),
         }
     }
 
-    /// Save the settings when they differ from the last save, and once
-    /// per distinct value, so a failing save is reported once and not per
-    /// frame. Whether they were saved.
-    pub(crate) fn save(&mut self, data_dir: &DataDir, report: &Report) -> bool {
-        if self.blocked || self.value == self.saved || self.value == self.attempted {
+    /// Have the settings written in the background when they differ from
+    /// the last time. Whether they did.
+    pub(crate) fn save(&mut self, jobs: &Jobs) -> bool {
+        if self.blocked || self.value == self.settled {
             return false;
         }
-        self.attempted = self.value.clone();
-        match self.value.save(data_dir) {
-            Ok(()) => {
-                self.saved = self.value.clone();
-                true
-            }
-            Err(error) => {
-                report.error(Path::root(), format!("Failed to save settings: {error}"));
-                false
-            }
+        self.settled = self.value.clone();
+        self.file.write_soon(self.value.clone(), jobs);
+        true
+    }
+
+    /// The file they are written to, for what reads the data folder.
+    pub(crate) fn file(&self) -> SettingsFile {
+        self.file.clone()
+    }
+
+    /// Report the write that failed since the last time, if one did.
+    pub(crate) fn report_failure(&self, report: &Report) {
+        if let Some(problem) = self.file.0.failed.lock().take() {
+            report.error(Path::root(), problem);
         }
     }
 }
+
+/// How long a write waits for more changes to go with it.
+const SETTINGS_PAUSE: Duration = Duration::from_millis(250);
+
+/// `settings.yaml`, written off the UI thread: the disk can take most of a
+/// second, and no frame waits for it. Every clone is the same file.
+#[derive(Clone)]
+pub(crate) struct SettingsFile(Arc<SettingsFileState>);
+
+struct SettingsFileState {
+    data_dir: DataDir,
+    /// The newest settings still to be written.
+    waiting: Mutex<Option<Settings>>,
+    /// Held while writing, so that writes land in order.
+    writing: Mutex<()>,
+    /// Why the last write failed, until it is reported.
+    failed: Mutex<Option<String>>,
+}
+
+impl SettingsFile {
+    fn new(data_dir: DataDir) -> Self {
+        Self(Arc::new(SettingsFileState {
+            data_dir,
+            waiting: Mutex::new(None),
+            writing: Mutex::new(()),
+            failed: Mutex::new(None),
+        }))
+    }
+
+    /// Write `settings` after a pause, or what replaced them by then.
+    fn write_soon(&self, settings: Settings, jobs: &Jobs) {
+        if self.0.waiting.lock().replace(settings).is_some() {
+            return;
+        }
+        // Weak: settings that were read again have another file, and only
+        // that one is written.
+        let file = Arc::downgrade(&self.0);
+        let wake = jobs.clone();
+        jobs.detach(move || {
+            std::thread::sleep(SETTINGS_PAUSE);
+            let Some(file) = file.upgrade().map(Self) else {
+                return;
+            };
+            file.write_now();
+            if file.0.failed.lock().is_some() {
+                wake.wake();
+            }
+        });
+    }
+
+    /// Write what waits, on this thread. After it the file holds the
+    /// settings last saved, unless they could not be written.
+    pub(crate) fn write_now(&self) {
+        let _writing = self.0.writing.lock();
+        let Some(settings) = self.0.waiting.lock().take() else {
+            return;
+        };
+        let started = Instant::now();
+        let written = settings.save(&self.0.data_dir);
+        let took = format!("{:.1}", started.elapsed().as_secs_f64() * 1000.0);
+        let saved = if written.is_ok() { "yes" } else { "no" };
+        sqyre_ports::diag::event_log("SQYRE_SETTINGS", &[("saved", saved), ("ms", &took)]);
+        if let Err(error) = written {
+            let problem = format!("Failed to save settings: {error}");
+            sqyre_ports::diag::note(&problem);
+            *self.0.failed.lock() = Some(problem);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

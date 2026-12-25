@@ -73,7 +73,7 @@ fn backups_of(core: &Core) -> Backups {
 /// Keep backups in `folder`; blank is the data folder's own.
 fn set_folder(core: &mut Core, folder: &str) {
     core.settings.value.data.backup_dir = folder.to_string();
-    core.settings.save(&core.library.data_dir, &core.report);
+    core.settings.save(&core.platform.jobs);
 }
 
 /// A button of the Data section about the data folder and its backups.
@@ -149,7 +149,10 @@ impl BackupState {
         let backups = backups_of(core);
         let keep = core.settings.value.data.backup_max_keep;
         let keep = usize::try_from(keep).unwrap_or(1);
+        let settings = core.settings.file();
         let make = move || -> Result<(), BackupError> {
+            // The archive holds the settings as they are now.
+            settings.write_now();
             backups.create(now)?;
             backups.prune(keep)
         };
@@ -211,7 +214,7 @@ impl BackupState {
                 Some(Ok(())) => {
                     self.retry_at = None;
                     core.settings.value.data.last_backup_unix = unix_secs(now);
-                    core.settings.save(&core.library.data_dir, &core.report);
+                    core.settings.save(&core.platform.jobs);
                     None
                 }
                 failed => {

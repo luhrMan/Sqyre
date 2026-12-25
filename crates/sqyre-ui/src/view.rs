@@ -2267,6 +2267,8 @@ pub trait App {
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>>;
     fn apply(&mut self, intents: Vec<Intent>);
     fn jobs(&self) -> &Jobs;
+    /// The window has closed for good: finish what must not be lost.
+    fn exit(&mut self) {}
 }
 
 #[cfg(test)]

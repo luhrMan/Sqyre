@@ -1722,6 +1722,7 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
     };
     harness.run_steps(2);
     harness.state_mut().apply(vec![]);
+    harness.state().core.settings.file().write_now();
     let file = harness.state().core.library.data_dir.settings_file();
     std::fs::remove_file(&file).expect("Farm was saved as the macro selected last");
     std::fs::create_dir(&file).expect("stand a directory in the settings' place");
@@ -1729,6 +1730,8 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
     assert!(marked(&mut harness), "marked to begin with");
 
     harness.click_label("Barn");
+    harness.run_steps(2);
+    harness.state().core.settings.file().write_now();
     harness.run_steps(2);
     assert!(
         harness.has_label_contains("Failed to save settings"),

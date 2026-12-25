@@ -84,6 +84,7 @@ fn the_macro_selected_last_is_selected_again_unless_that_is_off() {
     app.apply(vec![]);
     assert_eq!(app.core.settings.value.runtime.last_selected_macro, "Barn");
     let data = app.core.library.data_dir.clone();
+    app.exit();
     let again = SqyreApp::load_headless(&data).expect("loads");
     let selected = |app: &SqyreApp| {
         let macros = app.core.library.handle.library().macros();
@@ -93,6 +94,7 @@ fn the_macro_selected_last_is_selected_again_unless_that_is_off() {
     assert_eq!(selected(&again).as_deref(), Some("Barn"));
     app.core.settings.value.runtime.restore_last_macro = false;
     app.apply(vec![]);
+    app.exit();
     let again = SqyreApp::load_headless(&data).expect("loads");
     assert_eq!(selected(&again).as_deref(), Some("Ash"));
 }

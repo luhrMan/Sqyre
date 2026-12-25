@@ -9,7 +9,7 @@ A preference the user changes is saved once it settles and comes back next time,
 ### Saved and searchable
 
 - **Saved** — Changing a preference (checkbox, sort, scale, …) persists and restores on the next open/session. A save that fails says so on the surface that made the change ("Failed to save {what}: …" on its status line); a save with no surface (last selected macro, …) goes to the log. Nothing drops the error.
-- **Saved only when settled** — Preferences and side-panel open state are written on a user gesture or an explicit settled lifecycle event — never by unconditional per-frame writes. Window geometry and panel widths are kept by the window framework's own storage and written on its periodic save and at exit.
+- **Saved only when settled** — Preferences and side-panel open state are written on a user gesture or an explicit settled lifecycle event — never by unconditional per-frame writes. The file is written in the background, so nothing on screen waits for the disk, and changes close together are written once. What still waits is written before Sqyre quits, makes a backup or restores one. Window geometry and panel widths are kept by the window framework's own storage and written on its periodic save and at exit.
 - **The rewritten file has a new shape** — The new settings file's wire keys are its own; keys from the pre-rewrite file are not read (there is no compatibility shim), so a copied pre-rewrite file's preferences take the new defaults. The unusable-value rule above applies within the new shape.
 - **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)).
 - Spacing density is compact, normal, or spacious. It remaps the theme's space steps ([layout.md](layout.md)) and is saved with the other appearance preferences.
@@ -135,6 +135,10 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-persist/src/settings/mod.rs::spacing_density_saves_and_loads`
 - the one where the settings file cannot be written and a preference changes → the change reports "Failed to save settings: …" instead of dropping the error
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_save_failure_is_reported`
+- the one where the loop limit is set to 5, 6 and 7 at once → none is written while the UI waits, then the file holds 7
+  `Test: crates/sqyre-app/src/core/tests.rs::changes_close_together_are_written_once_in_the_background`
+- the one where a setting changes and Sqyre quits at once → the change is there at the next start
+  `Test: crates/sqyre-app/src/settings/tests.rs::quitting_writes_the_settings_that_still_wait`
 - the one where a pre-rewrite settings file holds flat `loop_limit: 5` and `panic_key: F9` → every preference takes its new default; the old keys are not read
   `Test: crates/sqyre-persist/src/settings/mod.rs::pre_rewrite_keys_are_not_read`
 - the one where `panic_key` holds "nonsensekey" → its row reads 'Unknown key "nonsensekey": record a key or turn it off'

@@ -1,10 +1,10 @@
 //! Tests of the hotkey tags: which hotkeys are armed, and the list's switches.
 
 use sqyre_domain::{kind, EntityName, Key, MacroMeta, TagName};
-use sqyre_persist::{DataDir, Op, Settings};
+use sqyre_persist::{DataDir, Op};
 use sqyre_ui::{Command, Path};
 
-use crate::test_support::{fixture_app, macro_named, macro_rows};
+use crate::test_support::{fixture_app, macro_named, macro_rows, saved_settings};
 use crate::SqyreApp;
 
 fn add(app: &mut SqyreApp, name: &str, tags: &[&str]) {
@@ -75,7 +75,7 @@ fn a_groups_hotkey_switch_arms_it_alone_and_is_saved() {
         "a covered group's switch does nothing"
     );
     let data = DataDir::at(dir.path().join("data"));
-    let saved = Settings::load(&data).expect("settings load");
+    let saved = saved_settings(harness.state());
     assert_eq!(saved.runtime.hotkey_tag_filters, ["Farm"]);
     let reopened = SqyreApp::load_headless(&data).expect("app loads");
     assert_eq!(armed(&reopened), ["Bake", "Plow"]);

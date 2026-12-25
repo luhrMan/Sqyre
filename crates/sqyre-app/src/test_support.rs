@@ -4,7 +4,7 @@ use sqyre_domain::{
     kind, Action, ActionKind, ActionType, Atlas, EntityId, EntityName, GridSize, ImageSearch, Item,
     MacroMeta, Mask, NameKey, Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
 };
-use sqyre_persist::{DataDir, InItem, InProgram, Op};
+use sqyre_persist::{DataDir, InItem, InProgram, Op, Settings};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::data::{self, draft::DataDraft};
@@ -21,6 +21,12 @@ pub(crate) fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
     let data = DataDir::at(dir.path().join("data"));
     let app = SqyreApp::load_headless(&data).expect("app loads on an empty data dir");
     (app, dir)
+}
+
+/// The settings as the file holds them, once what waits is written.
+pub(crate) fn saved_settings(app: &SqyreApp) -> Settings {
+    app.core.settings.file().write_now();
+    Settings::load(&app.core.library.data_dir).expect("settings load")
 }
 
 /// Poll until `done` answers yes; a background job that never gets there

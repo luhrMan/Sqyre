@@ -287,6 +287,14 @@ struct ShellApp<A: App> {
     shell: Shell,
 }
 
+/// On drop, not in eframe's `on_exit`, whose arguments differ with the
+/// renderers built in. eframe drops the app before `run` returns.
+impl<A: App> Drop for ShellApp<A> {
+    fn drop(&mut self) {
+        self.app.exit();
+    }
+}
+
 impl<A: App + 'static> eframe::App for ShellApp<A> {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.shell.poll(ctx, &mut self.app);

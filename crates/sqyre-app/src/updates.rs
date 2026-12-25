@@ -206,7 +206,7 @@ impl UpdateState {
                 match result {
                     Some(Ok(found)) => {
                         core.settings.value.data.last_update_check_unix = unix_secs(now);
-                        core.settings.save(&core.library.data_dir, &core.report);
+                        core.settings.save(&core.platform.jobs);
                         self.dismissed = false;
                         found.map_or(Step::UpToDate, Step::Found)
                     }
