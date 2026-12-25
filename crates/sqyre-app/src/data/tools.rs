@@ -9,17 +9,19 @@ use std::time::{Duration, Instant};
 use sqyre_domain::{
     kind, CoordRef, EntityId, EntityName, EntityRef, Item, MatchMethod, NameKey, Percent, PlaneFlip,
 };
-use sqyre_persist::{InProgram, Op, PicturedItem, PngImage};
+use sqyre_persist::{InProgram, Library, Op, PicturedItem, PngImage};
 use sqyre_ports::{
     capture_area, CaptureError, DesktopRect, Freshness, ImageBuf, RunCatalog, SearchError,
     SearchInput, SearchOutput,
 };
-use sqyre_ui::{ImageViewState, JobId, MatchCheckState, Path, Segment};
+use sqyre_ui::{ImageViewState, JobId, Jobs, MatchCheckState, Path, Segment};
 
+use super::{ProgramId, Selection};
+use crate::core::Core;
+use crate::gate::Gate;
 use crate::placement::{area_rect, PlaceCtx};
+use crate::request::Request;
 use crate::view::data::{DataSelection, DataTab};
-use crate::view::PageKind;
-use crate::SqyreApp;
 
 /// The least time from one look at the screen to the next.
 const LOOK_EVERY: Duration = Duration::from_millis(200);
@@ -164,162 +166,179 @@ pub fn match_check_path() -> Path {
     Path::named("match-check")
 }
 
-impl SqyreApp {
-    fn tool_shows(&self, tab: DataTab) -> bool {
-        self.page == PageKind::Data && self.data.tab == tab && !self.run.is_running()
-    }
+/// The two tools. What they show outlasts a reload of the library, until
+/// something else is selected.
+#[derive(Default)]
+pub(super) struct Tools {
+    cap: ScreenCap,
+    check: MatchCheck,
+}
 
-    /// Start what the showing tool needs. Called as it is drawn, so a
+/// The tools as the page shows them.
+pub(crate) struct Shown<'a> {
+    pub(crate) cap: &'a mut ScreenCap,
+    pub(crate) check: &'a mut MatchCheck,
+}
+
+/// The path of the search area `wire` names.
+pub(crate) fn shot_area(library: &Library, wire: &str) -> Option<Path> {
+    let area = area_named(wire)?;
+    let program = library.programs().id(area.program.key())?;
+    let (_, held) = library.programs().by_id(program)?;
+    let mut recordings = held.coordinates.values();
+    let area = recordings.find_map(|recorded| recorded.search_areas.id(area.name.key()))?;
+    Some(DataSelection::SearchArea(area).path(program))
+}
+
+/// Where a search area is on the desktop now.
+fn search_area_rect(core: &Core, area: &EntityRef<kind::SearchArea>) -> Option<DesktopRect> {
+    let library = core.library.handle.library();
+    area_rect(library, area, &PlaceCtx::now(core))
+}
+
+impl Tools {
+    /// Start what the tool of `tab` needs. Called as it is drawn, so a
     /// window nobody can see looks at nothing.
-    pub(crate) fn run_tools(&mut self) {
-        if self.tool_shows(DataTab::ScreenCap) {
-            let Some(DataSelection::SearchArea(area)) = self.data.selection.entity else {
+    pub(super) fn run(&mut self, core: &Core, tab: DataTab, selection: &Selection) {
+        if tab == DataTab::ScreenCap {
+            let Some(DataSelection::SearchArea(area)) = selection.entity else {
                 return;
             };
-            let have = self.screen_cap.shot.as_ref().map(|shot| shot.area);
-            if have != Some(area) && self.screen_cap.said.is_empty() {
-                self.take_shot();
+            let have = self.cap.shot.as_ref().map(|shot| shot.area);
+            if have != Some(area) && self.cap.said.is_empty() {
+                self.cap.take(core, selection);
             }
-        } else if self.tool_shows(DataTab::MatchCheck) {
-            self.check_match();
+        } else if tab == DataTab::MatchCheck {
+            self.check.look(core, selection);
         }
     }
 
     /// Another entity or tab was selected: what a tool said was of the last.
-    pub(crate) fn reset_tools(&mut self) {
-        self.screen_cap.said.clear();
-        self.screen_cap.shot = None;
-        self.match_check.error = None;
-        self.match_check.failed = None;
+    pub(super) fn reset(&mut self) {
+        self.cap.said.clear();
+        self.cap.shot = None;
+        self.check.error = None;
+        self.check.failed = None;
     }
 
-    fn area_of(
-        &self,
-        id: EntityId<kind::SearchArea>,
-    ) -> Option<(EntityName<kind::SearchArea>, EntityRef<kind::SearchArea>)> {
-        let (program_name, program) = self
-            .core
-            .library
-            .handle
-            .library()
-            .programs()
-            .by_id(self.data.selection.program?)?;
-        let name = program
-            .coordinates
-            .values()
-            .find_map(|coordinates| coordinates.search_areas.by_id(id))
-            .map(|(name, _)| name.clone())?;
-        let area = EntityRef::new(program_name.as_str(), name.as_str());
-        Some((name, area))
+    /// Take what the tools' jobs finished.
+    pub(super) fn poll(&mut self, core: &Core, selection: &Selection) {
+        self.cap.poll(&core.platform.jobs, selection);
+        self.check.poll(&core.platform.jobs);
     }
 
+    /// Do what the tool's button at `path` says, when it is one: what is
+    /// asked of the rest of the app.
+    pub(super) fn edited(
+        &mut self,
+        core: &mut Core,
+        gate: &Gate,
+        selection: &Selection,
+        path: &Path,
+    ) -> Option<Vec<Request>> {
+        let field = match path.segments() {
+            [Segment::Named("screen-cap" | "match-check"), Segment::Field(field)] => *field,
+            _ => return None,
+        };
+        match field {
+            "take" => self.cap.take(core, selection),
+            "pick" => return Some(vec![Request::PickShotArea]),
+            "save" => self.cap.save(core),
+            "folder" => ScreenCap::reveal_folder(core),
+            "new-item" => self.cap.make_item(core, gate, selection),
+            "pause" => self.check.paused = true,
+            "resume" => self.check.resume(),
+            _ => {}
+        }
+        Some(Vec::new())
+    }
+
+    pub(super) fn view(&mut self) -> Shown<'_> {
+        Shown {
+            cap: &mut self.cap,
+            check: &mut self.check,
+        }
+    }
+}
+
+impl ScreenCap {
     /// Take the selected search area's picture.
-    pub(crate) fn take_shot(&mut self) {
-        let Some(DataSelection::SearchArea(id)) = self.data.selection.entity else {
+    fn take(&mut self, core: &Core, selection: &Selection) {
+        let Some(DataSelection::SearchArea(id)) = selection.entity else {
             return;
         };
-        if self.screen_cap.taking.is_some() {
+        if self.taking.is_some() {
             return;
         }
-        let Some((name, area)) = self.area_of(id) else {
+        let library = core.library.handle.library();
+        let program = selection
+            .program
+            .and_then(|id| library.programs().by_id(id));
+        let Some((program_name, program)) = program else {
             return;
         };
-        if self.screen_cap.name.trim().is_empty() {
-            self.screen_cap.name = name.as_str().to_string();
+        let mut recordings = program.coordinates.values();
+        let area = recordings.find_map(|recorded| recorded.search_areas.by_id(id));
+        let Some((name, _)) = area else {
+            return;
+        };
+        if self.name.trim().is_empty() {
+            self.name = name.as_str().to_string();
         }
-        self.screen_cap.said.clear();
-        let Some(rect) = self.search_area_rect(&area) else {
-            self.screen_cap.said = ToolError::Unplaced.to_string();
+        self.said.clear();
+        let area = EntityRef::new(program_name.as_str(), name.as_str());
+        let Some(rect) = search_area_rect(core, &area) else {
+            self.said = ToolError::Unplaced.to_string();
             return;
         };
-        let capturer = self.core.platform.adapters.capturer.clone();
-        let job = self.core.platform.jobs.spawn(move || {
+        let capturer = core.platform.adapters.capturer.clone();
+        let job = core.platform.jobs.spawn(move || {
             let taken = capture_area(&*capturer, rect, Freshness::Fresh)?;
             encode_png(&taken.image)
         });
-        self.screen_cap.taking = Some((id, job));
-    }
-
-    /// Pick two corners on the screen: a Temporary search area, selected
-    /// and so taken.
-    pub(crate) fn pick_shot_area(&mut self) {
-        if !self.macros.picks_on_screen() && self.gate().may_change() {
-            self.macros.pick_shot_area(&self.core, &screen_cap_path());
-        }
-    }
-
-    /// Select the search area `wire` names, in Screen Cap.
-    pub(crate) fn select_shot_area(&mut self, wire: &str) {
-        let Some(area) = area_named(wire) else {
-            return;
-        };
-        self.refresh_if_changed();
-        let library = self.core.library.handle.library();
-        let found = library
-            .programs()
-            .id(area.program.key())
-            .and_then(|program| {
-                let (_, held) = library.programs().by_id(program)?;
-                let area = held
-                    .coordinates
-                    .values()
-                    .find_map(|coordinates| coordinates.search_areas.id(area.name.key()))?;
-                Some(DataSelection::SearchArea(area).path(program))
-            });
-        if let Some(path) = found {
-            self.show_page(PageKind::Data);
-            self.select(&DataTab::ScreenCap.path());
-            self.select(&path);
-        }
+        self.taking = Some((id, job));
     }
 
     /// Save the picture as a file, beside the rest of the data.
-    pub(crate) fn save_shot(&mut self) {
-        let (Some(shot), None) = (&self.screen_cap.shot, self.screen_cap.saving) else {
+    fn save(&mut self, core: &Core) {
+        let (Some(shot), None) = (&self.shot, self.saving) else {
             return;
         };
-        let (data, name) = (self.core.library.data_dir.clone(), self.shot_name());
+        let (data, name) = (core.library.data_dir.clone(), self.shot_name());
         let png = shot.png.clone();
-        self.screen_cap.saving = Some(
-            self.core
-                .platform
-                .jobs
-                .spawn(move || data.save_screen_cap(&name, &png, std::time::SystemTime::now())),
-        );
+        let save = move || data.save_screen_cap(&name, &png, std::time::SystemTime::now());
+        self.saving = Some(core.platform.jobs.spawn(save));
     }
 
-    pub(crate) fn reveal_shots(&mut self) {
-        let folder = self.core.library.data_dir.screen_caps();
+    fn reveal_folder(core: &Core) {
+        let folder = core.library.data_dir.screen_caps();
         if let Err(error) = std::fs::create_dir_all(&folder) {
-            self.core.report.error(screen_cap_path(), error.to_string());
+            core.report.error(screen_cap_path(), error.to_string());
             return;
         }
-        self.core.reveal(&folder, screen_cap_path());
+        core.reveal(&folder, screen_cap_path());
     }
 
     fn shot_name(&self) -> String {
-        match self.screen_cap.name.trim() {
+        match self.name.trim() {
             "" => "Screen Cap".to_string(),
             name => name.to_string(),
         }
     }
 
     /// Make an item of the picture: its Original icon, in one step.
-    pub(crate) fn item_from_shot(&mut self) {
-        let library = self.core.library.handle.library();
-        let program = self
-            .data
-            .selection
-            .program
-            .and_then(|id| library.target(id));
-        let (Some(shot), Some(program)) = (&self.screen_cap.shot, program) else {
+    fn make_item(&mut self, core: &mut Core, gate: &Gate, selection: &Selection) {
+        let library = core.library.handle.library();
+        let program = selection.program;
+        let target = program.and_then(|id| library.target(id));
+        let (Some(shot), Some(target)) = (&self.shot, target) else {
             return;
         };
-        if !self.gate().may_change() {
+        if !gate.may_change() {
             return;
         }
         let place = InProgram::<kind::Item> {
-            program,
+            program: target,
             at: (),
             name: EntityName::new(self.shot_name()),
         };
@@ -327,10 +346,8 @@ impl SqyreApp {
             item: Item::default(),
             original: PngImage::png(shot.png.clone()),
         };
-        let program = self.data.selection.program;
-        let op = Op::create(place, made);
         // A taken name got a counter.
-        let named = self.core.commit_new(op, &screen_cap_path(), |library| {
+        let named = core.commit_new(Op::create(place, made), &screen_cap_path(), |library| {
             let program = program.and_then(|id| library.programs().by_id(id));
             let items = program.map(|(_, program)| program.items.entries());
             let items = items.into_iter().flatten();
@@ -339,129 +356,122 @@ impl SqyreApp {
                 .collect()
         });
         if let Some(name) = named {
-            self.screen_cap.said = format!("Made the item {name}");
+            self.said = format!("Made the item {name}");
         }
     }
 
-    /// Take what the tools' jobs finished.
-    pub(crate) fn poll_tools(&mut self) {
-        let jobs = self.core.platform.jobs.clone();
-        if let Some((area, job)) = self.screen_cap.taking.filter(|(_, job)| jobs.is_done(*job)) {
-            self.screen_cap.taking = None;
-            let cap = &mut self.screen_cap;
+    fn poll(&mut self, jobs: &Jobs, selection: &Selection) {
+        if let Some((area, job)) = self.taking.take_if(|(_, job)| jobs.is_done(*job)) {
+            let taken = jobs.drain::<Result<Arc<[u8]>, ToolError>>(job);
             // Another area may have been selected since.
-            if self.data.selection.entity == Some(DataSelection::SearchArea(area)) {
-                match jobs.drain::<Result<Arc<[u8]>, ToolError>>(job) {
-                    Some(Ok(png)) => cap.shot = Some(Shot { area, png }),
-                    Some(Err(error)) => cap.said = error.to_string(),
-                    None => cap.said = "Taking the picture failed".into(),
+            if selection.entity == Some(DataSelection::SearchArea(area)) {
+                match taken {
+                    Some(Ok(png)) => self.shot = Some(Shot { area, png }),
+                    Some(Err(error)) => self.said = error.to_string(),
+                    None => self.said = "Taking the picture failed".into(),
                 }
-            } else {
-                jobs.drain::<Result<Arc<[u8]>, ToolError>>(job);
             }
         }
-        if let Some(job) = self.screen_cap.saving.filter(|job| jobs.is_done(*job)) {
-            self.screen_cap.saving = None;
-            self.screen_cap.said = match jobs.drain::<sqyre_persist::Result<PathBuf>>(job) {
+        if let Some(job) = self.saving.take_if(|job| jobs.is_done(*job)) {
+            self.said = match jobs.drain::<sqyre_persist::Result<PathBuf>>(job) {
                 Some(Ok(path)) => format!("Saved {}", path.display()),
                 Some(Err(error)) => format!("Could not save the picture: {error}"),
                 None => "Saving the picture failed".into(),
             };
         }
-        self.poll_match();
     }
+}
 
-    fn poll_match(&mut self) {
-        let jobs = self.core.platform.jobs.clone();
-        let check = &mut self.match_check;
-        let Some((asked, job)) = check.running.take_if(|(_, job)| jobs.is_done(*job)) else {
+impl MatchCheck {
+    fn poll(&mut self, jobs: &Jobs) {
+        let Some((asked, job)) = self.running.take_if(|(_, job)| jobs.is_done(*job)) else {
             return;
         };
         match jobs.drain::<CheckResult>(job) {
             Some(Ok((region, output))) => {
-                check.error = None;
-                check.failed = None;
-                check.checked = Some(Checked {
+                self.error = None;
+                self.failed = None;
+                self.checked = Some(Checked {
                     asked,
                     region,
                     output,
                 });
-                check.state.invalidate();
+                self.state.invalidate();
             }
             failed => {
-                check.error = Some(match failed {
+                self.error = Some(match failed {
                     Some(Err(error)) => error.to_string(),
                     _ => "The check failed".to_string(),
                 });
                 // Not again by itself: the desktop may ask each time.
-                check.failed = Some(asked);
+                self.failed = Some(asked);
             }
         }
     }
 
     /// Match again: go on looking at the screen, and try what failed.
-    pub(crate) fn resume_match(&mut self) {
-        self.match_check.paused = false;
-        self.match_check.failed = None;
+    fn resume(&mut self) {
+        self.paused = false;
+        self.failed = None;
     }
 
     /// Look again, unless nothing would come of it: a paused picture is
     /// matched again only with something new.
-    fn check_match(&mut self) {
+    fn look(&mut self, core: &Core, selection: &Selection) {
         let (Some(DataSelection::Item(item)), Some(variant)) =
-            (self.data.selection.entity, self.data.selection.variant)
+            (selection.entity, selection.variant)
         else {
-            self.match_check.checked = None;
+            self.checked = None;
             return;
         };
-        let check = &self.match_check;
-        if check.running.is_some() || check.area.is_empty() {
+        if self.running.is_some() || self.area.is_empty() {
             return;
         }
         let asked = Asked {
             item,
             variant,
-            area: check.area.clone(),
-            settings: check.settings.clone(),
+            area: self.area.clone(),
+            settings: self.settings.clone(),
         };
-        if check.failed.as_ref() == Some(&asked) {
+        if self.failed.as_ref() == Some(&asked) {
             return;
         }
-        let last = check.checked.as_ref().filter(|_| check.paused);
+        let last = self.checked.as_ref().filter(|_| self.paused);
         let frozen = last.filter(|last| last.asked.area == asked.area);
         if frozen.is_some_and(|last| last.asked == asked) {
             return;
         }
         let frozen = frozen.map(|last| last.region.clone());
-        let started = self.start_match(&asked, frozen);
-        let check = &mut self.match_check;
+        let started = self.start(core, selection.program, &asked, frozen);
         let other = |last: &Checked| last.asked.item != item || last.asked.variant != variant;
-        if check.checked.as_ref().is_some_and(other) {
-            check.checked = None;
+        if self.checked.as_ref().is_some_and(other) {
+            self.checked = None;
         }
         match started {
-            Ok(job) => check.running = Some((asked, job)),
+            Ok(job) => self.running = Some((asked, job)),
             Err(error) => {
-                check.error = Some(error.to_string());
-                check.failed = Some(asked);
+                self.error = Some(error.to_string());
+                self.failed = Some(asked);
             }
         }
     }
 
-    fn start_match(&mut self, asked: &Asked, frozen: Option<ImageBuf>) -> Result<JobId, ToolError> {
-        let library = self.core.library.handle.library();
-        let program = self
-            .data
-            .selection
-            .program
-            .and_then(|id| library.programs().by_id(id));
+    fn start(
+        &mut self,
+        core: &Core,
+        program: Option<ProgramId>,
+        asked: &Asked,
+        frozen: Option<ImageBuf>,
+    ) -> Result<JobId, ToolError> {
+        let library = core.library.handle.library();
+        let program = program.and_then(|id| library.programs().by_id(id));
         let found = program.and_then(|(name, program)| {
             let (item_name, item) = program.items.by_id(asked.item)?;
             let at = library
                 .variants(asked.item)?
                 .entries()
                 .position(|(id, _, ())| id == asked.variant)?;
-            let catalog = &self.core.library.catalog;
+            let catalog = &core.library.catalog;
             let icon = catalog
                 .variant_files(name.key(), item_name.key())
                 .into_iter()
@@ -473,25 +483,20 @@ impl SqyreApp {
         });
         let (icon, mask) = found.ok_or(ToolError::NoIcon)?;
         let rect = area_named(&asked.area)
-            .and_then(|area| self.search_area_rect(&area))
+            .and_then(|area| search_area_rect(core, &area))
             .ok_or(ToolError::Unplaced)?;
         let now = Instant::now();
-        let wait = match (&frozen, self.match_check.looked) {
+        let wait = match (&frozen, self.looked) {
             (None, Some(last)) => LOOK_EVERY.saturating_sub(now - last),
             _ => Duration::ZERO,
         };
-        self.match_check.looked = Some(now + wait);
-        let capturer = self.core.platform.adapters.capturer.clone();
-        let templates = self.core.platform.adapters.templates.clone();
+        self.looked = Some(now + wait);
+        let capturer = core.platform.adapters.capturer.clone();
+        let templates = core.platform.adapters.templates.clone();
         let settings = asked.settings.clone();
-        let close_distance = self
-            .core
-            .settings
-            .value
-            .runtime
-            .run_options()
-            .close_match_distance;
-        Ok(self.core.platform.jobs.spawn(move || -> CheckResult {
+        let options = core.settings.value.runtime.run_options();
+        let close_distance = options.close_match_distance;
+        Ok(core.platform.jobs.spawn(move || -> CheckResult {
             std::thread::sleep(wait);
             let region = match frozen {
                 Some(region) => region,
@@ -510,34 +515,6 @@ impl SqyreApp {
             })?;
             Ok((region, output))
         }))
-    }
-
-    /// Where a search area is on the desktop now.
-    fn search_area_rect(&self, area: &EntityRef<kind::SearchArea>) -> Option<DesktopRect> {
-        area_rect(
-            self.core.library.handle.library(),
-            area,
-            &PlaceCtx::now(&self.core),
-        )
-    }
-
-    /// Whether `path` is a tool's button, done here.
-    pub(crate) fn tool_edited(&mut self, path: &Path) -> bool {
-        let field = match path.segments() {
-            [Segment::Named("screen-cap" | "match-check"), Segment::Field(field)] => *field,
-            _ => return false,
-        };
-        match field {
-            "take" => self.take_shot(),
-            "pick" => self.pick_shot_area(),
-            "save" => self.save_shot(),
-            "folder" => self.reveal_shots(),
-            "new-item" => self.item_from_shot(),
-            "pause" => self.match_check.paused = true,
-            "resume" => self.resume_match(),
-            _ => {}
-        }
-        true
     }
 }
 

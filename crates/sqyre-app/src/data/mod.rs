@@ -25,6 +25,7 @@ use crate::core::{Core, LibraryData, Platform};
 use crate::draft_slot::OpenDraft;
 use crate::forms::Showing;
 use crate::gate::Gate;
+use crate::request::Request;
 use crate::view::data::{program_path, running_program_path, DataSelection, DataTab};
 use atlas::AtlasLists;
 use button::ButtonMacro;
@@ -33,6 +34,7 @@ use entities::{data_target_at, name_in, DataTarget};
 use image_picker::{ImagePickTarget, ImagePicker};
 use images::Images;
 use lists::{active_bucket, Lists};
+use tools::Tools;
 use window_picker::RunningProgram;
 
 type ProgramId = EntityId<kind::Program>;
@@ -49,6 +51,7 @@ pub(crate) struct DataPage {
     images: Images,
     running: RunningProgram,
     image_picker: ImagePicker,
+    tools: Tools,
 }
 
 /// What is selected on the page. It belongs to the loaded library; a
@@ -89,6 +92,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) running: window_picker::Shown<'a>,
     /// An image is being picked, so no other can be.
     pub(crate) picking_image: bool,
+    pub(crate) tools: tools::Shown<'a>,
     /// The selected program that does not load: its name and why.
     pub(crate) broken: Option<(String, String)>,
     pub(crate) selected_path: Option<Path>,
@@ -108,6 +112,7 @@ impl DataPage {
             images: Images::default(),
             running: RunningProgram::default(),
             image_picker: ImagePicker::default(),
+            tools: Tools::default(),
         }
     }
 
@@ -268,10 +273,31 @@ impl DataPage {
         }
     }
 
-    /// Whether something else is selected than what shows beside the form
-    /// was made for.
-    pub(crate) fn selection_moved(&self) -> bool {
-        self.images.are_stale(&self.selection)
+    /// Catch up when something else is selected than what shows beside the
+    /// form was made for.
+    pub(crate) fn follow_moved_selection(&mut self, core: &mut Core) {
+        if self.images.are_stale(&self.selection) {
+            self.derive(core);
+            self.tools.reset();
+        }
+    }
+
+    /// Let the tool on show look at the screen; a macro that runs has it to
+    /// itself.
+    pub(crate) fn run_tools(&mut self, core: &Core, gate: &Gate, showing: Showing) {
+        if showing.page && !gate.running {
+            self.tools.run(core, self.tab, &self.selection);
+        }
+    }
+
+    /// Do what a tool's button at `path` says, when it is one.
+    pub(crate) fn tool_edited(
+        &mut self,
+        core: &mut Core,
+        gate: &Gate,
+        path: &Path,
+    ) -> Option<Vec<Request>> {
+        self.tools.edited(core, gate, &self.selection, path)
     }
 
     /// Make what shows beside the form from the library and its files.
@@ -328,6 +354,7 @@ impl DataPage {
         if let Some(made) = self.image_picker.poll(core, picks) {
             self.selection.variant = Some(made);
         }
+        self.tools.poll(core, &self.selection);
     }
 
     /// Bind the edited program to `binding`'s window (unsaved until Save,
@@ -480,6 +507,7 @@ impl DataPage {
             self.selection.variant = None;
         }
         self.rebuild_lists(core);
+        self.tools.reset();
     }
 
     /// Go to `tab` to make an entity there: the lists follow what is made.
@@ -769,6 +797,7 @@ impl DataPage {
             images: self.images.view(library, self.form.draft()),
             running: self.running.view(),
             picking_image: self.image_picker.is_picking(),
+            tools: self.tools.view(),
             form: self.form.view(),
             button_macro: self.button_macro.view(),
         }

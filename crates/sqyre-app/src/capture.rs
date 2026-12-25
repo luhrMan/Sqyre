@@ -10,9 +10,12 @@ use sqyre_domain::{kind, CoordRef};
 use sqyre_ports::DesktopRect;
 use sqyre_ui::Path;
 
+use crate::data::tools::{screen_cap_path, shot_area};
 use crate::macros::key_record::{KeyField, KeyForm};
 use crate::macros::screen_pick::Answer;
 use crate::surfaces::Surface;
+use crate::view::data::DataTab;
+use crate::view::PageKind;
 use crate::{seed, SqyreApp};
 
 impl SqyreApp {
@@ -68,9 +71,27 @@ impl SqyreApp {
             match picked {
                 Some(Answer::Field(edit)) => self.edit_form_action(|action| edit.write(action)),
                 Some(Answer::Prompt { question, wire }) => self.run.set_answer(question, &wire),
-                Some(Answer::ShotArea(wire)) => self.select_shot_area(&wire),
+                Some(Answer::ShotArea(wire)) => self.show_shot_area(&wire),
                 None => return,
             }
+        }
+    }
+
+    /// Pick an area on the screen for Screen Cap.
+    pub(crate) fn pick_shot_area(&mut self) {
+        if !self.macros.picks_on_screen() && self.gate().may_change() {
+            self.macros.pick_shot_area(&self.core, &screen_cap_path());
+        }
+    }
+
+    /// Select the search area `wire` names, in Screen Cap.
+    fn show_shot_area(&mut self, wire: &str) {
+        let found = shot_area(self.core.library.handle.library(), wire);
+        self.refresh_if_changed();
+        if let Some(path) = found {
+            self.show_page(PageKind::Data);
+            self.select(&DataTab::ScreenCap.path());
+            self.select(&path);
         }
     }
 

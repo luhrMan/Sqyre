@@ -19,6 +19,9 @@ pub(crate) enum Request {
     Launch(EntityName<kind::Macro>, Launch),
     /// Hide Sqyre's window in the tray, or show it again.
     ToggleWindow,
+    /// Pick two corners on the screen: a Temporary search area for Screen
+    /// Cap, selected and so taken.
+    PickShotArea,
     /// Make an entity of the tab's kind in the selected program, and show
     /// that tab even when none can be made.
     NewEntity(DataTab),

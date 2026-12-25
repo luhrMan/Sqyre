@@ -12,6 +12,8 @@ use crate::test_support::{
     commit_item, commit_program, commit_variant, fixture_app, open_data_editor, select_program,
     settle, wait_for, ONE_PIXEL_PNG,
 };
+use crate::view::PageKind;
+use crate::SqyreApp;
 
 /// Screen Cap with a 100 x 50 area picked on the screen and taken.
 fn with_a_shot() -> (Harness<SqyreApp>, tempfile::TempDir) {
@@ -29,7 +31,7 @@ fn with_a_shot() -> (Harness<SqyreApp>, tempfile::TempDir) {
     click.left_press_at(110, 70);
     harness.run_steps(2);
     settle(&mut harness, "the picture", |app| {
-        app.screen_cap.shot.is_some()
+        app.data.tools.cap.shot.is_some()
     });
     (harness, dir)
 }
@@ -46,8 +48,8 @@ fn a_picked_area_is_selected_and_its_picture_shown() {
     assert!(harness.has_label("Picture name"), "its name can be typed");
     let app = harness.state();
     assert_eq!(app.data.tab, DataTab::ScreenCap, "the tab stays");
-    assert_eq!(app.screen_cap.name, "Rec001");
-    let shot = app.screen_cap.shot.as_ref().expect("a picture");
+    assert_eq!(app.data.tools.cap.name, "Rec001");
+    let shot = app.data.tools.cap.shot.as_ref().expect("a picture");
     let image = image::load_from_memory(&shot.png).expect("a PNG");
     assert_eq!((image.width(), image.height()), (100, 50));
     assert!(app.data.edited().is_none(), "a tool edits no search area");
@@ -60,7 +62,7 @@ fn a_picture_is_saved_beside_the_data() {
     harness.click_button_label("Save picture");
     harness.run_steps(1);
     settle(&mut harness, "the save", |app| {
-        !app.screen_cap.said.is_empty()
+        !app.data.tools.cap.said.is_empty()
     });
     let app = harness.state();
     let folder = app.core.library.data_dir.screen_caps();
@@ -69,7 +71,7 @@ fn a_picture_is_saved_beside_the_data() {
         panic!("one picture, got {files:?}");
     };
     assert!(file.file_name().to_string_lossy().ends_with("_Rec001.png"));
-    assert!(app.screen_cap.said.starts_with("Saved "));
+    assert!(app.data.tools.cap.said.starts_with("Saved "));
 }
 
 #[test]
@@ -80,7 +82,7 @@ fn an_item_made_of_a_picture_is_one_undo_step() {
     harness.run_steps(2);
     let app = harness.state();
     assert_eq!(item_count(app), before + 1);
-    assert_eq!(app.screen_cap.said, "Made the item Rec001");
+    assert_eq!(app.data.tools.cap.said, "Made the item Rec001");
     let library = app.core.library.handle.library();
     let (_, program) = library
         .programs()
@@ -159,16 +161,22 @@ fn matching(
     app.select(&DataTab::MatchCheck.path());
     app.select(&DataSelection::Item(ore).path(game));
     app.refresh_derived();
-    app.match_check.area = "Mine~Vein".into();
+    app.data.tools.check.area = "Mine~Vein".into();
     (app, search, dir)
+}
+
+/// Let the tool on show look, as a frame does.
+fn run_tools(app: &mut SqyreApp) {
+    let (gate, showing) = (app.gate(), app.showing(PageKind::Data));
+    app.data.run_tools(&app.core, &gate, showing);
 }
 
 /// Let the tools run until a check has come to something.
 fn check(app: &mut SqyreApp) {
-    app.run_tools();
+    run_tools(app);
     wait_for(app, "a check", |app| {
-        app.poll_tools();
-        app.match_check.running.is_none()
+        app.data.tools.poll(&app.core, &app.data.selection);
+        app.data.tools.check.running.is_none()
     });
 }
 
@@ -188,19 +196,19 @@ fn match_check_looks_again_and_again_until_held() {
     let (mut app, search, _dir) = matching(vec![Ok(one_hit()), Ok(ScriptedSearch::nothing())]);
     assert_eq!(app.data.tab, DataTab::MatchCheck, "an item keeps the tab");
     check(&mut app);
-    let checked = app.match_check.checked.as_ref().expect("a result");
+    let checked = app.data.tools.check.checked.as_ref().expect("a result");
     assert_eq!(checked.output.hits.len(), 1);
     assert_eq!(checked.region.width(), 100);
     check(&mut app);
     assert_eq!(search.asked().len(), 2, "looked again");
 
-    app.match_check.paused = true;
-    app.run_tools();
+    app.data.tools.check.paused = true;
+    run_tools(&mut app);
     assert!(
-        app.match_check.running.is_none(),
+        app.data.tools.check.running.is_none(),
         "held: nothing to look at"
     );
-    app.match_check.settings.blur = 2;
+    app.data.tools.check.settings.blur = 2;
     check(&mut app);
     assert_eq!(
         search.asked().len(),
@@ -232,12 +240,15 @@ fn a_failed_match_check_waits_to_be_asked_again() {
     };
     let (mut app, search, _dir) = matching(vec![Err(failed)]);
     check(&mut app);
-    assert!(app.match_check.error.is_some(), "the reason is shown");
-    app.run_tools();
-    assert!(app.match_check.running.is_none(), "not again by itself");
-    app.resume_match();
+    assert!(app.data.tools.check.error.is_some(), "the reason is shown");
+    run_tools(&mut app);
+    assert!(
+        app.data.tools.check.running.is_none(),
+        "not again by itself"
+    );
+    app.data.tools.check.resume();
     check(&mut app);
-    assert!(app.match_check.error.is_none());
+    assert!(app.data.tools.check.error.is_none());
     assert_eq!(search.asked().len(), 2);
 }
 
@@ -245,12 +256,12 @@ fn a_failed_match_check_waits_to_be_asked_again() {
 fn no_tool_looks_at_the_screen_unshown_or_during_a_run() {
     let (mut app, search, _dir) = matching(vec![]);
     crate::test_support::pretend_run(&mut app);
-    app.run_tools();
-    assert!(app.match_check.running.is_none(), "a macro runs");
+    run_tools(&mut app);
+    assert!(app.data.tools.check.running.is_none(), "a macro runs");
     crate::test_support::forget_run(&mut app);
     app.show_page(PageKind::Macros);
-    app.run_tools();
-    assert!(app.match_check.running.is_none(), "another page shows");
+    run_tools(&mut app);
+    assert!(app.data.tools.check.running.is_none(), "another page shows");
     assert!(search.asked().is_empty());
     assert_eq!(match_check_path(), Path::named("match-check"));
 }

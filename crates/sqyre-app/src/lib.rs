@@ -155,9 +155,7 @@ pub struct SqyreApp {
     intro: Option<Vec<startup::IntroItem>>,
     /// What starting at login was last set to.
     login_item: bool,
-    screen_cap: data::tools::ScreenCap,
     monitor_looks: monitor_looks::MonitorLooks,
-    match_check: data::tools::MatchCheck,
     update: updates::UpdateState,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     click_marker: feedback::ClickMarker,
@@ -298,9 +296,7 @@ impl SqyreApp {
             backup: backups::BackupState::default(),
             intro: None,
             login_item: false,
-            screen_cap: data::tools::ScreenCap::default(),
             monitor_looks: monitor_looks::MonitorLooks::default(),
-            match_check: data::tools::MatchCheck::default(),
             update: updates::UpdateState::default(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             click_marker: feedback::ClickMarker::default(),
@@ -638,6 +634,7 @@ impl SqyreApp {
                 Request::Run(path, command) => self.run_command(&path, command),
                 Request::Launch(name, origin) => self.launch(&name, origin),
                 Request::ToggleWindow => self.set_tray_visible(self.tray_hidden),
+                Request::PickShotArea => self.pick_shot_area(),
                 Request::NewEntity(tab) => {
                     self.data.go_to_tab(tab);
                     self.run_command(&Path::named("center"), Command::New);
@@ -693,7 +690,6 @@ impl SqyreApp {
                 // A Data Editor tab.
                 if let Some(tab) = DataTab::from_path_name(name) {
                     self.data.show_tab(&self.core, tab);
-                    self.reset_tools();
                 }
             }
             _ => {}
@@ -704,7 +700,9 @@ impl SqyreApp {
         // The shell overlays (page-shell) own their Edited paths
         // on every page: the palette's search and picks, the
         // chooser's picks, the Logs window's controls.
-        if self.tool_edited(path) {
+        let gate = self.gate();
+        if let Some(asked) = self.data.tool_edited(&mut self.core, &gate, path) {
+            self.carry_out(asked);
             return;
         }
         if path.has_named("palette") {
@@ -865,7 +863,6 @@ impl SqyreApp {
                 }
                 return;
             }
-            let gate = self.gate();
             self.data.control_edited(&mut self.core, &gate, path);
             return;
         }
@@ -1244,7 +1241,6 @@ impl App for SqyreApp {
         self.logs.sync(&self.core);
         let showing = self.showing(PageKind::Data);
         self.data.poll(&mut self.core, showing);
-        self.poll_tools();
         self.poll_looks();
         self.poll_backups(std::time::SystemTime::now());
         self.poll_updates(std::time::SystemTime::now());
@@ -1257,11 +1253,9 @@ impl App for SqyreApp {
         self.sync_forms();
         self.core.cx.set_ask_before_close(self.any_unsaved());
         self.refresh_problem_flags();
-        if self.data.selection_moved() {
-            self.data.derive(&mut self.core);
-            self.reset_tools();
-        }
-        self.run_tools();
+        self.data.follow_moved_selection(&mut self.core);
+        let (gate, showing) = (self.gate(), self.showing(PageKind::Data));
+        self.data.run_tools(&self.core, &gate, showing);
         self.show_looks();
         let undo = if self.run.is_running() {
             sqyre_persist::UndoState::default()
@@ -1491,7 +1485,7 @@ impl App for SqyreApp {
                     ),
                     None if shown.tab == DataTab::ScreenCap => (
                         DataFormBody::ScreenCap(ScreenCapView {
-                            cap: &mut self.screen_cap,
+                            cap: shown.tools.cap,
                             area: shown.selected_path.is_some(),
                             may_change: image_actions_enabled,
                         }),
@@ -1499,7 +1493,7 @@ impl App for SqyreApp {
                     ),
                     None if shown.tab == DataTab::MatchCheck => (
                         DataFormBody::MatchCheck(MatchCheckToolView {
-                            check: &mut self.match_check,
+                            check: shown.tools.check,
                             variants: shown.images.variants,
                             selected_variant: shown.selected_variant,
                         }),
