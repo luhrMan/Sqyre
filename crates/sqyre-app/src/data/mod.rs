@@ -10,8 +10,9 @@ pub(crate) mod images;
 pub(crate) mod lists;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod outline;
+mod page_view;
 pub(crate) mod tools;
-pub(crate) mod window_picker;
+mod window_picker;
 
 use sqyre_domain::{kind, Coordinates, EntityId, EntityName, Resolution};
 use sqyre_persist::{Library, Op, UiSettings};
@@ -202,7 +203,7 @@ impl DataPage {
     }
 
     /// The icon variant that is shown of the selected item.
-    pub(crate) fn variant(&self) -> Option<DataTarget> {
+    fn variant(&self) -> Option<DataTarget> {
         let Some(DataSelection::Item(item)) = self.selection.entity else {
             return None;
         };
