@@ -4,6 +4,7 @@ use sqyre_domain::NameKey;
 use sqyre_persist::DataDir;
 use sqyre_ui::{App, Intent, Path, Segment, SortDir};
 
+use super::theme;
 use crate::test_support::fixture_app;
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
@@ -311,14 +312,14 @@ fn zoom_shortcuts_edit_the_ui_scale() {
 #[test]
 fn the_look_follows_the_appearance_settings() {
     let (mut app, _dir) = fixture_app();
-    let usual = app.current_theme();
+    let usual = theme(&app.core.settings.value.ui);
     let ui = &mut app.core.settings.value.ui;
     ui.action_colors.wait = "#102030".into();
     ui.action_colors.detection = "nonsense".into();
     ui.ui_font_family = sqyre_persist::Retained::Known(sqyre_persist::UiFontFamily::Monospace);
     ui.window_decorations = false;
     ui.ui_scale = 99.0;
-    let look = app.current_theme();
+    let look = theme(&app.core.settings.value.ui);
     let (fills, before) = (
         look.palette().action_pastels,
         usual.palette().action_pastels,
@@ -329,7 +330,7 @@ fn the_look_follows_the_appearance_settings() {
     assert!(look.window().border && !look.window().decorations);
     assert_eq!((usual.zoom(), look.zoom()), (1.0, 2.5));
     app.core.settings.value.ui.window_border = false;
-    assert!(!app.current_theme().window().border);
+    assert!(!theme(&app.core.settings.value.ui).window().border);
 }
 
 /// With the title bar off the toolbar has the window's buttons.

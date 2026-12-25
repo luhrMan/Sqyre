@@ -261,8 +261,6 @@ pub struct SqyreApp {
     recomputes: u64,
     /// The library generation the derived caches were built from.
     refreshed: u64,
-    /// The panic key last pushed to the bridges.
-    pushed_panic: Option<Option<sqyre_domain::Key>>,
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
     /// The Data Editor tab showing now.
@@ -494,7 +492,6 @@ impl SqyreApp {
             tree_rows: Vec::new(),
             recomputes: 0,
             refreshed: 0,
-            pushed_panic: None,
             page: PageKind::Macros,
             data_tab: DataTab::Programs,
             selected_program: None,
@@ -597,12 +594,12 @@ impl SqyreApp {
         }
         #[cfg(target_os = "android")]
         app.shell_events.install();
-        app.sync_panic_key();
-        app.sync_disk_logging();
+        settings::push_panic_key(&app.core);
+        settings::sync_disk_logging(&app.core.settings.value);
         app.sync_run_feedback();
         app.restore_last_macro();
         app.overlay.follow_settings(&app.core);
-        app.sync_settings_problems();
+        settings::sync_problems(&mut app.core);
         app.refresh_derived();
         Ok(app)
     }
@@ -1308,7 +1305,7 @@ impl SqyreApp {
         }
         for press in [ZoomPress::In, ZoomPress::Out, ZoomPress::Reset] {
             if path.has_field(view::overlays::zoom_field(press)) {
-                return self.zoom(press);
+                return settings::zoom(&mut self.core.settings.value.ui, press);
             }
         }
         // The panel toggles (`shell.md`): flip the saved
@@ -2090,7 +2087,7 @@ impl App for SqyreApp {
                 newest.map_or(0, |p| p.since),
             )
         };
-        let theme = self.current_theme();
+        let theme = settings::theme(&self.core.settings.value.ui);
         let data_tools = self.data_tools();
         let update = self.update_view();
         let update_notice = self.update_notice();
@@ -2610,8 +2607,8 @@ impl App for SqyreApp {
             && (self.core.platform.bridges.screen_click.is_armed()
                 || self.core.platform.bridges.recording.is_armed());
         self.core.cx.set_hidden_for_recording(hide_for_recording);
-        self.sync_panic_key();
-        self.sync_disk_logging();
+        settings::push_panic_key(&self.core);
+        settings::sync_disk_logging(&self.core.settings.value);
         self.sync_run_feedback();
         self.sync_startup();
         self.sync_last_macro();
@@ -2632,7 +2629,7 @@ impl App for SqyreApp {
             let settings = self.core.settings.value.clone();
             self.shell_events.refresh(kit, lookup, settings);
         }
-        self.sync_settings_problems();
+        settings::sync_problems(&mut self.core);
     }
 
     fn jobs(&self) -> &Jobs {
