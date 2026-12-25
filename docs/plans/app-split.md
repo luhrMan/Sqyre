@@ -1,7 +1,7 @@
 # Plan: split `SqyreApp` into areas
 
-Status: approved by the owner 2026-12-23; Phases 0 to 6
-are done, and Phase 7 is next. Scope: `crates/sqyre-app` only. No new crate, no
+Status: approved by the owner 2026-12-23; Phases 0 to 7
+are done, and Phase 8 is next. Scope: `crates/sqyre-app` only. No new crate, no
 change to `sqyre-ui`'s `App` trait, and no user-visible change except the fixes
 in Phase 2.
 
@@ -354,7 +354,7 @@ both pages and in a run's Prompt. How the pages are made:
 - Screen Cap and Match Check are the Data Editor's, for they show only on its
   tabs, of what it selects. A reload does not clear them.
 
-## Phase 7: Coordinator
+## Phase 7: Coordinator (done)
 
 26. `edited` becomes one routing match. The path alone does not decide: the
     page, the macro view and an open reference picker do too, and `search`
@@ -366,6 +366,40 @@ both pages and in a run's Prompt. How the pages are made:
     carries meaning (saved program icons load before the macro and tree rows
     that show them), so state each dependency beside its call.
 29. `frame` becomes polls, then refresh, then drafts, then one view per area.
+
+As built, first the small areas that Phase 6 left on `SqyreApp`: `BackupState`,
+`UpdateState`, `Startup` (first-start prompt, login item), `RunFeedback` (click
+marker), `HotkeyTags` (followed window), `MonitorLooks` and `Hooks` (the record
+shortcut), each in its module. Then the routing:
+
+- `control.rs` turns an edited path into one `Control`, in one pass over its
+  segments. `edited` is one match over the control and the page, with a guard
+  for an open reference picker. A control that means the same everywhere has a
+  name there; the rest are `OnPage`, for the page on show to find in its own
+  `edited`. The macro view is routed there, inside `MacroPage`, which owns it.
+- `UpdatePress`, `BackupPress` and `RowChange` name an area's own buttons beside
+  what they do, so each name in a path is read in one place.
+- `tests/edits.rs` is the record of step 26: each known edit, on each page and
+  view, with and without a picker, and the areas it changes. It was written
+  against the old chain. It leaves out the Permissions buttons that act on the
+  desktop, and Screen Cap's Save.
+- `Surface::at` says which surface a path is of, and opening, closing and
+  confirming all route on it. A delete's prompt is at the path of what it
+  deletes, and the unsaved question is no surface, so both are asked for apart.
+- `refresh_derived` keeps its old order. `LibraryData::read_icons` and
+  `Core::offer_library` hold the steps that rebuild what `Core` has.
+- `poll` is the polls and the refresh. `frame` starts with `sync_frame`: forms
+  first, then the problem marks, as the forms can report problems. Then it reads
+  what spans areas, and then takes one view from each.
+- The Macros page is put together in `macros/page_view.rs`, like the Data
+  Editor's, but from `Shown`, because the overlays take two of its parts.
+
+`SqyreApp` also keeps `shown` and `leaving` (the unsaved question, a third
+pending prompt), `hovered_option` (a list of either page writes it, the desktop
+outline reads it), `status_seen` (the status line's own mark) and two counters,
+`refreshed` and `recomputes`. The files that implement it are the coordinators:
+`lib.rs`, `launch.rs`, `capture.rs`, `forms.rs`, `unsaved.rs`, `confirms.rs`,
+`surfaces.rs` and `preview_outline.rs`.
 
 ## Phase 8: Lock it in
 
@@ -388,8 +422,9 @@ it land one area at a time.
 
 ## Done when
 
-- `SqyreApp` holds only `Core`, the areas, the current page, the two pending
-  prompts, and the platform handles that belong to no area.
+- `SqyreApp` holds only `Core`, the areas, the current page, the pending
+  prompts, the platform handles that belong to no area, and the few values
+  that Phase 7 names.
 - No area can read another's fields, and no area module names `SqyreApp`.
 - `Core` holds no selection, query, draft or open/closed state.
 - There is one draft/base/dirty implementation, one commit path and one place
