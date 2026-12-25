@@ -6,7 +6,7 @@
 //! sent without being set).
 
 use crate::error::CaptureError;
-use crate::outline_geometry::{STROKE_B, STROKE_G, STROKE_R};
+use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
 use std::os::raw::{c_int, c_long, c_uint, c_ulong};
 use x11::xlib::{
     AllocNone, CWBackPixel, CWBackingStore, CWBorderPixel, CWColormap, CWEventMask,

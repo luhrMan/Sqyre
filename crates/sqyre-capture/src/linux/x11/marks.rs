@@ -39,9 +39,6 @@ const PARK: DesktopRect = DesktopRect {
 pub struct X11MarkSurface {
     /// Closed (off-thread) after `Drop` destroys the windows.
     display: XDisplay,
-    /// Quiet connection used only for `XQueryPointer`. `ConfigureWindow` on
-    /// `display` must not share this round-trip (that froze the rubber-band).
-    ptr_display: Option<XDisplay>,
     pixel: c_ulong,
     windows: Vec<Window>,
     /// Where each window is, `None` while parked.
@@ -49,7 +46,6 @@ pub struct X11MarkSurface {
     shown: usize,
     /// Empty `ShapeInput` on every window (the cursor is never inside one).
     input_passthrough: bool,
-    root: (i32, i32),
     monitor_rects: Vec<DesktopRect>,
 }
 
@@ -57,7 +53,6 @@ impl X11MarkSurface {
     /// Connect and create `count` parked windows up front.
     pub fn open(count: usize) -> Result<Self, CaptureError> {
         let display = XDisplay::open()?.closing_off_thread();
-        let ptr_display = XDisplay::open().ok().map(XDisplay::closing_off_thread);
         let raw = display.as_ptr();
         let screen = display.default_screen();
         // SAFETY: `raw` is live for as long as `display`; `screen` is its default.
@@ -80,13 +75,11 @@ impl X11MarkSurface {
         );
         let mut surface = Self {
             display,
-            ptr_display,
             pixel,
             windows: Vec::new(),
             placed: Vec::new(),
             shown: 0,
             input_passthrough: true,
-            root,
             monitor_rects,
         };
         surface.grow(count)?;
@@ -105,14 +98,6 @@ impl X11MarkSurface {
                         "passthrough"
                     } else {
                         "opaque"
-                    },
-                ),
-                (
-                    "ptr_conn",
-                    if surface.ptr_display.is_some() {
-                        "separate"
-                    } else {
-                        "shared"
                     },
                 ),
                 ("root", &format!("{}x{}", root.0, root.1)),
@@ -141,30 +126,6 @@ impl X11MarkSurface {
             }
         }
         Ok(())
-    }
-
-    /// True when every window has an empty input shape.
-    pub fn input_passthrough(&self) -> bool {
-        self.input_passthrough
-    }
-
-    /// True when pointer samples use a connection that never configures windows.
-    pub fn has_separate_pointer_conn(&self) -> bool {
-        self.ptr_display.is_some()
-    }
-
-    /// Root pointer and Button1, on the quiet connection when there is one.
-    pub fn query_pointer(&self) -> Option<(i32, i32, bool)> {
-        self.ptr_display
-            .as_ref()
-            .unwrap_or(&self.display)
-            .pointer_state()
-            .map(|p| (p.x, p.y, p.button1))
-    }
-
-    /// X11 root size (for diag).
-    pub fn root_size(&self) -> Option<(i32, i32)> {
-        Some(self.root)
     }
 
     /// Xinerama outputs, cached at open.

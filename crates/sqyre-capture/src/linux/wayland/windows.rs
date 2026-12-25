@@ -5,7 +5,6 @@ use super::{atspi_windows, clients, foreign_toplevel};
 use crate::linux::x11::focus as x11_focus;
 use crate::window_match::{paths_equal, titles_equal};
 use crate::AutomationError;
-use crate::FocusedWindow;
 use crate::WindowFocuser;
 use crate::{CaptureError, WindowInfo};
 
@@ -16,10 +15,6 @@ pub struct OsWindowFocuser;
 impl WindowFocuser for OsWindowFocuser {
     fn focus(&self, process_path: &str, window_title: &str) -> Result<(), AutomationError> {
         activate_window(process_path, window_title)
-    }
-
-    fn focused(&self) -> Result<Option<FocusedWindow>, AutomationError> {
-        crate::focused_window_target()
     }
 }
 

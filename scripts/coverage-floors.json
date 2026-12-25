@@ -31,12 +31,6 @@
       "note": "input HeldInputs / release sink (OS-neutral headless); measured−2pp 2026-11-20"
     },
     {
-      "name": "overlay_omit_gate",
-      "path": "overlay_omit_gate.rs",
-      "floor": 90.2,
-      "note": "capture omit pure transitions (OS-neutral); not win_*/portal; measured−2pp 2026-11-20"
-    },
-    {
       "name": "sqyre-domain",
       "path": "/sqyre-domain/",
       "floor": 83.0,

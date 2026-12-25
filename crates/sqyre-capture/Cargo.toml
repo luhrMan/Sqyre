@@ -22,7 +22,6 @@ image = { workspace = true }
 pulp = { workspace = true }
 rayon = { workspace = true }
 parking_lot = { workspace = true }
-web-time = { workspace = true }
 thiserror = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]

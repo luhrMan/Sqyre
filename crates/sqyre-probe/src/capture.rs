@@ -82,8 +82,7 @@ pub(crate) fn probe_capture(
             let Ok(capturer) = sqyre_capture::shared_capturer() else {
                 return CapabilityResult::fail("capture.open failed");
             };
-            let wrap = sqyre_capture::SharedRunCapturer(capturer);
-            let vb = match wrap.virtual_bounds() {
+            let vb = match capturer.virtual_bounds_ref() {
                 Ok(v) => v,
                 Err(e) => return CapabilityResult::fail(e.to_string()),
             };
@@ -95,7 +94,7 @@ pub(crate) fn probe_capture(
                 w,
                 h,
             };
-            match wrap.capture_rect(rect) {
+            match capturer.capture_rect_ref(rect) {
                 Ok(img) => {
                     let checksum = fnv1a_hex(img.as_raw());
                     let size = format!("{}x{}", img.width(), img.height());
@@ -133,8 +132,7 @@ pub(crate) fn probe_capture(
             let Ok(capturer) = sqyre_capture::shared_capturer() else {
                 return CapabilityResult::skip("capture.open failed");
             };
-            let wrap = sqyre_capture::SharedRunCapturer(capturer);
-            match wrap.monitor_sizes() {
+            match capturer.monitor_rects_ref() {
                 Ok(sizes) if sizes.len() > 1 => CapabilityResult {
                     status: CapStatus::Ok,
                     count: Some(sizes.len()),

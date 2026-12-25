@@ -3,7 +3,7 @@
 
 use super::layer_surface::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
 use crate::marks::MarkSurface;
-use crate::outline_geometry::{STROKE_B, STROKE_G, STROKE_R};
+use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
 use crate::CaptureError;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::diag::event_log;
@@ -86,26 +86,6 @@ impl LayerMarkSurface {
             self.marks.push(mark);
         }
         Ok(())
-    }
-
-    pub fn input_passthrough(&self) -> bool {
-        true
-    }
-
-    pub fn has_separate_pointer_conn(&self) -> bool {
-        false
-    }
-
-    /// The portal's cursor: X11 cannot see the pointer over native windows.
-    pub fn query_pointer(&self) -> Option<(i32, i32, bool)> {
-        crate::portal_cursor_position().map(|(x, y)| (x, y, true))
-    }
-
-    /// The outputs' bounding size (for diag).
-    pub fn root_size(&self) -> Option<(i32, i32)> {
-        let right = self.monitor_rects.iter().map(|r| r.right()).max()?;
-        let bottom = self.monitor_rects.iter().map(|r| r.bottom()).max()?;
-        (right > 0 && bottom > 0).then_some((right, bottom))
     }
 
     /// The outputs, cached at open.

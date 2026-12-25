@@ -86,11 +86,6 @@ impl<S: MarkSurface> SelectionOutline<S> {
     pub fn surface(&self) -> &S {
         &self.surface
     }
-
-    /// The surface drawing the edges, mutably (pool growth/config).
-    pub fn surface_mut(&mut self) -> &mut S {
-        &mut self.surface
-    }
 }
 
 /// One gold square per recorded point, positioned in virtual-desktop pixels.

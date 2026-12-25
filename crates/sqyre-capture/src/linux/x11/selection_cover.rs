@@ -3,126 +3,65 @@
 //! Used on GNOME/Wayland while Point / Color / SearchArea recording is armed so
 //! pointer events land on our window instead of an XWayland game.
 //!
-//! - [`FrozenSelectionOverlay::capture_and_open`]: freeze pixmap + gold stroke.
-//! - [`FrozenSelectionOverlay::open_input_cover`]: ARGB (or low-opacity) cover that
-//!   blocks clicks and paints an opaque gold rubber-band — no separate edge windows
-//!   (those sit above the cover and can steal ButtonRelease on XWayland).
+//! An ARGB (or low-opacity) window that blocks clicks and paints an opaque gold
+//! rubber-band itself: separate edge windows would sit above the cover and can
+//! steal ButtonRelease on XWayland.
 
 use crate::linux::x11::display::XDisplay;
 use crate::linux::x11::grab::apply_x_event;
 use crate::linux::x11::window::{alloc_stroke_pixel, pack_pixel, OverlayWindow};
-use crate::outline_geometry::{
-    edge_placements, outline_should_clear, STROKE_B, STROKE_G, STROKE_R,
-};
+use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
+use crate::outline_geometry::{edge_placements, outline_should_clear};
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
-use image::RgbaImage;
 use sqyre_ports::DesktopRect;
 use std::ffi::CString;
-use std::os::raw::{c_char, c_int, c_uint, c_ulong};
+use std::os::raw::{c_uint, c_ulong};
 use std::ptr;
 use x11::xlib::{
     ButtonPressMask, ButtonReleaseMask, CurrentTime, Display, Expose, ExposureMask, False,
-    KeyPressMask, LSBFirst, PointerMotionMask, PropModeReplace, RevertToParent, TrueColor, Window,
-    XChangeProperty, XClearArea, XClearWindow, XCopyArea, XCreateFontCursor, XCreateGC,
-    XCreateImage, XCreatePixmap, XDefaultDepth, XDefaultScreen, XDefaultVisual, XDefineCursor,
-    XDestroyImage, XDestroyWindow, XEvent, XFillRectangle, XFlush, XFreeColormap, XFreeCursor,
-    XFreeGC, XFreePixmap, XInternAtom, XMapRaised, XMatchVisualInfo, XNextEvent, XPending,
-    XPutImage, XSelectInput, XSetForeground, XSetInputFocus, XSetWindowBackgroundPixmap,
-    XUnmapWindow, XVisualInfo, ZPixmap, XA_CARDINAL,
+    KeyPressMask, PointerMotionMask, PropModeReplace, RevertToParent, TrueColor, Window,
+    XChangeProperty, XClearArea, XClearWindow, XCreateFontCursor, XCreateGC, XDefaultDepth,
+    XDefaultScreen, XDefaultVisual, XDefineCursor, XDestroyWindow, XEvent, XFillRectangle, XFlush,
+    XFreeColormap, XFreeCursor, XFreeGC, XInternAtom, XMapRaised, XMatchVisualInfo, XNextEvent,
+    XPending, XSelectInput, XSetForeground, XSetInputFocus, XUnmapWindow, XVisualInfo, XA_CARDINAL,
 };
 
 /// X11 cursorfont crosshair (`X11/cursorfont.h`).
 const XC_CROSSHAIR: c_uint = 34;
 
-/// Frozen pixels kept after the cover unmaps (Find Pixel samples this, not live capture).
-pub struct FrozenFrame {
-    bounds: DesktopRect,
-    image: RgbaImage,
-}
-
-impl FrozenFrame {
-    /// Sample `rrggbb` at absolute desktop `(x, y)`.
-    pub fn sample_hex(&self, x: i32, y: i32) -> Option<String> {
-        sample_hex(&self.image, self.bounds, x, y)
-    }
-}
-
 /// Fullscreen selection cover that owns pointer/Esc while recording is armed.
-///
-/// Freeze mode uses a pixmap (`pixmap != 0`). Live input covers use `pixmap == 0`
-/// with a GC for ARGB / low-opacity gold strokes.
-pub struct FrozenSelectionOverlay {
+pub struct SelectionCover {
     /// Closed after `Drop` frees the X resources created on it.
     display: XDisplay,
     window: Window,
-    pixmap: c_ulong,
     gc: x11::xlib::GC,
     cursor: u64,
     colormap: c_ulong,
     bounds: DesktopRect,
-    image: RgbaImage,
     last_pos: (i32, i32),
     gold_pixel: c_ulong,
     last_rect: Option<DesktopRect>,
     needs_paint: bool,
-    /// Live cover paints gold on itself (ARGB or opacity fallback).
-    live_paint: bool,
     cached_rects: Vec<DesktopRect>,
 }
 
 // SAFETY: the GC pointer is created on `display` and owned exclusively by this
 // struct; it is only touched from `&mut self` / `Drop`, never from two threads.
-unsafe impl Send for FrozenSelectionOverlay {}
+unsafe impl Send for SelectionCover {}
 
-impl FrozenSelectionOverlay {
-    /// Map a click-blocking cover over the virtual desktop (no freeze screenshot).
+impl SelectionCover {
+    /// Map a click-blocking cover over the virtual desktop.
     ///
     /// Prefers a 32-bit ARGB window so the gold rubber-band is opaque while the
     /// rest stays transparent. Falls back to a low-opacity InputOutput cover.
-    pub fn open_input_cover() -> Result<Self, CaptureError> {
+    pub fn open() -> Result<Self, CaptureError> {
         sqyre_ports::diag::mark_site("snapshot:input_cover");
         let bounds = input_cover_bounds()?;
         let display = XDisplay::open()?;
         // SAFETY: `display` is live; failure paths free what they created and
         // dropping `display` closes it.
         unsafe { map_input_overlay(display, bounds) }
-    }
-
-    /// Capture the current desktop and map a cover window over it.
-    pub fn capture_and_open() -> Result<Self, CaptureError> {
-        sqyre_ports::diag::mark_site("snapshot:capture_start");
-        let cap = crate::shared_capturer_nonblocking()?;
-        let bounds = cap.virtual_bounds_ref()?;
-        sqyre_ports::diag::mark_site("snapshot:capture_rect");
-        let image = cap.capture_rect_ref(bounds)?;
-        sqyre_ports::diag::mark_site("snapshot:map");
-        let overlay = Self::open(image, bounds)?;
-        sqyre_ports::diag::mark_site("snapshot:ready");
-        Ok(overlay)
-    }
-
-    /// Map `image` as an override-redirect window at `bounds`.
-    pub fn open(image: RgbaImage, bounds: DesktopRect) -> Result<Self, CaptureError> {
-        let width = image.width();
-        let height = image.height();
-        if width == 0 || height == 0 {
-            return Err(CaptureError::EmptyRect);
-        }
-        let placed = DesktopRect {
-            x: bounds.x,
-            y: bounds.y,
-            w: width as i32,
-            h: height as i32,
-        };
-        let display = XDisplay::open()?;
-        // SAFETY: `display` is live; failure paths free what they created and
-        // dropping `display` closes it.
-        unsafe { map_overlay(display, image, placed) }
-    }
-
-    pub fn bounds(&self) -> DesktopRect {
-        self.bounds
     }
 
     /// Xinerama outputs cached when the cover opened.
@@ -132,22 +71,6 @@ impl FrozenSelectionOverlay {
         } else {
             self.cached_rects.clone()
         }
-    }
-
-    /// Sample `rrggbb` from a freeze pixmap at absolute desktop `(x, y)`.
-    ///
-    /// Input covers have no freeze pixels — returns `None` so callers fall back
-    /// to live capture.
-    pub fn sample_hex(&self, x: i32, y: i32) -> Option<String> {
-        if self.pixmap == 0 {
-            return None;
-        }
-        sample_hex(&self.image, self.bounds, x, y)
-    }
-
-    /// True when this cover holds a real freeze pixmap (not an input-only cover).
-    pub fn has_freeze_pixels(&self) -> bool {
-        self.pixmap != 0
     }
 
     /// Paint or clear the gold rubber-band in window-local coordinates.
@@ -165,7 +88,7 @@ impl FrozenSelectionOverlay {
         self.needs_paint = false;
     }
 
-    /// Restore the freeze with no selection stroke.
+    /// Show no selection stroke.
     pub fn clear_rect(&mut self) {
         if self.last_rect.is_none() && !self.needs_paint {
             return;
@@ -173,19 +96,6 @@ impl FrozenSelectionOverlay {
         self.paint(None);
         self.last_rect = None;
         self.needs_paint = false;
-    }
-
-    /// Keep pixels after the X11 cover is destroyed.
-    pub fn into_frame(mut self) -> FrozenFrame {
-        FrozenFrame {
-            bounds: self.bounds,
-            image: std::mem::take(&mut self.image),
-        }
-    }
-
-    /// True when capture is not ready yet (retry next UI frame; do not stall).
-    pub fn capture_retryable(err: &CaptureError) -> bool {
-        snapshot_capture_retryable(err)
     }
 
     /// Drain motion / click / Esc from this cover (UI thread).
@@ -206,8 +116,7 @@ impl FrozenSelectionOverlay {
                 }
             }
         }
-        // Expose: refill from the background pixmap (cheap) then redraw gold.
-        // Never full-desktop XCopyArea here — that stalls GNOME/XWayland.
+        // Expose: refill from the background (cheap) then redraw gold.
         if self.needs_paint {
             self.repaint_from_background();
             self.needs_paint = false;
@@ -217,7 +126,7 @@ impl FrozenSelectionOverlay {
         out
     }
 
-    /// Redraw via `XClearWindow` (freeze pixmap or translucent black) + gold edges.
+    /// Redraw via `XClearWindow` (translucent black) + gold edges.
     fn repaint_from_background(&mut self) {
         if self.window == 0 || self.gc.is_null() {
             return;
@@ -235,32 +144,16 @@ impl FrozenSelectionOverlay {
         }
     }
 
-    /// Draw `rect` gold edges.
-    ///
-    /// Freeze mode restores prior stroke from the pixmap. Live covers clear prior
-    /// edges with `XClearArea` (transparent / low-opacity background) then redraw.
+    /// Clear the prior edges back to the see-through background, then draw
+    /// `rect`'s gold ones.
     fn paint(&mut self, rect: Option<DesktopRect>) {
         if self.window == 0 || self.gc.is_null() {
             return;
         }
-        if self.pixmap == 0 && !self.live_paint {
-            return;
-        }
         let t0 = std::time::Instant::now();
-        // SAFETY: display/window/GC are live; pixmap only for freeze mode.
+        // SAFETY: display/window/GC are live.
         unsafe {
-            if self.pixmap != 0 {
-                if let Some(prev) = self.last_rect {
-                    blit_edges_from_pixmap(
-                        self.display.as_ptr(),
-                        self.pixmap,
-                        self.window,
-                        self.gc,
-                        self.bounds,
-                        prev,
-                    );
-                }
-            } else if let Some(prev) = self.last_rect {
+            if let Some(prev) = self.last_rect {
                 for (x, y, ew, eh) in window_local_edges(self.bounds, prev) {
                     XClearArea(self.display.as_ptr(), self.window, x, y, ew, eh, False);
                 }
@@ -283,7 +176,7 @@ impl FrozenSelectionOverlay {
     }
 }
 
-impl Drop for FrozenSelectionOverlay {
+impl Drop for SelectionCover {
     fn drop(&mut self) {
         sqyre_ports::diag::mark_site("snapshot:drop:start");
         let t0 = std::time::Instant::now();
@@ -297,9 +190,6 @@ impl Drop for FrozenSelectionOverlay {
             }
             if !self.gc.is_null() {
                 XFreeGC(display, self.gc);
-            }
-            if self.pixmap != 0 {
-                XFreePixmap(display, self.pixmap);
             }
             if self.colormap != 0 {
                 XFreeColormap(display, self.colormap);
@@ -346,7 +236,7 @@ const INPUT_COVER_OPACITY_FALLBACK: f32 = 0.02;
 unsafe fn map_input_overlay(
     x_display: XDisplay,
     bounds: DesktopRect,
-) -> Result<FrozenSelectionOverlay, CaptureError> {
+) -> Result<SelectionCover, CaptureError> {
     let display = x_display.as_ptr();
     // SAFETY: `display` is live (owned by `x_display`); zeroed `vinfo` is valid
     // POD, and every created resource is freed on failure paths.
@@ -432,20 +322,17 @@ unsafe fn map_input_overlay(
         sqyre_ports::diag::mark_site("snapshot:ready");
 
         let _ = visual; // used above for gold / create
-        Ok(FrozenSelectionOverlay {
+        Ok(SelectionCover {
             display: x_display,
             window,
-            pixmap: 0,
             gc,
             cursor,
             colormap,
             bounds,
-            image: RgbaImage::new(1, 1),
             last_pos: (bounds.x, bounds.y),
             gold_pixel,
             last_rect: None,
             needs_paint: false,
-            live_paint: true,
             cached_rects,
         })
     }
@@ -496,144 +383,6 @@ unsafe fn alloc_argb_stroke_pixel(visual: *mut x11::xlib::Visual) -> c_ulong {
     }
 }
 
-unsafe fn map_overlay(
-    x_display: XDisplay,
-    image: RgbaImage,
-    bounds: DesktopRect,
-) -> Result<FrozenSelectionOverlay, CaptureError> {
-    let display = x_display.as_ptr();
-    // SAFETY: `display` is live (owned by `x_display`); `packed` holds width*height*4 bytes
-    // matching the XImage layout and is detached before `XDestroyImage` frees it.
-    unsafe {
-        let screen = XDefaultScreen(display);
-        let visual = XDefaultVisual(display, screen);
-        let depth = XDefaultDepth(display, screen);
-        let width = image.width();
-        let height = image.height();
-
-        let window = OverlayWindow::default_visual(bounds.x, bounds.y, width, height)
-            .border(0)
-            .backing_store()
-            .events(
-                ButtonPressMask
-                    | ButtonReleaseMask
-                    | PointerMotionMask
-                    | KeyPressMask
-                    | ExposureMask,
-            )
-            .create(display, "snapshot overlay")?
-            .window;
-
-        let pixmap = XCreatePixmap(display, window, width, height, depth as c_uint);
-        if pixmap == 0 {
-            XDestroyWindow(display, window);
-            return Err(CaptureError::Message(
-                "XCreatePixmap failed for snapshot overlay".into(),
-            ));
-        }
-        let gc = XCreateGC(display, pixmap, 0, ptr::null_mut());
-        if gc.is_null() {
-            XFreePixmap(display, pixmap);
-            XDestroyWindow(display, window);
-            return Err(CaptureError::Message(
-                "XCreateGC failed for snapshot overlay".into(),
-            ));
-        }
-
-        let (red_mask, green_mask, blue_mask) = if visual.is_null() {
-            (0x00FF_0000, 0x0000_FF00, 0x0000_00FF)
-        } else {
-            (
-                (*visual).red_mask,
-                (*visual).green_mask,
-                (*visual).blue_mask,
-            )
-        };
-        let mut packed = pack_truecolor(&image, red_mask, green_mask, blue_mask);
-        let ximage = XCreateImage(
-            display,
-            visual,
-            depth as c_uint,
-            ZPixmap,
-            0,
-            packed.as_mut_ptr().cast::<c_char>(),
-            width,
-            height,
-            32,
-            (width * 4) as c_int,
-        );
-        if ximage.is_null() {
-            XFreeGC(display, gc);
-            XFreePixmap(display, pixmap);
-            XDestroyWindow(display, window);
-            return Err(CaptureError::Message(
-                "XCreateImage failed for snapshot overlay".into(),
-            ));
-        }
-        (*ximage).byte_order = LSBFirst;
-        (*ximage).bits_per_pixel = 32;
-        XPutImage(display, pixmap, gc, ximage, 0, 0, 0, 0, width, height);
-        // XDestroyImage would XFree our Vec buffer; detach it first.
-        (*ximage).data = ptr::null_mut();
-        XDestroyImage(ximage);
-
-        XSetWindowBackgroundPixmap(display, window, pixmap);
-        XSelectInput(
-            display,
-            window,
-            ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask | ExposureMask,
-        );
-        let gold_pixel = alloc_stroke_pixel(display, screen, visual);
-        let screen_w = x11::xlib::XDisplayWidth(display, screen);
-        let screen_h = x11::xlib::XDisplayHeight(display, screen);
-        let cached_rects = crate::linux::x11::capture::xinerama_monitor_rects_on(
-            display,
-            DesktopRect {
-                x: 0,
-                y: 0,
-                w: screen_w,
-                h: screen_h,
-            },
-        );
-        let cursor = XCreateFontCursor(display, XC_CROSSHAIR);
-        XDefineCursor(display, window, cursor);
-        XMapRaised(display, window);
-        // Show the freeze background pixmap without a full XCopyArea/XSync (both
-        // stall hard on large GNOME/XWayland virtual desktops).
-        XClearWindow(display, window);
-        let _ = XSetInputFocus(display, window, RevertToParent, CurrentTime);
-        XFlush(display);
-
-        sqyre_ports::diag::event_log(
-            "SQYRE_SNAPSHOT",
-            &[
-                ("op", "open"),
-                (
-                    "size",
-                    &format!("{}x{}+{}+{}", width, height, bounds.x, bounds.y),
-                ),
-            ],
-        );
-
-        Ok(FrozenSelectionOverlay {
-            display: x_display,
-            window,
-            pixmap,
-            gc,
-            cursor,
-            colormap: 0,
-            bounds,
-            image,
-            last_pos: (bounds.x, bounds.y),
-            gold_pixel,
-            last_rect: None,
-            needs_paint: false,
-            live_paint: false,
-            cached_rects,
-        })
-    }
-}
-
 fn window_local_edges(bounds: DesktopRect, rect: DesktopRect) -> Vec<(i32, i32, c_uint, c_uint)> {
     edge_placements(rect)
         .into_iter()
@@ -641,23 +390,6 @@ fn window_local_edges(bounds: DesktopRect, rect: DesktopRect) -> Vec<(i32, i32, 
             clip_to_window(r.x - bounds.x, r.y - bounds.y, r.w, r.h, bounds.w, bounds.h)
         })
         .collect()
-}
-
-unsafe fn blit_edges_from_pixmap(
-    display: *mut Display,
-    pixmap: c_ulong,
-    window: Window,
-    gc: x11::xlib::GC,
-    bounds: DesktopRect,
-    rect: DesktopRect,
-) {
-    // SAFETY: caller guarantees live `display` with `pixmap`, `window`, and `gc`
-    // all created on it; rects are clipped to the window bounds.
-    unsafe {
-        for (x, y, ew, eh) in window_local_edges(bounds, rect) {
-            XCopyArea(display, pixmap, window, gc, x, y, ew, eh, x, y);
-        }
-    }
 }
 
 fn clip_to_window(
@@ -683,64 +415,9 @@ fn clip_to_window(
     ))
 }
 
-fn pack_truecolor(image: &RgbaImage, red_mask: u64, green_mask: u64, blue_mask: u64) -> Vec<u8> {
-    let mut out = Vec::with_capacity(image.len());
-    for px in image.pixels() {
-        let packed = pack_pixel(px[0], px[1], px[2], red_mask, green_mask, blue_mask);
-        out.extend_from_slice(&packed.to_le_bytes());
-    }
-    out
-}
-
-pub(crate) fn sample_hex(image: &RgbaImage, bounds: DesktopRect, x: i32, y: i32) -> Option<String> {
-    let px = u32::try_from(x.checked_sub(bounds.x)?).ok()?;
-    let py = u32::try_from(y.checked_sub(bounds.y)?).ok()?;
-    if px >= image.width() || py >= image.height() {
-        return None;
-    }
-    let p = image.get_pixel(px, py);
-    Some(format!("{:02x}{:02x}{:02x}", p[0], p[1], p[2]))
-}
-
-/// True when capture is not ready yet (retry next UI frame; do not stall).
-pub(crate) fn snapshot_capture_retryable(err: &CaptureError) -> bool {
-    err.is_retryable()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::Rgba;
-
-    #[test]
-    fn sample_hex_from_freeze() {
-        let mut img = RgbaImage::new(4, 2);
-        img.put_pixel(2, 1, Rgba([0x12, 0x34, 0x56, 0xff]));
-        let bounds = DesktopRect {
-            x: 100,
-            y: 50,
-            w: 4,
-            h: 2,
-        };
-        assert_eq!(sample_hex(&img, bounds, 102, 51).as_deref(), Some("123456"));
-        assert!(sample_hex(&img, bounds, 99, 51).is_none());
-        assert!(sample_hex(&img, bounds, 104, 51).is_none());
-    }
-
-    #[test]
-    fn retryable_portal_not_ready() {
-        assert!(snapshot_capture_retryable(
-            &crate::NotReady::NoFrameYet.into()
-        ));
-        assert!(snapshot_capture_retryable(
-            &crate::NotReady::AwaitingPortalPermission.into()
-        ));
-        assert!(!snapshot_capture_retryable(&CaptureError::EmptyRect));
-        // Message text no longer drives the retry decision.
-        assert!(!snapshot_capture_retryable(&CaptureError::Message(
-            "portal capture: no frame yet from PipeWire".into(),
-        )));
-    }
 
     #[test]
     fn clip_to_window_keeps_visible_gold_bars() {

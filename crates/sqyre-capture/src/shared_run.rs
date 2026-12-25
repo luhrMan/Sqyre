@@ -1,17 +1,10 @@
-//! Process-wide capturer singleton and Arc wrapper.
-//!
-//! Platform modules provide `OsCapturer` with `*_ref` methods; this macro adds
-//! `shared_capturer`, `SharedRunCapturer`, and inherent capture methods used by
-//! both `OsCapturer` and `SharedRunCapturer`.
+//! Process-wide capturer singleton.
 
-/// Define `shared_capturer` and `SharedRunCapturer` for `OsCapturer`.
-///
-/// `$capturer` must implement `open() -> Result<Self, $crate::CaptureError>` and the
-/// `capture_rect_ref` / `capture_rect_rgb_ref` / `capture_rect_rgb_fresh_ref` /
-/// `capture_search_area_rgb_ref` / `virtual_bounds_ref` / `monitor_sizes_ref` /
-/// `monitor_rects_ref` methods used below.
+/// Define `shared_capturer` and what goes with it for the platform's
+/// `OsCapturer`, which must have `open() -> Result<Self, $crate::CaptureError>`
+/// and `is_dead(&self) -> bool`.
 #[macro_export]
-macro_rules! define_shared_run_capturer {
+macro_rules! define_shared_capturer {
     () => {
         static SHARED_UI_CAPTURER: ::parking_lot::Mutex<
             Option<Result<::std::sync::Arc<OsCapturer>, $crate::CaptureError>>,
@@ -107,79 +100,6 @@ macro_rules! define_shared_run_capturer {
             SHARED_UI_OPEN_GEN.with(|g| {
                 g.get() != SHARED_UI_GENERATION.load(::std::sync::atomic::Ordering::SeqCst)
             })
-        }
-
-        /// Capture over a shared [`Arc`] capturer (macro run thread).
-        pub struct SharedRunCapturer(pub ::std::sync::Arc<OsCapturer>);
-
-        $crate::__impl_capturer_forward!(OsCapturer);
-        $crate::__impl_capturer_forward!(SharedRunCapturer, 0);
-    };
-}
-
-/// Private capture forwarder shared by `OsCapturer` (accessed as `self`) and
-/// `SharedRunCapturer` (accessed as `self.0`).
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __impl_capturer_forward {
-    ($ty:ty $(, $field:tt)?) => {
-        impl $ty {
-            pub fn capture_monitor(
-                &self,
-                display_index: i32,
-            ) -> Result<::image::RgbaImage, $crate::CaptureError> {
-                if display_index != 0 {
-                    return Err($crate::CaptureError::UnsupportedDisplay(display_index));
-                }
-                let vb = self $(.$field)? .virtual_bounds_ref()?;
-                self $(.$field)? .capture_rect_ref(vb)
-            }
-
-            pub fn capture_rect(
-                &self,
-                rect: ::sqyre_ports::DesktopRect,
-            ) -> Result<::image::RgbaImage, $crate::CaptureError> {
-                self $(.$field)? .capture_rect_ref(rect)
-            }
-
-            pub fn capture_rect_rgb(
-                &self,
-                rect: ::sqyre_ports::DesktopRect,
-            ) -> Result<$crate::RgbCapture, $crate::CaptureError> {
-                self $(.$field)? .capture_rect_rgb_ref(rect)
-            }
-
-            pub fn capture_rect_rgb_fresh(
-                &self,
-                rect: ::sqyre_ports::DesktopRect,
-            ) -> Result<$crate::RgbCapture, $crate::CaptureError> {
-                self $(.$field)? .capture_rect_rgb_fresh_ref(rect)
-            }
-
-            pub fn capture_search_area_rgb(
-                &self,
-                left: i32,
-                top: i32,
-                right: i32,
-                bottom: i32,
-                fresh: bool,
-            ) -> Result<
-                ($crate::RgbCapture, ::sqyre_ports::DesktopRect, u64),
-                $crate::CaptureError,
-            > {
-                self $(.$field)?
-                    .capture_search_area_rgb_ref(left, top, right, bottom, fresh)
-            }
-
-            pub fn virtual_bounds(
-                &self,
-            ) -> Result<::sqyre_ports::DesktopRect, $crate::CaptureError> {
-                self $(.$field)? .virtual_bounds_ref()
-            }
-
-            pub fn monitor_sizes(&self) -> Result<Vec<(i32, i32)>, $crate::CaptureError> {
-                self $(.$field)? .monitor_sizes_ref()
-            }
         }
     };
 }

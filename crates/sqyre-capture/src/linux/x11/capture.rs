@@ -155,15 +155,6 @@ impl X11Capturer {
         let st = self.inner.lock();
         Ok(xinerama_monitor_rects(&st))
     }
-
-    /// Monitor sizes (`&self`).
-    pub fn monitor_sizes_ref(&self) -> Result<Vec<(i32, i32)>, CaptureError> {
-        Ok(self
-            .monitor_rects_ref()?
-            .into_iter()
-            .map(|r| (r.w, r.h))
-            .collect())
-    }
 }
 
 fn xinerama_monitor_rects(st: &X11State) -> Vec<DesktopRect> {

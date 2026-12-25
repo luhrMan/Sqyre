@@ -27,7 +27,7 @@ pub struct OsCapturer {
     inner: Mutex<()>,
 }
 
-crate::define_shared_run_capturer!();
+crate::define_shared_capturer!();
 
 impl OsCapturer {
     pub fn open() -> Result<Self, CaptureError> {
@@ -74,30 +74,21 @@ impl OsCapturer {
     }
 
     /// Search-area capture; GDI grabs live pixels every call, so the token is
-    /// unique per call and retries always re-match (no stale reuse).
+    /// unique per call and retries always re-match (no stale reuse). `buttons`:
+    /// whether to grab layered windows, Sqyre's overlay buttons among them.
     pub fn capture_search_area_rgb_ref(
         &self,
         left: i32,
         top: i32,
         right: i32,
         bottom: i32,
-        fresh: bool,
+        _fresh: bool,
+        buttons: bool,
     ) -> Result<(RgbCapture, DesktopRect, u64), CaptureError> {
-        let _ = fresh;
-        let _omit = crate::detection_omit_guard();
-        let capture_blt = crate::overlay_buttons_in_detection();
         let vb = self.virtual_bounds_ref().ok();
         let rect = crate::clamp_search_rect(left, top, right, bottom, vb)?;
-        let img = capture_rect_rgb_gdi(rect, capture_blt)?;
+        let img = capture_rect_rgb_gdi(rect, buttons)?;
         Ok((img, rect, crate::unique_frame_token()))
-    }
-
-    /// No CPU frame mirror on GDI — no-op.
-    pub fn release_cpu_frame_cache(&self) {}
-
-    /// Always 0 on GDI (no retained frame buffer).
-    pub fn cpu_frame_cache_bytes(&self) -> usize {
-        0
     }
 
     /// GDI capture has no ending stream — always false.
@@ -115,15 +106,6 @@ impl OsCapturer {
     pub fn monitor_rects_ref(&self) -> Result<Vec<DesktopRect>, CaptureError> {
         let _guard = self.inner.lock();
         enum_monitor_rects()
-    }
-
-    /// Monitor sizes (`&self`).
-    pub fn monitor_sizes_ref(&self) -> Result<Vec<(i32, i32)>, CaptureError> {
-        Ok(self
-            .monitor_rects_ref()?
-            .into_iter()
-            .map(|r| (r.w, r.h))
-            .collect())
     }
 }
 

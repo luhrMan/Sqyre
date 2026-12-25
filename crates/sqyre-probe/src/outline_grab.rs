@@ -21,7 +21,7 @@ pub(crate) fn probe_outline_grab(
     }
     caps.insert(
         Capability::OutlineOpen,
-        timed(|| match sqyre_capture::SelectionOutline::open() {
+        timed(|| match sqyre_capture::OsMarkSurface::open(4) {
             Ok(o) => {
                 cap_log("OUTLINE", "ok", "backend=x11");
                 drop(o);

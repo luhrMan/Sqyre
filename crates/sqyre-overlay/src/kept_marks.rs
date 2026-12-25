@@ -117,18 +117,12 @@ impl MarkPool {
     }
 }
 
-/// The Wayland frozen input cover: a translucent surface owning pointer
-/// events while a selection is picked, over capture's
-/// `FrozenSelectionOverlay` (Linux only, as there).
+/// The Wayland input cover: a translucent surface owning pointer events
+/// while a selection is picked, over capture's `SelectionCover` (Linux only,
+/// as there).
 #[cfg(target_os = "linux")]
 pub struct InputCover {
-    inner: sqyre_capture::FrozenSelectionOverlay,
-}
-
-/// A frozen frame kept after the cover closes, for color sampling.
-#[cfg(target_os = "linux")]
-pub struct FrozenFrame {
-    inner: sqyre_capture::FrozenFrame,
+    inner: sqyre_capture::SelectionCover,
 }
 
 /// Why the input cover did not open: a retryable miss (try again next
@@ -164,12 +158,12 @@ impl std::error::Error for CoverOpenError {
 
 #[cfg(target_os = "linux")]
 impl InputCover {
-    /// Open the translucent input cover (no frozen screenshot).
+    /// Open the translucent input cover.
     pub fn open_input_cover() -> Result<Self, CoverOpenError> {
-        sqyre_capture::FrozenSelectionOverlay::open_input_cover()
+        sqyre_capture::SelectionCover::open()
             .map(|inner| Self { inner })
             .map_err(|e| {
-                if sqyre_capture::FrozenSelectionOverlay::capture_retryable(&e) {
+                if e.is_retryable() {
                     CoverOpenError::Retryable
                 } else {
                     CoverOpenError::Failed(backend_error("open input cover", e))
@@ -195,31 +189,6 @@ impl InputCover {
     /// The cover bounds, when it can tell.
     pub fn virtual_rects(&self) -> Vec<DesktopRect> {
         self.inner.virtual_rects()
-    }
-
-    /// The hex colour under `(x, y)` in the cover's pixels, when it has any.
-    pub fn sample_hex(&self, x: i32, y: i32) -> Option<String> {
-        self.inner.sample_hex(x, y)
-    }
-
-    /// Whether closing now would keep a frozen frame (legacy freeze path).
-    pub fn has_freeze_pixels(&self) -> bool {
-        self.inner.has_freeze_pixels()
-    }
-
-    /// Close the cover, keeping its frame for sampling.
-    pub fn into_frame(self) -> FrozenFrame {
-        FrozenFrame {
-            inner: self.inner.into_frame(),
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
-impl FrozenFrame {
-    /// The hex colour under `(x, y)` in the frozen frame.
-    pub fn sample_hex(&self, x: i32, y: i32) -> Option<String> {
-        self.inner.sample_hex(x, y)
     }
 }
 

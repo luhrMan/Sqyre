@@ -46,12 +46,4 @@ impl NullCapturer {
             h: 1,
         }])
     }
-
-    pub fn monitor_sizes_ref(&self) -> Result<Vec<(i32, i32)>, CaptureError> {
-        Ok(self
-            .monitor_rects_ref()?
-            .into_iter()
-            .map(|r| (r.w, r.h))
-            .collect())
-    }
 }

@@ -2,7 +2,6 @@
 
 use crate::window_match::{paths_equal, pick_matching_icon, titles_equal};
 use crate::AutomationError;
-use crate::FocusedWindow;
 use crate::WindowFocuser;
 use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
 use std::collections::HashSet;
@@ -11,16 +10,13 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows::core::{Owned, BOOL, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
-use windows::Win32::Graphics::Dwm::{
-    DwmEnableBlurBehindWindow, DWM_BB_BLURREGION, DWM_BB_ENABLE, DWM_BLURBEHIND,
-};
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, CreateRectRgn, DeleteDC, DeleteObject, GetDC, GetObjectW,
-    ReleaseDC, SelectObject, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, HGDIOBJ,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetObjectW, ReleaseDC,
+    SelectObject, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, HGDIOBJ,
 };
 use windows::Win32::System::Threading::{
-    AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess,
-    QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    AttachThreadInput, GetCurrentThreadId, OpenProcess, QueryFullProcessImageNameW,
+    PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Shell::SHDefExtractIconW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -38,10 +34,6 @@ pub struct OsWindowFocuser;
 impl WindowFocuser for OsWindowFocuser {
     fn focus(&self, process_path: &str, window_title: &str) -> Result<(), AutomationError> {
         activate_window(process_path, window_title)
-    }
-
-    fn focused(&self) -> Result<Option<FocusedWindow>, AutomationError> {
-        crate::focused_window_target()
     }
 }
 
@@ -475,105 +467,6 @@ fn set_foreground(hwnd: HWND) -> Result<(), AutomationError> {
             ));
         }
         Ok(())
-    }
-}
-
-/// Enable per-pixel alpha on deferred egui overlay viewports.
-///
-/// eframe's glow path strips `transparent` when creating secondary windows on Windows
-/// (`glutin_winit::finalize_window` + false `supports_transparency`), so winit never
-/// calls [`DwmEnableBlurBehindWindow`]. Re-apply the same empty-region blur-behind
-/// winit uses for the root window so clear alpha and button α settings composite.
-///
-/// Each HWND is hinted at most once — re-applying DWM every poll raced glow texture
-/// uploads and hard-crashed on some setups.
-pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    use std::sync::{Mutex, OnceLock};
-    static HINTED: OnceLock<Mutex<HashSet<isize>>> = OnceLock::new();
-    let hinted = HINTED.get_or_init(|| Mutex::new(HashSet::new()));
-
-    // SAFETY: GetCurrentProcessId is always safe to call.
-    let our_pid = unsafe { GetCurrentProcessId() };
-    let mut hwnds: Vec<HWND> = Vec::new();
-    // SAFETY: callback only touches the Vec via lparam for the duration of EnumWindows.
-    unsafe {
-        EnumWindows(
-            Some(enum_overlay_windows_proc),
-            LPARAM(&mut hwnds as *mut Vec<HWND> as isize),
-        )
-        .map_err(|e| CaptureError::Win32 {
-            api: "EnumWindows",
-            detail: e.to_string(),
-        })?;
-    }
-
-    let mut hinted = hinted.lock().unwrap_or_else(|e| e.into_inner());
-    let mut newly = 0usize;
-    for hwnd in hwnds {
-        let key = hwnd.0 as isize;
-        if hinted.contains(&key) {
-            continue;
-        }
-        let mut pid = 0u32;
-        // SAFETY: hwnd came from EnumWindows; GetWindowThreadProcessId is always safe.
-        unsafe {
-            GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        }
-        if pid != our_pid {
-            continue;
-        }
-        let Some(title) = window_title_of(hwnd) else {
-            continue;
-        };
-        if title.trim() != crate::OVERLAY_WM_TITLE {
-            continue;
-        }
-        sqyre_ports::diag::mark_site(&format!("win:overlay_transparency:apply:{key}"));
-        enable_dwm_per_pixel_alpha(hwnd)?;
-        hinted.insert(key);
-        newly += 1;
-    }
-    sqyre_ports::diag::mark_site(&format!("win:overlay_transparency:done:new={newly}"));
-    Ok(())
-}
-
-unsafe extern "system" fn enum_overlay_windows_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    crate::catch_ffi("win_focus.enum_overlay_windows_proc", BOOL(1), || {
-        // SAFETY: `lparam` is the `Vec<HWND>` pointer from `enable_overlay_window_transparency`.
-        unsafe {
-            let list = &mut *(lparam.0 as *mut Vec<HWND>);
-            // Include tool windows (`with_taskbar(false)` → WS_EX_TOOLWINDOW); overlays are not
-            // "listable" app windows.
-            if IsWindowVisible(hwnd).as_bool() {
-                list.push(hwnd);
-            }
-            BOOL(1)
-        }
-    })
-}
-
-fn enable_dwm_per_pixel_alpha(hwnd: HWND) -> Result<(), CaptureError> {
-    // Mirror winit's transparent-window setup: empty blur region → use framebuffer alpha.
-    // SAFETY: CreateRectRgn / DwmEnableBlurBehindWindow / DeleteObject with our HWND + region.
-    unsafe {
-        let region = CreateRectRgn(0, 0, -1, -1);
-        if region.is_invalid() {
-            return Err(CaptureError::Message(
-                "CreateRectRgn failed for overlay transparency".into(),
-            ));
-        }
-        let bb = DWM_BLURBEHIND {
-            dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION,
-            fEnable: true.into(),
-            hRgnBlur: region,
-            fTransitionOnMaximized: false.into(),
-        };
-        let result = DwmEnableBlurBehindWindow(hwnd, &bb).map_err(|e| CaptureError::Win32 {
-            api: "DwmEnableBlurBehindWindow",
-            detail: e.to_string(),
-        });
-        let _ = DeleteObject(HGDIOBJ::from(region));
-        result
     }
 }
 

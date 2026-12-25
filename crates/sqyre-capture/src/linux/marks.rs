@@ -33,34 +33,6 @@ impl OsMarkSurface {
         X11MarkSurface::open(count).map(|s| Self::X11(Box::new(s)))
     }
 
-    pub fn input_passthrough(&self) -> bool {
-        match self {
-            Self::X11(s) => s.input_passthrough(),
-            Self::Layer(s) => s.input_passthrough(),
-        }
-    }
-
-    pub fn has_separate_pointer_conn(&self) -> bool {
-        match self {
-            Self::X11(s) => s.has_separate_pointer_conn(),
-            Self::Layer(s) => s.has_separate_pointer_conn(),
-        }
-    }
-
-    pub fn query_pointer(&self) -> Option<(i32, i32, bool)> {
-        match self {
-            Self::X11(s) => s.query_pointer(),
-            Self::Layer(s) => s.query_pointer(),
-        }
-    }
-
-    pub fn root_size(&self) -> Option<(i32, i32)> {
-        match self {
-            Self::X11(s) => s.root_size(),
-            Self::Layer(s) => s.root_size(),
-        }
-    }
-
     pub fn virtual_rects(&self) -> Vec<DesktopRect> {
         match self {
             Self::X11(s) => s.virtual_rects(),

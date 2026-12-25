@@ -93,22 +93,6 @@ impl GrabLike for ProdGrab {
     }
 }
 
-/// A frozen frame kept for color sampling.
-#[cfg(target_os = "linux")]
-trait FrozenLike: Send {
-    fn sample_hex(&self, x: i32, y: i32) -> Option<String>;
-}
-
-#[cfg(target_os = "linux")]
-struct ProdFrozen(crate::kept_marks::FrozenFrame);
-
-#[cfg(target_os = "linux")]
-impl FrozenLike for ProdFrozen {
-    fn sample_hex(&self, x: i32, y: i32) -> Option<String> {
-        self.0.sample_hex(x, y)
-    }
-}
-
 /// The Wayland input cover, as the policy drives it.
 #[cfg(target_os = "linux")]
 trait CoverLike: Send {
@@ -116,9 +100,6 @@ trait CoverLike: Send {
     fn clear_rect(&mut self);
     fn poll(&mut self) -> GrabSample;
     fn virtual_rects(&self) -> Vec<DesktopRect>;
-    fn sample_hex(&self, x: i32, y: i32) -> Option<String>;
-    fn has_freeze_pixels(&self) -> bool;
-    fn into_frame(self: Box<Self>) -> Box<dyn FrozenLike>;
 }
 
 #[cfg(target_os = "linux")]
@@ -137,15 +118,6 @@ impl CoverLike for ProdCover {
     }
     fn virtual_rects(&self) -> Vec<DesktopRect> {
         self.0.virtual_rects()
-    }
-    fn sample_hex(&self, x: i32, y: i32) -> Option<String> {
-        self.0.sample_hex(x, y)
-    }
-    fn has_freeze_pixels(&self) -> bool {
-        self.0.has_freeze_pixels()
-    }
-    fn into_frame(self: Box<Self>) -> Box<dyn FrozenLike> {
-        Box::new(ProdFrozen(self.0.into_frame()))
     }
 }
 
@@ -188,9 +160,6 @@ pub struct RecordingOverlay {
     cover: Option<Box<dyn CoverLike>>,
     #[cfg(target_os = "linux")]
     cover_failed: bool,
-    /// Frame kept after the cover closes (legacy freeze path / Color sample).
-    #[cfg(target_os = "linux")]
-    freeze: Option<Box<dyn FrozenLike>>,
     #[cfg(target_os = "linux")]
     last_desktop_sample: Option<Instant>,
     logged_macro_ptr: bool,
@@ -286,8 +255,6 @@ impl RecordingOverlay {
             #[cfg(target_os = "linux")]
             cover_failed: false,
             #[cfg(target_os = "linux")]
-            freeze: None,
-            #[cfg(target_os = "linux")]
             last_desktop_sample: None,
             logged_macro_ptr: false,
         }
@@ -358,16 +325,6 @@ impl RecordingOverlay {
                 }
             }
         }
-    }
-
-    /// Sample Color from a freeze frame when present (Linux cover
-    /// path); `None` → live capture by the caller.
-    #[cfg(target_os = "linux")]
-    pub fn sample_frozen_hex(&self, x: i32, y: i32) -> Option<String> {
-        if let Some(cover) = self.cover.as_ref() {
-            return cover.sample_hex(x, y);
-        }
-        self.freeze.as_ref().and_then(|f| f.sample_hex(x, y))
     }
 
     /// Dispatch: Wayland cover owns selection where the X11 grab would
@@ -456,7 +413,6 @@ impl RecordingOverlay {
             mark_site("snapshot:open");
             match (self.cover_factory)() {
                 Ok(cover) => {
-                    self.freeze = None;
                     self.cover = Some(cover);
                 }
                 Err(CoverOpenError::Retryable) => return false,
@@ -493,10 +449,8 @@ impl RecordingOverlay {
     fn close_cover(&mut self) {
         if let Some(cover) = self.cover.take() {
             mark_site("snapshot:close");
-            if cover.has_freeze_pixels() {
-                self.freeze = Some(cover.into_frame());
-            }
-            // else: drop input cover (Drop unmaps + flushes)
+            // Drop unmaps and flushes.
+            drop(cover);
         }
     }
 
@@ -682,8 +636,6 @@ impl Drop for RecordingOverlay {
         mark_site("recording_overlay:drop:after_outline");
         #[cfg(target_os = "linux")]
         self.close_cover();
-        #[cfg(target_os = "linux")]
-        drop(self.freeze.take());
         mark_site("recording_overlay:drop:done");
     }
 }

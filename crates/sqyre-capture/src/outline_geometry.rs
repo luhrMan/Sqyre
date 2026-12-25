@@ -1,53 +1,14 @@
-//! Outline and marker geometry shared by every platform's marks.
-//!
-//! Pure logic only: the platform [`crate::marks::MarkSurface`]s draw the rectangles.
+//! The selection cover's outline.
 
 use sqyre_ports::DesktopRect;
 
 /// Thickness (px) of each outline edge window.
 pub(crate) const EDGE_PX: i32 = 2;
 
-/// Selection stroke (gold) shared by X11/Win32 edge windows and the snapshot cover.
-pub(crate) const STROKE_R: u8 = 255;
-pub(crate) const STROKE_G: u8 = 200;
-pub(crate) const STROKE_B: u8 = 0;
-
 /// True when `rect` is empty or too small to draw a hollow outline (the outline should be
 /// cleared instead).
 pub(crate) fn outline_should_clear(rect: DesktopRect) -> bool {
     rect.is_empty() || rect.w < EDGE_PX * 2 || rect.h < EDGE_PX * 2
-}
-
-/// Side length of a recorded-point marker window, in desktop pixels.
-pub(crate) const MARKER_PX: i32 = 12;
-
-/// Cap on simultaneous marker windows. Longer recordings are sampled evenly.
-pub(crate) const MARKER_CAP: usize = 256;
-
-/// The square centered on a recorded point.
-pub(crate) fn marker_rect(x: i32, y: i32) -> DesktopRect {
-    let half = MARKER_PX / 2;
-    DesktopRect {
-        x: x - half,
-        y: y - half,
-        w: MARKER_PX,
-        h: MARKER_PX,
-    }
-}
-
-/// Keep every point up to [`MARKER_CAP`]; beyond that, sample the path evenly
-/// including the first and last points.
-pub(crate) fn sample_marker_points(points: &[(i32, i32)]) -> Vec<(i32, i32)> {
-    if points.len() <= MARKER_CAP {
-        return points.to_vec();
-    }
-    let last = points.len() - 1;
-    let mut out = Vec::with_capacity(MARKER_CAP);
-    for i in 0..MARKER_CAP {
-        let idx = i * last / (MARKER_CAP - 1);
-        out.push(points[idx]);
-    }
-    out
 }
 
 /// The four edge rectangles — top, bottom, left, right, in that order — that
@@ -165,29 +126,6 @@ mod tests {
         let edges = edges_of(rect);
         assert_eq!(edges[0].2, EDGE_PX * 2);
         assert_eq!(edges[2].3, 1.max(rect.h - 2 * EDGE_PX));
-    }
-
-    #[test]
-    fn marker_rect_is_centered_on_the_point() {
-        assert_eq!(
-            marker_rect(100, 200),
-            DesktopRect {
-                x: 94,
-                y: 194,
-                w: MARKER_PX,
-                h: MARKER_PX
-            }
-        );
-    }
-
-    #[test]
-    fn sample_marker_points_keeps_ends_when_capped() {
-        let points: Vec<(i32, i32)> = (0..500).map(|i| (i, i * 2)).collect();
-        let sampled = sample_marker_points(&points);
-        assert_eq!(sampled.len(), MARKER_CAP);
-        assert_eq!(sampled[0], (0, 0));
-        assert_eq!(*sampled.last().unwrap(), (499, 998));
-        assert!(sampled.windows(2).all(|w| w[0].0 <= w[1].0));
     }
 
     fn aabb_overlap(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {

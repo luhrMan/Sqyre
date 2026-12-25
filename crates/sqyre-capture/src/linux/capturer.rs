@@ -105,9 +105,8 @@ impl OsCapturer {
         right: i32,
         bottom: i32,
         fresh: bool,
+        _buttons: bool,
     ) -> Result<(RgbCapture, DesktopRect, u64), CaptureError> {
-        let _omit = crate::detection_omit_guard();
-        let fresh = fresh || crate::detection_omit_needs_fresh_frame();
         let vb = self.virtual_bounds_ref().ok();
         let rect = crate::clamp_search_rect(left, top, right, bottom, vb)?;
         let img = if fresh {
@@ -134,28 +133,11 @@ impl OsCapturer {
         }
     }
 
-    pub fn monitor_sizes_ref(&self) -> Result<Vec<(i32, i32)>, CaptureError> {
-        match &self.0 {
-            Inner::X11(c) => c.monitor_sizes_ref(),
-            #[cfg(feature = "portal-capture")]
-            Inner::Portal(c) => c.monitor_sizes_ref(),
-        }
-    }
-
     /// See [`crate::set_capture_held`]; X11 records nothing between captures.
     #[cfg(feature = "portal-capture")]
     pub(crate) fn capture_held_changed(&self, held: bool) {
         if let Inner::Portal(c) = &self.0 {
             c.capture_held_changed(held);
-        }
-    }
-
-    /// Bytes in the portal CPU frame cache (0 on X11 / when released).
-    pub fn cpu_frame_cache_bytes(&self) -> usize {
-        match &self.0 {
-            Inner::X11(_) => 0,
-            #[cfg(feature = "portal-capture")]
-            Inner::Portal(c) => c.cpu_frame_cache_bytes(),
         }
     }
 
@@ -185,4 +167,4 @@ fn open_wayland_portal() -> Result<OsCapturer, CaptureError> {
     }
 }
 
-crate::define_shared_run_capturer!();
+crate::define_shared_capturer!();

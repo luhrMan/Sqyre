@@ -18,6 +18,9 @@ use sqyre_android::{
 use sqyre_ports::{DesktopRect, HeldSpan};
 use std::time::Duration;
 
+/// Sqyre's own application id.
+const APP_PACKAGE: &str = "com.sqyre.app";
+
 /// How long one capture waits for the projection to deliver a frame.
 const FRAME_WAIT: Duration = Duration::from_millis(500);
 
@@ -27,7 +30,7 @@ const FRAME_WAIT: Duration = Duration::from_millis(500);
 /// requested lazily by the first capture instead.
 pub struct OsCapturer;
 
-crate::define_shared_run_capturer!();
+crate::define_shared_capturer!();
 
 impl OsCapturer {
     pub fn open() -> Result<Self, CaptureError> {
@@ -63,9 +66,8 @@ impl OsCapturer {
         right: i32,
         bottom: i32,
         fresh: bool,
+        _buttons: bool,
     ) -> Result<(RgbCapture, DesktopRect, u64), CaptureError> {
-        let _omit = crate::detection_omit_guard();
-        let fresh = fresh || crate::detection_omit_needs_fresh_frame();
         let vb = self.virtual_bounds_ref().ok();
         let rect = crate::clamp_search_rect(left, top, right, bottom, vb)?;
         let (generation, frame) = load_frame(fresh)?;
@@ -96,10 +98,6 @@ impl OsCapturer {
         false
     }
 
-    pub fn cpu_frame_cache_bytes(&self) -> usize {
-        frames().cached_bytes()
-    }
-
     pub fn virtual_bounds_ref(&self) -> Result<DesktopRect, CaptureError> {
         let (w, h) = bridge::display_size().map_err(projection_error)?;
         Ok(DesktopRect { x: 0, y: 0, w, h })
@@ -107,14 +105,6 @@ impl OsCapturer {
 
     pub fn monitor_rects_ref(&self) -> Result<Vec<DesktopRect>, CaptureError> {
         Ok(vec![self.virtual_bounds_ref()?])
-    }
-
-    pub fn monitor_sizes_ref(&self) -> Result<Vec<(i32, i32)>, CaptureError> {
-        Ok(self
-            .monitor_rects_ref()?
-            .into_iter()
-            .map(|r| (r.w, r.h))
-            .collect())
     }
 }
 
@@ -330,7 +320,7 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
         return Ok(Some(WindowInfo {
             title: crate::APP_NAME.into(),
             process_name: crate::APP_NAME.into(),
-            process_path: crate::ANDROID_APP_PACKAGE.into(),
+            process_path: APP_PACKAGE.into(),
             icon: None,
         }));
     }
@@ -370,9 +360,5 @@ impl crate::WindowFocuser for OsWindowFocuser {
             }
             other => AutomationError::Message(other.to_string()),
         })
-    }
-
-    fn focused(&self) -> Result<Option<crate::FocusedWindow>, AutomationError> {
-        crate::focused_window_target()
     }
 }

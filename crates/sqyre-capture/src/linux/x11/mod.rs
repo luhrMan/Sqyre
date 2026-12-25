@@ -12,7 +12,7 @@ pub(crate) mod input;
 pub(crate) mod marks;
 pub mod record;
 pub(crate) mod secondary;
-pub(crate) mod snapshot_overlay;
+pub(crate) mod selection_cover;
 pub mod window;
 
 /// Each backend opens or returns an error, never panics, with or without an

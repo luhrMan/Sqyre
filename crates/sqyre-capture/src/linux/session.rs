@@ -93,41 +93,9 @@ impl LinuxSessionInfo {
         }
     }
 
-    /// True when portal / native Wayland capture backends are required.
-    pub fn needs_wayland_backend(&self) -> bool {
-        matches!(
-            self.capture_backend(),
-            LinuxCaptureBackend::WaylandPortal | LinuxCaptureBackend::Unavailable
-        )
-    }
-
     /// True when [`crate::shared_capturer`] may block on a portal ScreenCast dialog.
     pub fn shared_capturer_open_may_block(&self) -> bool {
         self.capture_backend() == LinuxCaptureBackend::WaylandPortal
-    }
-
-    /// Human-readable capture warning (replaces simpler check in `error.rs`).
-    pub fn capture_warning(&self) -> Option<String> {
-        match self.capture_backend() {
-            LinuxCaptureBackend::Unavailable => Some(format!(
-                "Pure Wayland session detected (no DISPLAY). Sqyre needs X11, XWayland, or a \
-                 Wayland portal capture backend (backend={}).",
-                LinuxCaptureBackend::WaylandPortal.as_str()
-            )),
-            LinuxCaptureBackend::WaylandPortal if !self.has_x11 => Some(format!(
-                "Wayland session without XWayland. Screen capture requires portal ScreenCast \
-                 (backend={}).",
-                LinuxCaptureBackend::WaylandPortal.as_str()
-            )),
-            LinuxCaptureBackend::XWayland if self.session_kind == LinuxSessionKind::Wayland => {
-                Some(
-                    "Wayland + XWayland: root XGetImage capture fails on GNOME/KDE (BadMatch). \
-                     Rebuild with the portal-capture feature for ScreenCast + PipeWire."
-                        .into(),
-                )
-            }
-            _ => None,
-        }
     }
 
     /// Emit a stable log line for agents (`SQYRE_SESSION=…`).
@@ -203,7 +171,6 @@ mod tests {
         };
         assert_eq!(info.capture_backend(), LinuxCaptureBackend::X11Native);
         assert!(!info.shared_capturer_open_may_block());
-        assert!(info.capture_warning().is_none());
     }
 
     #[test]
@@ -218,9 +185,7 @@ mod tests {
             has_wayland: true,
         };
         assert_eq!(info.capture_backend(), LinuxCaptureBackend::WaylandPortal);
-        assert!(info.needs_wayland_backend());
         assert!(info.shared_capturer_open_may_block());
-        assert!(info.capture_warning().is_some());
     }
 
     #[test]
@@ -239,9 +204,6 @@ mod tests {
         #[cfg(not(feature = "portal-capture"))]
         {
             assert_eq!(info.capture_backend(), LinuxCaptureBackend::XWayland);
-            assert!(info.capture_warning().is_some());
         }
-        #[cfg(feature = "portal-capture")]
-        assert!(info.capture_warning().is_none());
     }
 }

@@ -10,6 +10,7 @@ use sqyre_ports::{
     WindowInfo,
 };
 use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 fn cause(e: impl std::error::Error + Send + Sync + 'static) -> BackendCause {
@@ -74,6 +75,8 @@ pub struct OsCapture {
     capturer: Mutex<Option<Arc<OsCapturer>>>,
     /// Who needs the screen without a pause.
     holds: Arc<SpanCounter>,
+    /// Whether captures include Sqyre's overlay buttons.
+    buttons_in_detection: AtomicBool,
 }
 
 impl Default for OsCapture {
@@ -84,6 +87,7 @@ impl Default for OsCapture {
                 || crate::set_capture_held(true),
                 || crate::set_capture_held(false),
             ),
+            buttons_in_detection: AtomicBool::new(true),
         }
     }
 }
@@ -126,13 +130,19 @@ impl ScreenCapturer for OsCapture {
     }
 
     fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError> {
-        let fresh = match freshness {
-            Freshness::Latest => false,
-            Freshness::Fresh => true,
-        };
+        let buttons = self.buttons_in_detection.load(Ordering::SeqCst);
+        // A frame from before the buttons went would still show them.
+        let fresh = !buttons || freshness == Freshness::Fresh;
         let (rgb, at, token) = self
             .capturer(rect)?
-            .capture_search_area_rgb_ref(rect.x, rect.y, rect.right(), rect.bottom(), fresh)
+            .capture_search_area_rgb_ref(
+                rect.x,
+                rect.y,
+                rect.right(),
+                rect.bottom(),
+                fresh,
+                buttons,
+            )
             .map_err(|e| capture_error("capture the screen", e, rect))?;
         let image =
             ImageBuf::new(rgb.width, rgb.height, rgb.data).map_err(|e| CaptureError::Backend {
@@ -147,7 +157,7 @@ impl ScreenCapturer for OsCapture {
     }
 
     fn set_buttons_in_detection(&self, include: bool) {
-        crate::set_overlay_buttons_in_detection(include);
+        self.buttons_in_detection.store(include, Ordering::SeqCst);
     }
 }
 

@@ -712,19 +712,6 @@ impl PortalCapturer {
         }
         Ok(slot.cache.monitor_rects.clone())
     }
-
-    pub fn monitor_sizes_ref(&self) -> Result<Vec<(i32, i32)>, CaptureError> {
-        Ok(self
-            .monitor_rects_ref()?
-            .into_iter()
-            .map(|r| (r.w, r.h))
-            .collect())
-    }
-
-    /// Bytes currently held in the CPU frame cache (0 when released / not yet filled).
-    pub fn cpu_frame_cache_bytes(&self) -> usize {
-        self.frame.0.lock().cache.pixels.len()
-    }
 }
 
 impl Drop for PortalCapturer {

@@ -3,8 +3,6 @@
 #[cfg(target_os = "android")]
 mod android;
 mod automation_error;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-mod click_fx_host;
 mod error;
 mod ffi;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
@@ -15,16 +13,14 @@ mod image_limits;
 pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod marks;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(target_os = "linux")]
 mod outline_geometry;
 #[cfg(target_os = "linux")]
 use linux::marks as platform_marks;
 #[cfg(target_os = "windows")]
 use win::marks as platform_marks;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-mod outline_stub;
-mod overlay_omit;
-mod overlay_omit_gate;
+mod marks_stub;
 mod pixel_convert;
 mod ports;
 mod rgb;
@@ -40,8 +36,8 @@ mod window_match;
 
 mod ports_bridge;
 
-pub use automation_error::{AutomationError, FocusedWindow, WindowFocuser};
-pub use error::{linux_session_capture_warning, CaptureError, NotReady};
+pub use automation_error::{AutomationError, WindowFocuser};
+pub use error::{CaptureError, NotReady};
 pub use ffi::catch_ffi;
 pub use ports::{OsCapture, OsWindows};
 pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
@@ -68,12 +64,6 @@ pub(crate) fn window(
 pub use linux::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
     shared_capturer_open_superseded, LinuxCaptureBackend, LinuxSessionInfo, OsCapturer,
-    SharedRunCapturer,
-};
-pub use overlay_omit::{
-    detection_omit_guard, detection_omit_needs_fresh_frame, overlay_buttons_in_detection,
-    overlay_capture_omitted, set_overlay_buttons_in_detection, set_overlay_omit_hook,
-    OverlayMacroHide,
 };
 pub use pixel_convert::{
     crop_packed_rgba, crop_packed_rgba_to_rgb, strip_rgba_row_to_rgb, swizzle_row_to_rgba,
@@ -86,13 +76,13 @@ pub use stub::NullCapturer;
 #[cfg(target_os = "windows")]
 pub use win::capture::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
-    shared_capturer_open_superseded, OsCapturer, SharedRunCapturer,
+    shared_capturer_open_superseded, OsCapturer,
 };
 
 #[cfg(target_os = "android")]
 pub use android::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
-    shared_capturer_open_superseded, OsCapturer, OsWindowFocuser, SharedRunCapturer,
+    shared_capturer_open_superseded, OsCapturer, OsWindowFocuser,
 };
 
 #[cfg(target_os = "linux")]
@@ -101,29 +91,21 @@ pub use linux::wayland::layer_surface::{
     AttachedShm, GrabAccum, LayerShellConn, OutputGeom,
 };
 #[cfg(target_os = "linux")]
-pub use linux::wayland::{
-    layer_overlay_available, layer_shell_available, prefers_layer_shell_overlay_session,
-    OsWindowFocuser,
-};
+pub use linux::wayland::{layer_overlay_available, OsWindowFocuser};
 
 #[cfg(target_os = "windows")]
 pub use win::focus::OsWindowFocuser;
 
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-pub use click_fx_host::ClickFxHost;
-
-#[cfg(target_os = "linux")]
-pub use linux::x11::display::x11_root_pointer;
 #[cfg(target_os = "linux")]
 pub use linux::{linux_input, LinuxInput, PortalRemoteInput, X11Input};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub use marks::{MarkSurface, OsMarkSurface, PointMarkerOverlay, SelectionOutline};
+pub use marks::{MarkSurface, OsMarkSurface};
 
 #[cfg(target_os = "linux")]
 pub use linux::grab::SelectionGrab;
 
 #[cfg(target_os = "linux")]
-pub use linux::x11::snapshot_overlay::{FrozenFrame, FrozenSelectionOverlay};
+pub use linux::x11::selection_cover::SelectionCover;
 
 #[cfg(target_os = "windows")]
 pub use win::grab::SelectionGrab;
@@ -142,7 +124,7 @@ pub fn claim_app_id(app_id: &str) {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-pub use outline_stub::{ClickFxHost, PointMarkerOverlay, SelectionOutline};
+pub use marks_stub::OsMarkSurface;
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub use grab_stub::SelectionGrab;
@@ -172,30 +154,6 @@ pub fn reset_shared_capturer() {}
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 pub fn shared_capturer_open_superseded() -> bool {
     false
-}
-
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-pub struct SharedRunCapturer(pub std::sync::Arc<OsCapturer>);
-
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-impl SharedRunCapturer {
-    pub fn capture_rect(
-        &self,
-        _rect: sqyre_ports::DesktopRect,
-    ) -> Result<image::RgbaImage, crate::CaptureError> {
-        Err(crate::CaptureError::UnsupportedPlatform)
-    }
-    pub fn virtual_bounds(&self) -> Result<sqyre_ports::DesktopRect, crate::CaptureError> {
-        Ok(sqyre_ports::DesktopRect {
-            x: 0,
-            y: 0,
-            w: 1,
-            h: 1,
-        })
-    }
-    pub fn monitor_sizes(&self) -> Result<Vec<(i32, i32)>, crate::CaptureError> {
-        Ok(vec![(1, 1)])
-    }
 }
 
 /// Preferred pixel size when picking among multi-resolution OS icons.
@@ -339,26 +297,6 @@ pub fn preferred_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
 /// Sorted 1-based monitors from [`preferred_monitor_rects`].
 pub fn monitor_slots() -> Vec<sqyre_ports::Monitor> {
     crate::ports::monitors_from_rects(preferred_monitor_rects())
-}
-
-/// Slot-1 live monitor resolution key (`"{w}x{h}"`).
-/// Uses [`preferred_monitor_rects`] so the key matches logical Monitor 1
-/// (OS primary-first on Linux/Windows).
-/// Returns `None` when no display is available (headless / CI).
-///
-/// Does not block on a portal ScreenCast picker: if opening may block and the
-/// capturer is not ready yet, returns `None`.
-pub fn main_monitor_resolution_key() -> Option<String> {
-    let mut rects = preferred_monitor_rects();
-    if rects.is_empty() {
-        let capturer = shared_capturer_nonblocking().ok()?;
-        rects = capturer.monitor_rects_ref().ok()?;
-        rects.retain(|r| r.w > 0 && r.h > 0);
-        rects.sort_by_key(|r| (r.x, r.y, r.w, r.h));
-        rects = with_primary_monitor_first(rects, query_os_primary_rect());
-    }
-    let r = rects.first()?;
-    Some(format!("{}x{}", r.w, r.h))
 }
 
 /// True when opening [`shared_capturer`] may block on a portal ScreenCast permission dialog.
@@ -508,21 +446,6 @@ pub fn nudge_portal_capture_after_ui_hide() {
 #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
 pub fn nudge_portal_capture_after_ui_hide() {}
 
-/// Current portal CPU frame-cache size in bytes (0 if unused / released / non-portal).
-pub fn capture_frame_cache_bytes() -> usize {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    {
-        match shared_capturer_if_ready() {
-            Some(Ok(cap)) => cap.cpu_frame_cache_bytes(),
-            _ => 0,
-        }
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    {
-        0
-    }
-}
-
 /// [`shared_capturer`] unless that would wait on a portal picker from this thread.
 ///
 /// Use from the UI thread. The deferred Linux probe (or a worker) should call
@@ -610,17 +533,6 @@ pub fn attach_parent_console() {
     }
 }
 
-/// Number of displays from the live capturer, or `1` when capture is unavailable.
-pub fn monitor_count() -> usize {
-    let Ok(capturer) = shared_capturer() else {
-        return 1;
-    };
-    capturer
-        .monitor_sizes_ref()
-        .map(|s| s.len().max(1))
-        .unwrap_or(1)
-}
-
 /// Open top-level windows with stable executable path and title.
 #[cfg(target_os = "linux")]
 pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
@@ -663,36 +575,6 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     Err(CaptureError::UnsupportedPlatform)
 }
 
-/// X11: hide overlay tool windows from Alt-Tab / taskbar (no-op elsewhere).
-#[cfg(target_os = "linux")]
-pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
-    linux::x11::focus::skip_taskbar_for_overlay_windows()
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
-    Ok(())
-}
-
-/// Windows: enable DWM per-pixel alpha on overlay HWNDs (no-op elsewhere).
-///
-/// Needed because eframe/glow strips `transparent` when creating deferred viewports.
-#[cfg(target_os = "windows")]
-pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    win::focus::enable_overlay_window_transparency()
-}
-
-/// Linux X11: clear opaque window backings on overlay XWayland surfaces.
-#[cfg(target_os = "linux")]
-pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    linux::x11::focus::enable_overlay_window_transparency()
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    Ok(())
-}
-
 /// Stable WM title used by floating macro-overlay viewports.
 #[cfg(target_os = "linux")]
 pub use linux::x11::focus::{set_wm_class, OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
@@ -702,151 +584,6 @@ pub const OVERLAY_WM_TITLE: &str = "sqyre-overlay";
 
 #[cfg(not(target_os = "linux"))]
 pub const OVERLAY_TIP_WM_TITLE: &str = "sqyre-overlay-tip";
-
-/// True when the focused window belongs to this process (e.g. an overlay button).
-pub fn active_window_is_our_process() -> bool {
-    let Ok(Some(win)) = get_active_window() else {
-        return false;
-    };
-    window_is_our_process(&win)
-}
-
-/// Focused window as a Focus Window target ([`crate::WindowFocuser::focused`]).
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
-pub(crate) fn focused_window_target() -> Result<Option<crate::FocusedWindow>, crate::AutomationError>
-{
-    let win = get_active_window().map_err(|e| crate::AutomationError::Message(e.to_string()))?;
-    Ok(win.as_ref().and_then(focus_target_of))
-}
-
-/// `None` for overlay buttons (not app windows) and windows `focus` could not match.
-#[cfg(any(
-    target_os = "linux",
-    target_os = "windows",
-    target_os = "android",
-    test
-))]
-fn focus_target_of(win: &WindowInfo) -> Option<crate::FocusedWindow> {
-    let title = win.title.trim();
-    if title.is_empty() || title_is_overlay_chrome(title) {
-        return None;
-    }
-    let path = [&win.process_path, &win.process_name]
-        .into_iter()
-        .map(|s| s.trim())
-        .find(|s| !s.is_empty())?;
-    Some(crate::FocusedWindow {
-        process_path: path.to_string(),
-        window_title: title.to_string(),
-    })
-}
-
-fn title_is_overlay_chrome(title: &str) -> bool {
-    let t = title.trim();
-    t == OVERLAY_WM_TITLE || t == OVERLAY_TIP_WM_TITLE
-}
-
-/// Android application id. Overlay focus treats this package as Sqyre.
-pub const ANDROID_APP_PACKAGE: &str = "com.sqyre.app";
-
-/// True when `win` is owned by this process's executable.
-pub fn window_is_our_process(win: &WindowInfo) -> bool {
-    // Overlay chrome uses a fixed WM title; path matching can fail via AT-SPI.
-    if title_is_overlay_chrome(&win.title) {
-        return true;
-    }
-    // Android reports the app package, not `current_exe`.
-    if win.process_path.trim() == ANDROID_APP_PACKAGE {
-        return true;
-    }
-
-    {
-        let Ok(exe) = std::env::current_exe() else {
-            return false;
-        };
-        window_matches_process(win, &exe.to_string_lossy())
-    }
-}
-
-/// Focus that should not replace overlay program-gating (`last_foreign`).
-///
-/// On GNOME Wayland, opening portal ScreenCast (and similar shell dialogs) steals
-/// focus for a moment. Storing that as the last foreign window poisons gated
-/// overlays: after the dialog closes, fullscreen games often report `None` and
-/// the bad `last_foreign` sticks until process restart.
-pub fn window_is_transient_shell_focus(win: &WindowInfo) -> bool {
-    if title_is_overlay_chrome(&win.title) {
-        return true;
-    }
-    let name = win.process_name.trim().to_ascii_lowercase();
-    let path = win.process_path.trim().to_ascii_lowercase();
-    let title = win.title.trim().to_ascii_lowercase();
-    let path_base = std::path::Path::new(path.as_str())
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    name.contains("xdg-desktop-portal")
-        || path.contains("xdg-desktop-portal")
-        || name == "gnome-shell"
-        || path_base == "gnome-shell"
-        || name == "gsd-xsettings"
-        // Steam *client* flashes (not Proton games under .../Steam/steamapps/...).
-        || name == "steam"
-        || name == "steamwebhelper"
-        || path_base == "steam"
-        || path_base == "steamwebhelper"
-        || (title.contains("share") && (title.contains("screen") || title.contains("audio")))
-        || title.contains("screen sharing")
-        || title.contains("screencast")
-        || title.contains("remote desktop")
-}
-
-/// True when `program` is empty, or the focused window looks like that catalog program.
-///
-/// Matching is case-insensitive against process name, executable basename, or window title
-/// (exact or contains). Catalog program names are user-defined labels, not OS process names.
-pub fn active_window_matches_program(program: &str) -> bool {
-    let program = program.trim();
-    if program.is_empty() {
-        return true;
-    }
-    let Ok(Some(win)) = get_active_window() else {
-        return false;
-    };
-    window_matches_program(&win, program)
-}
-
-/// True when `process_path` is empty, or the focused window's executable matches it.
-pub fn active_window_matches_process(process_path: &str) -> bool {
-    let process_path = process_path.trim();
-    if process_path.is_empty() {
-        return true;
-    }
-    let Ok(Some(win)) = get_active_window() else {
-        return false;
-    };
-    window_matches_process(&win, process_path)
-}
-
-/// Case-insensitive match of a window against a catalog program name.
-pub fn window_matches_program(win: &WindowInfo, program: &str) -> bool {
-    let needle = program.trim().to_lowercase();
-    if needle.is_empty() {
-        return true;
-    }
-    let name = win.process_name.trim().to_lowercase();
-    let title = win.title.trim().to_lowercase();
-    let basename = std::path::Path::new(win.process_path.trim())
-        .file_name()
-        .map(|n| n.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    name == needle
-        || basename == needle
-        || title == needle
-        || name.contains(&needle)
-        || basename.contains(&needle)
-        || title.contains(&needle)
-}
 
 /// Match by full executable path, or by basename when either side is a bare name.
 pub fn window_matches_process(win: &WindowInfo, process_path: &str) -> bool {
@@ -905,22 +642,6 @@ fn wine_preloader_names_equivalent(a: &str, b: &str) -> bool {
     }
 }
 
-/// Exact trim match of window title (Focus Window / overlay binding parity).
-/// Empty `window_title` always matches (process-only binding).
-pub fn window_matches_title(win: &WindowInfo, window_title: &str) -> bool {
-    let want = window_title.trim();
-    if want.is_empty() {
-        return true;
-    }
-    win.title.trim() == want
-}
-
-/// Match a program binding: process path required; title required when non-empty.
-/// Disambiguates shared executables (e.g. multiple games under one `GameThread` binary).
-pub fn window_matches_binding(win: &WindowInfo, process_path: &str, window_title: &str) -> bool {
-    window_matches_process(win, process_path) && window_matches_title(win, window_title)
-}
-
 /// Stub focuser when OS window activation is not implemented.
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 #[derive(Debug, Default, Clone, Copy)]
@@ -935,10 +656,6 @@ impl crate::WindowFocuser for OsWindowFocuser {
     ) -> Result<(), crate::AutomationError> {
         Err(crate::AutomationError::Unsupported("focus window"))
     }
-
-    fn focused(&self) -> Result<Option<crate::FocusedWindow>, crate::AutomationError> {
-        Err(crate::AutomationError::Unsupported("focused window"))
-    }
 }
 
 #[cfg(test)]
@@ -947,32 +664,11 @@ mod tests {
     use sqyre_ports::DesktopRect;
 
     #[test]
-    fn focus_target_prefers_path_then_process_name() {
-        let t = crate::focus_target_of(&window(" Doc ", "app", "/usr/bin/app")).unwrap();
-        assert_eq!(t.process_path, "/usr/bin/app");
-        assert_eq!(t.window_title, "Doc");
-        let t = crate::focus_target_of(&window("Doc", "app", "  ")).unwrap();
-        assert_eq!(t.process_path, "app");
-    }
-
-    #[test]
-    fn focus_target_skips_overlay_and_unaddressable_windows() {
-        assert!(crate::focus_target_of(&window(
-            crate::OVERLAY_WM_TITLE,
-            crate::APP_ID,
-            "/bin/sqyre"
-        ))
-        .is_none());
-        assert!(crate::focus_target_of(&window("", "app", "/usr/bin/app")).is_none());
-        assert!(crate::focus_target_of(&window("Doc", "", "")).is_none());
-    }
-
-    #[test]
     fn holding_capture_without_a_session_does_nothing() {
         // No portal session in unit tests: a run must not open one by holding.
         crate::set_capture_held(true);
         crate::set_capture_held(false);
-        assert_eq!(crate::capture_frame_cache_bytes(), 0);
+        assert!(crate::shared_capturer_if_ready().is_none());
     }
 
     #[test]
@@ -1046,20 +742,6 @@ mod tests {
     }
 
     #[test]
-    fn window_matches_program_name() {
-        let w = window(
-            "Demo Game — Lobby",
-            "demo-game",
-            "/opt/demo-game/bin/DemoGame",
-        );
-        assert!(super::window_matches_program(&w, "Demo Game"));
-        assert!(super::window_matches_program(&w, "demo-game"));
-        assert!(super::window_matches_program(&w, "DemoGame"));
-        assert!(!super::window_matches_program(&w, "OtherApp"));
-        assert!(super::window_matches_program(&w, ""));
-    }
-
-    #[test]
     fn window_matches_process_path() {
         let w = window(
             "Demo Game — Lobby",
@@ -1085,77 +767,9 @@ mod tests {
     }
 
     #[test]
-    fn window_matches_binding_shared_exe() {
-        let w = window("Game A", "GameThread", "/opt/launcher/GameThread");
-        assert!(super::window_matches_binding(
-            &w,
-            "/opt/launcher/GameThread",
-            "Game A"
-        ));
-        assert!(!super::window_matches_binding(
-            &w,
-            "/opt/launcher/GameThread",
-            "Game B"
-        ));
-        // Empty title → process-only (single-exe programs).
-        assert!(super::window_matches_binding(
-            &w,
-            "/opt/launcher/GameThread",
-            ""
-        ));
-        assert!(super::window_matches_title(&w, " Game A "));
-        assert!(!super::window_matches_title(&w, "Game B"));
-    }
-
-    #[test]
     fn window_matches_proton_wine_preloader_aliases() {
         let w = window("Mistfall Hunter", "GameThread", "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader");
         let catalog = "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine64-preloader";
         assert!(super::window_matches_process(&w, catalog));
-        assert!(super::window_matches_binding(
-            &w,
-            catalog,
-            "Mistfall Hunter"
-        ));
-        assert!(!super::window_matches_binding(&w, catalog, "Other Game"));
-    }
-
-    #[test]
-    fn transient_shell_focus_detects_portal_and_overlay() {
-        let portal = window(
-            "Share your screen",
-            "xdg-desktop-portal-gnome",
-            "/usr/libexec/xdg-desktop-portal-gnome",
-        );
-        assert!(super::window_is_transient_shell_focus(&portal));
-
-        let shell = window("gnome-shell", "gnome-shell", "/usr/bin/gnome-shell");
-        assert!(super::window_is_transient_shell_focus(&shell));
-
-        let overlay = window(super::OVERLAY_WM_TITLE, crate::APP_ID, "");
-        assert!(super::window_is_transient_shell_focus(&overlay));
-        assert!(super::window_is_our_process(&overlay));
-
-        let tip = window(super::OVERLAY_TIP_WM_TITLE, crate::APP_ID, "");
-        assert!(super::window_is_transient_shell_focus(&tip));
-        assert!(super::window_is_our_process(&tip));
-
-        let game = window(
-            "Mistfall Hunter",
-            "MistfallHunter",
-            "/opt/mistfall/MistfallHunter",
-        );
-        assert!(!super::window_is_transient_shell_focus(&game));
-
-        let steam = window(
-            "Steam",
-            "steamwebhelper",
-            "/home/chris/.local/share/Steam/ubuntu12_64/steamwebhelper",
-        );
-        assert!(super::window_is_transient_shell_focus(&steam));
-
-        // Proton games live under .../Steam/steamapps/... — must NOT be treated as Steam chrome.
-        let proton_game = window("Mistfall Hunter", "wine-preloader", "/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader");
-        assert!(!super::window_is_transient_shell_focus(&proton_game));
     }
 }

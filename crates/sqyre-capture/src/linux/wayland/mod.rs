@@ -5,7 +5,6 @@ mod atspi_windows;
 mod clients;
 mod foreign_toplevel;
 pub(crate) mod grab;
-mod layer_shell;
 #[macro_use]
 pub mod layer_surface;
 pub(crate) mod marks;
@@ -38,7 +37,6 @@ pub use portal_session::{
     request_portal_screencast_picker, revoke_portal_grants,
 };
 
-pub use layer_shell::{layer_shell_available, prefers_layer_shell_overlay_session};
 pub use layer_surface::layer_shell_surface_works;
 pub use windows::OsWindowFocuser;
 pub(crate) use windows::{get_active_window, list_open_windows};

@@ -144,29 +144,6 @@ impl Drop for XDisplay {
     }
 }
 
-/// Root pointer in virtual-desktop pixels, on a quiet connection that never
-/// configures windows. `None` when X11 is unavailable.
-///
-/// UI thread only: the cached connection is not shared with the hook thread.
-pub fn x11_root_pointer() -> Option<(i32, i32)> {
-    use parking_lot::Mutex;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static DISPLAY: Mutex<Option<XDisplay>> = Mutex::new(None);
-    static OPEN_FAILED: AtomicBool = AtomicBool::new(false);
-    if OPEN_FAILED.load(Ordering::Relaxed) {
-        return None;
-    }
-    let mut slot = DISPLAY.lock();
-    if slot.is_none() {
-        let Ok(display) = XDisplay::open() else {
-            OPEN_FAILED.store(true, Ordering::Relaxed);
-            return None;
-        };
-        *slot = Some(display);
-    }
-    slot.as_ref()?.pointer()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

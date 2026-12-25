@@ -4890,7 +4890,6 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-protocols-wlr",
- "web-time",
  "windows",
  "x11",
  "zbus 5.19.0",
