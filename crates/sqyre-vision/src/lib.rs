@@ -37,9 +37,8 @@ pub use ocr_preprocess::{
 pub use search::{search, SearchError, SearchInput, SearchOutput, SearchRegion};
 pub use search_cache::{
     clear_search_cache, get_cached_blurred_template, get_cached_image_mask,
-    get_cached_prepared_template, invalidate_search_masks_under, invalidate_search_templates_under,
-    reset_search_cache_for_testing, search_cache_stats, with_search_cache_test_lock,
-    SearchCacheStats,
+    get_cached_prepared_template, reset_search_cache_for_testing, search_cache_stats,
+    with_search_cache_test_lock, SearchCacheStats,
 };
 /// The image type every function here reads, and the matcher's own
 /// close-match distance, so a caller need not depend on `sqyre-match`
