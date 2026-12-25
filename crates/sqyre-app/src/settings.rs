@@ -95,26 +95,6 @@ impl SqyreApp {
     /// Recompute the visible settings sections from the search query
     /// (section label/keywords, or any field's label/help in it).
     pub(crate) fn recompute_settings_sections(&mut self) {
-        fn specs(section: SettingsSection) -> &'static [sqyre_domain::FieldSpec] {
-            match section {
-                SettingsSection::General => {
-                    <sqyre_persist::RuntimeSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Appearance => {
-                    <sqyre_persist::UiSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Overlay => {
-                    <sqyre_persist::OverlaySettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Sound => {
-                    <sqyre_persist::SoundSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
-                SettingsSection::Data => {
-                    <sqyre_persist::DataSettings as sqyre_domain::Fields>::FIELDS
-                }
-            }
-        }
         let query = self.settings_query.clone();
         self.settings_sections = SettingsSection::ALL
             .iter()
@@ -127,14 +107,14 @@ impl SqyreApp {
                         && sqyre_domain::action_type_table()
                             .iter()
                             .any(|meta| name_matches(&query, meta.label)))
-                    || specs(*section).iter().any(|spec| {
+                    || section.specs().iter().any(|spec| {
                         name_matches(&query, spec.label) || name_matches(&query, spec.help)
                     })
                     // "advanced" names every Advanced knob
                     // (lists.md): a section holding one stays,
                     // its advanced panel showing them unwrapped.
                     || (name_matches(&query, "advanced")
-                        && specs(*section).iter().any(|spec| spec.advanced))
+                        && section.specs().iter().any(|spec| spec.advanced))
             })
             .collect();
         if !self.settings_sections.contains(&self.selected_section) {
@@ -148,31 +128,6 @@ impl SqyreApp {
     /// one problem per unusable row, at its field's walk path,
     /// removed when the value is fixed.
     pub(crate) fn sync_settings_problems(&mut self) {
-        fn spec_for(
-            section: SettingsSection,
-            key: &str,
-        ) -> Option<&'static sqyre_domain::FieldSpec> {
-            let specs: &'static [sqyre_domain::FieldSpec] = match section {
-                SettingsSection::General => {
-                    <sqyre_persist::RuntimeSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Appearance => {
-                    <sqyre_persist::UiSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Overlay => {
-                    <sqyre_persist::OverlaySettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::Sound => {
-                    <sqyre_persist::SoundSettings as sqyre_domain::Fields>::FIELDS
-                }
-                SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
-                SettingsSection::Data => {
-                    <sqyre_persist::DataSettings as sqyre_domain::Fields>::FIELDS
-                }
-            };
-            let _ = key;
-            specs.iter().find(|spec| spec.key == key)
-        }
         let desired: Vec<(Path, String)> = self
             .core
             .settings
@@ -189,19 +144,16 @@ impl SqyreApp {
                     "data" => SettingsSection::Data,
                     _ => return None,
                 };
-                let advanced = spec_for(section, key).is_some_and(|spec| spec.advanced);
+                let spec = section.specs().iter().find(|spec| spec.key == key);
+                let advanced = spec.is_some_and(|spec| spec.advanced);
                 let panel = if advanced { "advanced" } else { "basic" };
-                // The walk path's field segment is the spec key; for
-                // skipped fields (the panic key) it is the field name.
-                let field_key: &'static str = spec_for(section, key)
-                    .map(|spec| spec.key)
-                    .unwrap_or_else(|| match key {
-                        "panic_key" => "panic_key",
-                        _ => "",
-                    });
-                if field_key.is_empty() {
-                    return None;
-                }
+                // The walk path's field segment is the spec key; the
+                // panic key has no spec, and its own name for a segment.
+                let field_key = match spec {
+                    Some(spec) => spec.key,
+                    None if key == "panic_key" => "panic_key",
+                    None => return None,
+                };
                 Some((
                     Path::named("page")
                         .child(Segment::Named(panel))

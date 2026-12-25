@@ -1,6 +1,6 @@
 //! The Settings page: its sections, the panic key row and permissions.
 
-use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Visit};
+use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, Visit};
 use sqyre_ui::{glyph, ActionIconSpec, Intent, Path, ProblemMark, Segment, ShowCx, View};
 
 use crate::changelog::VersionNotes;
@@ -31,6 +31,19 @@ impl SettingsSection {
             SettingsSection::ActionDefaults
             | SettingsSection::Permissions
             | SettingsSection::Data => &mut settings.data,
+        }
+    }
+
+    /// The fields its settings show; none for a section that shows no
+    /// settings group.
+    pub(crate) fn specs(self) -> &'static [FieldSpec] {
+        match self {
+            SettingsSection::General => <sqyre_persist::RuntimeSettings as Fields>::FIELDS,
+            SettingsSection::Appearance => <sqyre_persist::UiSettings as Fields>::FIELDS,
+            SettingsSection::Overlay => <sqyre_persist::OverlaySettings as Fields>::FIELDS,
+            SettingsSection::Sound => <sqyre_persist::SoundSettings as Fields>::FIELDS,
+            SettingsSection::Data => <sqyre_persist::DataSettings as Fields>::FIELDS,
+            SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
         }
     }
 
