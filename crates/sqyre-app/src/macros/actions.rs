@@ -119,7 +119,8 @@ impl SqyreApp {
 
     pub(crate) fn validate_draft_value(&self, value: &Action) -> Result<(), ValidateError> {
         let macro_ = self
-            .selected_macro
+            .macros
+            .selected()
             .and_then(|id| self.core.library.handle.library().macros().by_id(id))
             .map(|(_, macro_)| macro_);
         sqyre_validate::validate_action_tree_persist(value, macro_)
@@ -148,7 +149,7 @@ impl SqyreApp {
     /// The selected macro's root.
     pub(crate) fn selected_root(&self) -> Option<&Action> {
         let library = self.core.library.handle.library();
-        let (_, macro_) = library.macros().by_id(self.selected_macro?)?;
+        let (_, macro_) = library.macros().by_id(self.macros.selected()?)?;
         Some(&macro_.root)
     }
 
@@ -224,7 +225,7 @@ impl SqyreApp {
     /// Add `actions` at the selected place, in order, and select them.
     /// One commit, `first` done before them in it. Whether it landed.
     pub(crate) fn insert_actions(&mut self, first: Vec<Op>, mut actions: Vec<Action>) -> bool {
-        let (Some(macro_id), Some(root)) = (self.selected_macro, self.selected_root()) else {
+        let (Some(macro_id), Some(root)) = (self.macros.selected(), self.selected_root()) else {
             return false;
         };
         let (parent, slot) = self.insert_place(root);
@@ -315,7 +316,7 @@ impl SqyreApp {
 
     /// Add the actions `text` holds at the selected place.
     pub(crate) fn paste_actions(&mut self, text: &str) {
-        let Some(macro_id) = self.selected_macro else {
+        let Some(macro_id) = self.macros.selected() else {
             return;
         };
         if !self.gate().may_change() {
@@ -349,7 +350,8 @@ impl SqyreApp {
     /// frame.
     pub(crate) fn sync_variable_names(&mut self) {
         let names = match self
-            .selected_macro
+            .macros
+            .selected()
             .and_then(|id| self.core.library.handle.library().macros().by_id(id))
         {
             Some((_, macro_)) => {
@@ -374,7 +376,7 @@ impl SqyreApp {
     /// reported. Runs on commits and intent batches, never per
     /// frame.
     pub(crate) fn sync_unknown_variable_warnings(&mut self) {
-        let desired: Vec<(Path, String)> = match self.selected_macro {
+        let desired: Vec<(Path, String)> = match self.macros.selected() {
             None => Vec::new(),
             Some(macro_id) => {
                 let library = self.core.library.handle.library();

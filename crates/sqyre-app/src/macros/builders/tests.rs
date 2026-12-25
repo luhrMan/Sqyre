@@ -39,7 +39,7 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
         .state_mut()
         .apply(vec![Intent::Run(Path::action(set_id), Command::Save)]);
     harness.run_steps(2);
-    harness.state_mut().macro_view = MacroCenterKind::YamlBuilder;
+    harness.state_mut().macros.center = MacroCenterKind::YamlBuilder;
     harness.run_steps(2);
     harness.state_mut().yaml_text = "@sco".to_string();
     harness.run_steps(2);
@@ -69,7 +69,7 @@ fn yaml_builder_applies_the_edited_document() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        assert_eq!(state.macro_view, MacroCenterKind::YamlBuilder);
+        assert_eq!(state.macros.center, MacroCenterKind::YamlBuilder);
         assert!(
             state.yaml_text.contains("name: Farm"),
             "{}",
@@ -205,7 +205,7 @@ fn yaml_builder_repairs_a_broken_macro() {
     {
         let state = harness.state_mut();
         assert_eq!(
-            state.macro_view,
+            state.macros.center,
             MacroCenterKind::YamlBuilder,
             "builder opens"
         );
@@ -279,7 +279,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     assert!(messages.iter().any(|m| m.contains("YAML:")), "{messages:?}");
     // Import: no selection (fresh app), blank text replaced by a doc.
     let (mut app2, _dir2) = fixture_app();
-    app2.macro_view = MacroCenterKind::YamlBuilder;
+    app2.macros.center = MacroCenterKind::YamlBuilder;
     app2.sync_yaml();
     app2.yaml_text = sqyre_serialize::encode_macro_document(
         &EntityName::<kind::Macro>::new("Imported"),
@@ -298,7 +298,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
 
 /// `reply` pasted into the AI Builder and imported.
 fn import_reply(app: &mut SqyreApp, reply: &str) {
-    app.macro_view = MacroCenterKind::AiBuilder;
+    app.macros.center = MacroCenterKind::AiBuilder;
     app.ai_import = reply.to_string();
     app.apply(vec![Intent::Edited(
         Path::root().child(Segment::Field("ai-import")),
@@ -312,7 +312,7 @@ fn refused_reply(reply: &str) -> String {
     import_reply(&mut app, reply);
     assert_eq!(app.core.library.handle.library().macros().len(), 0);
     assert_eq!(app.ai_import, reply, "the reply stays");
-    assert_eq!(app.macro_view, MacroCenterKind::AiBuilder);
+    assert_eq!(app.macros.center, MacroCenterKind::AiBuilder);
     let messages = problems_at(&app, &Path::root());
     let [message] = messages.as_slice() else {
         panic!("one problem for {reply:?}: {messages:?}");
@@ -406,7 +406,7 @@ fn an_import_gets_a_free_name_in_both_builders() {
     ] {
         let by_ai = |app: &mut SqyreApp| import_reply(app, &document(written));
         let by_yaml = |app: &mut SqyreApp| {
-            app.macro_view = MacroCenterKind::YamlBuilder;
+            app.macros.center = MacroCenterKind::YamlBuilder;
             app.sync_yaml();
             app.yaml_text = document(written);
             app.apply(vec![Intent::Run(Path::root(), Command::Save)]);
@@ -414,7 +414,7 @@ fn an_import_gets_a_free_name_in_both_builders() {
         for import in [&by_ai as &dyn Fn(&mut SqyreApp), &by_yaml] {
             let (mut app, _dir) = fixture_app();
             tagged_macro(&mut app, "DEMO", &[]);
-            app.selected_macro = None;
+            app.macros.selection.loaded = None;
             import(&mut app);
             let library = app.core.library.handle.library();
             let names: Vec<&str> = library.macros().iter().map(|(n, _)| n.as_str()).collect();
@@ -431,7 +431,7 @@ fn an_import_gets_a_free_name_in_both_builders() {
 fn ai_builder_generates_a_prompt_and_imports() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    app.macro_view = MacroCenterKind::AiBuilder;
+    app.macros.center = MacroCenterKind::AiBuilder;
     app.ai_draft = "Click the start button when it appears".to_string();
     app.apply(vec![Intent::Edited(
         Path::root().child(Segment::Field("ai-generate")),
@@ -459,9 +459,9 @@ fn ai_builder_generates_a_prompt_and_imports() {
             .is_some(),
         "imported"
     );
-    assert_eq!(app.macro_view, MacroCenterKind::Tree, "shows the import");
+    assert_eq!(app.macros.center, MacroCenterKind::Tree, "shows the import");
     assert!(
-        app.selected_macro.is_some_and(|id| app
+        app.macros.selection.loaded.is_some_and(|id| app
             .macro_names
             .iter()
             .any(|(mid, name, _, _)| *mid == id && name == "Imported AI")),
@@ -479,5 +479,5 @@ fn ai_builder_tab_click_shows_the_ai_view() {
     harness.run_steps(2);
     harness.click_label("AI Macro Builder");
     harness.run_steps(2);
-    assert_eq!(harness.state().macro_view, MacroCenterKind::AiBuilder);
+    assert_eq!(harness.state().macros.center, MacroCenterKind::AiBuilder);
 }

@@ -86,7 +86,7 @@ pub(crate) fn app_with_macro() -> (
     );
     assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
-    app.selected_macro = Some(macro_id);
+    app.macros.select_macro(&app.core, macro_id);
     app.tree_rows = {
         let (_, macro_) = app
             .core

@@ -126,7 +126,7 @@ fn prompt_gone(app: &SqyreApp) {
 
 /// The app's way of opening each surface, over the Macros page.
 fn open_one(app: &mut SqyreApp, surface: Surface) {
-    let farm = app.selected_macro.expect("Farm");
+    let farm = app.macros.selected().expect("Farm");
     match surface {
         Surface::TreePopup => app.open_path(&TreePopup::Delays.path()),
         Surface::Logs => {

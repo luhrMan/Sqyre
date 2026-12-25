@@ -35,7 +35,7 @@ fn macro_list_search_filters_and_sort_reverses() {
         Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Barn"), MacroMeta::default());
     assert!(app.core.commit(vec![barn], &scope));
     app.refresh_derived();
-    app.selected_macro = Some(macro_id);
+    app.macros.selection.loaded = Some(macro_id);
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -62,7 +62,7 @@ fn macro_list_search_filters_and_sort_reverses() {
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(
-        state.selected_macro,
+        state.macros.selection.loaded,
         Some(macro_id),
         "reversing keeps the selection on the same macro"
     );
@@ -190,7 +190,9 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     let selected_name = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let state = harness.state();
         state
-            .selected_macro
+            .macros
+            .selection
+            .loaded
             .and_then(|id| state.core.library.handle.library().macros().by_id(id))
             .map(|(name, _)| name.as_str().to_string())
     };
@@ -272,7 +274,7 @@ fn an_outside_selection_scrolls_into_view() {
         "and stands in the window: {rects:?}"
     );
     assert_eq!(
-        harness.state().selected_macro,
+        harness.state().macros.selection.loaded,
         Some(last_id),
         "the outside selection stands"
     );
@@ -449,12 +451,12 @@ fn a_broken_macro_lists_untagged_and_deletes() {
     harness.run_steps(2);
     let state = harness.state();
     assert!(
-        state.selected_broken.is_some(),
+        state.macros.selection.broken.is_some(),
         "selecting the row selects the broken macro"
     );
     // Selecting it opens its YAML in the YAML Builder (shell.md);
     // back in the tree view its load error and Delete show.
-    assert_eq!(state.macro_view, MacroCenterKind::YamlBuilder);
+    assert_eq!(state.macros.center, MacroCenterKind::YamlBuilder);
     harness.click_label("Macro tree");
     harness.run_steps(2);
     assert!(
@@ -587,12 +589,12 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
     );
     harness.click_label("Solo");
     harness.run_steps(2);
-    let selected = harness.state().selected_macro;
+    let selected = harness.state().macros.selection.loaded;
     assert!(selected.is_some(), "Solo is selected");
     harness.click_label("Sorted macros A to Z");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().selected_macro,
+        harness.state().macros.selection.loaded,
         selected,
         "reversing keeps the selection"
     );
@@ -649,15 +651,15 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         app.refresh_derived();
         app.apply(vec![Intent::Select(Path::macro_(id))]);
         app.insert_action(sqyre_domain::ActionType::Wait);
-        let variable = app.variables.view().0.declared[0].id;
+        let variable = app.macros.variables.view().0.declared[0].id;
         app.apply(vec![Intent::Select(variable_path(variable))]);
         (app, dir)
     }
     fn shows(app: &mut SqyreApp, way: &str, name: &str) {
         let library = app.core.library.handle.library();
         let id = library.macros().id(&NameKey::of(name)).expect("the macro");
-        assert_eq!(app.selected_macro, Some(id), "{way}: selected");
-        assert_eq!(app.selected_broken, None, "{way}: no broken macro");
+        assert_eq!(app.macros.selection.loaded, Some(id), "{way}: selected");
+        assert_eq!(app.macros.selection.broken, None, "{way}: no broken macro");
         assert_eq!(app.macro_name.text, name, "{way}: its name");
         let (_, macro_) = library.macros().by_id(id).expect("the macro");
         let nodes = |rows: &[sqyre_ui::TreeRow]| rows.iter().map(|r| r.node).collect::<Vec<_>>();
@@ -666,7 +668,7 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
             nodes(&view::summary::build_tree_rows(&macro_.root)),
             "{way}: its tree"
         );
-        let (variables, _) = app.variables.view();
+        let (variables, _) = app.macros.variables.view();
         assert_eq!(
             variables.declared.iter().map(|r| r.id).collect::<Vec<_>>(),
             macro_
@@ -717,12 +719,12 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
     app.apply(vec![Intent::Select(
         Path::root().child(Segment::Index(bad)),
     )]);
-    assert!(app.selected_broken.is_some());
+    assert!(app.macros.selection.broken.is_some());
     app.apply(vec![Intent::Run(Path::root(), Command::New)]);
     shows(&mut app, "New over a broken macro", "New Macro");
 
     let (mut app, _dir) = ash_selected();
-    let ash = app.selected_macro.expect("Ash");
+    let ash = app.macros.selection.loaded.expect("Ash");
     app.tree_popup = Some(TreePopup::Delays);
     app.apply(vec![Intent::Run(Path::macro_(ash), Command::Duplicate)]);
     let copy = app

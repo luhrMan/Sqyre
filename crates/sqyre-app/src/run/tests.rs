@@ -520,7 +520,7 @@ fn selecting_another_macro_mid_run_keeps_the_running_mark() {
         .apply(vec![Intent::Select(Path::macro_(mine_id))]);
     harness.run_steps(2);
     assert_eq!(
-        harness.state().selected_macro,
+        harness.state().macros.selected(),
         Some(mine_id),
         "Mine is selected now"
     );

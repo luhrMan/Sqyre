@@ -94,7 +94,7 @@ use macros::actions::RefPicker;
 use macros::builders::{yaml_path, YamlSource};
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
-use macros::variables::Variables;
+use macros::{MacroEdits, MacroPage};
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use request::Request;
@@ -154,7 +154,7 @@ pub struct SqyreApp {
     /// settings changes.
     shell_events: android::ShellEvents,
     overlay: OverlaySync,
-    selected_macro: Option<EntityId<kind::Macro>>,
+    macros: MacroPage,
     /// The action whose form shows.
     selected_action: Option<EntityId<kind::Action>>,
     /// The actions last selected together ([`Self::tree_selection`]).
@@ -202,16 +202,10 @@ pub struct SqyreApp {
     meta_draft: DraftSlot<MacroMeta>,
     /// The popup `meta_draft` was opened for.
     meta_popup: Option<TreePopup>,
-    /// A selected macro that does not load, by its typed name.
-    selected_broken: Option<EntityName<kind::Macro>>,
     /// List groups collapsed for this session, by joined segment keys.
     collapsed_groups: HashSet<String>,
     /// The open popup of the action tree's toolbar, if any.
     tree_popup: Option<TreePopup>,
-    /// Which centre view shows now.
-    macro_view: MacroCenterKind,
-    /// The Variables view of the selected macro.
-    variables: Variables,
     /// The YAML Builder's text, the text it was loaded with, and the
     /// library generation that was last compared with.
     yaml_text: String,
@@ -418,7 +412,7 @@ impl SqyreApp {
         let (macro_sort, items_sort) = saved_sorts(&settings);
         let mut cx = FrameCx::new(problems.clone());
         cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
-        let variables = Variables::new(adapters.monitors.monitors().len());
+        let macros = MacroPage::new(adapters.monitors.monitors().len());
         let tray = adapters.tray.clone();
         let core = Core {
             library: LibraryData {
@@ -450,7 +444,7 @@ impl SqyreApp {
             tray,
             tray_hidden: false,
             overlay,
-            selected_macro: None,
+            macros,
             selected_action: None,
             selected_actions: Vec::new(),
             draft: DraftSlot::default(),
@@ -514,11 +508,8 @@ impl SqyreApp {
             mask_scrim: MaskScrimState::default(),
             meta_draft: DraftSlot::default(),
             meta_popup: None,
-            selected_broken: None,
             collapsed_groups: HashSet::new(),
             tree_popup: None,
-            macro_view: MacroCenterKind::Tree,
-            variables,
             yaml_text: String::new(),
             yaml_loaded_text: String::new(),
             yaml_source: None,
@@ -623,12 +614,10 @@ impl SqyreApp {
                     .map(|error| error.to_string());
         }
         self.core.library.replace(handle);
-        self.selected_macro = None;
+        self.macros.reload(&self.core.report);
         self.selected_action = None;
-        self.selected_broken = None;
         self.close_action_draft();
         self.close_meta_draft();
-        self.variables.reload(&self.core.report);
         self.selected_program = None;
         self.selected_broken_program = None;
         self.selected_data = None;
@@ -725,20 +714,7 @@ impl SqyreApp {
                 )
             })
             .collect();
-        if self
-            .selected_broken
-            .as_ref()
-            .is_some_and(|name| !library.broken_macros().iter().any(|b| b.name() == name))
-        {
-            self.selected_broken = None;
-        }
-        if self.selected_broken.is_none()
-            && !self
-                .macro_names
-                .iter()
-                .any(|(id, _, _, _)| Some(*id) == self.selected_macro)
-        {
-            self.selected_macro = self.macro_names.first().map(|(id, _, _, _)| *id);
+        if self.macros.follow_selection(&library) {
             self.selected_action = None;
             self.close_action_draft();
         }
@@ -752,7 +728,8 @@ impl SqyreApp {
         self.derive_followed_tags();
         self.recompute_macro_rows();
         self.tree_rows = self
-            .selected_macro
+            .macros
+            .selected()
             .and_then(|id| library.macros().by_id(id))
             .map(|(_, macro_)| view::summary::build_tree_rows(&macro_.root))
             .unwrap_or_default();
@@ -760,7 +737,8 @@ impl SqyreApp {
         self.fill_program_icons();
         if self.selected_action.is_some_and(|action_id| {
             !self
-                .selected_macro
+                .macros
+                .selected()
                 .and_then(|id| library.macros().by_id(id))
                 .is_some_and(|(_, macro_)| macro_.root.find_by_id(action_id).is_some())
         }) {
@@ -787,7 +765,7 @@ impl SqyreApp {
                 );
             }
         }
-        self.variables.refresh(&self.core, self.selected_macro);
+        self.macros.refresh(&self.core);
         // The Data Editor's caches: program names, the selected
         // program and entity, the active bucket, and the rows. The
         // data draft rebases like the others when its base moved.
@@ -1015,8 +993,8 @@ impl SqyreApp {
         }
         if let Some(popup) = TreePopup::from_path(path) {
             if self.page == PageKind::Macros
-                && self.macro_view == MacroCenterKind::Tree
-                && self.selected_macro.is_some()
+                && self.macros.shows(MacroCenterKind::Tree)
+                && self.macros.selected().is_some()
             {
                 self.opening(Surface::TreePopup, None);
                 self.tree_popup = Some(popup);
@@ -1076,7 +1054,7 @@ impl SqyreApp {
         let offer = Offer {
             primary: self.primary_resolution,
             running: self.run.is_running(),
-            macro_selected: self.selected_macro.is_some(),
+            macro_selected: self.macros.selected().is_some(),
         };
         self.palette.rebuild(&self.core.library, &offer);
     }
@@ -1094,7 +1072,7 @@ impl SqyreApp {
         if self.page == PageKind::Data && self.select_data_path(path) {
             return;
         }
-        if self.settings.select(&self.core.platform, path) {
+        if self.settings.select(&self.core.platform, path) || self.macros.select(path) {
             return;
         }
         match path.segments().last() {
@@ -1123,16 +1101,10 @@ impl SqyreApp {
                 // it has no identity to target, only its name.
                 if let Some(MacroListRow::Broken { name, .. }) = self.macro_rows.get(*index) {
                     let name = EntityName::<kind::Macro>::new(name.clone());
-                    self.selected_broken = Some(name);
-                    // Selecting it opens its YAML in the YAML Builder.
-                    self.macro_view = MacroCenterKind::YamlBuilder;
-                    self.selected_macro = None;
+                    self.macros.select_broken(name);
                     self.selected_action = None;
                     self.tree_rows.clear();
                 }
-            }
-            Some(Segment::Variable(id)) => {
-                self.variables.select(*id);
             }
             Some(Segment::Named(name)) => {
                 // A page tab: only landed pages can be selected (the tabs
@@ -1140,10 +1112,6 @@ impl SqyreApp {
                 // surfaces first (shell.md, surfaces.md).
                 if let Some(page) = PageKind::from_path_name(name) {
                     self.show_page(page);
-                }
-                // A centre-view tab, likewise only for landed views.
-                if let Some(kind) = MacroCenterKind::from_path_name(name) {
-                    self.macro_view = kind;
                 }
                 // A Data Editor tab.
                 if let Some(tab) = DataTab::from_path_name(name) {
@@ -1486,10 +1454,7 @@ impl SqyreApp {
         }
         // The variable form's fields (Variables view, no action
         // segment).
-        if self.macro_view == MacroCenterKind::Variables
-            && path.action_id().is_none()
-            && self.variables.edited(&self.core.report)
-        {
+        if self.macros.edited(&self.core.report, path) {
             return;
         }
         // The right panel's form fields: the selected action's.
@@ -1550,9 +1515,7 @@ impl SqyreApp {
                 }
                 // A declared variable's delete (the Variables view).
                 if path.variable_id().is_some() {
-                    return self
-                        .variables
-                        .may(path, command, library, self.selected_macro, &gate);
+                    return self.macros.may(path, command, library, &gate);
                 }
                 let loaded = self.macro_at(path).is_some_and(|id| {
                     self.core
@@ -1563,15 +1526,14 @@ impl SqyreApp {
                         .by_id(id)
                         .is_some()
                 });
-                let broken = path.has_field("broken") && self.selected_broken.is_some();
+                let broken = path.has_field("broken") && self.macros.selected_broken().is_some();
                 (loaded || broken) && gate.may_change()
             }
             Command::Move => self.keyboard_move(path).is_some() && gate.may_change(),
             Command::Copy => !self.actions_at(path).is_empty(),
             Command::Cut => !self.actions_at(path).is_empty() && gate.may_change(),
             Command::Save => {
-                if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
-                {
+                if self.yaml_shown() {
                     return gate.may_change() && self.yaml_dirty();
                 }
                 // By path: an action's strip saves its draft, a macro's
@@ -1586,8 +1548,7 @@ impl SqyreApp {
                 if has_action {
                     self.draft.is_dirty() && gate.may_change()
                 } else if has_variable {
-                    self.variables
-                        .may(path, command, library, self.selected_macro, &gate)
+                    self.macros.may(path, command, library, &gate)
                 } else {
                     self.meta_draft.is_dirty() && gate.may_change()
                 }
@@ -1699,8 +1660,7 @@ impl SqyreApp {
                 self.run.stop(&self.core.platform.bridges.stop);
             }
             Command::Save => {
-                if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
-                {
+                if self.yaml_shown() {
                     self.save_yaml(false);
                     return;
                 }
@@ -1713,7 +1673,7 @@ impl SqyreApp {
                 if has_action {
                     self.save_draft();
                 } else if has_variable {
-                    self.variables.save(&mut self.core);
+                    self.macros.save_edits(&mut self.core, MacroEdits::Variable);
                 } else {
                     self.save_meta();
                 }
@@ -1992,7 +1952,7 @@ impl App for SqyreApp {
         } else {
             self.gate().undo
         };
-        let selected = self.selected_macro;
+        let selected = self.macros.selected();
         let macro_path = selected.map(Path::macro_);
         let rename_enabled = macro_path
             .as_ref()
@@ -2001,7 +1961,7 @@ impl App for SqyreApp {
             .pending_delete
             .as_ref()
             .map(|pending| (pending.path.clone(), pending.message.clone()));
-        let broken = self.selected_broken.as_ref().and_then(|name| {
+        let broken = self.macros.selected_broken().and_then(|name| {
             self.core
                 .library
                 .handle
@@ -2045,9 +2005,6 @@ impl App for SqyreApp {
         let update_notice = self.update_notice();
         let tree_selection = self.tree_selection();
         let run_highlight = self.run_highlight();
-        if self.macro_view == MacroCenterKind::Variables {
-            self.variables.read_runtime(&self.core.platform);
-        }
         let yaml_can_save = self.yaml_dirty() && self.gate().may_change();
         let yaml_save_path = yaml_path(self.yaml_source.as_ref());
         let yaml_imports = matches!(self.yaml_source, Some(YamlSource::New) | None);
@@ -2057,14 +2014,13 @@ impl App for SqyreApp {
         // page's draft borrow below (data_scope reads the whole
         // app, which that borrow forbids).
         let selected_path = match self.page {
-            PageKind::Macros if self.macro_view == MacroCenterKind::Variables => self
-                .variables
-                .shortcut_path()
-                .or_else(|| self.selected_macro.map(Path::macro_)),
+            PageKind::Macros if self.macros.shows(MacroCenterKind::Variables) => {
+                self.macros.shortcut_path()
+            }
             PageKind::Macros => self
                 .selected_action
                 .map(Path::action)
-                .or_else(|| self.selected_macro.map(Path::macro_)),
+                .or_else(|| self.macros.shortcut_path()),
             PageKind::Data => Some(self.data_scope()),
             PageKind::Settings => None,
         };
@@ -2073,7 +2029,7 @@ impl App for SqyreApp {
         // borrow forbids). Owned data only, so it can wait in a
         // local until the form below asks for it.
         let ref_picker =
-            if self.page == PageKind::Macros && self.macro_view == MacroCenterKind::Variables {
+            if self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Variables) {
                 None
             } else {
                 self.ref_picker_view()
@@ -2404,10 +2360,10 @@ impl App for SqyreApp {
             popup_open: self.tree_popup.is_some(),
             running,
             selected_path,
-            tree_shown: self.page == PageKind::Macros && self.macro_view == MacroCenterKind::Tree,
+            tree_shown: self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree),
             page: self.page,
         };
-        let (variables, variable_form) = self.variables.view();
+        let macros = self.macros.view(&self.core);
         Frame {
             root: ShellRootView {
                 root: SqyreRoot {
@@ -2436,10 +2392,7 @@ impl App for SqyreApp {
                             list: MacroListView {
                                 macros: &self.macro_rows,
                                 selected,
-                                selected_broken: self
-                                    .selected_broken
-                                    .as_ref()
-                                    .map(|name| name.as_str()),
+                                selected_broken: macros.selected_broken,
                                 query: &mut self.macro_query,
                                 sort: &mut self.macro_sort,
                                 collapsed: &mut self.collapsed_groups,
@@ -2450,7 +2403,7 @@ impl App for SqyreApp {
                                     .value
                                     .ui
                                     .compact_program_headers,
-                                macro_view: self.macro_view,
+                                macro_view: macros.center,
                             },
                             center: MacroCenterView {
                                 rows: &self.tree_rows,
@@ -2465,7 +2418,7 @@ impl App for SqyreApp {
                                 popup: &mut self.tree_popup,
                                 meta_dirty: self.meta_draft.is_dirty(),
                                 meta: self.meta_draft.get_mut(),
-                                view: self.macro_view,
+                                view: macros.center,
                                 yaml: YamlBuilderView {
                                     text: &mut self.yaml_text,
                                     path: yaml_save_path,
@@ -2484,10 +2437,10 @@ impl App for SqyreApp {
                                     .recording
                                     .status()
                                     .map(|status| status.events),
-                                variables,
+                                variables: macros.variables,
                             },
-                            form: if self.macro_view == MacroCenterKind::Variables {
-                                RightFormView::Variable(variable_form)
+                            form: if macros.center == MacroCenterKind::Variables {
+                                RightFormView::Variable(macros.variable_form)
                             } else if let Some(picker) = ref_picker {
                                 RightFormView::RefPicker(picker)
                             } else {

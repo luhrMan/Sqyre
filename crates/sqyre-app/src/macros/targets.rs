@@ -170,7 +170,7 @@ impl SqyreApp {
                     self.selected_action.and_then(|id| {
                         library
                             .macros()
-                            .by_id(self.selected_macro?)
+                            .by_id(self.macros.selected()?)
                             .and_then(|(_, macro_)| macro_.root.find_by_id(id))
                             .and_then(from_action)
                     })
@@ -218,7 +218,7 @@ impl SqyreApp {
     /// the tree rows are rebuilt.
     pub(crate) fn fill_target_tips(&mut self) {
         let library = self.core.library.handle.library().clone();
-        let Some(macro_id) = self.selected_macro else {
+        let Some(macro_id) = self.macros.selected() else {
             return;
         };
         let Some((_, macro_)) = library.macros().by_id(macro_id) else {
@@ -243,7 +243,7 @@ impl SqyreApp {
     /// [`Self::fill_target_tips`].
     pub(crate) fn fill_program_icons(&mut self) {
         let library = self.core.library.handle.library().clone();
-        let Some(macro_id) = self.selected_macro else {
+        let Some(macro_id) = self.macros.selected() else {
             return;
         };
         let Some((_, macro_)) = library.macros().by_id(macro_id) else {

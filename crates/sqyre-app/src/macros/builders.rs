@@ -36,12 +36,12 @@ pub(crate) fn yaml_path(source: Option<&YamlSource>) -> Path {
 impl SqyreApp {
     /// Whether the YAML Builder is the middle view.
     pub(crate) fn yaml_shown(&self) -> bool {
-        self.page == PageKind::Macros && self.macro_view == MacroCenterKind::YamlBuilder
+        self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::YamlBuilder)
     }
 
     /// What the YAML Builder should hold: the selected macro.
     pub(crate) fn yaml_wanted(&self) -> YamlSource {
-        match (&self.selected_broken, self.selected_macro) {
+        match (self.macros.selected_broken(), self.macros.selected()) {
             (Some(name), _) => YamlSource::Broken(name.clone()),
             (None, Some(id)) => YamlSource::Loaded(id),
             (None, None) => YamlSource::New,
@@ -281,7 +281,7 @@ impl SqyreApp {
         if self.core.commit(vec![op], &Path::root()) {
             self.ai_import.clear();
             self.select_new_macro(&before);
-            self.macro_view = MacroCenterKind::Tree;
+            self.macros.show(MacroCenterKind::Tree);
         }
     }
 }

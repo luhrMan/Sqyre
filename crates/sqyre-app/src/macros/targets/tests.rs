@@ -172,7 +172,7 @@ fn tree_rows_carry_the_referenced_programs_icon() {
         ],
         &Path::root()
     ));
-    app.selected_macro = Some(macro_id);
+    app.macros.selection.loaded = Some(macro_id);
     app.refresh_derived();
     let icon = Some(&b"icon-bytes"[..]);
     let rows = &app.tree_rows;

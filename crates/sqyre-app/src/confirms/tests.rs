@@ -28,7 +28,7 @@ fn rename_keeps_selection() {
     harness.run();
     let app = harness.state();
     assert_eq!(
-        app.selected_macro,
+        app.macros.selected(),
         Some(macro_id),
         "selection survives rename"
     );
@@ -210,7 +210,7 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        state.selected_macro = Some(farm_id);
+        state.macros.select_macro(&state.core, farm_id);
         state.macro_name.text = "bake".to_string();
         state.apply(vec![Intent::Run(Path::macro_(farm_id), Command::Rename)]);
     }

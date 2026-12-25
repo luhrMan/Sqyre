@@ -21,7 +21,7 @@ pub(crate) fn macro_setting_segments(segments: &[Segment]) -> Option<&[Segment]>
 impl SqyreApp {
     /// Open the selected macro's settings for editing.
     pub(crate) fn ensure_meta_draft(&mut self) {
-        match self.selected_macro {
+        match self.macros.selected() {
             Some(id) => {
                 self.meta_draft.open(self.core.library.handle.library(), id);
             }

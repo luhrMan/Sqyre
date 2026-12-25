@@ -5,6 +5,7 @@ use sqyre_persist::{InMacro, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::data::draft::DataDraft;
+use crate::macros::MacroEdits;
 use crate::test_support::{
     answer, app_with_macro, commit_item, commit_program, fixture_app, problems_at, tagged_macro,
 };
@@ -211,8 +212,8 @@ fn hiding_a_variables_form_asks_about_its_edits() {
     let (mut app, _dir, farm, _action) = app_with_macro();
     commit_variable(&mut app, farm, "count");
     commit_variable(&mut app, farm, "score");
-    let (center, _) = app.variables.view();
-    let (count, score) = (center.declared[0].id, center.declared[1].id);
+    let declared = app.macros.view(&app.core).variables.declared;
+    let (count, score) = (declared[0].id, declared[1].id);
     let back = [
         Intent::Select(PageKind::Macros.path()),
         Intent::Select(MacroCenterKind::Variables.path()),
@@ -226,12 +227,12 @@ fn hiding_a_variables_form_asks_about_its_edits() {
         vec![right_panel_toggle()],
     ];
     let edit = |app: &mut SqyreApp| {
-        let (_, form) = app.variables.view();
+        let form = app.macros.view(&app.core).variable_form;
         let draft = form.draft.expect("the form");
         draft.value.initial_value = "5".to_string();
-        assert!(app.variables.edited(&app.core.report));
+        assert!(app.macros.edited(&app.core.report, &variable_path(count)));
     };
-    let dirty = |app: &SqyreApp| app.variables.is_dirty();
+    let dirty = |app: &SqyreApp| app.macros.is_unsaved(MacroEdits::Variable);
     assert_hiding_asks(&mut app, &variable_path(count), edit, dirty, hides, &back);
 }
 

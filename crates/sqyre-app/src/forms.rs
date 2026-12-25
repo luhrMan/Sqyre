@@ -8,6 +8,7 @@ use sqyre_ui::{Path, Segment};
 
 use crate::data::draft::DataDesired;
 use crate::data::entities::name_in;
+use crate::macros::Showing;
 use crate::view::data::program_path;
 use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
@@ -24,8 +25,8 @@ impl SqyreApp {
     pub(crate) fn sync_forms(&mut self) {
         // The popups go with the toolbar they hang from.
         if self.page != PageKind::Macros
-            || self.macro_view != MacroCenterKind::Tree
-            || self.selected_macro.is_none()
+            || !self.macros.shows(MacroCenterKind::Tree)
+            || self.macros.selected().is_none()
             || self.core.platform.bridges.recording.status().is_some()
         {
             self.tree_popup = None;
@@ -42,8 +43,7 @@ impl SqyreApp {
             self.close_meta_draft();
         }
         self.ensure_meta_draft();
-        let variable_shown = self.variable_form_shown();
-        self.variables.sync_form(&self.core, variable_shown);
+        self.macros.sync_forms(&self.core, self.macros_showing());
         if self.data_form_shown() {
             self.ensure_data_draft();
         } else {
@@ -73,14 +73,15 @@ impl SqyreApp {
     /// picker standing in for it is part of it.
     pub(crate) fn action_form_shown(&self) -> bool {
         self.page == PageKind::Macros
-            && self.macro_view != MacroCenterKind::Variables
+            && !self.macros.shows(MacroCenterKind::Variables)
             && self.right_panel_open()
     }
 
-    pub(crate) fn variable_form_shown(&self) -> bool {
-        self.page == PageKind::Macros
-            && self.macro_view == MacroCenterKind::Variables
-            && self.right_panel_open()
+    pub(crate) fn macros_showing(&self) -> Showing {
+        Showing {
+            page: self.page == PageKind::Macros,
+            right_panel: self.right_panel_open(),
+        }
     }
 
     /// A program's form is in the middle, an entity's in the right panel.

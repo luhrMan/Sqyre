@@ -28,7 +28,7 @@ fn app_with_wait() -> (SqyreApp, tempfile::TempDir, EntityId<kind::Macro>) {
     app.insert_action(sqyre_domain::ActionType::Wait);
     app.refresh_if_changed();
     app.sync_forms();
-    let farm = app.selected_macro.expect("Farm");
+    let farm = app.macros.selected().expect("Farm");
     (app, dir, farm)
 }
 
@@ -263,7 +263,7 @@ fn leaving_the_yaml_builder_asks_and_its_text_follows_the_macro() {
             "Save your changes to the YAML of macro “Farm”?"
         );
         answer(&mut app, reply);
-        let stayed = app.macro_view == MacroCenterKind::YamlBuilder;
+        let stayed = app.macros.shows(MacroCenterKind::YamlBuilder);
         assert_eq!(stayed, reply == Answer::Cancel);
         assert_eq!(app.yaml_dirty(), stayed);
         assert_eq!(global_delay(&app, "Farm"), delay, "{reply:?}");
@@ -274,7 +274,7 @@ fn leaving_the_yaml_builder_asks_and_its_text_follows_the_macro() {
     let library = app.core.library.handle.library();
     let (name, _) = library
         .macros()
-        .by_id(app.selected_macro.expect("one"))
+        .by_id(app.macros.selected().expect("one"))
         .expect("it");
     assert_eq!(name.as_str(), "Farm", "still the macro on show");
 }

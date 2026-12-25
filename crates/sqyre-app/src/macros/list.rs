@@ -24,11 +24,9 @@ impl SqyreApp {
     /// of the macro selected before it stays (its action, variable and
     /// popup), and all of the new one shows at once.
     pub(crate) fn select_macro(&mut self, id: EntityId<kind::Macro>) {
-        if self.selected_macro == Some(id) && self.selected_broken.is_none() {
+        if !self.macros.select_macro(&self.core, id) {
             return;
         }
-        self.selected_macro = Some(id);
-        self.selected_broken = None;
         self.tree_popup = None;
         self.selected_action = None;
         if let Some((_, macro_)) = self.core.library.handle.library().macros().by_id(id) {
@@ -36,7 +34,6 @@ impl SqyreApp {
         }
         self.fill_target_tips();
         self.fill_program_icons();
-        self.variables.show_macro(&self.core, id);
     }
 
     /// Select the macro a commit just made: the one not in `before`.
@@ -305,7 +302,7 @@ impl SqyreApp {
     }
 
     pub(crate) fn macro_at(&self, path: &Path) -> Option<EntityId<kind::Macro>> {
-        path.macro_id().or(self.selected_macro)
+        path.macro_id().or(self.macros.selected())
     }
 
     pub(crate) fn duplicate_selected(&mut self, path: &Path) {

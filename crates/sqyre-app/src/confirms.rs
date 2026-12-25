@@ -10,7 +10,6 @@ use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
 use sqyre_ui::Path;
 
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
-use crate::macros::variables;
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
@@ -120,7 +119,7 @@ impl SqyreApp {
             ));
         }
         if path.has_field("broken") {
-            let name = self.selected_broken.clone()?;
+            let name = self.macros.selected_broken()?.clone();
             return Some((
                 Op::delete_broken_macro(name.clone()),
                 format!("Delete macro {}?", name.as_str()),
@@ -158,8 +157,8 @@ impl SqyreApp {
             let noun = target.kind().spec().noun;
             return Some((op, format!("Delete {noun} {name}?")));
         }
-        if let Some(variable_id) = path.variable_id() {
-            return variables::delete_op(library, self.selected_macro, variable_id);
+        if path.variable_id().is_some() {
+            return self.macros.delete_op(library, path);
         }
         let macro_id = path.macro_id()?;
         let (name, _) = library.macros().by_id(macro_id)?;

@@ -446,7 +446,7 @@ fn screen_pick_area_writes_a_temporary_search_area() {
         .handle
         .library()
         .macros()
-        .by_id(state.selected_macro.expect("macro"))
+        .by_id(state.macros.selection.loaded.expect("macro"))
         .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
         .expect("saved action");
     match &saved.kind {
@@ -957,7 +957,7 @@ fn the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go() {
 
     crate::test_support::forget_run(&mut app);
     drop(released_tx);
-    app.selected_macro = None;
+    app.macros.selection.loaded = None;
     press(&mut app);
     assert!(says(&app, "Select a macro to record into"));
     assert!(!app.core.platform.bridges.recording.is_armed());

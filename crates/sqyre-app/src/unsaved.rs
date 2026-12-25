@@ -12,9 +12,9 @@ use crate::confirms::PendingRename;
 use crate::data::draft::DataDesired;
 use crate::data::entities::DataTarget;
 use crate::macros::builders::YamlSource;
-use crate::macros::variables;
+use crate::macros::{self, MacroEdits};
 use crate::view::data::{DataSelection, DataTab};
-use crate::view::macros::{MacroCenterKind, TreePopup};
+use crate::view::macros::TreePopup;
 use crate::view::overlays::{push_listed, UnsavedPrompt};
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -75,7 +75,7 @@ pub(crate) enum Edits {
     Action,
     MacroName,
     MacroSettings,
-    Variable,
+    Macro(MacroEdits),
     Data,
     DataName,
     VariantName,
@@ -88,7 +88,7 @@ impl Edits {
         Self::Action,
         Self::MacroName,
         Self::MacroSettings,
-        Self::Variable,
+        Self::Macro(MacroEdits::Variable),
         Self::Data,
         Self::DataName,
         Self::VariantName,
@@ -100,13 +100,10 @@ impl Edits {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Place {
     page: PageKind,
-    macro_view: MacroCenterKind,
     right_panel: bool,
-    selected_macro: Option<EntityId<kind::Macro>>,
-    selected_broken: Option<EntityName<kind::Macro>>,
+    macros: macros::Place,
     selected_action: Option<EntityId<kind::Action>>,
     selected_actions: Vec<EntityId<kind::Action>>,
-    variables: variables::Place,
     tree_popup: Option<TreePopup>,
     data_tab: DataTab,
     selected_program: Option<EntityId<kind::Program>>,
@@ -146,13 +143,10 @@ impl SqyreApp {
     pub(crate) fn place(&self) -> Place {
         Place {
             page: self.page,
-            macro_view: self.macro_view,
             right_panel: self.core.settings.value.ui.right_panel_open,
-            selected_macro: self.selected_macro,
-            selected_broken: self.selected_broken.clone(),
+            macros: self.macros.place(),
             selected_action: self.selected_action,
             selected_actions: self.selected_actions.clone(),
-            variables: self.variables.place(),
             tree_popup: self.tree_popup,
             data_tab: self.data_tab,
             selected_program: self.selected_program,
@@ -164,13 +158,10 @@ impl SqyreApp {
 
     fn go_to(&mut self, place: Place) {
         self.page = place.page;
-        self.macro_view = place.macro_view;
         self.core.settings.value.ui.right_panel_open = place.right_panel;
-        self.selected_macro = place.selected_macro;
-        self.selected_broken = place.selected_broken;
+        self.macros.go_to(place.macros);
         self.selected_action = place.selected_action;
         self.selected_actions = place.selected_actions;
-        self.variables.go_to(place.variables);
         self.tree_popup = place.tree_popup;
         self.data_tab = place.data_tab;
         self.selected_program = place.selected_program;
@@ -187,7 +178,7 @@ impl SqyreApp {
             Edits::Action => self.draft.is_dirty(),
             Edits::MacroName => self.macro_name.is_dirty(),
             Edits::MacroSettings => self.meta_draft.is_dirty(),
-            Edits::Variable => self.variables.is_dirty(),
+            Edits::Macro(edits) => self.macros.is_unsaved(edits),
             Edits::Data => self.data_dirty(),
             Edits::DataName => self.data_name.is_dirty(),
             Edits::VariantName => self.variant_name.is_dirty(),
@@ -200,12 +191,12 @@ impl SqyreApp {
         match edits {
             Edits::Action => self.action_form_shown() && self.draft.is_of(self.selected_action),
             Edits::MacroName => {
-                self.page == PageKind::Macros && self.macro_name.of() == self.selected_macro
+                self.page == PageKind::Macros && self.macro_name.of() == self.macros.selected()
             }
             Edits::MacroSettings => {
-                self.tree_popup == self.meta_popup && self.meta_draft.is_of(self.selected_macro)
+                self.tree_popup == self.meta_popup && self.meta_draft.is_of(self.macros.selected())
             }
-            Edits::Variable => self.variable_form_shown() && self.variables.form_is_selected(),
+            Edits::Macro(edits) => self.macros.is_shown(edits, self.macros_showing()),
             Edits::Data => {
                 self.data_form_shown()
                     && self.data_draft.as_ref().map(|d| d.edits()) == self.desired_data()
@@ -249,7 +240,7 @@ impl SqyreApp {
             Edits::Action => self.draft.is_gone_from(library),
             Edits::MacroName => self.macro_name.of().is_some_and(macro_gone),
             Edits::MacroSettings => self.meta_draft.is_gone_from(library),
-            Edits::Variable => self.variables.edits_gone_in(library),
+            Edits::Macro(edits) => self.macros.edits_gone_in(edits, library),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();
                 draft.is_some_and(|draft| draft.edits().name(library).is_none())
@@ -348,7 +339,7 @@ impl SqyreApp {
             return;
         };
         self.tree_popup = leaving.popup;
-        let from = self.selected_macro;
+        let from = self.macros.selected();
         let go = match answer {
             Answer::Cancel => false,
             Answer::Save => self.save_unsaved(&leaving.lost),
@@ -369,8 +360,7 @@ impl SqyreApp {
         match leaving.then {
             Then::Go(mut to) => {
                 // Saved as YAML, the macro is a new one.
-                if to.selected_macro == from && self.selected_macro != from {
-                    to.selected_macro = self.selected_macro;
+                if to.macros.follow(from, self.macros.selected()) {
                     to.selected_action = None;
                 }
                 self.go_to(*to);
@@ -404,7 +394,7 @@ impl SqyreApp {
                     }
                 }
                 Edits::MacroSettings => self.save_meta(),
-                Edits::Variable => self.variables.save(&mut self.core),
+                Edits::Macro(edits) => self.macros.save_edits(&mut self.core, *edits),
                 Edits::Data => self.save_data(),
                 Edits::DataName => {
                     if let Some(target) = self.data_name_target() {
@@ -433,7 +423,7 @@ impl SqyreApp {
             Edits::Action => self.close_action_draft(),
             Edits::MacroName => self.macro_name.revert(),
             Edits::MacroSettings => self.close_meta_draft(),
-            Edits::Variable => self.variables.close_form(&self.core.report),
+            Edits::Macro(edits) => self.macros.drop_edits(&self.core.report, edits),
             Edits::Data => self.close_data_draft(),
             Edits::DataName => self.data_name.revert(),
             Edits::VariantName => self.variant_name.close(),
@@ -444,7 +434,7 @@ impl SqyreApp {
     /// Keep the name fields on what is selected.
     pub(crate) fn sync_names(&mut self) {
         let library = self.core.library.handle.library();
-        let macro_ = self.selected_macro.and_then(|id| {
+        let macro_ = self.macros.selected().and_then(|id| {
             let (name, _) = library.macros().by_id(id)?;
             Some((id, name.as_str()))
         });
@@ -498,7 +488,7 @@ impl SqyreApp {
                 let id = self.meta_draft.get().map(|draft| draft.target().id());
                 format!("the settings of macro “{}”", macro_name(id))
             }
-            Edits::Variable => self.variables.describe_edits(),
+            Edits::Macro(edits) => self.macros.describe_edits(edits),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();
                 draft.map_or(String::new(), |draft| {

@@ -55,7 +55,7 @@ impl SqyreApp {
 
     pub(crate) fn launch_selected(&mut self) {
         let macros = self.core.library.handle.library().macros();
-        let selected = self.selected_macro.and_then(|id| macros.by_id(id));
+        let selected = self.macros.selected().and_then(|id| macros.by_id(id));
         if let Some(name) = selected.map(|(name, _)| name.clone()) {
             self.launch(&name, Launch::Toolbar);
         }

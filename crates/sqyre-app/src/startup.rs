@@ -135,7 +135,8 @@ impl SqyreApp {
     pub(crate) fn sync_last_macro(&mut self) {
         let library = self.core.library.handle.library();
         let selected = self
-            .selected_macro
+            .macros
+            .selected()
             .and_then(|id| library.macros().by_id(id));
         if let Some((name, _)) = selected {
             let last = &mut self.core.settings.value.runtime.last_selected_macro;

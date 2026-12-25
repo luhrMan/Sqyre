@@ -79,7 +79,7 @@ fn palette_opens_filters_and_picks() {
     let state = harness.state();
     assert!(!state.palette.open, "picking closed the palette");
     assert_eq!(
-        state.selected_macro,
+        state.macros.selected(),
         Some(macro_id),
         "the pick selected the macro"
     );

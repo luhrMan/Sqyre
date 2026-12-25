@@ -534,7 +534,8 @@ impl SqyreApp {
     pub(crate) fn start_recording(&mut self) {
         if self.run.is_running() {
             let scope = self
-                .selected_macro
+                .macros
+                .selected()
                 .map(Path::macro_)
                 .unwrap_or_else(Path::root);
             self.core.report.error(scope, "Stop the run to record");
@@ -561,7 +562,7 @@ impl SqyreApp {
             self.core
                 .report
                 .error(Path::root(), "Add or cancel the last recording first");
-        } else if self.selected_macro.is_none() {
+        } else if self.macros.selected().is_none() {
             self.core
                 .report
                 .error(Path::root(), "Select a macro to record into");
@@ -665,7 +666,7 @@ impl SqyreApp {
     /// Insert a recording's actions at the selected place, with their
     /// Temporary points, as one commit. Whether it landed.
     fn insert_recorded(&mut self, recording: &PendingRecording) -> bool {
-        let Some(macro_id) = self.selected_macro else {
+        let Some(macro_id) = self.macros.selected() else {
             return false;
         };
         let (actions, points) = match self.chosen_of(recording) {

@@ -21,7 +21,7 @@ fn editing_and_saving_an_action_is_one_commit() {
     assert!(app.core.commit(vec![created], &scope));
     app.refresh_derived();
     let macro_id = app.macro_names[0].0;
-    app.selected_macro = Some(macro_id);
+    app.macros.selection.loaded = Some(macro_id);
     app.tree_rows = {
         let (_, macro_) = app
             .core
@@ -163,7 +163,7 @@ fn an_actions_flags_make_its_form_dirty_and_save() {
             .handle
             .library()
             .macros()
-            .by_id(state.selected_macro.expect("macro"))
+            .by_id(state.macros.selection.loaded.expect("macro"))
             .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
             .expect("saved action")
     };
@@ -875,7 +875,7 @@ fn alt_arrow_moves_the_selected_action() {
     );
     assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
-    app.selected_macro = Some(macro_id);
+    app.macros.selection.loaded = Some(macro_id);
     app.selected_action = Some(first_id);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -1118,7 +1118,7 @@ fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
             .handle
             .library()
             .macros()
-            .by_id(state.selected_macro.expect("macro"))
+            .by_id(state.macros.selection.loaded.expect("macro"))
             .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
             .expect("saved action");
         match &saved.kind {
@@ -1511,7 +1511,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
             .handle
             .library()
             .macros()
-            .by_id(state.selected_macro.expect("macro"))
+            .by_id(state.macros.selection.loaded.expect("macro"))
             .and_then(|(_, macro_)| macro_.root.find_by_id(action_id).cloned())
             .expect("saved action");
         match &saved.kind {

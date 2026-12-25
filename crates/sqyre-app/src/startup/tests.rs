@@ -91,7 +91,7 @@ fn the_macro_selected_last_is_selected_again_unless_that_is_off() {
     let data = app.core.library.data_dir.clone();
     let again = SqyreApp::load_headless(&data).expect("loads");
     let selected = |app: &SqyreApp| {
-        let id = app.selected_macro;
+        let id = app.macros.selected();
         app.macro_names
             .iter()
             .find(|m| Some(m.0) == id)

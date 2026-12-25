@@ -25,7 +25,7 @@ impl SqyreApp {
     /// What a run highlights in the tree that shows, asking for the next
     /// look while there is one to take.
     pub(crate) fn run_highlight(&self) -> HighlightSnapshot {
-        let shown = self.page == PageKind::Macros && self.macro_view == MacroCenterKind::Tree;
+        let shown = self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree);
         if !shown
             || !self.run.is_running()
             || !self.core.settings.value.runtime.highlight_active_action
@@ -36,7 +36,8 @@ impl SqyreApp {
         let run = self.core.platform.shared.highlights.snapshot();
         let library = self.core.library.handle.library();
         let selected = self
-            .selected_macro
+            .macros
+            .selected()
             .and_then(|id| library.macros().by_id(id))
             .map(|(name, _)| name);
         // A run is of a macro, or of one it runs in turn.
