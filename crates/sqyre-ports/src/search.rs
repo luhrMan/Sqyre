@@ -5,7 +5,7 @@
 //! (owner, 2026-12-12).
 
 use crate::{BackendCause, ImageBuf};
-use sqyre_domain::{MatchMap, MatchMethod, Percent, PlaneFlip, Rgb};
+use sqyre_domain::{Mask, MatchMap, MatchMethod, Percent, PlaneFlip, Rgb};
 use std::num::NonZeroU32;
 use std::path::Path;
 use thiserror::Error;
@@ -17,8 +17,9 @@ pub struct SearchInput<'a> {
     pub region: &'a ImageBuf,
     /// The icon file searched for.
     pub template: &'a Path,
-    /// The mask file applied to the template, when the item has one.
-    pub mask: Option<&'a Path>,
+    /// The item's mask, when it has one: only the template's pixels it
+    /// keeps are compared.
+    pub mask: Option<&'a Mask>,
     /// The blur applied to region and template before matching; 0 for none.
     pub blur: u32,
     pub flip: PlaneFlip,
@@ -50,8 +51,6 @@ pub struct SearchOutput {
     pub best: Option<f32>,
     /// The template's size at full scale.
     pub template_size: (u32, u32),
-    /// A mask was named but could not be read: the match ran unmasked.
-    pub mask_missing: bool,
     /// Every score, at the scale the match ran at (Match Check's heat map).
     pub map: MatchMap,
 }
@@ -66,6 +65,10 @@ pub enum SearchError {
         #[source]
         source: BackendCause,
     },
+    /// The mask keeps no pixel of the template, so there is nothing to
+    /// look for.
+    #[error("the item's mask leaves nothing of the icon {} to look for", path.display())]
+    MaskLeavesNothing { path: std::path::PathBuf },
     /// The matcher failed; `op` names the step.
     #[error("image search failed: {op}")]
     Backend {
@@ -83,7 +86,7 @@ pub trait TemplateSearch: Send + Sync {
     /// about to look in it at the same time.
     fn prepare(&self, region: &ImageBuf, blur: u32);
 
-    /// Forget every template and mask kept from earlier searches: their
+    /// Forget every template kept from earlier searches: their
     /// files may have changed, or no search is coming.
     fn forget(&self);
 }

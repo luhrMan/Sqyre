@@ -341,6 +341,7 @@ pub struct ScriptedSearch {
     by: Option<Box<SearchAnswer>>,
     script: Script<Result<SearchOutput, SearchError>>,
     asked: Mutex<Vec<PathBuf>>,
+    masks: Mutex<Vec<Option<sqyre_domain::Mask>>>,
     forgotten: Mutex<usize>,
 }
 
@@ -350,6 +351,7 @@ impl ScriptedSearch {
             by: None,
             script: Script::new(answers),
             asked: Mutex::default(),
+            masks: Mutex::default(),
             forgotten: Mutex::default(),
         }
     }
@@ -372,13 +374,17 @@ impl ScriptedSearch {
         self.asked.lock().clone()
     }
 
+    /// The mask of each search so far, in order.
+    pub fn masks(&self) -> Vec<Option<sqyre_domain::Mask>> {
+        self.masks.lock().clone()
+    }
+
     /// An output with no hit.
     pub fn nothing() -> SearchOutput {
         SearchOutput {
             hits: Vec::new(),
             best: None,
             template_size: (0, 0),
-            mask_missing: false,
             map: sqyre_domain::MatchMap {
                 width: 0,
                 height: 0,
@@ -391,6 +397,7 @@ impl ScriptedSearch {
 impl TemplateSearch for ScriptedSearch {
     fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         self.asked.lock().push(input.template.to_path_buf());
+        self.masks.lock().push(input.mask.cloned());
         if let Some(by) = &self.by {
             return Ok(by(input));
         }
@@ -709,7 +716,6 @@ impl MacroLookup for MapLookup {
 pub struct MapCatalog {
     pub programs: Entities<kind::Program, Program>,
     pub variant_files: BTreeMap<(NameKey, NameKey), Vec<PathBuf>>,
-    pub mask_files: BTreeMap<(NameKey, NameKey), PathBuf>,
 }
 
 impl RunCatalog for MapCatalog {
@@ -722,12 +728,6 @@ impl RunCatalog for MapCatalog {
             .get(&(program.clone(), item.clone()))
             .cloned()
             .unwrap_or_default()
-    }
-
-    fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf> {
-        self.mask_files
-            .get(&(program.clone(), mask.clone()))
-            .cloned()
     }
 }
 

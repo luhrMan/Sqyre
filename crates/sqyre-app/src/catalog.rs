@@ -67,6 +67,12 @@ impl LibraryCatalog {
     pub fn new(library: Library, data_dir: DataDir) -> Self {
         Self { library, data_dir }
     }
+
+    /// A mask's image file, when it has one: the mask editor's, no search
+    /// reads it.
+    pub fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf> {
+        self.library.mask_file(&self.data_dir, program, mask)
+    }
 }
 
 impl RunCatalog for LibraryCatalog {
@@ -79,10 +85,6 @@ impl RunCatalog for LibraryCatalog {
             return Vec::new();
         };
         self.library.variant_files(&self.data_dir, item_id)
-    }
-
-    fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf> {
-        self.library.mask_file(&self.data_dir, program, mask)
     }
 }
 

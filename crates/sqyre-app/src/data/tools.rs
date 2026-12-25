@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use sqyre_domain::{
-    kind, CoordRef, EntityId, EntityName, EntityRef, Item, MatchMethod, NameKey, Percent, PlaneFlip,
+    kind, CoordRef, EntityId, EntityName, EntityRef, Item, MatchMethod, Percent, PlaneFlip,
 };
 use sqyre_persist::{InProgram, Library, Op, PicturedItem, PngImage};
 use sqyre_ports::{
@@ -474,10 +474,7 @@ impl MatchCheck {
                 .variant_files(name.key(), item_name.key())
                 .into_iter()
                 .nth(at)?;
-            let mask = (!item.mask.is_empty())
-                .then(|| catalog.mask_file(name.key(), &NameKey::of(item.mask.as_str())))
-                .flatten();
-            Some((icon, mask))
+            Some((icon, program.mask_of(item).cloned()))
         });
         let (icon, mask) = found.ok_or(ToolError::NoIcon)?;
         let rect = area_named(&asked.area)
@@ -503,7 +500,7 @@ impl MatchCheck {
             let output = templates.search(&SearchInput {
                 region: &region,
                 template: &icon,
-                mask: mask.as_deref(),
+                mask: mask.as_ref(),
                 blur: u32::try_from(settings.blur).unwrap_or(0),
                 flip: settings.plane_flip,
                 method: settings.match_method,

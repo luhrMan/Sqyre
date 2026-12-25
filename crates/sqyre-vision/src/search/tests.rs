@@ -1,8 +1,7 @@
 use super::*;
-use crate::{
-    match_template_file, rgba_to_rgb_buf, with_search_cache_test_lock, TemplateMatchInput,
-};
+use crate::{flip_image_buf, rgba_to_rgb_buf, with_search_cache_test_lock};
 use image::{Rgba, RgbaImage};
+use sqyre_domain::{MaskShape, Percent, ScalarValue};
 
 fn region() -> RgbaImage {
     RgbaImage::from_fn(96, 64, |x, y| {
@@ -14,7 +13,6 @@ fn region() -> RgbaImage {
 struct Fixture {
     _dir: tempfile::TempDir,
     template: PathBuf,
-    mask: PathBuf,
     search: ImageBuf,
 }
 
@@ -26,91 +24,46 @@ fn fixture() -> Fixture {
         .to_image()
         .save(&template)
         .expect("save template");
-    let mask = dir.path().join("m.png");
-    RgbaImage::from_fn(16, 12, |x, y| {
-        if (x + y) % 5 == 0 {
-            Rgba([0, 0, 0, 255])
-        } else {
-            Rgba([255, 255, 255, 255])
-        }
-    })
-    .save(&mask)
-    .expect("save mask");
     Fixture {
         search: rgba_to_rgb_buf(&region),
         _dir: dir,
         template,
-        mask,
     }
 }
 
-/// What the executor composed before `search`: blur the frame, match the
-/// file, find the peaks, map them back to full size.
-fn old_composition(
-    f: &Fixture,
-    blur: i32,
-    mask: Option<&Path>,
-    method: MatchMethod,
-    percent: i32,
-    threshold: f32,
-) -> (Vec<Point>, Vec<f32>) {
-    let kernel = search_blur_kernel(blur);
-    let blurred = blur_image_owned(f.search.clone(), kernel).expect("blur");
-    let prep = (percent >= DEFAULT_MATCH_SCALE_PERCENT).then(|| prepare_search(&blurred));
-    let matched = match_template_file(TemplateMatchInput {
-        search: &blurred,
-        search_prep: prep.as_ref(),
-        template_path: &f.template,
-        mask_path: mask,
-        blur_kernel: kernel,
-        plane_flip: PlaneFlip::default(),
-        method,
-        match_scale_percent: percent,
-    })
-    .expect("loads");
-    let map = matched.map.expect("matches");
-    let peaks = find_peaks_for_method(&map, threshold, 0, method)
-        .into_iter()
-        .map(|p| remap_point_to_source(p, matched.scale))
-        .collect();
-    (peaks, map.scores)
+/// A circle over the icon's middle: `inverse` keeps only it.
+fn circle(inverse: bool) -> Mask {
+    Mask {
+        shape: MaskShape::Circle,
+        radius: Percent(ScalarValue::Int(40)),
+        inverse,
+        ..Mask::default()
+    }
 }
 
 #[test]
-fn search_finds_what_the_old_composition_found_for_every_choice() {
+fn an_icon_is_found_where_it_was_cut_for_every_choice() {
     with_search_cache_test_lock(|| {
         let f = fixture();
         for method in MatchMethod::ALL.iter().copied() {
-            let threshold = if method.higher_is_better() { 0.6 } else { 0.4 };
             for percent in [100, 50] {
-                for masked in [false, true] {
+                for mask in [None, Some(circle(false)), Some(circle(true))] {
                     for blur in [0, 3] {
-                        let mask = masked.then_some(f.mask.as_path());
-                        let (old_peaks, old_scores) =
-                            old_composition(&f, blur, mask, method, percent, threshold);
                         let region = SearchRegion::new(f.search.clone(), blur).expect("region");
                         let out = search(SearchInput {
                             region: &region,
                             template: &f.template,
-                            mask,
+                            mask: mask.as_ref(),
                             flip: PlaneFlip::default(),
                             method,
                             scale_percent: percent,
-                            threshold,
+                            threshold: if method.higher_is_better() { 0.6 } else { 0.4 },
                             close_distance: 0,
                         })
                         .expect("searches");
-                        let case = format!("{method:?} {percent}% mask={masked} blur={blur}");
-                        let mut peaks: Vec<Point> = out.hits.iter().map(|(p, _)| *p).collect();
-                        let mut old_peaks = old_peaks;
-                        let by_place = |p: &Point| (p.y, p.x);
-                        // `search` orders hits by score; the set is the same.
-                        peaks.sort_by_key(by_place);
-                        old_peaks.sort_by_key(by_place);
-                        assert_eq!(peaks, old_peaks, "{case}");
-                        assert_eq!(out.map.scores, old_scores, "{case}");
+                        let case = format!("{method:?} {percent}% {mask:?} blur={blur}");
                         assert_eq!(out.template_size, (16, 12), "{case}");
-                        assert!(!out.mask_missing, "{case}");
+                        assert!(!out.hits.is_empty(), "{case}");
                         if method == MatchMethod::CcoeffNormed && percent == 100 && blur == 0 {
                             let first = out.hits.first().map(|(p, _)| (p.x, p.y));
                             assert_eq!(first, Some((40, 18)), "{case}");
@@ -119,6 +72,139 @@ fn search_finds_what_the_old_composition_found_for_every_choice() {
                 }
             }
         }
+    });
+}
+
+/// The fixture's frame with the icon mirrored by `flip` where it lies, and
+/// every pixel of it inverted that `spoil` picks, by its place on the icon
+/// as saved.
+fn screen_with(flip: PlaneFlip, spoil: impl Fn(usize, usize) -> bool) -> ImageBuf {
+    let (w, h) = (16, 12);
+    let mut frame = region();
+    let mut icon = image::imageops::crop_imm(&frame, 40, 18, w, h).to_image();
+    for (x, y, pixel) in icon.enumerate_pixels_mut() {
+        if spoil(x as usize, y as usize) {
+            pixel.0 = pixel.0.map(|v| 255 - v);
+        }
+    }
+    let seen = flip_image_buf(&rgba_to_rgb_buf(&icon), flip);
+    for (i, rgb) in seen.data.as_chunks::<3>().0.iter().enumerate() {
+        let (x, y) = (i as u32 % w, i as u32 / w);
+        frame.put_pixel(40 + x, 18 + y, Rgba([rgb[0], rgb[1], rgb[2], 255]));
+    }
+    rgba_to_rgb_buf(&frame)
+}
+
+#[test]
+fn a_masked_search_compares_only_what_the_mask_keeps() {
+    with_search_cache_test_lock(|| {
+        let f = fixture();
+        // Off centre, so a mask that is not mirrored with its icon misses.
+        let shapes = [MaskShape::Circle, MaskShape::Rectangle].map(|shape| Mask {
+            shape,
+            center_x: Percent(ScalarValue::Int(30)),
+            center_y: Percent(ScalarValue::Int(35)),
+            base: Percent(ScalarValue::Int(50)),
+            height: Percent(ScalarValue::Int(60)),
+            radius: Percent(ScalarValue::Int(30)),
+            inverse: false,
+        });
+        for shape in shapes {
+            for inverse in [false, true] {
+                let mask = Mask {
+                    inverse,
+                    ..shape.clone()
+                };
+                let keeps = mask.keeps(16, 12);
+                for flip in PlaneFlip::ALL.iter().copied() {
+                    let score = |spoil: &dyn Fn(usize, usize) -> bool, mask: Option<&Mask>| {
+                        let screen = screen_with(flip, spoil);
+                        let region = SearchRegion::new(screen, 0).expect("region");
+                        let out = search(SearchInput {
+                            region: &region,
+                            template: &f.template,
+                            mask,
+                            flip,
+                            method: MatchMethod::CcoeffNormed,
+                            scale_percent: 100,
+                            threshold: 0.99,
+                            close_distance: 0,
+                        })
+                        .expect("searches");
+                        out.hits.first().map(|(p, _)| (p.x, p.y))
+                    };
+                    let case = format!("{mask:?} {flip:?}");
+                    let left_out = |x, y| !keeps(x, y);
+                    assert_eq!(score(&left_out, Some(&mask)), Some((40, 18)), "{case}");
+                    assert_eq!(score(&left_out, None), None, "unmasked: {case}");
+                    assert_eq!(score(&&keeps, Some(&mask)), None, "kept part: {case}");
+                }
+            }
+        }
+    });
+}
+
+#[test]
+fn a_mask_that_leaves_nothing_is_an_error_and_one_that_leaves_all_is_none() {
+    with_search_cache_test_lock(|| {
+        crate::reset_search_cache_for_testing();
+        let f = fixture();
+        let region = SearchRegion::new(f.search.clone(), 0).expect("region");
+        let run = |mask: Option<&Mask>, scale_percent| {
+            search(SearchInput {
+                region: &region,
+                template: &f.template,
+                mask,
+                flip: PlaneFlip::default(),
+                method: MatchMethod::SqdiffNormed,
+                scale_percent,
+                threshold: 0.1,
+                close_distance: 0,
+            })
+        };
+        let empty = |inverse| Mask {
+            base: Percent(ScalarValue::Int(0)),
+            height: Percent(ScalarValue::Int(0)),
+            inverse,
+            ..Mask::default()
+        };
+        for percent in [100, 50] {
+            match run(Some(&empty(true)), percent) {
+                Err(SearchError::MaskLeavesNothing { path }) => assert_eq!(path, f.template),
+                other => panic!("{percent}%: {other:?}"),
+            }
+        }
+        let plain = run(None, 100).expect("searches");
+        let all = run(Some(&empty(false)), 100).expect("searches");
+        assert_eq!(all.map.scores, plain.map.scores);
+        let prepared = crate::search_cache_stats().prepared;
+        assert_eq!(prepared, 1, "both use the one unmasked icon");
+    });
+}
+
+#[test]
+fn an_edited_mask_is_used_by_the_next_search() {
+    with_search_cache_test_lock(|| {
+        let f = fixture();
+        let mask = circle(false);
+        let keeps = mask.keeps(16, 12);
+        let screen = screen_with(PlaneFlip::None, |x, y| !keeps(x, y));
+        let region = SearchRegion::new(screen, 0).expect("region");
+        let finds = |mask: &Mask| {
+            let out = search(SearchInput {
+                region: &region,
+                template: &f.template,
+                mask: Some(mask),
+                flip: PlaneFlip::default(),
+                method: MatchMethod::CcoeffNormed,
+                scale_percent: 100,
+                threshold: 0.99,
+                close_distance: 0,
+            });
+            out.expect("searches").hits.len()
+        };
+        assert_eq!(finds(&mask), 1);
+        assert_eq!(finds(&circle(true)), 0, "nothing was forgotten between");
     });
 }
 
@@ -170,27 +256,5 @@ fn a_template_larger_than_the_region_is_a_miss_and_a_missing_one_an_error() {
         let err = search(input(Path::new("/nonexistent/t.png"), &tiny)).expect_err("missing");
         assert!(matches!(err, SearchError::Template { .. }), "{err}");
         assert!(std::error::Error::source(&err).is_some());
-    });
-}
-
-#[test]
-fn an_unreadable_mask_searches_unmasked_and_says_so() {
-    with_search_cache_test_lock(|| {
-        let f = fixture();
-        let region = SearchRegion::new(f.search.clone(), 0).expect("region");
-        assert_eq!(region.image().width, 96);
-        let out = search(SearchInput {
-            region: &region,
-            template: &f.template,
-            mask: Some(Path::new("/nonexistent/m.png")),
-            flip: PlaneFlip::default(),
-            method: MatchMethod::CcoeffNormed,
-            scale_percent: 100,
-            threshold: 0.9,
-            close_distance: 0,
-        })
-        .expect("searches");
-        assert!(out.mask_missing);
-        assert_eq!(out.hits.first().map(|(p, _)| (p.x, p.y)), Some((40, 18)));
     });
 }

@@ -1,13 +1,18 @@
 # Plan: a mask is its shape, not an image
 
-Status: proposed 2026-12-25, nothing built. Decision 1 is the owner's (2026-12-25); 2 to 4 are proposals. Checked against the code at `336cc355`.
+Status: approved 2026-12-25. Step 2 is built, with the rule of step 1 in
+`sqyre-domain` (`mask.rs`). Left, once the form layout work is committed: the
+preview reading that rule, the percentages as whole numbers, and steps 3 and 4's
+Data Editor half. Until then a percentage that is no number counts as 50 in a
+search, as the preview draws it, and a mask's image is still kept but no search
+reads it.
 
 ## Goal
 
 A mask is a rectangle or a circle, and every image search applies it. Mask
 images go: picking, removing, storing and reading them.
 
-## How it is now
+## How it was before step 2
 
 - **Searches use only the image.** Image Search (`sqyre-executor`,
   `detect/image.rs`), Match Check (`sqyre-app`, `data/tools.rs`) and an overlay
@@ -21,7 +26,7 @@ reach the search first.
 
 ## Decisions
 
-| # | Question | Proposed |
+| # | Question | Decided |
 |---|---|---|
 | 1 | May a mask's percentages hold `{variables}`? | No: whole numbers, 0 to 100. Match Check and overlay buttons have no variables to read, and the preview shows 50 for them. |
 | 2 | What is a circle's radius a percentage of? | The image's shorter side, as the preview draws it. The field's help says width; the help changes. |

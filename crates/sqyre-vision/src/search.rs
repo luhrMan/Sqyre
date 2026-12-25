@@ -1,5 +1,5 @@
 //! One template search: what the executor's Image Search, Match Check and
-//! the overlay gate each compose (blur, scale, cached template and mask,
+//! the overlay gate each compose (blur, scale, cached template, mask,
 //! match, peaks), as one call.
 //!
 //! A [`SearchRegion`] is a captured frame blurred once; every template
@@ -8,10 +8,10 @@
 
 use crate::VisionError;
 use crate::{
-    get_cached_blurred_template, get_cached_image_mask, get_cached_prepared_template,
-    remap_point_to_source, scale_for_match,
+    flip_mask_u8, get_cached_blurred_template, get_cached_prepared_template, remap_point_to_source,
+    scale_for_match,
 };
-use sqyre_domain::{Bounded, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
+use sqyre_domain::{Bounded, Mask, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
     blur_image_owned, find_peaks_for_method, match_template_with_prepared, prepare_search,
     prepare_template, search_blur_kernel, ImageBuf, MatchError, MatchMap, MatchMethod, Point,
@@ -62,9 +62,8 @@ impl SearchRegion {
 pub struct SearchInput<'a> {
     pub region: &'a SearchRegion,
     pub template: &'a Path,
-    /// The item's mask; a mask that cannot be read searches unmasked and
-    /// says so in [`SearchOutput::mask_missing`].
-    pub mask: Option<&'a Path>,
+    /// The item's mask: only the pixels it keeps are compared.
+    pub mask: Option<&'a Mask>,
     pub flip: PlaneFlip,
     pub method: MatchMethod,
     /// Scale both images to this percent before matching (clamped to its
@@ -88,7 +87,6 @@ pub struct SearchOutput {
     pub best: Option<f32>,
     /// The template's size, in the region's pixels.
     pub template_size: (usize, usize),
-    pub mask_missing: bool,
     /// The score map, at the matched scale.
     pub map: MatchMap,
 }
@@ -115,6 +113,9 @@ pub enum SearchError {
         #[source]
         source: VisionError,
     },
+    /// Nothing of the icon would be compared, so it would match anywhere.
+    #[error("the item's mask leaves nothing of the icon {} to look for", path.display())]
+    MaskLeavesNothing { path: PathBuf },
     #[error(transparent)]
     Match(MatchError),
 }
@@ -130,15 +131,30 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
                 source,
             }
         })?;
-    let mask = input
+    let kept = input
         .mask
-        .and_then(|p| get_cached_image_mask(p, template.height, template.width, input.flip));
-    let mask_missing = input.mask.is_some() && mask.is_none();
-    let mask_bytes = mask.as_deref().map(Vec::as_slice);
+        .map(|mask| (mask, kept_pixels(mask, &template, input.flip)));
+    // A mask that leaves nothing out is no mask: the search stays the fast one.
+    let mask = kept
+        .as_ref()
+        .map(|(mask, kept)| (*mask, kept.as_slice()))
+        .filter(|(_, kept)| kept.contains(&LEFT_OUT));
+    let something_kept = |kept: Option<&[u8]>| match kept {
+        Some(kept) if !kept.contains(&KEPT) => Err(SearchError::MaskLeavesNothing {
+            path: path.to_path_buf(),
+        }),
+        _ => Ok(()),
+    };
     let template_size = (template.width, template.height);
     let percent = Bounded::MATCH_SCALE_PERCENT.clamp(input.scale_percent);
     let (scale, matched) = if percent < DEFAULT_MATCH_SCALE_PERCENT {
-        let scaled = scale_for_match(&region.image, &template, mask_bytes, percent);
+        let scaled = scale_for_match(
+            &region.image,
+            &template,
+            mask.map(|(_, kept)| kept),
+            percent,
+        );
+        something_kept(scaled.mask.as_deref())?;
         let prepared = prepare_template(&scaled.template, scaled.mask.as_deref(), input.method)
             .map_err(|source| SearchError::Prepare {
                 path: path.to_path_buf(),
@@ -153,13 +169,13 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         );
         (scaled.scale, map)
     } else {
+        something_kept(mask.map(|(_, kept)| kept))?;
         let prepared = get_cached_prepared_template(
             path,
             region.kernel,
             input.flip,
             &template,
-            input.mask,
-            mask_bytes,
+            mask,
             input.method,
         )
         .map_err(|source| SearchError::PrepareCached {
@@ -167,7 +183,7 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
             source,
         })?;
         let prep = region.prep();
-        if mask_bytes.is_none() {
+        if mask.is_none() {
             prep.warm_fft_for_template(&region.image, template.width, template.height);
         }
         let map = match_template_with_prepared(&region.image, &template, &prepared, Some(prep));
@@ -180,7 +196,6 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
                 hits: Vec::new(),
                 best: None,
                 template_size,
-                mask_missing,
                 map: MatchMap {
                     width: 0,
                     height: 0,
@@ -214,9 +229,24 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         hits,
         best,
         template_size,
-        mask_missing,
         map,
     })
+}
+
+/// How [`kept_pixels`] marks a pixel, as the matcher reads a mask.
+const KEPT: u8 = 255;
+const LEFT_OUT: u8 = 0;
+
+/// The pixels `mask` keeps of `template`, row by row, mirrored with it.
+fn kept_pixels(mask: &Mask, template: &ImageBuf, flip: PlaneFlip) -> Vec<u8> {
+    let (width, height) = (template.width, template.height);
+    let keeps = mask.keeps(width, height);
+    let mark = |x, y| if keeps(x, y) { KEPT } else { LEFT_OUT };
+    let marks: Vec<u8> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .map(|(x, y)| mark(x, y))
+        .collect();
+    flip_mask_u8(&marks, width, height, flip)
 }
 
 /// The map's best score by the method's polarity.

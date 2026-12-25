@@ -16,7 +16,7 @@ In the Data Editor, each item has:
 | **Icon variants** | Extra looks (`Item~Alt.png`, …) |
 | **Cols** / **Rows** | How many collection cells this item occupies (0 counts as 1) |
 | **Stack max** | Catalog stack size (exposed as `StackMax` on a hit) |
-| **Mask** | Optional mask applied during matching |
+| **Mask** | Optional circle or rectangle left out of the icon when matching; **Inverse** keeps only that part |
 
 On a hit, builtin variables include `ItemName`, `VariantName` (empty for Original), `Cols`, `Rows`, `StackMax`, and template pixel size.
 

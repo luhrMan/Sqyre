@@ -18,7 +18,9 @@
 
 use crate::focus_gate::{button_is_focus_gated, program_owns_focus};
 use parking_lot::Mutex;
-use sqyre_domain::{kind, variant_name, EntityName, MatchMethod, NameKey, Percent, PlaneFlip};
+use sqyre_domain::{
+    kind, variant_name, EntityName, Mask, MatchMethod, NameKey, Percent, PlaneFlip,
+};
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::{
     DesktopRect, FrameToken, Freshness, ImageBuf, OverlayDetection, RunCatalog, ScreenCapturer,
@@ -354,7 +356,7 @@ impl GatePoller {
                 let input = SearchInput {
                     region: image,
                     template: path,
-                    mask: mask.as_deref(),
+                    mask,
                     blur: watch.blur,
                     flip: PlaneFlip::None,
                     method: watch.method,
@@ -386,19 +388,17 @@ fn eligible(watch: &GateWatch, active: Option<&sqyre_ports::WindowInfo>) -> bool
     program_owns_focus(watch.binding.as_ref(), &watch.program, active)
 }
 
-/// Variant file paths for one target (all variants, or the one named).
-pub fn target_files(
-    catalog: &dyn RunCatalog,
+/// Variant file paths for one target (all variants, or the one named), and
+/// its item's mask.
+pub fn target_files<'a>(
+    catalog: &'a dyn RunCatalog,
     target: &GateTarget,
-) -> (Vec<PathBuf>, Option<PathBuf>) {
+) -> (Vec<PathBuf>, Option<&'a Mask>) {
     let files = catalog.variant_files(&target.program, &target.item);
-    let item = catalog
-        .programs()
-        .get(&target.program)
-        .and_then(|p| p.items.get(&target.item));
-    let mask = item
-        .filter(|i| !i.mask.is_empty())
-        .and_then(|i| catalog.mask_file(&target.program, i.mask.key()));
+    let mask = catalog.programs().get(&target.program).and_then(|p| {
+        let item = p.items.get(&target.item)?;
+        p.mask_of(item)
+    });
     let files = match &target.variant {
         None => files,
         Some(want) => files
@@ -517,7 +517,6 @@ mod tests {
         MapCatalog {
             programs: sqyre_domain::Entities::new(),
             variant_files,
-            mask_files: BTreeMap::new(),
         }
     }
 
@@ -762,7 +761,7 @@ mod tests {
     }
 
     #[test]
-    fn programs_without_the_item_have_no_mask() {
+    fn a_target_is_searched_with_its_items_mask() {
         let mut catalog = catalog_with(vec![PathBuf::from("gem.png")]);
         let mut program = Program::default();
         program.items.insert(
@@ -772,11 +771,14 @@ mod tests {
                 ..sqyre_domain::Item::default()
             },
         );
+        let sparkle = Mask {
+            inverse: true,
+            ..Mask::default()
+        };
+        program
+            .masks
+            .insert(EntityName::new("Sparkle"), sparkle.clone());
         catalog.programs.insert(EntityName::new("General"), program);
-        catalog.mask_files.insert(
-            (NameKey::of("General"), NameKey::of("Sparkle")),
-            PathBuf::from("sparkle-mask.png"),
-        );
         let target = GateTarget {
             program: NameKey::of("General"),
             item: NameKey::of("Gem"),
@@ -785,6 +787,17 @@ mod tests {
         };
         let (files, mask) = target_files(&catalog, &target);
         assert_eq!(files, vec![PathBuf::from("gem.png")]);
-        assert_eq!(mask, Some(PathBuf::from("sparkle-mask.png")));
+        assert_eq!(mask, Some(&sparkle));
+        let search = Arc::new(ScriptedSearch::new(Vec::new()));
+        let (poller, _) = poller(
+            Arc::clone(&search),
+            Arc::new(catalog),
+            Arc::new(ListedWindows::new(vec![])),
+            not_running(),
+            vec![1],
+        );
+        let image = ImageBuf::new(1, 1, vec![0; 3]).expect("a pixel");
+        assert!(!poller.search_found(&watch("a", "General"), &image));
+        assert_eq!(search.masks(), [Some(sparkle)]);
     }
 }

@@ -293,8 +293,4 @@ fn a_map_lookup_misses_unknown_names() {
     assert!(catalog
         .variant_files(&NameKey::of("P"), &NameKey::of("I"))
         .is_empty());
-    assert_eq!(
-        catalog.mask_file(&NameKey::of("P"), &NameKey::of("M")),
-        None
-    );
 }

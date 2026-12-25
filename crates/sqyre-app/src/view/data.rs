@@ -804,9 +804,6 @@ impl View for MatchCheckToolView<'_> {
                 cx.text(error);
             }
             if let Some(checked) = &self.check.checked {
-                if checked.output.mask_missing {
-                    cx.text("The item's mask could not be read, so it was not used");
-                }
                 let settings = checked.settings();
                 let (width, height) = (checked.region.width(), checked.region.height());
                 let mut view = MatchCheckView {

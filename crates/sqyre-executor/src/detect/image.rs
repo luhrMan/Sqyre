@@ -21,9 +21,9 @@ use rayon::prelude::*;
 use sqyre_domain::{
     expand_image_search_targets, grid_item_placements, kind, ordered_item_targets, variant_name,
     Action, CatalogItemRef, CoordRef, EntityId, EntityName, ImageSearch, Item, ItemRef,
-    ItemSortInfo, ItemTarget, NameKey, Percent, VariableStore, PROGRAM_DELIMITER,
+    ItemSortInfo, ItemTarget, Mask, NameKey, Percent, VariableStore, PROGRAM_DELIMITER,
 };
-use sqyre_ports::{Capture, DesktopRect, ImageBuf, SearchInput};
+use sqyre_ports::{Capture, DesktopRect, ImageBuf, SearchError, SearchInput};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -33,14 +33,22 @@ struct Target {
     item: Option<Item>,
     name: String,
     variants: Vec<(String, PathBuf)>,
-    mask: Option<PathBuf>,
+    mask: Option<Mask>,
 }
 
 /// What matching one target in one region came to.
 struct Matched {
     finds: Result<Vec<Find>, Miss>,
     /// What to log of it, once its turn comes.
-    lines: Vec<String>,
+    lines: Vec<Line>,
+}
+
+/// A log line of a search.
+enum Line {
+    /// Logged each time.
+    Each(String),
+    /// Logged once however often it comes up in one action.
+    Once(String),
 }
 
 /// `search` done for every one of `jobs` at once, answered in their order.
@@ -61,6 +69,8 @@ struct Items {
     method: sqyre_domain::MatchMethod,
     scale: Percent<u32>,
     threshold: f64,
+    /// The [`Line::Once`] lines already logged.
+    said: HashSet<String>,
 }
 
 impl Items {
@@ -84,7 +94,7 @@ impl Items {
         target: &Target,
         region: &ImageBuf,
         origin: (i32, i32),
-        lines: &mut Vec<String>,
+        lines: &mut Vec<Line>,
     ) -> Result<Vec<Find>, Miss> {
         let mut finds = Vec::new();
         for (variant, path) in &target.variants {
@@ -94,7 +104,7 @@ impl Items {
             let input = SearchInput {
                 region,
                 template: path,
-                mask: target.mask.as_deref(),
+                mask: target.mask.as_ref(),
                 blur: self.blur,
                 flip: self.flip,
                 method: self.method,
@@ -102,7 +112,13 @@ impl Items {
                 threshold: self.threshold,
                 close_distance: kit.options.close_match_distance,
             };
-            let out = kit.services.templates.search(&input)?;
+            let out = match kit.services.templates.search(&input) {
+                Err(e @ SearchError::MaskLeavesNothing { .. }) => {
+                    lines.push(Line::Once(format!("{}: {e}", target.label)));
+                    continue;
+                }
+                answer => answer?,
+            };
             let (w, h) = out.template_size;
             let (w, h) = (i32::try_from(w).unwrap_or(0), i32::try_from(h).unwrap_or(0));
             let item = |name: &str| ItemFind {
@@ -125,10 +141,10 @@ impl Items {
             }));
             if kit.services.log.verbose_enabled() {
                 let best = out.best.map_or("none".into(), |b| format!("{b:.3}"));
-                lines.push(format!(
+                lines.push(Line::Each(format!(
                     "{} {variant}: {found} found, best {best} vs {:.3}",
                     target.label, self.threshold
-                ));
+                )));
             }
             if found > 0 && kit.options.variant_exit_early {
                 break;
@@ -138,20 +154,28 @@ impl Items {
     }
 
     /// Log what matching came to, and take its finds.
-    fn take(&self, runner: &Runner<'_>, matched: Matched) -> Result<Vec<Find>, Miss> {
+    fn take(
+        &self,
+        runner: &Runner<'_>,
+        matched: Matched,
+        said: &mut HashSet<String>,
+    ) -> Result<Vec<Find>, Miss> {
         for line in matched.lines {
-            runner.log(self.action, line);
+            match line {
+                Line::Once(text) if !said.insert(text.clone()) => {}
+                Line::Each(text) | Line::Once(text) => runner.log(self.action, text),
+            }
         }
         matched.finds
     }
-}
 
-impl Searcher for Items {
-    fn search(
-        &mut self,
+    /// What `capture` holds; `said` are the [`Line::Once`] lines logged.
+    fn look(
+        &self,
         runner: &Runner<'_>,
         capture: &Capture,
         vars: &VariableStore,
+        said: &mut HashSet<String>,
     ) -> Result<Looked, Miss> {
         let kit = runner.kit;
         let origin = (capture.rect.x, capture.rect.y);
@@ -165,7 +189,7 @@ impl Searcher for Items {
                 self.match_in(kit, target, &capture.image, origin)
             });
             for matched in matched {
-                finds.extend(self.take(runner, matched)?);
+                finds.extend(self.take(runner, matched, said)?);
             }
             return Ok(finds.into());
         };
@@ -197,7 +221,7 @@ impl Searcher for Items {
                 let Some(matched) = matched else {
                     continue;
                 };
-                let found = self.take(runner, matched)?;
+                let found = self.take(runner, matched, said)?;
                 if !found.is_empty() {
                     placement.claim_into(&mut occupied);
                 }
@@ -205,6 +229,20 @@ impl Searcher for Items {
             }
         }
         Ok(finds.into())
+    }
+}
+
+impl Searcher for Items {
+    fn search(
+        &mut self,
+        runner: &Runner<'_>,
+        capture: &Capture,
+        vars: &VariableStore,
+    ) -> Result<Looked, Miss> {
+        let mut said = std::mem::take(&mut self.said);
+        let looked = self.look(runner, capture, vars, &mut said);
+        self.said = said;
+        looked
     }
 
     fn outputs(&self, _vars: &mut VariableStore, _looked: &Looked) {}
@@ -284,8 +322,8 @@ impl Runner<'_> {
             }
             let mask = item
                 .as_ref()
-                .filter(|i| !i.mask.is_empty())
-                .and_then(|i| self.kit.catalog.mask_file(program, i.mask.key()));
+                .and_then(|i| programs.get(program)?.mask_of(i))
+                .cloned();
             targets.push(Target {
                 label,
                 item,
@@ -303,6 +341,7 @@ impl Runner<'_> {
             method: search.match_method,
             scale: Percent(u32::try_from(search.match_scale_percent.0).unwrap_or(100)),
             threshold: search.tolerance,
+            said: HashSet::new(),
         };
         self.detect(action, &search.detection, frame, &mut items)
     }

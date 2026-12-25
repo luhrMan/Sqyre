@@ -149,7 +149,6 @@ impl TemplateSearch for VisionSearch {
                 .collect(),
             best: out.best,
             template_size: (size(out.template_size.0), size(out.template_size.1)),
-            mask_missing: out.mask_missing,
             map: out.map,
         })
     }
@@ -161,6 +160,7 @@ fn search_error(e: crate::SearchError) -> SearchError {
             path,
             source: cause(source),
         },
+        crate::SearchError::MaskLeavesNothing { path } => SearchError::MaskLeavesNothing { path },
         other => SearchError::Backend {
             op: "match the icon",
             source: cause(other),

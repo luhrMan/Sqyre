@@ -27,6 +27,7 @@ mod keys;
 mod kind_ops;
 mod known_vars;
 mod macro_model;
+mod mask;
 mod match_map;
 mod match_method;
 mod names;

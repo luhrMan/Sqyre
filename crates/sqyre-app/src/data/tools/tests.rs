@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use sqyre_domain::NameKey;
 use sqyre_ports::test_support::ScriptedSearch;
 use sqyre_ports::{Hit, TemplateSearch};
 use sqyre_ui::test::Harness;
@@ -9,8 +10,8 @@ use sqyre_ui::Path;
 
 use super::*;
 use crate::test_support::{
-    commit_item, commit_program, commit_variant, fixture_app, open_data_editor, select_program,
-    settle, wait_for, ONE_PIXEL_PNG,
+    commit_item, commit_mask, commit_program, commit_variant, fixture_app, open_data_editor,
+    select_program, settle, wait_for, ONE_PIXEL_PNG,
 };
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -230,6 +231,38 @@ fn match_check_shows_its_fields_and_settings() {
     ] {
         assert!(harness.has_label(field), "{field} shows");
     }
+}
+
+#[test]
+fn match_check_looks_through_the_items_mask() {
+    let nothing_left = SearchError::MaskLeavesNothing {
+        path: "ore.png".into(),
+    };
+    let (mut app, search, _dir) = matching(vec![Ok(one_hit()), Err(nothing_left)]);
+    let round = sqyre_domain::Mask {
+        shape: sqyre_domain::MaskShape::Circle,
+        ..Default::default()
+    };
+    let game = app.data.selection.program.expect("Mine");
+    commit_mask(&mut app, game, "Round", round.clone());
+    let Some(DataSelection::Item(ore)) = app.data.selection.entity else {
+        panic!("an item is selected");
+    };
+    let library = app.core.library.handle.library();
+    let ore = library.target(ore).expect("Ore");
+    let mut item = library.draft::<sqyre_domain::Item>(ore).expect("Ore");
+    item.value.mask = EntityName::new("Round");
+    assert!(app.core.commit(vec![Op::update(item)], &Path::root()));
+    app.refresh_derived();
+    check(&mut app);
+    assert_eq!(search.masks(), [Some(round)]);
+    app.data.tools.check.resume();
+    check(&mut app);
+    let error = app.data.tools.check.error.as_deref();
+    assert_eq!(
+        error,
+        Some("the item's mask leaves nothing of the icon ore.png to look for")
+    );
 }
 
 #[test]

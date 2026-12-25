@@ -8,7 +8,7 @@ use thiserror::Error;
 /// Why a vision step could not run.
 #[derive(Debug, Error)]
 pub enum VisionError {
-    /// The icon or mask file is missing.
+    /// The icon file is missing.
     #[error("stat {}: missing", path.display())]
     Missing { path: PathBuf },
     /// The file could not be read.

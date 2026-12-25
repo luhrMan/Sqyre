@@ -5,13 +5,13 @@ use crate::ActionError;
 
 use sqyre_domain::{
     Action, ActionKind, ActionType, ColorSource, CoordRef, CoordinateOutputs, DetectionBranch,
-    EntityName, GridSize, Item, ItemRef, Millis, Move, RepeatMode, Rgb, ScalarValue, Seconds,
-    SetVariable, VariableAssignment,
+    EntityName, GridSize, Item, ItemRef, Mask, MaskShape, Millis, Move, NameKey, RepeatMode, Rgb,
+    ScalarValue, Seconds, SetVariable, VariableAssignment,
 };
 use sqyre_ports::test_support::{ScriptedOcr, ScriptedPixels, ScriptedSearch, SolidCapturer};
 use sqyre_ports::{
     Capture, CaptureError, DesktopRect, Freshness, HeldSpan, Hit, ImageBuf, OcrOutput, OcrWord,
-    ScreenCapturer,
+    ScreenCapturer, SearchError,
 };
 use std::num::NonZeroU32;
 use std::path::PathBuf;
@@ -439,6 +439,54 @@ fn an_image_find_lies_at_the_icons_centre_with_its_item_builtins() {
     assert_eq!(
         search.asked(),
         [PathBuf::from("Gem.png"), PathBuf::from("Gem~Gold.png")]
+    );
+}
+
+#[test]
+fn a_masked_item_is_searched_with_its_mask_and_skipped_when_nothing_is_left() {
+    let mut h = harness();
+    let round = Mask {
+        shape: MaskShape::Circle,
+        ..Mask::default()
+    };
+    let game = h
+        .catalog
+        .programs
+        .get_mut(&NameKey::of("Game"))
+        .expect("Game");
+    game.masks.insert(EntityName::new("Round"), round.clone());
+    game.items.insert(
+        EntityName::new("Gem"),
+        Item {
+            mask: EntityName::new("Round"),
+            ..Item::default()
+        },
+    );
+    let nothing_left = |icon: &str| {
+        Err(SearchError::MaskLeavesNothing {
+            path: PathBuf::from(icon),
+        })
+    };
+    let search = Arc::new(ScriptedSearch::new(vec![
+        nothing_left("Gem.png"),
+        Ok(ScriptedSearch::nothing()),
+        nothing_left("Gem.png"),
+        Ok(hit(10, 20, (8, 6))),
+    ]));
+    h.templates = search.clone();
+    let a = image(until(None, Some(10)));
+    h.run(vec![start_count(), a.clone()]).expect("runs");
+    assert_eq!(search.masks(), vec![Some(round); 4]);
+    assert_eq!(h.var("VariantName").as_deref(), Some("Gold"));
+    let lines = h.lines(&a);
+    let said: Vec<_> = lines
+        .iter()
+        .filter(|l| l.contains("mask leaves nothing"))
+        .collect();
+    assert_eq!(
+        said,
+        ["Game~Gem: the item's mask leaves nothing of the icon Gem.png to look for"],
+        "said once in two looks"
     );
 }
 

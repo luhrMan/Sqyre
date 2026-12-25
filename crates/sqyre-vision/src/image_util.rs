@@ -58,26 +58,6 @@ pub fn load_rgb_image(path: &std::path::Path) -> Result<ImageBuf, VisionError> {
     Ok(ImageBuf::from_raw(w, h, 3, img.into_raw()))
 }
 
-/// Flatten RGB/gray mask image to CV_8U-style single-channel bytes.
-pub fn mask_as_u8(mask: &ImageBuf) -> Vec<u8> {
-    if mask.channels == 1 {
-        return mask.data.clone();
-    }
-    let mut out = Vec::with_capacity(mask.width * mask.height);
-    for i in 0..mask.width * mask.height {
-        let o = i * mask.channels;
-        // Luma-ish: any non-zero channel counts as white.
-        let v = if mask.data[o] | mask.data[o + 1] | mask.data.get(o + 2).copied().unwrap_or(0) > 0
-        {
-            255
-        } else {
-            0
-        };
-        out.push(v);
-    }
-    out
-}
-
 /// Nearest-neighbor resize of any channel count to `tw` × `th`.
 pub fn resize_nearest(img: &ImageBuf, tw: usize, th: usize) -> ImageBuf {
     if img.width == tw && img.height == th {
@@ -104,16 +84,6 @@ pub fn resize_nearest(img: &ImageBuf, tw: usize, th: usize) -> ImageBuf {
         }
     });
     ImageBuf::from_raw(tw, th, ch, data)
-}
-
-/// Nearest-neighbor resize of a 1-channel mask to template size.
-pub fn resize_mask(mask: &ImageBuf, tw: usize, th: usize) -> ImageBuf {
-    let src = if mask.channels == 1 {
-        mask.clone()
-    } else {
-        ImageBuf::from_raw(mask.width, mask.height, 1, mask_as_u8(mask))
-    };
-    resize_nearest(&src, tw, th)
 }
 
 /// Mirror `img` across the requested axes. Size is unchanged.

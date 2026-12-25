@@ -125,7 +125,7 @@ pub struct GateServices {
     pub capturer: Arc<dyn ScreenCapturer>,
     /// The one template search (I8).
     pub search: Arc<dyn TemplateSearch>,
-    /// Catalog snapshot variant/mask files resolve against; replaced
+    /// Catalog snapshot variant files and masks come from; replaced
     /// through [`MacroOverlay::set_gate_catalog`] on commit.
     pub catalog: Arc<dyn RunCatalog>,
 }

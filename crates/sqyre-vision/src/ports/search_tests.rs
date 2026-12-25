@@ -139,10 +139,11 @@ fn cells_searched_at_once_find_what_one_after_another_does() {
     crate::with_search_cache_test_lock(|| {
         let dir = tempfile::tempdir().expect("dir");
         let (frame, icon) = frame_and_icon(dir.path());
-        let mask = dir.path().join("mask.png");
-        image::GrayImage::from_pixel(24, 20, image::Luma([255]))
-            .save(&mask)
-            .expect("save mask");
+        let mask = sqyre_domain::Mask {
+            shape: sqyre_domain::MaskShape::Circle,
+            radius: Percent(sqyre_domain::ScalarValue::Int(20)),
+            ..Default::default()
+        };
         let cells: Vec<sqyre_ports::DesktopRect> = (0..64)
             .map(|n| sqyre_ports::DesktopRect::new(n % 32, n % 24, 32, 24))
             .collect();

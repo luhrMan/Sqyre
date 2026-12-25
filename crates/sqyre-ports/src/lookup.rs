@@ -51,7 +51,4 @@ pub trait RunCatalog: Send + Sync {
     /// The image files of an item's icon variants, Original included, in
     /// variant-name order; empty when the item has none.
     fn variant_files(&self, program: &NameKey, item: &NameKey) -> Vec<PathBuf>;
-
-    /// A mask's image file, when it has one.
-    fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf>;
 }

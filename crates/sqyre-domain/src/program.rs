@@ -753,7 +753,7 @@ pub struct Mask {
     #[serde(default, skip_serializing_if = "crate::is_default")]
     #[field(kind = NumberExpr)]
     pub height: Percent<ScalarValue>,
-    /// The circle's radius, in percent of the image's width.
+    /// The circle's radius, in percent of the image's shorter side.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     #[field(kind = NumberExpr)]
     pub radius: Percent<ScalarValue>,

@@ -62,7 +62,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 ### Masks
 
 - A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md)): hidden, not checked, kept.
-- Pick mask image sets the mask's image from the picked file, replacing any image it had. While an image is set the shape geometry is hidden and unused, the shape settings stay stored, and the editor previews over the image.
+- Pick mask image sets the mask's image from the picked file, replacing any image it had. While an image is set the shape geometry is hidden, the shape settings stay stored, and the editor previews over the image. Searches read the shape settings, never the image ([search-detection.md](../runtime/search-detection.md)).
 - Remove mask image asks first ([surfaces.md](surfaces.md)); removing the image falls back to the stored shape settings.
 - Cancelling the pick changes nothing and reports nothing. A failed pick is a problem at the mask form, and the mask is unchanged.
 ### Overlay buttons
@@ -253,6 +253,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/data/tools/tests.rs::match_check_looks_again_and_again_until_held`
 - the one where the icon cannot be read → the reason shows and nothing is tried again until Look again  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::a_failed_match_check_waits_to_be_asked_again`
+- the one where the item's mask leaves nothing of the icon → that reason shows  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::match_check_looks_through_the_items_mask`
 
 ### Both tools
 

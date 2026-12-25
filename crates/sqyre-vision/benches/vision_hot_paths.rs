@@ -4,15 +4,12 @@
 //! Run: `cargo bench -p sqyre-vision` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use sqyre_domain::PlaneFlip;
+use sqyre_domain::{Mask, MaskShape, Percent, PlaneFlip, ScalarValue};
 use sqyre_match::MatchMethod;
-use sqyre_match::{
-    blur_image_owned, cluster_points, find_peaks_for_method, prepare_search, search_blur_kernel,
-    ImageBuf,
-};
+use sqyre_match::{cluster_points, ImageBuf};
 use sqyre_vision::{
-    find_pixels, find_pixels_clustered, match_template_file, preprocess_for_ocr, search,
-    OcrPreprocessOptions, SearchInput, SearchRegion, TemplateMatchInput,
+    find_pixels, find_pixels_clustered, preprocess_for_ocr, search, OcrPreprocessOptions,
+    SearchInput, SearchRegion,
 };
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -104,52 +101,42 @@ fn bench_search(c: &mut Criterion) {
     let dir = tempfile::tempdir().expect("dir");
     let paths = icons(&frame, dir.path());
     let method = MatchMethod::CcoeffNormed;
-    // What the gate and Image Search composed by hand before `search`.
-    c.bench_function("compose_8_variants_one_frame_160x120_t16x12", |b| {
-        b.iter(|| {
-            let kernel = search_blur_kernel(3);
-            let blurred = blur_image_owned(frame.clone(), kernel).unwrap();
-            let prep = prepare_search(&blurred);
-            let mut found = 0;
-            for path in &paths {
-                let m = match_template_file(TemplateMatchInput {
-                    search: &blurred,
-                    search_prep: Some(&prep),
-                    template_path: path,
-                    mask_path: None,
-                    blur_kernel: kernel,
-                    plane_flip: PlaneFlip::None,
-                    method,
-                    match_scale_percent: 100,
-                })
-                .unwrap();
-                found += find_peaks_for_method(&m.map.unwrap(), 0.8, 0, method).len();
-            }
-            black_box(found)
+    let circle = Mask {
+        shape: MaskShape::Circle,
+        radius: Percent(ScalarValue::Int(40)),
+        inverse: true,
+        ..Mask::default()
+    };
+    for (name, mask) in [
+        ("search_8_variants_one_region_160x120_t16x12", None),
+        (
+            "search_8_masked_variants_one_region_160x120_t16x12",
+            Some(&circle),
+        ),
+    ] {
+        c.bench_function(name, |b| {
+            b.iter(|| {
+                let region = SearchRegion::new(frame.clone(), 3).unwrap();
+                let mut found = 0;
+                for path in &paths {
+                    found += search(SearchInput {
+                        region: &region,
+                        template: path,
+                        mask,
+                        flip: PlaneFlip::None,
+                        method,
+                        scale_percent: 100,
+                        threshold: 0.8,
+                        close_distance: 0,
+                    })
+                    .unwrap()
+                    .hits
+                    .len();
+                }
+                black_box(found)
+            });
         });
-    });
-    c.bench_function("search_8_variants_one_region_160x120_t16x12", |b| {
-        b.iter(|| {
-            let region = SearchRegion::new(frame.clone(), 3).unwrap();
-            let mut found = 0;
-            for path in &paths {
-                found += search(SearchInput {
-                    region: &region,
-                    template: path,
-                    mask: None,
-                    flip: PlaneFlip::None,
-                    method,
-                    scale_percent: 100,
-                    threshold: 0.8,
-                    close_distance: 0,
-                })
-                .unwrap()
-                .hits
-                .len();
-            }
-            black_box(found)
-        });
-    });
+    }
 }
 
 criterion_group! {
