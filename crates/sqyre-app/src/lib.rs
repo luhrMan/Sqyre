@@ -91,8 +91,8 @@ use field_path::{ref_field_at, set_ref_field};
 use forms::ACTION_FORM;
 use logs::LogsWindow;
 use macros::actions::RefPicker;
-use macros::builders::{yaml_path, YamlSource};
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
+use macros::list::existing_macro_ids;
 use macros::meta::macro_setting_segments;
 use macros::{MacroEdits, MacroPage};
 use overlay::{Editing, OverlaySync};
@@ -110,8 +110,8 @@ use view::data::{
     PlaceFormView, ProgramFormView, ProgramListRow, ProgramListView, ScreenCapView, VariantRow,
 };
 use view::macros::{
-    broken_path, ActionFormView, AiBuilderView, MacroCenterKind, MacroCenterView, MacroListRow,
-    MacroListView, MacroPageView, RightFormView, TreePopup, YamlBuilderView,
+    broken_path, ActionFormView, MacroCenterKind, MacroCenterView, MacroListRow, MacroListView,
+    MacroPageView, RightFormView, TreePopup,
 };
 use view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
@@ -206,19 +206,6 @@ pub struct SqyreApp {
     collapsed_groups: HashSet<String>,
     /// The open popup of the action tree's toolbar, if any.
     tree_popup: Option<TreePopup>,
-    /// The YAML Builder's text, the text it was loaded with, and the
-    /// library generation that was last compared with.
-    yaml_text: String,
-    yaml_loaded_text: String,
-    yaml_source: Option<YamlSource>,
-    yaml_generation: u64,
-    /// Whether Save waits on which to keep: the edited YAML, or the macro
-    /// that changed under it.
-    stale_yaml: bool,
-    /// The AI Builder's description, generated prompt and pasted reply.
-    ai_draft: String,
-    ai_prompt: String,
-    ai_import: String,
     /// The OS hooks feeding the bridges, started with the app
     /// (`global-keys.md`; dropping stops them). `None` when they did
     /// not start, and in tests. Platforms without global hooks
@@ -510,14 +497,6 @@ impl SqyreApp {
             meta_popup: None,
             collapsed_groups: HashSet::new(),
             tree_popup: None,
-            yaml_text: String::new(),
-            yaml_loaded_text: String::new(),
-            yaml_source: None,
-            yaml_generation: 0,
-            stale_yaml: false,
-            ai_draft: String::new(),
-            ai_prompt: String::new(),
-            ai_import: String::new(),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             hooks: None,
             settings: SettingsPage::default(),
@@ -626,7 +605,6 @@ impl SqyreApp {
         self.close_page_surfaces();
         self.program_window_icon = None;
         self.program_icon = None;
-        self.close_yaml();
         if let Some(message) = seed_error {
             self.core
                 .report
@@ -1174,7 +1152,7 @@ impl SqyreApp {
             if path.has_field("yaml-overwrite") {
                 self.save_yaml(true);
             } else if path.has_field("yaml-reload") {
-                self.close_yaml();
+                self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }
             return;
         }
@@ -1431,13 +1409,13 @@ impl SqyreApp {
             self.core.platform.bridges.recording.on_escape();
             return;
         }
-        // AI Builder buttons arrive as Edited at their fields.
-        if path.has_field("ai-generate") {
-            self.ai_prompt = self.build_ai_prompt();
-            return;
-        }
+        // The imported macro shows in the tree view.
         if path.has_field("ai-import") {
-            self.import_ai();
+            let before = existing_macro_ids(self.core.library.handle.library());
+            if self.macros.import_ai(&mut self.core) {
+                self.select_new_macro(&before);
+                self.macros.show(MacroCenterKind::Tree);
+            }
             return;
         }
         // A list group header toggled, or expand/collapse-all
@@ -1452,9 +1430,7 @@ impl SqyreApp {
             self.recompute_macro_rows();
             return;
         }
-        // The variable form's fields (Variables view, no action
-        // segment).
-        if self.macros.edited(&self.core.report, path) {
+        if self.macros.edited(&self.core, path) {
             return;
         }
         // The right panel's form fields: the selected action's.
@@ -1534,7 +1510,7 @@ impl SqyreApp {
             Command::Cut => !self.actions_at(path).is_empty() && gate.may_change(),
             Command::Save => {
                 if self.yaml_shown() {
-                    return gate.may_change() && self.yaml_dirty();
+                    return self.macros.is_unsaved(MacroEdits::Yaml) && gate.may_change();
                 }
                 // By path: an action's strip saves its draft, a macro's
                 // strip the meta draft, a variable's strip the variable,
@@ -1673,7 +1649,7 @@ impl SqyreApp {
                 if has_action {
                     self.save_draft();
                 } else if has_variable {
-                    self.macros.save_edits(&mut self.core, MacroEdits::Variable);
+                    self.save_macro_edits(MacroEdits::Variable);
                 } else {
                     self.save_meta();
                 }
@@ -2005,9 +1981,7 @@ impl App for SqyreApp {
         let update_notice = self.update_notice();
         let tree_selection = self.tree_selection();
         let run_highlight = self.run_highlight();
-        let yaml_can_save = self.yaml_dirty() && self.gate().may_change();
-        let yaml_save_path = yaml_path(self.yaml_source.as_ref());
-        let yaml_imports = matches!(self.yaml_source, Some(YamlSource::New) | None);
+        let gate = self.gate();
         let unsaved_prompt = self.unsaved_prompt();
         let suspended = self.prompt_waiting() || self.leaving.is_some();
         // The Delete shortcut's target, taken before the Data
@@ -2351,7 +2325,11 @@ impl App for SqyreApp {
                     let opened = self.backup.opened.as_ref()?;
                     Some(ChoicePromptView::restore(&opened.archive))
                 })
-                .or_else(|| self.stale_yaml.then(ChoicePromptView::stale_yaml))
+                .or_else(|| {
+                    self.macros
+                        .asks_which_yaml()
+                        .then(ChoicePromptView::stale_yaml)
+                })
                 .or_else(|| unsaved_prompt.map(ChoicePromptView::unsaved)),
             prompt: run.prompt,
             recording_keys: self.key_record.is_some()
@@ -2363,7 +2341,7 @@ impl App for SqyreApp {
             tree_shown: self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree),
             page: self.page,
         };
-        let macros = self.macros.view(&self.core);
+        let macros = self.macros.view(&self.core, &gate);
         Frame {
             root: ShellRootView {
                 root: SqyreRoot {
@@ -2419,17 +2397,8 @@ impl App for SqyreApp {
                                 meta_dirty: self.meta_draft.is_dirty(),
                                 meta: self.meta_draft.get_mut(),
                                 view: macros.center,
-                                yaml: YamlBuilderView {
-                                    text: &mut self.yaml_text,
-                                    path: yaml_save_path,
-                                    imports: yaml_imports,
-                                    can_save: yaml_can_save,
-                                },
-                                ai: AiBuilderView {
-                                    draft: &mut self.ai_draft,
-                                    prompt: &self.ai_prompt,
-                                    import: &mut self.ai_import,
-                                },
+                                yaml: macros.yaml,
+                                ai: macros.ai,
                                 recording_events: self
                                     .core
                                     .platform

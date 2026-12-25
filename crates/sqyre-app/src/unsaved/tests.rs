@@ -1,13 +1,14 @@
 //! Tests of what asks about unsaved edits besides hiding a form
 //! (`forms/tests.rs`).
 
-use sqyre_domain::{kind, EntityId, EntityName, MacroMeta, NameKey};
-use sqyre_persist::Op;
+use sqyre_domain::{kind, EntityId, EntityName, NameKey};
 use sqyre_ui::{App, Command, Intent, Path, Segment, ViewCx as _};
 
 use super::Answer;
+use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, fixture_app, tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, edit_yaml, fixture_app, macros_view,
+    set_global_delay, tagged_macro,
 };
 use crate::view::data::DataSelection;
 use crate::view::macros::{MacroCenterKind, TreePopup};
@@ -32,11 +33,6 @@ fn app_with_wait() -> (SqyreApp, tempfile::TempDir, EntityId<kind::Macro>) {
     (app, dir, farm)
 }
 
-fn edit_yaml(app: &mut SqyreApp) {
-    app.yaml_text = app.yaml_text.replace("globaldelay: 0", "globaldelay: 7");
-    assert!(app.yaml_dirty());
-}
-
 fn global_delay(app: &SqyreApp, name: &str) -> i32 {
     let library = app.core.library.handle.library();
     library
@@ -44,16 +40,6 @@ fn global_delay(app: &SqyreApp, name: &str) -> i32 {
         .expect(name)
         .meta
         .global_delay
-}
-
-fn set_global_delay(app: &mut SqyreApp, id: EntityId<kind::Macro>, delay: i32) {
-    let library = app.core.library.handle.library();
-    let target = library.target::<kind::Macro>(id).expect("the macro");
-    let mut draft = library.draft::<MacroMeta>(target).expect("its settings");
-    draft.value.global_delay = delay;
-    assert!(app.core.commit(vec![Op::update(draft)], &Path::root()));
-    app.refresh_if_changed();
-    app.sync_forms();
 }
 
 fn question(app: &SqyreApp) -> String {
@@ -249,12 +235,15 @@ fn leaving_the_yaml_builder_asks_and_its_text_follows_the_macro() {
     let (mut app, _dir, farm) = app_with_wait();
     show_yaml(&mut app);
     set_global_delay(&mut app, farm, 3);
-    assert!(app.yaml_text.contains("globaldelay: 3"), "follows");
+    assert!(
+        macros_view(&mut app).yaml.text.contains("globaldelay: 3"),
+        "follows"
+    );
     set_global_delay(&mut app, farm, 0);
     let tree = Intent::Select(MacroCenterKind::Tree.path());
     for (reply, delay) in [(Answer::Cancel, 0), (Answer::Discard, 0), (Answer::Save, 7)] {
         show_yaml(&mut app);
-        if !app.yaml_dirty() {
+        if !app.macros.is_unsaved(MacroEdits::Yaml) {
             edit_yaml(&mut app);
         }
         app.apply(vec![tree.clone()]);
@@ -265,10 +254,10 @@ fn leaving_the_yaml_builder_asks_and_its_text_follows_the_macro() {
         answer(&mut app, reply);
         let stayed = app.macros.shows(MacroCenterKind::YamlBuilder);
         assert_eq!(stayed, reply == Answer::Cancel);
-        assert_eq!(app.yaml_dirty(), stayed);
+        assert_eq!(app.macros.is_unsaved(MacroEdits::Yaml), stayed);
         assert_eq!(global_delay(&app, "Farm"), delay, "{reply:?}");
         if stayed {
-            app.close_yaml();
+            app.macros.drop_edits(&app.core.report, MacroEdits::Yaml);
         }
     }
     let library = app.core.library.handle.library();
@@ -288,16 +277,22 @@ fn yaml_over_a_changed_macro_asks_which_to_keep() {
         show_yaml(&mut app);
         edit_yaml(&mut app);
         set_global_delay(&mut app, farm, 3);
-        assert!(app.yaml_text.contains("globaldelay: 7"), "the edits stay");
+        assert!(
+            macros_view(&mut app).yaml.text.contains("globaldelay: 7"),
+            "the edits stay"
+        );
         app.apply(vec![save.clone()]);
-        assert!(app.stale_yaml, "asks");
+        assert!(app.macros.asks_which_yaml(), "asks");
         assert_eq!(global_delay(&app, "Farm"), 3);
         let button = stale_yaml_path().child(Segment::Field(field));
         app.apply(vec![Intent::Edited(button)]);
-        assert!(!app.stale_yaml);
+        assert!(!app.macros.asks_which_yaml());
         assert_eq!(global_delay(&app, "Farm"), delay, "{field}");
-        assert!(app.yaml_text.contains(&format!("globaldelay: {delay}")));
-        assert!(!app.yaml_dirty());
+        assert!(macros_view(&mut app)
+            .yaml
+            .text
+            .contains(&format!("globaldelay: {delay}")));
+        assert!(!app.macros.is_unsaved(MacroEdits::Yaml));
     }
 }
 
@@ -321,7 +316,7 @@ fn saving_yaml_asks_about_the_action_edited_beside_it() {
 fn the_yaml_builder_offers_a_blank_macro_to_import() {
     let (mut app, _dir) = fixture_app();
     show_yaml(&mut app);
-    assert!(app.yaml_text.contains("name: New Macro"));
+    assert!(macros_view(&mut app).yaml.text.contains("name: New Macro"));
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     assert!(harness.has_label("Import") && !harness.has_label("Save macro"));

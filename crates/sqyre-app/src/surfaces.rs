@@ -105,7 +105,7 @@ impl SqyreApp {
             Surface::Recorded => self.pending_recording = None,
             Surface::DeletePrompt => self.pending_delete = None,
             Surface::ReplacePrompt => self.pending_replace = None,
-            Surface::StaleYaml => self.stale_yaml = false,
+            Surface::StaleYaml => self.macros.close_which_yaml(),
             Surface::RestorePrompt => self.backup.opened = None,
             Surface::RunPrompt => {
                 if let Some(pending) = self.core.platform.prompts.pending() {

@@ -49,7 +49,6 @@ impl SqyreApp {
         } else {
             self.close_data_draft();
         }
-        self.sync_yaml();
         self.sync_names();
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
@@ -75,6 +74,11 @@ impl SqyreApp {
         self.page == PageKind::Macros
             && !self.macros.shows(MacroCenterKind::Variables)
             && self.right_panel_open()
+    }
+
+    /// Whether the YAML Builder is the middle view.
+    pub(crate) fn yaml_shown(&self) -> bool {
+        self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::YamlBuilder)
     }
 
     pub(crate) fn macros_showing(&self) -> Showing {

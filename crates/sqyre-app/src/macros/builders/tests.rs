@@ -4,7 +4,7 @@ use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
 use sqyre_persist::DataDir;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, fixture_app, problems_at, tagged_macro};
+use crate::test_support::{app_with_macro, edit_yaml, fixture_app, problems_at, tagged_macro};
 use crate::view::macros::MacroCenterKind;
 use crate::SqyreApp;
 
@@ -41,7 +41,7 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
     harness.run_steps(2);
     harness.state_mut().macros.center = MacroCenterKind::YamlBuilder;
     harness.run_steps(2);
-    harness.state_mut().yaml_text = "@sco".to_string();
+    harness.state_mut().macros.builders.yaml.text = "@sco".to_string();
     harness.run_steps(2);
     assert!(
         harness.has_label("score"),
@@ -50,7 +50,7 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
     harness.click_button_label("score");
     harness.run_steps(2);
     assert_eq!(
-        harness.state().yaml_text,
+        harness.state().macros.builders.yaml.text,
         "@score",
         "picking replaced just the token"
     );
@@ -71,16 +71,16 @@ fn yaml_builder_applies_the_edited_document() {
         let state = harness.state_mut();
         assert_eq!(state.macros.center, MacroCenterKind::YamlBuilder);
         assert!(
-            state.yaml_text.contains("name: Farm"),
+            state.macros.builders.yaml.text.contains("name: Farm"),
             "{}",
-            state.yaml_text
+            state.macros.builders.yaml.text
         );
         assert!(
-            state.yaml_text.contains("globaldelay: 0"),
+            state.macros.builders.yaml.text.contains("globaldelay: 0"),
             "{}",
-            state.yaml_text
+            state.macros.builders.yaml.text
         );
-        state.yaml_text = state.yaml_text.replace("globaldelay: 0", "globaldelay: 7");
+        edit_yaml(state);
     }
     harness.run_steps(1);
     harness.click_label("Save macro");
@@ -115,11 +115,11 @@ fn yaml_save_ignores_enter() {
     {
         let state = harness.state_mut();
         assert!(
-            state.yaml_text.contains("globaldelay: 0"),
+            state.macros.builders.yaml.text.contains("globaldelay: 0"),
             "{}",
-            state.yaml_text
+            state.macros.builders.yaml.text
         );
-        state.yaml_text = state.yaml_text.replace("globaldelay: 0", "globaldelay: 7");
+        edit_yaml(state);
     }
     harness.run_steps(1);
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
@@ -134,9 +134,9 @@ fn yaml_save_ignores_enter() {
         .expect("macro under its name");
     assert_eq!(macro_.meta.global_delay, 0, "Enter applied nothing");
     assert!(
-        state.yaml_text.contains("globaldelay: 7"),
+        state.macros.builders.yaml.text.contains("globaldelay: 7"),
         "the edit is still there, unapplied: {}",
-        state.yaml_text
+        state.macros.builders.yaml.text
     );
 }
 
@@ -153,11 +153,12 @@ fn yaml_save_under_a_new_name_renames() {
     {
         let state = harness.state_mut();
         assert!(
-            state.yaml_text.contains("name: Farm"),
+            state.macros.builders.yaml.text.contains("name: Farm"),
             "{}",
-            state.yaml_text
+            state.macros.builders.yaml.text
         );
-        state.yaml_text = state.yaml_text.replace("name: Farm", "name: Barn");
+        let text = &mut state.macros.builders.yaml.text;
+        *text = text.replace("name: Farm", "name: Barn");
     }
     harness.run_steps(1);
     harness.click_label("Save macro");
@@ -210,11 +211,16 @@ fn yaml_builder_repairs_a_broken_macro() {
             "builder opens"
         );
         assert!(
-            state.yaml_text.contains("not_a_real_action"),
+            state
+                .macros
+                .builders
+                .yaml
+                .text
+                .contains("not_a_real_action"),
             "as written: {}",
-            state.yaml_text
+            state.macros.builders.yaml.text
         );
-        state.yaml_text = sqyre_serialize::encode_macro_document(
+        state.macros.builders.yaml.text = sqyre_serialize::encode_macro_document(
             &EntityName::<kind::Macro>::new("Bad"),
             &sqyre_domain::Macro::with_meta(MacroMeta::default()),
         )
@@ -252,7 +258,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     harness.run_steps(2);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
-    harness.state_mut().yaml_text = "root: [broken\n".to_string();
+    harness.state_mut().macros.builders.yaml.text = "root: [broken\n".to_string();
     harness.run_steps(1);
     harness.click_label("Save macro");
     harness.run_steps(2);
@@ -280,8 +286,8 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     // Import: no selection (fresh app), blank text replaced by a doc.
     let (mut app2, _dir2) = fixture_app();
     app2.macros.center = MacroCenterKind::YamlBuilder;
-    app2.sync_yaml();
-    app2.yaml_text = sqyre_serialize::encode_macro_document(
+    app2.sync_forms();
+    app2.macros.builders.yaml.text = sqyre_serialize::encode_macro_document(
         &EntityName::<kind::Macro>::new("Imported"),
         &sqyre_domain::Macro::with_meta(MacroMeta::default()),
     )
@@ -299,7 +305,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
 /// `reply` pasted into the AI Builder and imported.
 fn import_reply(app: &mut SqyreApp, reply: &str) {
     app.macros.center = MacroCenterKind::AiBuilder;
-    app.ai_import = reply.to_string();
+    app.macros.builders.ai.import = reply.to_string();
     app.apply(vec![Intent::Edited(
         Path::root().child(Segment::Field("ai-import")),
     )]);
@@ -311,7 +317,7 @@ fn refused_reply(reply: &str) -> String {
     let (mut app, _dir) = fixture_app();
     import_reply(&mut app, reply);
     assert_eq!(app.core.library.handle.library().macros().len(), 0);
-    assert_eq!(app.ai_import, reply, "the reply stays");
+    assert_eq!(app.macros.builders.ai.import, reply, "the reply stays");
     assert_eq!(app.macros.center, MacroCenterKind::AiBuilder);
     let messages = problems_at(&app, &Path::root());
     let [message] = messages.as_slice() else {
@@ -351,7 +357,10 @@ fn a_reply_in_a_code_block_imports_like_a_bare_one() {
             "{reply:?}: {:?}",
             problems_at(&app, &Path::root())
         );
-        assert!(app.ai_import.is_empty(), "import text cleared");
+        assert!(
+            app.macros.builders.ai.import.is_empty(),
+            "import text cleared"
+        );
     }
 }
 
@@ -407,8 +416,8 @@ fn an_import_gets_a_free_name_in_both_builders() {
         let by_ai = |app: &mut SqyreApp| import_reply(app, &document(written));
         let by_yaml = |app: &mut SqyreApp| {
             app.macros.center = MacroCenterKind::YamlBuilder;
-            app.sync_yaml();
-            app.yaml_text = document(written);
+            app.sync_forms();
+            app.macros.builders.yaml.text = document(written);
             app.apply(vec![Intent::Run(Path::root(), Command::Save)]);
         };
         for import in [&by_ai as &dyn Fn(&mut SqyreApp), &by_yaml] {
@@ -432,17 +441,17 @@ fn ai_builder_generates_a_prompt_and_imports() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
     app.macros.center = MacroCenterKind::AiBuilder;
-    app.ai_draft = "Click the start button when it appears".to_string();
+    app.macros.builders.ai.draft = "Click the start button when it appears".to_string();
     app.apply(vec![Intent::Edited(
         Path::root().child(Segment::Field("ai-generate")),
     )]);
-    let prompt = app.ai_prompt.clone();
+    let prompt = app.macros.builders.ai.prompt.clone();
     assert!(prompt.contains("Click the start button"), "{prompt}");
     assert!(prompt.contains("Mouse Move"), "action table: {prompt}");
     assert!(prompt.contains("General"), "catalog named: {prompt}");
     assert!(prompt.contains("name: <the macro's name>"), "{prompt}");
     // Import a valid reply.
-    app.ai_import = sqyre_serialize::encode_macro_document(
+    app.macros.builders.ai.import = sqyre_serialize::encode_macro_document(
         &EntityName::<kind::Macro>::new("Imported AI"),
         &sqyre_domain::Macro::with_meta(MacroMeta::default()),
     )
@@ -467,7 +476,10 @@ fn ai_builder_generates_a_prompt_and_imports() {
             .any(|(mid, name, _, _)| *mid == id && name == "Imported AI")),
         "import selected"
     );
-    assert!(app.ai_import.is_empty(), "import text cleared");
+    assert!(
+        app.macros.builders.ai.import.is_empty(),
+        "import text cleared"
+    );
 }
 
 /// The AI Macro Builder is one of the four centre views,

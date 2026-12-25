@@ -8,7 +8,7 @@ use sqyre_persist::{DataDir, ListSort, Op, Retained, Settings};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, fixture_app, tagged_macro, ONE_PIXEL_PNG,
+    app_with_macro, commit_bound_program, fixture_app, macros_view, tagged_macro, ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{env, view, SqyreApp};
@@ -737,17 +737,18 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
 
     let (mut app, _dir) = ash_selected();
     app.tree_popup = Some(TreePopup::Delays);
-    app.ai_import = document("Imported");
-    app.import_ai();
-    app.sync_forms();
+    *macros_view(&mut app).ai.import = document("Imported");
+    app.apply(vec![Intent::Edited(
+        Path::root().child(Segment::Field("ai-import")),
+    )]);
     shows(&mut app, "AI import", "Imported");
 
     let (mut app, _dir) = ash_selected();
     app.apply(vec![Intent::Select(
         Path::root().child(Segment::Index(bad)),
     )]);
-    app.sync_yaml();
-    app.yaml_text = document("Bad");
+    app.sync_forms();
+    *macros_view(&mut app).yaml.text = document("Bad");
     app.save_yaml(false);
     app.sync_forms();
     shows(&mut app, "YAML save", "Bad");

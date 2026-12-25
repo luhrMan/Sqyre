@@ -11,7 +11,6 @@ use sqyre_ui::{Command, Intent, Path};
 use crate::confirms::PendingRename;
 use crate::data::draft::DataDesired;
 use crate::data::entities::DataTarget;
-use crate::macros::builders::YamlSource;
 use crate::macros::{self, MacroEdits};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::macros::TreePopup;
@@ -79,11 +78,11 @@ pub(crate) enum Edits {
     Data,
     DataName,
     VariantName,
-    /// Last: saving it makes the macro anew, its actions included.
-    Yaml,
 }
 
 impl Edits {
+    /// In the order they are saved: the YAML last, as saving it makes the
+    /// macro anew, its actions included.
     const ALL: [Self; 8] = [
         Self::Action,
         Self::MacroName,
@@ -92,7 +91,7 @@ impl Edits {
         Self::Data,
         Self::DataName,
         Self::VariantName,
-        Self::Yaml,
+        Self::Macro(MacroEdits::Yaml),
     ];
 }
 
@@ -182,7 +181,6 @@ impl SqyreApp {
             Edits::Data => self.data_dirty(),
             Edits::DataName => self.data_name.is_dirty(),
             Edits::VariantName => self.variant_name.is_dirty(),
-            Edits::Yaml => self.yaml_dirty(),
         }
     }
 
@@ -203,9 +201,6 @@ impl SqyreApp {
             }
             Edits::DataName => self.data_form_shown() && self.data_name.of() == self.desired_data(),
             Edits::VariantName => self.data_form_shown() && self.renamed_variant().is_some(),
-            Edits::Yaml => {
-                self.yaml_shown() && self.yaml_source.as_ref() == Some(&self.yaml_wanted())
-            }
         }
     }
 
@@ -253,13 +248,6 @@ impl SqyreApp {
                 let of = self.variant_name.of();
                 of.is_some_and(|id| library.target::<kind::Variant>(id).is_none())
             }
-            Edits::Yaml => match &self.yaml_source {
-                Some(YamlSource::Loaded(id)) => macro_gone(*id),
-                Some(YamlSource::Broken(name)) => {
-                    !library.broken_macros().iter().any(|b| b.name() == name)
-                }
-                Some(YamlSource::New) | None => false,
-            },
         })
     }
 
@@ -394,7 +382,7 @@ impl SqyreApp {
                     }
                 }
                 Edits::MacroSettings => self.save_meta(),
-                Edits::Macro(edits) => self.macros.save_edits(&mut self.core, *edits),
+                Edits::Macro(edits) => self.save_macro_edits(*edits),
                 Edits::Data => self.save_data(),
                 Edits::DataName => {
                     if let Some(target) = self.data_name_target() {
@@ -406,7 +394,6 @@ impl SqyreApp {
                         self.rename_data(target);
                     }
                 }
-                Edits::Yaml => self.save_yaml(false),
             }
             self.refresh_if_changed();
             self.sync_names();
@@ -427,7 +414,6 @@ impl SqyreApp {
             Edits::Data => self.close_data_draft(),
             Edits::DataName => self.data_name.revert(),
             Edits::VariantName => self.variant_name.close(),
-            Edits::Yaml => self.close_yaml(),
         }
     }
 
@@ -488,7 +474,7 @@ impl SqyreApp {
                 let id = self.meta_draft.get().map(|draft| draft.target().id());
                 format!("the settings of macro “{}”", macro_name(id))
             }
-            Edits::Macro(edits) => self.macros.describe_edits(edits),
+            Edits::Macro(edits) => self.macros.describe_edits(edits, library),
             Edits::Data => {
                 let draft = self.data_draft.as_ref();
                 draft.map_or(String::new(), |draft| {
@@ -503,13 +489,6 @@ impl SqyreApp {
             Edits::VariantName => {
                 format!("the name of icon variant “{}”", self.variant_name.saved)
             }
-            Edits::Yaml => match &self.yaml_source {
-                Some(YamlSource::Loaded(id)) => {
-                    format!("the YAML of macro “{}”", macro_name(Some(*id)))
-                }
-                Some(YamlSource::Broken(name)) => format!("the YAML of macro “{}”", name.as_str()),
-                Some(YamlSource::New) | None => "the YAML of a new macro".to_string(),
-            },
         }
     }
 
@@ -546,7 +525,7 @@ impl SqyreApp {
             || self.pending_delete.is_some()
             || self.pending_recording.is_some()
             || self.pending_replace.is_some()
-            || self.stale_yaml
+            || self.macros.asks_which_yaml()
             || self.backup.opened.is_some()
             || self.key_record.is_some()
             || self.run.asks(&self.core.platform.prompts)

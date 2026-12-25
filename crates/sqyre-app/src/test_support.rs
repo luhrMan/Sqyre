@@ -7,6 +7,7 @@ use sqyre_domain::{
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path};
 
+use crate::macros::{MacroEdits, Shown};
 use crate::run::RunState;
 use crate::view::settings::SettingsPageView;
 use crate::{view, SqyreApp};
@@ -461,6 +462,30 @@ pub(crate) fn assert_refused_save_keeps_edits(
     app.poll();
     assert_eq!(state(app), (false, true), "saving again lands it");
     assert!(problems_at(app, path).is_empty(), "and clears the problem");
+}
+
+/// The Macros page's own parts as they show, to read and edit through.
+pub(crate) fn macros_view(app: &mut SqyreApp) -> Shown<'_> {
+    let gate = app.gate();
+    app.macros.view(&app.core, &gate)
+}
+
+/// Change the global delay in the YAML Builder's text.
+pub(crate) fn edit_yaml(app: &mut SqyreApp) {
+    let text = macros_view(app).yaml.text;
+    *text = text.replace("globaldelay: 0", "globaldelay: 7");
+    assert!(app.macros.is_unsaved(MacroEdits::Yaml));
+}
+
+/// Commit a global delay for macro `id`, as though from elsewhere.
+pub(crate) fn set_global_delay(app: &mut SqyreApp, id: EntityId<kind::Macro>, delay: i32) {
+    let library = app.core.library.handle.library();
+    let target = library.target::<kind::Macro>(id).expect("the macro");
+    let mut draft = library.draft::<MacroMeta>(target).expect("its settings");
+    draft.value.global_delay = delay;
+    assert!(app.core.commit(vec![Op::update(draft)], &Path::root()));
+    app.refresh_if_changed();
+    app.sync_forms();
 }
 
 /// The Settings page as it shows, to read and edit through.

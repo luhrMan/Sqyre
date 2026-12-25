@@ -7,9 +7,10 @@ use std::collections::HashSet;
 
 use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEntityKind};
 use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
-use sqyre_ui::Path;
+use sqyre_ui::{Command, Intent, Path};
 
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
+use crate::macros::{MacroEdits, Saving, YamlName};
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
@@ -67,6 +68,38 @@ pub(crate) struct PendingReplace {
 }
 
 impl SqyreApp {
+    /// Save `edits` of the Macros page, asking first where a rename would.
+    pub(crate) fn save_macro_edits(&mut self, edits: MacroEdits) {
+        match self.macros.save_edits(&mut self.core, edits) {
+            Saving::Done => {}
+            Saving::Yaml => self.save_yaml(false),
+        }
+    }
+
+    /// Save the YAML Builder's text. Unless `overwrite`, a macro that
+    /// changed under the text asks first.
+    pub(crate) fn save_yaml(&mut self, overwrite: bool) {
+        let Some(yaml) = self.macros.read_yaml(&self.core) else {
+            return;
+        };
+        let again = Then::Do(Intent::Run(yaml.scope.clone(), Command::Save));
+        if self.ask_before_yaml(again) {
+            return;
+        }
+        if !overwrite && yaml.stale {
+            self.opening(Surface::StaleYaml, None);
+            self.macros.ask_which_yaml();
+            return;
+        }
+        match yaml.name {
+            YamlName::Free => {
+                self.commit_rename(&yaml.rename, &yaml.scope);
+            }
+            YamlName::Taken => self.request_replace(yaml.rename, yaml.scope),
+            YamlName::Refused(problem) => self.core.report.error(yaml.scope, problem),
+        }
+    }
+
     pub(crate) fn rename_selected(&mut self, path: &Path) {
         let Some(id) = self.macro_at(path) else {
             return;
@@ -409,7 +442,7 @@ impl SqyreApp {
     ) -> bool {
         let mut lost = self.lost_to(ops.clone());
         // The YAML is what is being saved.
-        lost.retain(|edits| *edits != Edits::Yaml);
+        lost.retain(|edits| *edits != Edits::Macro(MacroEdits::Yaml));
         let again = Then::Rename {
             pending: pending.clone(),
             replace,
@@ -557,7 +590,7 @@ impl SqyreApp {
                 {
                     self.select_macro(id);
                 }
-                self.close_yaml();
+                self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }
             _ => {}
         }

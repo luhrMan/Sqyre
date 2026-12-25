@@ -6,7 +6,9 @@ use sqyre_domain::{
 use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::test_support::{app_with_macro, commit_item, commit_program, fixture_app, tagged_macro};
+use crate::test_support::{
+    app_with_macro, commit_item, commit_program, fixture_app, macros_view, tagged_macro,
+};
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::overlays::replace_path;
 use crate::view::PageKind;
@@ -514,7 +516,8 @@ fn yaml_save_onto_a_taken_name_asks_before_landing() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        state.yaml_text = state.yaml_text.replace("name: Farm", "name: Barn");
+        let text = macros_view(state).yaml.text;
+        *text = text.replace("name: Farm", "name: Barn");
     }
     harness.run_steps(1);
     harness.click_label("Save macro");
