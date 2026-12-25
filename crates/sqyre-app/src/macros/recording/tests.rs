@@ -299,8 +299,7 @@ fn a_recording_waits_for_a_run_to_end() {
 #[test]
 fn the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go() {
     let press = |app: &mut SqyreApp| {
-        app.record_request
-            .store(true, std::sync::atomic::Ordering::SeqCst);
+        app.hooks.record_sink()();
         app.poll();
     };
     let says = |app: &SqyreApp, text: &str| {

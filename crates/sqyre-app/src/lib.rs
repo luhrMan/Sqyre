@@ -63,7 +63,6 @@ pub use android::{ActiveRun, AndroidKit, ShellEvents};
 pub use updates::AfterQuit;
 
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -89,6 +88,7 @@ use data::entities::data_target_at;
 use data::{DataEdits, DataPage};
 use feedback::RunFeedback;
 use gate::Gate;
+use hooks::Hooks;
 use hotkey_tags::HotkeyTags;
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
@@ -164,12 +164,7 @@ pub struct SqyreApp {
     /// The question about unsaved edits, until it is answered.
     leaving: Option<unsaved::Leaving>,
     run: RunState,
-    /// The OS hooks feeding the bridges, started with the app
-    /// (`global-keys.md`; dropping stops them). `None` when they did
-    /// not start, and in tests. Platforms without global hooks
-    /// (Android) have no hooks to hold.
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    hooks: Option<sqyre_hotkeys::OsHooks>,
+    hooks: Hooks,
     /// The system tray icon, when the platform installed one; its
     /// picks are drained in `frame` (`poll_tray`).
     tray: Option<std::rc::Rc<dyn Tray>>,
@@ -186,8 +181,6 @@ pub struct SqyreApp {
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
     data: DataPage,
-    /// The desktop's record shortcut asked for a recording.
-    record_request: Arc<AtomicBool>,
     /// The option under the pointer in an open place picker.
     hovered_option: Option<(sqyre_domain::EntityKind, String)>,
     hotkey_tags: HotkeyTags,
@@ -303,10 +296,8 @@ impl SqyreApp {
             refreshed: 0,
             page: PageKind::Macros,
             data,
-            #[cfg(any(target_os = "linux", target_os = "windows"))]
-            hooks: None,
+            hooks: Hooks::default(),
             settings: SettingsPage::default(),
-            record_request: Arc::default(),
             hovered_option: None,
             hotkey_tags: HotkeyTags::default(),
             palette: Palette::default(),
@@ -369,6 +360,12 @@ impl SqyreApp {
         if self.startup.finish_intro(&mut self.core.settings.value) {
             self.start_hooks();
         }
+    }
+
+    fn start_hooks(&mut self) {
+        // A phone has no global keys to watch.
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.hooks.start(&self.core, self.run.fired_sink());
     }
 
     /// Whether closing the window hides it in the tray.

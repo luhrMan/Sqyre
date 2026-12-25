@@ -1,7 +1,6 @@
 //! What the user presses and points at on the desktop, put where it was
 //! asked for: the steps that takes across the areas (`recording-input.md`).
 
-use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use sqyre_bridges::RecordEvent;
@@ -109,7 +108,7 @@ impl SqyreApp {
             &mut self.core.library.live_filters,
         )
         .is_ok()
-            && self.has_hooks()
+            && self.hooks.feed_recordings()
         {
             self.opening(Surface::Recording, None);
             let bridges = &self.core.platform.bridges;
@@ -120,7 +119,7 @@ impl SqyreApp {
     /// The desktop's record shortcut: it starts a recording only where one
     /// has a macro to go to, and never over one still waiting for Add.
     pub(crate) fn drain_record_request(&mut self) {
-        if !self.record_request.swap(false, Ordering::SeqCst) {
+        if !self.hooks.take_record_request() {
             return;
         }
         if self.macros.asks_about_recording() {
