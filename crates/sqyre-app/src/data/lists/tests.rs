@@ -3,11 +3,11 @@
 use std::path::PathBuf;
 
 use sqyre_domain::{ActionKind, EntityKind, ItemRef, NameKey, ProgramEntityKind};
-use sqyre_persist::{DataDir, Settings};
+use sqyre_persist::{DataDir, Retained, Settings};
 use sqyre_ui::{App, Intent, Path};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, commit_item, commit_variant, fixture_app,
+    app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, fixture_app,
     open_data_editor, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
@@ -201,6 +201,30 @@ fn data_editor_items_sort_toggle_persists_the_name_order() {
         loaded.ui.data_editor_items_sort,
         state.core.settings.value.ui.data_editor_items_sort
     );
+}
+
+#[test]
+fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
+    use sqyre_domain::CatalogItemSort::{FootprintLarge, FootprintSmall, NameAsc, NameDesc, Tags};
+    let (mut app, _dir) = fixture_app();
+    let program = commit_program(&mut app, "Game");
+    for name in ["Zebra", "apple", "Mango"] {
+        commit_item(&mut app, program, name);
+    }
+    app.selected_program = Some(program);
+    app.data_tab = DataTab::Items;
+    for (sort, expected) in [
+        (NameAsc, ["apple", "Mango", "Zebra"]),
+        (NameDesc, ["Zebra", "Mango", "apple"]),
+        (FootprintLarge, ["apple", "Mango", "Zebra"]),
+        (FootprintSmall, ["apple", "Mango", "Zebra"]),
+        (Tags, ["apple", "Mango", "Zebra"]),
+    ] {
+        app.core.settings.value.ui.data_editor_items_sort = Retained::Known(sort);
+        app.recompute_data_rows();
+        let shown: Vec<&str> = app.data_rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(shown, expected, "{sort}");
+    }
 }
 
 /// The Data Editor audit scene: program list with tabs, an

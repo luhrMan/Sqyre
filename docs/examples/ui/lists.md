@@ -20,6 +20,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Order
 
 - Reversing a list reverses its groups too; a trailing group (the macro list's Untagged) stays at the end, and the selected row stays selected and in view.
+- The Data Editor's items sort by name, size or tags. Items that tie are in name order, whatever their case.
 - A list with its own order keeps it and offers no sort: action logs (in log order), Add Action, Image Search targets (in search order), runtime variables, the window picker and the hotkey chooser.
 
 ### Filter
@@ -71,6 +72,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - the one where a grouped macro list is reversed with a macro selected → the named groups reverse their order, the trailing Untagged group stays at the end, and the selection stays on the same macro
   `Test: crates/sqyre-app/src/macros/list/tests.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
+- the one where Game's items Zebra, apple and Mango are one cell each, without tags → by size or by tags they show as apple, Mango, Zebra
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case`
 - the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::runtime_variables_keep_their_snapshot_order`  
   `Test: crates/sqyre-domain/src/action/meta.rs::table_is_every_type_in_order`

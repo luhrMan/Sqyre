@@ -43,6 +43,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.
 - A key or button held down while recording is held as long when the macro plays.
+- Items of the same size, or with the same tags, are listed by name whatever their capitals.
 
 ### Removed
 

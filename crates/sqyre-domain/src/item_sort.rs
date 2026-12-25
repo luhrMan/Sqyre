@@ -160,6 +160,19 @@ pub fn ordered_item_targets(
     sort_then: ItemSortThen,
     tag_priority: &[TagName],
 ) -> Vec<ItemRef> {
+    item_order(items, sort_by, sort_then, tag_priority)
+        .into_iter()
+        .map(|i| items[i].target.clone())
+        .collect()
+}
+
+/// The positions of `items`, in the order they are shown and searched.
+fn item_order(
+    items: &[ItemSortInfo],
+    sort_by: ItemSortBy,
+    sort_then: ItemSortThen,
+    tag_priority: &[TagName],
+) -> Vec<usize> {
     let mut indexed: Vec<(usize, &ItemSortInfo)> = items.iter().enumerate().collect();
     match sort_by {
         ItemSortBy::Manual => {}
@@ -192,10 +205,7 @@ pub fn ordered_item_targets(
             });
         }
     }
-    indexed
-        .into_iter()
-        .map(|(_, item)| item.target.clone())
-        .collect()
+    indexed.into_iter().map(|(i, _)| i).collect()
 }
 
 crate::string_enum! {
@@ -212,37 +222,23 @@ crate::string_enum! {
     }
 }
 
-/// Order catalog items for Data Editor / picker grids.
+/// The positions of `items` in catalog order, for the Data Editor's grid.
+/// Names are compared by key, ties in size or tag rank included.
 ///
 /// `tag_priority` is used when `sort` is [`CatalogItemSort::Tags`]; ignored otherwise.
 pub fn ordered_catalog_items(
     items: &[ItemSortInfo],
     sort: CatalogItemSort,
     tag_priority: &[TagName],
-) -> Vec<ItemRef> {
-    match sort {
-        CatalogItemSort::NameAsc => {
-            ordered_item_targets(items, ItemSortBy::Name, ItemSortThen::NameAsc, &[])
-        }
-        CatalogItemSort::NameDesc => {
-            ordered_item_targets(items, ItemSortBy::Name, ItemSortThen::NameDesc, &[])
-        }
-        CatalogItemSort::FootprintLarge => ordered_item_targets(
-            items,
-            ItemSortBy::Footprint,
-            ItemSortThen::FootprintLarge,
-            &[],
-        ),
-        CatalogItemSort::FootprintSmall => ordered_item_targets(
-            items,
-            ItemSortBy::Footprint,
-            ItemSortThen::FootprintSmall,
-            &[],
-        ),
-        CatalogItemSort::Tags => {
-            ordered_item_targets(items, ItemSortBy::Tags, ItemSortThen::NameAsc, tag_priority)
-        }
-    }
+) -> Vec<usize> {
+    let (by, then) = match sort {
+        CatalogItemSort::NameAsc => (ItemSortBy::Name, ItemSortThen::NameAsc),
+        CatalogItemSort::NameDesc => (ItemSortBy::Name, ItemSortThen::NameDesc),
+        CatalogItemSort::FootprintLarge => (ItemSortBy::Footprint, ItemSortThen::FootprintLarge),
+        CatalogItemSort::FootprintSmall => (ItemSortBy::Footprint, ItemSortThen::FootprintSmall),
+        CatalogItemSort::Tags => (ItemSortBy::Tags, ItemSortThen::NameAsc),
+    };
+    item_order(items, by, then, tag_priority)
 }
 
 #[cfg(test)]
@@ -396,7 +392,7 @@ mod tests {
         let priority = vec!["alpha".into()];
         assert_eq!(
             ordered_catalog_items(&items, CatalogItemSort::Tags, &priority),
-            refs(&["P~a", "P~c", "P~b"])
+            [1, 2, 0]
         );
     }
 

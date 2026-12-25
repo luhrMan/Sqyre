@@ -3,7 +3,10 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, EntityId, ProgramEntityKind, Resolution};
+use sqyre_domain::{
+    kind, ordered_catalog_items, EntityId, EntityRef, ItemRef, ItemSortInfo, ItemTarget,
+    ProgramEntityKind, Resolution, TagName,
+};
 use sqyre_ui::{name_matches, Path, ProblemMark, Segment, SortDir};
 
 use crate::data::entities::{data_target_at, entities_of, DataTarget};
@@ -177,7 +180,7 @@ impl SqyreApp {
         let index = self.data_tab.entity_index().expect("entity tab");
         let query = self.entity_queries[index].clone();
         let library = self.core.library.handle.library().clone();
-        let Some((_, program)) = library.programs().by_id(program_id) else {
+        let Some((program_name, program)) = library.programs().by_id(program_id) else {
             return;
         };
         let matches = |name: &str| query.trim().is_empty() || name_matches(&query, name);
@@ -188,72 +191,30 @@ impl SqyreApp {
         };
         self.data_rows = match kind {
             ProgramEntityKind::Item => {
-                struct Row {
-                    id: EntityId<kind::Item>,
-                    name: String,
-                    footprint: u64,
-                    tags: Vec<sqyre_domain::TagName>,
-                }
-                let mut items: Vec<Row> = program
+                let (rows, infos): (Vec<DataEntityRow>, Vec<ItemSortInfo>) = program
                     .items
                     .entries()
                     .filter(|(_, name, _)| matches(name.as_str()))
-                    .map(|(id, name, item)| Row {
-                        id,
-                        name: name.as_str().to_string(),
-                        footprint: u64::from(item.rows.get()) * u64::from(item.cols.get()),
-                        tags: item.tags.clone(),
+                    .map(|(id, name, item)| {
+                        let target = ItemRef::Item(ItemTarget {
+                            item: EntityRef {
+                                program: program_name.clone(),
+                                name: name.clone(),
+                            },
+                            variant: None,
+                        });
+                        (
+                            row(DataSelection::Item(id), name.as_str()),
+                            ItemSortInfo::new(target, Some(item)),
+                        )
                     })
-                    .collect();
-                let effective = self
-                    .core
-                    .settings
-                    .value
-                    .ui
-                    .data_editor_items_sort
-                    .effective();
-                let priority: Vec<sqyre_domain::TagKey> = self
-                    .core
-                    .settings
-                    .value
-                    .ui
-                    .data_editor_items_tag_priority
-                    .iter()
-                    .map(|word| sqyre_domain::TagName::new(word).key().clone())
-                    .collect();
-                match effective {
-                    sqyre_domain::CatalogItemSort::NameAsc => {}
-                    sqyre_domain::CatalogItemSort::NameDesc => items.reverse(),
-                    sqyre_domain::CatalogItemSort::FootprintLarge => {
-                        items.sort_by(|a, b| {
-                            b.footprint
-                                .cmp(&a.footprint)
-                                .then_with(|| a.name.cmp(&b.name))
-                        });
-                    }
-                    sqyre_domain::CatalogItemSort::FootprintSmall => {
-                        items.sort_by(|a, b| {
-                            a.footprint
-                                .cmp(&b.footprint)
-                                .then_with(|| a.name.cmp(&b.name))
-                        });
-                    }
-                    sqyre_domain::CatalogItemSort::Tags => {
-                        let rank = |row: &Row| {
-                            row.tags
-                                .iter()
-                                .filter_map(|tag| priority.iter().position(|key| key == tag.key()))
-                                .min()
-                                .unwrap_or(usize::MAX)
-                        };
-                        items.sort_by(|a, b| {
-                            rank(a).cmp(&rank(b)).then_with(|| a.name.cmp(&b.name))
-                        });
-                    }
-                }
-                let items = items.iter();
-                items
-                    .map(|item| row(DataSelection::Item(item.id), &item.name))
+                    .unzip();
+                let ui = &self.core.settings.value.ui;
+                let priority = ui.data_editor_items_tag_priority.iter();
+                let priority: Vec<TagName> = priority.map(TagName::new).collect();
+                ordered_catalog_items(&infos, ui.data_editor_items_sort.effective(), &priority)
+                    .into_iter()
+                    .map(|i| rows[i].clone())
                     .collect()
             }
             _ => {
