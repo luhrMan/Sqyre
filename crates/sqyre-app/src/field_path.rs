@@ -21,6 +21,7 @@ pub(crate) struct FieldEdit {
 pub(crate) enum FieldValue {
     /// A reference, as wire text.
     Ref(String),
+    Keys(Vec<Key>),
 }
 
 impl FieldEdit {
@@ -28,6 +29,7 @@ impl FieldEdit {
     pub(crate) fn write(&self, action: &mut Action) -> bool {
         match &self.value {
             FieldValue::Ref(wire) => set_ref_field(&mut action.kind, &self.segments, wire),
+            FieldValue::Keys(chord) => set_key_field(&mut action.kind, &self.segments, chord),
         }
     }
 }

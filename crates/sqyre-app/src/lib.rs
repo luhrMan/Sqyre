@@ -10,6 +10,7 @@
 
 mod android;
 mod backups;
+mod capture;
 mod catalog;
 mod changelog;
 mod confirms;
@@ -66,7 +67,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
-use sqyre_bridges::{Bridges, Chord};
+use sqyre_bridges::Bridges;
 use sqyre_domain::{kind, EntityId, EntityName, Resolution, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Retained, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
@@ -89,7 +90,6 @@ use data::lists::active_bucket;
 use data::window_picker::{ProgramIcon, WindowPicker};
 use draft_slot::Rebased;
 use logs::LogsWindow;
-use macros::key_record::KeyRecord;
 use macros::recording::PendingRecording;
 use macros::screen_pick::ScreenPick;
 use macros::{MacroEdits, MacroPage};
@@ -278,13 +278,6 @@ pub struct SqyreApp {
     /// The program window the hotkey tags follow.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     followed_window: Option<sqyre_ports::WindowInfo>,
-    /// An open key/hotkey record (`recording-input.md`); while
-    /// open (and until a saved chord is released) macro hotkeys
-    /// stay suspended.
-    key_record: Option<KeyRecord>,
-    /// A saved record's chord still held down, keeping hotkeys
-    /// suspended until it is released.
-    record_release: Option<Vec<sqyre_domain::Key>>,
     /// A screen pick armed from a form field, until it finishes.
     screen_pick: Option<ScreenPick>,
     palette: Palette,
@@ -458,8 +451,6 @@ impl SqyreApp {
             hovered_row: None,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             followed_window: None,
-            key_record: None,
-            record_release: None,
             screen_pick: None,
             palette: Palette::default(),
             logs: LogsWindow::default(),
@@ -1091,7 +1082,7 @@ impl SqyreApp {
             return;
         }
         if path.has_field("key-record-cancel") {
-            self.cancel_key_record();
+            self.macros.cancel_key_record(&self.core);
             return;
         }
         if path.has_field("record") {
@@ -1587,7 +1578,7 @@ impl App for SqyreApp {
         self.poll_tray();
         // Here, not in `apply`: keys and picks arrive from the hook
         // and the grab, in frames that raise no intent.
-        self.poll_key_record();
+        self.macros.poll_key_record(&self.core);
         self.poll_screen_pick();
         self.refresh_if_changed();
         if let Some((started, events)) = self.core.platform.bridges.recording.take_finished() {
@@ -1993,20 +1984,19 @@ impl App for SqyreApp {
         };
         let running = self.run.is_running();
         let run = self.run.view(&self.core.platform.prompts);
+        let asks_which_yaml = self.macros.asks_which_yaml();
+        let macros = self.macros.view(
+            &self.core.platform,
+            &self.core.settings.value.ui,
+            &mut self.core.library.live_filters,
+            &gate,
+        );
         let overlays = ShellOverlaysView {
+            recording_keys: macros.key_record.is_some()
+                || self.core.platform.bridges.recording.status().is_some(),
             palette: self.palette.view(),
             chooser_rows: run.chooser_rows,
-            key_record: self
-                .key_record
-                .as_ref()
-                .map(|record| view::overlays::KeyRecordView {
-                    chord_text: if record.chord.is_empty() {
-                        String::new()
-                    } else {
-                        Chord::new(&record.chord).to_string()
-                    },
-                    can_save: !record.chord.is_empty(),
-                }),
+            key_record: macros.key_record,
             recorded: self
                 .pending_recording
                 .as_mut()
@@ -2021,28 +2011,16 @@ impl App for SqyreApp {
                     let opened = self.backup.opened.as_ref()?;
                     Some(ChoicePromptView::restore(&opened.archive))
                 })
-                .or_else(|| {
-                    self.macros
-                        .asks_which_yaml()
-                        .then(ChoicePromptView::stale_yaml)
-                })
+                .or_else(|| asks_which_yaml.then(ChoicePromptView::stale_yaml))
                 .or_else(|| unsaved_prompt.map(ChoicePromptView::unsaved)),
             prompt: run.prompt,
-            recording_keys: self.key_record.is_some()
-                || self.core.platform.bridges.recording.status().is_some(),
             suspended,
-            popup_open: self.macros.popup_open(),
+            popup_open: macros.popup.is_some(),
             running,
             selected_path,
-            tree_shown: self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree),
+            tree_shown: self.page == PageKind::Macros && macros.center == MacroCenterKind::Tree,
             page: self.page,
         };
-        let macros = self.macros.view(
-            &self.core.platform,
-            &self.core.settings.value.ui,
-            &mut self.core.library.live_filters,
-            &gate,
-        );
         Frame {
             root: ShellRootView {
                 root: SqyreRoot {

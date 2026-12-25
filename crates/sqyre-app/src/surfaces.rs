@@ -96,7 +96,7 @@ impl SqyreApp {
             }
             Surface::Menu => self.core.cx.request_close_popups(),
             Surface::Chooser => self.run.close_chooser(),
-            Surface::KeyRecorder => self.cancel_key_record(),
+            Surface::KeyRecorder => self.macros.cancel_key_record(&self.core),
             Surface::Recording => {
                 if self.core.platform.bridges.recording.is_armed() {
                     self.core.platform.bridges.recording.cancel();

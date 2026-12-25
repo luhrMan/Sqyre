@@ -7,7 +7,7 @@ use sqyre_ports::{DesktopRect, MonitorLayout};
 use sqyre_ui::{App, Command, Intent};
 
 use crate::data::draft::DataDraft;
-use crate::test_support::{app_with_macro, fixture_app, settings_view};
+use crate::test_support::{app_with_macro, fixture_app, macros_view, settings_view};
 use crate::SqyreApp;
 
 /// Pick `action` in the hub's fan.
@@ -151,7 +151,10 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
         pick_satellite(&mut app, action);
         assert_eq!(app.page, PageKind::Data);
         assert_eq!(app.data_tab, tab);
-        assert!(!app.macros.popup_open(), "{name}: the popup closed");
+        assert!(
+            macros_view(&mut app).popup.is_none(),
+            "{name}: the popup closed"
+        );
         assert!(app.logs.view().is_none(), "{name}: Logs closed");
         assert_eq!(app.data_rows.len(), 1, "{name}: its tab's rows");
     }
@@ -167,7 +170,10 @@ fn overlay_navigation_leaves_the_page_as_its_tabs_do() {
     app.carry_out(asked);
     assert_eq!(app.page, PageKind::Settings);
     assert_eq!(settings_view(&mut app).selected, SettingsSection::Overlay);
-    assert!(!app.macros.popup_open(), "Open Settings closed the popup");
+    assert!(
+        macros_view(&mut app).popup.is_none(),
+        "Open Settings closed the popup"
+    );
     assert!(app.logs.view().is_none(), "Open Settings closed Logs");
 }
 
@@ -182,10 +188,10 @@ fn overlay_navigation_cancels_an_open_key_recorder() {
         .child(sqyre_ui::Segment::Field("hotkey"))
         .child(sqyre_ui::Segment::Field("record"));
     app.open_key_record(&record);
-    assert!(app.key_record.is_some(), "the recorder opened");
+    assert!(app.macros.records_key(), "the recorder opened");
     assert!(app.core.platform.bridges.chords.is_suspended());
     pick_satellite(&mut app, HubAction::NewPoint);
-    assert!(app.key_record.is_none(), "leaving cancelled it");
+    assert!(!app.macros.records_key(), "leaving cancelled it");
     assert!(
         !app.core.platform.bridges.chords.is_suspended(),
         "hotkeys are back"

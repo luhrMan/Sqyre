@@ -13,21 +13,24 @@ pub(crate) mod screen_pick;
 mod temporary;
 mod variables;
 
-use sqyre_domain::{kind, Action, EntityId, EntityName, Key, Macro, MacroMeta, TagName};
+use sqyre_domain::{kind, Action, EntityId, EntityName, Macro, MacroMeta, TagName};
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 use sqyre_ui::{Command, Path, Segment, TreeMove, TreeRow};
 
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform, Report};
-use crate::field_path::FieldEdit;
+use crate::field_path::{key_field_at, FieldEdit, FieldValue};
+use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
 use crate::view::macros::{
     ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, RefPickerView, TreePopup,
     VariableFormView, VariablesCenterView, YamlBuilderView,
 };
+use crate::view::overlays::KeyRecordView;
 use actions::Actions;
 use builders::Builders;
 pub(crate) use builders::{YamlName, YamlSave};
+use key_record::{KeyField, KeyForm, KeyRecorder};
 use list::MacroList;
 use meta::Meta;
 use ref_picker::RefPicker;
@@ -44,6 +47,7 @@ pub(crate) struct MacroPage {
     /// The open popup of the tree's toolbar.
     popup: Option<TreePopup>,
     ref_picker: RefPicker,
+    key_recorder: KeyRecorder,
     list: MacroList,
     meta: Meta,
     actions: Actions,
@@ -138,6 +142,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) variable_form: VariableFormView<'a>,
     pub(crate) yaml: YamlBuilderView<'a>,
     pub(crate) ai: AiBuilderView<'a>,
+    pub(crate) key_record: Option<KeyRecordView>,
 }
 
 impl MacroPage {
@@ -147,6 +152,7 @@ impl MacroPage {
             center: MacroCenterKind::Tree,
             popup: None,
             ref_picker: RefPicker::default(),
+            key_recorder: KeyRecorder::default(),
             list: MacroList::new(ui),
             meta: Meta::default(),
             actions: Actions::default(),
@@ -332,11 +338,6 @@ impl MacroPage {
         self.variables.go_to(place.variables);
     }
 
-    /// Whether a popup of the tree's toolbar is open.
-    pub(crate) fn popup_open(&self) -> bool {
-        self.popup.is_some()
-    }
-
     /// Open `popup` over the tree, in place of the one open.
     pub(crate) fn open_popup(&mut self, popup: TreePopup) {
         self.popup = Some(popup);
@@ -397,6 +398,59 @@ impl MacroPage {
     ) -> Option<RefPickerView> {
         let form = default.or_else(|| self.actions.edited_action());
         self.ref_picker.view(core, form)
+    }
+
+    /// The key field with the Record button at `path`: one of the macro's
+    /// settings, or of the form on show.
+    pub(crate) fn key_field(&self, default: Option<&Action>, path: &Path) -> Option<KeyField> {
+        let (_, field) = path.segments().split_last()?;
+        let (form, segments, single) = if let Some(rest) = meta::setting_segments(field) {
+            (KeyForm::Settings, rest, self.meta.key_field(rest)?)
+        } else {
+            let rest = field.strip_prefix(ACTION_FORM)?;
+            let form = default.or_else(|| self.actions.edited_action())?;
+            (KeyForm::Action, rest, key_field_at(&form.kind, rest)?)
+        };
+        Some(KeyField {
+            form,
+            segments: segments.to_vec(),
+            single,
+        })
+    }
+
+    /// Wait on a chord for `field`, in place of any waited on.
+    pub(crate) fn record_key(&mut self, core: &Core, field: KeyField) {
+        self.key_recorder.open(&core.platform.bridges.chords, field);
+    }
+
+    /// Whether the key recorder's prompt is open.
+    pub(crate) fn records_key(&self) -> bool {
+        self.key_recorder.is_open()
+    }
+
+    pub(crate) fn cancel_key_record(&mut self, core: &Core) {
+        self.key_recorder.cancel(&core.platform.bridges.chords);
+    }
+
+    /// Save the recorded keys into the field they are for. One of the form
+    /// on show is left to write.
+    pub(crate) fn save_key_record(&mut self, core: &Core) -> Option<FieldEdit> {
+        let (field, chord) = self.key_recorder.save(&core.platform.bridges.chords)?;
+        match field.form {
+            KeyForm::Settings => {
+                self.meta.set_key(&field.segments, &chord);
+                None
+            }
+            KeyForm::Action => Some(FieldEdit {
+                segments: field.segments,
+                value: FieldValue::Keys(chord),
+            }),
+        }
+    }
+
+    /// Follow the keys pressed, for the recorder.
+    pub(crate) fn poll_key_record(&mut self, core: &Core) {
+        self.key_recorder.poll(&core.platform.bridges.chords);
     }
 
     /// Edit what has a form on show, and drop the drafts of the rest.
@@ -559,17 +613,6 @@ impl MacroPage {
     /// Whether that question is open.
     pub(crate) fn asks_which_yaml(&self) -> bool {
         self.builders.asks_which_yaml()
-    }
-
-    /// Whether the macro settings' key field at `segments` takes a single
-    /// key, when they name one.
-    fn settings_key_field(&self, segments: &[Segment]) -> Option<bool> {
-        self.meta.key_field(segments)
-    }
-
-    /// Put recorded keys into the macro settings' key field at `segments`.
-    fn set_settings_key(&mut self, segments: &[Segment], chord: &[Key]) {
-        self.meta.set_key(segments, chord);
     }
 
     /// Whether `command` can act on what `path` names on the page.
@@ -766,6 +809,7 @@ impl MacroPage {
             variable_form,
             yaml,
             ai,
+            key_record: self.key_recorder.view(),
         }
     }
 }

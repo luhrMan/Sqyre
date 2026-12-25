@@ -9,9 +9,9 @@ use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
 
 use super::Surface;
 use crate::confirms::PendingRename;
-use crate::macros::key_record::KeyRecordOrigin;
+use crate::macros::key_record::{KeyField, KeyForm};
 use crate::test_support::{
-    app_with_macro, commit_program, edit_yaml, set_global_delay, tagged_macro,
+    app_with_macro, commit_program, edit_yaml, macros_view, set_global_delay, tagged_macro,
 };
 use crate::view::macros::{macro_settings_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::palette_path;
@@ -21,7 +21,7 @@ use crate::SqyreApp;
 /// Which of the app's surfaces are open.
 fn open(app: &mut SqyreApp) -> Vec<Surface> {
     [
-        (Surface::TreePopup, app.macros.popup_open()),
+        (Surface::TreePopup, macros_view(app).popup.is_some()),
         (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette.view().is_some()),
         (Surface::WindowPicker, app.window_picker.is_some()),
@@ -32,7 +32,7 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
                 .chooser_rows
                 .is_some(),
         ),
-        (Surface::KeyRecorder, app.key_record.is_some()),
+        (Surface::KeyRecorder, app.macros.records_key()),
         (
             Surface::Recording,
             app.core.platform.bridges.recording.is_armed(),
@@ -136,7 +136,11 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
         }
         Surface::Palette => app.open_path(&palette_path()),
         Surface::Chooser => fire_shared_hotkey(app),
-        Surface::KeyRecorder => app.begin_key_record(KeyRecordOrigin::Action(Vec::new()), false),
+        Surface::KeyRecorder => app.begin_key_record(KeyField {
+            form: KeyForm::Action,
+            segments: Vec::new(),
+            single: false,
+        }),
         Surface::Recorded => {
             let recording = app.core.platform.bridges.recording.clone();
             recording.arm();

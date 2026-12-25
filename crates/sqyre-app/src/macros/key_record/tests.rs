@@ -3,7 +3,7 @@
 use sqyre_domain::ActionKind;
 use sqyre_ui::{App, Intent, Path, Segment};
 
-use super::{KeyRecord, KeyRecordOrigin};
+use super::{KeyField, KeyForm};
 use crate::macros::MacroEdits;
 use crate::test_support::{app_with_macro, edit_action, fixture_app, form_action, macros_view};
 use crate::view::macros::{macro_settings_path, TreePopup};
@@ -23,7 +23,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
     harness.run_steps(2);
     harness.click_button_label("Record Hotkey");
     harness.run_steps(2);
-    assert!(harness.state().key_record.is_some(), "the recorder opened");
+    assert!(harness.state().macros.records_key(), "the recorder opened");
     assert!(
         harness.state().core.platform.bridges.chords.is_suspended(),
         "macro hotkeys suspend while it is open"
@@ -48,7 +48,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
     harness.click_button_label("Save");
     harness.run_steps(2);
     assert!(
-        harness.state().key_record.is_none(),
+        !harness.state().macros.records_key(),
         "Save closed the recorder"
     );
     {
@@ -95,7 +95,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
     harness.run_steps(1);
     harness.click_button_label("Cancel");
     harness.run_steps(2);
-    assert!(harness.state().key_record.is_none(), "Cancel closed it");
+    assert!(!harness.state().macros.records_key(), "Cancel closed it");
     assert!(
         !harness.state().core.platform.bridges.chords.is_suspended(),
         "Cancel resumes at once"
@@ -124,11 +124,11 @@ fn key_recorder_save_stays_disabled_until_a_key_is_pressed() {
     harness.run_steps(2);
     harness.click_button_label("Record Hotkey");
     harness.run_steps(2);
-    assert!(harness.state().key_record.is_some(), "the recorder opened");
+    assert!(harness.state().macros.records_key(), "the recorder opened");
     harness.click_button_label("Save");
     harness.run_steps(2);
     assert!(
-        harness.state().key_record.is_some(),
+        harness.state().macros.records_key(),
         "Save with nothing pressed does nothing"
     );
     {
@@ -147,7 +147,7 @@ fn key_recorder_save_stays_disabled_until_a_key_is_pressed() {
     harness.click_button_label("Save");
     harness.run_steps(2);
     assert!(
-        harness.state().key_record.is_none(),
+        !harness.state().macros.records_key(),
         "Save after a press closes the recorder"
     );
 }
@@ -158,11 +158,10 @@ fn key_recorder_save_stays_disabled_until_a_key_is_pressed() {
 fn key_record_single_key_keeps_only_the_newest() {
     use sqyre_domain::Key;
     let (mut app, _dir) = fixture_app();
-    app.key_record = Some(KeyRecord {
-        origin: KeyRecordOrigin::Meta(vec![Segment::Field("hotkey")]),
+    app.begin_key_record(KeyField {
+        form: KeyForm::Settings,
+        segments: vec![Segment::Field("hotkey")],
         single: true,
-        chord: Vec::new(),
-        prev_pressed: Vec::new(),
     });
     let press = |app: &mut SqyreApp, keys: &[Key]| {
         app.core
@@ -170,22 +169,37 @@ fn key_record_single_key_keeps_only_the_newest() {
             .bridges
             .chords
             .on_pressed_keys(&keys.iter().copied().collect());
-        app.poll_key_record();
+        app.macros.poll_key_record(&app.core);
     };
     press(&mut app, &[Key::A]);
     assert_eq!(
-        app.key_record.as_ref().expect("recording").chord,
+        app.macros
+            .key_recorder
+            .open
+            .as_ref()
+            .expect("recording")
+            .chord,
         vec![Key::A]
     );
     press(&mut app, &[Key::A, Key::B]);
     assert_eq!(
-        app.key_record.as_ref().expect("recording").chord,
+        app.macros
+            .key_recorder
+            .open
+            .as_ref()
+            .expect("recording")
+            .chord,
         vec![Key::B],
         "only the newest key shows"
     );
     press(&mut app, &[]);
     assert_eq!(
-        app.key_record.as_ref().expect("recording").chord,
+        app.macros
+            .key_recorder
+            .open
+            .as_ref()
+            .expect("recording")
+            .chord,
         vec![Key::B],
         "releasing keeps it shown"
     );
@@ -197,11 +211,10 @@ fn key_record_single_key_keeps_only_the_newest() {
 fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
     use sqyre_domain::Key;
     let (mut app, _dir) = fixture_app();
-    app.key_record = Some(KeyRecord {
-        origin: KeyRecordOrigin::Meta(vec![Segment::Field("hotkey")]),
+    app.begin_key_record(KeyField {
+        form: KeyForm::Settings,
+        segments: vec![Segment::Field("hotkey")],
         single: false,
-        chord: Vec::new(),
-        prev_pressed: Vec::new(),
     });
     let press = |app: &mut SqyreApp, keys: &[Key]| {
         app.core
@@ -209,16 +222,27 @@ fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
             .bridges
             .chords
             .on_pressed_keys(&keys.iter().copied().collect());
-        app.poll_key_record();
+        app.macros.poll_key_record(&app.core);
     };
     press(&mut app, &[Key::Esc]);
     assert_eq!(
-        app.key_record.as_ref().expect("recording").chord,
+        app.macros
+            .key_recorder
+            .open
+            .as_ref()
+            .expect("recording")
+            .chord,
         vec![Key::Esc],
         "Esc records like any key"
     );
     press(&mut app, &[Key::Esc, Key::Enter]);
-    let chord = &app.key_record.as_ref().expect("recording").chord;
+    let chord = &app
+        .macros
+        .key_recorder
+        .open
+        .as_ref()
+        .expect("recording")
+        .chord;
     assert_eq!(
         chord.len(),
         2,
@@ -226,7 +250,13 @@ fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
     );
     assert!(chord.contains(&Key::Esc) && chord.contains(&Key::Enter));
     press(&mut app, &[]);
-    let chord = &app.key_record.as_ref().expect("recording").chord;
+    let chord = &app
+        .macros
+        .key_recorder
+        .open
+        .as_ref()
+        .expect("recording")
+        .chord;
     assert_eq!(chord.len(), 2, "releasing keeps the chord shown: {chord:?}");
 }
 
@@ -249,7 +279,7 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
             .bridges
             .chords
             .on_pressed_keys(&keys.iter().copied().collect());
-        app.poll_key_record();
+        app.macros.poll_key_record(&app.core);
     };
     let meta_record = macro_settings_path()
         .child(Segment::Named("Trigger"))
@@ -262,7 +292,12 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
     );
     press(&mut app, &[Key::Ctrl, Key::A]);
     assert_eq!(
-        app.key_record.as_ref().expect("first recording").chord,
+        app.macros
+            .key_recorder
+            .open
+            .as_ref()
+            .expect("first recording")
+            .chord,
         vec![Key::Ctrl, Key::A],
         "the first recorder holds its chord"
     );
@@ -274,9 +309,14 @@ fn a_later_key_recorder_takes_the_chord_from_the_first() {
         .child(Segment::Field("continuekey"))
         .child(Segment::Field("record"));
     app.open_key_record(&action_record);
-    let record = app.key_record.as_ref().expect("second recorder");
+    let record = app
+        .macros
+        .key_recorder
+        .open
+        .as_ref()
+        .expect("second recorder");
     assert!(
-        matches!(record.origin, KeyRecordOrigin::Action(_)),
+        record.field.form == KeyForm::Action,
         "the later recorder is the one waiting"
     );
     assert!(
@@ -324,7 +364,7 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
     harness.run_steps(3);
     harness.click_button_label("Record Hotkey");
     harness.run_steps(3);
-    assert!(harness.state().key_record.is_some(), "the recorder opened");
+    assert!(harness.state().macros.records_key(), "the recorder opened");
     {
         let state = harness.state_mut();
         state
@@ -343,7 +383,7 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
     harness.click_button_label("Save");
     harness.run_steps(3);
     let state = harness.state_mut();
-    assert!(state.key_record.is_none(), "Save closed the recorder");
+    assert!(!state.macros.records_key(), "Save closed the recorder");
     assert_eq!(state.macros.popup, Some(TreePopup::Hotkey));
     let meta = macros_view(state).meta.expect("meta draft");
     assert_eq!(meta.value.hotkey, vec![Key::Ctrl, Key::B]);

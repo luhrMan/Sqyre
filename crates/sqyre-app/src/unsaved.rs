@@ -418,7 +418,7 @@ impl SqyreApp {
             || self.pending_replace.is_some()
             || self.macros.asks_which_yaml()
             || self.backup.opened.is_some()
-            || self.key_record.is_some()
+            || self.macros.records_key()
             || self.run.asks(&self.core.platform.prompts)
     }
 }
