@@ -19,7 +19,7 @@ use crate::macros::{MacroEdits, Saving, YamlName};
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
-use crate::view::overlays::{push_listed, replace_path, restore_path};
+use crate::view::overlays::{push_listed, replace_path, restore_path, ChoicePromptView};
 use crate::SqyreApp;
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -27,6 +27,13 @@ use crate::SqyreApp;
 pub(crate) struct PendingDelete {
     pub(crate) path: Path,
     pub(crate) message: String,
+}
+
+impl PendingDelete {
+    /// The path and the message of its prompt.
+    pub(crate) fn question(&self) -> (Path, String) {
+        (self.path.clone(), self.message.clone())
+    }
 }
 
 /// A rename onto a name its kind already uses, waiting for its
@@ -265,6 +272,19 @@ impl SqyreApp {
                 });
             }
             Err(error) => self.core.report.error(path.clone(), error.to_string()),
+        }
+    }
+
+    /// The prompt that asks which way to go ahead, while one waits.
+    pub(crate) fn choice_prompt(&self) -> Option<ChoicePromptView> {
+        if let Some(pending) = &self.pending_replace {
+            Some(ChoicePromptView::replace(&pending.message, &pending.lines))
+        } else if let Some(archive) = self.backup.opened() {
+            Some(ChoicePromptView::restore(archive))
+        } else if self.macros.asks_which_yaml() {
+            Some(ChoicePromptView::stale_yaml())
+        } else {
+            self.unsaved_prompt().map(ChoicePromptView::unsaved)
         }
     }
 

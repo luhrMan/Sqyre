@@ -52,7 +52,7 @@ impl DataPage {
             });
         let asked = |is_here: fn(&Path) -> bool| {
             let asking = asking.filter(|pending| is_here(&pending.path))?;
-            Some((asking.path.clone(), asking.message.clone()))
+            Some(asking.question())
         };
         let shown = self.view(library, &core.settings.value.ui);
         let image_actions_enabled = gate.may_change() && !shown.picking_image;

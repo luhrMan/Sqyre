@@ -11,7 +11,8 @@ pub mod summary;
 use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, Intent, Path, ProblemMark, Segment, ShowCx, SidePanel, View,
+    glyph, ActionIconSpec, Command, Intent, Path, ProblemMark, Problems, Segment, Severity, ShowCx,
+    SidePanel, View,
 };
 
 use crate::updates::UpdateNotice;
@@ -202,7 +203,21 @@ pub struct StatusView<'a> {
     pub update: Option<UpdateNotice>,
 }
 
-impl StatusView<'_> {
+impl<'a> StatusView<'a> {
+    pub fn of(problems: &Problems, seen_since: &'a mut u64, update: Option<UpdateNotice>) -> Self {
+        let count = |severity| problems.iter().filter(|p| p.severity == severity).count();
+        let newest = problems.iter().max_by_key(|p| p.since);
+        Self {
+            errors: count(Severity::Error),
+            warnings: count(Severity::Warning),
+            mark: ProblemMark::of(problems.iter()),
+            first: newest.map(|p| p.message.clone()).unwrap_or_default(),
+            newest_since: newest.map_or(0, |p| p.since),
+            seen_since,
+            update,
+        }
+    }
+
     fn show_mark(&self, cx: &mut ShowCx<'_>) {
         if let Some(mark) = &self.mark {
             cx.problem_mark(mark);

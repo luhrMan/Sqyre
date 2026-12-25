@@ -71,9 +71,7 @@ use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
-use sqyre_ui::{
-    App, Command, Frame, FrameCx, Intent, Jobs, Path, ProblemMark, Problems, Segment, Severity,
-};
+use sqyre_ui::{App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity};
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
 use backups::BackupState;
@@ -88,6 +86,7 @@ use gate::Gate;
 use hooks::Hooks;
 use hotkey_tags::HotkeyTags;
 use logs::LogsWindow;
+use macros::page_view::Around;
 use macros::{MacroEdits, MacroPage};
 use monitor_looks::MonitorLooks;
 use overlay::{Editing, OverlaySync};
@@ -102,8 +101,8 @@ use surfaces::Surface;
 use unsaved::Answer;
 use updates::UpdateState;
 use view::data::{DataSelection, DataTab};
-use view::macros::{broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView};
-use view::overlays::{unsaved_path, ChoicePromptView, ShellOverlaysView};
+use view::macros::MacroCenterKind;
+use view::overlays::{unsaved_path, ShellOverlaysView};
 use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
 
 /// Whether hiding the window for an armed capture is possible
@@ -532,6 +531,23 @@ impl SqyreApp {
         self.data.mark_problems(&self.core);
     }
 
+    /// Bring what a frame shows up to date, once `poll` has taken in what
+    /// finished and refreshed.
+    fn sync_frame(&mut self) {
+        // The view says it again while the pointer stays.
+        self.hovered_option = None;
+        self.sync_forms();
+        // The drafts that the forms opened or dropped.
+        self.core.cx.set_ask_before_close(self.any_unsaved());
+        // After the forms, which can report problems.
+        self.refresh_problem_flags();
+        self.data.follow_moved_selection(&mut self.core);
+        // The followed selection is what the tools look for.
+        let (gate, showing) = (self.gate(), self.showing(PageKind::Data));
+        self.data.run_tools(&self.core, &gate, showing);
+        self.show_looks();
+    }
+
     /// Give the canvases the looks at the monitors that are of what shows.
     fn show_looks(&mut self) {
         let shown = monitor_looks::Shown {
@@ -722,6 +738,15 @@ impl SqyreApp {
             macro_selected: self.macros.selected().is_some(),
         };
         self.palette.rebuild(&self.core.library, &offer);
+    }
+
+    /// Where a shortcut acts on the page on show.
+    fn shortcut_path(&self) -> Option<Path> {
+        match self.page {
+            PageKind::Macros => self.macros.shortcut_path(),
+            PageKind::Data => Some(self.data.scope()),
+            PageKind::Settings => None,
+        }
     }
 
     /// Show `page`, closing the surfaces of the page it leaves
@@ -1018,197 +1043,93 @@ impl App for SqyreApp {
     }
 
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
-        // The view says it again while the pointer stays.
-        self.hovered_option = None;
-        self.sync_forms();
-        self.core.cx.set_ask_before_close(self.any_unsaved());
-        self.refresh_problem_flags();
-        self.data.follow_moved_selection(&mut self.core);
-        let (gate, showing) = (self.gate(), self.showing(PageKind::Data));
-        self.data.run_tools(&self.core, &gate, showing);
-        self.show_looks();
-        let undo = if self.run.is_running() {
-            sqyre_persist::UndoState::default()
-        } else {
-            self.gate().undo
-        };
-        let selected = self.macros.selected();
-        let macro_path = selected.map(Path::macro_);
-        let rename_enabled = macro_path
-            .as_ref()
-            .is_some_and(|path| self.command_enabled(path, Command::Rename));
-        let confirm_delete = self
-            .pending_delete
-            .as_ref()
-            .map(|pending| (pending.path.clone(), pending.message.clone()));
-        let broken = self.macros.selected_broken().and_then(|name| {
-            self.core
-                .library
-                .handle
-                .library()
-                .broken_macros()
-                .iter()
-                .find(|b| b.name() == name)
-                .map(|b| (name.as_str().to_string(), b.error().to_string()))
-        });
-        let broken_delete_enabled = broken.is_some()
-            && macro_path.is_none()
-            && self.command_enabled(&broken_path(), Command::Delete);
-        let can_run = self.macros.selected_can_run();
-        let (errors, warnings, mark, first, newest_since) = {
-            let problems = self.core.report.problems.lock();
-            let errors = problems
-                .iter()
-                .filter(|p| p.severity == Severity::Error)
-                .count();
-            let warnings = problems
-                .iter()
-                .filter(|p| p.severity == Severity::Warning)
-                .count();
-            let newest = problems.iter().max_by_key(|p| p.since);
-            (
-                errors,
-                warnings,
-                ProblemMark::of(problems.iter()),
-                newest.map(|p| p.message.clone()).unwrap_or_default(),
-                newest.map_or(0, |p| p.since),
-            )
-        };
-        let theme = settings::theme(&self.core.settings.value.ui);
+        self.sync_frame();
         let gate = self.gate();
+        // What is read from several areas, before the views borrow them.
+        let selected_path = self.shortcut_path();
+        let choice = self.choice_prompt();
+        let suspended = self.prompt_waiting() || self.leaving.is_some();
+        let run_highlight = self.run_highlight();
+        let ref_picker = self.ref_picker();
+        let recording = self.core.platform.bridges.recording.status();
+        let library = self.core.library.handle.library();
+        let selected = self.macros.describe_selected(library, &gate);
+        let asking = self.pending_delete.as_ref();
+        let theme = settings::theme(&self.core.settings.value.ui);
+        // One view for each area.
         let data_tools = self.backup.view(&self.core, &gate);
         let update = self.update.view(&self.core, &gate);
-        let update_notice = self.update.notice();
-        let run_highlight = self.run_highlight();
-        let unsaved_prompt = self.unsaved_prompt();
-        let suspended = self.prompt_waiting() || self.leaving.is_some();
-        // The Delete shortcut's target, taken before the Data
-        // page's draft borrow below (data_scope reads the whole
-        // app, which that borrow forbids).
-        let selected_path = match self.page {
-            PageKind::Macros => self.macros.shortcut_path(),
-            PageKind::Data => Some(self.data.scope()),
-            PageKind::Settings => None,
-        };
-        // Stands in for an action's form, on either page that has one.
-        let ref_picker =
-            if self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Variables) {
-                None
-            } else {
-                let default = self.settings.open_default();
-                self.macros.ref_picker(&self.core, default)
-            };
-        let data_page = if self.page == PageKind::Data {
-            let (icons, asking) = (&self.core.library.item_icons, self.pending_delete.as_ref());
+        let notice = self.update.notice();
+        let problems = self.core.report.problems.lock();
+        let status = StatusView::of(&problems, &mut self.status_seen, notice);
+        drop(problems);
+        let data = if self.page == PageKind::Data {
+            let icons = &self.core.library.item_icons;
             let page = self.data.page_view(&self.core, icons, &gate, asking);
             Some(Box::new(page))
         } else {
             None
         };
-        let running = self.run.is_running();
         let run = self.run.view(&self.core.platform.prompts);
-        let asks_which_yaml = self.macros.asks_which_yaml();
-        let macros = self.macros.view(
+        let mut macros = self.macros.view(
             &self.core.platform,
             &self.core.settings.value.ui,
             &mut self.core.library.live_filters,
             &gate,
         );
+        let ui = &self.core.settings.value.ui;
+        let toolbar = ToolbarView {
+            pages: PageKind::LANDED,
+            current: self.page,
+            selected_macro: selected.path.clone(),
+            running_macro: run.running_macro,
+            can_run: selected.can_run,
+            run_glow: ui.run_button_glow,
+            undo: if gate.running {
+                sqyre_persist::UndoState::default()
+            } else {
+                gate.undo
+            },
+            left_open: ui.left_panel_open,
+            right_open: ui.right_panel_open,
+            status,
+        };
         let overlays = ShellOverlaysView {
-            recording_keys: macros.key_record.is_some()
-                || self.core.platform.bridges.recording.status().is_some(),
+            recording_keys: macros.key_record.is_some() || recording.is_some(),
             palette: self.palette.view(),
             chooser_rows: run.chooser_rows,
-            key_record: macros.key_record,
-            recorded: macros.recorded,
+            key_record: macros.key_record.take(),
+            recorded: macros.recorded.take(),
             logs: self.logs.view(),
             intro: self.startup.intro(),
-            choice: self
-                .pending_replace
-                .as_ref()
-                .map(|pending| ChoicePromptView::replace(&pending.message, &pending.lines))
-                .or_else(|| {
-                    let archive = self.backup.opened()?;
-                    Some(ChoicePromptView::restore(archive))
-                })
-                .or_else(|| asks_which_yaml.then(ChoicePromptView::stale_yaml))
-                .or_else(|| unsaved_prompt.map(ChoicePromptView::unsaved)),
+            choice,
             prompt: run.prompt,
             suspended,
             popup_open: macros.popup.is_some(),
-            running,
+            running: gate.running,
             selected_path,
             tree_shown: self.page == PageKind::Macros && macros.center == MacroCenterKind::Tree,
             page: self.page,
         };
+        let page = match self.page {
+            PageKind::Macros => PageView::Macros(Box::new(macros.into_page(Around {
+                selected,
+                run: run_highlight,
+                confirm_delete: asking.map(PendingDelete::question),
+                recording_events: recording.map(|status| status.events),
+                ref_picker,
+            }))),
+            PageKind::Data => PageView::Data(data.expect("made above for this page")),
+            PageKind::Settings => PageView::Settings(Box::new(self.settings.view(
+                &mut self.core.settings,
+                data_tools,
+                update,
+                ref_picker,
+            ))),
+        };
         Frame {
             root: ShellRootView {
-                root: SqyreRoot {
-                    toolbar: ToolbarView {
-                        pages: PageKind::LANDED,
-                        current: self.page,
-                        selected_macro: macro_path.clone(),
-                        running_macro: run.running_macro,
-                        can_run,
-                        run_glow: self.core.settings.value.ui.run_button_glow,
-                        undo,
-                        left_open: self.core.settings.value.ui.left_panel_open,
-                        right_open: self.core.settings.value.ui.right_panel_open,
-                        status: StatusView {
-                            errors,
-                            warnings,
-                            mark,
-                            first,
-                            newest_since,
-                            seen_since: &mut self.status_seen,
-                            update: update_notice,
-                        },
-                    },
-                    page: match self.page {
-                        PageKind::Macros => PageView::Macros(Box::new(MacroPageView {
-                            list: macros.list,
-                            center: MacroCenterView {
-                                rows: macros.rows,
-                                selected_actions: macros.selected_actions,
-                                run: run_highlight,
-                                macro_path: macro_path.clone().unwrap_or_default(),
-                                rename_text: macros.name,
-                                rename_enabled,
-                                confirm_delete,
-                                broken,
-                                broken_delete_enabled,
-                                popup: macros.popup,
-                                meta_dirty: macros.meta_dirty,
-                                meta: macros.meta,
-                                view: macros.center,
-                                yaml: macros.yaml,
-                                ai: macros.ai,
-                                recording_events: self
-                                    .core
-                                    .platform
-                                    .bridges
-                                    .recording
-                                    .status()
-                                    .map(|status| status.events),
-                                variables: macros.variables,
-                            },
-                            form: if macros.center == MacroCenterKind::Variables {
-                                RightFormView::Variable(macros.variable_form)
-                            } else if let Some(picker) = ref_picker {
-                                RightFormView::RefPicker(picker)
-                            } else {
-                                RightFormView::Action(macros.action_form)
-                            },
-                        })),
-                        PageKind::Data => PageView::Data(data_page.expect("data page built above")),
-                        PageKind::Settings => PageView::Settings(Box::new(self.settings.view(
-                            &mut self.core.settings,
-                            data_tools,
-                            update,
-                            ref_picker,
-                        ))),
-                    },
-                },
+                root: SqyreRoot { toolbar, page },
                 overlays,
             },
             cx: &self.core.cx,

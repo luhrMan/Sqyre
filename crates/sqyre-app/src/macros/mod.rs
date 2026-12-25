@@ -7,6 +7,7 @@ mod builders;
 pub(crate) mod key_record;
 mod list;
 mod meta;
+pub(crate) mod page_view;
 pub(crate) mod recording;
 mod ref_picker;
 pub(crate) mod screen_pick;

@@ -6,7 +6,7 @@ mod tests;
 use sqyre_domain::Action;
 use sqyre_ui::{Path, Segment};
 
-use crate::view::macros::MacroCenterKind;
+use crate::view::macros::{MacroCenterKind, RefPickerView};
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -78,6 +78,16 @@ impl SqyreApp {
         } else {
             self.macros.edit_action(change);
         }
+    }
+
+    /// The open reference picker, where the form it stands in for would be:
+    /// an action's or an action default's.
+    pub(crate) fn ref_picker(&mut self) -> Option<RefPickerView> {
+        if self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Variables) {
+            return None;
+        }
+        let default = self.settings.open_default();
+        self.macros.ref_picker(&self.core, default)
     }
 
     /// Write what was picked at `path`, in the open reference picker, into
