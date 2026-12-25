@@ -226,7 +226,7 @@ fn composite_summary(action: &Action, spec: &'static FieldSpec) -> Option<Summar
         };
         return Some(SummaryParam {
             label: spec.label,
-            value: condition_line(condition),
+            value: set_text(spec, condition_line(condition))?,
             inline: false,
         });
     }
@@ -310,14 +310,9 @@ fn field_summary_params(
         }
         other => {
             let text = with_unit(spec, other, field_summary_text(spec, other));
-            let text = if text.trim().is_empty() && spec.needed {
-                EMPTY_NOT_SET.to_string()
-            } else {
-                text
-            };
-            if text.trim().is_empty() {
+            let Some(text) = set_text(spec, text) else {
                 return;
-            }
+            };
             // An unset point, search area or cell range shows its
             // pill inline even when a set one is tooltip-only.
             let unset_coord = matches!(
@@ -330,6 +325,15 @@ fn field_summary_params(
     }
 }
 
+/// `text` as a field's summary: an empty one reads "Not set" where the
+/// thing needs the field, and is left out where it does not (`fields.md`).
+fn set_text(spec: &FieldSpec, text: String) -> Option<String> {
+    if !text.trim().is_empty() {
+        return Some(text);
+    }
+    spec.needed.then(|| EMPTY_NOT_SET.to_string())
+}
+
 /// Params for a field of `rows`: what their fields show, or how many
 /// there are when those show nothing.
 fn rows_summary_params(
@@ -338,7 +342,14 @@ fn rows_summary_params(
     params: &mut Vec<SummaryParam>,
 ) {
     if !any_row_shown(rows) {
-        push_summary_param(spec, rows.len().to_string(), false, params);
+        let count = if rows.is_empty() {
+            String::new()
+        } else {
+            rows.len().to_string()
+        };
+        if let Some(text) = set_text(spec, count) {
+            push_summary_param(spec, text, false, params);
+        }
         return;
     }
     for row in rows {

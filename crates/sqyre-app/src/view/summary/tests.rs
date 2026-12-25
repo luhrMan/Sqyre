@@ -62,6 +62,38 @@ fn summaries_join_clauses_and_name_empty_needed_fields() {
     );
 }
 
+/// An empty list reads "Not set" where the action needs it and is left
+/// out where it does not, never a count or a blank line (fields.md).
+#[test]
+fn an_empty_list_reads_not_set_or_is_left_out() {
+    use sqyre_domain::ActionType;
+    let blank = |kind| sqyre_domain::test_support::blank_with(kind, |_| {});
+    let without_clauses = sqyre_domain::test_support::blank_with(ActionType::Conditional, |k| {
+        if let ActionKind::Conditional(c) = k {
+            c.condition.clauses.clear();
+        }
+    });
+    let prompt = Action::new(ActionKind::Prompt(Default::default()));
+    let set = Action::new(ActionKind::SetVariable(Default::default()));
+    for (action, label) in [
+        (prompt, "Questions"),
+        (set, "Assignments"),
+        (without_clauses, "Clauses"),
+    ] {
+        let (_, tip) = summary_params(&action);
+        let line = tip.iter().find(|(name, _)| name == label);
+        let shown = line.map(|(_, value)| value.as_str());
+        assert_eq!(shown, Some("Not set"), "{label}: {tip:?}");
+    }
+    let mut each = blank(ActionType::ForEachRow);
+    if let ActionKind::ForEachRow(rows) = &mut each.kind {
+        rows.sources.clear();
+    }
+    let (pills, tip) = summary_params(&each);
+    assert!(!pills.iter().any(|pill| pill == "0"), "{pills:?}");
+    assert!(!tip.iter().any(|(_, value)| value == "0"), "{tip:?}");
+}
+
 #[test]
 fn press_icons_follow_input_and_state() {
     let press = Action::new(ActionKind::Press(sqyre_domain::Press::new(

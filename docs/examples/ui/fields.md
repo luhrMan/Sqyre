@@ -118,6 +118,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::a_hotkeys_keys_are_text_as_wide_as_their_names`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
+- the one where a Prompt has no questions, a condition no clauses and a Set no assignments → each of those lines reads "Not set"; a For Each Row with no lists has no line for them
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::an_empty_list_reads_not_set_or_is_left_out`
 - the one where Bag has Gold and Original icons → Bag's option, palette jump and Image Search row lead with Original, and a row naming `Game~Bag~Gold` leads with Gold
   `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
 - the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too
