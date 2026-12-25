@@ -441,11 +441,11 @@ impl TagName {
     }
 }
 
-/// The spelling a group of one segment shows when tags spell it
+/// The spelling a group of one segment shows when two tags spell it
 /// differently: the one that sorts first by code point ("Farm" before
 /// "farm"), so the choice does not depend on load or save order.
-pub fn shared_spelling<'a>(spellings: impl IntoIterator<Item = &'a str>) -> Option<&'a str> {
-    spellings.into_iter().min()
+pub fn shared_spelling<'a>(one: &'a str, other: &'a str) -> &'a str {
+    one.min(other)
 }
 
 impl PartialEq for TagName {
@@ -856,8 +856,8 @@ mod tests {
 
     #[test]
     fn shared_spelling_is_the_first_by_code_point() {
-        assert_eq!(shared_spelling(["farm", "Farm", "FARM"]), Some("FARM"));
-        assert_eq!(shared_spelling(["farm", "Farm"]), Some("Farm"));
-        assert_eq!(shared_spelling([]), None);
+        assert_eq!(shared_spelling("farm", "Farm"), "Farm");
+        assert_eq!(shared_spelling("Farm", "FARM"), "FARM");
+        assert_eq!(shared_spelling("farm", "farm"), "farm");
     }
 }

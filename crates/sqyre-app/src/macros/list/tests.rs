@@ -493,6 +493,23 @@ fn a_broken_macro_lists_untagged_and_deletes() {
 }
 
 #[test]
+fn a_group_shows_its_tags_first_spelling() {
+    let (mut app, _dir) = fixture_app();
+    for (name, tag) in [("Barley", "farm"), ("Oats", "FARM"), ("Rye", "Farm")] {
+        tagged_macro(&mut app, name, &[tag]);
+    }
+    let groups: Vec<_> = app
+        .macro_rows
+        .iter()
+        .filter_map(|row| match row {
+            MacroListRow::Group { label, count, .. } => Some((label.as_str(), *count)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(groups, [("FARM", 3)]);
+}
+
+#[test]
 fn macro_list_group_headers_carry_their_programs_icon() {
     let (mut app, dir) = fixture_app();
     let program = Op::create::<ProgramMeta>(

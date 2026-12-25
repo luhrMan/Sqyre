@@ -122,7 +122,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where tags "Farm / wheat", "farm/Wheat" and "farm//wheat/" are compared → they are one tag; "Farm Wheat" is another  
   `Test: crates/sqyre-domain/src/names.rs::tag_paths_key_segment_by_segment`
 - the one where one tag is spelled "farm", "Farm" and "FARM" → it shows as "FARM"; spelled "farm" and "Farm" → "Farm"  
-  `Test: crates/sqyre-domain/src/names.rs::shared_spelling_is_the_first_by_code_point`
+  `Test: crates/sqyre-domain/src/names.rs::shared_spelling_is_the_first_by_code_point`  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_group_shows_its_tags_first_spelling`
 - the one where tags " game / Raid", "GAME" and "Gamer" follow program "Game" renamed to "Quest", then deleted as "QUEST" → "Quest/Raid" and "Quest", then both are dropped; "Gamer" stays  
   `Test: crates/sqyre-domain/src/entity_refs.rs::a_tag_follows_its_program_spelled_in_another_case`
 - the one where Image Search includes "rare" and excludes "-HOLY" → items tagged "RARE" are searched, and one also tagged "holy" is not  

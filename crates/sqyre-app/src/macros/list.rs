@@ -6,7 +6,7 @@ mod tests;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use sqyre_domain::{kind, EntityId, EntityName, MacroMeta, TagName};
+use sqyre_domain::{kind, shared_spelling, EntityId, EntityName, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op};
 use sqyre_ui::{name_matches, Path, ProblemMark, Segment, SortDir};
@@ -81,9 +81,7 @@ impl SqyreApp {
                     .children
                     .entry(keys[0].clone())
                     .or_insert_with(|| Node::new(spellings[0].to_string()));
-                if spellings[0] < child.label.as_str() {
-                    child.label = spellings[0].to_string();
-                }
+                child.label = shared_spelling(&child.label, spellings[0]).to_string();
                 child.insert(&keys[1..], &spellings[1..], at);
             }
             fn count(&self) -> usize {
