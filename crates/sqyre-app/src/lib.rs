@@ -68,7 +68,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
-use sqyre_domain::{kind, EntityId, EntityName, Resolution, TagName};
+use sqyre_domain::{kind, EntityName, Resolution, TagName};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Replace, Settings};
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
@@ -82,15 +82,13 @@ use catalog::{
     LibraryLookup,
 };
 use confirms::{PendingDelete, PendingReplace};
-use data::draft::{DataDesired, DataDraft};
-use data::entities::data_target_at;
+use data::draft::DataDraft;
+use data::entities::{data_target_at, selection_name};
 use data::images::{DataDerivationKey, PendingImagePick};
 use data::window_picker::{ProgramIcon, WindowPicker};
-use data::DataPage;
-use draft_slot::Rebased;
+use data::{DataEdits, DataPage};
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
-use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use request::Request;
@@ -101,10 +99,10 @@ use settings::SettingsPage;
 use surfaces::Surface;
 use unsaved::{Answer, Then};
 use view::data::{
-    broken_program_path, program_path, window_picker_path, AtlasCandidateRow, AtlasFormView,
-    DataCenterView, DataFormBody, DataFormView, DataPageView, DataSelection, DataTab, ItemFormView,
-    MaskFormView, MatchCheckToolView, NameRowView, OverlayButtonFormView, PlaceFormView,
-    ProgramFormView, ScreenCapView, VariantRow,
+    broken_program_path, window_picker_path, AtlasCandidateRow, AtlasFormView, DataCenterView,
+    DataFormBody, DataFormView, DataPageView, DataSelection, DataTab, ItemFormView, MaskFormView,
+    MatchCheckToolView, NameRowView, OverlayButtonFormView, PlaceFormView, ProgramFormView,
+    ScreenCapView, VariantRow,
 };
 use view::macros::{
     broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, TreePopup,
@@ -193,14 +191,8 @@ pub struct SqyreApp {
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
     data: DataPage,
-    /// The Data Editor draft (program meta or the selected entity).
-    data_draft: Option<DataDraft>,
-    /// The selected program's or entity's name being typed.
-    data_name: NameEdit<DataDesired>,
     /// The selected item's icon variants (derived rows).
     variant_rows: Vec<VariantRow>,
-    /// The variant being renamed inline, with its name text.
-    variant_name: NameEdit<EntityId<kind::Variant>>,
     /// Derived image bytes (read at refresh, never per frame): the
     /// selected variant's, the selected mask's own image, and an
     /// item image the selected mask previews over.
@@ -364,10 +356,7 @@ impl SqyreApp {
             refreshed: 0,
             page: PageKind::Macros,
             data,
-            data_draft: None,
-            data_name: NameEdit::default(),
             variant_rows: Vec::new(),
-            variant_name: NameEdit::default(),
             item_image_bytes: None,
             area_image_bytes: None,
             mask_image_bytes: None,
@@ -474,8 +463,7 @@ impl SqyreApp {
         }
         self.core.library.replace(handle);
         self.macros.reload(&self.core.report);
-        self.data.reload();
-        self.close_data_draft();
+        self.data.reload(&self.core);
         self.close_page_surfaces();
         self.program_window_icon = None;
         self.program_icon = None;
@@ -565,35 +553,13 @@ impl SqyreApp {
         self.derive_followed_tags();
         self.macros.rebuild_list(&self.core.library);
         self.macros.refresh(&self.core);
-        // The Data Editor's caches: the selected program and entity, and
-        // the rows. The data draft rebases like the others when its base
-        // moved.
-        if self.data.follow_selection(&library) {
-            self.close_data_draft();
-        }
-        if let Some(mut draft) = self.data_draft.take() {
-            let rebased = draft.rebase(&library);
-            if rebased == Rebased::Moved {
-                self.core.report.problems.lock().warning(
-                    self.data.scope(),
-                    format!(
-                        "This {} changed elsewhere; your edits still apply on top of the new version",
-                        draft.noun()
-                    ),
-                );
-            }
-            if rebased != Rebased::Gone {
-                self.data_draft = Some(draft);
-            }
-        }
-        if let Some(desired @ DataDesired::Entity(DataSelection::OverlayButton(_))) =
-            self.desired_data()
-        {
-            if let Some(name) = desired.name(&library) {
+        self.data.refresh(&self.core);
+        if self.data.tab() == DataTab::OverlayButtons {
+            let button = self.data.entity();
+            if let Some(name) = button.and_then(|button| selection_name(&library, button)) {
                 self.overlay_current_macro = name;
             }
         }
-        self.data.rebuild_lists(&self.core);
 
         self.core.library.lookup = Arc::new(LibraryLookup::new(library.clone()));
         self.core.library.catalog = Arc::new(LibraryCatalog::new(
@@ -652,7 +618,7 @@ impl SqyreApp {
         } else {
             None
         };
-        let draft = if let Some(DataDraft::OverlayButton(open)) = &self.data_draft {
+        let draft = if let Some(DataDraft::OverlayButton(open)) = self.data.edited() {
             Some(&open.draft.value)
         } else {
             None
@@ -930,7 +896,7 @@ impl SqyreApp {
             return;
         }
         // The tree row menu's mutations (`action-tree.md`).
-        let showing = self.macros_showing();
+        let showing = self.showing(PageKind::Macros);
         if self.macros.row_edited(&mut self.core, path, showing) {
             return;
         }
@@ -993,27 +959,13 @@ impl SqyreApp {
         // picker renames the button; every other edit (form fields,
         // canvases, atlas member edits) re-measures the data draft.
         if self.page == PageKind::Data {
-            if self.data.searched(&mut self.core, path) {
-                return;
-            }
-            if path.has_field("entity-name") || path.has_field("variant-name") {
-                return;
-            }
             if path.has_field("overlay-macro") {
                 if let Some(pick) = self.overlay_macro_pick.take() {
                     self.rename_overlay_button(&pick);
                 }
                 return;
             }
-            if let (Some(Segment::Field("show_when_found")), Some(DataDraft::OverlayButton(open))) =
-                (path.segments().last(), &mut self.data_draft)
-            {
-                if let Some(gate) = &mut open.draft.value.show_when_found {
-                    gate.interval = self.core.settings.value.overlay.gate_interval();
-                }
-            }
-            self.measure_data();
-            if matches!(self.data_draft, Some(DataDraft::Atlas(_))) {
+            if self.data.control_edited(&mut self.core, path) {
                 self.derive_data_images();
             }
             return;
@@ -1061,9 +1013,8 @@ impl SqyreApp {
                 // By path: an action's strip saves its draft, a macro's
                 // strip the meta draft, a variable's strip the variable,
                 // a Data Editor entity's or program's strip the data draft.
-                if let Some(target) = data_target_at(path) {
-                    let _ = target;
-                    return self.data_dirty() && gate.may_change();
+                if data_target_at(path).is_some() {
+                    return self.data.may(path, command, library, &gate);
                 }
                 self.macros.may(path, command, library, &gate)
             }
@@ -1169,7 +1120,7 @@ impl SqyreApp {
                     return;
                 }
                 if data_target_at(path).is_some() {
-                    self.save_data();
+                    self.save_data_edits(DataEdits::Form);
                     return;
                 }
                 self.save_macro_edits(if path.action_id().is_some() {
@@ -1502,15 +1453,8 @@ impl App for SqyreApp {
             };
         let data_page = if self.page == PageKind::Data {
             Some({
-                let program_rename_enabled = self
-                    .data
-                    .program()
-                    .is_some_and(|id| self.command_enabled(&program_path(id), Command::Rename));
                 let entity_path = self.data.scope();
-                let entity_rename_enabled = self.data_draft.as_ref().is_some_and(|draft| {
-                    !matches!(draft, DataDraft::Program(_) | DataDraft::OverlayButton(_))
-                }) && self
-                    .command_enabled(&entity_path, Command::Rename);
+                let rename_enabled = self.command_enabled(&entity_path, Command::Rename);
                 let image_actions_enabled = self.gate().may_change() && self.image_pick.is_none();
                 let variant_rename_enabled = self
                     .data
@@ -1527,7 +1471,7 @@ impl App for SqyreApp {
                     });
                 // The saved image is of the saved place: a moved
                 // box shows the screen under it instead.
-                let area_image = match &self.data_draft {
+                let area_image = match self.data.edited() {
                     Some(DataDraft::SearchArea(open)) => library
                         .draft::<sqyre_domain::SearchArea>(open.draft.target())
                         .filter(|saved| same_place(&saved.value, &open.draft.value))
@@ -1553,7 +1497,6 @@ impl App for SqyreApp {
                         pending.path == broken_program_path() || pending.path.program_id().is_some()
                     })
                     .map(|pending| (pending.path.clone(), pending.message.clone()));
-                let dirty = self.data_dirty();
                 // The running-program row's icon and picker,
                 // resolved before the draft borrow below like the
                 // reference picker (disjoint fields of `self`).
@@ -1571,19 +1514,20 @@ impl App for SqyreApp {
                         fresh: window_open_now,
                     });
                 let shown = self.data.view(library, &self.core.settings.value.ui);
-                let (body, program_form) = match &mut self.data_draft {
+                let dirty = shown.form.dirty;
+                let (body, program_form) = match shown.form.draft {
                     Some(DataDraft::Item(open)) => (
                         DataFormBody::Item(Box::new(ItemFormView {
                             name: NameRowView::new(
-                                &mut self.data_name.text,
+                                shown.form.name,
                                 entity_path.clone(),
-                                entity_rename_enabled,
+                                rename_enabled,
                             ),
                             draft: &mut open.draft,
                             dirty,
                             variants: &self.variant_rows,
                             selected_variant: shown.selected_variant,
-                            renaming: &mut self.variant_name,
+                            renaming: shown.form.renaming,
                             variant_rename_enabled,
                             pick_enabled: image_actions_enabled,
                             image_bytes: self.item_image_bytes.clone(),
@@ -1595,9 +1539,9 @@ impl App for SqyreApp {
                     Some(DataDraft::Point(open)) => (
                         DataFormBody::Point(Box::new(PlaceFormView {
                             name: NameRowView::new(
-                                &mut self.data_name.text,
+                                shown.form.name,
                                 entity_path.clone(),
-                                entity_rename_enabled,
+                                rename_enabled,
                             ),
                             editor: sqyre_ui::PointEditor {
                                 point: &mut open.draft.value,
@@ -1612,9 +1556,9 @@ impl App for SqyreApp {
                     Some(DataDraft::SearchArea(open)) => (
                         DataFormBody::SearchArea(Box::new(PlaceFormView {
                             name: NameRowView::new(
-                                &mut self.data_name.text,
+                                shown.form.name,
                                 entity_path.clone(),
-                                entity_rename_enabled,
+                                rename_enabled,
                             ),
                             editor: sqyre_ui::SearchAreaEditor {
                                 area: &mut open.draft.value,
@@ -1630,9 +1574,9 @@ impl App for SqyreApp {
                     Some(DataDraft::Mask(open)) => (
                         DataFormBody::Mask(Box::new(MaskFormView {
                             name: NameRowView::new(
-                                &mut self.data_name.text,
+                                shown.form.name,
                                 entity_path.clone(),
-                                entity_rename_enabled,
+                                rename_enabled,
                             ),
                             editor: sqyre_ui::MaskEditor {
                                 mask: &mut open.draft.value,
@@ -1652,9 +1596,9 @@ impl App for SqyreApp {
                     Some(DataDraft::Atlas(open)) => (
                         DataFormBody::Atlas(Box::new(AtlasFormView {
                             name: NameRowView::new(
-                                &mut self.data_name.text,
+                                shown.form.name,
                                 entity_path.clone(),
-                                entity_rename_enabled,
+                                rename_enabled,
                             ),
                             draft: &mut open.draft,
                             dirty,
@@ -1677,9 +1621,9 @@ impl App for SqyreApp {
                         DataFormBody::None(""),
                         Some(ProgramFormView {
                             name: NameRowView::new(
-                                &mut self.data_name.text,
+                                shown.form.name,
                                 entity_path.clone(),
-                                program_rename_enabled,
+                                rename_enabled,
                             ),
                             draft: Some(&mut open.draft),
                             dirty,

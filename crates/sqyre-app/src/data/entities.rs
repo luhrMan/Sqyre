@@ -9,13 +9,12 @@ use sqyre_domain::{
     OpKind, Point, Program, ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
 };
 use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
-use sqyre_ui::{Command, Intent, Path, Segment};
+use sqyre_ui::{Command, Path, Segment};
 
 use crate::confirms::PendingRename;
 use crate::core::Core;
 use crate::data::draft::DataDesired;
 use crate::data::lists::active_bucket;
-use crate::unsaved::{Edits, Then};
 use crate::view::data::{program_path, DataSelection};
 use crate::SqyreApp;
 
@@ -371,79 +370,6 @@ pub(super) fn duplicate(core: &mut Core, target: DataTarget) -> Option<DataTarge
 }
 
 impl SqyreApp {
-    /// Rename the entity `path` names to the name-row text, one
-    /// commit (every reference and file follows in persist). A
-    /// variant's rename is two-phase: the row menu's Rename only
-    /// opens its inline editor; Enter in the editor commits.
-    pub(crate) fn rename_data(&mut self, target: DataTarget) {
-        match target {
-            DataTarget::Variant(program, item, id) => {
-                if self.variant_name.of() != Some(id) {
-                    let lost = match self.variant_name.is_dirty() {
-                        true => vec![Edits::VariantName],
-                        false => Vec::new(),
-                    };
-                    let again = Intent::Run(target.path(), Command::Rename);
-                    if self.ask_first(lost, Then::Do(again)) {
-                        return;
-                    }
-                    let library = self.core.library.handle.library();
-                    let variants = library.variants(item);
-                    if let Some((name, ())) = variants.and_then(|variants| variants.by_id(id)) {
-                        self.variant_name.follow(id, name.as_str());
-                        self.data.selection.variant = Some(id);
-                    }
-                    return;
-                }
-                let to =
-                    EntityName::<kind::Variant>::new(self.variant_name.text.trim().to_string());
-                let current = self
-                    .core
-                    .library
-                    .handle
-                    .library()
-                    .variants(item)
-                    .and_then(|variants| variants.by_id(id))
-                    .map(|(name, ())| name.clone());
-                if current.as_ref() == Some(&to) {
-                    self.variant_name.close();
-                    return;
-                }
-                let pending = PendingRename::Variant { id, to };
-                let scope = DataTarget::Variant(program, item, id).path();
-                self.commit_rename(&pending, &scope);
-            }
-            DataTarget::Program(id) => {
-                let to = EntityName::<kind::Program>::new(self.data_name.text.trim().to_string());
-                let current = self
-                    .core
-                    .library
-                    .handle
-                    .library()
-                    .programs()
-                    .by_id(id)
-                    .map(|(name, _)| name.clone());
-                if current.as_ref() == Some(&to) {
-                    return;
-                }
-                let pending = PendingRename::Program { id, to };
-                self.commit_rename(&pending, &program_path(id));
-            }
-            // Not a Rename-command kind: its macro picker renames it
-            // (see `rename_overlay_button`).
-            DataTarget::Entity(_, DataSelection::OverlayButton(_)) => {}
-            DataTarget::Entity(_, entity) => {
-                let to = self.data_name.text.trim().to_string();
-                let library = self.core.library.handle.library();
-                if selection_name(library, entity).as_deref() == Some(to.as_str()) {
-                    return;
-                }
-                let pending = PendingRename::Entity { entity, to };
-                self.commit_rename(&pending, &target.path());
-            }
-        }
-    }
-
     /// Point the selected overlay button at the macro `picked`:
     /// choosing another macro in its form renames the button (its
     /// name is its macro's), through the rename door — there is

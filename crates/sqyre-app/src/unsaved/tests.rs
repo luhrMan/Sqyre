@@ -8,9 +8,9 @@ use sqyre_ui::{App, Command, Intent, Path, Segment, ViewCx as _};
 use super::Answer;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, edit_action, edit_macro_settings,
-    edit_yaml, fixture_app, insert_action, macros_view, select_program, set_global_delay,
-    tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, data_view, edit_action, edit_data,
+    edit_macro_settings, edit_yaml, fixture_app, insert_action, macros_view, select_program,
+    set_global_delay, tagged_macro,
 };
 use crate::view::data::DataSelection;
 use crate::view::macros::{MacroCenterKind, TreePopup};
@@ -72,12 +72,12 @@ fn a_typed_name_is_asked_about() {
     let game = commit_program(&mut app, "Game");
     let gem = commit_item(&mut app, game, "Gem");
     app.apply(vec![Intent::Select(DataSelection::Item(gem).path(game))]);
-    app.data_name.text = "Ruby".to_string();
+    *data_view(&mut app).form.name = "Ruby".to_string();
     app.apply(vec![Intent::Select(PageKind::Macros.path())]);
     assert_eq!(question(&app), "Save your changes to the name of “Gem”?");
     answer(&mut app, Answer::Discard);
     app.apply(vec![away]);
-    assert_eq!(app.data_name.text, "Gem");
+    assert_eq!(data_view(&mut app).form.name, "Gem");
 }
 
 /// A name that is taken asks its own question; the user stays with it.
@@ -335,11 +335,10 @@ fn moving_an_edited_overlay_button_asks_first() {
         Intent::Run(Path::named("center"), Command::New),
     ]);
     tagged_macro(&mut app, "Bake", &[]);
-    match app.data_draft.as_mut().expect("the button's form") {
+    edit_data(&mut app, |draft| match draft {
         DataDraft::OverlayButton(open) => open.draft.value.x = 123.0,
         other => panic!("a {}", other.noun()),
-    }
-    app.measure_data();
+    });
     app.rename_overlay_button("Bake");
     assert_eq!(
         question(&app),

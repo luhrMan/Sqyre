@@ -7,7 +7,7 @@ use sqyre_domain::{
 use sqyre_persist::{DataDir, InItem, InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
-use crate::data;
+use crate::data::{self, draft::DataDraft};
 use crate::macros::{MacroEdits, Shown};
 use crate::run::RunState;
 use crate::settings::action_defaults::new_action;
@@ -209,7 +209,6 @@ pub(crate) fn open_data_editor(app: SqyreApp) -> sqyre_ui::test::Harness<SqyreAp
 /// rebuilds on the next frame).
 pub(crate) fn select_program(app: &mut SqyreApp, id: EntityId<kind::Program>) {
     app.data.select(&app.core, &program_path(id));
-    app.data_draft = None;
 }
 
 /// A 1x1 red RGBA PNG, the picked file's bytes.
@@ -480,6 +479,17 @@ pub(crate) fn macro_rows(app: &mut SqyreApp) -> &[MacroListRow] {
 pub(crate) fn data_view(app: &mut SqyreApp) -> data::Shown<'_> {
     let library = app.core.library.handle.library();
     app.data.view(library, &app.core.settings.value.ui)
+}
+
+/// The Data Editor's open form.
+pub(crate) fn data_draft(app: &mut SqyreApp) -> &mut DataDraft {
+    data_view(app).form.draft.expect("the form")
+}
+
+/// Change what the Data Editor's open form edits.
+pub(crate) fn edit_data(app: &mut SqyreApp, edit: impl FnOnce(&mut DataDraft)) {
+    edit(data_draft(app));
+    app.data.control_edited(&mut app.core, &Path::root());
 }
 
 /// The Macros page's own parts as they show, to read and edit through.

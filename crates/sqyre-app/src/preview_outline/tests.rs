@@ -5,7 +5,8 @@ use sqyre_ui::Path;
 
 use crate::data::draft::DataDraft;
 use crate::test_support::{
-    app_with_macro, commit_program, data_view, open_data_editor, program_named, select_program,
+    app_with_macro, commit_program, data_draft, data_view, open_data_editor, program_named,
+    select_program,
 };
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
@@ -43,7 +44,7 @@ fn the_edited_place_is_outlined_and_the_one_under_the_pointer_first() {
     harness.run_steps(2);
     let saved = harness.state().previewed_place().expect("outlined");
     // An edit moves the outline before it is saved.
-    let Some(DataDraft::SearchArea(open)) = &mut harness.state_mut().data_draft else {
+    let DataDraft::SearchArea(open) = data_draft(harness.state_mut()) else {
         panic!("the area's draft");
     };
     let left = open.draft.value.left_x.as_literal_i32().expect("a number");

@@ -5,16 +5,23 @@ pub(crate) mod draft;
 pub(crate) mod entities;
 pub(crate) mod images;
 pub(crate) mod lists;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod outline;
 pub(crate) mod tools;
 pub(crate) mod window_picker;
 
 use sqyre_domain::{kind, Coordinates, EntityId, EntityName, Resolution};
 use sqyre_persist::{Library, Op, UiSettings};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_ports::DesktopRect;
 use sqyre_ui::{Command, Path, Segment};
 
+use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData};
+use crate::forms::Showing;
 use crate::gate::Gate;
 use crate::view::data::{program_path, DataSelection, DataTab};
+use draft::{DataDesired, DataDraft, Form, WindowIcon};
 use entities::{data_target_at, name_in, DataTarget};
 use lists::{active_bucket, Lists};
 
@@ -26,6 +33,7 @@ pub(crate) struct DataPage {
     tab: DataTab,
     selection: Selection,
     lists: Lists,
+    form: Form,
 }
 
 /// What is selected on the page. It belongs to the loaded library; a
@@ -47,10 +55,19 @@ pub(crate) struct Place {
     selection: Selection,
 }
 
+/// What on the page holds edits until they are saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DataEdits {
+    Form,
+    Name,
+    VariantName,
+}
+
 /// What the page's own parts put in its view.
 pub(crate) struct Shown<'a> {
     pub(crate) tab: DataTab,
     pub(crate) lists: lists::Shown<'a>,
+    pub(crate) form: draft::Shown<'a>,
     /// The selected program that does not load: its name and why.
     pub(crate) broken: Option<(String, String)>,
     pub(crate) selected_path: Option<Path>,
@@ -64,13 +81,15 @@ impl DataPage {
             tab: DataTab::Programs,
             selection: Selection::default(),
             lists: Lists::new(ui),
+            form: Form::default(),
         }
     }
 
     /// Start anew, for a freshly loaded library.
-    pub(crate) fn reload(&mut self) {
+    pub(crate) fn reload(&mut self, core: &Core) {
         self.selection = Selection::default();
         self.lists.reload();
+        self.form.reload(core);
     }
 
     /// Take the item list's order from other settings.
@@ -78,10 +97,19 @@ impl DataPage {
         self.lists.follow_settings(ui);
     }
 
-    /// Follow a library change: a selected program that is gone gives way
-    /// to the first one, and an entity its program no longer holds is not
-    /// selected any more. Whether either was gone.
-    pub(crate) fn follow_selection(&mut self, library: &Library) -> bool {
+    /// Follow a library change under the page.
+    pub(crate) fn refresh(&mut self, core: &Core) {
+        if self.follow_selection(core.library.handle.library()) {
+            self.form.close(core);
+        }
+        self.form.rebase(core, self.scope());
+        self.rebuild_lists(core);
+    }
+
+    /// A selected program that is gone gives way to the first one, and an
+    /// entity its program no longer holds is not selected any more. Whether
+    /// either was gone.
+    fn follow_selection(&mut self, library: &Library) -> bool {
         let Selection {
             program,
             broken,
@@ -128,11 +156,6 @@ impl DataPage {
         self.tab
     }
 
-    /// The selected program, when one that loads is.
-    pub(crate) fn program(&self) -> Option<ProgramId> {
-        self.selection.program
-    }
-
     /// The selected entity.
     pub(crate) fn entity(&self) -> Option<DataSelection> {
         self.selection.entity
@@ -147,10 +170,88 @@ impl DataPage {
         Some(DataTarget::Variant(program, item, variant))
     }
 
-    /// The entity under the pointer in the tab's list.
+    /// The point or search area that the Points or Search Areas tab shows,
+    /// where it is on the desktop: the one under the pointer, else the one
+    /// being edited, as its form has it.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn hovered(&self) -> Option<DataSelection> {
-        self.lists.hovered()
+    pub(crate) fn outlined_place(&self, core: &Core) -> Option<DesktopRect> {
+        // Not Screen Cap's: the box would be in its picture.
+        let shown = |entity: &DataSelection| {
+            entity.tab() == self.tab && matches!(self.tab, DataTab::Points | DataTab::SearchAreas)
+        };
+        let hovered = self.lists.hovered().filter(shown);
+        let entity = hovered.or(self.selection.entity.filter(shown))?;
+        let edited = self.form.edits() == Some(DataDesired::Entity(entity));
+        let draft = self.form.draft().filter(|_| edited);
+        outline::place_of(core, self.selection.program?, entity, draft)
+    }
+
+    /// What the form on show should edit: the selected program on the
+    /// Programs tab, else the selected entity.
+    fn wanted(&self) -> Option<DataDesired> {
+        let Selection {
+            program, entity, ..
+        } = self.selection;
+        match self.tab {
+            DataTab::Programs => program.map(DataDesired::Program),
+            DataTab::ScreenCap | DataTab::MatchCheck => None,
+            DataTab::Items
+            | DataTab::Points
+            | DataTab::SearchAreas
+            | DataTab::Masks
+            | DataTab::Atlases
+            | DataTab::OverlayButtons => entity
+                .filter(|entity| entity.tab() == self.tab)
+                .map(DataDesired::Entity),
+        }
+    }
+
+    /// A program's form is in the middle, an entity's in the right panel.
+    fn form_shown(&self, showing: Showing) -> bool {
+        showing.page
+            && match self.wanted() {
+                Some(DataDesired::Program(_)) => true,
+                Some(DataDesired::Entity(_)) => showing.right_panel,
+                None => false,
+            }
+    }
+
+    /// Edit what has its form on show, and nothing else. Whether another
+    /// form opened.
+    pub(crate) fn sync_form(&mut self, core: &Core, showing: Showing) -> bool {
+        let wanted = self.wanted().filter(|_| self.form_shown(showing));
+        self.open_form(core, wanted)
+    }
+
+    fn open_form(&mut self, core: &Core, wanted: Option<DataDesired>) -> bool {
+        let another = self.form.follow(core, wanted);
+        let entity = matches!(wanted, Some(DataDesired::Entity(_)));
+        if another && entity && self.form.draft().is_none() {
+            self.selection.entity = None;
+        }
+        another
+    }
+
+    /// Keep the name fields on what is selected.
+    pub(crate) fn sync_names(&mut self, library: &Library, showing: Showing) {
+        let renamed = self.renamed_variant(library);
+        let renamed = renamed.filter(|_| self.form_shown(showing));
+        self.form.sync_names(library, self.wanted(), renamed);
+    }
+
+    /// The icon variant being renamed, while its item is selected.
+    fn renamed_variant(&self, library: &Library) -> Option<DataTarget> {
+        let id = self.form.named_variant()?;
+        let Some(DataSelection::Item(item)) = self.selection.entity else {
+            return None;
+        };
+        library.variants(item)?.by_id(id)?;
+        Some(DataTarget::Variant(self.selection.program?, item, id))
+    }
+
+    /// What the form on show edits, as it has it.
+    pub(crate) fn edited(&self) -> Option<&DataDraft> {
+        self.form.draft()
     }
 
     /// Where the form on show is commanded and reported at.
@@ -329,7 +430,9 @@ impl DataPage {
         library: &Library,
         gate: &Gate,
     ) -> bool {
-        let can = if path.has_field("broken-program") {
+        let can = if command == Command::Save {
+            self.form.is_dirty()
+        } else if path.has_field("broken-program") {
             // Deleting is all a program that does not load offers.
             command == Command::Delete && self.selection.broken.is_some()
         } else {
@@ -356,18 +459,114 @@ impl DataPage {
         data_target_at(path)?.delete_op(library)
     }
 
-    /// Whether `path` is a list's search row, whose list then follows.
-    pub(crate) fn searched(&mut self, core: &mut Core, path: &Path) -> bool {
-        if !path.has_field("search") {
+    /// A control of the page changed: a list's search, a name, else a
+    /// field of the form. Whether an atlas was edited, whose members are
+    /// then others.
+    pub(crate) fn control_edited(&mut self, core: &mut Core, path: &Path) -> bool {
+        if path.has_field("search") {
+            if path.has_named("list") {
+                self.rebuild_programs(core);
+            } else {
+                self.lists.keep_sort(&mut core.settings.value.ui, self.tab);
+                self.rebuild_entities(core);
+            }
             return false;
         }
-        if path.has_named("list") {
-            self.rebuild_programs(core);
-        } else {
-            self.lists.keep_sort(&mut core.settings.value.ui, self.tab);
-            self.rebuild_entities(core);
+        if path.has_field("entity-name") || path.has_field("variant-name") {
+            return false;
         }
-        true
+        self.form.edited(core, path);
+        matches!(self.form.draft(), Some(DataDraft::Atlas(_)))
+    }
+
+    /// Save the form's edits, a program's with the icon of the `window` it
+    /// was bound to. Whether they landed.
+    pub(crate) fn save_form(&mut self, core: &mut Core, window: Option<&WindowIcon>) -> bool {
+        let landed = self.form.save(core, self.scope(), window);
+        if landed {
+            self.open_form(core, self.wanted());
+        }
+        landed
+    }
+
+    /// Whether renaming `target` starts with a click: an icon variant's
+    /// name is typed in its row, which has to open first.
+    pub(crate) fn names_in_row(&self, target: DataTarget) -> bool {
+        match target {
+            DataTarget::Variant(_, _, id) => self.form.named_variant() != Some(id),
+            DataTarget::Program(_) | DataTarget::Entity(_, _) => false,
+        }
+    }
+
+    /// Type the name of the icon variant `target` in its row.
+    pub(crate) fn name_in_row(&mut self, library: &Library, target: DataTarget) {
+        if let (DataTarget::Variant(_, _, id), Some(name)) = (target, target.name(library)) {
+            self.form.name_variant(id, &name);
+            self.selection.variant = Some(id);
+        }
+    }
+
+    /// The rename of `target` to the name typed for it, unless that is its
+    /// name: an icon variant's row then closes.
+    pub(crate) fn renaming(
+        &mut self,
+        library: &Library,
+        target: DataTarget,
+    ) -> Option<PendingRename> {
+        let rename = self.form.renaming(library, target);
+        if rename.is_none() && matches!(target, DataTarget::Variant(_, _, _)) {
+            self.form.close_variant_name();
+        }
+        rename
+    }
+
+    /// The name typed for an icon variant was saved.
+    pub(crate) fn variant_renamed(&mut self) {
+        self.form.close_variant_name();
+    }
+
+    /// Whether `edits` holds something to save.
+    pub(crate) fn is_unsaved(&self, edits: DataEdits) -> bool {
+        self.form.is_unsaved(edits)
+    }
+
+    /// Whether the form `edits` was opened for is still on show.
+    pub(crate) fn is_shown(&self, edits: DataEdits, library: &Library, showing: Showing) -> bool {
+        self.form_shown(showing)
+            && match edits {
+                DataEdits::Form => self.form.edits() == self.wanted(),
+                DataEdits::Name => self.form.named() == self.wanted(),
+                DataEdits::VariantName => self.renamed_variant(library).is_some(),
+            }
+    }
+
+    /// Whether `library` no longer holds what `edits` are of.
+    pub(crate) fn edits_gone_in(&self, edits: DataEdits, library: &Library) -> bool {
+        self.form.edits_gone_in(edits, library)
+    }
+
+    /// What `edits` name anew; the form's own edits name nothing.
+    pub(crate) fn named_by(&self, edits: DataEdits, library: &Library) -> Option<DataTarget> {
+        match edits {
+            DataEdits::Form => None,
+            DataEdits::Name => {
+                let program = self.selection.program?;
+                Some(match self.form.named()? {
+                    DataDesired::Program(id) => DataTarget::Program(id),
+                    DataDesired::Entity(entity) => DataTarget::Entity(program, entity),
+                })
+            }
+            DataEdits::VariantName => self.renamed_variant(library),
+        }
+    }
+
+    pub(crate) fn drop_edits(&mut self, core: &Core, edits: DataEdits) {
+        self.form.drop_edits(core, edits);
+    }
+
+    /// `edits` in words, as a question names them.
+    pub(crate) fn describe_edits(&self, edits: DataEdits, library: &Library) -> String {
+        self.form.describe_edits(edits, library)
     }
 
     pub(crate) fn place(&self) -> Place {
@@ -402,6 +601,7 @@ impl DataPage {
             program_selected: program.is_some(),
             selected_variant: *variant,
             lists: self.lists.view(self.tab, &self.selection, ui),
+            form: self.form.view(),
         }
     }
 }

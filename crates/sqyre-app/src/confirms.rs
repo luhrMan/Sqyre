@@ -9,7 +9,8 @@ use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEnti
 use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
 use sqyre_ui::{Command, Intent, Path};
 
-use crate::data::entities::selection_name;
+use crate::data::entities::{selection_name, DataTarget};
+use crate::data::DataEdits;
 use crate::macros::{MacroEdits, Saving, YamlName};
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
@@ -77,6 +78,27 @@ impl SqyreApp {
         }
     }
 
+    /// Save `edits` of the Data Editor.
+    pub(crate) fn save_data_edits(&mut self, edits: DataEdits) {
+        match edits {
+            DataEdits::Form => {
+                let window = self.program_window_icon.as_ref();
+                if self.data.save_form(&mut self.core, window) {
+                    // The saved value moved: file-derived state (the
+                    // saved process icon's gate included) re-derives
+                    // on the next frame.
+                    self.data_derived_for = None;
+                }
+            }
+            DataEdits::Name | DataEdits::VariantName => {
+                let library = self.core.library.handle.library();
+                if let Some(target) = self.data.named_by(edits, library) {
+                    self.rename_data(target);
+                }
+            }
+        }
+    }
+
     /// Save the YAML Builder's text. Unless `overwrite`, a macro that
     /// changed under the text asks first.
     pub(crate) fn save_yaml(&mut self, overwrite: bool) {
@@ -106,6 +128,24 @@ impl SqyreApp {
         let library = self.core.library.handle.library();
         if let Some(pending) = self.macros.renaming(library, id) {
             self.commit_rename(&pending, &Path::macro_(id));
+        }
+    }
+
+    /// Rename a program, one of its entities or an icon variant to the name
+    /// typed for it, one commit (every reference and file follows in
+    /// persist).
+    pub(crate) fn rename_data(&mut self, target: DataTarget) {
+        if self.data.names_in_row(target) {
+            let again = Then::Do(Intent::Run(target.path(), Command::Rename));
+            if !self.ask_before_variant_name(again) {
+                self.data
+                    .name_in_row(self.core.library.handle.library(), target);
+            }
+            return;
+        }
+        let library = self.core.library.handle.library();
+        if let Some(pending) = self.data.renaming(library, target) {
+            self.commit_rename(&pending, &target.path());
         }
     }
 
@@ -504,7 +544,7 @@ impl SqyreApp {
     fn after_rename(&mut self, pending: &PendingRename) {
         match pending {
             PendingRename::Variant { .. } => {
-                self.variant_name.close();
+                self.data.variant_renamed();
             }
             PendingRename::OverlayButton {
                 program, picked, ..

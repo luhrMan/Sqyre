@@ -4,15 +4,12 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::kind;
 use sqyre_persist::{Library, Replace};
 use sqyre_ui::{Command, Intent, Path};
 
 use crate::confirms::PendingRename;
-use crate::data::entities::DataTarget;
-use crate::data::{self, draft::DataDesired};
+use crate::data::{self, DataEdits};
 use crate::macros::{self, MacroEdits};
-use crate::view::data::DataSelection;
 use crate::view::macros::TreePopup;
 use crate::view::overlays::{push_listed, UnsavedPrompt};
 use crate::view::PageKind;
@@ -22,9 +19,7 @@ use crate::SqyreApp;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Edits {
     Macro(MacroEdits),
-    Data,
-    DataName,
-    VariantName,
+    Data(DataEdits),
 }
 
 impl Edits {
@@ -35,9 +30,9 @@ impl Edits {
         Self::Macro(MacroEdits::Name),
         Self::Macro(MacroEdits::Settings),
         Self::Macro(MacroEdits::Variable),
-        Self::Data,
-        Self::DataName,
-        Self::VariantName,
+        Self::Data(DataEdits::Form),
+        Self::Data(DataEdits::Name),
+        Self::Data(DataEdits::VariantName),
         Self::Macro(MacroEdits::Yaml),
     ];
 }
@@ -101,36 +96,20 @@ impl SqyreApp {
     fn is_unsaved(&self, edits: Edits) -> bool {
         match edits {
             Edits::Macro(edits) => self.macros.is_unsaved(edits),
-            Edits::Data => self.data_dirty(),
-            Edits::DataName => self.data_name.is_dirty(),
-            Edits::VariantName => self.variant_name.is_dirty(),
+            Edits::Data(edits) => self.data.is_unsaved(edits),
         }
     }
 
     /// Whether the form `edits` was opened for is still on show.
     fn is_shown(&self, edits: Edits) -> bool {
         match edits {
-            Edits::Macro(edits) => self.macros.is_shown(edits, self.macros_showing()),
-            Edits::Data => {
-                self.data_form_shown()
-                    && self.data_draft.as_ref().map(|d| d.edits()) == self.desired_data()
+            Edits::Macro(edits) => self.macros.is_shown(edits, self.showing(PageKind::Macros)),
+            Edits::Data(edits) => {
+                let library = self.core.library.handle.library();
+                self.data
+                    .is_shown(edits, library, self.showing(PageKind::Data))
             }
-            Edits::DataName => self.data_form_shown() && self.data_name.of() == self.desired_data(),
-            Edits::VariantName => self.data_form_shown() && self.renamed_variant().is_some(),
         }
-    }
-
-    /// The icon variant being renamed, while its item's form is the one open.
-    pub(crate) fn renamed_variant(&self) -> Option<DataTarget> {
-        let id = self.variant_name.of()?;
-        let (Some(program), Some(DataSelection::Item(item))) =
-            (self.data.program(), self.data.entity())
-        else {
-            return None;
-        };
-        let variants = self.core.library.handle.library().variants(item)?;
-        variants.by_id(id)?;
-        Some(DataTarget::Variant(program, item, id))
     }
 
     fn unsaved(&self, which: impl Fn(Edits) -> bool) -> Vec<Edits> {
@@ -148,18 +127,7 @@ impl SqyreApp {
     pub(crate) fn unsaved_gone_in(&self, library: &Library) -> Vec<Edits> {
         self.unsaved(|edits| match edits {
             Edits::Macro(edits) => self.macros.edits_gone_in(edits, library),
-            Edits::Data => {
-                let draft = self.data_draft.as_ref();
-                draft.is_some_and(|draft| draft.edits().name(library).is_none())
-            }
-            Edits::DataName => {
-                let of = self.data_name.of();
-                of.is_some_and(|of| of.name(library).is_none())
-            }
-            Edits::VariantName => {
-                let of = self.variant_name.of();
-                of.is_some_and(|id| library.target::<kind::Variant>(id).is_none())
-            }
+            Edits::Data(edits) => self.data.edits_gone_in(edits, library),
         })
     }
 
@@ -215,6 +183,13 @@ impl SqyreApp {
     pub(crate) fn ask_before_yaml(&mut self, then: Then) -> bool {
         let lost = self
             .unsaved(|edits| matches!(edits, Edits::Macro(MacroEdits::Action | MacroEdits::Name)));
+        self.ask_first(lost, then)
+    }
+
+    /// Ask about the name typed for another icon variant than the one about
+    /// to be renamed.
+    pub(crate) fn ask_before_variant_name(&mut self, then: Then) -> bool {
+        let lost = self.unsaved(|edits| edits == Edits::Data(DataEdits::VariantName));
         self.ask_first(lost, then)
     }
 
@@ -287,17 +262,7 @@ impl SqyreApp {
             }
             match edits {
                 Edits::Macro(edits) => self.save_macro_edits(*edits),
-                Edits::Data => self.save_data(),
-                Edits::DataName => {
-                    if let Some(target) = self.data_name_target() {
-                        self.rename_data(target);
-                    }
-                }
-                Edits::VariantName => {
-                    if let Some(target) = self.renamed_variant() {
-                        self.rename_data(target);
-                    }
-                }
+                Edits::Data(edits) => self.save_data_edits(*edits),
             }
             self.refresh_if_changed();
             self.sync_names();
@@ -312,9 +277,7 @@ impl SqyreApp {
     fn drop_unsaved(&mut self, edits: Edits) {
         match edits {
             Edits::Macro(edits) => self.macros.drop_edits(&self.core.report, edits),
-            Edits::Data => self.close_data_draft(),
-            Edits::DataName => self.data_name.revert(),
-            Edits::VariantName => self.variant_name.close(),
+            Edits::Data(edits) => self.data.drop_edits(&self.core, edits),
         }
     }
 
@@ -322,31 +285,9 @@ impl SqyreApp {
     pub(crate) fn sync_names(&mut self) {
         let library = self.core.library.handle.library();
         self.macros.sync_name(library);
-        let data = self.desired_data();
-        match data.and_then(|of| Some((of, of.name(library)?))) {
-            Some((of, name)) => self.data_name.follow(of, &name),
-            None => self.data_name.close(),
-        }
-        let variant = self.renamed_variant().and_then(|target| match target {
-            DataTarget::Variant(_, item, id) => {
-                let (name, ()) = library.variants(item)?.by_id(id)?;
-                Some((id, name.as_str()))
-            }
-            _ => None,
-        });
-        match variant {
-            Some((id, name)) if self.data_form_shown() => self.variant_name.follow(id, name),
-            _ => self.variant_name.close(),
-        }
-    }
-
-    /// What the Data Editor's name field renames.
-    fn data_name_target(&self) -> Option<DataTarget> {
-        let program = self.data.program()?;
-        Some(match self.data_name.of()? {
-            DataDesired::Program(id) => DataTarget::Program(id),
-            DataDesired::Entity(entity) => DataTarget::Entity(program, entity),
-        })
+        let showing = self.showing(PageKind::Data);
+        self.data
+            .sync_names(self.core.library.handle.library(), showing);
     }
 
     /// `edits` in words, as the question names it.
@@ -354,20 +295,7 @@ impl SqyreApp {
         let library = self.core.library.handle.library();
         match edits {
             Edits::Macro(edits) => self.macros.describe_edits(edits, library),
-            Edits::Data => {
-                let draft = self.data_draft.as_ref();
-                draft.map_or(String::new(), |draft| {
-                    let name = draft.edits().name(library).unwrap_or_default();
-                    format!("{} “{name}”", draft.noun())
-                })
-            }
-            Edits::DataName => {
-                let name = self.data_name.of().and_then(|of| of.name(library));
-                format!("the name of “{}”", name.unwrap_or_default())
-            }
-            Edits::VariantName => {
-                format!("the name of icon variant “{}”", self.variant_name.saved)
-            }
+            Edits::Data(edits) => self.data.describe_edits(edits, library),
         }
     }
 

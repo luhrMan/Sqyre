@@ -7,6 +7,7 @@ use sqyre_ports::{FocusError, ProcessIcon};
 
 use crate::data::draft::DataDraft;
 use crate::data::window_picker::ProgramIcon;
+use crate::data::DataEdits;
 use crate::test_support::{
     commit_bound_program, commit_program, data_view, fixture_app, open_data_editor, select_program,
 };
@@ -15,7 +16,7 @@ use crate::SqyreApp;
 
 /// The selected program draft's binding.
 fn program_binding(app: &SqyreApp) -> (String, String) {
-    match &app.data_draft {
+    match app.data.edited() {
         Some(DataDraft::Program(open)) => (
             open.draft.value.process_path.clone(),
             open.draft.value.window_title.clone(),
@@ -165,7 +166,10 @@ fn window_picker_pick_sets_the_draft_binding() {
         ("/games/farm".to_string(), "Farm Game".to_string()),
         "the pick wrote the draft binding"
     );
-    assert!(state.data_dirty(), "the draft is dirty until Save");
+    assert!(
+        state.data.is_unsaved(DataEdits::Form),
+        "the draft is dirty until Save"
+    );
     assert!(state.window_picker.is_none(), "the picker closed on pick");
     assert!(
         matches!(&state.program_icon, Some(ProgramIcon::Window(picked)) if *picked == icon),
@@ -311,7 +315,10 @@ fn window_picker_escape_closes_without_picking() {
     let state = harness.state();
     assert!(state.window_picker.is_none(), "Esc closed the picker");
     assert_eq!(program_binding(state), (String::new(), String::new()));
-    assert!(!state.data_dirty(), "nothing was picked");
+    assert!(
+        !state.data.is_unsaved(DataEdits::Form),
+        "nothing was picked"
+    );
 }
 
 #[test]
@@ -332,7 +339,10 @@ fn running_program_clear_empties_the_binding() {
         (String::new(), String::new()),
         "clear emptied both fields"
     );
-    assert!(state.data_dirty(), "clearing is a draft edit");
+    assert!(
+        state.data.is_unsaved(DataEdits::Form),
+        "clearing is a draft edit"
+    );
     assert!(state.program_icon.is_none(), "no icon stands unbound");
     assert!(
         !harness.has_label("/games/farm"),

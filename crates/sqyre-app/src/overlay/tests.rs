@@ -245,7 +245,7 @@ fn hub_button_can_be_disabled() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        match &state.data_draft {
+        match state.data.edited() {
             Some(DataDraft::OverlayButton(open)) => {
                 assert!(!open.draft.value.enabled, "the hub draft is disabled");
             }

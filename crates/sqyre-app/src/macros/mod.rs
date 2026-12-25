@@ -25,6 +25,7 @@ use sqyre_ui::{Command, Path, Segment, TreeMove, TreeRow};
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform, Report};
 use crate::field_path::{key_field_at, FieldEdit, FieldValue};
+use crate::forms::Showing;
 use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
 use crate::view::macros::{
@@ -100,16 +101,6 @@ impl Place {
             self.actions.deselect();
         }
     }
-}
-
-/// How much of the page the window shows.
-#[derive(Clone, Copy)]
-pub(crate) struct Showing {
-    /// It is the page on show.
-    pub(crate) page: bool,
-    pub(crate) right_panel: bool,
-    /// A question about unsaved edits covers the toolbar's popup.
-    pub(crate) asking: bool,
 }
 
 /// What on the page holds edits until they are saved.

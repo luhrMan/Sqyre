@@ -5,9 +5,7 @@ use sqyre_domain::{kind, CoordRef, EntityKind, ProgramEntityKind};
 use sqyre_ports::outline_geometry::marker_rect;
 use sqyre_ports::DesktopRect;
 
-use crate::data::draft::{DataDesired, DataDraft};
-use crate::placement::{area_rect, placed_area, placed_point, point_place, PlaceCtx};
-use crate::view::data::{DataSelection, DataTab};
+use crate::placement::{area_rect, point_place, PlaceCtx};
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -26,50 +24,13 @@ impl SqyreApp {
             return None;
         }
         match self.page {
-            PageKind::Data => self.previewed_option().or_else(|| self.previewed_entity()),
+            PageKind::Data => {
+                let option = self.previewed_option();
+                option.or_else(|| self.data.outlined_place(&self.core))
+            }
             PageKind::Macros => self.previewed_option(),
             PageKind::Settings => None,
         }
-    }
-
-    /// The Points or Search Areas tab's place, as its form has it.
-    fn previewed_entity(&self) -> Option<DesktopRect> {
-        // Not Screen Cap's: the box would be in its picture.
-        let shown = |selection: &DataSelection| {
-            selection.tab() == self.data.tab()
-                && matches!(self.data.tab(), DataTab::Points | DataTab::SearchAreas)
-        };
-        let hovered = self.data.hovered().filter(shown);
-        let selection = hovered.or(self.data.entity().filter(shown))?;
-        let library = self.core.library.handle.library();
-        let (_, program) = library.programs().by_id(self.data.program()?)?;
-        let draft = self.data_draft.as_ref();
-        let draft = draft.filter(|draft| draft.edits() == DataDesired::Entity(selection));
-        let ctx = PlaceCtx::now(&self.core);
-        program
-            .coordinates
-            .values()
-            .find_map(|recorded| match selection {
-                DataSelection::Point(id) => {
-                    let (_, saved) = recorded.points.by_id(id)?;
-                    let point = match draft {
-                        Some(DataDraft::Point(open)) => &open.draft.value,
-                        _ => saved,
-                    };
-                    let (x, y) = placed_point(recorded, point, &ctx)?;
-                    Some(marker_rect(x, y))
-                }
-                DataSelection::SearchArea(id) => {
-                    let (_, saved) = recorded.search_areas.by_id(id)?;
-                    let area = match draft {
-                        Some(DataDraft::SearchArea(open)) => &open.draft.value,
-                        _ => saved,
-                    };
-                    let (left, top, right, bottom) = placed_area(recorded, area, &ctx)?;
-                    Some(DesktopRect::from_corners(left, top, right, bottom))
-                }
-                _ => None,
-            })
     }
 
     /// The place under the pointer in an open picker.

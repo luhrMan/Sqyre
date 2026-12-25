@@ -5,10 +5,12 @@ use sqyre_persist::{InMacro, Op};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::data::draft::DataDraft;
+use crate::data::DataEdits;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, edit_action, edit_macro_settings,
-    fixture_app, form_action, macro_named, macros_view, problems_at, tagged_macro,
+    answer, app_with_macro, commit_item, commit_program, edit_action, edit_data,
+    edit_macro_settings, fixture_app, form_action, macro_named, macros_view, problems_at,
+    tagged_macro,
 };
 use crate::unsaved::Answer;
 use crate::view::data::{program_path, DataSelection, DataTab};
@@ -35,7 +37,7 @@ fn assert_hiding_asks(
     app.sync_forms();
     let again = |app: &mut SqyreApp| {
         app.apply(back.to_vec());
-        if !app.right_panel_open() {
+        if !app.core.settings.value.ui.right_panel_open {
             app.apply(vec![right_panel_toggle()]);
         }
         assert!(app.leaving.is_none(), "nothing left to ask");
@@ -269,13 +271,14 @@ fn hiding_a_data_editor_form_asks_about_its_edits() {
     let ore = commit_item(&mut app, game, "Ore");
     let item = |id| DataSelection::Item(id).path(game);
     let edit = |app: &mut SqyreApp| {
-        let tags = match app.data_draft.as_mut().expect("the form") {
-            DataDraft::Item(open) => &mut open.draft.value.tags,
-            DataDraft::Program(open) => &mut open.draft.value.tags,
-            other => panic!("a {}", other.noun()),
-        };
-        *tags = vec![sqyre_domain::TagName::new("night")];
-        app.measure_data();
+        edit_data(app, |draft| {
+            let tags = match draft {
+                DataDraft::Item(open) => &mut open.draft.value.tags,
+                DataDraft::Program(open) => &mut open.draft.value.tags,
+                other => panic!("a {}", other.noun()),
+            };
+            *tags = vec![sqyre_domain::TagName::new("night")];
+        });
     };
     let page = Intent::Select(PageKind::Data.path());
     let away = vec![Intent::Select(PageKind::Macros.path())];
@@ -289,7 +292,7 @@ fn hiding_a_data_editor_form_asks_about_its_edits() {
         vec![Intent::Select(item(ore))],
         vec![right_panel_toggle()],
     ];
-    let dirty = SqyreApp::data_dirty;
+    let dirty = |app: &SqyreApp| app.data.is_unsaved(DataEdits::Form);
     assert_hiding_asks(&mut app, &item(gem), edit, dirty, hides, &back);
 
     // A program's form is in the middle, so the right panel is not its.
@@ -304,7 +307,7 @@ fn hiding_a_data_editor_form_asks_about_its_edits() {
     edit(&mut app);
     app.apply(vec![right_panel_toggle()]);
     app.sync_forms();
-    assert!(app.data_dirty(), "still on show");
+    assert!(dirty(&app), "still on show");
 }
 
 /// Undo under a form nobody edited shows what was undone to, with

@@ -7,7 +7,7 @@ use sqyre_persist::Op;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_item, commit_program, first_macro, fixture_app, macro_named,
+    app_with_macro, commit_item, commit_program, data_view, first_macro, fixture_app, macro_named,
     macros_view, tagged_macro,
 };
 use crate::view::data::{program_path, DataSelection};
@@ -360,7 +360,7 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        state.data_name.text = "game".to_string();
+        *data_view(state).form.name = "game".to_string();
         state.apply(vec![Intent::Run(program_path(other_id), Command::Rename)]);
     }
     harness.run_steps(2);
@@ -549,12 +549,12 @@ fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
         app.page = PageKind::Data;
         app.select(&DataSelection::Item(sword).path(game));
         app.sync_forms();
-        app.data_name.text = "Gem".to_string();
+        *data_view(&mut app).form.name = "Gem".to_string();
         app.run_command(&DataSelection::Item(sword).path(game), Command::Rename);
         assert!(app.pending_replace.is_some(), "the taken name asks first");
 
         tagged_macro(&mut app, "Elsewhere", &[]);
-        assert_eq!(app.data_name.text, "Gem", "still as typed");
+        assert_eq!(data_view(&mut app).form.name, "Gem", "still as typed");
 
         let intent = match answer {
             "Cancel" => Intent::Close(replace_path()),

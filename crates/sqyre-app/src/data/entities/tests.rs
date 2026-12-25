@@ -6,9 +6,10 @@ use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
 use crate::data::entities::DataTarget;
+use crate::data::DataEdits;
 use crate::test_support::{
-    commit_bound_program, commit_program, find_file, fixture_app, open_data_editor, program_named,
-    tagged_macro,
+    commit_bound_program, commit_program, data_view, edit_data, find_file, fixture_app,
+    open_data_editor, program_named, tagged_macro,
 };
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::PageKind;
@@ -100,15 +101,17 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     // Edit the draft and Save as one commit.
     {
         let state = harness.state_mut();
-        match &mut state.data_draft {
-            Some(DataDraft::Item(open)) => {
+        edit_data(state, |draft| match draft {
+            DataDraft::Item(open) => {
                 open.draft.value.stack_max =
                     StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
             }
             _other => panic!("item draft open"),
-        }
-        state.measure_data();
-        assert!(state.data_dirty(), "edit is dirty by wire bytes");
+        });
+        assert!(
+            state.data.is_unsaved(DataEdits::Form),
+            "edit is dirty by wire bytes"
+        );
         state.apply(vec![Intent::Run(new_path.clone(), Command::Save)]);
     }
     harness.run_steps(2);
@@ -279,7 +282,7 @@ fn data_editor_variant_renames_from_its_row_menu() {
         harness.has_label("Variant name"),
         "the inline rename editor opened"
     );
-    harness.state_mut().variant_name.text.clear();
+    data_view(harness.state_mut()).form.renaming.text.clear();
     harness.run_steps(1);
     harness.type_into_text_box("Variant name", "Shiny");
     harness.run_steps(1);
@@ -310,7 +313,7 @@ fn data_editor_variant_renames_from_its_row_menu() {
     );
 
     // The item's own name field renames on Enter too.
-    harness.state_mut().data_name.text.clear();
+    data_view(harness.state_mut()).form.name.clear();
     harness.run_steps(1);
     harness.type_into_text_box("Name", "Sack");
     harness.run_steps(1);
@@ -609,7 +612,7 @@ fn a_button_newly_shown_when_found_looks_as_often_as_the_setting_says() {
     harness.run_steps(2);
     harness.click_checkbox_label("Show when found");
     harness.run_steps(2);
-    let Some(DataDraft::OverlayButton(open)) = &harness.state().data_draft else {
+    let Some(DataDraft::OverlayButton(open)) = harness.state().data.edited() else {
         panic!("the button's draft");
     };
     let gate = open.draft.value.show_when_found.as_ref().expect("on");

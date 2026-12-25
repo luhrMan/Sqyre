@@ -50,7 +50,7 @@ fn a_picked_area_is_selected_and_its_picture_shown() {
     let shot = app.screen_cap.shot.as_ref().expect("a picture");
     let image = image::load_from_memory(&shot.png).expect("a PNG");
     assert_eq!((image.width(), image.height()), (100, 50));
-    assert!(app.data_draft.is_none(), "a tool edits no search area");
+    assert!(app.data.edited().is_none(), "a tool edits no search area");
     assert!(harness.has_label("Search area picture"));
 }
 

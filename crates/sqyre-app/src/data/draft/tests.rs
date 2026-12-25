@@ -5,8 +5,9 @@ use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
+use crate::data::DataEdits;
 use crate::test_support::{
-    assert_refused_save_keeps_edits, commit_item, commit_mask, tagged_macro,
+    assert_refused_save_keeps_edits, commit_item, commit_mask, data_draft, edit_data, tagged_macro,
 };
 use crate::test_support::{
     commit_atlas_game, commit_bound_program, commit_program, fixture_app, open_data_editor,
@@ -67,13 +68,12 @@ fn data_editor_point_new_edit_and_save_in_its_bucket() {
     };
     {
         let state = harness.state_mut();
-        match &mut state.data_draft {
-            Some(DataDraft::Point(open)) => {
+        edit_data(state, |draft| match draft {
+            DataDraft::Point(open) => {
                 open.draft.value.x = ScalarValue::Int(42);
             }
             _other => panic!("point draft open"),
-        }
-        state.measure_data();
+        });
         state.apply(vec![Intent::Run(point_path, Command::Save)]);
     }
     harness.run_steps(2);
@@ -127,13 +127,12 @@ fn data_editor_mask_form_edits_its_shape() {
     );
     let mask_path = {
         let state = harness.state_mut();
-        match &mut state.data_draft {
-            Some(DataDraft::Mask(open)) => {
+        edit_data(state, |draft| match draft {
+            DataDraft::Mask(open) => {
                 open.draft.value.inverse = true;
             }
             _other => panic!("mask draft open"),
-        }
-        state.measure_data();
+        });
         let path = state.data.scope();
         state.apply(vec![Intent::Run(path.clone(), Command::Save)]);
         path
@@ -218,7 +217,7 @@ fn atlas_member_remove_touches_only_the_draft() {
     harness.run_steps(2);
     {
         let state = harness.state();
-        match &state.data_draft {
+        match state.data.edited() {
             Some(DataDraft::Atlas(open)) => {
                 assert!(
                     open.draft.value.members.is_empty(),
@@ -227,7 +226,10 @@ fn atlas_member_remove_touches_only_the_draft() {
             }
             _other => panic!("atlas draft open"),
         }
-        assert!(state.data_dirty(), "removing dirties the atlas draft");
+        assert!(
+            state.data.is_unsaved(DataEdits::Form),
+            "removing dirties the atlas draft"
+        );
         let library = state.core.library.handle.library().clone();
         let (_, program) = library.programs().by_id(program_id).expect("Game");
         let (_, _, atlas) = program
@@ -315,14 +317,17 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
     harness.run_steps(2);
     let atlas_path = {
         let state = harness.state_mut();
-        match &state.data_draft {
+        match state.data.edited() {
             Some(DataDraft::Atlas(open)) => {
                 assert_eq!(
                     open.draft.value.members.len(),
                     1,
                     "member added to the draft"
                 );
-                assert!(state.data_dirty(), "adding dirties the atlas draft");
+                assert!(
+                    state.data.is_unsaved(DataEdits::Form),
+                    "adding dirties the atlas draft"
+                );
             }
             _other => panic!("atlas draft open"),
         }
@@ -361,7 +366,7 @@ fn enter_adds_each_of_a_programs_tags() {
         harness.press_test_key(sqyre_ui::test::TestKey::Enter);
         harness.run_steps(2);
     }
-    let Some(DataDraft::Program(open)) = &harness.state().data_draft else {
+    let Some(DataDraft::Program(open)) = harness.state().data.edited() else {
         panic!("the program draft stays open");
     };
     let tags: Vec<&str> = open.draft.value.tags.iter().map(TagName::as_str).collect();
@@ -438,16 +443,16 @@ fn a_refused_save_keeps_every_data_editor_edit() {
     ];
     for path in paths {
         app.apply(vec![Intent::Select(path.clone())]);
-        app.ensure_data_draft();
-        let draft = app.data_draft.as_mut().expect("the draft opens");
+        app.sync_forms();
+        let draft = data_draft(&mut app);
         let before = text(draft);
         edit(draft);
         let after = text(draft);
         assert_ne!(before, after);
-        app.measure_data();
+        edit_data(&mut app, |_| ());
         assert_refused_save_keeps_edits(&mut app, &path, |app| {
-            let draft = app.data_draft.as_ref().expect("draft");
-            (app.data_dirty(), text(draft) == after)
+            let draft = app.data.edited().expect("draft");
+            (app.data.is_unsaved(DataEdits::Form), text(draft) == after)
         });
     }
 }

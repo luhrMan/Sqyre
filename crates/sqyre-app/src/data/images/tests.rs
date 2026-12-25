@@ -10,8 +10,8 @@ use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
 use crate::test_support::{
-    commit_item, commit_mask, commit_program, commit_variant, fixture_app, problems_at, settle,
-    ONE_PIXEL_PNG,
+    commit_item, commit_mask, commit_program, commit_variant, edit_data, fixture_app, problems_at,
+    settle, ONE_PIXEL_PNG,
 };
 use crate::view::data::DataSelection;
 use crate::SqyreApp;
@@ -130,14 +130,13 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
     let item_path = DataSelection::Item(item_id).path(program_id);
     {
         let state = harness.state_mut();
-        match &mut state.data_draft {
-            Some(DataDraft::Item(open)) => {
+        edit_data(state, |draft| match draft {
+            DataDraft::Item(open) => {
                 open.draft.value.stack_max =
                     StackSize::new(std::num::NonZeroU32::new(3).expect("3"));
             }
             _other => panic!("item draft open"),
-        }
-        state.measure_data();
+        });
         state.apply(vec![Intent::Run(item_path.clone(), Command::Save)]);
     }
     harness.run_steps(2);
@@ -249,13 +248,12 @@ fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
     let mask_path = DataSelection::Mask(mask_id).path(program_id);
     {
         let state = harness.state_mut();
-        match &mut state.data_draft {
-            Some(DataDraft::Mask(open)) => {
+        edit_data(state, |draft| match draft {
+            DataDraft::Mask(open) => {
                 open.draft.value.base = Percent(ScalarValue::Int(25));
             }
             _other => panic!("mask draft open"),
-        }
-        state.measure_data();
+        });
         state.apply(vec![Intent::Run(mask_path.clone(), Command::Save)]);
     }
     harness.run_steps(2);

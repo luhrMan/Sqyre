@@ -7,8 +7,8 @@ use sqyre_persist::{DataDir, Retained, Settings};
 use sqyre_ui::{App, Intent, Path};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, edit_action,
-    fixture_app, open_data_editor, program_named, search_palette, select_program,
+    app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, data_view,
+    edit_action, fixture_app, open_data_editor, program_named, search_palette, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -57,8 +57,9 @@ fn data_editor_new_program_and_tabs_render() {
         programs.contains(&NameKey::of("New Program")),
         "New in the search row made a program"
     );
+    let name = data_view(harness.state_mut()).form.name;
     assert_eq!(
-        state.data_name.text, "New Program",
+        name, "New Program",
         "the new program is selected, its name in the row"
     );
 }

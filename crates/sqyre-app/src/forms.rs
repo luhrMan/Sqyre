@@ -6,10 +6,6 @@ mod tests;
 use sqyre_domain::Action;
 use sqyre_ui::{Path, Segment};
 
-use crate::data::draft::DataDesired;
-use crate::data::entities::name_in;
-use crate::macros::Showing;
-use crate::view::data::program_path;
 use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -17,6 +13,16 @@ use crate::SqyreApp;
 /// Where the right panel's action form is: the selected action's on the
 /// Macros page, a type's default in Settings.
 pub(crate) const ACTION_FORM: &[Segment] = &[Segment::Named("page"), Segment::Named("form")];
+
+/// How much of a page the window shows.
+#[derive(Clone, Copy)]
+pub(crate) struct Showing {
+    /// It is the page on show.
+    pub(crate) page: bool,
+    pub(crate) right_panel: bool,
+    /// A question about unsaved edits covers the toolbar's popup.
+    pub(crate) asking: bool,
+}
 
 impl SqyreApp {
     /// Open the draft of every form on show and drop those of the rest,
@@ -32,11 +38,12 @@ impl SqyreApp {
             self.macros.close_popup();
         }
         self.hold_unsaved();
-        self.macros.sync_forms(&self.core, self.macros_showing());
-        if self.data_form_shown() {
-            self.ensure_data_draft();
-        } else {
-            self.close_data_draft();
+        self.macros
+            .sync_forms(&self.core, self.showing(PageKind::Macros));
+        let showing = self.showing(PageKind::Data);
+        if self.data.sync_form(&self.core, showing) {
+            // What shows beside the form comes from the draft.
+            self.data_derived_for = None;
         }
         self.sync_names();
         self.settings
@@ -54,53 +61,16 @@ impl SqyreApp {
         }
     }
 
-    fn right_panel_open(&self) -> bool {
-        self.core.settings.value.ui.right_panel_open
-    }
-
     /// Whether the YAML Builder is the middle view.
     pub(crate) fn yaml_shown(&self) -> bool {
         self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::YamlBuilder)
     }
 
-    pub(crate) fn macros_showing(&self) -> Showing {
+    pub(crate) fn showing(&self, page: PageKind) -> Showing {
         Showing {
-            page: self.page == PageKind::Macros,
-            right_panel: self.right_panel_open(),
+            page: self.page == page,
+            right_panel: self.core.settings.value.ui.right_panel_open,
             asking: self.leaving.is_some(),
-        }
-    }
-
-    /// A program's form is in the middle, an entity's in the right panel.
-    pub(crate) fn data_form_shown(&self) -> bool {
-        self.page == PageKind::Data
-            && match self.desired_data() {
-                Some(DataDesired::Program(_)) => true,
-                Some(DataDesired::Entity(_)) => self.right_panel_open(),
-                None => false,
-            }
-    }
-
-    /// Drop the Data Editor's draft, and the problems of its edits.
-    pub(crate) fn close_data_draft(&mut self) {
-        let Some(draft) = self.data_draft.take().filter(|draft| draft.is_dirty()) else {
-            return;
-        };
-        let scope = match draft.edits() {
-            DataDesired::Program(id) => Some(program_path(id)),
-            // The selection may have moved on, so ask the library.
-            DataDesired::Entity(entity) => self
-                .core
-                .library
-                .handle
-                .library()
-                .programs()
-                .entries()
-                .find(|(_, _, program)| name_in(program, entity).is_some())
-                .map(|(program, _, _)| entity.path(program)),
-        };
-        if let Some(scope) = scope {
-            self.core.report.forget(&scope);
         }
     }
 
