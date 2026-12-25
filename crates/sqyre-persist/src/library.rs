@@ -178,10 +178,12 @@ impl Library {
         program: &NameKey,
     ) -> Option<std::path::PathBuf> {
         let program_name = self.programs.name(program)?;
-        let relative =
-            files::entity_file(EntityKind::Program, program_name, program_name.as_str())?;
-        let path = data.path().join(relative);
-        path.is_file().then_some(path)
+        saved_image(
+            data,
+            EntityKind::Program,
+            program_name,
+            program_name.as_str(),
+        )
     }
 
     /// The image file of mask `mask` in `program`, when the
@@ -195,13 +197,12 @@ impl Library {
         let program_name = self.programs.name(program)?;
         let holder = self.program(program)?;
         let mask_name = holder.masks.name(mask)?;
-        let relative = files::entity_file(
+        saved_image(
+            data,
             EntityKind::Of(sqyre_domain::ProgramEntityKind::Mask),
             program_name,
             mask_name.as_str(),
-        )?;
-        let path = data.path().join(relative);
-        path.is_file().then_some(path)
+        )
     }
 
     /// The saved example image of search area `area` in
@@ -220,13 +221,12 @@ impl Library {
             .coordinates
             .values()
             .find_map(|coordinates| coordinates.search_areas.name(area))?;
-        let relative = files::entity_file(
+        saved_image(
+            data,
             EntityKind::Of(sqyre_domain::ProgramEntityKind::SearchArea),
             program_name,
             area_name.as_str(),
-        )?;
-        let path = data.path().join(relative);
-        path.is_file().then_some(path)
+        )
     }
 
     /// Reads each item's icon files into its variant list: `{item}~{variant}.png`
@@ -275,6 +275,18 @@ impl Library {
         }
         Ok(())
     }
+}
+
+/// The one image file under `data` of the entity of `kind` named `name` in
+/// `program`, when it is on disk.
+fn saved_image(
+    data: &DataDir,
+    kind: EntityKind,
+    program: &EntityName<kind::Program>,
+    name: &str,
+) -> Option<std::path::PathBuf> {
+    let path = data.path().join(files::entity_file(kind, program, name)?);
+    path.is_file().then_some(path)
 }
 
 #[cfg(test)]

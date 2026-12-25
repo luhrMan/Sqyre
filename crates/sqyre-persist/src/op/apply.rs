@@ -1461,61 +1461,47 @@ impl Preview {
     }
 }
 
-/// The steps that move a program's per-program folders and its process icon
-/// from `old` to `new`.
+/// The steps that move a program's files from `old` to `new`.
 fn program_moves(
     old: &EntityName<kind::Program>,
     new: &EntityName<kind::Program>,
 ) -> Vec<FileStep> {
-    let mut steps: Vec<FileStep> = files::program_folders(old)
+    files::program_files(old)
         .into_iter()
-        .zip(files::program_folders(new))
-        .map(|(from, to)| FileStep::MoveFolder { from, to })
-        .collect();
-    steps.push(FileStep::Move {
-        from: files::process_icon(old),
-        to: files::process_icon(new),
-        required: false,
-    });
-    steps
+        .zip(files::program_files(new))
+        .map(|(from, to)| FileStep::Move {
+            from,
+            to,
+            required: false,
+        })
+        .collect()
 }
 
-/// The steps that copy a program's folders and process icon to `new`.
+/// The steps that copy a program's files to `new`.
 fn program_file_copies(
     old: &EntityName<kind::Program>,
     new: &EntityName<kind::Program>,
 ) -> Vec<FileStep> {
-    let mut steps: Vec<FileStep> = files::program_folders(old)
+    files::program_files(old)
         .into_iter()
-        .zip(files::program_folders(new))
+        .zip(files::program_files(new))
         .map(|(from, to)| FileStep::Copy {
             from,
             to,
             required: false,
         })
-        .collect();
-    steps.push(FileStep::Copy {
-        from: files::process_icon(old),
-        to: files::process_icon(new),
-        required: false,
-    });
-    steps
+        .collect()
 }
 
-/// The steps that trash a program's folders and process icon.
+/// The steps that trash a program's files.
 fn program_file_trash(program: &EntityName<kind::Program>) -> Vec<FileStep> {
-    let mut steps: Vec<FileStep> = files::program_folders(program)
+    files::program_files(program)
         .into_iter()
         .map(|path| FileStep::Trash {
             path,
             required: false,
         })
-        .collect();
-    steps.push(FileStep::Trash {
-        path: files::process_icon(program),
-        required: false,
-    });
-    steps
+        .collect()
 }
 
 /// The deletes that clear references to `gone`'s entities of `K` that

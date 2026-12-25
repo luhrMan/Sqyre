@@ -262,6 +262,10 @@ fn variant_files_and_mask_file_answer_the_layout() {
         "    masks:\n",
         "      Shade: {}\n",
         "      Blank: {}\n",
+        "    coordinates:\n",
+        "      1920x1080:\n",
+        "        searchareas:\n",
+        "          Inv: { leftx: 0, topy: 0, rightx: 10, bottomy: 10 }\n",
     );
     std::fs::write(data.db_file(), text).unwrap();
     let icons = data.path().join("images/icons/Game");
@@ -315,6 +319,23 @@ fn variant_files_and_mask_file_answer_the_layout() {
         library.process_icon_file(&data, &key("Nope")),
         None,
         "an unknown program has no process icon"
+    );
+    assert_eq!(
+        library.search_area_file(&data, &key("game"), &key("inv")),
+        None,
+        "a search area with no example image has no file"
+    );
+    let areas = data.path().join("images/SearchAreas/Game");
+    std::fs::create_dir_all(&areas).unwrap();
+    std::fs::write(areas.join("Inv.png"), b"png").unwrap();
+    assert_eq!(
+        library.search_area_file(&data, &key("game"), &key("inv")),
+        Some(areas.join("Inv.png"))
+    );
+    assert_eq!(
+        library.search_area_file(&data, &key("game"), &key("Nope")),
+        None,
+        "an unknown search area has no file"
     );
 }
 

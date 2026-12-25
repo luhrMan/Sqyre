@@ -616,6 +616,46 @@ fn renaming_a_program_moves_its_icons_and_process_icon_and_undo_moves_them_back(
     assert_eq!(listing(&data), before);
 }
 
+/// Duplicating a program copies its icon folders and its process icon;
+/// undo takes the copies away.
+#[test]
+fn duplicating_a_program_copies_its_files_and_undo_takes_them_away() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let files = [
+        ("images/icons/Game/Bag~Original.png", "one"),
+        ("images/process/Game.png", "icon"),
+    ];
+    for (file, bytes) in files {
+        let path = data.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    let mut handle = LibraryHandle::load(&data);
+    let game = handle.library().programs().id(&key("Game")).unwrap();
+    let game = handle.library().target(game).unwrap();
+    let mut filters = no_live();
+    let before = listing(&data);
+    let writer = handle.writer().unwrap();
+
+    commit(writer, &mut filters, vec![Op::duplicate(game)]);
+    let copy = writer
+        .library()
+        .programs()
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .find(|name| *name != "Game")
+        .unwrap()
+        .to_string();
+    for (file, bytes) in files {
+        assert_eq!(content(&data, file).as_deref(), Some(bytes.as_bytes()));
+        let copied = file.replace("Game", &copy);
+        assert_eq!(content(&data, &copied).as_deref(), Some(bytes.as_bytes()));
+    }
+
+    writer.undo(live(&mut filters)).unwrap();
+    assert_eq!(listing(&data), before);
+}
+
 /// Renaming an item moves its variant files; undo moves them back.
 #[test]
 fn renaming_an_item_moves_its_variant_files_and_undo_moves_them_back() {

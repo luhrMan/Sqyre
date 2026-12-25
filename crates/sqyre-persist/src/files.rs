@@ -126,9 +126,10 @@ pub(crate) fn variant_file(
     path
 }
 
-/// Each per-program folder the program's entities keep their images in,
-/// relative to the data folder.
-pub(crate) fn program_folders(program: &EntityName<kind::Program>) -> Vec<PathBuf> {
+/// Everything a program keeps on disk, relative to the data folder: each
+/// per-program folder its entities keep their images in, then its process
+/// icon. Two programs' lists pair up in order.
+pub(crate) fn program_files(program: &EntityName<kind::Program>) -> Vec<PathBuf> {
     let mut folders = Vec::new();
     for kind in EntityKind::ALL {
         let Some(layout) = kind.files() else {
@@ -145,6 +146,7 @@ pub(crate) fn program_folders(program: &EntityName<kind::Program>) -> Vec<PathBu
     folders
         .into_iter()
         .map(|folder| folder.join(program.as_str()))
+        .chain([process_icon(program)])
         .collect()
 }
 
@@ -203,16 +205,14 @@ pub(crate) fn confined_join(
 /// One file change a commit makes. Paths are relative to the data folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum FileStep {
-    /// `from` to `to`. `required`: a missing `from` is an error (a variant
-    /// is its file); otherwise a missing `from` is skipped (an item may have
-    /// no mask image yet).
+    /// `from` (file or folder) to `to`. `required`: a missing `from` is an
+    /// error (a variant is its file); otherwise a missing `from` is skipped
+    /// (an item may have no mask image yet).
     Move {
         from: PathBuf,
         to: PathBuf,
         required: bool,
     },
-    /// A whole folder (a program's icons) to `to`; skipped when absent.
-    MoveFolder { from: PathBuf, to: PathBuf },
     /// New bytes at `to`.
     Write { to: PathBuf, png: Arc<[u8]> },
     /// A copy of `from` (file or folder) at `to`; a missing `from` follows
@@ -292,7 +292,6 @@ fn carry_out_one(
 ) -> std::result::Result<(), FileError> {
     match step {
         FileStep::Move { from, to, required } => move_rel(data, from, to, *required, moved),
-        FileStep::MoveFolder { from, to } => move_rel(data, from, to, false, moved),
         FileStep::Write { to, png } => {
             let staged = staged_path(trash, to)?;
             if let Some(parent) = staged.parent() {

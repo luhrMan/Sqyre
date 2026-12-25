@@ -92,11 +92,12 @@ fn every_kind_has_the_file_its_layout_names() {
         Path::new("images/icons/Game/Bag~Gold.png")
     );
     assert_eq!(
-        program_folders(&game),
+        program_files(&game),
         [
             PathBuf::from("images/icons/Game"),
             PathBuf::from("images/SearchAreas/Game"),
             PathBuf::from("images/masks/Game"),
+            PathBuf::from("images/process/Game.png"),
         ]
     );
 }
@@ -134,9 +135,10 @@ fn each_step_kind_moves_and_reversing_the_moves_puts_the_folder_back() {
             to: PathBuf::from("images/masks/Game/Face.png"),
             required: true,
         },
-        FileStep::MoveFolder {
+        FileStep::Move {
             from: PathBuf::from("images/icons/Game"),
             to: PathBuf::from("images/icons/Quest"),
+            required: false,
         },
         FileStep::Write {
             to: PathBuf::from("images/icons/Quest/Sword~Original.png"),
@@ -229,9 +231,10 @@ fn a_case_only_rename_works() {
     let (_tmp, data) = data();
     write(&data, "images/icons/Game/Bag~Original.png", b"bag");
     let before = listing(data.path());
-    let steps = [FileStep::MoveFolder {
+    let steps = [FileStep::Move {
         from: PathBuf::from("images/icons/Game"),
         to: PathBuf::from("images/icons/game"),
+        required: false,
     }];
     let moved = carry_out(&data, &trash(&data), &steps).unwrap();
     assert_eq!(moved.len(), 1);
