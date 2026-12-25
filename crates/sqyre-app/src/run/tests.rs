@@ -453,7 +453,7 @@ fn a_prompts_cells_are_picked_on_the_desktop() {
     // The grid is drawn over the screen, though a macro runs.
     let first = sqyre_domain::MonitorSlot::FIRST;
     crate::test_support::wait_for(harness.state_mut(), "the look", |app| {
-        app.poll_looks();
+        app.monitor_looks.poll(&app.core);
         app.show_looks();
         let look = sqyre_ui::ViewCx::monitor_look(&app.core.cx, first);
         look.is_some_and(|look| look.picture.is_some())

@@ -13,6 +13,7 @@ use crate::test_support::{
     commit_program, fixture_app, open_data_editor, program_named, select_program,
 };
 use crate::view::data::program_path;
+use crate::SqyreApp;
 
 /// Game's search area Zone, selected in the Data Editor.
 fn with_an_area() -> (Harness<SqyreApp>, tempfile::TempDir) {

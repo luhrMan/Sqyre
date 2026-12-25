@@ -11,10 +11,11 @@ use sqyre_domain::{kind, EntityId, MonitorSlot};
 use sqyre_ports::{capture_area, CaptureError, Freshness, ImageBuf, ScreenCapturer};
 use sqyre_ui::{JobId, MonitorLook, MonitorPicture};
 
+use crate::core::Core;
+use crate::gate::Gate;
 use crate::placement::PlaceCtx;
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
-use crate::SqyreApp;
 
 /// How often, and how many times, capture that is only starting is asked
 /// again.
@@ -32,36 +33,24 @@ enum LookError {
     Capture(#[from] CaptureError),
 }
 
-/// What is selected, and the run's Prompt over it: a look is of the
-/// moment its canvas opened.
+/// What the pages show of the places on the monitors.
 #[derive(Clone, Copy, PartialEq)]
-struct Shown {
-    page: PageKind,
-    tab: DataTab,
-    data: Option<DataSelection>,
-    action: Option<EntityId<kind::Action>>,
-    prompt: Option<u64>,
+pub(crate) struct Shown {
+    pub(crate) page: PageKind,
+    pub(crate) tab: DataTab,
+    pub(crate) data: Option<DataSelection>,
+    pub(crate) action: Option<EntityId<kind::Action>>,
 }
 
 #[derive(Default)]
 pub(crate) struct MonitorLooks {
-    shown: Option<Shown>,
+    /// What the looks are for, and the run's Prompt over it: a look is of
+    /// the moment its canvas opened.
+    shown: Option<(Shown, Option<u64>)>,
     looks: Vec<(MonitorSlot, MonitorLook)>,
     taking: Vec<(MonitorSlot, JobId)>,
     /// How many pictures were taken: each one's id.
     taken: u64,
-}
-
-impl MonitorLooks {
-    /// The look at `monitor`, an empty one when there was none.
-    fn of(&mut self, monitor: MonitorSlot) -> &mut MonitorLook {
-        let at = self.looks.iter().position(|(slot, _)| *slot == monitor);
-        let at = at.unwrap_or_else(|| {
-            self.looks.push((monitor, MonitorLook::default()));
-            self.looks.len() - 1
-        });
-        &mut self.looks[at].1
-    }
 }
 
 fn picture(
@@ -81,83 +70,85 @@ fn picture(
     }
 }
 
-impl SqyreApp {
+impl MonitorLooks {
+    /// The look at `monitor`, an empty one when there was none.
+    fn of(&mut self, monitor: MonitorSlot) -> &mut MonitorLook {
+        let at = self.looks.iter().position(|(slot, _)| *slot == monitor);
+        let at = at.unwrap_or_else(|| {
+            self.looks.push((monitor, MonitorLook::default()));
+            self.looks.len() - 1
+        });
+        &mut self.looks[at].1
+    }
+
     /// Look at `monitor`. A second look at it, asked for by its button,
     /// waits for the screen as it is then.
-    pub(crate) fn look_at(&mut self, monitor: MonitorSlot) {
+    pub(crate) fn look_at(&mut self, core: &Core, gate: &Gate, monitor: MonitorSlot) {
         // A run has the screen to itself, but while its Prompt waits; the
         // canvas asks again after it.
-        if self.run.is_running() && self.core.platform.prompts.pending().is_none() {
+        if gate.running && core.platform.prompts.pending().is_none() {
             return;
         }
-        let looks = &mut self.monitor_looks;
-        let freshness = match looks.looks.iter().any(|(slot, _)| *slot == monitor) {
+        let freshness = match self.looks.iter().any(|(slot, _)| *slot == monitor) {
             true => Freshness::Fresh,
             false => Freshness::Latest,
         };
-        looks.of(monitor);
-        if looks.taking.iter().any(|(slot, _)| *slot == monitor) {
+        self.of(monitor);
+        if self.taking.iter().any(|(slot, _)| *slot == monitor) {
             return;
         }
-        let monitors = self.core.platform.adapters.monitors.monitors();
+        let monitors = core.platform.adapters.monitors.monitors();
         // A place on a monitor that is not there is taken as on the first.
         let at = monitors.iter().find(|held| held.slot == monitor);
         let Some(rect) = at.or(monitors.first()).map(|held| held.rect) else {
-            looks.of(monitor).error = Some(LookError::NoMonitor.to_string());
+            self.of(monitor).error = Some(LookError::NoMonitor.to_string());
             return;
         };
-        let capturer = self.core.platform.adapters.capturer.clone();
-        let jobs = &self.core.platform.jobs;
+        let capturer = core.platform.adapters.capturer.clone();
+        let jobs = &core.platform.jobs;
         let job = jobs.spawn(move || picture(&*capturer, rect, freshness));
-        looks.taking.push((monitor, job));
+        self.taking.push((monitor, job));
     }
 
     /// Take the pictures that are done.
-    pub(crate) fn poll_looks(&mut self) {
-        let jobs = self.core.platform.jobs.clone();
-        let taking = std::mem::take(&mut self.monitor_looks.taking);
+    pub(crate) fn poll(&mut self, core: &Core) {
+        let jobs = core.platform.jobs.clone();
+        let taking = std::mem::take(&mut self.taking);
         let (done, taking) = taking.into_iter().partition(|(_, job)| jobs.is_done(*job));
-        self.monitor_looks.taking = taking;
+        self.taking = taking;
         let done: Vec<(MonitorSlot, JobId)> = done;
         if done.is_empty() {
             return;
         }
-        let scale = PlaceCtx::now(&self.core).live_scale;
+        let scale = PlaceCtx::now(core).live_scale;
         for (monitor, job) in done {
             let taken = jobs.drain::<Result<ImageBuf, LookError>>(job);
-            let looks = &mut self.monitor_looks;
             match taken.unwrap_or(Err(LookError::Lost)) {
                 Ok(image) => {
-                    looks.taken += 1;
-                    let id = looks.taken;
-                    *looks.of(monitor) = MonitorLook {
+                    self.taken += 1;
+                    let id = self.taken;
+                    *self.of(monitor) = MonitorLook {
                         picture: Some(MonitorPicture { id, image, scale }),
                         error: None,
                     };
                 }
                 Err(error) => {
                     sqyre_ports::diag::note(&format!("look: monitor {}: {error}", monitor.get()));
-                    looks.of(monitor).error = Some(error.to_string());
+                    self.of(monitor).error = Some(error.to_string());
                 }
             }
         }
     }
 
-    /// Hand the looks to the frame, less those of what was selected
+    /// Hand the looks to the frame, less those of what was `shown`
     /// before.
-    pub(crate) fn show_looks(&mut self) {
-        let shown = Shown {
-            page: self.page,
-            tab: self.data.tab(),
-            data: self.data.entity(),
-            action: self.macros.selected_action(),
-            prompt: self.core.platform.prompts.pending().map(|asked| asked.id),
-        };
-        let looks = &mut self.monitor_looks;
-        if looks.shown != Some(shown) {
-            looks.shown = Some(shown);
-            looks.looks.clear();
+    pub(crate) fn show(&mut self, core: &mut Core, shown: Shown) {
+        let prompt = core.platform.prompts.pending().map(|asked| asked.id);
+        let shown = Some((shown, prompt));
+        if self.shown != shown {
+            self.shown = shown;
+            self.looks.clear();
         }
-        self.core.cx.set_monitor_looks(looks.looks.clone());
+        core.cx.set_monitor_looks(self.looks.clone());
     }
 }

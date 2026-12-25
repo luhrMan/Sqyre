@@ -92,6 +92,7 @@ use gate::Gate;
 use hotkey_tags::HotkeyTags;
 use logs::LogsWindow;
 use macros::{MacroEdits, MacroPage};
+use monitor_looks::MonitorLooks;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use request::Request;
@@ -154,7 +155,7 @@ pub struct SqyreApp {
     pending_replace: Option<PendingReplace>,
     backup: BackupState,
     startup: Startup,
-    monitor_looks: monitor_looks::MonitorLooks,
+    monitor_looks: MonitorLooks,
     update: UpdateState,
     feedback: RunFeedback,
     /// What showed after the last sync of the forms: where their unsaved
@@ -291,7 +292,7 @@ impl SqyreApp {
             pending_replace: None,
             backup: BackupState::default(),
             startup: Startup::default(),
-            monitor_looks: monitor_looks::MonitorLooks::default(),
+            monitor_looks: MonitorLooks::default(),
             update: UpdateState::default(),
             feedback: RunFeedback::default(),
             shown: None,
@@ -554,6 +555,17 @@ impl SqyreApp {
     fn refresh_problem_flags(&mut self) {
         self.macros.mark_problems(&self.core);
         self.data.mark_problems(&self.core);
+    }
+
+    /// Give the canvases the looks at the monitors that are of what shows.
+    fn show_looks(&mut self) {
+        let shown = monitor_looks::Shown {
+            page: self.page,
+            tab: self.data.tab(),
+            data: self.data.entity(),
+            action: self.macros.selected_action(),
+        };
+        self.monitor_looks.show(&mut self.core, shown);
     }
 
     /// The overlay's part of a frame: the buttons and the marks on the
@@ -1009,7 +1021,10 @@ impl SqyreApp {
             Intent::Run(path, command) => self.run_command(&path, command),
             Intent::Edited(path) => self.edited(&path),
             Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
-            Intent::Look(monitor) => self.look_at(monitor),
+            Intent::Look(monitor) => {
+                let gate = self.gate();
+                self.monitor_looks.look_at(&self.core, &gate, monitor);
+            }
             Intent::SelectActions(ids) => self.macros.select_actions(ids),
             Intent::Paste(text) => {
                 let gate = self.gate();
@@ -1264,7 +1279,7 @@ impl App for SqyreApp {
         self.logs.sync(&self.core);
         let showing = self.showing(PageKind::Data);
         self.data.poll(&mut self.core, showing);
-        self.poll_looks();
+        self.monitor_looks.poll(&self.core);
         let (gate, showing) = (self.gate(), self.showing(PageKind::Settings));
         let now = SystemTime::now();
         if self.backup.poll(&mut self.core, &gate, showing, now) {
