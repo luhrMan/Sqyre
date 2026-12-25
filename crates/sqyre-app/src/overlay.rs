@@ -11,7 +11,7 @@ mod tests;
 use super::{DataSelection, DataTab, PageKind, SettingsSection, SqyreApp};
 
 use crate::data::draft::DataDraft;
-use crate::placement::{area_rect, point_place, PlaceCtx};
+use crate::placement::{area_rect, point_place, ui_scale, PlaceCtx};
 use sqyre_domain::{kind, CoordRef, EntityName, NameKey, OverlayButton, Program};
 use sqyre_executor::Launch;
 use sqyre_overlay::{HubAction, OverlayClick, OverlaySnapshot, ResolvedButton};
@@ -51,7 +51,7 @@ impl SqyreApp {
         if capturing {
             let empty = OverlaySnapshot::empty(
                 self.core.settings.value.overlay.clone(),
-                self.overlay_ui_scale(),
+                ui_scale(&self.core),
             );
             self.overlay.sync(&empty);
             self.overlay.set_hub_fan(false, true);
@@ -170,7 +170,7 @@ impl SqyreApp {
     }
 
     fn handle_overlay_move(&mut self, mv: &sqyre_overlay::OverlayButtonMove) {
-        let ui_scale = f64::from(self.overlay_ui_scale().max(0.01));
+        let scale = f64::from(ui_scale(&self.core).max(0.01));
         let (program_name, button_name) = if mv.id == sqyre_overlay::HUB_FACE_ID {
             (
                 sqyre_domain::GENERAL_PROGRAM.to_string(),
@@ -195,8 +195,8 @@ impl SqyreApp {
         let Some(mut draft) = library.draft::<OverlayButton>(target) else {
             return;
         };
-        draft.value.x = f64::from(mv.x) / ui_scale;
-        draft.value.y = f64::from(mv.y) / ui_scale;
+        draft.value.x = f64::from(mv.x) / scale;
+        draft.value.y = f64::from(mv.y) / scale;
         let scope = library
             .macros()
             .id(&NameKey::of(&button_name))
@@ -248,7 +248,7 @@ impl SqyreApp {
     /// Overlay Buttons tab shows a selected button.
     fn build_overlay_snapshot(&self) -> OverlaySnapshot {
         let library = self.core.library.handle.library();
-        let ctx = self.place_ctx();
+        let ctx = PlaceCtx::now(&self.core);
         let ui_scale = ctx.ui_scale;
         let hub_key = NameKey::of(sqyre_domain::QUICK_ACCESS_HUB_NAME);
         let general_key = NameKey::of(sqyre_domain::GENERAL_PROGRAM);

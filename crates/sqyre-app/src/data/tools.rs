@@ -17,6 +17,7 @@ use sqyre_ports::{
 use sqyre_ui::{ImageViewState, JobId, MatchCheckState, Path, Segment};
 
 use crate::macros::capture::ScreenPick;
+use crate::placement::{area_rect, PlaceCtx};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -523,7 +524,11 @@ impl SqyreApp {
 
     /// Where a search area is on the desktop now.
     fn search_area_rect(&self, area: &EntityRef<kind::SearchArea>) -> Option<DesktopRect> {
-        crate::placement::area_rect(self.core.library.handle.library(), area, &self.place_ctx())
+        area_rect(
+            self.core.library.handle.library(),
+            area,
+            &PlaceCtx::now(&self.core),
+        )
     }
 
     /// Whether `path` is a tool's button, done here.

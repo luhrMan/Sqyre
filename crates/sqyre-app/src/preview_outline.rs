@@ -7,7 +7,7 @@ use sqyre_ports::DesktopRect;
 
 use crate::data::draft::{DataDesired, DataDraft};
 use crate::data::entities::{data_target_at, DataTarget};
-use crate::placement::{area_rect, placed_area, placed_point, point_place};
+use crate::placement::{area_rect, placed_area, placed_point, point_place, PlaceCtx};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -50,7 +50,7 @@ impl SqyreApp {
         let (_, program) = library.programs().by_id(self.selected_program?)?;
         let draft = self.data_draft.as_ref();
         let draft = draft.filter(|draft| draft.edits() == DataDesired::Entity(selection));
-        let ctx = self.place_ctx();
+        let ctx = PlaceCtx::now(&self.core);
         program
             .coordinates
             .values()
@@ -86,14 +86,14 @@ impl SqyreApp {
                 let CoordRef::Entity(target) = CoordRef::<kind::Point>::parse(wire) else {
                     return None;
                 };
-                let (x, y) = point_place(library, &target, &self.place_ctx())?;
+                let (x, y) = point_place(library, &target, &PlaceCtx::now(&self.core))?;
                 Some(marker_rect(x, y))
             }
             EntityKind::Of(ProgramEntityKind::SearchArea) => {
                 let CoordRef::Entity(target) = CoordRef::<kind::SearchArea>::parse(wire) else {
                     return None;
                 };
-                area_rect(library, &target.area, &self.place_ctx())
+                area_rect(library, &target.area, &PlaceCtx::now(&self.core))
             }
             _ => None,
         }

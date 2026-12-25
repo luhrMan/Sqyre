@@ -11,6 +11,7 @@ use sqyre_domain::{kind, EntityId, MonitorSlot};
 use sqyre_ports::{capture_area, CaptureError, Freshness, ImageBuf, ScreenCapturer};
 use sqyre_ui::{JobId, MonitorLook, MonitorPicture};
 
+use crate::placement::PlaceCtx;
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -121,7 +122,7 @@ impl SqyreApp {
         if done.is_empty() {
             return;
         }
-        let scale = self.place_ctx().live_scale;
+        let scale = PlaceCtx::now(&self.core).live_scale;
         for (monitor, job) in done {
             let taken = jobs.drain::<Result<ImageBuf, LookError>>(job);
             let looks = &mut self.monitor_looks;

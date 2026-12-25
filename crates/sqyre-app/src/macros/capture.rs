@@ -7,7 +7,7 @@ mod tests;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
-use crate::placement::{nearest_point, placed_grid, PlacedGrid};
+use crate::placement::{nearest_point, placed_grid, PlaceCtx, PlacedGrid};
 use sqyre_bridges::{Chord, ClickTarget, Picked};
 use sqyre_domain::{
     kind, Action, ActionKind, AreaTarget, CoordRef, Coordinates, Entities, EntityId, EntityName,
@@ -323,7 +323,7 @@ impl SqyreApp {
             return None;
         };
         let library = self.core.library.handle.library();
-        let grid = placed_grid(library, &target.area, &self.place_ctx())?;
+        let grid = placed_grid(library, &target.area, &PlaceCtx::now(&self.core))?;
         Some((target, grid))
     }
 
@@ -613,7 +613,7 @@ impl SqyreApp {
         let library = self.core.library.handle.library();
         let within = sqyre_persist::settings::bounds::RECORD_SNAP_POINT_PX
             .clamp(self.core.settings.value.runtime.record_snap_point_px);
-        let ctx = self.place_ctx();
+        let ctx = PlaceCtx::now(&self.core);
         points
             .into_iter()
             .map(|point| {

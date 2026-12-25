@@ -7,7 +7,7 @@ use sqyre_domain::{
 use sqyre_persist::Library;
 use sqyre_ports::DesktopRect;
 
-use crate::SqyreApp;
+use crate::core::{Core, Platform};
 
 /// Live placement facts a snapshot rebuild resolves against.
 pub(crate) struct PlaceCtx {
@@ -20,35 +20,28 @@ pub(crate) struct PlaceCtx {
 /// A search area's edges: left, top, right, bottom in desktop pixels.
 pub(crate) type Edges = (i32, i32, i32, i32);
 
-impl SqyreApp {
+impl PlaceCtx {
     /// What places are resolved against now.
-    pub(crate) fn place_ctx(&self) -> PlaceCtx {
-        PlaceCtx {
-            monitors: self.core.platform.adapters.monitors.monitors(),
-            primary: self.core.platform.adapters.monitors.primary_resolution(),
-            live_scale: self
-                .core
-                .platform
-                .adapters
-                .monitors
-                .primary_scale()
-                .filter(|s| *s > 0.0)
-                .unwrap_or(1.0),
-            ui_scale: self.overlay_ui_scale(),
+    pub(crate) fn now(core: &Core) -> Self {
+        let monitors = &core.platform.adapters.monitors;
+        Self {
+            monitors: monitors.monitors(),
+            primary: monitors.primary_resolution(),
+            live_scale: live_scale(&core.platform),
+            ui_scale: ui_scale(core),
         }
     }
+}
 
-    pub(crate) fn overlay_ui_scale(&self) -> f32 {
-        let os_scale = self
-            .core
-            .platform
-            .adapters
-            .monitors
-            .primary_scale()
-            .filter(|s| *s > 0.0)
-            .unwrap_or(1.0);
-        (os_scale * self.core.settings.value.ui.ui_scale.max(0.01)) as f32
-    }
+/// The primary monitor's scale, 1 when it has none to tell.
+fn live_scale(platform: &Platform) -> f64 {
+    let scale = platform.adapters.monitors.primary_scale();
+    scale.filter(|s| *s > 0.0).unwrap_or(1.0)
+}
+
+/// How large the overlay is drawn: the monitor's scale and the window's zoom.
+pub(crate) fn ui_scale(core: &Core) -> f32 {
+    (live_scale(&core.platform) * core.settings.value.ui.ui_scale.max(0.01)) as f32
 }
 
 /// Pixels recorded in `recorded` on `slot`, on the desktop. A monitor that
