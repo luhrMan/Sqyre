@@ -1,7 +1,7 @@
 //! What shows over every page: logs, the palette, the chooser, the key
 //! recorder and the prompts.
 
-use crate::macros::capture::Review;
+use crate::macros::recording::Review;
 use crate::startup::IntroItem;
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, ClipboardPress, Command, ImageViewState, Intent, Path,

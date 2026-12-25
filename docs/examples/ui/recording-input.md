@@ -21,20 +21,20 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where a point pick is armed and the grab reports a press at (50, 60) → the pick finishes there, the grab disarms, and input returns to the hook  
   `Test: crates/sqyre-overlay/src/recording.rs::the_grab_feeds_the_bridge_and_disarms_when_the_pick_finishes`
 - the one where the macro hotkey's Record is pressed, Ctrl+A goes down, and Save is clicked → the prompt shows the chord, Save writes it to the meta form with hotkeys suspended until the chord is released, and a later Cancel changes nothing
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_recorder_records_the_hotkey_and_resumes_on_release`
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::key_recorder_records_the_hotkey_and_resumes_on_release`
 - the one where a search-area field's pick button arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_area_writes_a_temporary_search_area`
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::screen_pick_point_writes_a_temporary_point`
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::screen_pick_area_writes_a_temporary_search_area`
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::screen_pick_point_writes_a_temporary_point`
 - the one where a cells pick drags out two blocks, then Esc is pressed before either is read → the pick stays open through both, and both are taken before it ends
   `Test: crates/sqyre-bridges/src/screen_click/tests.rs::a_cells_pick_takes_drags_until_esc`
 - the one where For Each Cell holds the whole of a 3×4 area, and on the desktop cells 1,1 to 2,2 are dragged, 3,4 is clicked, 1,1 is clicked again, a drag begins beside the grid, and Esc is pressed → the field holds 1,2, 2,1, 2,2 and 3,4, and hotkeys resume only at Esc
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::cells_picked_on_screen_go_into_the_field_until_esc`
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::cells_picked_on_screen_go_into_the_field_until_esc`
 - the one where the only picked cell is clicked again → the field holds the whole area
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::cells_picked_on_screen_go_into_the_field_until_esc`
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::cells_picked_on_screen_go_into_the_field_until_esc`
 - the one where a place is 10 px above the second, larger monitor, or left of it below the first → it is kept on the second monitor, at the edge it is next to
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_place_off_every_monitor_goes_to_the_nearest_one`
+  `Test: crates/sqyre-app/src/macros/temporary/tests.rs::a_place_off_every_monitor_goes_to_the_nearest_one`
 - the one where a pick is armed with hide-during-recording on → the window hides for the capture and shows again when it finishes; with the setting off it stays
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::hide_during_recording_follows_the_setting_and_the_arm`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::hide_during_recording_follows_the_setting_and_the_arm`
   `Test: crates/sqyre-ui/src/test.rs::a_hidden_shell_shows_no_panels`
 - the one where Shift goes down, the left button is clicked at (50, 60) and Shift is let go → Shift down, a Move to (50, 60), a left tap, Shift up  
   `Test: crates/sqyre-app/src/recorder.rs::a_click_with_shift_held_is_between_its_down_and_up`
@@ -55,40 +55,40 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - the one where the recording ends with Shift and the left button still down → each is recorded as a down, in the order they went down  
   `Test: crates/sqyre-app/src/recorder.rs::a_press_never_released_is_written_down_in_its_place`
 - the one where a click is recorded and Esc ends it → a prompt lists a Move and a Press and the macro is unchanged; Add inserts both with their Temporary point and selects the Move, and one undo removes it all
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_is_added_as_one_commit_when_asked`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::a_recording_is_added_as_one_commit_when_asked`
 - the one where the same recording is cancelled, or another surface opens over the prompt → the macro and the Temporary program are unchanged
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_cancelled_recording_leaves_nothing_behind`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::a_cancelled_recording_leaves_nothing_behind`
 - the one where Esc is pressed while the prompt shows → it stays, and its Add button still adds the recording
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::the_recording_prompt_shows_and_adds`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::the_recording_prompt_shows_and_adds`
 - the one where a point pick takes `Rec001` while the prompt shows → Add names the recording's point `Rec002`, and its Move goes there
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_names_its_points_when_it_is_added`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::a_recording_names_its_points_when_it_is_added`
 - the one where the Move is unchecked, or both actions are → Add adds the Press alone and no point; with nothing checked it adds nothing and the prompt stays
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::only_the_checked_actions_of_a_recording_are_added`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::only_the_checked_actions_of_a_recording_are_added`
 - the one where the point is named "rec001" while `Rec001` is there, then "Chest" → the first is refused; the second adds the point Chest, and the Move goes there
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recorded_point_takes_the_name_typed_for_it`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::a_recorded_point_takes_the_name_typed_for_it`
 - the one where Game has the points Far 10 px and Door 3 px from the click → Door is offered, unchecked; checked, the Move goes to Door and no point is made; with a snap distance of 0, neither is offered
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recorded_move_can_go_to_a_saved_point_nearby`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::a_recorded_move_can_go_to_a_saved_point_nearby`
 - the one where a macro starts running while the prompt shows → Add is refused and the prompt stays; once the run ends, Add lands it
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_waits_for_a_run_to_end`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::a_recording_waits_for_a_run_to_end`
 - the one where a recording ends with nothing recorded → no prompt shows
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::an_empty_recording_asks_nothing`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::an_empty_recording_asks_nothing`
 - the one where Add cannot be saved → the prompt stays, so the recording is not lost, and adding again once it can be saved lands it
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_recording_whose_save_fails_can_be_added_again`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::a_recording_whose_save_fails_can_be_added_again`
 - the one where macro recording is armed with the hub fan open → the fan snaps shut that frame, and syncing the empty snapshot clears every shown overlay button
   `Test: crates/sqyre-app/src/overlay/tests.rs::capturing_snaps_the_hub_fan_shut`  
   `Test: crates/sqyre-overlay/src/macro_overlay.rs::an_empty_snapshot_clears_every_shown_button`
 - the one where Save is clicked before anything is pressed, then again after Ctrl+A → the first click does nothing and the recorder stays open; the second saves and closes it
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_recorder_save_stays_disabled_until_a_key_is_pressed`
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::key_recorder_save_stays_disabled_until_a_key_is_pressed`
 - the one where a single-key recording presses A, then A with B, then releases both → it shows only B, and keeps showing B after the release
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_record_single_key_keeps_only_the_newest`
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::key_record_single_key_keeps_only_the_newest`
 - the one where Esc is pressed, then Enter with it, in a chord recording, then both are released → the chord holds Esc and Enter throughout, the release included
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::key_record_records_esc_and_enter_and_keeps_the_chord_on_release`
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::key_record_records_esc_and_enter_and_keeps_the_chord_on_release`
 - the one where the macro hotkey recorder holds Ctrl+A and the selected action's continue-key recorder opens → the first chord is dropped, the second recorder waits, and saving writes only its chord into the action's form
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_later_key_recorder_takes_the_chord_from_the_first`
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::a_later_key_recorder_takes_the_chord_from_the_first`
 - the one where a Find Pixel's Target color pick lands where no capture can sample → the pick finishes, hotkeys resume, the field keeps its color, and "Could not sample the color" is reported on that field
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_failed_color_sample_is_reported_on_its_form`
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::a_failed_color_sample_is_reported_on_its_form`
 - the one where the Hotkey popup's Record is clicked with an action selected, Ctrl+B is pressed, then Esc, and Save is clicked → the chord lands in the macro's hotkey, the popup is still open, and the action's draft is untouched
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::the_hotkey_popup_records_into_the_macro_and_stays_open`
+  `Test: crates/sqyre-app/src/macros/key_record/tests.rs::the_hotkey_popup_records_into_the_macro_and_stays_open`
 
 ## Out of scope
 

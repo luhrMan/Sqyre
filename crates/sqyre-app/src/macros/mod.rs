@@ -4,10 +4,14 @@
 
 pub(crate) mod actions;
 mod builders;
-pub(crate) mod capture;
+pub(crate) mod key_record;
 mod list;
 mod meta;
+pub(crate) mod recording;
+pub(crate) mod ref_picker;
+pub(crate) mod screen_pick;
 pub(crate) mod targets;
+mod temporary;
 mod variables;
 
 use sqyre_domain::{kind, EntityId, EntityName, Key, MacroMeta, TagName};

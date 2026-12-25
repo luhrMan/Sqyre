@@ -62,7 +62,7 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - the one where the record shortcut is pressed while a key recorder is open → no recording starts  
   `Test: crates/sqyre-bridges/src/desktop_shortcuts/tests.rs::the_record_shortcut_starts_nothing_while_a_recorder_has_the_keys`
 - the one where the record shortcut is pressed over a recording waiting for Add, during a run, or with no macro selected → nothing is recorded, the waiting recording is kept, and the status bar says why  
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go`
+  `Test: crates/sqyre-app/src/macros/recording/tests.rs::the_record_shortcut_is_refused_where_a_recording_has_nowhere_to_go`
 
 ## Out of scope
 

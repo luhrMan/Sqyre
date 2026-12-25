@@ -1,6 +1,5 @@
-//! The action tree and the selected action's form: its draft, its reference
-//! picker, inserting and moving actions, and the variable names their
-//! fields use.
+//! The action tree and the selected action's form: its draft, inserting and
+//! moving actions, and the variable names their fields use.
 
 #[cfg(test)]
 mod tests;
@@ -10,21 +9,9 @@ use sqyre_persist::Op;
 use sqyre_ui::{Command, Intent, Path, Segment};
 use sqyre_validate::{ValidateError, WarningSeg};
 
-use crate::field_path::ref_field_at;
 use crate::settings::action_defaults::new_action;
 use crate::unsaved::Then;
-use crate::{view, SqyreApp};
-
-/// The reference field whose picker is open in the right panel
-/// (`shell.md`): the action it belongs to, its field segments
-/// below that action's form (`Field`/`Index` walk segments), and
-/// its full walk path (the intents a pick or close arrives on).
-#[derive(Clone)]
-pub(crate) struct RefPicker {
-    pub(crate) action: EntityId<kind::Action>,
-    pub(crate) segments: Vec<Segment>,
-    pub(crate) path: Path,
-}
+use crate::SqyreApp;
 
 /// `root` and every action under it, in tree order.
 pub(crate) fn action_ids(root: &Action) -> Vec<EntityId<kind::Action>> {
@@ -34,26 +21,6 @@ pub(crate) fn action_ids(root: &Action) -> Vec<EntityId<kind::Action>> {
 }
 
 impl SqyreApp {
-    /// The picker view for the open reference field, when it
-    /// still resolves in the action's form (`shell.md`).
-    pub(crate) fn ref_picker_view(&mut self) -> Option<view::macros::RefPickerView> {
-        use sqyre_ui::ViewCx as _;
-        let picker = self.ref_picker.clone()?;
-        let action = self.form_action()?;
-        if action.id != picker.action {
-            self.ref_picker = None;
-            return None;
-        }
-        let (kind, label, current) = ref_field_at(&action.kind, &picker.segments)?;
-        let options = self.core.cx.ref_options(kind);
-        Some(view::macros::RefPickerView {
-            label,
-            current,
-            options,
-            path: picker.path,
-        })
-    }
-
     /// Show or hide one action's Else branch (`action-tree.md`):
     /// on its draft while its form shows (they save together),
     /// else as one commit.

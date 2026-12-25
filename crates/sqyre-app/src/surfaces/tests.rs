@@ -9,7 +9,7 @@ use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
 
 use super::Surface;
 use crate::confirms::PendingRename;
-use crate::macros::capture::KeyRecordOrigin;
+use crate::macros::key_record::KeyRecordOrigin;
 use crate::test_support::{
     app_with_macro, commit_program, edit_yaml, set_global_delay, tagged_macro,
 };

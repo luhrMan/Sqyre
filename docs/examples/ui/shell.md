@@ -144,7 +144,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
 - the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and nothing changes, as the asking form is gone ([fields.md](fields.md#saving))
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::capture_polling_keeps_running_on_another_page`
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::capture_polling_keeps_running_on_another_page`
 - the one where the AI Macro Builder tab at the left panel's foot is clicked → the middle shows the AI Macro Builder view
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::ai_builder_tab_click_shows_the_ai_view`
 - the one where the Variables view's Built-ins list is read → each row reads "name — description"

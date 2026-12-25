@@ -16,7 +16,7 @@ use sqyre_ports::{
 };
 use sqyre_ui::{ImageViewState, JobId, MatchCheckState, Path, Segment};
 
-use crate::macros::capture::ScreenPick;
+use crate::macros::screen_pick::ScreenPick;
 use crate::placement::{area_rect, PlaceCtx};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;

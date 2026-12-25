@@ -20,7 +20,7 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
 - the one where nothing is marked and a pick shows its first marker, then three, then one → each is drawn as it comes, and only the two no longer used are put away  
   `Test: crates/sqyre-capture/src/linux/wayland/marks.rs::only_marks_no_longer_used_are_parked`
 - the one where one cell is picked and a drag from it reaches the next → the outline is around both cells and one marker is on the picked cell; before the drag the outline is around the whole area
-  `Test: crates/sqyre-app/src/macros/capture/tests.rs::a_cells_pick_outlines_the_block_and_marks_the_picked`
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::a_cells_pick_outlines_the_block_and_marks_the_picked`
 - the one where a search area is being edited and the pointer moves onto another → the outline follows the edit before it is saved, then goes around the other one
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::the_edited_place_is_outlined_and_the_one_under_the_pointer_first`
 - the one where a point is selected and Sqyre is hidden, or Screen Cap opens → a square on the point, then no outline
