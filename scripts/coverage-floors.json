@@ -301,8 +301,8 @@
       "note": "popup placement on the monitor under the anchor; measured-2pp 2026-12-14"
     },
     {
-      "name": "next-overlay-outline-geometry",
-      "path": "sqyre-overlay/src/outline_geometry.rs",
+      "name": "next-ports-outline-geometry",
+      "path": "sqyre-ports/src/outline_geometry.rs",
       "floor": 95.2,
       "note": "selection outline and point marker geometry; measured-2pp 2026-12-14"
     },

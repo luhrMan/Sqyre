@@ -2,7 +2,7 @@
 //! the desktop (`desktop-marks.md`).
 
 use sqyre_domain::{kind, CoordRef, EntityKind, ProgramEntityKind};
-use sqyre_overlay::outline_geometry::marker_rect;
+use sqyre_ports::outline_geometry::marker_rect;
 use sqyre_ports::DesktopRect;
 
 use crate::data::draft::{DataDesired, DataDraft};

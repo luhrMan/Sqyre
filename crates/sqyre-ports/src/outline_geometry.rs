@@ -1,17 +1,12 @@
-//! Outline and marker geometry shared by every platform's marks.
+//! Outline and marker geometry shared by every platform's marks and the
+//! selection cover.
 //!
 //! Pure logic only: the platform mark surfaces draw the rectangles.
-//! Copied from `sqyre-capture`'s `outline_geometry.rs` at `f40e66e1`.
 
-use sqyre_ports::DesktopRect;
+use crate::DesktopRect;
 
 /// Thickness (px) of each outline edge window.
 pub const EDGE_PX: i32 = 2;
-
-/// Selection stroke (gold) shared by X11/Win32 edge windows and the snapshot cover.
-pub const STROKE_R: u8 = 255;
-pub const STROKE_G: u8 = 200;
-pub const STROKE_B: u8 = 0;
 
 /// True when `rect` is empty or too small to draw a hollow outline (the outline should be
 /// cleared instead).

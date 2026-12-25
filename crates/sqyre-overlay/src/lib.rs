@@ -84,7 +84,6 @@ pub mod marks;
 pub mod menu_hit;
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub mod os_popup;
-pub mod outline_geometry;
 #[cfg(target_os = "android")]
 pub mod overlay_windows;
 #[cfg(any(target_os = "linux", target_os = "windows"))]

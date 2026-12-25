@@ -21,6 +21,7 @@ mod image;
 mod input;
 mod lookup;
 mod ocr;
+pub mod outline_geometry;
 mod run_log;
 mod runtime_vars;
 mod search;

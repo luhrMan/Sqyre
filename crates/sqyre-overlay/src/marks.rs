@@ -4,13 +4,13 @@
 //! Both are solid gold rectangles and only decide which rectangles to
 //! show; the platform windows stay capture's (`MarkPool`, wrapped
 //! here as [`PoolSurface`]). Copied from `sqyre-capture`'s `marks.rs`
-//! at `f40e66e1`, over this crate's `outline_geometry` and the ports
+//! at `f40e66e1`, over the ports crate's outline geometry and
 //! rect/diag.
 
-use crate::outline_geometry::{
+use sqyre_ports::diag::{cap_log, event_log};
+use sqyre_ports::outline_geometry::{
     edge_placements, marker_rect, outline_should_clear, sample_marker_points,
 };
-use sqyre_ports::diag::{cap_log, event_log};
 use sqyre_ports::DesktopRect;
 use std::time::Instant;
 
@@ -143,7 +143,7 @@ impl MarkSurface for PoolSurface {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::outline_geometry::{EDGE_PX, MARKER_CAP, MARKER_PX};
+    use sqyre_ports::outline_geometry::{EDGE_PX, MARKER_CAP, MARKER_PX};
 
     /// Records every `set_rects` call.
     #[derive(Default)]

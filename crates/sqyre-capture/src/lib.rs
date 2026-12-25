@@ -14,8 +14,6 @@ pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod marks;
 #[cfg(target_os = "linux")]
-mod outline_geometry;
-#[cfg(target_os = "linux")]
 use linux::marks as platform_marks;
 #[cfg(target_os = "windows")]
 use win::marks as platform_marks;
