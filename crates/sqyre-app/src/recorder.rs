@@ -152,18 +152,17 @@ impl Written {
     }
 
     fn released(&mut self, input: PressInput, at: Instant) {
-        let Some((_, down_at)) = self.undecided.take_if(|(down, _)| *down == input) else {
+        let tap_max = self.thresholds.tap_max_ms.max(0);
+        let tapped = self
+            .undecided
+            .take_if(|(down, down_at)| *down == input && millis_between(*down_at, at) <= tap_max);
+        if let Some((_, down_at)) = tapped {
+            self.write(press(input, PressState::Tap), down_at);
+            self.until = at;
+        } else {
             self.settle();
             self.write(press(input, PressState::Up), at);
-            return;
-        };
-        if millis_between(down_at, at) <= self.thresholds.tap_max_ms.max(0) {
-            self.write(press(input, PressState::Tap), down_at);
-        } else {
-            self.write(press(input, PressState::Down), down_at);
-            self.actions.push(Action::new(press(input, PressState::Up)));
         }
-        self.until = at;
     }
 }
 
@@ -315,7 +314,34 @@ mod tests {
                 (100, Input::Key(Key::B, true)),
                 (500, Input::Key(Key::B, false)),
             ]),
-            [key(Key::A, Tap), key(Key::B, Down), key(Key::B, Up)]
+            [
+                key(Key::A, Tap),
+                key(Key::B, Down),
+                Step::Wait(400),
+                key(Key::B, Up),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_held_press_keeps_how_long_it_was_held() {
+        assert_eq!(
+            recorded(&[
+                (0, Input::Key(Key::W, true)),
+                (2000, Input::Key(Key::W, false)),
+                (2300, Button(true, 50, 60)),
+                (3000, Button(false, 50, 60)),
+            ]),
+            [
+                key(Key::W, Down),
+                Step::Wait(2000),
+                key(Key::W, Up),
+                Step::Wait(300),
+                Step::Move(50, 60),
+                Step::Press(LEFT, Down),
+                Step::Wait(700),
+                Step::Press(LEFT, Up),
+            ]
         );
     }
 
