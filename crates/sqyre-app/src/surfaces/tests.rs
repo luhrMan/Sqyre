@@ -21,7 +21,7 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
     [
         (Surface::TreePopup, app.tree_popup.is_some()),
         (Surface::Logs, app.logs.view().is_some()),
-        (Surface::Palette, app.palette_open),
+        (Surface::Palette, app.palette.view().is_some()),
         (Surface::WindowPicker, app.window_picker.is_some()),
         (Surface::Chooser, !app.chooser_rows.is_empty()),
         (Surface::KeyRecorder, app.key_record.is_some()),

@@ -89,7 +89,7 @@ impl SqyreApp {
         match surface {
             Surface::TreePopup => self.tree_popup = None,
             Surface::Logs => self.logs.close(),
-            Surface::Palette => self.palette_open = false,
+            Surface::Palette => self.palette.close(),
             Surface::WindowPicker => {
                 self.window_picker = None;
                 self.window_picker_seen_open = false;

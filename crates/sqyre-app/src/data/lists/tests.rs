@@ -8,7 +8,7 @@ use sqyre_ui::{App, Intent, Path};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, fixture_app,
-    open_data_editor, select_program,
+    open_data_editor, search_palette, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -83,9 +83,8 @@ fn an_items_own_icon_leads_its_option_jump_and_target_row() {
         .ref_options(EntityKind::Of(ProgramEntityKind::Item));
     assert_eq!(items[0].saved_icon.as_deref(), original);
 
-    app.palette_query = "Bag".to_string();
-    app.recompute_palette_rows();
-    let mut rows = app.palette_row_views.iter();
+    let rows = search_palette(&mut app, "Bag");
+    let mut rows = rows.iter();
     let row = rows.find(|row| row.label == "Bag").expect("Bag's jump");
     assert_eq!(row.saved_icon.as_deref(), original);
 
@@ -288,11 +287,8 @@ fn palette_and_ref_options_carry_the_saved_program_icon() {
         Some(&b"icon-bytes"[..]),
         "the item option carries its program's icon"
     );
-    app.palette_query = "Game".to_string();
-    app.recompute_palette_rows();
-    let row = app
-        .palette_row_views
-        .iter()
+    let row = search_palette(&mut app, "Game")
+        .into_iter()
         .find(|row| row.label == "Game")
         .expect("the program jump row");
     assert_eq!(

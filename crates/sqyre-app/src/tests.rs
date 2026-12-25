@@ -786,13 +786,13 @@ fn shell_shortcuts_wait_behind_a_focused_field_but_the_palette_toggle_does_not()
     harness.press_command_test_key(sqyre_ui::test::TestKey::K);
     harness.run_steps(2);
     assert!(
-        harness.state().palette_open,
+        harness.state_mut().palette.view().is_some(),
         "Ctrl+K opened the palette behind the focused field"
     );
     harness.press_command_test_key(sqyre_ui::test::TestKey::K);
     harness.run_steps(2);
     assert!(
-        !harness.state().palette_open,
+        harness.state_mut().palette.view().is_none(),
         "Ctrl+K closed the palette from its own search field"
     );
 }

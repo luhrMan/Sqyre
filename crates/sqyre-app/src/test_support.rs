@@ -450,6 +450,16 @@ pub(crate) fn assert_refused_save_keeps_edits(
     assert!(problems_at(app, path).is_empty(), "and clears the problem");
 }
 
+/// Open the palette and type `query` into its search. What it lists.
+pub(crate) fn search_palette(app: &mut SqyreApp, query: &str) -> Vec<sqyre_ui::PaletteRowView> {
+    use crate::view::overlays::palette_path;
+    app.open_path(&palette_path());
+    *app.palette.view().expect("open").query = query.to_string();
+    let search = palette_path().child(sqyre_ui::Segment::Field("search"));
+    app.apply(vec![Intent::Edited(search)]);
+    app.palette.view().expect("open").rows.to_vec()
+}
+
 /// Answer the question about unsaved edits, as its buttons do.
 pub(crate) fn answer(app: &mut SqyreApp, answer: crate::unsaved::Answer) {
     use crate::unsaved::Answer;

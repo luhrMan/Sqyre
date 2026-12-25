@@ -33,6 +33,7 @@ mod permissions;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod preview_outline;
 mod recorder;
+mod request;
 mod run;
 mod seed;
 mod services;
@@ -70,8 +71,8 @@ use sqyre_persist::{DataDir, LibraryHandle, ListSort, PersistError, Replace, Ret
 use sqyre_ports::{InputError, ProcessIcon, Tray, TrayCommand};
 use sqyre_ui::{
     App, Command, Frame, FrameCx, ImageViewState, Intent, JobId, Jobs, LibraryCx, MaskScrimState,
-    PaletteRowView, Path, ProblemMark, Problems, ProcessIconView, Segment, Severity, SortDir,
-    WindowPickerView, ZoomPress,
+    Path, ProblemMark, Problems, ProcessIconView, Segment, Severity, SortDir, WindowPickerView,
+    ZoomPress,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -94,8 +95,9 @@ use macros::builders::{yaml_path, YamlSource};
 use macros::capture::{KeyRecord, PendingRecording, ScreenPick};
 use macros::meta::macro_setting_segments;
 use macros::variables::Variables;
-use palette::PaletteEntry;
+use palette::{Offer, Palette};
 use permissions::Permissions;
+use request::Request;
 use services::{AdapterSet, PromptService, SharedSinks};
 use surfaces::Surface;
 use unsaved::{Answer, Then};
@@ -371,9 +373,6 @@ pub struct SqyreApp {
     restart: Option<EntityName<kind::Macro>>,
     /// The chooser's display rows, derived with the queue.
     chooser_rows: Vec<ChooserRow>,
-    /// The command palette: open state, its query and keyboard
-    /// selection, and its derived entries/rows.
-    palette_open: bool,
     /// The reference field whose picker shows in the right panel
     /// (`shell.md`); `None` shows the form.
     ref_picker: Option<RefPicker>,
@@ -393,12 +392,7 @@ pub struct SqyreApp {
     record_release: Option<Vec<sqyre_domain::Key>>,
     /// A screen pick armed from a form field, until it finishes.
     screen_pick: Option<ScreenPick>,
-    palette_seen_open: bool,
-    palette_query: String,
-    palette_selected: usize,
-    palette_entries: Vec<PaletteEntry>,
-    palette_filtered: Vec<usize>,
-    palette_row_views: Vec<PaletteRowView>,
+    palette: Palette,
     logs: LogsWindow,
     permissions: Permissions,
     /// The window picker over the selected program's
@@ -680,7 +674,6 @@ impl SqyreApp {
             chooser_queue: Vec::new(),
             restart: None,
             chooser_rows: Vec::new(),
-            palette_open: false,
             ref_picker: None,
             hovered_option: None,
             hovered_row: None,
@@ -689,12 +682,7 @@ impl SqyreApp {
             key_record: None,
             record_release: None,
             screen_pick: None,
-            palette_seen_open: false,
-            palette_query: String::new(),
-            palette_selected: 0,
-            palette_entries: Vec::new(),
-            palette_filtered: Vec::new(),
-            palette_row_views: Vec::new(),
+            palette: Palette::default(),
             logs: LogsWindow::default(),
             permissions: Permissions::default(),
             window_picker: None,
@@ -1118,10 +1106,7 @@ impl SqyreApp {
     fn open_path(&mut self, path: &Path) {
         if *path == palette_path() {
             self.opening(Surface::Palette, None);
-            self.palette_open = true;
-            self.palette_query.clear();
-            self.palette_selected = 0;
-            self.recompute_palette_rows();
+            self.palette.open();
             return;
         }
         if *path == menu_path() {
@@ -1166,6 +1151,32 @@ impl SqyreApp {
                 });
             }
         }
+    }
+
+    /// Do what an area asked for, step by step.
+    fn carry_out(&mut self, requests: Vec<Request>) {
+        for request in requests {
+            match request {
+                Request::ShowPage(page) => self.show_page(page),
+                Request::Select(path) => self.select(&path),
+                Request::Open(path) => self.open_path(&path),
+                Request::Run(path, command) => self.run_command(&path, command),
+                Request::NewEntity(tab) => {
+                    self.data_tab = tab;
+                    self.run_command(&Path::named("center"), Command::New);
+                }
+            }
+        }
+    }
+
+    /// Offer in the palette what can be done now.
+    fn rebuild_palette(&mut self) {
+        let offer = Offer {
+            primary: self.primary_resolution,
+            running: self.running.is_some(),
+            macro_selected: self.selected_macro.is_some(),
+        };
+        self.palette.rebuild(&self.core.library, &offer);
     }
 
     /// Show `page`, closing the surfaces of the page it leaves
@@ -1277,12 +1288,8 @@ impl SqyreApp {
             return;
         }
         if path.has_named("palette") {
-            if path.has_field("search") {
-                self.palette_selected = 0;
-                self.recompute_palette_rows();
-            } else if let Some(index) = last_index {
-                self.apply_palette_pick(index);
-            }
+            let asked = self.palette.edited(path);
+            self.carry_out(asked);
             return;
         }
         if path.has_named("chooser") {
@@ -2099,8 +2106,6 @@ impl App for SqyreApp {
     fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
         // The view says it again while the pointer stays.
         self.hovered_option = None;
-        let palette_open_now = self.palette_open && !self.palette_seen_open;
-        self.palette_seen_open = self.palette_open;
         let window_open_now = self.window_picker.is_some() && !self.window_picker_seen_open;
         self.window_picker_seen_open = self.window_picker.is_some();
         self.sync_forms();
@@ -2504,11 +2509,7 @@ impl App for SqyreApp {
         let default_changed = defaults.iter().any(|row| row.selected && row.changed);
         let prompt_pending = self.prompt_service.pending();
         let overlays = ShellOverlaysView {
-            palette_open: self.palette_open,
-            palette_open_now,
-            palette_query: &mut self.palette_query,
-            palette_rows: &self.palette_row_views,
-            palette_selected: &mut self.palette_selected,
+            palette: self.palette.view(),
             chooser_rows: (!self.chooser_rows.is_empty()).then_some(self.chooser_rows.as_slice()),
             key_record: self
                 .key_record

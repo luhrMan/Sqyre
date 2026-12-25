@@ -5,8 +5,15 @@ use std::path::PathBuf;
 use sqyre_domain::EntityName;
 
 use crate::env;
-use crate::test_support::{app_with_macro, fixture_app};
+use crate::test_support::{app_with_macro, fixture_app, search_palette};
 use crate::view::PageKind;
+use crate::SqyreApp;
+
+/// What the palette lists, by label.
+fn labels_of(app: &SqyreApp) -> Vec<&str> {
+    let rows = app.palette.rows.iter();
+    rows.map(|row| row.label.as_str()).collect()
+}
 
 /// The palette lists commands A–Z with no query, adds jumps
 /// with one, and leaves out every mutating command while a
@@ -14,13 +21,8 @@ use crate::view::PageKind;
 #[test]
 fn palette_rows_are_commands_then_jumps_a_to_z() {
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
-    app.palette_query.clear();
-    app.recompute_palette_rows();
-    let labels: Vec<&str> = app
-        .palette_filtered
-        .iter()
-        .map(|&index| app.palette_entries[index].label.as_str())
-        .collect();
+    app.palette.open();
+    let labels = labels_of(&app);
     assert!(labels.contains(&"New Macro"), "commands show: {labels:?}");
     assert!(
         !labels.contains(&"Farm"),
@@ -29,21 +31,17 @@ fn palette_rows_are_commands_then_jumps_a_to_z() {
     let mut sorted = labels.clone();
     sorted.sort_by_key(|label| label.to_lowercase());
     assert_eq!(labels, sorted, "listed A–Z: {labels:?}");
-    app.palette_query = "far".into();
-    app.recompute_palette_rows();
-    let labels: Vec<&str> = app
-        .palette_filtered
-        .iter()
-        .map(|&index| app.palette_entries[index].label.as_str())
-        .collect();
+    search_palette(&mut app, "far");
+    let labels = labels_of(&app);
     assert!(labels.contains(&"Farm"), "the jump appears: {labels:?}");
     let job = app.core.platform.jobs.spawn(|| ());
     app.running = Some(job);
     app.rebuild_palette();
     assert!(
-        !app.palette_entries
+        !app.palette
+            .entries
             .iter()
-            .any(|entry| entry.label == "New Macro"),
+            .any(|entry| entry.row.label == "New Macro"),
         "mutating commands leave the palette while running"
     );
     app.running = None;
@@ -58,7 +56,7 @@ fn palette_opens_filters_and_picks() {
     harness.run_steps(2);
     harness.press_command_test_key(sqyre_ui::test::TestKey::K);
     harness.run_steps(2);
-    assert!(harness.state().palette_open, "Ctrl+K opened the palette");
+    assert!(harness.state().palette.open, "Ctrl+K opened the palette");
     assert!(harness.has_label("Search commands"), "its search shows");
     assert!(
         harness.has_label_contains("Add Action"),
@@ -80,7 +78,7 @@ fn palette_opens_filters_and_picks() {
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     let state = harness.state();
-    assert!(!state.palette_open, "picking closed the palette");
+    assert!(!state.palette.open, "picking closed the palette");
     assert_eq!(
         state.selected_macro,
         Some(macro_id),
@@ -98,7 +96,7 @@ fn palette_search_is_focused_when_it_appears() {
     harness.run_steps(2);
     harness.press_command_test_key(sqyre_ui::test::TestKey::K);
     harness.run_steps(2);
-    assert!(harness.state().palette_open, "Ctrl+K opened the palette");
+    assert!(harness.state().palette.open, "Ctrl+K opened the palette");
     assert!(
         harness.label_is_focused("Search commands"),
         "its search holds focus"
@@ -136,13 +134,13 @@ fn brand_button_opens_the_palette() {
     );
     harness.click_button_label("Sqyre");
     harness.run_steps(4);
-    assert!(harness.state().palette_open, "the brand opened the palette");
+    assert!(harness.state().palette.open, "the brand opened the palette");
     assert!(harness.has_label("Search commands"), "its search shows");
     // While a macro runs, the shield's S animates: frames keep
     // coming at the spinner's pace instead of the window going idle.
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
-    assert!(!harness.state().palette_open, "Esc closed the palette");
+    assert!(!harness.state().palette.open, "Esc closed the palette");
     // A run job parked until released below, so the run (and
     // the brand's animation) survives the frames that follow.
     let (released_tx, released_rx) = std::sync::mpsc::channel::<()>();

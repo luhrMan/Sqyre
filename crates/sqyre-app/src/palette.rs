@@ -3,66 +3,71 @@
 #[cfg(test)]
 mod tests;
 
-use std::sync::Arc;
-
-use sqyre_domain::{kind, EntityId, ProgramEntityKind};
+use sqyre_domain::{ProgramEntityKind, Resolution};
 use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
 
 use crate::catalog::item_icon;
+use crate::core::LibraryData;
 use crate::data::entities::entities_of;
 use crate::data::lists::active_bucket;
+use crate::request::Request;
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::macros::{MacroCenterKind, TreePopup};
+use crate::view::overlays::PaletteView;
 use crate::view::PageKind;
-use crate::SqyreApp;
 
-/// What a command-palette entry does when picked (shell.md:
-/// the shell's commands, and with a query also jumps to macros
-/// and program entities; listed A–Z, ranking nothing).
-#[derive(Clone)]
-pub(crate) enum PaletteAction {
-    Page(PageKind),
-    DataTab(DataTab),
-    MacroView(MacroCenterKind),
-    NewMacro,
-    NewProgram,
-    NewEntity(DataTab),
-    OpenAddAction,
-    AddAction(sqyre_domain::ActionType),
-    Macro(EntityId<kind::Macro>),
-    Program(EntityId<kind::Program>),
-    DataEntity(Path),
+/// The command palette (shell.md): the shell's commands, and with a
+/// query also jumps to macros and program entities, listed A–Z.
+#[derive(Default)]
+pub(crate) struct Palette {
+    open: bool,
+    /// Whether the last frame showed it open.
+    seen_open: bool,
+    query: String,
+    /// The row the keyboard is on.
+    selected: usize,
+    entries: Vec<Entry>,
+    /// The entries the query picks, by index, and their rows.
+    filtered: Vec<usize>,
+    rows: Vec<PaletteRowView>,
 }
 
 /// One palette entry before filtering: commands (always offered,
 /// the mutating ones omitted while a macro runs) and, with a
 /// query, jumps.
-pub(crate) struct PaletteEntry {
-    pub(crate) label: String,
-    pub(crate) hint: String,
-    pub(crate) icon: ActionIconSpec,
-    /// The saved icon of the item this entry names, or else of the
-    /// program it names or reaches into.
-    pub(crate) saved_icon: Option<Arc<[u8]>>,
-    pub(crate) action: PaletteAction,
-    pub(crate) jump: bool,
+struct Entry {
+    row: PaletteRowView,
+    /// What picking it does, by the same paths as the toolbar tab, the
+    /// search row's New and the tree's Add Action button.
+    asks: Vec<Request>,
+    jump: bool,
 }
 
-impl SqyreApp {
-    /// Rebuild the palette's entries from the library and the
-    /// run state (page-shell): on a commit, at launch and when a
+/// What the entries depend on besides the library.
+pub(crate) struct Offer {
+    /// The jumps are to what is recorded at this resolution, when a
+    /// program has it.
+    pub(crate) primary: Option<Resolution>,
+    /// A macro runs, so nothing that changes the library is offered.
+    pub(crate) running: bool,
+    pub(crate) macro_selected: bool,
+}
+
+impl Palette {
+    /// Rebuild the entries (page-shell): on a commit, at launch and when a
     /// run ends — never per frame.
-    pub(crate) fn rebuild_palette(&mut self) {
-        let library = self.core.library.handle.library().clone();
-        let running = self.running.is_some();
-        let mut entries: Vec<PaletteEntry> = Vec::new();
-        let mut push = |label: String, hint: &str, icon: ActionIconSpec, action: PaletteAction| {
-            entries.push(PaletteEntry {
-                label,
-                hint: hint.to_string(),
-                icon,
-                saved_icon: None,
-                action,
+    pub(crate) fn rebuild(&mut self, data: &LibraryData, offer: &Offer) {
+        let library = data.handle.library();
+        let mut entries: Vec<Entry> = Vec::new();
+        let mut push = |label: String, hint: &str, icon: ActionIconSpec, asks: Vec<Request>| {
+            entries.push(Entry {
+                row: PaletteRowView {
+                    label,
+                    hint: hint.to_string(),
+                    icon,
+                    saved_icon: None,
+                },
+                asks,
                 jump: false,
             });
         };
@@ -71,7 +76,7 @@ impl SqyreApp {
                 format!("Open {}", page.label()),
                 "Go to",
                 page.icon(),
-                PaletteAction::Page(*page),
+                vec![Request::Select(page.path())],
             );
         }
         for tab in DataTab::ALL {
@@ -79,7 +84,7 @@ impl SqyreApp {
                 format!("Open {}", tab.label()),
                 "Go to",
                 tab.icon(),
-                PaletteAction::DataTab(*tab),
+                on(PageKind::Data, [Request::Select(tab.path())]),
             );
         }
         for view in [
@@ -91,21 +96,22 @@ impl SqyreApp {
                 format!("Open {}", view.label()),
                 "Go to",
                 view.icon(),
-                PaletteAction::MacroView(view),
+                on(PageKind::Macros, [Request::Select(view.path())]),
             );
         }
-        if !running {
+        if !offer.running {
+            let new = |page| on(page, [Request::Run(Path::root(), Command::New)]);
             push(
                 "New Macro".into(),
                 "New",
                 ActionIconSpec::Glyph(glyph::PLUS),
-                PaletteAction::NewMacro,
+                new(PageKind::Macros),
             );
             push(
                 "New Program".into(),
                 "New",
                 ActionIconSpec::Glyph(glyph::PLUS),
-                PaletteAction::NewProgram,
+                new(PageKind::Data),
             );
             for tab in DataTab::ALL.iter().filter(|tab| !tab.is_tool()) {
                 if let Some(kind) = tab.entity_kind() {
@@ -113,35 +119,44 @@ impl SqyreApp {
                         format!("New {}", kind.spec().title),
                         "New",
                         ActionIconSpec::Glyph(glyph::PLUS),
-                        PaletteAction::NewEntity(*tab),
+                        on(PageKind::Data, [Request::NewEntity(*tab)]),
                     );
                 }
             }
-            if self.selected_macro.is_some() {
+            if offer.macro_selected {
                 push(
                     "Add Action".into(),
                     "Action",
                     ActionIconSpec::Glyph(glyph::PLUS),
-                    PaletteAction::OpenAddAction,
+                    on(
+                        PageKind::Macros,
+                        [
+                            Request::Select(MacroCenterKind::Tree.path()),
+                            Request::Open(TreePopup::AddAction.path()),
+                        ],
+                    ),
                 );
                 for meta in sqyre_domain::action_type_table() {
+                    let add = Path::root().child(Segment::Named(meta.label));
                     push(
                         format!("Add {}", meta.label),
                         "Action",
                         ActionIconSpec::for_type(meta.action_type),
-                        PaletteAction::AddAction(meta.action_type),
+                        on(PageKind::Macros, [Request::Run(add, Command::New)]),
                     );
                 }
             }
         }
         let temporary = sqyre_domain::NameKey::of(sqyre_domain::TEMPORARY_PROGRAM);
         for (id, name, _) in library.macros().entries() {
-            entries.push(PaletteEntry {
-                label: name.as_str().to_string(),
-                hint: "Macro".into(),
-                icon: ActionIconSpec::Glyph(glyph::PLAY),
-                saved_icon: None,
-                action: PaletteAction::Macro(id),
+            entries.push(Entry {
+                row: PaletteRowView {
+                    label: name.as_str().to_string(),
+                    hint: "Macro".into(),
+                    icon: ActionIconSpec::Glyph(glyph::PLAY),
+                    saved_icon: None,
+                },
+                asks: on(PageKind::Macros, [Request::Select(Path::macro_(id))]),
                 jump: true,
             });
         }
@@ -149,155 +164,133 @@ impl SqyreApp {
             if *program_name.key() == temporary {
                 continue;
             }
-            let program_icon = self
-                .core
-                .library
-                .program_icons
-                .get(program_name.key())
-                .cloned();
-            entries.push(PaletteEntry {
-                label: program_name.as_str().to_string(),
-                hint: "Program".into(),
-                icon: DataTab::Programs.icon(),
-                saved_icon: program_icon.clone(),
-                action: PaletteAction::Program(program_id),
+            let program_icon = data.program_icons.get(program_name.key()).cloned();
+            entries.push(Entry {
+                row: PaletteRowView {
+                    label: program_name.as_str().to_string(),
+                    hint: "Program".into(),
+                    icon: DataTab::Programs.icon(),
+                    saved_icon: program_icon.clone(),
+                },
+                asks: on(PageKind::Data, [Request::Select(program_path(program_id))]),
                 jump: true,
             });
-            let bucket = active_bucket(program, self.primary_resolution);
+            let bucket = active_bucket(program, offer.primary);
             for kind in ProgramEntityKind::ALL {
                 for (entity, name) in entities_of(program, kind, bucket) {
                     let icon = match entity {
-                        DataSelection::Item(id) => {
-                            item_icon(&library, &self.core.library.item_icons, id)
-                        }
-                        _ => None,
+                        DataSelection::Item(id) => item_icon(library, &data.item_icons, id),
+                        DataSelection::Point(_)
+                        | DataSelection::SearchArea(_)
+                        | DataSelection::Mask(_)
+                        | DataSelection::Atlas(_)
+                        | DataSelection::OverlayButton(_) => None,
                     };
-                    entries.push(PaletteEntry {
-                        label: name.to_string(),
-                        hint: format!("{} · {program_name}", kind.spec().title),
-                        icon: entity.tab().icon(),
-                        saved_icon: icon.or_else(|| program_icon.clone()),
-                        action: PaletteAction::DataEntity(entity.path(program_id)),
+                    entries.push(Entry {
+                        row: PaletteRowView {
+                            label: name.to_string(),
+                            hint: format!("{} · {program_name}", kind.spec().title),
+                            icon: entity.tab().icon(),
+                            saved_icon: icon.or_else(|| program_icon.clone()),
+                        },
+                        asks: on(PageKind::Data, [Request::Select(entity.path(program_id))]),
                         jump: true,
                     });
                 }
             }
         }
-        self.palette_entries = entries;
-        self.recompute_palette_rows();
+        self.entries = entries;
+        self.filter();
     }
 
-    /// Filter the palette's entries by its query (every list's
+    /// Filter the entries by the query (every list's
     /// filter) and list them A–Z by label, ranking nothing; with
     /// no query, commands only (shell.md, lists.md).
-    pub(crate) fn recompute_palette_rows(&mut self) {
-        let query = self.palette_query.clone();
-        let mut filtered: Vec<usize> = self
-            .palette_entries
+    fn filter(&mut self) {
+        let entries = &self.entries;
+        let label = |index: usize| &entries[index].row.label;
+        let mut filtered: Vec<usize> = entries
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
-                if query.trim().is_empty() {
+                if self.query.trim().is_empty() {
                     // No query: commands only (shell.md).
                     !entry.jump
                 } else {
-                    name_matches(&query, &entry.label) || name_matches(&query, &entry.hint)
+                    name_matches(&self.query, &entry.row.label)
+                        || name_matches(&self.query, &entry.row.hint)
                 }
             })
             .map(|(index, _)| index)
             .collect();
         filtered.sort_by(|&a, &b| {
-            self.palette_entries[a]
-                .label
+            label(a)
                 .to_lowercase()
-                .cmp(&self.palette_entries[b].label.to_lowercase())
-                .then_with(|| {
-                    self.palette_entries[a]
-                        .label
-                        .cmp(&self.palette_entries[b].label)
-                })
+                .cmp(&label(b).to_lowercase())
+                .then_with(|| label(a).cmp(label(b)))
         });
-        self.palette_row_views = filtered
-            .iter()
-            .map(|&index| {
-                let entry = &self.palette_entries[index];
-                PaletteRowView {
-                    label: entry.label.clone(),
-                    hint: entry.hint.clone(),
-                    icon: entry.icon.clone(),
-                    saved_icon: entry.saved_icon.clone(),
-                }
-            })
-            .collect();
-        self.palette_filtered = filtered;
-        if self.palette_selected >= self.palette_row_views.len() {
-            self.palette_selected = self.palette_row_views.len().saturating_sub(1);
+        let rows = filtered.iter().map(|&index| entries[index].row.clone());
+        self.rows = rows.collect();
+        self.filtered = filtered;
+        if self.selected >= self.rows.len() {
+            self.selected = self.rows.len().saturating_sub(1);
         }
     }
 
-    /// Pick the palette row at display `index`: close the palette
-    /// and run its action through the same paths as the toolbar
-    /// tab, search-row New and the tree's Add Action button.
-    pub(crate) fn apply_palette_pick(&mut self, index: usize) {
-        let Some(&entry_index) = self.palette_filtered.get(index) else {
-            return;
-        };
-        let Some(entry) = self.palette_entries.get(entry_index) else {
-            return;
-        };
-        let action = entry.action.clone();
-        self.palette_open = false;
-        self.palette_query.clear();
-        self.palette_selected = 0;
-        self.recompute_palette_rows();
-        match action {
-            PaletteAction::Page(page) => self.select(&page.path()),
-            PaletteAction::DataTab(tab) => {
-                self.show_page(PageKind::Data);
-                self.select(&tab.path());
-            }
-            PaletteAction::MacroView(view) => {
-                self.show_page(PageKind::Macros);
-                self.select(&view.path());
-            }
-            PaletteAction::NewMacro => {
-                self.show_page(PageKind::Macros);
-                self.run_command(&Path::root(), Command::New);
-            }
-            PaletteAction::NewProgram => {
-                self.show_page(PageKind::Data);
-                self.run_command(&Path::root(), Command::New);
-            }
-            PaletteAction::NewEntity(tab) => {
-                self.show_page(PageKind::Data);
-                self.data_tab = tab;
-                self.run_command(&Path::root().child(Segment::Named("center")), Command::New);
-            }
-            PaletteAction::OpenAddAction => {
-                self.show_page(PageKind::Macros);
-                self.macro_view = MacroCenterKind::Tree;
-                if self.running.is_none() {
-                    self.open_path(&TreePopup::AddAction.path());
-                }
-            }
-            PaletteAction::AddAction(action_type) => {
-                self.show_page(PageKind::Macros);
-                if self.running.is_none() {
-                    self.insert_action(action_type);
-                }
-            }
-            PaletteAction::Macro(id) => {
-                self.show_page(PageKind::Macros);
-                self.select(&Path::macro_(id));
-            }
-            PaletteAction::Program(id) => {
-                self.show_page(PageKind::Data);
-                self.select(&program_path(id));
-            }
-            PaletteAction::DataEntity(path) => {
-                self.show_page(PageKind::Data);
-                self.select(&path);
-            }
-        }
+    pub(crate) fn open(&mut self) {
+        self.open = true;
+        self.clear_query();
     }
+
+    pub(crate) fn close(&mut self) {
+        self.open = false;
+    }
+
+    fn clear_query(&mut self) {
+        self.query.clear();
+        self.selected = 0;
+        self.filter();
+    }
+
+    /// Its search changed, or a row was picked: what the pick asks for.
+    pub(crate) fn edited(&mut self, path: &Path) -> Vec<Request> {
+        if path.has_field("search") {
+            self.selected = 0;
+            self.filter();
+            return Vec::new();
+        }
+        path.last_index()
+            .map_or_else(Vec::new, |index| self.pick(index))
+    }
+
+    /// Pick the row at display `index`, which closes the palette.
+    fn pick(&mut self, index: usize) -> Vec<Request> {
+        let picked = self.filtered.get(index);
+        let Some(entry) = picked.and_then(|&entry| self.entries.get(entry)) else {
+            return Vec::new();
+        };
+        let asks = entry.asks.clone();
+        self.close();
+        self.clear_query();
+        asks
+    }
+
+    /// The palette for this frame, while it is open.
+    pub(crate) fn view(&mut self) -> Option<PaletteView<'_>> {
+        let appeared = self.open && !self.seen_open;
+        self.seen_open = self.open;
+        self.open.then_some(PaletteView {
+            appeared,
+            query: &mut self.query,
+            rows: &self.rows,
+            selected: &mut self.selected,
+        })
+    }
+}
+
+/// `page`, then what to do on it.
+fn on<const N: usize>(page: PageKind, then: [Request; N]) -> Vec<Request> {
+    std::iter::once(Request::ShowPage(page))
+        .chain(then)
+        .collect()
 }

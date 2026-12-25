@@ -796,17 +796,24 @@ pub struct KeyRecordView {
     pub can_save: bool,
 }
 
+/// The command palette's contents.
+pub struct PaletteView<'a> {
+    /// The last frame did not show it, so its search takes the focus.
+    pub appeared: bool,
+    pub query: &'a mut String,
+    pub rows: &'a [sqyre_ui::PaletteRowView],
+    /// The row the keyboard is on.
+    pub selected: &'a mut usize,
+}
+
 /// Everything that opens over a page (page-shell): the palette,
 /// the hotkey chooser, the Logs window and the run Prompt, plus
 /// the shell's own shortcuts (Ctrl/Cmd+K, undo/redo, Add Action,
 /// Delete on the selection — surfaces.md's gate: never while a
 /// text field holds focus or a blocking surface is open).
 pub struct ShellOverlaysView<'a> {
-    pub palette_open: bool,
-    pub palette_open_now: bool,
-    pub palette_query: &'a mut String,
-    pub palette_rows: &'a [sqyre_ui::PaletteRowView],
-    pub palette_selected: &'a mut usize,
+    /// The command palette, while open.
+    pub palette: Option<PaletteView<'a>>,
     pub chooser_rows: Option<&'a [ChooserRow]>,
     /// The key recorder's prompt (`recording-input.md`), while open.
     pub key_record: Option<KeyRecordView>,
@@ -854,19 +861,19 @@ impl View for ShellOverlaysView<'_> {
         // surface owns the keys (a recorder, a confirm, a run
         // Prompt, the chooser): shell.md, surfaces.md.
         if presses.palette && !blocked {
-            if self.palette_open {
+            if self.palette.is_some() {
                 cx.intent(Intent::Close(palette_path()));
             } else {
                 cx.intent(Intent::Open(palette_path()));
             }
         }
-        if self.palette_open && !blocked {
+        if let Some(palette) = self.palette.as_mut().filter(|_| !blocked) {
             let outcome = cx.palette(
                 &palette_path(),
-                self.palette_query,
-                self.palette_rows,
-                self.palette_selected,
-                self.palette_open_now,
+                palette.query,
+                palette.rows,
+                palette.selected,
+                palette.appeared,
             );
             match outcome {
                 sqyre_ui::PaletteOutcome::Picked(index) => {
@@ -915,7 +922,7 @@ impl View for ShellOverlaysView<'_> {
         // search field holding the keyboard clears its typed
         // query on the earlier step, in the widget).
         if presses.escape
-            && !self.palette_open
+            && self.palette.is_none()
             && !blocked
             && self.logs.is_none()
             && !cx.text_focused()
