@@ -333,7 +333,7 @@ impl SqyreApp {
             || self.macros.asks_about_recording()
             || self.pending_replace.is_some()
             || self.macros.asks_which_yaml()
-            || self.backup.opened.is_some()
+            || self.backup.opened().is_some()
             || self.macros.records_key()
             || self.run.asks(&self.core.platform.prompts)
     }

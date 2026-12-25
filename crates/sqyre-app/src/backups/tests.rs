@@ -7,6 +7,8 @@ use sqyre_ui::App;
 
 use super::*;
 use crate::test_support::{fixture_app, macro_names, tagged_macro, wait_for};
+use crate::view::PageKind;
+use crate::SqyreApp;
 
 const HOUR: u64 = 3600;
 
@@ -16,13 +18,19 @@ fn at(hours: u64) -> SystemTime {
 
 fn finish(app: &mut SqyreApp, now: SystemTime) {
     wait_for(app, "the backup job", |app| {
-        app.finish_backup_job(now);
+        let showing = app.showing(PageKind::Settings);
+        app.backup.finish_job(&mut app.core, showing, now);
         app.backup.job.is_none()
     });
 }
 
+fn poll(app: &mut SqyreApp, now: SystemTime) {
+    let (gate, showing) = (app.gate(), app.showing(PageKind::Settings));
+    app.backup.poll(&mut app.core, &gate, showing, now);
+}
+
 fn made(app: &SqyreApp) -> usize {
-    app.backups().list().expect("list").len()
+    backups_of(&app.core).list().expect("list").len()
 }
 
 fn problems(app: &SqyreApp) -> Vec<String> {
@@ -36,19 +44,19 @@ fn problems(app: &SqyreApp) -> Vec<String> {
 #[test]
 fn a_backup_is_made_when_due_and_not_before() {
     let (mut app, _dir) = fixture_app();
-    app.poll_backups(at(0));
+    poll(&mut app, at(0));
     assert!(app.backup.job.is_none(), "off, nothing is made");
     app.core.settings.value.data.backup_enabled = true;
     app.core.settings.value.data.backup_interval_hours = 24;
-    app.poll_backups(at(0));
+    poll(&mut app, at(0));
     finish(&mut app, at(0));
     assert_eq!(made(&app), 1);
-    app.poll_backups(at(23));
+    poll(&mut app, at(23));
     assert!(app.backup.job.is_none(), "a day has not passed");
-    app.poll_backups(at(24));
+    poll(&mut app, at(24));
     finish(&mut app, at(24));
     assert_eq!(made(&app), 2);
-    app.poll_backups(at(1));
+    poll(&mut app, at(1));
     assert!(app.backup.job.is_some(), "the clock was set back");
 }
 
@@ -58,14 +66,14 @@ fn a_failed_backup_says_so_and_waits_before_trying_again() {
     let blocked = dir.path().join("a-file");
     std::fs::write(&blocked, "").expect("file");
     app.core.settings.value.data.backup_enabled = true;
-    app.set_backups_folder(&blocked.join("sub").to_string_lossy());
-    app.poll_backups(at(0));
+    set_folder(&mut app.core, &blocked.join("sub").to_string_lossy());
+    poll(&mut app, at(0));
     finish(&mut app, at(0));
     assert!(problems(&app)[0].starts_with("Backup failed: "));
-    app.poll_backups(at(0));
+    poll(&mut app, at(0));
     assert!(app.backup.job.is_none(), "not again at once");
-    app.set_backups_folder("");
-    app.poll_backups(at(2));
+    set_folder(&mut app.core, "");
+    poll(&mut app, at(2));
     finish(&mut app, at(2));
     assert_eq!(made(&app), 1);
     assert!(problems(&app).is_empty(), "a backup that works clears it");
@@ -96,7 +104,7 @@ fn restoring_asks_how_and_brings_back_macros_and_settings() {
     assert!(harness.has_label("Last backup: just now"));
 
     let app = harness.state_mut();
-    let archive = app.backups().list().expect("list")[0].clone();
+    let archive = backups_of(&app.core).list().expect("list")[0].clone();
     app.core.platform.adapters.picker =
         Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(archive))]));
     app.core.settings.value.data.backup_max_keep = 3;

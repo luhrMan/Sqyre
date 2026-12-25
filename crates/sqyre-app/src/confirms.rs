@@ -1,4 +1,5 @@
-//! Changes that ask first: deletes, and renames onto a taken name.
+//! Changes that ask first: deletes, renames onto a taken name, and putting
+//! a backup back.
 
 #[cfg(test)]
 mod tests;
@@ -6,16 +7,17 @@ mod tests;
 use std::collections::HashSet;
 
 use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEntityKind};
-use sqyre_persist::{InProgram, LiveHolders, Op, Replace};
+use sqyre_persist::{InProgram, LiveHolders, Op, Replace, RestoreMode, Settings};
 use sqyre_ui::{Command, Intent, Path};
 
+use crate::core::SettingsStore;
 use crate::data::entities::{selection_name, DataTarget};
 use crate::data::DataEdits;
 use crate::macros::{MacroEdits, Saving, YamlName};
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
-use crate::view::overlays::{push_listed, replace_path};
+use crate::view::overlays::{push_listed, replace_path, restore_path};
 use crate::SqyreApp;
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -534,6 +536,25 @@ impl SqyreApp {
             return;
         };
         self.land_rename(&pending.rename, Some(choice), &pending.path);
+    }
+
+    /// The restore prompt's answer. The library and settings are then
+    /// read again, as at startup.
+    pub(crate) fn restore_backup(&mut self, mode: RestoreMode) {
+        let refused = self
+            .gate()
+            .refuses(&self.core.report, restore_path(), "restore a backup");
+        if refused || !self.backup.restore(&self.core.report, mode) {
+            return;
+        }
+        match Settings::load(&self.core.library.data_dir) {
+            Ok(settings) => self.adopt_settings(SettingsStore::new(settings, false)),
+            Err(error) => self
+                .core
+                .report
+                .error(Path::root(), format!("Settings did not load: {error}")),
+        }
+        self.reload_library();
     }
 
     /// What a landed rename leaves behind it: a variant's inline

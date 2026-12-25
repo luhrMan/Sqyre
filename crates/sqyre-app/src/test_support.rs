@@ -559,7 +559,7 @@ pub(crate) fn set_global_delay(app: &mut SqyreApp, id: EntityId<kind::Macro>, de
 
 /// The Settings page as it shows, to read and edit through.
 pub(crate) fn settings_view(app: &mut SqyreApp) -> SettingsPageView<'_> {
-    let (data_tools, update) = (app.data_tools(), app.update_view());
+    let (data_tools, update) = (app.backup.view(&app.core, &app.gate()), app.update_view());
     let store = &mut app.core.settings;
     app.settings.view(store, data_tools, update, None)
 }

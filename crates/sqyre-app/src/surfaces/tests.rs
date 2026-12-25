@@ -42,7 +42,7 @@ fn open(app: &mut SqyreApp) -> Vec<Surface> {
         (Surface::DeletePrompt, app.pending_delete.is_some()),
         (Surface::ReplacePrompt, app.pending_replace.is_some()),
         (Surface::StaleYaml, app.macros.asks_which_yaml()),
-        (Surface::RestorePrompt, app.backup.opened.is_some()),
+        (Surface::RestorePrompt, app.backup.opened().is_some()),
         (
             Surface::RunPrompt,
             app.core.platform.prompts.pending().is_some(),
@@ -171,7 +171,9 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
                 .create(std::time::SystemTime::now())
                 .expect("a backup");
             let backup = backups.open(&archive).expect("it opens");
-            app.ask_restore(crate::backups::OpenedArchive { archive, backup });
+            app.backup
+                .ask_restore(crate::backups::OpenedArchive { archive, backup });
+            app.opening(Surface::RestorePrompt, None);
         }
         Surface::RunPrompt => {
             ask_prompt(app);

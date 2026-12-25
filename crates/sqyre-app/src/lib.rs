@@ -65,6 +65,7 @@ pub use updates::AfterQuit;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
@@ -77,6 +78,7 @@ use sqyre_ui::{
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
+use backups::BackupState;
 use catalog::{
     build_ref_options, load_item_icons, load_program_icons, ItemIcons, LibraryCatalog,
     LibraryLookup,
@@ -146,7 +148,7 @@ pub struct SqyreApp {
     pending_delete: Option<PendingDelete>,
     /// A rename onto a taken name awaiting its answer.
     pending_replace: Option<PendingReplace>,
-    backup: backups::BackupState,
+    backup: BackupState,
     /// The first-start prompt, until it is answered.
     intro: Option<Vec<startup::IntroItem>>,
     /// What starting at login was last set to.
@@ -289,7 +291,7 @@ impl SqyreApp {
             macros,
             pending_delete: None,
             pending_replace: None,
-            backup: backups::BackupState::default(),
+            backup: BackupState::default(),
             intro: None,
             login_item: false,
             monitor_looks: monitor_looks::MonitorLooks::default(),
@@ -828,21 +830,13 @@ impl SqyreApp {
         // The Settings page's own controls, then the Data section's
         // buttons, which act on the whole app.
         if self.page == PageKind::Settings {
-            if self.settings.edited(&mut self.core, path) {
+            if self.settings.edited(&mut self.core, path)
+                || self.backup.edited(&mut self.core, &gate, path)
+            {
                 return;
             }
             if path.has_field("settings-reload") {
                 self.reload_library();
-            } else if path.has_field("backup-now") {
-                self.back_up(std::time::SystemTime::now());
-            } else if path.has_field("backup-restore") {
-                self.pick_backup();
-            } else if path.has_field("backup-folder") {
-                self.choose_backups_folder();
-            } else if path.has_field("backup-folder-default") {
-                self.set_backups_folder("");
-            } else if path.has_field("data-folder-open") {
-                self.reveal_data_folder();
             } else if path.has_field("restore-overwrite") {
                 self.restore_backup(sqyre_persist::RestoreMode::Overwrite);
             } else if path.has_field("restore-merge") {
@@ -1242,8 +1236,12 @@ impl App for SqyreApp {
         let showing = self.showing(PageKind::Data);
         self.data.poll(&mut self.core, showing);
         self.poll_looks();
-        self.poll_backups(std::time::SystemTime::now());
-        self.poll_updates(std::time::SystemTime::now());
+        let (gate, showing) = (self.gate(), self.showing(PageKind::Settings));
+        let now = SystemTime::now();
+        if self.backup.poll(&mut self.core, &gate, showing, now) {
+            self.opening(Surface::RestorePrompt, None);
+        }
+        self.poll_updates(SystemTime::now());
         self.refresh_if_changed();
     }
 
@@ -1305,7 +1303,7 @@ impl App for SqyreApp {
             )
         };
         let theme = settings::theme(&self.core.settings.value.ui);
-        let data_tools = self.data_tools();
+        let data_tools = self.backup.view(&self.core, &self.gate());
         let update = self.update_view();
         let update_notice = self.update_notice();
         let run_highlight = self.run_highlight();
@@ -1358,8 +1356,8 @@ impl App for SqyreApp {
                 .as_ref()
                 .map(|pending| ChoicePromptView::replace(&pending.message, &pending.lines))
                 .or_else(|| {
-                    let opened = self.backup.opened.as_ref()?;
-                    Some(ChoicePromptView::restore(&opened.archive))
+                    let archive = self.backup.opened()?;
+                    Some(ChoicePromptView::restore(archive))
                 })
                 .or_else(|| asks_which_yaml.then(ChoicePromptView::stale_yaml))
                 .or_else(|| unsaved_prompt.map(ChoicePromptView::unsaved)),

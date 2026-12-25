@@ -1,19 +1,17 @@
 //! Backups from Settings → Data (`settings-preferences.md`, Backups):
 //! making them, on a schedule or now, and putting one back.
 
-use std::path::PathBuf;
+use std::path::{Path as FilePath, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use sqyre_persist::{BackupError, Backups, OpenedBackup, RestoreMode, Settings};
+use sqyre_persist::{BackupError, Backups, OpenedBackup, RestoreMode};
 use sqyre_ports::{FileFilter, FilePickError, FilePickRequest, PickOutcome};
 use sqyre_ui::{JobId, Path, Segment};
 
-use crate::core::SettingsStore;
-use crate::surfaces::Surface;
-use crate::view::overlays::restore_path;
+use crate::core::{Core, Report};
+use crate::forms::Showing;
+use crate::gate::Gate;
 use crate::view::settings::DataToolsView;
-use crate::view::PageKind;
-use crate::SqyreApp;
 
 /// How long after a failed scheduled backup the next is tried.
 const RETRY: Duration = Duration::from_secs(60 * 60);
@@ -23,7 +21,7 @@ const RETRY: Duration = Duration::from_secs(60 * 60);
 pub(crate) struct BackupState {
     job: Option<BackupJob>,
     /// A checked archive, waiting for how to restore it.
-    pub(crate) opened: Option<OpenedArchive>,
+    opened: Option<OpenedArchive>,
     /// No scheduled backup before this: the last one failed.
     retry_at: Option<SystemTime>,
 }
@@ -66,124 +64,141 @@ fn tools_scope() -> Path {
         .child(Segment::Field("backup"))
 }
 
-impl SqyreApp {
-    fn backups(&self) -> Backups {
-        Backups::new(
-            &self.core.library.data_dir,
-            &self.core.settings.value.data.backup_dir,
-        )
-    }
+/// The folder the settings keep backups in.
+fn backups_of(core: &Core) -> Backups {
+    let folder = &core.settings.value.data.backup_dir;
+    Backups::new(&core.library.data_dir, folder)
+}
 
+/// Keep backups in `folder`; blank is the data folder's own.
+fn set_folder(core: &mut Core, folder: &str) {
+    core.settings.value.data.backup_dir = folder.to_string();
+    core.settings.save(&core.library.data_dir, &core.report);
+}
+
+impl BackupState {
     /// Adopt what finished, and start the scheduled backup when it is
-    /// due. Not during a run, which wants the disk for itself.
-    pub(crate) fn poll_backups(&mut self, now: SystemTime) {
-        self.finish_backup_job(now);
-        let Some(due) = due_at(&self.core.settings.value.data) else {
-            return;
+    /// due. Not during a run, which wants the disk for itself. Whether that
+    /// opens the restore prompt, `showing` its page or not.
+    pub(crate) fn poll(
+        &mut self,
+        core: &mut Core,
+        gate: &Gate,
+        showing: Showing,
+        now: SystemTime,
+    ) -> bool {
+        let asks = self.finish_job(core, showing, now);
+        let Some(due) = due_at(&core.settings.value.data) else {
+            return asks;
         };
-        let due = self.backup.retry_at.map_or(due, |retry| retry.max(due));
+        let due = self.retry_at.map_or(due, |retry| retry.max(due));
         // A last backup in the future is a clock that was set back.
-        let clock_was_set_back = self.core.settings.value.data.last_backup_unix > unix_secs(now);
+        let clock_was_set_back = core.settings.value.data.last_backup_unix > unix_secs(now);
         match due.duration_since(now) {
             Ok(wait) if !wait.is_zero() && !clock_was_set_back => {
-                self.core.platform.jobs.wake_after(wait);
+                core.platform.jobs.wake_after(wait);
             }
-            _ if !self.run.is_running() => self.back_up(now),
+            _ if !gate.running => self.back_up(core, now),
             _ => {}
         }
+        asks
     }
 
-    pub(crate) fn reveal_data_folder(&mut self) {
-        let folder = self.core.library.data_dir.path().to_path_buf();
-        self.core.reveal(&folder, tools_scope());
+    /// Whether `path` is one of the Data section's buttons about the data
+    /// folder and its backups, which is then carried out.
+    pub(crate) fn edited(&mut self, core: &mut Core, gate: &Gate, path: &Path) -> bool {
+        if path.has_field("backup-now") {
+            self.back_up(core, SystemTime::now());
+        } else if path.has_field("backup-restore") {
+            self.pick_backup(core, gate);
+        } else if path.has_field("backup-folder") {
+            self.choose_folder(core);
+        } else if path.has_field("backup-folder-default") {
+            set_folder(core, "");
+        } else if path.has_field("data-folder-open") {
+            let folder = core.library.data_dir.path().to_path_buf();
+            core.reveal(&folder, tools_scope());
+        } else {
+            return false;
+        }
+        true
     }
 
     /// Make a backup on a job, unless something is under way.
-    pub(crate) fn back_up(&mut self, now: SystemTime) {
-        if self.backup.job.is_some() {
+    fn back_up(&mut self, core: &Core, now: SystemTime) {
+        if self.job.is_some() {
             return;
         }
-        let backups = self.backups();
-        let keep = self.core.settings.value.data.backup_max_keep;
+        let backups = backups_of(core);
+        let keep = core.settings.value.data.backup_max_keep;
         let keep = usize::try_from(keep).unwrap_or(1);
-        let job = self
-            .core
-            .platform
-            .jobs
-            .spawn(move || -> Result<(), BackupError> {
-                backups.create(now)?;
-                backups.prune(keep)
-            });
-        self.backup.job = Some(BackupJob::Make(job));
+        let make = move || -> Result<(), BackupError> {
+            backups.create(now)?;
+            backups.prune(keep)
+        };
+        self.job = Some(BackupJob::Make(core.platform.jobs.spawn(make)));
     }
 
     /// Ask for an archive, then unpack and check it, on a job.
-    pub(crate) fn pick_backup(&mut self) {
-        if self.backup.job.is_some() || self.run.is_running() {
+    fn pick_backup(&mut self, core: &Core, gate: &Gate) {
+        if self.job.is_some() || gate.running {
             return;
         }
-        let picker = self.core.platform.adapters.picker.clone();
-        let backups = self.backups();
+        let picker = core.platform.adapters.picker.clone();
+        let backups = backups_of(core);
         let request = FilePickRequest {
             title: "Restore from backup".to_string(),
             start_dir: Some(backups.folder().to_path_buf()).filter(|folder| folder.is_dir()),
             filter: FileFilter::Zip,
         };
-        let job =
-            self.core
-                .platform
-                .jobs
-                .spawn(move || -> Result<Option<OpenedArchive>, OpenError> {
-                    match picker.pick_file(&request)? {
-                        PickOutcome::Cancelled => Ok(None),
-                        PickOutcome::Picked(archive) => {
-                            let backup = backups.open(&archive)?;
-                            Ok(Some(OpenedArchive { archive, backup }))
-                        }
-                    }
-                });
-        self.backup.job = Some(BackupJob::Open(job));
+        let open = move || -> Result<Option<OpenedArchive>, OpenError> {
+            match picker.pick_file(&request)? {
+                PickOutcome::Cancelled => Ok(None),
+                PickOutcome::Picked(archive) => {
+                    let backup = backups.open(&archive)?;
+                    Ok(Some(OpenedArchive { archive, backup }))
+                }
+            }
+        };
+        self.job = Some(BackupJob::Open(core.platform.jobs.spawn(open)));
     }
 
-    pub(crate) fn choose_backups_folder(&mut self) {
-        if self.backup.job.is_some() {
+    fn choose_folder(&mut self, core: &Core) {
+        if self.job.is_some() {
             return;
         }
-        let picker = self.core.platform.adapters.picker.clone();
+        let picker = core.platform.adapters.picker.clone();
+        let backups = backups_of(core);
         let request = FilePickRequest {
             title: "Choose backups folder".to_string(),
-            start_dir: Some(self.backups().folder().to_path_buf()).filter(|folder| folder.is_dir()),
+            start_dir: Some(backups.folder().to_path_buf()).filter(|folder| folder.is_dir()),
             filter: FileFilter::Zip,
         };
-        let job = self
-            .core
-            .platform
-            .jobs
-            .spawn(move || picker.pick_folder(&request));
-        self.backup.job = Some(BackupJob::ChooseFolder(job));
+        let choose = move || picker.pick_folder(&request);
+        self.job = Some(BackupJob::ChooseFolder(core.platform.jobs.spawn(choose)));
     }
 
-    fn finish_backup_job(&mut self, now: SystemTime) {
-        let id = match &self.backup.job {
+    /// Whether what finished opens the restore prompt.
+    fn finish_job(&mut self, core: &mut Core, showing: Showing, now: SystemTime) -> bool {
+        let id = match &self.job {
             Some(BackupJob::Make(id) | BackupJob::Open(id) | BackupJob::ChooseFolder(id)) => *id,
-            None => return,
+            None => return false,
         };
-        let jobs = self.core.platform.jobs.clone();
+        let jobs = core.platform.jobs.clone();
         if !jobs.is_done(id) {
-            return;
+            return false;
         }
-        let problem = match self.backup.job.take() {
+        let mut asks = false;
+        let problem = match self.job.take() {
             Some(BackupJob::Make(id)) => match jobs.drain::<Result<(), BackupError>>(id) {
                 Some(Ok(())) => {
-                    self.backup.retry_at = None;
-                    self.core.settings.value.data.last_backup_unix = unix_secs(now);
-                    self.core
-                        .settings
-                        .save(&self.core.library.data_dir, &self.core.report);
+                    self.retry_at = None;
+                    core.settings.value.data.last_backup_unix = unix_secs(now);
+                    core.settings.save(&core.library.data_dir, &core.report);
                     None
                 }
                 failed => {
-                    self.backup.retry_at = Some(now + RETRY);
+                    self.retry_at = Some(now + RETRY);
                     Some(format!(
                         "Backup failed: {}",
                         why(failed.and_then(Result::err))
@@ -193,9 +208,10 @@ impl SqyreApp {
             Some(BackupJob::Open(id)) => {
                 match jobs.drain::<Result<Option<OpenedArchive>, OpenError>>(id) {
                     // Left the page while the dialog was open: dropped.
-                    Some(Ok(Some(_))) if self.page != PageKind::Settings => None,
+                    Some(Ok(Some(_))) if !showing.page => None,
                     Some(Ok(Some(opened))) => {
                         self.ask_restore(opened);
+                        asks = true;
                         None
                     }
                     Some(Ok(None)) => None,
@@ -208,7 +224,7 @@ impl SqyreApp {
             Some(BackupJob::ChooseFolder(id)) => {
                 match jobs.drain::<Result<PickOutcome, FilePickError>>(id) {
                     Some(Ok(PickOutcome::Picked(folder))) => {
-                        self.set_backups_folder(&folder.to_string_lossy());
+                        set_folder(core, &folder.to_string_lossy());
                         None
                     }
                     Some(Ok(PickOutcome::Cancelled)) => None,
@@ -220,66 +236,55 @@ impl SqyreApp {
             }
             None => None,
         };
-        let mut problems = self.core.report.problems.lock();
+        let mut problems = core.report.problems.lock();
         problems.retain_not_at(&tools_scope());
         if let Some(problem) = problem {
             sqyre_ports::diag::note(&problem);
             problems.error(tools_scope(), problem);
         }
+        asks
     }
 
     /// Ask how to restore `opened`.
     pub(crate) fn ask_restore(&mut self, opened: OpenedArchive) {
-        self.opening(Surface::RestorePrompt, None);
-        self.backup.opened = Some(opened);
+        self.opened = Some(opened);
     }
 
-    /// Keep backups in `folder`; blank is the data folder's own.
-    pub(crate) fn set_backups_folder(&mut self, folder: &str) {
-        self.core.settings.value.data.backup_dir = folder.to_string();
-        self.core
-            .settings
-            .save(&self.core.library.data_dir, &self.core.report);
+    /// Close that question; nothing is restored.
+    pub(crate) fn drop_opened(&mut self) {
+        self.opened = None;
     }
 
-    /// The restore prompt's answer. The library and settings are then
-    /// read again, as at startup.
-    pub(crate) fn restore_backup(&mut self, mode: RestoreMode) {
-        if self
-            .gate()
-            .refuses(&self.core.report, restore_path(), "restore a backup")
-        {
-            return;
-        }
-        let Some(opened) = self.backup.opened.take() else {
-            return;
+    /// The archive that question is about, while it is open.
+    pub(crate) fn opened(&self) -> Option<&FilePath> {
+        self.opened.as_ref().map(|opened| opened.archive.as_path())
+    }
+
+    /// Put the backup that was asked about back. Whether it is; the library
+    /// and settings are then read again.
+    pub(crate) fn restore(&mut self, report: &Report, mode: RestoreMode) -> bool {
+        let Some(opened) = self.opened.take() else {
+            return false;
         };
-        if let Err(error) = opened.backup.restore(mode) {
+        let restored = opened.backup.restore(mode);
+        if let Err(error) = &restored {
             let problem = format!("Nothing was restored: {error}");
             sqyre_ports::diag::note(&problem);
-            self.core.report.error(tools_scope(), problem);
-            return;
+            report.error(tools_scope(), problem);
         }
-        match Settings::load(&self.core.library.data_dir) {
-            Ok(settings) => self.adopt_settings(SettingsStore::new(settings, false)),
-            Err(error) => self
-                .core
-                .report
-                .error(Path::root(), format!("Settings did not load: {error}")),
-        }
-        self.reload_library();
+        restored.is_ok()
     }
 
     /// The Data section's buttons and what they say.
-    pub(crate) fn data_tools(&self) -> DataToolsView {
-        let data = &self.core.settings.value.data;
+    pub(crate) fn view(&self, core: &Core, gate: &Gate) -> DataToolsView {
+        let data = &core.settings.value.data;
         DataToolsView {
-            data_folder: self.core.library.data_dir.path().display().to_string(),
-            backups_folder: self.backups().folder().display().to_string(),
+            data_folder: core.library.data_dir.path().display().to_string(),
+            backups_folder: backups_of(core).folder().display().to_string(),
             folder_chosen: !data.backup_dir.trim().is_empty(),
             last_backup: last_backup(data.last_backup_unix, unix_secs(SystemTime::now())),
-            busy: self.backup.job.is_some(),
-            running: self.run.is_running(),
+            busy: self.job.is_some(),
+            running: gate.running,
         }
     }
 }
