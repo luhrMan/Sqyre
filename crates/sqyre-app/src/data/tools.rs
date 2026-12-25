@@ -523,7 +523,7 @@ impl SqyreApp {
 
     /// Where a search area is on the desktop now.
     fn search_area_rect(&self, area: &EntityRef<kind::SearchArea>) -> Option<DesktopRect> {
-        crate::overlay::area_rect(self.core.library.handle.library(), area, &self.place_ctx())
+        crate::placement::area_rect(self.core.library.handle.library(), area, &self.place_ctx())
     }
 
     /// Whether `path` is a tool's button, done here.

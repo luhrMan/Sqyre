@@ -7,7 +7,7 @@ mod tests;
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
-use crate::overlay::{nearest_point, placed_grid, PlacedGrid};
+use crate::placement::{nearest_point, placed_grid, PlacedGrid};
 use sqyre_bridges::{Chord, ClickTarget, Picked};
 use sqyre_domain::{
     kind, Action, ActionKind, AreaTarget, CoordRef, Coordinates, Entities, EntityId, EntityName,
@@ -16,7 +16,7 @@ use sqyre_domain::{
 use sqyre_persist::{InProgram, OfProgram, Op};
 use sqyre_ui::{Path, Segment};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use {crate::overlay::centre, sqyre_ports::DesktopRect};
+use {crate::placement::centre, sqyre_ports::DesktopRect};
 
 use crate::field_path::{
     area_field_at, coord_target_at, key_field_at, set_coord_field, set_key_field,

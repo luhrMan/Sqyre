@@ -72,8 +72,8 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 - the one where a surface of the page is open and the library is loaded again → it closes
   `Test: crates/sqyre-app/src/surfaces/tests.rs::loading_the_library_again_closes_what_was_open`
 - the one where a tree popup and Logs are open and the overlay hub's New Point or New Search Area, or a button's Open Settings, is picked → both close, and the page that shows lists the rows of the tab it landed on; an open key recorder is cancelled the same way
-  `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_leaves_the_page_as_its_tabs_do`
-  `Test: crates/sqyre-app/src/overlay.rs::overlay_navigation_cancels_an_open_key_recorder`
+  `Test: crates/sqyre-app/src/overlay/tests.rs::overlay_navigation_leaves_the_page_as_its_tabs_do`
+  `Test: crates/sqyre-app/src/overlay/tests.rs::overlay_navigation_cancels_an_open_key_recorder`
 - the one where a macro's name does not fit its list panel → the row is cut short there, its whole name stays its accessible name, and hovering it shows the whole name
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_long_list_row_is_cut_short_and_hover_shows_it_whole`
 - the one where a row's name is far too long for its list, with and without an icon → the row stays one line, no wider than the list

@@ -7,7 +7,7 @@ use sqyre_ports::DesktopRect;
 
 use crate::data::draft::{DataDesired, DataDraft};
 use crate::data::entities::{data_target_at, DataTarget};
-use crate::overlay::{area_rect, placed_area, placed_point, point_place};
+use crate::placement::{area_rect, placed_area, placed_point, point_place};
 use crate::view::data::{DataSelection, DataTab};
 use crate::view::PageKind;
 use crate::SqyreApp;

@@ -30,6 +30,7 @@ mod monitor_looks;
 mod overlay;
 mod palette;
 mod permissions;
+mod placement;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod preview_outline;
 mod recorder;

@@ -42,8 +42,8 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 - the one where a loop runs one Find Pixel twice with no input between, then with a Move between → the second look reuses the first frame's finds, then takes a fresh frame  
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_search_reuses_an_unchanged_frame_and_input_takes_a_fresh_one`
 - the one where "appear in detection" is turned off, then on → the hiding and the capture each learn of it once per change
-  `Test: crates/sqyre-app/src/overlay.rs::a_settings_change_pushes_detection_exactly_once`
-  `Test: crates/sqyre-app/src/overlay.rs::appear_in_detection_reaches_the_capturer_once_per_change`
+  `Test: crates/sqyre-app/src/overlay/tests.rs::a_settings_change_pushes_detection_exactly_once`
+  `Test: crates/sqyre-app/src/overlay/tests.rs::appear_in_detection_reaches_the_capturer_once_per_change`
 - the one where a Find Pixel's colour is "{Shade}" and Shade holds "red" → the run fails at that action  
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_colour_variable_that_holds_no_colour_is_a_run_error`
 - the one where a detection's wait choice leaves its seconds and interval unused → those fields are unchecked until the mode uses them
