@@ -1,9 +1,9 @@
 # Plan: split `SqyreApp` into areas
 
-Status: approved by the owner 2026-12-23; Phases 0 to 5 and steps 23 and 24
-are done, and step 25 (`DataPage`) is next. Scope: `crates/sqyre-app` only. No new crate, no change to
-`sqyre-ui`'s `App` trait, and no user-visible change except the fixes in
-Phase 2.
+Status: approved by the owner 2026-12-23; Phases 0 to 6
+are done, and Phase 7 is next. Scope: `crates/sqyre-app` only. No new crate, no
+change to `sqyre-ui`'s `App` trait, and no user-visible change except the fixes
+in Phase 2.
 
 ## Why
 
@@ -315,10 +315,11 @@ each hold their area, and none names `SqyreApp`. What the later areas can use:
 25. `DataPage`: selection and lists; draft; each group of forms; images; the
     window picker; the image picker. One commit each.
 
-As built so far (steps 23 and 24): `settings.rs` holds `SettingsPage` and
-`macros/mod.rs` holds `MacroPage`, each with its parts in files beside it. The
-backups, updates, login item and first-start prompt stay on `SqyreApp`: they
-have modules of their own and no page in the target. What `DataPage` can copy:
+As built: `settings.rs` holds `SettingsPage`, `macros/mod.rs` `MacroPage` and
+`data/mod.rs` `DataPage`, each with its parts in files beside it. The backups,
+updates, login item and first-start prompt stay on `SqyreApp`: they have modules
+of their own and no page in the target. So do the monitor looks, which show on
+both pages and in a run's Prompt. How the pages are made:
 
 - The page owns the selection and passes it to its parts as a plain value. A
   part's methods are `pub(super)`, so the rest of the app sees only the page.
@@ -328,24 +329,30 @@ have modules of their own and no page in the target. What `DataPage` can copy:
   record writes the macro's settings or an action, and a pick or a reference
   goes into an action, an action default or a run's Prompt.
 - Selecting goes through one method of the page, which shows the new macro in
-  every part at once. Creating, copying and importing end with it.
-- `MacroEdits` lists what on the page can be unsaved, and `unsaved.rs` routes
-  to it through `Edits::Macro`. `Saving` is what a save leaves for the app to
-  finish: a rename or the YAML may ask first.
+  every part at once. Creating, copying and importing end with it. The Data
+  Editor's forms follow its selection when the frame syncs them (`sync_form`).
+- `MacroEdits` and `DataEdits` list what on a page can be unsaved, and
+  `unsaved.rs` routes to them through `Edits`. `Saving` is what a save leaves
+  for the app to finish: a rename or the YAML may ask first.
 - The page's `Place` nests its parts' and is compared and handed back whole.
 - `view` returns one struct (`Shown`) with every part's view, because the parts
-  are lent out together and `frame` places them.
+  are lent out together and `frame` places them. The Data Editor places its own,
+  in `data/page_view.rs`.
 - A list or tree keeps the problems generation its own marks are from, and
-  rebuilding its rows clears that. `lib.rs` still has one for the Data Editor's.
+  rebuilding its rows clears that.
 - A form both pages have (an action's, an action default's) is not asked of the
   other page: the app passes the open default in, and what was picked for the
   form comes back as a `FieldEdit`, which `edit_form_action` puts into the
   right one.
 - Steps that span areas are in `capture.rs` (recorder, picks, recordings),
   `forms.rs`, `unsaved.rs` and `confirms.rs`. Picks come back one at a time,
-  because each drag builds on the one before.
-- `macros/temporary.rs` takes the primary resolution as a value; it is still
-  `SqyreApp`'s, for the Data Editor also reads it.
+  because each drag builds on the one before. Screen Cap's pick is the macros'
+  screen pick, so the tool asks for it with a `Request`.
+- The primary resolution is `LibraryData`'s: it says which of a program's
+  recordings count, for both pages, the palette and the lookup.
+- `Core::commit_new` commits something new and finds it, for every kind made.
+- Screen Cap and Match Check are the Data Editor's, for they show only on its
+  tabs, of what it selects. A reload does not clear them.
 
 ## Phase 7: Coordinator
 
