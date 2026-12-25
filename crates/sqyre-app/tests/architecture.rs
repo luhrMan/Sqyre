@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
+#[path = "architecture/source_rules.rs"]
+mod source_rules;
+
 const PLATFORM_CRATES: &[&str] = &[
     "sqyre-capture",
     "sqyre-input",
@@ -593,32 +596,49 @@ fn widget_ids_are_paths_not_ad_hoc_egui_ids() {
     }
 }
 
+/// The paths the clippy config `text` bans.
+fn ban_paths(text: &str) -> Vec<String> {
+    bans(text).iter().filter_map(|ban| ban_path(ban)).collect()
+}
+
+/// Clippy reads only the nearest `clippy.toml`, so a crate's own file
+/// replaces the root one and must repeat its bans.
 #[test]
-fn theme_clippy_config_extends_root_and_widens_egui_bans() {
-    let root = workspace_root();
-    let root_bans =
-        bans(&std::fs::read_to_string(root.join("clippy.toml")).expect("root clippy.toml"));
+fn every_crate_clippy_config_repeats_the_root_bans() {
+    let root_text =
+        std::fs::read_to_string(workspace_root().join("clippy.toml")).expect("root clippy.toml");
+    let root_paths = ban_paths(&root_text);
+    assert!(!root_paths.is_empty(), "no bans read from root clippy.toml");
+
+    let mut checked = 0;
+    let mut missing = Vec::new();
+    for entry in std::fs::read_dir(crates_dir()).expect("read crates directory") {
+        let config = entry
+            .expect("crates directory entry")
+            .path()
+            .join("clippy.toml");
+        if !config.exists() {
+            continue;
+        }
+        checked += 1;
+        let paths = ban_paths(&std::fs::read_to_string(&config).expect("crate clippy.toml"));
+        let rel = relative_path(&workspace_root(), &config);
+        missing.extend(
+            root_paths
+                .iter()
+                .filter(|path| !paths.contains(path))
+                .map(|path| format!("{rel} lacks root ban {path}")),
+        );
+    }
+    assert!(checked > 0, "no crate clippy.toml found");
+    assert!(missing.is_empty(), "{}", missing.join("\n"));
+}
+
+#[test]
+fn theme_clippy_config_widens_egui_bans() {
     let theme_path = crates_dir().join("sqyre-theme/clippy.toml");
     let theme_text = std::fs::read_to_string(&theme_path).expect("crates/sqyre-theme/clippy.toml");
-    let theme_bans = bans(&theme_text);
-
-    let theme_paths = theme_bans
-        .iter()
-        .filter_map(|ban| ban_path(ban))
-        .collect::<Vec<_>>();
-    let root_paths = root_bans
-        .iter()
-        .filter_map(|ban| ban_path(ban))
-        .collect::<Vec<_>>();
-
-    let missing_from_root: Vec<_> = root_paths
-        .iter()
-        .filter(|path| !theme_paths.contains(*path))
-        .collect();
-    assert!(
-        missing_from_root.is_empty(),
-        "crates/sqyre-theme/clippy.toml lacks root bans {missing_from_root:#?}"
-    );
+    let theme_paths = ban_paths(&theme_text);
 
     for builder in [
         "egui::Panel::left",
@@ -674,10 +694,7 @@ fn sqyre_app_repeats_theme_bans_and_adds_thread_spawn_bans() {
         "app clippy.toml lacks base bans {missing:#?}"
     );
 
-    let app_paths = app_bans
-        .iter()
-        .filter_map(|ban| ban_path(ban))
-        .collect::<Vec<_>>();
+    let app_paths = ban_paths(&app_text);
     for required in ["std::thread::spawn", "std::thread::Builder::spawn"] {
         assert!(
             app_paths.iter().any(|path| path == required),

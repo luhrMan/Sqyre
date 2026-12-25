@@ -70,15 +70,8 @@ reset_to() {
 write crates/sqyre-domain/src/lib.rs <<'EOF'
 fn domain() {}
 EOF
-write crates/sqyre-ports/src/lib.rs <<'EOF'
-fn ports() {}
-EOF
 write crates/sqyre-app/src/lib.rs <<'EOF'
 fn ui() {}
-EOF
-write crates/sqyre-app/Cargo.toml <<'EOF'
-[package]
-name = "sqyre-app"
 EOF
 write crates/sqyre-executor/src/search/common.rs <<'EOF'
 fn search() {}
@@ -112,87 +105,6 @@ fn domain() {}
 EOF
 commit_all good
 pass_range "$ROOT_SHA" HEAD
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-domain/src/lib.rs <<'EOF'
-fn domain() {}
-#[deprecated]
-fn old() {}
-EOF
-commit_all shim
-fail_range "$ROOT_SHA" HEAD 'compatibility shim'
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-domain/src/lib.rs <<'EOF'
-fn domain() {}
-#[serde(alias = "old")]
-struct Wire {}
-EOF
-commit_all alias
-fail_range "$ROOT_SHA" HEAD 'serde alias'
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-domain/src/lib.rs <<'EOF'
-fn domain() {}
-pub use old_name as new_name;
-pub use current;
-EOF
-commit_all reexport
-fail_range "$ROOT_SHA" HEAD 'pub use alias'
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-domain/src/lib.rs <<'EOF'
-fn domain() {}
-#[cfg(target_os = "linux")]
-pub use platform::Result as NativeResult;
-EOF
-commit_all cfg-alias
-pass_range "$ROOT_SHA" HEAD
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-app/src/lib.rs <<'EOF'
-fn ui() {
-    if cfg!(target_os = "windows") {}
-}
-EOF
-commit_all cfg
-fail_range "$ROOT_SHA" HEAD 'cfg!'
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-app/src/lib.rs <<'EOF'
-fn ui() {}
-use sqyre_capture::linux::portal;
-EOF
-commit_all platform
-fail_range "$ROOT_SHA" HEAD 'platform capture import'
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-app/src/lib.rs <<'EOF'
-fn ui() {}
-use sqyre_capture::shared_capturer;
-EOF
-write docs/examples/ui/sample.md <<'EOF'
-Test: crates/sqyre-app/src/lib.rs::ui
-Test: crates/sqyre-app/src/lib.rs::shared_capturer
-EOF
-commit_all neutral
-pass_range "$ROOT_SHA" HEAD
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-domain/src/lib.rs <<'EOF'
-fn domain() {}
-use sqyre_executor::Runtime;
-EOF
-commit_all layer
-fail_range "$ROOT_SHA" HEAD 'wrong-layer import'
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-ports/Cargo.toml <<'EOF'
-[dependencies]
-sqyre-overlay = "0.1.0"
-EOF
-commit_all dep
-fail_range "$ROOT_SHA" HEAD 'dependency edge on sqyre-overlay'
 
 reset_to "$ROOT_SHA"
 write scripts/coverage-floors.json <<'EOF'
@@ -299,100 +211,42 @@ EOF
 commit_all search-test
 pass_range "$ROOT_SHA" HEAD
 
-# A cfg! removal that landed only on main must not look like the branch added it.
+# A floor raised only on main must not look like the branch lowered it.
 reset_to "$ROOT_SHA"
-write crates/sqyre-app/src/lib.rs <<'EOF'
-fn ui() {
-    if cfg!(windows) {}
+write scripts/coverage-floors.json <<'EOF'
+{
+  "targets": [{ "name": "sqyre-domain", "floor": 90.0 }]
 }
 EOF
-commit_all base-cfg
-BASE_CFG="$(git -C "$WORKDIR" rev-parse HEAD)"
-write crates/sqyre-app/src/lib.rs <<'EOF'
-fn ui() {}
-EOF
-commit_all main-drops-cfg
+commit_all main-raises-floor
 MAIN_SHA="$(git -C "$WORKDIR" rev-parse HEAD)"
-git -C "$WORKDIR" checkout -q -b branch "$BASE_CFG"
+git -C "$WORKDIR" checkout -q -b branch "$ROOT_SHA"
 write crates/sqyre-domain/src/lib.rs <<'EOF'
 fn domain() {}
 // branch only
 EOF
-commit_all branch-keeps-cfg
+commit_all branch-keeps-floor
 pass_range "$MAIN_SHA" HEAD
 
+# Worktree mode sees an unstaged change.
 reset_to "$ROOT_SHA"
-write clippy.toml <<'EOF'
-disallowed-methods = [
-    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
-]
-EOF
-write crates/clippy.toml <<'EOF'
-disallowed-methods = [
-]
-EOF
-commit_all clippy-missing-parent
-fail_range "$ROOT_SHA" HEAD 'lacks ban egui::Ui::button'
-
-reset_to "$ROOT_SHA"
-write clippy.toml <<'EOF'
-disallowed-methods = [
-    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
-]
-EOF
-write crates/clippy.toml <<'EOF'
-disallowed-methods = [
-    { path = "egui::Ui::button", reason = "use widgets::Button::text" },
-    { path = "egui::Panel::left", reason = "renderer-owned panel placement" },
-]
-EOF
-commit_all clippy-parent-chain
-pass_range "$ROOT_SHA" HEAD
-
-# Only the derives name __private support paths; the domain and the
-# ui crate define them in their lib.rs files.
-reset_to "$ROOT_SHA"
-write crates/sqyre-app/src/lib.rs <<'EOF'
-use sqyre_domain::__private::FieldSpec;
-EOF
-commit_all private-outside-derive
-fail_range "$ROOT_SHA" HEAD 'derive support path outside generated code'
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-ui/src/lib.rs <<'EOF'
-pub mod __private {
-    pub use crate::view::View;
+write scripts/coverage-floors.json <<'EOF'
+{
+  "targets": [{ "name": "sqyre-domain", "floor": 80.0 }]
 }
-EOF
-commit_all private-defining-ui
-pass_range "$ROOT_SHA" HEAD
-
-reset_to "$ROOT_SHA"
-write crates/sqyre-fields-derive/src/lib.rs <<'EOF'
-let p = quote!(::sqyre_domain::__private);
-EOF
-commit_all private-in-derive
-pass_range "$ROOT_SHA" HEAD
-
-# Worktree mode sees an unstaged shim.
-reset_to "$ROOT_SHA"
-write crates/sqyre-domain/src/lib.rs <<'EOF'
-fn domain() {}
-#[deprecated]
-fn pending() {}
 EOF
 if out="$(env -u DIFF_BASE "$SCRIPT" 2>&1)"; then
 	echo "expected worktree failure" >&2
 	exit 1
 fi
-grep -q 'compatibility shim' <<<"$out"
+grep -q 'decreased' <<<"$out"
 
 packet="$("$PACKET" "$ROOT_SHA" HEAD)"
 grep -q '# Review packet' <<<"$packet"
 grep -q '## Aggregate diff-quality' <<<"$packet"
 grep -q 'No commits in range.' <<<"$packet"
 grep -q '## Uncommitted' <<<"$packet"
-grep -q '#\[deprecated\]' <<<"$packet"
+grep -q '"floor": 80.0' <<<"$packet"
 
 pass_verdict() {
 	local out

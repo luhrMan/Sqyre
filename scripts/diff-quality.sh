@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Diff-scoped quality gate. Flags additions that still compile:
-# wrong-layer imports, compat shims, runtime cfg! platform checks,
-# lowered coverage floors, loosened perf budgets, and app/search
-# behavior changes that do not cite a new Example Map test.
+# Diff-scoped quality gate. Flags changes that weaken another gate
+# (lowered coverage floors, loosened perf budgets) and app/search behavior
+# changes that do not cite a new Example Map test. Rules on the tree itself
+# (sources, crate edges, clippy.toml bans) are tests:
+# crates/sqyre-app/tests/architecture.rs.
 #
 # Usage:
 #   scripts/diff-quality.sh                 # merge-base(main)..worktree
@@ -114,48 +115,6 @@ blob_to() {
 	fi
 }
 
-flag_added() {
-	local file="$1" old="$2" new="$3" regex="$4" why="$5" line
-	while IFS= read -r line || [[ -n "$line" ]]; do
-		[[ -z "$line" ]] && continue
-		if [[ "$line" =~ $regex ]]; then
-			report "${file}: ${why}: ${line:0:180}"
-		fi
-	done < <(added_lines "$old" "$new" || true) || true
-}
-
-pub_use_as_statements() {
-	# Unconditional `pub use old as new` is a compat shim. A `#[cfg]`-gated
-	# alias is the platform public name.
-	awk '
-		function emit() {
-			gsub(/[[:space:]]+/, " ", buf)
-			if (buf ~ / as / && attrs !~ /#\[cfg/) print buf
-		}
-		{
-			line = $0
-			sub(/\/\/.*/, "", line)
-			if (line ~ /^[[:space:]]*$/) next
-			if (buf != "") {
-				buf = buf " " line
-				if (index(buf, ";") > 0) { emit(); buf = ""; attrs = "" }
-				next
-			}
-			if (line ~ /^[[:space:]]*#\[/) {
-				attrs = attrs " " line
-				next
-			}
-			if (line ~ /pub[[:space:]]+use[[:space:]]/) {
-				buf = line
-				if (index(buf, ";") > 0) { emit(); buf = "" }
-				attrs = ""
-				next
-			}
-			attrs = ""
-		}
-	' "$1"
-}
-
 extract_floors() {
 	awk '
 		match($0, /"name"[[:space:]]*:[[:space:]]*"[^"]+"/) {
@@ -178,11 +137,6 @@ extract_floors() {
 			path = ""
 		}
 	' "$1"
-}
-
-dep_present() {
-	local file="$1" crate="$2"
-	grep -Eq "^[[:space:]]*${crate}([[:space:]]*[.][A-Za-z0-9_-]+)?[[:space:]]*=" "$file"
 }
 
 is_test_rs() {
@@ -223,50 +177,7 @@ note_trigger() {
 check_pair() {
 	local path="$1" old="$2" new="$3"
 
-	if [[ "$(basename "$path")" == "clippy.toml" ]] && is_text "$new"; then
-		check_clippy_config "$path" "$new"
-	fi
-
 	if [[ "$path" == *.rs ]] && is_text "$new"; then
-		flag_added "$path" "$old" "$new" \
-			'#\[deprecated' \
-			'new compatibility shim'
-		flag_added "$path" "$old" "$new" \
-			'#\[serde\([[:space:]]*alias' \
-			'new serde alias'
-		flag_added "$path" "$old" "$new" \
-			'cfg!\([[:space:]]*(target_os|target_family|windows|unix)([^[:alnum:]_]|$)' \
-			'platform API behind cfg!'
-
-		pub_use_as_statements "$old" | sort >"${tmp}/pubuse.old"
-		pub_use_as_statements "$new" | sort >"${tmp}/pubuse.new"
-		local stmt
-		while IFS= read -r stmt || [[ -n "${stmt:-}" ]]; do
-			[[ -z "$stmt" ]] && continue
-			report "${path}: new pub use alias: ${stmt:0:180}"
-		done < <(added_lines "${tmp}/pubuse.old" "${tmp}/pubuse.new" || true) || true
-
-		if [[ "$path" == crates/sqyre-app/* || "$path" == crates/sqyre-executor/* ]]; then
-			flag_added "$path" "$old" "$new" \
-				'sqyre_capture::(linux::|win::|android::)|portal_pipewire|win::capture([^[:alnum:]_]|$)' \
-				'platform capture import'
-		fi
-		# Only the derives' generated code names support paths; the
-		# domain defines Fields' in its lib.rs and the ui crate defines
-		# View's in its lib.rs.
-		if [[ "$path" == crates/* && "$path" != crates/sqyre-fields-derive/* &&
-			"$path" != crates/sqyre-domain/src/lib.rs &&
-			"$path" != crates/sqyre-ui/src/lib.rs ]]; then
-			flag_added "$path" "$old" "$new" \
-				'__private' \
-				'derive support path outside generated code'
-		fi
-		if [[ "$path" == crates/sqyre-domain/* || "$path" == crates/sqyre-ports/* ]]; then
-			flag_added "$path" "$old" "$new" \
-				'sqyre_(app|capture|executor|overlay)(::|;|[[:space:]])' \
-				'wrong-layer import'
-		fi
-
 		check_perf "$path" "$old" "$new"
 	fi
 
@@ -274,64 +185,11 @@ check_pair() {
 		check_floors "$old" "$new"
 	fi
 
-	case "$path" in
-	crates/sqyre-domain/Cargo.toml | crates/sqyre-ports/Cargo.toml)
-		check_dep_edge "$path" "$old" "$new" sqyre-app sqyre-capture sqyre-executor sqyre-overlay
-		;;
-	crates/sqyre-app/Cargo.toml | crates/sqyre-executor/Cargo.toml)
-		check_dep_edge "$path" "$old" "$new" sqyre-capture
-		;;
-	esac
-
 	if [[ "$path" == docs/examples/*.md ]] && is_text "$new"; then
 		if added_lines "$old" "$new" | grep -Eq 'Test:.*::'; then
 			citation_added=1
 		fi
 	fi
-}
-
-check_clippy_config() {
-	local path="$1" new="$2" parent_rel="" parent_tmp required
-	case "$path" in
-	clippy.toml) return ;;
-	crates/clippy.toml) parent_rel="clippy.toml" ;;
-	crates/*/clippy.toml) parent_rel="crates/clippy.toml" ;;
-	crates/*/clippy.toml) parent_rel="clippy.toml" ;;
-	*) return ;;
-	esac
-
-	parent_tmp="${tmp}/clippy-parent"
-	: >"$parent_tmp"
-	if [[ -n "$HEAD_TREE" ]]; then
-		blob_to "$HEAD_TREE" "$parent_rel" "$parent_tmp"
-	elif [[ -f "$parent_rel" ]]; then
-		cat "$parent_rel" >"$parent_tmp"
-	else
-		blob_to "$EFFECTIVE" "$parent_rel" "$parent_tmp"
-	fi
-
-	ban_paths "$parent_tmp" >"${tmp}/clippy-parent-bans"
-	ban_paths "$new" >"${tmp}/clippy-child-bans"
-	while IFS= read -r required || [[ -n "${required:-}" ]]; do
-		[[ -z "$required" ]] && continue
-		if ! grep -Fxq "$required" "${tmp}/clippy-child-bans"; then
-			report "${path}: clippy.toml lacks ban ${required} from ${parent_rel}"
-		fi
-	done <"${tmp}/clippy-parent-bans" || true
-}
-
-ban_paths() {
-	sed -n 's/^[[:space:]]*{ path = "\([^"]*\)".*/\1/p' "$1"
-}
-
-check_dep_edge() {
-	local path="$1" old="$2" new="$3" crate
-	shift 3
-	for crate in "$@"; do
-		if dep_present "$new" "$crate" && ! dep_present "$old" "$crate"; then
-			report "${path}: new dependency edge on ${crate}"
-		fi
-	done
 }
 
 check_floors() {

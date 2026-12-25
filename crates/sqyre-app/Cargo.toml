@@ -70,6 +70,9 @@ winresource = "0.1"
 
 [dev-dependencies]
 serde_json = { workspace = true }
+# The architecture suite parses the workspace's sources and reports lines.
+proc-macro2 = { workspace = true, features = ["span-locations"] }
+syn = { workspace = true, features = ["full", "visit"] }
 tempfile = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }
 sqyre-ports = { path = "../sqyre-ports", features = ["test-support"] }

@@ -103,7 +103,7 @@ help:
 	@echo "  clippy       - cargo clippy --workspace --all-targets (-D warnings)"
 	@echo "  deny         - cargo deny check (licenses / advisories / bans / sources)"
 	@echo "  machete      - cargo machete (unused path/crate deps)"
-	@echo "  diff-quality - diff-scoped architecture and gate checks"
+	@echo "  diff-quality - diff-scoped floor, budget and citation checks"
 	@echo "  agent-review - local read-only review of commits since main (fails on Block)"
 	@echo "  check        - diff-quality + check-fmt + clippy + deny + machete + test-support"
 	@echo "  release-gate - fmt then check (used by release/packaging targets)"

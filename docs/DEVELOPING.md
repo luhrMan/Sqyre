@@ -74,7 +74,7 @@ Build caches (all gitignored):
 | `clippy` | `cargo clippy --workspace --all-targets` (`-D warnings`) |
 | `deny` | `cargo deny check` (licenses / advisories / bans / sources) |
 | `machete` | `cargo machete` (unused dependencies) |
-| `diff-quality` | Diff-scoped checks: wrong-layer imports, compat shims, `cfg!(target_os/windows/unix)`, lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation |
+| `diff-quality` | Diff-scoped checks: lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation. The rules on the tree itself (crate layers, compat shims, platform checks in `cfg!`, platform capture imports, crate `clippy.toml` files that drop a root ban) are tests in `crates/sqyre-app/tests/architecture.rs`, so `make test` runs them |
 | `agent-review` | Local read-only review of commits since the merge-base with `origin/main` (`AGENT_REVIEW_BASE` overrides the base). Prints a per-commit verdict and exits non-zero on a Block finding. Not part of `check` or CI |
 | `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete`, then `clean-sweep` (CI quality gates) |
 | `test` | `cargo nextest run --workspace` (falls back to `cargo test`) |

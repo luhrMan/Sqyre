@@ -12,8 +12,8 @@
 pub mod sign;
 mod version;
 
-pub use sign::{embedded_verifying_key, verify as verify_update_signature, SignError};
-pub use version::strip_v as strip_tag_prefix;
+pub use sign::{embedded_verifying_key, SignError};
+pub use version::strip_v;
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -453,7 +453,7 @@ pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateSta
     let sig_bytes = http_get_bytes(&sig_asset.browser_download_url, MAX_CHECKSUMS_SIG_BYTES)?;
     let key = embedded_verifying_key()?;
     let manifest = sign::manifest_message(strip_v(&release.tag_name), sums_text.as_bytes());
-    verify_update_signature(&manifest, &sig_bytes, &key)?;
+    sign::verify(&manifest, &sig_bytes, &key)?;
 
     let sums = parse_sha256sums(&sums_text);
     let sha256 = sums
@@ -630,10 +630,6 @@ pub fn restart(launch: &Path) -> Result<(), UpdateError> {
         let _ = (launch, args);
         Err(UpdateError::Unsupported)
     }
-}
-
-fn strip_v(tag: &str) -> &str {
-    version::strip_v(tag)
 }
 
 fn http_get_string(url: &str, max_bytes: u64) -> Result<String, UpdateError> {
