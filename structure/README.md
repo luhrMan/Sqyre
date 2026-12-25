@@ -76,9 +76,6 @@ Data lives in `~/.sqyre`, with the pointer file under `~/.config/sqyre/`.
 the overlay button hosts
 ([`overlay-host-consolidation.md`](../docs/plans/overlay-host-consolidation.md)).
 
-**Planned:** splitting `SqyreApp` into areas that own their state
-([`app-split.md`](../docs/plans/app-split.md)).
-
 Deferred, each waiting on the owner:
 
 - **Merge** on a rename onto a taken name (programs, items, macros): the
@@ -94,6 +91,12 @@ Deferred, each waiting on the owner:
   included (a library rescan, not a pick); the hub's Screen Cap /
   Show-Hide satellites stay deferred with them, needing their own
   capture/window-toggle service design — none is stubbed.
+
+- **Typed edit targets:** an area of `sqyre-app` recognises its controls by
+  text, such as `Segment::Field("mask-pick")`, so a misspelled or renamed one
+  compiles and the control silently does nothing. Typed targets would make
+  that a compile error, one area at a time. It changes `sqyre-ui`, so it needs
+  a plan of its own.
 
 ## After the rewrite
 
