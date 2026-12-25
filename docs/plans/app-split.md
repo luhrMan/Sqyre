@@ -1,7 +1,7 @@
 # Plan: split `SqyreApp` into areas
 
-Status: approved by the owner 2026-12-23; Phases 0 to 4 are done, and
-Phase 5 is next. Scope: `crates/sqyre-app` only. No new crate, no change to
+Status: approved by the owner 2026-12-23; Phases 0 to 5 are done, and
+Phase 6 is next. Scope: `crates/sqyre-app` only. No new crate, no change to
 `sqyre-ui`'s `App` trait, and no user-visible change except the fixes in
 Phase 2.
 
@@ -289,6 +289,22 @@ and `reload_library`, and its commands.
     running mark, the prompt service, the Android kit and a palette rebuild.
     `SqyreApp::launch` keeps those steps together; `RunState` owns only what is
     running and what is waiting.
+
+As built: `logs.rs`, `permissions.rs`, `palette.rs`, `overlay.rs` and `run.rs`
+each hold their area, and none names `SqyreApp`. What the later areas can use:
+
+- `Request` in `request.rs` is what an area asks to have done outside itself;
+  `SqyreApp::carry_out` does it, in order. Besides decision 5's `ShowPage`,
+  `Select`, `Run` and `Launch` it has `Open` (a surface), `NewEntity` and
+  `ToggleWindow`. `Reload` had no user yet.
+- Steps that span areas sit outside them: `launch.rs` starts and ends runs, and
+  `sync_overlay` in `lib.rs` gathers what the overlay shows and carries out
+  what was done to its buttons.
+- `placement.rs` resolves places on the desktop from `Core` alone.
+- The run's Prompt service is in `Platform`, beside the bridges: runs and the
+  window share it. `RunState` holds only the answers being given.
+- An area with a commit of its own takes `&mut Core` in a free function
+  (`overlay::save_move`), so the app can refresh after each one.
 
 ## Phase 6: Pages
 
