@@ -325,30 +325,9 @@ fn handle_scroll_zoom(
     ui.input_mut(|i| i.smooth_scroll_delta = egui::Vec2::ZERO);
 }
 
-/// Move the pan with a drag: held from where it started, clamped to
-/// the image, over when it stops.
-fn drag_pan(
-    resp: &egui::Response,
-    viewport: egui::Rect,
-    image_size: egui::Vec2,
-    view: &mut ImageViewState,
-) {
-    if resp.drag_started() {
-        if let Some(pos) = resp.interact_pointer_pos() {
-            view.pan_drag = Some((pos, view.pan));
-        }
-    }
-    if resp.dragged() {
-        if let (Some((start, base)), Some(pos)) = (view.pan_drag, resp.interact_pointer_pos()) {
-            view.pan = clamp_image_pan(viewport, image_size, view.zoom, base + (pos - start));
-        }
-    }
-    if resp.drag_stopped() {
-        view.pan_drag = None;
-    }
-}
-
-/// Primary-drag pans when zoomed.
+/// Dragging with the left or middle button pans while zoomed: held
+/// from where the drag started, clamped to the image, over when it
+/// stops.
 fn handle_pan_drag(
     resp: &egui::Response,
     viewport: egui::Rect,
@@ -359,27 +338,22 @@ fn handle_pan_drag(
         view.pan_drag = None;
         return;
     }
-    drag_pan(resp, viewport, image_size, view);
+    if resp.drag_started_by(egui::PointerButton::Primary)
+        || resp.drag_started_by(egui::PointerButton::Middle)
+    {
+        view.pan_drag = resp.interact_pointer_pos().map(|pos| (pos, view.pan));
+    }
+    if resp.dragged() {
+        if let (Some((start, base)), Some(pos)) = (view.pan_drag, resp.interact_pointer_pos()) {
+            view.pan = clamp_image_pan(viewport, image_size, view.zoom, base + (pos - start));
+        }
+    }
+    if resp.drag_stopped() {
+        view.pan_drag = None;
+    }
     if resp.hovered() {
         resp.ctx.set_cursor_icon(egui::CursorIcon::Grab);
     }
-}
-
-/// Middle-drag pans when zoomed; a drag begun with another button
-/// drops the pan.
-fn handle_middle_pan(
-    ui: &egui::Ui,
-    resp: &egui::Response,
-    viewport: egui::Rect,
-    image_size: egui::Vec2,
-    view: &mut ImageViewState,
-) {
-    let middle = ui.input(|i| i.pointer.button_down(egui::PointerButton::Middle));
-    if !view.is_zoomed() || (resp.drag_started() && !middle) {
-        view.pan_drag = None;
-        return;
-    }
-    drag_pan(resp, viewport, image_size, view);
 }
 
 /// The input every zoomable image takes: wheel zoom at the cursor,
@@ -393,7 +367,6 @@ pub(crate) fn handle_zoom_and_pan(
 ) {
     handle_scroll_zoom(ui, viewport, image_size, view, resp.hovered());
     handle_pan_drag(resp, viewport, image_size, view);
-    handle_middle_pan(ui, resp, viewport, image_size, view);
 }
 
 /// A zoomable image as it was shown.
@@ -727,6 +700,54 @@ mod tests {
             viewport,
             "the whole border stays inside the box"
         );
+    }
+
+    /// How far dragging a zoomed preview with `button` moves it.
+    fn panned_by(button: egui::PointerButton) -> egui::Vec2 {
+        let ctx = egui::Context::default();
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(200.0, 200.0));
+        let image = egui::Vec2::new(200.0, 200.0);
+        let mut state = ImageViewState {
+            zoom: 4.0,
+            ..ImageViewState::default()
+        };
+        let press = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let from = egui::pos2(100.0, 100.0);
+        let to = egui::pos2(140.0, 120.0);
+        for events in [
+            vec![egui::Event::PointerMoved(from)],
+            vec![press(from, true)],
+            vec![egui::Event::PointerMoved(from + egui::vec2(10.0, 0.0))],
+            vec![egui::Event::PointerMoved(to)],
+            vec![press(to, false)],
+        ] {
+            let input = egui::RawInput {
+                screen_rect: Some(viewport),
+                events,
+                ..Default::default()
+            };
+            ctx.run_ui(input, |ui| {
+                let id = ui.scope_id().with("preview");
+                let resp = ui.interact(viewport, id, egui::Sense::click_and_drag());
+                handle_zoom_and_pan(ui, &resp, viewport, image, &mut state);
+            })
+            .drop_without_applying_deltas();
+        }
+        assert!(!state.is_pan_dragging(), "the drag ended with the button");
+        state.pan
+    }
+
+    #[test]
+    fn a_zoomed_preview_is_dragged_with_the_left_or_middle_button() {
+        let left = panned_by(egui::PointerButton::Primary);
+        assert!(left.x > 0.0 && left.y > 0.0, "it follows the drag: {left}");
+        assert_eq!(left, panned_by(egui::PointerButton::Middle));
+        assert_eq!(panned_by(egui::PointerButton::Secondary), egui::Vec2::ZERO);
     }
 
     /// Wheel over the preview zooms at the cursor and consumes

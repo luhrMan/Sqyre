@@ -43,6 +43,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach.
 - A framed group is one card; nothing frames a group any other way.
 - A preview image has a hairline border around what shows of it, so its edges are plain at every zoom.
+- While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.
 - A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
 - Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
 
@@ -105,6 +106,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/layout/mod.rs::panel_feet_share_one_line_across_the_window`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_is_bordered_at_every_zoom`
+- the one where a zoomed preview is dragged with the left button, the middle one, then the right one → it follows the first two alike and stays put for the third
+  `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_zoomed_preview_is_dragged_with_the_left_or_middle_button`
 - the one where a bounded editor stands in an auto-sized window or modal → its width settles instead of drifting frame after frame
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::bounded_editors_settle_in_auto_sized_containers`
 

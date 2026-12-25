@@ -31,6 +31,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Save buttons glow yellow while there is something to save.
 - What new actions start with is set in Settings, under Action defaults.
 - Preview images have a border, so you can see where they end.
+- Drag a zoomed preview image with the left mouse button to move it, as the middle button does.
 - The preview of a search area or a point shows the live screen around it, with a thin box or marker and a button to look again.
 - Problem marks stand beside the field or row they are about, red for an error and orange for a warning. Point at one to read what is wrong.
 
