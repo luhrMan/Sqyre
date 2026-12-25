@@ -8,7 +8,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Rows
 
-- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. A label that does not fit is cut short ([surfaces.md](surfaces.md)).
+- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A label that does not fit is cut short ([surfaces.md](surfaces.md)).
 - A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
 - The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows its icon variants, as any tooltip shows images. A cell selects, and opens its row menu, as a row does.
 - A row or picker option for something with saved images (a program, an item, an icon variant, a mask, a search area) shows them in its tooltip, each larger and with its size in pixels. One without has no such tooltip.
@@ -57,6 +57,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/tests.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
 - the one where an action of Farm has a problem, and Barn then Farm is selected while the settings cannot be saved → the action's row is marked again
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved`
+- the one where saving point Close fails, and the points are then searched for "clo" → its row is still marked
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::searching_a_list_keeps_the_problem_marks_of_its_rows`
 - the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_saved_program_icon_reaches_the_program_list_row`
   `Test: crates/sqyre-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`

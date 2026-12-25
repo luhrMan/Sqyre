@@ -182,7 +182,11 @@ impl Lists {
                 }),
         );
         self.open.programs = loaded;
-        // The new rows take their problem marks from the next check.
+        self.mark_again();
+    }
+
+    /// Have the next check mark the rows: new ones come without marks.
+    fn mark_again(&mut self) {
         self.open.marked = None;
     }
 
@@ -197,6 +201,7 @@ impl Lists {
         selected: Option<ProgramId>,
     ) {
         self.clear_entities();
+        self.mark_again();
         let (Some(kind), Some(program_id)) = (tab.entity_kind(), selected) else {
             return;
         };

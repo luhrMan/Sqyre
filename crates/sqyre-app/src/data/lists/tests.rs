@@ -7,9 +7,9 @@ use sqyre_persist::{DataDir, Retained};
 use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, commit_item, commit_program, commit_variant, data_view,
-    edit_action, fixture_app, open_data_editor, program_named, saved_settings, search_palette,
-    select_program,
+    app_with_macro, commit_atlas_game, commit_bound_program, commit_item, commit_program,
+    commit_variant, data_view, edit_action, edit_data, fixture_app, open_data_editor, problems_at,
+    program_named, refuse_saves, saved_settings, search_palette, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -333,4 +333,47 @@ fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
     assert_eq!(listed(&app), ["Game"], "the selected one stays");
     app.select(&DataTab::Programs.path());
     assert_eq!(listed(&app), ["Game", "Quest"]);
+}
+
+/// A row that has a problem is marked (`lists.md`), and stays marked while
+/// the list is searched or sorted.
+#[test]
+fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
+    use crate::data::draft::DataDraft;
+    let (mut app, _dir) = fixture_app();
+    let (game, _, close, _) = commit_atlas_game(&mut app);
+    select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    harness.click_label("Points");
+    harness.run_steps(2);
+    harness.click_label("Close");
+    harness.run_steps(2);
+    edit_data(harness.state_mut(), |draft| match draft {
+        DataDraft::Point(open) => open.draft.value.x = sqyre_domain::ScalarValue::Int(7),
+        other => panic!("a {}", other.noun()),
+    });
+    let _refused = refuse_saves(harness.state());
+    harness.run_steps(1);
+    harness.click_button_label("Save point");
+    harness.run_steps(2);
+    let path = DataSelection::Point(close).path(game);
+    assert_eq!(problems_at(harness.state(), &path).len(), 1);
+    // Whether a mark stands in the row of Close, not only in Game's.
+    let marked = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let row = harness.label_rect("Close").expect("the row of Close");
+        let marks = harness.rects_containing("Error: ");
+        marks.iter().any(|mark| {
+            let middle = (mark[1] + mark[3]) / 2.0;
+            mark[0] >= row[0] && row[1] <= middle && middle <= row[3]
+        })
+    };
+    assert!(marked(&harness), "the refused save marks the row");
+    harness.type_into_text_box("Search points", "clo");
+    harness.run_steps(3);
+    assert_eq!(
+        problems_at(harness.state(), &path).len(),
+        1,
+        "the problem is still there"
+    );
+    assert!(marked(&harness), "and its row is still marked");
 }
