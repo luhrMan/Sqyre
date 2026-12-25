@@ -130,7 +130,7 @@ impl MarkSurface for LayerMarkSurface {
                 }
             }
         }
-        for mark in &mut self.marks[count..self.shown] {
+        for mark in left_over(&mut self.marks, count, self.shown) {
             if let Err(e) = place(&mut self.conn, mark, None) {
                 cap_log("OUTLINE", "layer", &format!("park: {e}"));
             }
@@ -153,6 +153,12 @@ impl Drop for LayerMarkSurface {
         }
         self.conn.flush();
     }
+}
+
+/// The marks to park: those of the `shown` first ones that the `count`
+/// rectangles do not use. None when there are more rectangles than before.
+fn left_over<T>(marks: &mut [T], count: usize, shown: usize) -> impl Iterator<Item = &mut T> {
+    marks.iter_mut().take(shown).skip(count)
 }
 
 /// A click-through overlay layer surface on `output`.
@@ -271,4 +277,24 @@ fn solid_argb(w: usize, h: usize) -> Vec<u8> {
         px[3] = 255;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::left_over;
+
+    #[test]
+    fn only_marks_no_longer_used_are_parked() {
+        for (count, shown, parked) in [
+            (1, 0, vec![]),
+            (4, 1, vec![]),
+            (2, 2, vec![]),
+            (1, 3, vec![1, 2]),
+            (0, 4, vec![0, 1, 2, 3]),
+        ] {
+            let mut marks = [0, 1, 2, 3];
+            let left: Vec<i32> = left_over(&mut marks, count, shown).map(|m| *m).collect();
+            assert_eq!(left, parked, "{count} marks after {shown}");
+        }
+    }
 }
