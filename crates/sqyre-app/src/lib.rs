@@ -69,6 +69,7 @@ use std::time::{Instant, SystemTime};
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
+use sqyre_domain::{kind, EntityId};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity};
@@ -766,8 +767,11 @@ impl SqyreApp {
         match (*last, self.page) {
             (Segment::Named(name), _) => self.show_named(name, path),
             (Segment::Macro(id), _) => self.macros.select_macro(&self.core, id),
-            (Segment::Action(id), _) => self.macros.select_actions(vec![id]),
-            (Segment::Variable(id), _) => self.macros.select_variable(id),
+            (Segment::Action(id), _) => self.select_actions(vec![id]),
+            (Segment::Variable(id), _) => {
+                self.macros.select_variable(id);
+                settings::open_right_panel(&mut self.core);
+            }
             // What does not load has no identity, only its row in the list.
             (Segment::Index(row), PageKind::Data) => self.data.select_broken(row),
             (Segment::Index(row), PageKind::Macros | PageKind::Settings) => {
@@ -783,7 +787,13 @@ impl SqyreApp {
                 | Segment::OverlayButton(_)
                 | Segment::Variant(_),
                 PageKind::Data,
-            ) => self.data.select(&self.core, path),
+            ) => {
+                self.data.select(&self.core, path);
+                // A program's own row fills the middle only.
+                if !matches!(last, Segment::Program(_)) {
+                    settings::open_right_panel(&mut self.core);
+                }
+            }
             (
                 Segment::Program(_)
                 | Segment::Item(_)
@@ -809,8 +819,17 @@ impl SqyreApp {
         } else if let Some(center) = MacroCenterKind::from_path_name(name) {
             self.macros.show_center(center);
         } else {
-            self.settings.select(&self.core.platform, path);
+            let selected = self.settings.select(&self.core.platform, path);
+            if selected && self.settings.fills_right_panel() {
+                settings::open_right_panel(&mut self.core);
+            }
         }
+    }
+
+    /// Select actions of the tree, with their form on show.
+    fn select_actions(&mut self, ids: Vec<EntityId<kind::Action>>) {
+        self.macros.select_actions(ids);
+        settings::open_right_panel(&mut self.core);
     }
 
     fn edited(&mut self, path: &Path) {
@@ -946,7 +965,7 @@ impl SqyreApp {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);
             }
-            Intent::SelectActions(ids) => self.macros.select_actions(ids),
+            Intent::SelectActions(ids) => self.select_actions(ids),
             Intent::Paste(text) => {
                 let gate = self.gate();
                 self.macros.paste(&mut self.core, &gate, &text);

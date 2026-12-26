@@ -8,15 +8,17 @@ use std::sync::Arc;
 use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
 use sqyre_persist::{DataDir, LibraryHandle, Op};
 use sqyre_ports::{Tray, TrayCommand};
-use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
+use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, SortDir};
 
 use crate::core::STEP_NOTE_FOR;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    app_with_macro, data_view, edit_action, fixture_app, macro_names, macro_rows, macros_view,
-    saved_settings, settings_view, tagged_macro,
+    app_with_macro, commit_item, commit_program, commit_variable, data_view, edit_action,
+    fixture_app, macro_names, macro_rows, macros_view, saved_settings, settings_view, tagged_macro,
 };
-use crate::view::macros::MacroListRow;
+use crate::view::data::{program_path, DataSelection, DataTab};
+use crate::view::macros::{variable_path, MacroCenterKind, MacroListRow};
+use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::{env, SqyreApp};
 
@@ -324,6 +326,62 @@ fn side_panels_close_and_their_open_state_is_saved() {
         loaded.ui.left_panel_open,
         loaded.ui.right_panel_open
     );
+}
+
+/// Selecting a row opens a closed right panel when the panel has something
+/// to show for it, the row already selected included (shell.md).
+#[test]
+fn selecting_a_row_opens_the_right_panel_when_it_fills_it() {
+    let (mut app, _dir, farm, action) = app_with_macro();
+    commit_variable(&mut app, farm, "count");
+    let count = macros_view(&mut app).variables.declared[0].id;
+    let game = commit_program(&mut app, "Game");
+    let gem = commit_item(&mut app, game, "Gem");
+    let item = DataSelection::Item(gem).path(game);
+    let macros = PageKind::Macros.path();
+    let data = PageKind::Data.path();
+    let settings = PageKind::Settings.path();
+    let default = SettingsSection::ActionDefaults.path();
+    let wait = default.child(Segment::Named(sqyre_domain::ActionType::Wait.label()));
+    for (page, row, opens) in [
+        (&macros, Intent::Select(Path::macro_(farm)), false),
+        (&macros, Intent::Select(Path::action(action)), true),
+        (&macros, Intent::Select(Path::action(action)), true),
+        (&macros, Intent::SelectActions(vec![action]), true),
+        (
+            &macros,
+            Intent::Select(MacroCenterKind::Variables.path()),
+            false,
+        ),
+        (&macros, Intent::Select(variable_path(count)), true),
+        (&data, Intent::Select(DataTab::Items.path()), false),
+        (&data, Intent::Select(program_path(game)), false),
+        (&data, Intent::Select(item), true),
+        (
+            &settings,
+            Intent::Select(SettingsSection::Sound.path()),
+            false,
+        ),
+        (
+            &settings,
+            Intent::Select(SettingsSection::Permissions.path()),
+            false,
+        ),
+        (
+            &settings,
+            Intent::Select(SettingsSection::General.path()),
+            true,
+        ),
+        (&settings, Intent::Select(default), true),
+        (&settings, Intent::Select(wait), true),
+    ] {
+        app.core.settings.value.ui.right_panel_open = false;
+        app.apply(vec![Intent::Select(page.clone())]);
+        let open = |app: &SqyreApp| app.core.settings.value.ui.right_panel_open;
+        assert!(!open(&app), "a page opens nothing");
+        app.apply(vec![row.clone()]);
+        assert_eq!(open(&app), opens, "after {row:?}");
+    }
 }
 
 /// A double click on a side panel's edge closes it like its toggle,

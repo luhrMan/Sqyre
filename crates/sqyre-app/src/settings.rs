@@ -65,6 +65,12 @@ impl SettingsPage {
         section.is_some()
     }
 
+    /// Whether the right panel has something to show for the section on
+    /// show: a type's default, or advanced settings.
+    pub(crate) fn fills_right_panel(&self) -> bool {
+        self.selected == SettingsSection::ActionDefaults || self.selected.has_advanced()
+    }
+
     fn show(&mut self, platform: &Platform, section: SettingsSection) {
         self.selected = section;
         if section == SettingsSection::Permissions {
@@ -123,7 +129,7 @@ impl SettingsPage {
                     // (lists.md): a section holding one stays,
                     // its advanced panel showing them unwrapped.
                     || (name_matches(query, "advanced")
-                        && section.specs().iter().any(|spec| spec.advanced))
+                        && section.has_advanced())
             })
             .collect();
         if !self.sections.contains(&self.selected) {
@@ -277,6 +283,13 @@ pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
     };
     *open = !*open;
     show_panels(core);
+}
+
+/// Open the right panel, if it is closed.
+pub(crate) fn open_right_panel(core: &mut Core) {
+    if !core.settings.value.ui.right_panel_open {
+        toggle_panel(core, SidePanel::Right);
+    }
 }
 
 /// Show the side panels the settings have open.

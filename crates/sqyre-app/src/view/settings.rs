@@ -47,6 +47,11 @@ impl SettingsSection {
         }
     }
 
+    /// Whether it has any settings to show under Advanced.
+    pub(crate) fn has_advanced(self) -> bool {
+        self.specs().iter().any(|spec| spec.advanced)
+    }
+
     /// Every section, in nav order.
     pub const ALL: &'static [SettingsSection] = &[
         SettingsSection::General,

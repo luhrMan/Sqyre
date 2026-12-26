@@ -10,7 +10,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, a field's picker, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - A reference field's picker is the field's selected part: it shows in the right panel, and picking or closing it shows what the right panel showed before.
-- The left and right panels are resizable, and each closes and opens by its toolbar toggle or a double click on its edge, sliding either way; whether each is open is saved, and so are their widths and the window's geometry.
+- The left and right panels are resizable, and each closes and opens by its toolbar toggle or a double click on its edge, sliding either way. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
 - The toolbar is two rows with no line between them. The first holds the page tabs (icon buttons in the order Macros, Data Editor, Settings); the second the page's commands, with the left panel's toggle at its left end and the right panel's at its right end.
 - The status line stands in the space the second row's buttons leave. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)).
 - The first row opens with the Sqyre shield at its left end: it opens the command palette, and while a macro runs the shield's S animates as the loading spinner.
@@ -105,6 +105,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::the_right_panel_is_on_show_in_every_section`
 - the one where the left panel is hidden from the toolbar, then shown, and the right panel is hidden → the list and the form leave their panels, and the saved settings reopen with the same open states
   `Test: crates/sqyre-app/src/tests.rs::side_panels_close_and_their_open_state_is_saved`
+- the one where the right panel is closed and a row is selected → an action, a variable, an item, General and an action default open it, while a macro, a program, a page, a tab, Sound and Permissions leave it closed
+  `Test: crates/sqyre-app/src/tests.rs::selecting_a_row_opens_the_right_panel_when_it_fills_it`
 - the one where each side panel's edge is double clicked → both panels close, their toggles offer to show them, and the saved settings have both closed
   `Test: crates/sqyre-app/src/tests.rs::a_double_click_on_a_side_panels_edge_closes_it`
 - the one where the newest problem's text is longer than the window → it is cut short between the commands and the right panel's toggle, which stays at the row's right end

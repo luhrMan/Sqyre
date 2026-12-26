@@ -1,14 +1,13 @@
 //! Tests of which forms hold edits, and what asks about them.
 
-use sqyre_domain::{kind, ActionKind, EntityId, EntityName, VariableDecl};
-use sqyre_persist::{InMacro, Op};
+use sqyre_domain::ActionKind;
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::data::draft::DataDraft;
 use crate::data::DataEdits;
 use crate::macros::MacroEdits;
 use crate::test_support::{
-    answer, app_with_macro, commit_item, commit_program, edit_action, edit_data,
+    answer, app_with_macro, commit_item, commit_program, commit_variable, edit_action, edit_data,
     edit_macro_settings, fixture_app, form_action, macro_named, macros_view, problems_at,
     tagged_macro,
 };
@@ -220,18 +219,6 @@ fn closing_a_macro_settings_popup_asks_about_its_edits() {
         app.macros.open_popup(TreePopup::Delays);
         app.sync_forms();
     }
-}
-
-fn commit_variable(app: &mut SqyreApp, farm: EntityId<kind::Macro>, name: &str) {
-    let library = app.core.library.handle.library();
-    let macro_ = library.target::<kind::Macro>(farm).expect("Farm");
-    let at = InMacro {
-        macro_,
-        name: EntityName::<kind::Variable>::new(name),
-    };
-    let op = Op::create::<VariableDecl>(at, VariableDecl::default());
-    assert!(app.core.commit(vec![op], &Path::root()));
-    app.refresh_derived();
 }
 
 #[test]

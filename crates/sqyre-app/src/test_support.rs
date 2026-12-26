@@ -3,8 +3,9 @@
 use sqyre_domain::{
     kind, Action, ActionKind, ActionType, Atlas, EntityId, EntityName, GridSize, ImageSearch, Item,
     MacroMeta, Mask, NameKey, Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
+    VariableDecl,
 };
-use sqyre_persist::{DataDir, InItem, InProgram, Op, Settings};
+use sqyre_persist::{DataDir, InItem, InMacro, InProgram, Op, Settings};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::data::{self, draft::DataDraft};
@@ -223,6 +224,19 @@ pub(crate) const ONE_PIXEL_PNG: [u8; 70] = [
     0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240, 31, 0,
     5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
 ];
+
+/// Declare variable `name` in the macro `farm`.
+pub(crate) fn commit_variable(app: &mut SqyreApp, farm: EntityId<kind::Macro>, name: &str) {
+    let library = app.core.library.handle.library();
+    let macro_ = library.target::<kind::Macro>(farm).expect("Farm");
+    let at = InMacro {
+        macro_,
+        name: EntityName::<kind::Variable>::new(name),
+    };
+    let op = Op::create::<VariableDecl>(at, VariableDecl::default());
+    assert!(app.core.commit(vec![op], &Path::root()));
+    app.refresh_derived();
+}
 
 /// Create item `name` in `program` through the door and select its id.
 pub(crate) fn commit_item(

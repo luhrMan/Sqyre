@@ -26,6 +26,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Every field in a form is marked by an icon for what it does; point at it for its name and help.
 - Short fields in a form (numbers, checkboxes, choices, colors) stand side by side in columns, as many as the panel has room for.
 - The side panels can no longer be widened until they cover the middle of the window.
+- Selecting something whose details show on the right opens the right panel if it is closed.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
 - Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.
 - Key presses and mouse clicks are one action, Press.
