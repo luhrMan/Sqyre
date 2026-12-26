@@ -908,6 +908,17 @@ impl<'a> ShowCx<'a> {
         widgets::tab_button(self.ui, &icon, label, selected)
     }
 
+    /// [`Self::tab_button`] in a [`Self::horizontal_scrolled`] row,
+    /// which scrolls to it when it becomes the selected one.
+    pub fn scrolled_tab_button(
+        &mut self,
+        icon: ActionIconSpec,
+        label: &str,
+        selected: bool,
+    ) -> bool {
+        widgets::button::scrolled_tab_button(self.ui, &icon, label, selected)
+    }
+
     /// An icon-only button with an enabled state; `tip` is the
     /// disabled reason, or the label itself when empty.
     pub fn icon_button_enabled(
@@ -996,6 +1007,11 @@ impl<'a> ShowCx<'a> {
         self.ui.add_space(self.theme.space(step));
     }
 
+    /// The line between two groups of buttons in a row (`layout.md`).
+    pub fn row_separator(&mut self) {
+        widgets::row_separator(self.ui, self.theme);
+    }
+
     /// Pinned foot space for this panel (`layout.md`): a button
     /// area (view switches, the tree's add/record) that stays
     /// visible while the panel's content scrolls above it. Show
@@ -1014,6 +1030,14 @@ impl<'a> ShowCx<'a> {
         let path = self.path.clone();
         let (ui, mut rest) = self.split();
         widgets::list::scroll_vertical(ui, |ui| f(&mut rest.at(ui, path)))
+    }
+
+    /// [`Self::horizontal`] that scrolls sideways when the row is wider
+    /// than the panel.
+    pub fn horizontal_scrolled<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, mut rest) = self.split();
+        widgets::list::scroll_horizontal(ui, |ui| rest.at(ui, path).horizontal(f))
     }
 
     /// A text field's pair (`layout.md`): the icon of the field

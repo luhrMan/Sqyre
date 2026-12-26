@@ -478,7 +478,7 @@ fn form_pair<R>(
         crate::layout::centred_row(ui, |ui| {
             let mut row = rest.at(ui, path);
             field_mark(&mut row, label, help);
-            widgets::pair_separator(row.ui(), theme);
+            widgets::row_separator(row.ui(), theme);
             edit(&mut row)
         })
     })

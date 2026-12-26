@@ -31,6 +31,23 @@ pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::
         .inner
 }
 
+/// A row's horizontal scroll area, as wide as the panel and as tall
+/// as the row. The mouse wheel turns it without Shift.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn scroll_horizontal<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.scope(|ui| {
+        ui.style_mut().always_scroll_the_only_direction = true;
+        egui::ScrollArea::horizontal()
+            .auto_shrink([false, true])
+            .show(ui, add)
+            .inner
+    })
+    .inner
+}
+
 /// One selectable list row. Returns whether it was clicked.
 pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
     list_row_response(ui, label, selected).clicked()
@@ -270,7 +287,7 @@ pub(crate) fn search_field(
                 Points::from(sqyre_theme::Size::Icon),
                 ui.visuals().weak_text_color(),
             );
-            super::pair_separator(ui, theme);
+            super::row_separator(ui, theme);
             let editor = super::singleline_frameless_hinted_response(
                 ui,
                 label,

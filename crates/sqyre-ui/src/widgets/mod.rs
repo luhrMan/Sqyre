@@ -258,10 +258,11 @@ fn pair_frame_inner<R>(
         })
 }
 
-/// The line between a pair's leading icon and its editor
-/// (`layout.md`), drawn like the pair's own frame at the control
-/// height, with the row's gap on each side.
-pub(crate) fn pair_separator(ui: &mut egui::Ui, theme: &sqyre_theme::Theme) {
+/// The line between two parts of a row (`layout.md`): a pair's
+/// leading icon and its editor, or two groups of buttons. Drawn like
+/// a pair's own frame at the control height, with the row's gap on
+/// each side.
+pub(crate) fn row_separator(ui: &mut egui::Ui, theme: &sqyre_theme::Theme) {
     let width = sqyre_theme::Line::Hairline.width();
     let size = egui::vec2(width, ui.spacing().interact_size.y);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());

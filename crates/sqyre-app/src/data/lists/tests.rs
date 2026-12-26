@@ -259,6 +259,93 @@ fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
     }
 }
 
+/// A line stands after Programs and before Screen Cap, and between no
+/// other two editor tabs (`shell.md`).
+#[test]
+fn separators_part_the_editor_tabs_by_group() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    // The tabs stand at the foot, below anything else of their name.
+    let tab_rect = |tab: &DataTab| {
+        let rects = harness.label_rects(tab.label()).into_iter();
+        rects
+            .max_by(|a, b| a[1].total_cmp(&b[1]))
+            .expect("the tab renders")
+    };
+    // A separator stands one gap after its tab; the panel's edge may
+    // cross the row too.
+    let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
+    let parted: Vec<(DataTab, DataTab)> = DataTab::ALL
+        .windows(2)
+        .filter(|pair| {
+            let before = tab_rect(&pair[0]);
+            let lines = harness.lines_across(before);
+            lines.iter().any(|x| (x - before[2] - gap).abs() <= 1.0)
+        })
+        .map(|pair| (pair[0], pair[1]))
+        .collect();
+    assert_eq!(
+        parted,
+        [
+            (DataTab::Programs, DataTab::Items),
+            (DataTab::OverlayButtons, DataTab::ScreenCap),
+        ]
+    );
+}
+
+/// The editor tabs stay on one row, and the mouse wheel over them
+/// brings the last one into a panel too narrow for all (`shell.md`).
+#[test]
+fn the_editor_tabs_scroll_sideways_on_one_row() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    let edge = harness.label_rect("New programs").expect("New renders")[2];
+    let first = harness.label_rect("Items").expect("Items renders");
+    let last = harness.label_rect("Match Check").expect("the tab renders");
+    assert_eq!(first[1], last[1], "one row");
+    assert!(last[2] > edge, "the row is wider than the panel");
+    harness.wheel_largest_label_containing("Overlay Buttons", -200.0);
+    let last = harness.label_rect("Match Check").expect("the tab renders");
+    assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
+    if env::audit_requested() {
+        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("data-editor-tabs-scrolled.png"))
+            .expect("page renders to a screenshot");
+    }
+    harness.click_label("Match Check");
+    harness.run_steps(2);
+    assert_eq!(harness.state().data.tab, DataTab::MatchCheck);
+}
+
+/// A tab opened from elsewhere scrolls into view once; the row then
+/// stays where the mouse wheel turns it (`shell.md`).
+#[test]
+fn the_open_editor_tab_scrolls_into_view_once() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    let start = harness.label_rect("Overlay Buttons").expect("renders")[0];
+    let edge = harness.label_rect("New programs").expect("New renders")[2];
+    harness.state_mut().data.tab = DataTab::MatchCheck;
+    harness.run_steps(30);
+    let last = harness.label_rect("Match Check").expect("the tab renders");
+    assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
+    harness.wheel_largest_label_containing("Overlay Buttons", 200.0);
+    harness.run_steps(30);
+    let turned = harness.label_rect("Overlay Buttons").expect("renders")[0];
+    assert_eq!(turned, start, "the row stays turned back to its start");
+}
+
 /// The Data Editor audit scene: program list with tabs, an
 /// entity list centre, an entity form right.
 #[test]

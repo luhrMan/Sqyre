@@ -190,6 +190,26 @@ pub(crate) fn tab_button(
     toggle_response(ui, icon, label, enabled_color(ui), selected).clicked()
 }
 
+/// [`tab_button`] in a row that scrolls: the row scrolls to it once
+/// when it becomes the selected one, then stays where it is turned.
+pub(crate) fn scrolled_tab_button(
+    ui: &mut egui::Ui,
+    icon: &ActionIconSpec,
+    label: &str,
+    selected: bool,
+) -> bool {
+    let response = toggle_response(ui, icon, label, enabled_color(ui), selected);
+    if selected {
+        let key = ui.make_persistent_id("shown-tab");
+        let shown: Option<egui::Id> = super::temp::temp_state(ui.ctx(), key);
+        if shown != Some(response.id) {
+            response.scroll_to_me(None);
+            super::temp::set_temp_state(ui.ctx(), key, Some(response.id));
+        }
+    }
+    response.clicked()
+}
+
 /// A group header's switch: a toggle button, or while blocked a
 /// disabled one that says why, which gives no response.
 pub(crate) fn switch_button(

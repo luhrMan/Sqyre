@@ -109,6 +109,12 @@ impl DataTab {
         matches!(self, DataTab::ScreenCap | DataTab::MatchCheck)
     }
 
+    /// Whether a separator stands before this tab: the entity tabs
+    /// stand between the programs' own and the tools (`shell.md`).
+    fn starts_group(self) -> bool {
+        matches!(self, DataTab::Items | DataTab::ScreenCap)
+    }
+
     /// Whether this tab lists `selection`.
     pub fn lists(self, selection: DataSelection) -> bool {
         self.entity_kind() == selection.tab().entity_kind()
@@ -390,9 +396,12 @@ impl ProgramListView<'_> {
     /// selected, always visible (`layout.md`).
     fn show_tabs(&mut self, cx: &mut ShowCx<'_>) {
         cx.panel_foot(Segment::Field("foot"), |cx| {
-            cx.horizontal(|cx| {
+            cx.horizontal_scrolled(|cx| {
                 for tab in DataTab::ALL {
-                    if cx.tab_button(tab.icon(), tab.label(), *tab == self.tab) {
+                    if tab.starts_group() {
+                        cx.row_separator();
+                    }
+                    if cx.scrolled_tab_button(tab.icon(), tab.label(), *tab == self.tab) {
                         cx.intent(Intent::Select(tab.path()));
                     }
                 }

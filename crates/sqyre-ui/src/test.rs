@@ -570,6 +570,24 @@ impl<A: App> Harness<A> {
             .collect()
     }
 
+    /// The x of each vertical line crossing the centre height of `row`
+    /// (`[left, top, right, bottom]`).
+    pub fn lines_across(&self, row: [f32; 4]) -> Vec<f32> {
+        let centre = (row[1] + row[3]) / 2.0;
+        let shapes = &self.inner.output().shapes;
+        shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::LineSegment { points: [a, b], .. }
+                    if a.x == b.x && a.y < centre && centre < b.y =>
+                {
+                    Some(a.x)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Render the last frame to a PNG at `path` (audit scenes).
     pub fn screenshot(&mut self, path: &FsPath) -> Result<(), String> {
         let image = self.inner.render()?;
@@ -2157,22 +2175,6 @@ pub(crate) mod tests {
     fn a_separator_stands_between_a_pairs_icon_and_its_editor() {
         use sqyre_domain::{ActionKind, ActionType};
 
-        /// The x of each vertical line crossing `row`'s centre.
-        fn lines_across(output: &egui::FullOutput, row: [f32; 4]) -> Vec<f32> {
-            let centre = (row[1] + row[3]) / 2.0;
-            output
-                .shapes
-                .iter()
-                .filter_map(|clipped| match &clipped.shape {
-                    egui::Shape::LineSegment { points: [a, b], .. }
-                        if a.x == b.x && a.y < centre && centre < b.y =>
-                    {
-                        Some(a.x)
-                    }
-                    _ => None,
-                })
-                .collect()
-        }
         let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
 
         let blank = ActionKind::blank(ActionType::ImageSearch);
@@ -2195,7 +2197,7 @@ pub(crate) mod tests {
             .expect("the blur stepper renders")
             .rect();
         let stepper = [stepper.min.x, stepper.min.y, stepper.max.x, stepper.max.y];
-        let lines = lines_across(form.inner.output(), stepper);
+        let lines = form.lines_across(stepper);
         let between: Vec<f32> = lines
             .into_iter()
             .filter(|x| (icon.max.x..stepper[0]).contains(x))
@@ -2213,7 +2215,7 @@ pub(crate) mod tests {
         let editor = search
             .label_rect("Search things")
             .expect("the search field renders");
-        let lines = lines_across(search.inner.output(), editor);
+        let lines = search.lines_across(editor);
         assert!(
             lines.iter().any(|x| (editor[0] - x - gap).abs() <= 1.0),
             "a separator leads the search editor: {lines:?} vs {editor:?}"
