@@ -399,7 +399,7 @@ fn generic_edit(
             let path = row.path().clone();
             let (ui, mut rest) = row.split();
             let theme = rest.theme;
-            let height = widgets::pair_height(ui, theme);
+            let height = widgets::pair_height(ui);
             ui.allocate_ui(egui::vec2(0.0, height), |ui| {
                 let mut lead = rest.at(ui, path);
                 field_mark(&mut lead, spec.label, spec.help);

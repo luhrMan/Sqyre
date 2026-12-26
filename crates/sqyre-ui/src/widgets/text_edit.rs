@@ -550,4 +550,39 @@ mod tests {
             "the text sits at the editor's vertical centre: text {text:?} vs editor {editor:?}"
         );
     }
+
+    /// A pair is as tall as a control and its frame's two lines, at
+    /// every density: the frame adds no padding above or below
+    /// (`layout.md`).
+    #[test]
+    fn a_pair_is_a_control_and_its_frame_lines_tall() {
+        use sqyre_theme::{Density, Palette, Theme};
+
+        for (density, tall) in [
+            (Density::Compact, 24.0),
+            (Density::Normal, 28.0),
+            (Density::Spacious, 32.0),
+        ] {
+            let theme = Theme::new(Palette::brand(), 14.0, 0.0, density);
+            let ctx = egui::Context::default();
+            crate::shell::install(&ctx, &theme);
+            let mut value = "some text".to_string();
+            let mut heights = (0.0, 0.0);
+            for _ in 0..2 {
+                ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let pair = super::super::pair_frame(ui, &theme, |ui| {
+                        crate::layout::centred_row(ui, |ui| {
+                            super::super::row_separator(ui, &theme);
+                            super::singleline_frameless_hinted_response(
+                                ui, "paired", &mut value, 0.0,
+                            );
+                        });
+                    });
+                    heights = (pair.response.rect.height(), super::super::pair_height(ui));
+                })
+                .drop_without_applying_deltas();
+            }
+            assert_eq!(heights, (tall, tall), "{density:?}: drawn, reserved");
+        }
+    }
 }

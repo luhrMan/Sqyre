@@ -33,6 +33,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - How many columns a field takes follows from what it can hold, not from what it holds now, so typing in one moves no other. Only a number that nothing bounds, or one stored out of its range, takes more once it is wider than its columns.
 - The fields of one entry of a rows block follow each other on that entry's line.
 - A hairline separator stands between a pair's leading icon and its editor, in the frame's own colour, with the density's one gap on each side. An icon that belongs to the value (a program's or an item's saved icon) sits on the editor's side, and a pair with no leading icon has no separator.
+- A pair is only as tall as a control and its frame's two lines: the control has its own padding, so the frame adds none above or below it, and the separator reaches the frame at both ends. At the sides the frame keeps the density's one gap.
 - An editor with trailing icon buttons (a reference's picker, a coordinate's picker and pin, a colour's sample pin, a key's record, a row's remove) keeps those icons inside the same pair, the editor frameless. Inside a pair, the icon, the editor and its buttons sit at the density's one gap, and the editor's text is centred in the editor.
 - A field that has the whole row is only as wide as what it shows. Its one-line entry box is as wide as its text, or its hint while empty, from the theme's smallest editor up to its widest or the space the row has, and grows and shrinks as its text does; past that its text scrolls. A search field, and the box a prompt asks its question with, keep one width instead, so typing never moves what stands around them.
 - A field that shows several pairs, a rows block, or a nested action leads that block with the field's icon on the same row. Each of those pairs still holds its own controls; the field icon is not repeated inside them.
@@ -118,6 +119,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::search_row_stays_as_tall_as_its_pair`
 - the one where an entry box is empty, then holds a short text, a longer one, and one longer than the widest editor → it stands at the smallest editor's width, then as wide as its text, then at the widest editor's width
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::an_entry_box_is_as_wide_as_its_text`
+- the one where a pair is drawn at compact, normal, then spacious density → it is 24, 28, then 32 pt tall, a control and the frame's two lines
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::a_pair_is_a_control_and_its_frame_lines_tall`
 - the one where a pair's editor holds text → the text sits at the editor's vertical centre
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::a_pair_editors_text_sits_at_its_vertical_centre`
 - the one where a long list stands in its panel → the panel's view-switch tabs still render at the panel's bottom, pinned in its foot

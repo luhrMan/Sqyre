@@ -105,7 +105,7 @@ pub(crate) fn form_pair_frame<R>(
     let mark_width = problem_mark::problem_mark_width(ui, mark);
     let cap = pair_cap(ui, FORM_PAIR_BUTTONS);
     let width = ui.available_width().min(cap + mark_width);
-    let height = pair_height(ui, theme);
+    let height = pair_height(ui);
     let row = egui::Layout::left_to_right(egui::Align::Center);
     ui.allocate_ui_with_layout(egui::vec2(width, height), row, |ui| {
         let pair = egui::vec2((width - mark_width).max(0.0), height);
@@ -203,10 +203,11 @@ pub(crate) fn choice_width<'a>(ui: &egui::Ui, labels: impl Iterator<Item = &'a s
     widths.fold(0.0, f32::max) + ui.spacing().button_padding.x * 2.0
 }
 
-/// How tall a pair is: a control inside the pair's frame.
-pub(crate) fn pair_height(ui: &egui::Ui, theme: &sqyre_theme::Theme) -> f32 {
-    let edge = theme.space(sqyre_theme::Space::Sm) + sqyre_theme::Line::Hairline.width();
-    ui.spacing().interact_size.y + edge * 2.0
+/// How tall a pair is: a control and the frame's two lines. The
+/// control brings its own padding, so the frame adds none above or
+/// below it (`layout.md`).
+pub(crate) fn pair_height(ui: &egui::Ui) -> f32 {
+    ui.spacing().interact_size.y + sqyre_theme::Line::Hairline.width() * 2.0
 }
 
 /// Allocate a pair at last frame's height so a row of pairs
@@ -251,7 +252,10 @@ fn pair_frame_inner<R>(
         .corner_radius(egui::CornerRadius::same(
             sqyre_theme::Radius::Xs.points() as u8
         ))
-        .inner_margin(egui::Margin::same(theme.space(sqyre_theme::Space::Sm) as i8))
+        .inner_margin(egui::Margin::symmetric(
+            theme.space(sqyre_theme::Space::Sm) as i8,
+            theme.space(sqyre_theme::Space::None) as i8,
+        ))
         .show(ui, |ui| {
             ui.set_min_width(crate::layout::fill_width(ui));
             contents(ui)
