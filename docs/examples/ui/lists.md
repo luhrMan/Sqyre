@@ -8,7 +8,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Rows
 
-- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A label that does not fit is cut short ([surfaces.md](surfaces.md)).
+- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
 - A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
 - The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows its icon variants, as any tooltip shows images. A cell selects, and opens its row menu, as a row does.
 - A row or picker option for something with saved images (a program, an item, an icon variant, a mask, a search area) shows them in its tooltip, each larger and with its size in pixels. One without has no such tooltip.

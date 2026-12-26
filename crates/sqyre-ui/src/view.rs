@@ -1143,7 +1143,8 @@ impl<'a> ShowCx<'a> {
         let (ui, rest) = self.split();
         let icon = option.saved_icon.as_deref();
         let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        let response = widgets::list::list_row_icon_response(ui, &option.label, selected, tex);
+        let response =
+            widgets::list::list_row_icon_response(ui, &option.label, selected, tex, None);
         let images = &option.images;
         widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &response, None, images);
         RowOutcome::of(&response, None)
@@ -1236,26 +1237,41 @@ impl<'a> ShowCx<'a> {
         kind: EntityKind,
         images: &[std::sync::Arc<[u8]>],
     ) -> RowOutcome {
-        self.menu_row_with_icon(path, label, selected, kind, None, images)
+        self.menu_row_of(path, kind, images, |ui| {
+            widgets::list::list_row_response(ui, label, selected)
+        })
     }
 
-    /// [`Self::menu_row`] leading with a program's saved process
-    /// icon (`lists.md`): the icon is decoded from `icon`'s bytes
-    /// beside the label, or the row is the plain one while `icon`
-    /// is `None` or does not decode.
-    pub fn menu_row_with_icon(
+    /// The [`Self::menu_row`] of a program: led by its saved `icon`
+    /// (`lists.md`), when it has one that decodes, and followed by the
+    /// `count` of what it holds, if that is given.
+    pub fn program_row(
         &mut self,
         path: &Path,
         label: &str,
         selected: bool,
+        icon: Option<&std::sync::Arc<[u8]>>,
+        count: Option<usize>,
+    ) -> RowOutcome {
+        let images = icon.map_or(&[][..], std::slice::from_ref);
+        let (ui, rest) = self.split();
+        let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
+        self.menu_row_of(path, EntityKind::Program, images, |ui| {
+            widgets::list::list_row_icon_response(ui, label, selected, tex, count)
+        })
+    }
+
+    /// The `row` painted with its kind's menu and its images' tooltip.
+    fn menu_row_of(
+        &mut self,
+        path: &Path,
         kind: EntityKind,
-        icon: Option<&[u8]>,
         images: &[std::sync::Arc<[u8]>],
+        row: impl FnOnce(&mut egui::Ui) -> egui::Response,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
         let (ui, rest) = self.split();
-        let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        let row = widgets::list::list_row_icon_response(ui, label, selected, tex);
+        let row = row(ui);
         widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images);
         let outcome = widgets::list::with_row_menu(ui, rest.theme, path, &row, &items);
         if let Some(command) = outcome.command {
@@ -1925,8 +1941,13 @@ impl<'a> ShowCx<'a> {
                                 )
                             })
                             .map(|tex| tex.id());
-                        let response =
-                            widgets::list::list_row_icon_response(ui, &row.label, row.current, tex);
+                        let response = widgets::list::list_row_icon_response(
+                            ui,
+                            &row.label,
+                            row.current,
+                            tex,
+                            None,
+                        );
                         if response.clicked() {
                             picked = Some(row.window);
                             crate::surface::close_popups(ui.ctx());

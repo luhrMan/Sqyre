@@ -29,6 +29,8 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Selecting something whose details show on the right opens the right panel if it is closed.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
 - Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.
+- In the Data Editor, each program shows how many items, points or other things it has on the open tab.
+- The Data Editor leaves out programs with nothing on the open tab. To list them all, turn on Show empty program headers in Settings.
 - Key presses and mouse clicks are one action, Press.
 - Pause is now part of Wait, and While is now part of Loop.
 - With no hotkey tag chosen, every macro hotkey works.

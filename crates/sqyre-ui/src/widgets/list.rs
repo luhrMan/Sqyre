@@ -39,18 +39,20 @@ pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
 /// [`list_row`] with its response, for callers that hover-anchor
 /// a tooltip to the row.
 pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
-    list_row_icon_response(ui, label, selected, None)
+    list_row_icon_response(ui, label, selected, None, None)
 }
 
 /// [`list_row_response`] leading with an `icon`, if any, at the one
 /// icon size (`lists.md`: a program's or an item's saved icon beside
 /// its name): one selectable button carrying image and label, so the
-/// whole row clicks.
+/// whole row clicks. A `count` of what the row holds follows the label
+/// as `(n)`, whole even when the label is cut short.
 pub(crate) fn list_row_icon_response(
     ui: &mut egui::Ui,
     label: &str,
     selected: bool,
     icon: Option<egui::TextureId>,
+    count: Option<usize>,
 ) -> egui::Response {
     let side = sqyre_theme::Size::Icon.points();
     let spacing = ui.spacing();
@@ -60,7 +62,14 @@ pub(crate) fn list_row_icon_response(
     }
     // A long row label is cut short in the panel, with its whole
     // text as its accessible name and on hover (`surfaces.md`).
-    let shown = super::elide::elided_shown(ui, label, room.max(0.0));
+    let tail = count.map_or_else(String::new, |count| format!(" ({count})"));
+    if !tail.is_empty() {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let tail = super::drawn::Measured::text(ui, &tail, font, egui::Color32::WHITE);
+        room -= tail.width().get();
+    }
+    let shown = super::elide::elided_shown(ui, label, room.max(0.0)) + &tail;
+    let label = format!("{label}{tail}");
     let text = egui::RichText::new(&shown);
     let response = ui.add(match icon {
         Some(tex) => {
@@ -74,8 +83,8 @@ pub(crate) fn list_row_icon_response(
         None => egui::Button::selectable(selected, text),
     });
     if shown != label {
-        super::selected(&response, egui::Role::Button, true, selected, label);
-        crate::surface::tip(ui, &response, label);
+        super::selected(&response, egui::Role::Button, true, selected, &label);
+        crate::surface::tip(ui, &response, &label);
     }
     response
 }
@@ -550,6 +559,8 @@ pub struct GroupedListRow<Id> {
     pub id: Id,
     pub depth: usize,
     pub label: String,
+    /// How many a group holds, after its label.
+    pub count: Option<usize>,
     pub group: bool,
     pub open: bool,
     pub problem: Option<crate::ProblemMark>,
@@ -560,9 +571,9 @@ pub struct GroupedListRow<Id> {
     pub icons: Vec<std::sync::Arc<[u8]>>,
     /// A group header's own switch, before its icons.
     pub switch: Option<GroupSwitch>,
-    /// What a group header whose icons say its name shows instead of
-    /// `label`, which stays its hover tip.
-    pub compact: Option<String>,
+    /// Whether a group header whose icons say its name shows only its
+    /// count beside them; its label and count stay its hover tip.
+    pub compact: bool,
 }
 
 /// An on/off button on a group's header (`lists.md`). Pressing it does
@@ -630,7 +641,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
             // Programs' icons lead their group's header
             // (`lists.md`); the header's label still toggles.
             let response = if self.icons[index].is_empty() && row.switch.is_none() {
-                list_row_response(ui, label, false)
+                list_row_icon_response(ui, label, false, None, row.count)
             } else {
                 crate::layout::centred_row(ui, |ui| {
                     let switch = row.switch.as_ref();
@@ -649,14 +660,15 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
                     for tex in &self.icons[index] {
                         super::icon::texture_icon(ui, *tex);
                     }
-                    match &row.compact {
-                        Some(short) if !self.icons[index].is_empty() => {
-                            let response = list_row_response(ui, short, false);
-                            super::selected(&response, egui::Role::Button, true, false, label);
-                            crate::surface::tip(ui, &response, label);
+                    match row.count {
+                        Some(count) if row.compact && !self.icons[index].is_empty() => {
+                            let label = format!("{label} ({count})");
+                            let response = list_row_response(ui, &format!("({count})"), false);
+                            super::selected(&response, egui::Role::Button, true, false, &label);
+                            crate::surface::tip(ui, &response, &label);
                             response
                         }
-                        _ => list_row_response(ui, label, false),
+                        count => list_row_icon_response(ui, label, false, None, count),
                     }
                 })
             };
@@ -670,7 +682,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         }
         let is_selected = self.selected == Some(&row.id);
         let leaf_icon = self.icons[index].first().copied();
-        let response = list_row_icon_response(ui, label, is_selected, leaf_icon);
+        let response = list_row_icon_response(ui, label, is_selected, leaf_icon, row.count);
         if response.has_focus() {
             self.focused.set(true);
         }
@@ -704,10 +716,13 @@ mod tests {
             assert_eq!(cut.height(), short.height(), "one line");
             assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
             let icon = Some(egui::TextureId::default());
-            let short = list_row_icon_response(ui, "Bag", false, icon).rect;
-            let cut = list_row_icon_response(ui, long, false, icon).rect;
+            let short = list_row_icon_response(ui, "Bag", false, icon, None).rect;
+            let cut = list_row_icon_response(ui, long, false, icon, None).rect;
             assert_eq!(cut.height(), short.height(), "one line beside an icon");
             assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
+            let counted = list_row_icon_response(ui, long, false, icon, Some(12)).rect;
+            assert_eq!(counted.height(), short.height(), "one line with a count");
+            assert!(counted.width() <= 120.0, "{} fits", counted.width());
         })
         .drop_without_applying_deltas();
     }
@@ -750,8 +765,8 @@ mod tests {
         let mut with_icon = None;
         let mut without_icon = None;
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            with_icon = Some(list_row_icon_response(ui, "Game", true, Some(tex.id())).rect);
-            without_icon = Some(list_row_icon_response(ui, "Game", false, None).rect);
+            with_icon = Some(list_row_icon_response(ui, "Game", true, Some(tex.id()), None).rect);
+            without_icon = Some(list_row_icon_response(ui, "Game", false, None, None).rect);
         });
         let icon_rect = with_icon.expect("icon row");
         let plain_rect = without_icon.expect("plain row");

@@ -350,10 +350,12 @@ fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
     app.page = PageKind::Data;
     app.select(&program_path(game));
     app.select(&DataTab::Items.path());
-    assert_eq!(listed(&app), ["Game", "Quest"], "all are, to begin with");
+    assert_eq!(listed(&app), ["Game"], "Quest is not, to begin with");
+    app.core.settings.value.ui.show_empty_program_headers = true;
+    app.apply(Vec::new());
+    assert_eq!(listed(&app), ["Game", "Quest"]);
     app.core.settings.value.ui.show_empty_program_headers = false;
     app.apply(Vec::new());
-    assert_eq!(listed(&app), ["Game"]);
     app.data.lists.program_query = "que".to_string();
     app.data.rebuild_programs(&app.core);
     assert_eq!(listed(&app), ["Quest"], "a search finds it");
@@ -362,6 +364,30 @@ fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
     assert_eq!(listed(&app), ["Game"], "the selected one stays");
     app.select(&DataTab::Programs.path());
     assert_eq!(listed(&app), ["Game", "Quest"]);
+}
+
+#[test]
+fn a_program_row_shows_how_much_of_the_tab_it_holds() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "", "");
+    let _bag = commit_item(&mut app, game, "Bag");
+    let _rope = commit_item(&mut app, game, "Rope");
+    select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    assert!(harness.has_label("Game"), "no count on Programs");
+    harness.click_label("Items");
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (2)"));
+    harness.state_mut().data.lists.entity_queries[0] = "bag".to_string();
+    harness.state_mut().apply(Vec::new());
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (2)"), "a search does not change it");
+    let _lamp = commit_item(harness.state_mut(), game, "Lamp");
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (3)"), "a new item does");
+    harness.click_label("Masks");
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (0)"));
 }
 
 /// A row that has a problem is marked (`lists.md`), and stays marked while

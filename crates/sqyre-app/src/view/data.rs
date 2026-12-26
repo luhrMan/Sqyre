@@ -268,6 +268,8 @@ pub enum ProgramListRow {
     Loaded {
         id: EntityId<kind::Program>,
         name: String,
+        /// How much of what the tab lists it holds; none on Programs.
+        count: Option<usize>,
         problem: Option<ProblemMark>,
     },
     Broken {
@@ -337,20 +339,18 @@ impl View for ProgramListView<'_> {
             ProgramListRow::Broken { name, .. } => selected_broken == Some(name.as_str()),
         });
         let next = cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
-            ProgramListRow::Loaded { id, name, problem } => {
+            ProgramListRow::Loaded {
+                id,
+                name,
+                count,
+                problem,
+            } => {
                 let path = program_path(*id);
                 // The program's saved icon leads its row when it
                 // has one (`lists.md`).
                 let icon = cx.program_icon(&NameKey::of(name));
                 let outcome = cx.marked_row(problem.as_ref(), |cx| {
-                    cx.menu_row_with_icon(
-                        &path,
-                        name,
-                        Some(*id) == selected,
-                        EntityKind::Program,
-                        icon.as_deref(),
-                        icon.as_slice(),
-                    )
+                    cx.program_row(&path, name, Some(*id) == selected, icon.as_ref(), *count)
                 });
                 if outcome.clicked {
                     cx.intent(Intent::Select(path));

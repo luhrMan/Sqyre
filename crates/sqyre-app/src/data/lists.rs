@@ -63,11 +63,12 @@ pub(crate) fn active_bucket(program: &Program, primary: Option<Resolution>) -> O
     }
 }
 
-/// Whether `program` has anything `tab` lists; Programs lists every one.
-fn tab_holds(program: &Program, tab: DataTab, primary: Option<Resolution>) -> bool {
+/// How many entities of `program` `tab` lists, whatever its search; none
+/// on Programs, which lists the programs themselves.
+fn tab_count(program: &Program, tab: DataTab, primary: Option<Resolution>) -> Option<usize> {
     let bucket = active_bucket(program, primary);
-    tab.entity_kind()
-        .is_none_or(|kind| !entities_of(program, kind, bucket).is_empty())
+    let kind = tab.entity_kind()?;
+    Some(entities_of(program, kind, bucket).len())
 }
 
 /// The item list's saved order, when it is one by name.
@@ -154,12 +155,12 @@ impl Lists {
         let mut loaded: Vec<ProgramListRow> = programs
             .entries()
             .filter(|(_, name, _)| !searching || name_matches(&self.program_query, name.as_str()))
-            .filter(|(id, _, program)| {
-                all || selected == Some(*id) || tab_holds(program, tab, primary)
-            })
-            .map(|(id, name, _)| ProgramListRow::Loaded {
+            .map(|(id, name, program)| (id, name, tab_count(program, tab, primary)))
+            .filter(|(id, _, count)| all || selected == Some(*id) || *count != Some(0))
+            .map(|(id, name, count)| ProgramListRow::Loaded {
                 id,
                 name: name.as_str().to_string(),
+                count,
                 problem: None,
             })
             .collect();

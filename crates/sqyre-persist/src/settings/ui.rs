@@ -90,7 +90,7 @@ impl Default for UiSettings {
         Self {
             preview_desktop_outline: false,
             compact_program_headers: true,
-            show_empty_program_headers: true,
+            show_empty_program_headers: false,
             window_border: true,
             window_decorations: true,
             run_button_glow: true,
