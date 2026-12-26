@@ -65,7 +65,7 @@ winit 0.30 ignores `onDestroy` and cannot create a second event loop in one proc
 
 On API 30 and later, a screen-reading run uses `AccessibilityService.takeScreenshot` (`android:canTakeScreenshot`) and does not ask for screen-recording permission. That covers a one-shot Image Search, OCR, or Find Pixel, and a wait, repeat, or until loop whose gap between captures is at least 333 ms. The unset poll interval is 500 ms on Android, so a default loop stays on screenshots. An explicit interval under 333 ms, or a wait timeout that pulls the first sleep under 333 ms, asks for `MediaProjection` at the run's first look. The choice is made once per run, over every macro it can run, and actions that are off do not count. API 29 has no accessibility screenshot, so every screen-reading macro asks. After an upgrade that adds the screenshot capability, turn the accessibility service off and on so Android grants it. Screenshots are about 3 per second; a second call sooner than that waits, and Android 11's one-second cap is retried once.
 
-While recording is already running, every capture reads that stream, including a one-shot beside a fast loop. The shell offers every `ImageReader` frame to Rust. Rust copies a frame only while a capture asked within the last 2 s, so an idle projection costs nothing. The first capture after an idle gap drops the stale frame and waits up to 500 ms for a new one. `capture_rect_rgb` crops straight out of the packed RGBA frame. There is no RGBA round-trip. A screenshot is published into the same store without marking recording as granted.
+While recording is already running, every capture reads that stream, including a one-shot beside a fast loop. The shell offers every `ImageReader` frame to Rust. Rust copies a frame only while a capture asked within the last 2 s, so an idle projection costs nothing. The first capture after an idle gap drops the stale frame and waits up to 500 ms for a new one. RGB captures (`capture_rect_rgb_ref`, `capture_search_area_rgb_ref`) crop straight out of the packed RGBA frame. There is no RGBA round-trip. A screenshot is published into the same store without marking recording as granted.
 
 The shared capturer always opens. A fast loop with no projection asks the shell for consent and returns `NotReady::AwaitingProjection`, so search retries until the user answers. A denial, a revoke or the shell tearing down marks the projection stopped, and captures fail with `CaptureError::Projection`. Each new macro run re-arms a stopped projection so the next capture can ask again. A screenshot failure is that same error and does not open the consent dialog.
 
@@ -79,15 +79,15 @@ An accessibility gesture is dispatched whole, so a press cannot stay open while 
 
 Each enabled button is a small accessibility-overlay window owned by `SqyreAccessibilityService`, not a `TYPE_APPLICATION_OVERLAY`. From Android 12 an ordinary overlay more opaque than 0.8 does not receive touches unless it is trusted; an accessibility overlay is trusted, and Sqyre already requires that service for taps. The windows are not focusable, and touches outside them pass through, so the game stays the foreground app.
 
-The activity stops drawing while another app is in front, so a host thread (not the egui frame) shows and hides buttons from the foreground package and the image-gate map. A tap starts the macro on that thread. If the macro looks faster than a screenshot allows and recording consent is missing, its first capture asks for it, as it does for Run. While a macro is running, a press stops it when **Overlay buttons stop the running macro** is on (the default, under Settings → Macros → Playback). When that setting is off, a busy button ignores the tap. Drag-to-relocate works while the Overlay editor is open. Image Search, Find Pixel, and OCR include the buttons unless **Overlay buttons appear in detection** is off. While that is off, the buttons stay hidden for the whole macro and a press cannot stop it; the notification Stop still can. There is no hover tip.
+The activity stops drawing while another app is in front, so a host thread (not the egui frame) shows and hides buttons from the foreground package and the image-gate map. A tap starts the macro on that thread. If the macro looks faster than a screenshot allows and recording consent is missing, its first capture asks for it, as it does for Run. While a macro is running, a press stops it when **Press stops run** is on (the default, under Settings → Overlay). When that setting is off, a busy button ignores the tap. Drag-to-relocate works while the Overlay editor is open. Image Search, Find Pixel, and OCR include the buttons unless **Buttons in detection** is off (also under Settings → Overlay). While that is off, the buttons stay hidden for the whole macro and a press cannot stop it; the notification Stop still can. There is no hover tip.
 
 ### Stop and Continue
 
-The screen-recording notification has Continue and Stop macro actions. Stop calls `nativeOnStopRequested`, which reaches the same `StopFlag` the desktop Esc hook uses (`sqyre_android::set_stop_handler`, installed in `SqyreApp::load`). Continue calls `nativeOnContinueRequested`, which signals `ContinueWait` (`ContinueSource::Signal`) and ends a waiting Pause step.
+The screen-recording notification has Continue and Stop macro actions. Stop calls `nativeOnStopRequested`, which reaches the same `StopFlag` the desktop Esc hook uses (`sqyre_android::set_stop_handler`, installed by `ShellEvents::install` in `crates/sqyre-app/src/android/mod.rs`). Continue calls `nativeOnContinueRequested`, which signals `ContinueWait` (`ContinueSource::Signal`) and ends a waiting Pause step.
 
 ### File picks
 
-Desktop and Android share one async path in `crates/sqyre-app/src/services/file_dialogs.rs`: a UI action calls `request(purpose, …)`, and `apply_picked_file` routes the finished pick by purpose on a later frame. Desktop answers synchronously with `rfd`. Android starts `ACTION_OPEN_DOCUMENT` and never blocks the egui thread, which would deadlock `NativeActivity` lifecycle callbacks. The shell copies the document to `cache/picked/` and calls `nativeOnDocumentPicked`; `sqyre_android::DocumentPicks` drops stale or cancelled answers.
+Desktop and Android share one `FilePicker`, `OsFilePicker` in `crates/sqyre-app/src/files.rs`. A pick waits for its answer, so the app runs it on a background job, never in a frame: blocking the egui thread would deadlock `NativeActivity` lifecycle callbacks. Desktop opens an `rfd` dialog. Android starts `ACTION_OPEN_DOCUMENT`, and the job waits for the shell's answer. The shell copies the document to `cache/picked/` and calls `nativeOnDocumentPicked`; `sqyre_android::DocumentPicks` drops stale or cancelled answers.
 
 ### OCR
 
@@ -99,7 +99,7 @@ Each phase keeps `make fmt && make check && make test` green on the desktop host
 
 ### 1. Editor APK
 
-`make android` builds `sqyre-app` for `arm64-v8a` and `x86_64`, then the Gradle shell, and copies `bin/sqyre-debug.apk`. `android_main` in `crates/sqyre-app/src/lib.rs` sets the home dir before any persist call.
+`make android` builds `sqyre-app` for `arm64-v8a` and `x86_64`, then the Gradle shell, and copies `bin/sqyre-debug.apk`. `android_main` in `crates/sqyre-app/src/lib.rs` uses the app-private folder as the home, so the data dir is under it.
 
 Exit: the APK installs on an emulator, opens the editor, and persists `db.yaml` across restarts.
 
@@ -128,7 +128,9 @@ Exit: an overlay button runs a macro, Stop on the notification halts it, and Pau
 
 Fix only the layouts that fail on a phone: toolbar overflow, pickers that assume a mouse drag, and dialogs that ratchet off-screen.
 
-Done: API 35 draws the window edge to edge. `MainActivity` reports the system bar and cutout insets (`nativeOnInsets`), `SqyreApp::raw_input_hook` hands them to egui as safe-area insets, and the main panels lay out inside `content_rect`. The activity uses a no-action-bar theme, because the native surface hides the action bar while its height still counts toward the insets. The UI scale setting multiplies the screen density on every platform, so phones get density-sized controls by default.
+Done: API 35 draws the window edge to edge. `MainActivity` reports the system bar and cutout insets (`nativeOnInsets`), and `sqyre_android::insets()` keeps them. The activity uses a no-action-bar theme, because the native surface hides the action bar while its height still counts toward the insets. The UI scale setting multiplies the screen density on every platform, so phones get density-sized controls by default.
+
+Still to do: nothing reads the stored insets, so the UI can sit under the status and navigation bars. They have to reach egui as safe-area insets, with the main panels laid out inside `content_rect`; egui fills them in by itself only on iOS.
 
 Exit: create a macro, add an image search, run it, and stop it on a phone-sized emulator with no hardware keyboard.
 
