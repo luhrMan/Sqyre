@@ -108,7 +108,15 @@ fn option_row(
             texture_icon(ui, tex);
         }
         let row = ui.add(egui::Button::new(option.label.clone()));
-        super::icon_grid::image_tip(ui, textures, theme, &row, None, &option.images);
+        super::icon_grid::image_tip(
+            ui,
+            textures,
+            theme,
+            &row,
+            None,
+            &option.images,
+            option.image_kind,
+        );
         if row.clicked() {
             *picked = Some(option.wire.clone());
             surface::close_popups(ui.ctx());

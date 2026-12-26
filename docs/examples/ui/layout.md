@@ -48,6 +48,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach.
 - A framed group is one card; nothing frames a group any other way.
 - A preview image has a hairline border around what shows of it, so its edges are plain at every zoom. This holds wherever one shows: a form, a tool, a place's screen, a log, an icon grid or a tooltip. An icon beside a name has none.
+- A preview of an icon or a mask in a form or a tooltip is no larger than a cell of the item grid, on its longer side; a smaller one is enlarged to that. A picture of the screen (a search area, a log, a tool) is shown larger, and so is the mask editor.
 - While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.
 - A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
 - Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
@@ -127,6 +128,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/layout/mod.rs::side_panels_keep_to_their_share_of_the_window`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_is_bordered_at_every_zoom`
+- the one where a 32×32 icon, a 128×256 icon and a 720×540 search area picture show in a tooltip and a form → each icon stops at a grid cell's size, keeping its proportions, and the picture keeps its larger box
+  `Test: crates/sqyre-ui/src/widgets/image_view.rs::an_icons_preview_is_no_larger_than_a_grid_cell`
 - the one where a place's preview has no picture of its screen yet, then has one → it has one border either way
   `Test: crates/sqyre-ui/src/widgets/coord.rs::a_place_preview_is_bordered`
 - the one where a zoomed preview is dragged with the left button, the middle one, then the right one → it follows the first two alike and stays put for the third

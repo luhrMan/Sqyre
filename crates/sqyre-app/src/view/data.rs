@@ -6,9 +6,9 @@ use sqyre_domain::{
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, HeatmapStampMap, ImageView, ImageViewState, Intent, MaskEditor,
-    MatchCheckView, Path, PointEditor, ProblemMark, ProcessIconView, RefOption, Scoring,
-    SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
+    glyph, ActionIconSpec, Command, HeatmapStampMap, ImageKind, ImageView, ImageViewState, Intent,
+    MaskEditor, MatchCheckView, Path, PointEditor, ProblemMark, ProcessIconView, RefOption,
+    Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -759,6 +759,7 @@ impl View for ScreenCapView<'_> {
             let mut image = ImageView {
                 bytes: &shot.png,
                 alt: "Search area picture",
+                kind: ImageKind::Screen,
                 state: &mut self.cap.zoom,
             };
             image.show(cx);
@@ -881,6 +882,7 @@ impl View for ItemFormView<'_> {
                 let mut image = ImageView {
                     bytes,
                     alt: "Item image",
+                    kind: ImageKind::Icon,
                     state: self.zoom,
                 };
                 image.show(cx);

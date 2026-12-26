@@ -66,9 +66,8 @@ pub enum Size {
     BrandIcon,
     /// The smallest item cell in a tooltip's icon grid.
     TipCell,
-    /// The largest: a few items fill the tooltip's width.
-    TipCellMax,
-    /// An item cell in a list's icon grid.
+    /// An item cell in a list's icon grid, and the largest a preview of
+    /// an icon gets.
     GridCell,
     /// Soft floor for scrollable list / body panes.
     ScrollMin,
@@ -86,7 +85,6 @@ impl Size {
             Self::FieldColumn => 21.0,
             Self::BrandIcon => 22.0,
             Self::TipCell => 40.0,
-            Self::TipCellMax => 112.0,
             Self::GridCell => 64.0,
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,

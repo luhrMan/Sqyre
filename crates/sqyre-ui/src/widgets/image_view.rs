@@ -183,7 +183,45 @@ pub(crate) fn zoom_image_at_cursor(
     (new_zoom, pan)
 }
 
-/// The box an image preview takes in a column `width` wide.
+/// What a saved image is of, which says how large it is shown
+/// (`layout.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ImageKind {
+    /// An icon or a mask: no larger than a cell of an icon grid.
+    #[default]
+    Icon,
+    /// A picture of the screen, which needs the room.
+    Screen,
+}
+
+impl ImageKind {
+    /// What the saved images of a `kind` are of.
+    pub(crate) fn of(kind: sqyre_domain::EntityKind) -> Self {
+        use sqyre_domain::{EntityKind, ProgramEntityKind};
+        match kind {
+            EntityKind::Of(ProgramEntityKind::SearchArea) => Self::Screen,
+            _ => Self::Icon,
+        }
+    }
+
+    /// The box it takes in a column `width` wide.
+    fn preview_size(self, width: f32) -> egui::Vec2 {
+        match self {
+            Self::Icon => egui::Vec2::splat(sqyre_theme::Size::GridCell.points()),
+            Self::Screen => preview_size(width),
+        }
+    }
+
+    /// The largest it gets in a tooltip.
+    pub(super) fn hover_box(self) -> egui::Vec2 {
+        match self {
+            Self::Icon => egui::Vec2::splat(sqyre_theme::Size::GridCell.points()),
+            Self::Screen => HOVER_BOX,
+        }
+    }
+}
+
+/// The box a screen picture's preview takes in a column `width` wide.
 pub(crate) fn preview_size(width: f32) -> egui::Vec2 {
     egui::vec2(width, (width * 0.75).clamp(80.0, 240.0))
 }
@@ -480,24 +518,22 @@ fn stroke_marks(
     stroke_rects(pen, theme, image_size, content, clip, hot, Line::Focus);
 }
 
-/// The largest a hover tooltip's image gets: the old logs' hover
-/// box, in points.
-const HOVER_BOX_W: f32 = 360.0;
-pub(super) const HOVER_BOX_H: f32 = 270.0;
+/// The largest a hover tooltip's screen picture gets: the old logs'
+/// hover box, in points.
+const HOVER_BOX: egui::Vec2 = egui::vec2(360.0, 270.0);
 
-/// `tex` fitted to the hover box (never wider than the tooltip
-/// offers) and to `max_height`, bordered: the one image a tooltip
-/// shows. Returns the painted rect.
+/// `tex` fitted to `max` (never wider than the tooltip offers),
+/// bordered: the one image a tooltip shows. Returns the painted rect.
 pub(super) fn paint_hover_texture(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
     tex: &egui::TextureHandle,
-    max_height: f32,
+    max: egui::Vec2,
 ) -> egui::Rect {
     let size = tex.resolution_vec2();
-    let width = HOVER_BOX_W.min(ui.available_width());
-    let size = size * fit_scale(size.x, size.y, width, max_height);
+    let width = max.x.min(ui.available_width());
+    let size = size * fit_scale(size.x, size.y, width, max.y);
     let (rect, _response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let pen = Pen::new(ui.painter());
     paint_checkered_image(&pen, textures, theme, rect, tex.id());
@@ -526,7 +562,7 @@ pub(crate) fn paint_hover_image(
     ) else {
         return egui::Rect::NOTHING;
     };
-    let rect = paint_hover_texture(ui, textures, theme, &tex, HOVER_BOX_H);
+    let rect = paint_hover_texture(ui, textures, theme, &tex, HOVER_BOX);
     let pen = Pen::new(ui.painter());
     stroke_marks(&pen, theme, tex.resolution_vec2(), rect, rect, rest, hot);
     rect
@@ -592,6 +628,7 @@ pub(crate) fn log_image_view(
 pub struct ImageView<'a> {
     pub bytes: &'a [u8],
     pub alt: &'a str,
+    pub kind: ImageKind,
     pub state: &'a mut ImageViewState,
 }
 
@@ -600,7 +637,7 @@ impl crate::view::View for ImageView<'_> {
         let theme: &Theme = cx.theme();
         let (ui, crate::view::Rest { textures, .. }) = cx.split();
         let available = ui.available_width();
-        let box_size = preview_size(available);
+        let box_size = self.kind.preview_size(available);
         image_view(
             ui, textures, self.state, self.bytes, box_size, self.alt, theme,
         );
@@ -721,6 +758,43 @@ mod tests {
             viewport,
             "the whole border stays inside the box"
         );
+    }
+
+    /// The rect a tooltip paints an image of `size` pixels in.
+    fn tip_size(size: [usize; 2], kind: ImageKind) -> egui::Vec2 {
+        let ctx = egui::Context::default();
+        let mut textures = TextureStore::new();
+        let mut painted = egui::Rect::NOTHING;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let image = egui::ColorImage::filled(size, egui::Color32::WHITE);
+            let tex = ui
+                .ctx()
+                .load_texture("tip", image, egui::TextureOptions::default());
+            let max = kind.hover_box();
+            painted = paint_hover_texture(ui, &mut textures, &Theme::brand(), &tex, max);
+        })
+        .drop_without_applying_deltas();
+        painted.size()
+    }
+
+    /// An icon's preview stops at a grid cell's size, in a tooltip and
+    /// in a form of any width; a screen picture's keeps its room
+    /// (layout.md).
+    #[test]
+    fn an_icons_preview_is_no_larger_than_a_grid_cell() {
+        use sqyre_domain::{EntityKind, ProgramEntityKind};
+        let cell = sqyre_theme::Size::GridCell.points();
+        let icon = ImageKind::of(EntityKind::Of(ProgramEntityKind::Item));
+        let area = ImageKind::of(EntityKind::Of(ProgramEntityKind::SearchArea));
+
+        assert_eq!(tip_size([32, 32], icon), egui::Vec2::splat(cell));
+        assert_eq!(tip_size([128, 256], icon), egui::vec2(cell / 2.0, cell));
+        assert_eq!(tip_size([720, 540], area), HOVER_BOX);
+
+        for width in [200.0, 600.0] {
+            assert_eq!(icon.preview_size(width), egui::Vec2::splat(cell));
+            assert_eq!(area.preview_size(width), preview_size(width));
+        }
     }
 
     /// How far dragging a zoomed preview with `button` moves it.

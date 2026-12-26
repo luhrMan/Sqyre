@@ -216,6 +216,8 @@ pub struct RefOption {
     pub saved_icon: Option<std::sync::Arc<[u8]>>,
     /// The saved images of what it names, for its tooltip.
     pub images: crate::ItemVariants,
+    /// What those images are of.
+    pub image_kind: crate::ImageKind,
 }
 
 impl RefOption {
@@ -225,6 +227,7 @@ impl RefOption {
             wire: wire.into(),
             saved_icon: None,
             images: Default::default(),
+            image_kind: Default::default(),
         }
     }
 
@@ -237,6 +240,12 @@ impl RefOption {
     /// What this option names has the saved `images`.
     pub fn with_images(mut self, images: crate::ItemVariants) -> Self {
         self.images = images;
+        self
+    }
+
+    /// This option's images are of `kind`.
+    pub fn with_image_kind(mut self, kind: crate::ImageKind) -> Self {
+        self.image_kind = kind;
         self
     }
 }
@@ -1168,8 +1177,15 @@ impl<'a> ShowCx<'a> {
         let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
         let response =
             widgets::list::list_row_icon_response(ui, &option.label, selected, tex, None);
-        let images = &option.images;
-        widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &response, None, images);
+        widgets::icon_grid::image_tip(
+            ui,
+            rest.textures,
+            rest.theme,
+            &response,
+            None,
+            &option.images,
+            option.image_kind,
+        );
         RowOutcome::of(&response, None)
     }
 
@@ -1295,7 +1311,8 @@ impl<'a> ShowCx<'a> {
         let items = widgets::list::row_menu_items(kind);
         let (ui, rest) = self.split();
         let row = row(ui);
-        widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images);
+        let of = crate::ImageKind::of(kind);
+        widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images, of);
         let outcome = widgets::list::with_row_menu(ui, rest.theme, path, &row, &items);
         if let Some(command) = outcome.command {
             rest.intents.push(Intent::Run(path.clone(), command));
@@ -1396,6 +1413,7 @@ impl<'a> ShowCx<'a> {
                             &response,
                             Some(&cell.name),
                             &cell.variants,
+                            crate::ImageKind::Icon,
                         );
                         let outcome =
                             widgets::list::with_row_menu(ui, rest.theme, path, &response, &items);

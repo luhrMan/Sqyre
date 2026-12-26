@@ -234,11 +234,11 @@ pub fn build_ref_options(
                 .into_values()
                 .map(|wire| stamped(wire.clone(), wire, icon())),
         );
-        areas.extend(
-            area_names
-                .into_values()
-                .map(|(wire, images)| stamped(wire.clone(), wire, icon()).with_images(images)),
-        );
+        areas.extend(area_names.into_values().map(|(wire, images)| {
+            stamped(wire.clone(), wire, icon())
+                .with_images(images)
+                .with_image_kind(sqyre_ui::ImageKind::Screen)
+        }));
     }
     let macros: Vec<RefOption> = library
         .macros()

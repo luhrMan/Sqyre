@@ -8,6 +8,7 @@ use std::time::Duration;
 use sqyre_theme::{Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
+use super::image_view::ImageKind;
 use super::texture::TextureStore;
 use crate::shell::to_egui_color;
 use crate::{RefOption, TargetTint};
@@ -127,7 +128,8 @@ pub(crate) fn paint_cell(
 
 /// The tooltip of what has saved `images`: its `name`, when `anchor`
 /// does not show it, then each image that decodes with its size in
-/// pixels. They share the height of one hover image.
+/// pixels. No image is larger than its `kind` allows, and together
+/// they are no higher than one screen picture.
 pub(crate) fn image_tip(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
@@ -135,6 +137,7 @@ pub(crate) fn image_tip(
     anchor: &egui::Response,
     name: Option<&str>,
     images: &[Arc<[u8]>],
+    kind: ImageKind,
 ) {
     if !anchor.hovered() {
         return;
@@ -150,11 +153,13 @@ pub(crate) fn image_tip(
         if let Some(name) = name {
             ui.label(name);
         }
-        let height = super::image_view::HOVER_BOX_H / shown.len() as f32;
+        let share = ImageKind::Screen.hover_box().y / shown.len() as f32;
+        let mut max = kind.hover_box();
+        max.y = max.y.min(share);
         for tex in &shown {
             let [w, h] = tex.resolution();
             crate::layout::centred_row(ui, |ui| {
-                super::image_view::paint_hover_texture(ui, textures, theme, tex, height);
+                super::image_view::paint_hover_texture(ui, textures, theme, tex, max);
                 ui.label(format!("{w}×{h} px"));
             });
         }
@@ -188,6 +193,7 @@ pub(crate) fn option_grid<'o>(
                 &response,
                 Some(&cell.name),
                 &cell.variants,
+                option.image_kind,
             );
             if response.clicked() {
                 picked = Some(option);
@@ -198,13 +204,13 @@ pub(crate) fn option_grid<'o>(
 }
 
 /// The cell side at which `count` cells fill one tooltip row, kept
-/// between the smallest and largest tooltip cell. The width is the
+/// between the smallest tooltip cell and a list's grid cell. The width is the
 /// tooltip's own, never what is left of its container: an auto-sized
 /// tooltip would feed that back each frame.
 pub(crate) fn tip_cell_side(ui: &egui::Ui, count: usize) -> f32 {
     let gap = ui.spacing().item_spacing.x;
     ((ui.spacing().tooltip_width + gap) / count.max(1) as f32 - gap)
-        .clamp(Size::TipCell.points(), Size::TipCellMax.points())
+        .clamp(Size::TipCell.points(), Size::GridCell.points())
 }
 
 /// One tooltip group: its tinted title and count, then its cells
