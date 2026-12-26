@@ -10,18 +10,18 @@ use std::sync::Arc;
 use parking_lot::Mutex;
 use sqyre_bridges::{partition_pending, StopFlag};
 use sqyre_domain::{
-    kind, CoordRef, Coordinates, Entities, EntityId, EntityName, Kind, PromptQuestion,
-    PromptQuestionKind,
+    kind, CoordRef, Coordinates, Entities, EntityId, EntityKind, EntityName, Kind,
+    ProgramEntityKind, PromptQuestion, PromptQuestionKind,
 };
 use sqyre_executor::{Launch, RunError};
 use sqyre_persist::{HotkeyWhileRunning, Library};
-use sqyre_ui::{JobId, Jobs, Path};
+use sqyre_ui::{JobId, Jobs, Path, RefOption, ViewCx as _};
 
-use crate::catalog::{item_refs, program_ref};
+use crate::catalog::program_ref;
 use crate::core::Core;
 use crate::request::Request;
 use crate::services::PromptService;
-use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, PromptOptionRow, RunPromptView};
+use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, RunPromptView};
 
 /// What runs, and what waits to run or to be answered.
 #[derive(Default)]
@@ -236,11 +236,10 @@ impl RunState {
         if self.answers.prompt == Some(pending.id) {
             return PromptChange::Unchanged;
         }
-        let library = core.library.handle.library();
         self.answers = Answers {
             prompt: Some(pending.id),
             fresh: true,
-            questions: build_prompt_questions(&pending.questions, library),
+            questions: build_prompt_questions(&pending.questions, core),
             drafts: vec![String::new(); pending.questions.len()],
         };
         PromptChange::Asked
@@ -287,27 +286,22 @@ impl RunState {
 
 /// What each of a run Prompt's questions shows, its options from the
 /// library as it is now.
-fn build_prompt_questions(
-    questions: &[PromptQuestion],
-    library: &Library,
-) -> Vec<PromptDisplayQuestion> {
+fn build_prompt_questions(questions: &[PromptQuestion], core: &Core) -> Vec<PromptDisplayQuestion> {
     questions
         .iter()
         .map(|question| PromptDisplayQuestion {
             label: question.label.clone(),
             variable: question.variable_name.as_str().to_string(),
             kind: question.kind,
-            options: prompt_options(question.kind, library),
+            options: prompt_options(question.kind, core),
         })
         .collect()
 }
 
 /// The answers a question of `kind` offers, each a `Program~Name`.
-fn prompt_options(kind: PromptQuestionKind, library: &Library) -> Vec<PromptOptionRow> {
-    let named_by_wire = |wire: String| PromptOptionRow {
-        label: wire.clone(),
-        wire,
-    };
+fn prompt_options(kind: PromptQuestionKind, core: &Core) -> Vec<RefOption> {
+    let library = core.library.handle.library();
+    let named_by_wire = |wire: String| RefOption::new(wire.clone(), wire);
     match kind {
         PromptQuestionKind::Text => Vec::new(),
         PromptQuestionKind::Point => recorded_refs(library, |at| &at.points)
@@ -318,16 +312,13 @@ fn prompt_options(kind: PromptQuestionKind, library: &Library) -> Vec<PromptOpti
             .into_iter()
             .map(named_by_wire)
             .collect(),
-        PromptQuestionKind::Item => item_refs(library)
-            .map(|(_, _, wire)| named_by_wire(wire))
-            .collect(),
+        PromptQuestionKind::Item => core.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item)),
         PromptQuestionKind::Atlas => {
             let programs = library.programs().iter();
             programs
                 .flat_map(|(program, held)| {
-                    held.atlases.iter().map(move |(name, _)| PromptOptionRow {
-                        label: format!("{program} · {name}"),
-                        wire: program_ref(program, name),
+                    held.atlases.iter().map(move |(name, _)| {
+                        RefOption::new(format!("{program} · {name}"), program_ref(program, name))
                     })
                 })
                 .collect()

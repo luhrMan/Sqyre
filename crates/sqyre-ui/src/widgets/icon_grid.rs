@@ -10,7 +10,7 @@ use sqyre_theme::{Line, Radius, Size, Theme};
 use super::drawn::{Pen, Points};
 use super::texture::TextureStore;
 use crate::shell::to_egui_color;
-use crate::TargetTint;
+use crate::{RefOption, TargetTint};
 
 /// The saved images of one entity as image bytes: an item's icon
 /// variants in name order, or another's one image.
@@ -159,6 +159,42 @@ pub(crate) fn image_tip(
             });
         }
     });
+}
+
+/// A picker's `options` as a grid of cells, those `selected` lit: the
+/// option clicked.
+pub(crate) fn option_grid<'o>(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    options: &'o [RefOption],
+    selected: impl Fn(&RefOption) -> bool,
+) -> Option<&'o RefOption> {
+    let mut picked = None;
+    crate::layout::centred_wrapped_row(ui, |ui| {
+        for option in options {
+            let side = egui::Vec2::splat(Size::GridCell.points());
+            let (_, response) = ui.allocate_exact_size(side, egui::Sense::click());
+            let cell = TargetCell {
+                name: option.label.clone(),
+                tint: TargetTint::None,
+                variants: option.images.clone(),
+            };
+            paint_cell(ui, textures, theme, &response, &cell, selected(option));
+            image_tip(
+                ui,
+                textures,
+                theme,
+                &response,
+                Some(&cell.name),
+                &cell.variants,
+            );
+            if response.clicked() {
+                picked = Some(option);
+            }
+        }
+    });
+    picked
 }
 
 /// The cell side at which `count` cells fill one tooltip row, kept

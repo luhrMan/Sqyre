@@ -1137,6 +1137,17 @@ impl<'a> ShowCx<'a> {
         RowOutcome::of(&response, None)
     }
 
+    /// A picker's `options` as an icon grid (`lists.md`), those
+    /// `selected` lit. Returns the option clicked.
+    pub fn option_grid<'o>(
+        &mut self,
+        options: &'o [RefOption],
+        selected: impl Fn(&RefOption) -> bool,
+    ) -> Option<&'o RefOption> {
+        let (ui, rest) = self.split();
+        widgets::icon_grid::option_grid(ui, rest.textures, rest.theme, options, selected)
+    }
+
     /// A section's title row (`layout.md`): bold body-size title,
     /// a weak `(n)` count when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.

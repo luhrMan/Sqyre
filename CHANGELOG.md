@@ -26,6 +26,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Short fields in a form (numbers, checkboxes, choices, colors) stand side by side in columns, as many as the panel has room for.
 - The side panels can no longer be widened until they cover the middle of the window.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
+- Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.
 - Key presses and mouse clicks are one action, Press.
 - Pause is now part of Wait, and While is now part of Loop.
 - With no hotkey tag chosen, every macro hotkey works.

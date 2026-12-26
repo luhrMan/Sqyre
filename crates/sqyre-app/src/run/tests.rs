@@ -781,8 +781,7 @@ fn prompt_and_picker_options_keep_their_order() {
             variable_name: EntityName::new("Answer"),
             kind,
         };
-        let library = app.core.library.handle.library();
-        let options = super::build_prompt_questions(&[question], library)
+        let options = super::build_prompt_questions(&[question], &app.core)
             .remove(0)
             .options;
         assert!(options.iter().all(|option| option.label == option.wire));

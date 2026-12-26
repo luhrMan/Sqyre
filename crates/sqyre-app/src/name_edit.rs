@@ -19,9 +19,12 @@ impl<T> Default for NameEdit<T> {
 }
 
 impl<T: Copy + PartialEq> NameEdit<T> {
-    /// Show the name `of` has now, keeping what was typed over it.
+    /// Show the name `of` has now, keeping what was typed over it. While
+    /// that name is the saved one, the text is the user's as typed, spaces
+    /// around it included.
     pub(crate) fn follow(&mut self, of: T, name: &str) {
-        let keep = self.of == Some(of) && self.is_dirty() && self.text.trim() != name;
+        let typed_over = self.is_dirty() && self.text.trim() != name;
+        let keep = self.of == Some(of) && (self.saved == name || typed_over);
         self.of = Some(of);
         if self.saved != name {
             self.saved = name.to_string();

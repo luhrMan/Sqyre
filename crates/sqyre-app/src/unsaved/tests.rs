@@ -80,6 +80,36 @@ fn a_typed_name_is_asked_about() {
     assert_eq!(data_view(&mut app).form.name, "Gem");
 }
 
+/// A space typed after a saved name stays, for the next word to follow.
+/// Alone it is no other name, so leaving does not ask about it.
+#[test]
+fn a_space_after_a_saved_name_stays_and_is_no_edit() {
+    let (mut app, _dir, farm, _) = app_with_macro();
+    let game = commit_program(&mut app, "Game");
+    let gem = commit_item(&mut app, game, "Gem");
+    app.sync_forms();
+    macros_view(&mut app).name.push(' ');
+    app.sync_forms();
+    assert_eq!(macros_view(&mut app).name, "Farm ");
+    macros_view(&mut app).name.push_str("Two");
+    app.sync_forms();
+    assert_eq!(macros_view(&mut app).name, "Farm Two");
+    app.apply(vec![Intent::Select(PageKind::Data.path())]);
+    answer(&mut app, Answer::Save);
+    let library = app.core.library.handle.library();
+    let (name, _) = library.macros().by_id(farm).expect("it");
+    assert_eq!(name.as_str(), "Farm Two");
+
+    app.apply(vec![Intent::Select(DataSelection::Item(gem).path(game))]);
+    app.sync_forms();
+    data_view(&mut app).form.name.push(' ');
+    app.sync_forms();
+    assert_eq!(data_view(&mut app).form.name, "Gem ");
+    app.apply(vec![Intent::Select(PageKind::Macros.path())]);
+    assert!(app.leaving.is_none(), "nothing to ask about");
+    assert_eq!(app.page, PageKind::Macros);
+}
+
 /// A name that is taken asks its own question; the user stays with it.
 #[test]
 fn a_save_that_does_not_land_stays() {

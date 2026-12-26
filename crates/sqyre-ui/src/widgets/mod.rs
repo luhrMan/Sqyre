@@ -37,7 +37,8 @@ pub(crate) use button::{
 pub(crate) use checkbox::checkbox;
 pub use combo::Choice;
 pub(crate) use combo::{
-    at_completion_menu, combo, picker, picker_frameless, picker_slot, var_completion_menu,
+    at_completion_menu, combo, grid_picker, picker, picker_frameless, picker_slot,
+    var_completion_menu,
 };
 pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{

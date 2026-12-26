@@ -8,8 +8,8 @@ use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_atlas_game, commit_bound_program, commit_item, commit_program,
-    commit_variant, data_view, edit_action, edit_data, fixture_app, open_data_editor, problems_at,
-    program_named, refuse_saves, saved_settings, search_palette, select_program,
+    commit_variant, data_view, edit_action, edit_data, fixture_app, form_action, open_data_editor,
+    problems_at, program_named, refuse_saves, saved_settings, search_palette, select_program,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -102,6 +102,35 @@ fn an_items_own_icon_leads_its_option_jump_and_target_row() {
     let looks = app.core.cx.target_looks();
     assert_eq!(looks[0].saved_icon.as_deref(), original);
     assert_eq!(looks[1].saved_icon.as_deref(), Some(&b"gold"[..]));
+}
+
+/// An items field's picker (`fields.md`): a click on a cell picks its
+/// item, another drops it, and the grid stays open.
+#[test]
+fn the_items_picker_is_a_grid_that_toggles_and_stays_open() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    commit_item(&mut app, game, "Bag");
+    commit_item(&mut app, game, "Rope");
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_nth_label("Items", 1);
+    harness.run_steps(2);
+    for (cell, picked) in [
+        ("Game~Bag", &["Game~Bag"][..]),
+        ("Game~Rope", &["Game~Bag", "Game~Rope"]),
+        ("Game~Bag", &["Game~Rope"]),
+    ] {
+        harness.pointer_click_largest_label_containing(cell);
+        harness.run_steps(2);
+        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
+            panic!("expected Image Search");
+        };
+        let picked: Vec<_> = picked.iter().map(|wire| ItemRef::parse(wire)).collect();
+        assert_eq!(search.targets, picked, "after {cell}");
+    }
 }
 
 /// The item grid (`lists.md`): a cell per item, whether or not

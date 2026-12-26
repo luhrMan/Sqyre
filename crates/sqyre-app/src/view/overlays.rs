@@ -5,7 +5,7 @@ use crate::macros::recording::Review;
 use crate::startup::IntroItem;
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, ClipboardPress, Command, ImageViewState, Intent, Path,
-    Segment, ShowCx, View, ZoomPress,
+    RefOption, Segment, ShowCx, View, ZoomPress,
 };
 
 use crate::view::macros::TreePopup;
@@ -53,21 +53,13 @@ pub enum ChooserRow {
     Macro(String),
 }
 
-/// One option a run Prompt question offers.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PromptOptionRow {
-    pub label: String,
-    /// The answer text this option writes (`Program~Name`).
-    pub wire: String,
-}
-
 /// One run Prompt question as painted: its label, its variable,
 /// its kind's picker over `options`.
 pub struct PromptDisplayQuestion {
     pub label: String,
     pub variable: String,
     pub kind: sqyre_domain::PromptQuestionKind,
-    pub options: Vec<PromptOptionRow>,
+    pub options: Vec<RefOption>,
 }
 
 /// A prompt that asks between ways to go ahead: Enter picks the first,
@@ -324,21 +316,15 @@ impl RunPromptView<'_> {
                         }
                     }
                     PromptQuestionKind::Item => {
-                        for option in &question.options {
-                            let selected = answer.lines().any(|line| line == option.wire);
-                            if cx.selectable_row(&option.label, selected) {
-                                let joined = {
-                                    let mut lines: Vec<&str> = answer
-                                        .lines()
-                                        .filter(|line| *line != option.wire)
-                                        .collect();
-                                    if !selected {
-                                        lines.push(&option.wire);
-                                    }
-                                    lines.join("\n")
-                                };
-                                *answer = joined;
+                        let holds =
+                            |option: &RefOption| answer.lines().any(|line| line == option.wire);
+                        if let Some(option) = cx.option_grid(&question.options, holds) {
+                            let mut lines: Vec<&str> =
+                                answer.lines().filter(|line| *line != option.wire).collect();
+                            if !holds(option) {
+                                lines.push(&option.wire);
                             }
+                            *answer = lines.join("\n");
                         }
                     }
                 }

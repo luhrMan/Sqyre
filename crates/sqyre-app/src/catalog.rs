@@ -183,7 +183,7 @@ pub(crate) fn program_ref<K: Kind>(
 
 /// Every item's program, identity and reference text, by program and then
 /// by name.
-pub(crate) fn item_refs(
+fn item_refs(
     library: &Library,
 ) -> impl Iterator<Item = (&EntityName<kind::Program>, EntityId<kind::Item>, String)> {
     library.programs().iter().flat_map(|(program, held)| {

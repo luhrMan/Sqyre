@@ -242,8 +242,11 @@ impl<'a> Surface<'a> {
                     }
                     return shown;
                 }
+                // What picks closes the menu itself (`close_popups`), so
+                // a grid that takes several picks can stay.
                 let shown = egui::Popup::menu(anchor)
                     .id(id)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show(|ui| {
                         egui::ScrollArea::vertical()
                             .max_height(height)

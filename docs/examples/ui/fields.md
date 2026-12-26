@@ -17,7 +17,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 - Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark stands after the pair ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
 - A keys field leads its row with that field's icon, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
-- An items field leads its stack with that field's icon, then stacks each item as its own pair with that item's remove, then the field's add picker; each pair shares one vertical centre with its remove ([layout.md](layout.md)).
+- An items field leads its stack with that field's icon, then stacks each item as its own pair with that item's remove, then the field's add picker; each pair shares one vertical centre with its remove ([layout.md](layout.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
 
 ### Checks
 
@@ -29,6 +29,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A form's Save is available exactly while what it holds differs from what is saved, whichever part differs: an action's Disabled and Else count as its fields do.
 - A form holds unsaved edits only while it shows. Whatever hides it (selecting something else, another page, view or tab, closing its popup or its panel) asks first ([surfaces.md](surfaces.md#prompts)): **Save** saves them and goes on, **Discard** drops them and any problem they had and goes on, **Cancel** stays with them. A save that does not land stays with them too. There is no Revert. A reference field's picker, a recorder or a prompt over the form does not hide it, and neither does hiding Sqyre's window.
 - The same question comes before anything else that would lose unsaved edits: quitting, by the tray or by closing the window; cutting what is being edited; an Undo or Redo that removes it, where Save saves and undoes nothing; picking another macro for an overlay button; saving a macro's YAML while one of its actions is edited. A delete asks already, and says which unsaved edits go with it.
+- Spaces typed around a name stay in its field as typed; alone they are no edit, and saving drops them.
 - A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A variant's Cancel rename drops the name without asking.
 - When something else changes what a form shows (Undo, a rename), a form with no unsaved edits shows the new value; one with edits keeps them and says so.
 - A field is left out of the saved file only while it holds its default; any other value, an emptied one included, is saved as it is and reloads the same.
@@ -80,6 +81,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/forms/tests.rs::closing_a_macro_settings_popup_asks_about_its_edits`
 - the one where a macro's, then an item's name is typed without Enter and the page is left → it asks about the name; Save renames, Discard shows the saved name  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_typed_name_is_asked_about`
+- the one where a space, then "Two" is typed after macro Farm's name, and a space after item Gem's → both spaces stay as typed; the macro saves as "Farm Two", and leaving Gem asks nothing
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::a_space_after_a_saved_name_stays_and_is_no_edit`
 - the one where Save is answered but the typed name is taken, or a macro is running → the page stays, with the edit and why it was not saved  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_save_that_does_not_land_stays`
 - the one where an action and Delays are both edited and the page is left → one question names both, and Save saves both  
@@ -122,6 +125,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
 - the one where a Prompt has no questions, a condition no clauses and a Set no assignments → each of those lines reads "Not set"; a For Each Row with no lists has no line for them
   `Test: crates/sqyre-app/src/view/summary/tests.rs::an_empty_list_reads_not_set_or_is_left_out`
+- the one where an Image Search's Items picker is open over Bag and Rope, and Bag, Rope and Bag again are clicked → the grid stays open throughout, and only Rope is picked
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_is_a_grid_that_toggles_and_stays_open`
 - the one where Bag has Gold and Original icons → Bag's option, palette jump and Image Search row lead with Original, and a row naming `Game~Bag~Gold` leads with Gold
   `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
 - the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too

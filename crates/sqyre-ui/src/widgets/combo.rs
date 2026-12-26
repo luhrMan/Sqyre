@@ -153,10 +153,24 @@ pub(crate) fn picker_frameless(
     picker_sized(ui, textures, theme, label, current, options, false)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
+/// [`picker`] of several: its options are an icon grid that stays open,
+/// those `selected` lit. Returns the option clicked, to add or remove.
+pub(crate) fn grid_picker<'o>(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
+    label: &str,
+    options: &'o [RefOption],
+    selected: impl Fn(&RefOption) -> bool,
+) -> Option<&'o RefOption> {
+    let mut picked = None;
+    picker_menu(ui, label, "", true, |ui| {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        picked = super::icon_grid::option_grid(ui, textures, theme, options, selected);
+    });
+    picked
+}
+
 fn picker_sized(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
@@ -166,6 +180,27 @@ fn picker_sized(
     options: &[RefOption],
     framed: bool,
 ) -> Option<String> {
+    let mut picked = None;
+    picker_menu(ui, label, current, framed, |ui| {
+        for option in options {
+            option_row(ui, textures, theme, option, &mut picked);
+        }
+    });
+    picked
+}
+
+/// A picker's button showing `current`, and the menu it opens.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+fn picker_menu(
+    ui: &mut egui::Ui,
+    label: &str,
+    current: &str,
+    framed: bool,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
     let response = ui.add(
         egui::Button::new(picker_button_text(current))
             .frame(framed)
@@ -173,13 +208,7 @@ fn picker_sized(
     );
     super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-picker", label));
-    let mut picked = None;
-    surface::Surface::menu(id, &response).show(ui, |ui| {
-        for option in options {
-            option_row(ui, textures, theme, option, &mut picked);
-        }
-    });
-    picked
+    surface::Surface::menu(id, &response).show(ui, contents);
 }
 
 /// An unfinished `{…` token at the end of `value`: its `{` byte

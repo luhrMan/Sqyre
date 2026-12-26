@@ -939,9 +939,21 @@ fn item_refs_edit(
         }
         let options = cx.ref_options(sqyre_domain::EntityKind::Of(ProgramEntityKind::Item));
         let (ui, rest) = cx.split();
-        if let Some(wire) = widgets::picker(ui, rest.textures, rest.theme, spec.label, "", &options)
-        {
-            value.push(sqyre_domain::ItemRef::parse(&wire));
+        let item_of = |option: &RefOption| sqyre_domain::ItemRef::parse(&option.wire);
+        let picked = widgets::grid_picker(
+            ui,
+            rest.textures,
+            rest.theme,
+            spec.label,
+            &options,
+            |option| value.contains(&item_of(option)),
+        );
+        if let Some(item) = picked.map(item_of) {
+            if value.contains(&item) {
+                value.retain(|held| *held != item);
+            } else {
+                value.push(item);
+            }
             changed = true;
         }
     });
