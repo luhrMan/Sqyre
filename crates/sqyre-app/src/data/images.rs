@@ -45,10 +45,8 @@ struct Open {
     /// The selected search area's saved picture, under its canvas's grid
     /// (`data-editor-forms.md`).
     area: Option<Arc<[u8]>>,
-    mask: Option<Arc<[u8]>>,
     /// An item image the selected mask previews over.
     mask_preview: Option<Arc<[u8]>>,
-    mask_has_image: bool,
 }
 
 /// The images as the page shows them.
@@ -57,9 +55,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) item: Option<Arc<[u8]>>,
     pub(crate) item_zoom: &'a mut ImageViewState,
     pub(crate) area: Option<Arc<[u8]>>,
-    pub(crate) mask: Option<&'a [u8]>,
     pub(crate) mask_preview: Option<&'a [u8]>,
-    pub(crate) mask_has_image: bool,
     pub(crate) mask_zoom: &'a mut ImageViewState,
     pub(crate) mask_scrim: &'a mut MaskScrimState,
 }
@@ -182,9 +178,6 @@ impl Images {
         let Some((mask_name, _)) = program.masks.by_id(mask) else {
             return;
         };
-        let file = catalog.mask_file(program_name.key(), mask_name.key());
-        self.open.mask_has_image = file.is_some();
-        self.open.mask = file.and_then(|file| std::fs::read(file).ok().map(Arc::from));
         // The preview paints over an item image that
         // uses this mask (the first, in name order).
         let mut items = program.items.entries();
@@ -210,9 +203,7 @@ impl Images {
             item: self.open.item.clone(),
             item_zoom: &mut self.item_zoom,
             area: self.open.area.clone().filter(|_| unmoved),
-            mask: self.open.mask.as_deref(),
             mask_preview: self.open.mask_preview.as_deref(),
-            mask_has_image: self.open.mask_has_image,
             mask_zoom: &mut self.mask_zoom,
             mask_scrim: &mut self.mask_scrim,
         }

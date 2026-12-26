@@ -1,11 +1,9 @@
 # Plan: a mask is its shape, not an image
 
-Status: approved 2026-12-25. Step 2 is built, with the rule of step 1 in
-`sqyre-domain` (`mask.rs`). Left, once the form layout work is committed: the
-preview reading that rule, the percentages as whole numbers, and steps 3 and 4's
-Data Editor half. Until then a percentage that is no number counts as 50 in a
-search, as the preview draws it, and a mask's image is still kept but no search
-reads it.
+Status: approved 2026-12-25. Steps 2, 3 and 4 are built, with the rule of
+step 1 in `sqyre-domain` (`mask.rs`). Left of step 1: the preview reading that
+rule, and the percentages as whole numbers. Until then a percentage that is no
+number counts as 50 in a search, as the preview draws it.
 
 ## Goal
 

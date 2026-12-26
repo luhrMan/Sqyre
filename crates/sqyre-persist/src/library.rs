@@ -186,25 +186,6 @@ impl Library {
         )
     }
 
-    /// The image file of mask `mask` in `program`, when the
-    /// library holds the mask and its image is on disk.
-    pub fn mask_file(
-        &self,
-        data: &DataDir,
-        program: &NameKey,
-        mask: &NameKey,
-    ) -> Option<std::path::PathBuf> {
-        let program_name = self.programs.name(program)?;
-        let holder = self.program(program)?;
-        let mask_name = holder.masks.name(mask)?;
-        saved_image(
-            data,
-            EntityKind::Of(sqyre_domain::ProgramEntityKind::Mask),
-            program_name,
-            mask_name.as_str(),
-        )
-    }
-
     /// The saved example image of search area `area` in
     /// `program`, when the library holds the area (at any
     /// resolution) and its image is on disk: the cell canvas's

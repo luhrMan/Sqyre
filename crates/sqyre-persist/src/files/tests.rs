@@ -67,11 +67,7 @@ fn every_kind_has_the_file_its_layout_names() {
             "Inv",
             Some("images/SearchAreas/Game/Inv.png"),
         ),
-        (
-            EntityKind::Of(ProgramEntityKind::Mask),
-            "Mask",
-            Some("images/masks/Game/Mask.png"),
-        ),
+        (EntityKind::Of(ProgramEntityKind::Mask), "Mask", None),
         (EntityKind::Of(ProgramEntityKind::Atlas), "Inv", None),
         (
             EntityKind::Of(ProgramEntityKind::OverlayButton),
@@ -96,7 +92,6 @@ fn every_kind_has_the_file_its_layout_names() {
         [
             PathBuf::from("images/icons/Game"),
             PathBuf::from("images/SearchAreas/Game"),
-            PathBuf::from("images/masks/Game"),
             PathBuf::from("images/process/Game.png"),
         ]
     );
@@ -115,8 +110,8 @@ fn an_unsafe_path_component_is_refused() {
         );
     }
     assert_eq!(
-        confined_join(base, Path::new("images/masks/Game/M.png")).unwrap(),
-        Path::new("/data/images/masks/Game/M.png")
+        confined_join(base, Path::new("images/SearchAreas/Game/M.png")).unwrap(),
+        Path::new("/data/images/SearchAreas/Game/M.png")
     );
 }
 
@@ -124,13 +119,13 @@ fn an_unsafe_path_component_is_refused() {
 fn each_step_kind_moves_and_reversing_the_moves_puts_the_folder_back() {
     let (_tmp, data) = data();
     write(&data, "images/icons/Game/Bag~Original.png", b"bag");
-    write(&data, "images/masks/Game/Mask.png", b"mask");
+    write(&data, "images/SearchAreas/Game/Inv.png", b"area");
     write(&data, "images/process/Game.png", b"icon");
     let before = listing(data.path());
     let steps = [
         FileStep::Move {
-            from: PathBuf::from("images/masks/Game/Mask.png"),
-            to: PathBuf::from("images/masks/Game/Face.png"),
+            from: PathBuf::from("images/SearchAreas/Game/Inv.png"),
+            to: PathBuf::from("images/SearchAreas/Game/Bank.png"),
             required: true,
         },
         FileStep::Move {
@@ -169,18 +164,18 @@ fn each_step_kind_moves_and_reversing_the_moves_puts_the_folder_back() {
 #[test]
 fn a_failing_step_puts_back_what_the_earlier_ones_moved() {
     let (_tmp, data) = data();
-    write(&data, "images/masks/Game/Mask.png", b"mask");
-    write(&data, "images/masks/Game/not-a-folder", b"file");
+    write(&data, "images/SearchAreas/Game/Inv.png", b"area");
+    write(&data, "images/SearchAreas/Game/not-a-folder", b"file");
     let before = listing(data.path());
     let steps = [
         FileStep::Move {
-            from: PathBuf::from("images/masks/Game/Mask.png"),
-            to: PathBuf::from("images/masks/Game/Face.png"),
+            from: PathBuf::from("images/SearchAreas/Game/Inv.png"),
+            to: PathBuf::from("images/SearchAreas/Game/Bank.png"),
             required: true,
         },
         FileStep::Move {
-            from: PathBuf::from("images/masks/Game/Face.png"),
-            to: PathBuf::from("images/masks/Game/not-a-folder/Face.png"),
+            from: PathBuf::from("images/SearchAreas/Game/Bank.png"),
+            to: PathBuf::from("images/SearchAreas/Game/not-a-folder/Bank.png"),
             required: true,
         },
     ];
@@ -192,8 +187,8 @@ fn a_failing_step_puts_back_what_the_earlier_ones_moved() {
 fn a_required_move_of_a_missing_file_fails_and_an_optional_one_is_skipped() {
     let (_tmp, data) = data();
     let missing = || FileStep::Move {
-        from: PathBuf::from("images/masks/Game/Missing.png"),
-        to: PathBuf::from("images/masks/Game/Other.png"),
+        from: PathBuf::from("images/SearchAreas/Game/Missing.png"),
+        to: PathBuf::from("images/SearchAreas/Game/Other.png"),
         required: true,
     };
     assert!(matches!(
@@ -204,8 +199,8 @@ fn a_required_move_of_a_missing_file_fails_and_an_optional_one_is_skipped() {
         &data,
         &trash(&data),
         &[FileStep::Move {
-            from: PathBuf::from("images/masks/Game/Missing.png"),
-            to: PathBuf::from("images/masks/Game/Other.png"),
+            from: PathBuf::from("images/SearchAreas/Game/Missing.png"),
+            to: PathBuf::from("images/SearchAreas/Game/Other.png"),
             required: false,
         }]
     )
@@ -216,7 +211,7 @@ fn a_required_move_of_a_missing_file_fails_and_an_optional_one_is_skipped() {
             &data,
             &trash(&data),
             &[FileStep::Trash {
-                path: PathBuf::from("images/masks/Game/Missing.png"),
+                path: PathBuf::from("images/SearchAreas/Game/Missing.png"),
                 required: true,
             }]
         ),

@@ -71,7 +71,6 @@ impl Change {
         let target = match self {
             Self::Duplicate(target) | Self::Delete(target) | Self::Rename { target, .. } => *target,
             Self::Update(updated) => updated.target(),
-            Self::SetMaskImage { target, .. } => AnyTarget::Mask(*target),
             Self::SetProgramIcon { target, .. } => AnyTarget::Program(*target),
             Self::Move { targets, .. } => AnyTarget::Action(*targets.first()?),
             Self::DeleteBroken(target) => return Some(named(target.kind(), target.name())),
@@ -96,7 +95,6 @@ impl Change {
             | Self::Delete(AnyTarget::Action(_))
             | Self::Move { .. }
             | Self::Update(_)
-            | Self::SetMaskImage { .. }
             | Self::SetProgramIcon { .. }
             | Self::ReplaceMacroDocument {
                 replaces: Some(_), ..

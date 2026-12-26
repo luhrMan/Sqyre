@@ -1,4 +1,4 @@
-//! Picking an image file for an item or a mask of the Data Editor.
+//! Picking an image file for an item of the Data Editor.
 
 #[cfg(test)]
 mod tests;
@@ -17,54 +17,27 @@ use crate::core::{Core, Platform};
 use crate::gate::Gate;
 use crate::view::data::{DataSelection, DataTab};
 
-/// Whose image is picked: a new icon variant's in the item form, or a
-/// mask's in the mask form (`data-editor-forms.md`).
+/// The item whose new icon variant's image is picked in the item form
+/// (`data-editor-forms.md`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ImagePickTarget {
-    Variant {
-        program: ProgramId,
-        item: EntityId<kind::Item>,
-    },
-    Mask {
-        program: ProgramId,
-        mask: EntityId<kind::Mask>,
-    },
+pub(super) struct ImagePickTarget {
+    program: ProgramId,
+    item: EntityId<kind::Item>,
 }
 
 impl ImagePickTarget {
     /// What the form of `selection` on `tab` picks an image for.
     pub(super) fn on(tab: DataTab, selection: &Selection) -> Option<Self> {
         let program = selection.program?;
-        match selection.entity? {
-            DataSelection::Item(item) if tab == DataTab::Items => {
-                Some(Self::Variant { program, item })
-            }
-            DataSelection::Mask(mask) if tab == DataTab::Masks => {
-                Some(Self::Mask { program, mask })
-            }
-            DataSelection::Item(_)
-            | DataSelection::Mask(_)
-            | DataSelection::Point(_)
-            | DataSelection::SearchArea(_)
-            | DataSelection::Atlas(_)
-            | DataSelection::OverlayButton(_) => None,
-        }
+        let DataSelection::Item(item) = selection.entity? else {
+            return None;
+        };
+        (tab == DataTab::Items).then_some(Self { program, item })
     }
 
     /// The asking form's path, where a failed pick is a problem.
     fn scope(self) -> Path {
-        match self {
-            Self::Variant { program, item } => DataSelection::Item(item).path(program),
-            Self::Mask { program, mask } => DataSelection::Mask(mask).path(program),
-        }
-    }
-
-    /// The title of the file dialog.
-    fn title(self) -> &'static str {
-        match self {
-            Self::Variant { .. } => "Pick variant image",
-            Self::Mask { .. } => "Pick mask image",
-        }
+        DataSelection::Item(self.item).path(self.program)
     }
 }
 
@@ -210,7 +183,7 @@ impl ImagePicker {
         }
         let picker = platform.adapters.picker.clone();
         let request = FilePickRequest {
-            title: target.title().to_string(),
+            title: "Pick variant image".to_string(),
             start_dir: None,
             filter: FileFilter::Images,
         };
@@ -248,15 +221,7 @@ impl ImagePicker {
         let scope = target.scope();
         let why = match jobs.drain::<Result<Option<PickedImage>, ImagePickError>>(job) {
             Some(Ok(Some(picked))) => {
-                return match target {
-                    ImagePickTarget::Variant { item, .. } => {
-                        add_variant(core, item, &picked, &scope)
-                    }
-                    ImagePickTarget::Mask { mask, .. } => {
-                        set_mask_image(core, mask, picked, &scope);
-                        None
-                    }
-                }
+                return add_variant(core, target.item, &picked, &scope);
             }
             Some(Ok(None)) => return None,
             Some(Err(error)) => error.to_string(),
@@ -288,19 +253,4 @@ fn add_variant(
     let made = commit_new_variant(core, op, scope, item)?;
     core.report.forget(scope);
     Some(made)
-}
-
-/// A picked image becomes `mask`'s image through the door: the
-/// editor then previews over it with the geometry hidden,
-/// exactly as for an image already on disk, and the stored
-/// shape settings stay stored beneath it.
-fn set_mask_image(core: &mut Core, mask: EntityId<kind::Mask>, picked: PickedImage, scope: &Path) {
-    let library = core.library.handle.library();
-    let Some(mask) = library.target::<kind::Mask>(mask) else {
-        return;
-    };
-    let op = Op::set_mask_image(mask, Some(PngImage::png(picked.png)));
-    if core.commit(vec![op], scope) {
-        core.report.forget(scope);
-    }
 }

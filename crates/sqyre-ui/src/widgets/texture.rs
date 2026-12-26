@@ -52,14 +52,6 @@ fn decode(bytes: &[u8]) -> Option<image::DynamicImage> {
     image::load_from_memory(bytes).ok()
 }
 
-/// Decode `bytes` to unmultiplied RGBA `(width, height, pixels)`, as
-/// [`decode`] does.
-pub(crate) fn decode_rgba(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
-    let img = decode(bytes)?.into_rgba8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    Some((w, h, img.into_raw()))
-}
-
 fn content_key(bytes: &[u8]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     bytes.hash(&mut hasher);

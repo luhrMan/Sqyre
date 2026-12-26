@@ -19,10 +19,6 @@ fn is_variant(path: &Path) -> bool {
     matches!(path.segments().last(), Some(Segment::Variant(_)))
 }
 
-fn is_mask_image(path: &Path) -> bool {
-    path.has_field("mask-image-remove")
-}
-
 fn is_on_page(path: &Path) -> bool {
     *path == broken_program_path() || path.program_id().is_some()
 }
@@ -108,16 +104,11 @@ impl DataPage {
                     name,
                     editor: sqyre_ui::MaskEditor {
                         mask: &mut open.draft.value,
-                        has_image: shown.images.mask_has_image,
-                        image_bytes: shown.images.mask,
                         preview_bytes: shown.images.mask_preview,
                         zoom: shown.images.mask_zoom,
                         scrim_state: shown.images.mask_scrim,
                     },
                     dirty,
-                    has_image: shown.images.mask_has_image,
-                    image_actions_enabled,
-                    confirm_remove: asked(is_mask_image),
                 })),
                 None,
             ),

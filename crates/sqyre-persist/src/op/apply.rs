@@ -331,7 +331,6 @@ impl Preview {
             Change::DeleteBroken(target) => self.delete_broken(target.clone()),
             Change::SeedTemporaryProgram => self.seed_temporary_program(),
             Change::SeedQuickAccessHub => self.seed_quick_access_hub(),
-            Change::SetMaskImage { target, image } => self.set_mask_image(*target, image.as_ref()),
             Change::SetProgramIcon { target, image } => {
                 self.set_program_icon(*target, image.as_ref())
             }
@@ -470,26 +469,6 @@ impl Preview {
         });
         self.files.extend(steps);
         Ok(id)
-    }
-
-    /// A mask's image set or removed. The mask itself does not change.
-    fn set_mask_image(
-        &mut self,
-        target: EntityId<kind::Mask>,
-        image: Option<&PngImage>,
-    ) -> Result<()> {
-        let found = locate::<kind::Mask>(&self.library, target).ok_or(CommitError::NotFound(
-            EntityKind::Of(ProgramEntityKind::Mask),
-        ))?;
-        let path = files::entity_file(
-            EntityKind::Of(ProgramEntityKind::Mask),
-            &found.program_name,
-            found.name.as_str(),
-        )
-        // A mask's file is its one image, so it always has a layout.
-        .expect("a mask has a file layout");
-        self.set_image_file(path, image);
-        Ok(())
     }
 
     /// A program's process icon set or removed. The program itself does

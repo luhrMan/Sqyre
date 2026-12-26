@@ -13,7 +13,7 @@ use thiserror::Error;
 /// What a pick offers, as the dialog filters it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileFilter {
-    /// Image files (variant and mask images).
+    /// Image files (an icon variant's image).
     Images,
     /// A `.zip` backup archive.
     Zip,

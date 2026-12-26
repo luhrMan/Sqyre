@@ -208,9 +208,7 @@ const SEARCH_AREA: KindSpec =
             "search areas",
             "search area image",
         ));
-const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks")
-    .of(IN_PROGRAM)
-    .with_files(FileLayout::per_program("masks", "masks", "mask image"));
+const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks").of(IN_PROGRAM);
 const ATLAS: KindSpec = KindSpec::named("atlas", "atlases", "Atlas", "Atlases").of(IN_PROGRAM);
 const OVERLAY_BUTTON: KindSpec = KindSpec::named(
     "overlay button",

@@ -1,24 +1,18 @@
 //! The mask editor view and its live preview scrim (I15's
 //! hand-written drawing views; data-editor-forms.md, Masks):
-//! while a mask has an image the image is the mask and the shape
-//! settings are hidden (kept, unchecked); without one the shape
-//! fields edit as usual. The preview paints the shape's scrim —
+//! the shape fields and, under them, the shape's scrim —
 //! transparent where kept, theme scrim where excluded — over an
 //! item image, from the mask being edited, so geometry edits show
-//! immediately. Today's `data_editor/mask_preview.rs`, rebuilt on
-//! the texture store's decode.
-
-use std::hash::{Hash, Hasher};
+//! immediately.
 
 use sqyre_domain::{Mask, MaskShape, Percent, ScalarValue};
 use sqyre_theme::{Color, Theme};
 
 use super::image_view::ImageViewState;
-use super::texture::decode_rgba;
 use crate::shell::to_egui_color;
 use crate::view::{Rest, ShowCx, View};
 
-/// Shape geometry of a mask with no image, in percents (today's
+/// Shape geometry of a mask, in percents (today's
 /// `MaskShapeParams`): centre and size as percentages of the
 /// image, radius as a percent of the shorter side.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -120,113 +114,41 @@ pub(crate) fn build_shape_scrim_rgba(
     out
 }
 
-/// RGBA bytes from a mask image (any channel > 0 = kept), scaled
-/// nearest-neighbour to `tw`×`th`.
-pub(crate) fn build_png_scrim_rgba(
-    src_rgba: &[u8],
-    src_w: usize,
-    src_h: usize,
-    tw: usize,
-    th: usize,
-    scrim: egui::Color32,
-) -> Vec<u8> {
-    let mut out = vec![0u8; tw * th * 4];
-    if src_w == 0 || src_h == 0 || tw == 0 || th == 0 {
-        return out;
-    }
-    let [sr, sg, sb, sa] = scrim.to_srgba_unmultiplied();
-    for y in 0..th {
-        let sy = y * src_h / th;
-        for x in 0..tw {
-            let sx = x * src_w / tw;
-            let s = (sy * src_w + sx) * 4;
-            let kept = (src_rgba[s] | src_rgba[s + 1] | src_rgba[s + 2]) > 0;
-            if !kept {
-                let i = (y * tw + x) * 4;
-                out[i] = sr;
-                out[i + 1] = sg;
-                out[i + 2] = sb;
-                out[i + 3] = sa;
-            }
-        }
-    }
-    out
-}
-
-/// What a cached scrim was built from: its size and either the
-/// shape params or the mask image's content hash.
-#[derive(Debug, Clone, PartialEq)]
-enum MaskScrimFingerprint {
-    Shape { size: u32, params: MaskShapeParams },
-    Png { size: u32, content_hash: u64 },
-}
-
-/// The preview scrim cache: view state owned by the showing view.
+/// The preview scrim cache: view state owned by the showing view, with
+/// the size and shape the scrim was built from.
 #[derive(Default)]
 pub struct MaskScrimState {
-    cached: Option<(MaskScrimFingerprint, egui::TextureHandle)>,
+    cached: Option<((u32, MaskShapeParams), egui::TextureHandle)>,
 }
 
-/// Ensure `state` holds a scrim texture for the current inputs:
-/// the mask image's own alpha when `png_bytes` decode, else the
-/// shape. `None` when image bytes were given but do not decode.
+/// Ensure `state` holds the scrim texture of `shape`.
 pub(crate) fn ensure_mask_scrim(
     ctx: &egui::Context,
     state: &mut MaskScrimState,
     size: u32,
-    png_bytes: Option<&[u8]>,
     shape: &MaskShapeParams,
     scrim: Color,
-) -> Option<egui::TextureHandle> {
+) -> egui::TextureHandle {
     let size = size.max(8);
-    let fingerprint = match png_bytes {
-        Some(bytes) => {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            bytes.hash(&mut hasher);
-            MaskScrimFingerprint::Png {
-                size,
-                content_hash: hasher.finish(),
-            }
-        }
-        None => MaskScrimFingerprint::Shape {
-            size,
-            params: *shape,
-        },
-    };
+    let built_from = (size, *shape);
     if let Some((cached, tex)) = &state.cached {
-        if *cached == fingerprint {
-            return Some(tex.clone());
+        if *cached == built_from {
+            return tex.clone();
         }
     }
-    let scrim = to_egui_color(scrim);
     let s = size as usize;
-    let rgba = match &fingerprint {
-        MaskScrimFingerprint::Shape { size, params } => {
-            let s = *size as usize;
-            build_shape_scrim_rgba(s, s, params, scrim)
-        }
-        MaskScrimFingerprint::Png { size, .. } => {
-            let (sw, sh, raw) = decode_rgba(png_bytes?)?;
-            let s = *size as usize;
-            build_png_scrim_rgba(&raw, sw, sh, s, s, scrim)
-        }
-    };
+    let rgba = build_shape_scrim_rgba(s, s, shape, to_egui_color(scrim));
     let image = egui::ColorImage::from_rgba_unmultiplied([s, s], &rgba);
     let tex = ctx.load_texture("mask_scrim_overlay", image, egui::TextureOptions::NEAREST);
-    state.cached = Some((fingerprint, tex.clone()));
-    Some(tex)
+    state.cached = Some((built_from, tex.clone()));
+    tex
 }
 
-/// The mask editor (data-editor-forms.md, Masks): shape fields,
-/// or — while the mask has an image — only Inverse and the note
-/// that the shape settings are kept but unused; plus a live
-/// preview scrim over `preview_bytes` when the app supplies one.
-/// `image_bytes` is the mask's own image (its scrim source);
-/// `has_image` is the catalog's answer for this mask.
+/// The mask editor (data-editor-forms.md, Masks): the shape fields,
+/// plus a live preview scrim over `preview_bytes` when the app
+/// supplies one.
 pub struct MaskEditor<'a> {
     pub mask: &'a mut Mask,
-    pub has_image: bool,
-    pub image_bytes: Option<&'a [u8]>,
     pub preview_bytes: Option<&'a [u8]>,
     pub zoom: &'a mut ImageViewState,
     pub scrim_state: &'a mut MaskScrimState,
@@ -234,12 +156,7 @@ pub struct MaskEditor<'a> {
 
 impl View for MaskEditor<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        if self.has_image {
-            cx.text("Shape settings are kept but not used while the mask has an image.");
-            crate::walk::flag_edit(cx, "inverse", "Inverse", &mut self.mask.inverse);
-        } else {
-            cx.form(self.mask);
-        }
+        cx.form(self.mask);
         let Some(preview) = self.preview_bytes else {
             return;
         };
@@ -250,19 +167,12 @@ impl View for MaskEditor<'_> {
         let params = MaskShapeParams::from_mask(self.mask);
         let image = textures.bytes(ui.ctx(), "image-view", preview);
         let scrim_color = theme.palette().scrim;
-        let scrim = ensure_mask_scrim(
-            ui.ctx(),
-            self.scrim_state,
-            128,
-            self.image_bytes,
-            &params,
-            scrim_color,
-        );
+        let scrim = ensure_mask_scrim(ui.ctx(), self.scrim_state, 128, &params, scrim_color);
         super::image_view::zoomable_image(
             ui,
             textures,
             self.zoom,
-            [image.as_ref(), scrim.as_ref()],
+            [image.as_ref(), Some(&scrim)],
             box_size,
             "Mask preview",
             theme,
@@ -334,19 +244,6 @@ mod tests {
         let p = circle_params(true);
         assert!(shape_keeps_pixel(16, 16, 32, 32, &p));
         assert!(!shape_keeps_pixel(0, 0, 32, 32, &p));
-    }
-
-    #[test]
-    fn png_scrim_keeps_white_excludes_black() {
-        let src = [
-            255, 255, 255, 255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255,
-        ];
-        let expected = scrim().to_srgba_unmultiplied();
-        let out = build_png_scrim_rgba(&src, 2, 2, 2, 2, scrim());
-        assert_eq!(&out[0..4], &[0, 0, 0, 0]);
-        assert_eq!(&out[4..8], &expected);
-        assert_eq!(&out[8..12], &expected);
-        assert_eq!(&out[12..16], &[0, 0, 0, 0]);
     }
 
     #[test]

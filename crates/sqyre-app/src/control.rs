@@ -25,7 +25,6 @@ pub(crate) enum Control {
     /// Drop the YAML for the macro that changed under it.
     ReloadYaml,
     Replace(Replace),
-    RemoveMaskImage,
     FinishIntro,
     Update(UpdatePress),
     Zoom(ZoomPress),
@@ -98,7 +97,6 @@ impl Control {
             "yaml-reload" => Self::ReloadYaml,
             "replace-overwrite" => Self::Replace(Replace::Overwrite),
             "replace-clear" => Self::Replace(Replace::Clear),
-            "mask-image-remove" => Self::RemoveMaskImage,
             "intro-done" => Self::FinishIntro,
             "left-panel-toggle" => Self::Panel(SidePanel::Left),
             "right-panel-toggle" => Self::Panel(SidePanel::Right),

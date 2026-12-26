@@ -175,18 +175,6 @@ impl DataTarget {
     }
 }
 
-/// Removing the image of `mask`, and the question to ask first.
-pub(super) fn remove_mask_image(
-    library: &Library,
-    mask: EntityId<kind::Mask>,
-) -> Option<(Op, String)> {
-    let name = selection_name(library, DataSelection::Mask(mask))?;
-    let target = library.target::<kind::Mask>(mask)?;
-    let question =
-        format!("Remove the mask image for “{name}”? Searches fall back to the shape settings.");
-    Some((Op::set_mask_image(target, None), question))
-}
-
 /// Commit `op`, which makes a program, and find the program it made.
 fn commit_new_program(core: &mut Core, op: Op, scope: &Path) -> Option<EntityId<kind::Program>> {
     core.commit_new(op, scope, |library| {

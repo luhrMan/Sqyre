@@ -94,7 +94,7 @@ Deferred, each waiting on the owner:
   capture/window-toggle service design — none is stubbed.
 
 - **Typed edit targets:** an area of `sqyre-app` recognises its controls by
-  text, such as `Segment::Field("mask-pick")`, so a misspelled or renamed one
+  text, such as `Segment::Field("variant-pick")`, so a misspelled or renamed one
   compiles and the control silently does nothing. Typed targets would make
   that a compile error, one area at a time. It changes `sqyre-ui`, so it needs
   a plan of its own.

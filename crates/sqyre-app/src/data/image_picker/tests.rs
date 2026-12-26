@@ -1,16 +1,15 @@
-//! Tests of picking an image file for an item or a mask.
+//! Tests of picking an image file for an item.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sqyre_domain::Mask;
 use sqyre_ports::{FileFilter, FilePickError, PickOutcome};
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
 use crate::test_support::{
-    commit_item, commit_mask, commit_program, commit_variant, data_view, edit_data, fixture_app,
-    problems_at, settle, ONE_PIXEL_PNG,
+    commit_item, commit_program, commit_variant, data_view, edit_data, fixture_app, problems_at,
+    settle, ONE_PIXEL_PNG,
 };
 use crate::view::data::DataSelection;
 use crate::SqyreApp;
@@ -50,25 +49,6 @@ fn data_editor_on_item(
     harness.click_label("Items");
     harness.run_steps(2);
     harness.click_label(item);
-    harness.run_steps(2);
-    harness
-}
-
-/// The Data Editor on `mask` of `program`, its form showing.
-fn data_editor_on_mask(
-    app: SqyreApp,
-    program: &str,
-    mask: &str,
-) -> sqyre_ui::test::Harness<SqyreApp> {
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
-    harness.click_label(program);
-    harness.run_steps(2);
-    harness.click_label("Masks");
-    harness.run_steps(2);
-    harness.click_label(mask);
     harness.run_steps(2);
     harness
 }
@@ -233,97 +213,6 @@ fn a_first_picked_variant_is_original_with_the_picked_bytes() {
 }
 
 #[test]
-fn picking_a_mask_image_hides_the_shape_and_removing_it_falls_back() {
-    use sqyre_domain::{Percent, ScalarValue};
-    use sqyre_ports::test_support::ScriptedPicker;
-    let (mut app, dir) = fixture_app();
-    let program_id = commit_program(&mut app, "Game");
-    let mask_id = commit_mask(&mut app, program_id, "Round", Mask::default());
-    let picked = write_pick(&dir, "ring.png", &ONE_PIXEL_PNG);
-    let picker = Arc::new(ScriptedPicker::new(vec![Ok(PickOutcome::Picked(picked))]));
-    app.core.platform.adapters.picker = picker.clone();
-
-    let mut harness = data_editor_on_mask(app, "Game", "Round");
-    assert!(harness.has_label("Centre x"), "the shape fields stand");
-    assert!(
-        !harness.has_label("Remove mask image"),
-        "no image, no remove"
-    );
-    // A saved shape edit the image must not lose.
-    let mask_path = DataSelection::Mask(mask_id).path(program_id);
-    {
-        let state = harness.state_mut();
-        edit_data(state, |draft| match draft {
-            DataDraft::Mask(open) => {
-                open.draft.value.base = Percent(ScalarValue::Int(25));
-            }
-            _other => panic!("mask draft open"),
-        });
-        state.apply(vec![Intent::Run(mask_path.clone(), Command::Save)]);
-    }
-    harness.run_steps(2);
-
-    pick(&mut harness, "Pick mask image");
-    let asked = picker.asked();
-    assert_eq!(asked.len(), 1, "one pick asked");
-    assert_eq!(asked[0].filter, FileFilter::Images, "an images pick");
-    let mask_file = dir.path().join("data/images/masks/Game/Round.png");
-    assert_eq!(
-        std::fs::read(&mask_file).expect("the mask image was written"),
-        ONE_PIXEL_PNG.to_vec()
-    );
-    {
-        let state = harness.state_mut();
-        assert!(
-            data_view(state).images.mask_has_image,
-            "the mask has its picked image"
-        );
-        assert_eq!(
-            data_view(state).images.mask,
-            Some(&ONE_PIXEL_PNG[..]),
-            "the editor previews over the picked image"
-        );
-    }
-    assert!(
-        !harness.has_label("Centre x"),
-        "the shape geometry hides while the image stands"
-    );
-    assert!(
-        harness.has_label_contains("Shape settings are kept"),
-        "the form says the shape settings stay"
-    );
-    assert!(harness.has_label("Remove mask image"));
-
-    harness.click_label("Remove mask image");
-    harness.run_steps(6);
-    assert!(
-        harness.has_label_contains("Remove the mask image"),
-        "removing asks first"
-    );
-    assert!(mask_file.is_file(), "nothing removed before confirming");
-    harness.click_label("Remove");
-    harness.run_steps(4);
-    {
-        let state = harness.state_mut();
-        assert!(!data_view(state).images.mask_has_image, "the image is gone");
-        assert_eq!(data_view(state).images.mask, None);
-        let library = state.core.library.handle.library().clone();
-        let (_, program) = library.programs().by_id(program_id).expect("Game");
-        let (_, mask) = program.masks.by_id(mask_id).expect("Round kept");
-        assert_eq!(
-            mask.base,
-            Percent(ScalarValue::Int(25)),
-            "the stored shape settings survive beneath the image"
-        );
-    }
-    assert!(!mask_file.is_file(), "the image file left with the removal");
-    assert!(
-        harness.has_label("Centre x"),
-        "removal falls back to the shape fields"
-    );
-}
-
-#[test]
 fn cancelling_a_variant_image_pick_changes_nothing() {
     use sqyre_ports::test_support::ScriptedPicker;
     let (mut app, dir) = fixture_app();
@@ -351,53 +240,6 @@ fn cancelling_a_variant_image_pick_changes_nothing() {
     );
     let gold = dir.path().join("data/images/icons/Game/Bag~gold.png");
     assert!(!gold.is_file());
-}
-
-#[test]
-fn a_cancelled_or_failed_mask_image_pick_changes_nothing() {
-    use sqyre_ports::test_support::ScriptedPicker;
-    let (mut app, dir) = fixture_app();
-    let program_id = commit_program(&mut app, "Game");
-    let mask_id = commit_mask(&mut app, program_id, "Round", Mask::default());
-    let picker = Arc::new(ScriptedPicker::new(vec![
-        Ok(PickOutcome::Cancelled),
-        Err(FilePickError::Unsupported),
-    ]));
-    app.core.platform.adapters.picker = picker.clone();
-
-    let mut harness = data_editor_on_mask(app, "Game", "Round");
-    let mask_path = DataSelection::Mask(mask_id).path(program_id);
-    pick(&mut harness, "Pick mask image");
-    {
-        let state = harness.state_mut();
-        assert!(
-            !data_view(state).images.mask_has_image,
-            "cancel set no image"
-        );
-        assert!(
-            problems_at(state, &mask_path).is_empty(),
-            "cancel reports nothing at the mask form"
-        );
-    }
-    pick(&mut harness, "Pick mask image");
-    assert_eq!(picker.asked().len(), 2, "both picks were asked");
-    {
-        let state = harness.state_mut();
-        assert!(
-            !data_view(state).images.mask_has_image,
-            "a failed pick set no image"
-        );
-        let problems = problems_at(state, &mask_path);
-        assert!(
-            problems.iter().any(|message| {
-                message.contains("Could not pick an image") && message.contains("not available")
-            }),
-            "the failure is a problem at the mask form: {problems:?}"
-        );
-    }
-    let file = dir.path().join("data/images/masks/Game/Round.png");
-    assert!(!file.is_file(), "nothing was created");
-    assert!(harness.has_label("Centre x"), "the shape fields stand");
 }
 
 #[test]
