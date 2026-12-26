@@ -170,6 +170,7 @@ impl Writer {
             library,
             mut report,
             files,
+            described,
         } = self.library.preview(&ops)?;
         let mut filters = live.hotkey_tag_filters.clone();
         report
@@ -180,6 +181,7 @@ impl Writer {
             library,
             report,
             files,
+            described,
         })
     }
 
@@ -228,7 +230,7 @@ impl Writer {
         Ok(true)
     }
 
-    /// Whether there is a commit to undo and an undo to redo.
+    /// What there is to undo and to redo.
     pub fn undo_state(&self) -> UndoState {
         self.history.state()
     }
@@ -364,6 +366,7 @@ pub struct Checked<'w> {
     library: Library,
     report: ChangeReport,
     files: Vec<FileStep>,
+    described: String,
 }
 
 impl Checked<'_> {
@@ -387,6 +390,7 @@ impl Checked<'_> {
             library,
             report,
             files,
+            described,
         } = self;
         let moved = match &writer.saves {
             Saves::To(data) => {
@@ -404,7 +408,13 @@ impl Checked<'_> {
         }
         let mut filters = live.hotkey_tag_filters.clone();
         follow_live(&mut filters, &report.changes);
-        let mut step = Step::between(&writer.library, &library, live.hotkey_tag_filters, &filters);
+        let mut step = Step::between(
+            &writer.library,
+            &library,
+            live.hotkey_tag_filters,
+            &filters,
+            &described,
+        );
         step.moved = crate::files::reversed_moves(&moved);
         writer.history.committed(step);
         writer.library = library;

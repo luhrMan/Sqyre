@@ -17,6 +17,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Scroll: turning the mouse wheel is an action of its own.
 - On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
 - A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
+- Undo and Redo say what they did in the toolbar's status line, and their tooltips say what they would do.
 - What's new: these notes show in Settings, under Data, and with every update before you install it.
 
 ### Changed

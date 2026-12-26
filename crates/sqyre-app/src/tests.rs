@@ -3,12 +3,14 @@
 mod edits;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
 use sqyre_persist::{DataDir, LibraryHandle, Op};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Severity, SortDir};
 
+use crate::core::STEP_NOTE_FOR;
 use crate::macros::MacroEdits;
 use crate::test_support::{
     app_with_macro, data_view, edit_action, fixture_app, macro_names, macro_rows, macros_view,
@@ -623,10 +625,13 @@ fn command_enablement_on_a_readonly_library() {
 fn reload_clears_undo() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    assert!(app.gate().undo.can_undo, "the create is one undo step");
+    assert!(
+        app.gate().undo.undo.is_some(),
+        "the create is one undo step"
+    );
     app.reload_library();
     assert!(
-        !app.gate().undo.can_undo,
+        !app.gate().undo.undo.is_some(),
         "a reload starts with empty history"
     );
     assert!(
@@ -855,6 +860,68 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
          not a bottom panel ({status:?} vs tabs bottom {})",
         macros[3]
     );
+}
+
+/// The status line says for a moment what was undone or redone: before a
+/// warning, never before an error (shell.md).
+#[test]
+fn the_status_line_says_what_was_undone_and_redone() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    let problems = Arc::clone(&app.core.report.problems);
+    problems.lock().warning(Path::root(), "odd");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    assert!(harness.has_label("1 warning(s)"));
+
+    harness.press_command_test_key(sqyre_ui::test::TestKey::Z);
+    harness.run_steps(2);
+    assert!(harness.has_label("Undid: added macro Farm"));
+    assert!(
+        !harness.has_label("1 warning(s)"),
+        "the note stands in front"
+    );
+    assert!(
+        harness.repaint_delay() <= STEP_NOTE_FOR,
+        "the window wakes for the note's end"
+    );
+    harness.click_label("Redo");
+    harness.run_steps(2);
+    assert!(harness.has_label("Redid: added macro Farm"));
+    assert!(!harness.has_label("Undid: added macro Farm"));
+
+    problems.lock().error(Path::root(), "bad blur");
+    harness.run_steps(1);
+    assert!(harness.has_label("1 problem(s): bad blur"));
+    assert!(!harness.has_label("Redid: added macro Farm"));
+    problems.lock().retain_not_at(&Path::root());
+    problems.lock().warning(Path::root(), "odd");
+    harness.run_steps(1);
+    assert!(harness.has_label("Redid: added macro Farm"));
+
+    let note = harness.state_mut().core.step_note.as_mut().expect("noted");
+    note.1 -= STEP_NOTE_FOR;
+    harness.run_steps(1);
+    assert!(harness.has_label("1 warning(s)"), "its time is over");
+    assert!(!harness.has_label("Redid: added macro Farm"));
+}
+
+/// The Undo and Redo buttons' tooltips name the step they would take
+/// (shell.md).
+#[test]
+fn the_undo_and_redo_tooltips_name_their_steps() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    tagged_macro(&mut app, "Bake", &[]);
+    app.core.undo();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.hover_label("Undo");
+    harness.run();
+    assert!(harness.has_label("Undo: added macro Farm"));
+    harness.hover_label("Redo");
+    harness.run();
+    assert!(harness.has_label("Redo: added macro Bake"));
 }
 
 /// Leaving a page closes its Logs window first, and settings

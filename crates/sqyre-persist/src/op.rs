@@ -12,6 +12,7 @@
 //! icon variant's image is create-only: it is a [`Made`], never a [`Draft`].
 
 mod apply;
+mod describe;
 mod place;
 
 pub(crate) use apply::Preview;

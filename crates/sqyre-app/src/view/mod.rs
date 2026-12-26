@@ -156,21 +156,28 @@ impl View for ToolbarView<'_> {
                     }
                 }
             }
-            if cx.icon_button_enabled(
-                ActionIconSpec::Glyph(glyph::ARROW_COUNTER_CLOCKWISE),
-                "Undo",
-                self.undo.can_undo,
-                "",
-            ) {
-                cx.intent(Intent::Run(Path::root(), Command::Undo));
-            }
-            if cx.icon_button_enabled(
-                ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
-                "Redo",
-                self.undo.can_redo,
-                "",
-            ) {
-                cx.intent(Intent::Run(Path::root(), Command::Redo));
+            for (icon, label, step, command) in [
+                (
+                    glyph::ARROW_COUNTER_CLOCKWISE,
+                    "Undo",
+                    &self.undo.undo,
+                    Command::Undo,
+                ),
+                (
+                    glyph::ARROW_CLOCKWISE,
+                    "Redo",
+                    &self.undo.redo,
+                    Command::Redo,
+                ),
+            ] {
+                let tip = match step {
+                    Some(did) => format!("{label}: {did}"),
+                    None => label.to_string(),
+                };
+                let icon = ActionIconSpec::Glyph(icon);
+                if cx.icon_button_tipped(icon, label, step.is_some(), &tip) {
+                    cx.intent(Intent::Run(Path::root(), command));
+                }
             }
             cx.space(Space::Lg);
             cx.trailing(|cx| {
@@ -188,7 +195,8 @@ impl View for ToolbarView<'_> {
 
 /// The one status line: problem counts, newest first. A new
 /// problem pops its tooltip once (I17); warnings dismiss here,
-/// errors stay while their cause holds.
+/// errors stay while their cause holds. What was just undone or redone
+/// shows for a moment before warnings and updates, never before errors.
 /// Its buttons lead, so a long text never pushes them out of reach.
 pub struct StatusView<'a> {
     pub errors: usize,
@@ -199,12 +207,19 @@ pub struct StatusView<'a> {
     pub first: String,
     pub newest_since: u64,
     pub seen_since: &'a mut u64,
+    /// What was just undone or redone.
+    pub note: Option<String>,
     /// Shown when there is no problem to show.
     pub update: Option<UpdateNotice>,
 }
 
 impl<'a> StatusView<'a> {
-    pub fn of(problems: &Problems, seen_since: &'a mut u64, update: Option<UpdateNotice>) -> Self {
+    pub fn of(
+        problems: &Problems,
+        seen_since: &'a mut u64,
+        note: Option<String>,
+        update: Option<UpdateNotice>,
+    ) -> Self {
         let count = |severity| problems.iter().filter(|p| p.severity == severity).count();
         let newest = problems.iter().max_by_key(|p| p.since);
         Self {
@@ -214,6 +229,7 @@ impl<'a> StatusView<'a> {
             first: newest.map(|p| p.message.clone()).unwrap_or_default(),
             newest_since: newest.map_or(0, |p| p.since),
             seen_since,
+            note,
             update,
         }
     }
@@ -232,6 +248,8 @@ impl View for StatusView<'_> {
             cx.show_problem_once(self.newest_since, self.seen_since, &first);
             self.show_mark(cx);
             cx.text(&format!("{} problem(s): {first}", self.errors));
+        } else if let Some(note) = &self.note {
+            cx.text(note);
         } else if self.warnings > 0 {
             let first = self.first.clone();
             cx.show_problem_once(self.newest_since, self.seen_since, &first);

@@ -13,16 +13,18 @@ use crate::files::Moved;
 use crate::Library;
 use sqyre_domain::{kind, Entities, EntityId, EntityName, Kind, TagName};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// How many steps undo keeps; the oldest go first.
 pub const UNDO_LIMIT: usize = 100;
 
-/// Whether there is a step to undo and one to redo: all that is seen of
-/// the history outside the library.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// What the step to undo and the one to redo did ("deleted macro Farm"),
+/// `None` where there is none: all that is seen of the history outside the
+/// library.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UndoState {
-    pub can_undo: bool,
-    pub can_redo: bool,
+    pub undo: Option<Arc<str>>,
+    pub redo: Option<Arc<str>>,
 }
 
 /// The steps to undo, newest last, and the steps undo made to redo.
@@ -35,8 +37,8 @@ pub(crate) struct History {
 impl History {
     pub(crate) fn state(&self) -> UndoState {
         UndoState {
-            can_undo: !self.undo.is_empty(),
-            can_redo: !self.redo.is_empty(),
+            undo: self.next_undo().map(|step| step.described.clone()),
+            redo: self.next_redo().map(|step| step.described.clone()),
         }
     }
 
@@ -96,8 +98,10 @@ type Kept<K, T> = (EntityId<K>, Option<(EntityName<K>, T)>);
 pub(crate) type Variants = BTreeMap<EntityId<kind::Item>, Entities<kind::Variant, ()>>;
 
 /// What a step puts back.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub(crate) struct Step {
+    /// What the commit did; the same for the step that redoes it.
+    described: Arc<str>,
     macros: Vec<Kept<kind::Macro, sqyre_domain::Macro>>,
     programs: Vec<Kept<kind::Program, sqyre_domain::Program>>,
     variants: Option<Variants>,
@@ -126,8 +130,10 @@ impl Step {
         after: &Library,
         filters_before: &[TagName],
         filters_after: &[TagName],
+        described: &str,
     ) -> Self {
         Self {
+            described: described.into(),
             macros: changed(&before.macros, &after.macros),
             programs: changed(&before.programs, &after.programs),
             variants: variants_changed(&before.variants, &after.variants),
@@ -143,6 +149,7 @@ impl Step {
     /// file moves the other way round.
     pub(crate) fn inverse_in(&self, library: &Library, filters: &[TagName]) -> Self {
         Self {
+            described: self.described.clone(),
             macros: now(&library.macros, &self.macros),
             programs: now(&library.programs, &self.programs),
             variants: self.variants.as_ref().map(|_| library.variants.clone()),

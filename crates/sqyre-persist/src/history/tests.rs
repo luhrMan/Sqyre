@@ -136,7 +136,7 @@ fn undo_and_redo_a_rename_put_back_names_references_live_filters_and_targets() {
     writer.undo(live(&mut filters)).unwrap();
     assert_eq!(state(writer), before);
     assert_eq!(filters, [TagName::new("Game/raid")]);
-    assert!(writer.undo_state().can_redo && !writer.undo_state().can_undo);
+    assert!(writer.undo_state().redo.is_some() && !writer.undo_state().undo.is_some());
 
     writer.redo(live(&mut filters)).unwrap();
     assert_eq!(state(writer), after);
@@ -145,6 +145,95 @@ fn undo_and_redo_a_rename_put_back_names_references_live_filters_and_targets() {
         writer.library().target(game.id()),
         Some(game),
         "the target still names it"
+    );
+}
+
+/// Each step says what its commit did, under the names of that moment, and
+/// undoing it hands the same words to redo. A commit of several ops says
+/// what the last did, and a change to a macro's actions is an edit of it.
+#[test]
+fn each_step_says_what_its_commit_did() {
+    let mut handle = handle();
+    let writer = handle.writer().unwrap();
+    let mut filters = Vec::new();
+    let id = |writer: &Writer, name: &str| {
+        let id = writer.library().macros().id(&key(name)).unwrap();
+        writer.library().target(id).unwrap()
+    };
+    let game = writer.library().programs().id(&key("Game")).unwrap();
+    let game = writer.library().target(game).unwrap();
+    let bag = writer.library().program(&key("Game")).unwrap();
+    let bag = writer.library().target(bag.items.id(&key("Bag")).unwrap());
+    let bag = bag.unwrap();
+    let icon = Op::create(
+        InItem {
+            item: bag,
+            name: EntityName::new("Original"),
+            overwrite: false,
+        },
+        PngImage::png(vec![1]),
+    );
+    let mut said = Vec::new();
+    let mut step = |writer: &mut Writer, ops: Vec<Op>| {
+        let held = live(&mut filters);
+        writer.preview(ops, &held).unwrap().commit(held).unwrap();
+        said.push(writer.undo_state().undo.unwrap().to_string());
+    };
+    step(writer, vec![new_macro("Farm")]);
+    let farm = id(writer, "Farm");
+    let tree = writer.library().macros().by_id(farm.id()).unwrap().1;
+    let (root, call) = (tree.root.id, tree.root.children()[0].id);
+    let call = writer.library().target::<kind::Action>(call).unwrap();
+    step(writer, vec![Op::duplicate(farm)]);
+    step(writer, vec![Op::duplicate(call)]);
+    let last = sqyre_domain::InsertSlot::Last;
+    let to = sqyre_domain::TreeNodeRef::Action(root);
+    step(writer, vec![Op::move_actions(&[call], to, last)]);
+    step(writer, vec![new_macro("Bake"), Op::delete(call)]);
+    let mut draft = writer.library().draft::<MacroMeta>(farm).unwrap();
+    draft.value.global_delay = 7;
+    step(writer, vec![Op::update(draft)]);
+    step(
+        writer,
+        vec![Op::rename(farm, EntityName::new("Barn"), None)],
+    );
+    step(writer, vec![Op::delete(farm)]);
+    step(
+        writer,
+        vec![Op::delete_broken_macro(EntityName::new("broken"))],
+    );
+    step(writer, vec![icon]);
+    step(
+        writer,
+        vec![Op::rename(game, EntityName::new("Quest"), None)],
+    );
+    assert_eq!(
+        said,
+        [
+            "added macro Farm 2",
+            "duplicated macro Farm",
+            "edited macro Farm",
+            "edited macro Farm",
+            "edited macro Farm",
+            "edited macro Farm",
+            "renamed macro Farm to Barn",
+            "deleted macro Barn",
+            "deleted macro broken",
+            "added icon variant Original",
+            "renamed program Game to Quest",
+        ]
+    );
+
+    for said in said.iter().rev() {
+        assert_eq!(writer.undo_state().undo.as_deref(), Some(said.as_str()));
+        writer.undo(live(&mut filters)).unwrap();
+        assert_eq!(writer.undo_state().redo.as_deref(), Some(said.as_str()));
+    }
+    assert_eq!(writer.undo_state().undo, None);
+    writer.redo(live(&mut filters)).unwrap();
+    assert_eq!(
+        writer.undo_state().undo.as_deref(),
+        Some("added macro Farm 2")
     );
 }
 
@@ -174,7 +263,7 @@ fn each_commit_is_one_step_and_a_new_one_drops_what_was_undone() {
         assert!(commit(writer, &mut filters, new_macro(&format!("M{n}"))));
     }
     let mut undone = 0;
-    while writer.undo_state().can_undo {
+    while writer.undo_state().undo.is_some() {
         writer.undo(live(&mut filters)).unwrap();
         undone += 1;
     }
@@ -184,7 +273,7 @@ fn each_commit_is_one_step_and_a_new_one_drops_what_was_undone() {
 
     assert!(commit(writer, &mut filters, new_macro("M99")));
     assert!(
-        !writer.undo_state().can_redo,
+        !writer.undo_state().redo.is_some(),
         "a new commit drops the redo steps"
     );
 }
@@ -203,7 +292,7 @@ fn an_undo_that_can_not_be_saved_changes_nothing_and_stays() {
     std::fs::write(data.path(), "not a folder").unwrap();
     assert!(writer.undo(live(&mut filters)).is_err());
     assert_eq!(state(writer), after);
-    assert!(writer.undo_state().can_undo, "the step stays");
+    assert!(writer.undo_state().undo.is_some(), "the step stays");
     assert!(writer.save_error().is_some());
 }
 
@@ -346,9 +435,9 @@ proptest! {
         for _ in 0..steps {
             writer.undo(live(&mut filters)).unwrap();
         }
-        prop_assert!(!writer.undo_state().can_undo);
+        prop_assert!(!writer.undo_state().undo.is_some());
         prop_assert_eq!((state(writer), filters.clone(), files(&data)), first);
-        while writer.undo_state().can_redo {
+        while writer.undo_state().redo.is_some() {
             writer.redo(live(&mut filters)).unwrap();
         }
         prop_assert_eq!((state(writer), filters.clone(), files(&data)), last);

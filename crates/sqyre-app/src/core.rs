@@ -22,6 +22,9 @@ use crate::catalog::{
 };
 use crate::services::{AdapterSet, PromptService, SharedSinks};
 
+/// How long the status line says what was undone or redone.
+pub(crate) const STEP_NOTE_FOR: Duration = Duration::from_secs(4);
+
 /// The services and library data every area can reach.
 pub(crate) struct Core {
     pub(crate) library: LibraryData,
@@ -31,6 +34,8 @@ pub(crate) struct Core {
     /// What a frame draws with. Its library part is rebuilt on a commit;
     /// the rest lasts as long as the app.
     pub(crate) cx: FrameCx,
+    /// What the last undo or redo did, and when.
+    pub(crate) step_note: Option<(String, Instant)>,
 }
 
 /// The library, where it lives, and the caches rebuilt from it on a
@@ -177,15 +182,29 @@ impl Core {
     }
 
     pub(crate) fn undo(&mut self) {
-        self.step_history(|writer, live| writer.undo(live));
+        let did = |writer: &Writer| writer.undo_state().undo;
+        self.step_history("Undid", did, |writer, live| writer.undo(live));
     }
 
     pub(crate) fn redo(&mut self) {
-        self.step_history(|writer, live| writer.redo(live));
+        let did = |writer: &Writer| writer.undo_state().redo;
+        self.step_history("Redid", did, |writer, live| writer.redo(live));
     }
 
+    /// What was just undone or redone, for as long as the status line says
+    /// it, waking the window for when it stops.
+    pub(crate) fn step_note(&self, now: Instant) -> Option<String> {
+        let (note, since) = self.step_note.as_ref()?;
+        let left = STEP_NOTE_FOR.checked_sub(now.duration_since(*since))?;
+        self.platform.jobs.wake_after(left);
+        (!left.is_zero()).then(|| note.clone())
+    }
+
+    /// Take the step that `did` describes and note that it was `done`.
     fn step_history(
         &mut self,
+        done: &str,
+        did: impl FnOnce(&Writer) -> Option<Arc<str>>,
         step: impl FnOnce(&mut Writer, LiveHolders<'_>) -> Result<(), SaveError>,
     ) {
         let Some(writer) = self.library.handle.writer() else {
@@ -198,8 +217,12 @@ impl Core {
         let live = LiveHolders {
             hotkey_tag_filters: &mut self.library.live_filters,
         };
+        let did = did(writer);
         let result = step(writer, live).map_err(|error| error.to_string());
-        self.landed(result, &Path::root());
+        let landed = self.landed(result, &Path::root());
+        self.step_note = did
+            .filter(|_| landed)
+            .map(|did| (format!("{done}: {did}"), Instant::now()));
     }
 
     fn landed(&mut self, result: Result<(), String>, scope: &Path) -> bool {

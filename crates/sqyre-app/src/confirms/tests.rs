@@ -150,7 +150,7 @@ fn delete_confirm_commits_one_step() {
         );
     }
     assert!(
-        harness.state().gate().undo.can_undo,
+        harness.state().gate().undo.undo.is_some(),
         "the delete is one undo step"
     );
 }

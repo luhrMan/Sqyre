@@ -60,6 +60,21 @@ pub(crate) fn icon_button_enabled(
     icon_button_tinted(ui, icon, label, enabled_color(ui), enabled, tip)
 }
 
+/// A neutral icon-only button whose hover tip is `tip`, enabled or not;
+/// `label` stays its accessible name.
+pub(crate) fn icon_button_tipped(
+    ui: &mut egui::Ui,
+    icon: &ActionIconSpec,
+    label: &str,
+    enabled: bool,
+    tip: &str,
+) -> bool {
+    let icon = RowIcon::Spec(icon.clone());
+    let response = icon_row(ui, icon, label, enabled, false, enabled_color(ui));
+    finish_tip(ui, &response, tip, enabled, "");
+    response.clicked()
+}
+
 /// An icon-only button tinted by what it does, with an enabled
 /// state; `tip` is the disabled reason, or the label itself
 /// when empty.

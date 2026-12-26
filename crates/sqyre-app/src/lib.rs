@@ -65,7 +65,7 @@ pub use updates::AfterQuit;
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
@@ -263,6 +263,7 @@ impl SqyreApp {
             report: Report::new(problems),
             settings: SettingsStore::new(settings, data_dir, settings_error.is_some()),
             cx,
+            step_note: None,
         };
         let overlay = OverlaySync::new(&core, shell_events.clone());
         let mut app = Self {
@@ -920,8 +921,8 @@ impl SqyreApp {
             | Command::Copy
             | Command::Cut
             | Command::RunMacro => self.macros.may(path, command, library, &gate),
-            Command::Undo => gate.may_change() && gate.undo.can_undo,
-            Command::Redo => gate.may_change() && gate.undo.can_redo,
+            Command::Undo => gate.may_change() && gate.undo.undo.is_some(),
+            Command::Redo => gate.may_change() && gate.undo.redo.is_some(),
             Command::StopRun => gate.running,
             Command::DismissWarnings => {
                 let problems = self.core.report.problems.lock();
@@ -1062,7 +1063,8 @@ impl App for SqyreApp {
         let update = self.update.view(&self.core, &gate);
         let notice = self.update.notice();
         let problems = self.core.report.problems.lock();
-        let status = StatusView::of(&problems, &mut self.status_seen, notice);
+        let note = self.core.step_note(Instant::now());
+        let status = StatusView::of(&problems, &mut self.status_seen, note, notice);
         drop(problems);
         let data = if self.page == PageKind::Data {
             let icons = &self.core.library.images;
@@ -1089,7 +1091,7 @@ impl App for SqyreApp {
             undo: if gate.running {
                 sqyre_persist::UndoState::default()
             } else {
-                gate.undo
+                gate.undo.clone()
             },
             left_open: ui.left_panel_open,
             right_open: ui.right_panel_open,

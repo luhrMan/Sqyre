@@ -69,7 +69,7 @@ fn assert_hiding_asks(
         app.apply(hide.clone());
         answer(app, Answer::Save);
         assert!(app.place() != here, "Save goes, {hide:?}");
-        assert!(app.gate().undo.can_undo, "saved for {hide:?}");
+        assert!(app.gate().undo.undo.is_some(), "saved for {hide:?}");
         app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
         again(app);
         assert!(!dirty(app), "undone for the next, {hide:?}");

@@ -920,6 +920,18 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button_enabled(self.ui, &icon, label, enabled, tip)
     }
 
+    /// An icon-only button named `label` whose hover tip, enabled or not,
+    /// is `tip`: for one that says more than its name.
+    pub fn icon_button_tipped(
+        &mut self,
+        icon: ActionIconSpec,
+        label: &str,
+        enabled: bool,
+        tip: &str,
+    ) -> bool {
+        widgets::icon_button_tipped(self.ui, &icon, label, enabled, tip)
+    }
+
     /// Run, with a halo behind it while it can be pressed and `glow`.
     pub fn run_button(&mut self, enabled: bool, glow: bool, tip: &str) -> bool {
         widgets::run_button(self.ui, self.theme, enabled, glow, tip)

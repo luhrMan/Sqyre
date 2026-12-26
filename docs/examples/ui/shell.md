@@ -29,6 +29,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - The AI Macro Builder imports the pasted reply, whether it is the YAML alone or that YAML in a Markdown code block. A whole `db.yaml` is refused as one, and a reply that is no good macro is refused with what is wrong; either way the reply stays to be fixed.
 - Every change that saves is one undo step, and undo and redo save like it; a new change drops what was undone. The last 100 steps are kept; loading the library again clears them.
+- After an undo or redo the status line says for four seconds what it did, by name and kind of change ("Undid: deleted macro Farm"); another one replaces it at once. It stands in front of a warning or an update notice, never of an error. The Undo and Redo buttons' tooltips name the step they would take the same way. A change to a macro's actions reads as an edit of the macro.
 - An AI or YAML import is a new macro ([entities.md](entities.md#names)), and saving YAML under a new name renames the macro; each is one save and one undo step.
 - The YAML builder shows the selected macro as it is saved, and its button is Save macro; with no macro there is a blank one, and the button is Import. Import, there and in the AI builder, is a green tray with an arrow into it.
 - Text nobody edited follows every change to the macro. Edited text stays and says that the macro changed, and Save then asks whether to **Overwrite** the macro or **Reload** its YAML.
@@ -86,6 +87,12 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-persist/src/history/tests.rs::undo_and_redo_a_rename_put_back_names_references_live_filters_and_targets`
 - the one where Inner and then Farm (which runs Inner and has an overlay button) are deleted and both undone → both macros, the Run Macro reference and the button are back  
   `Test: crates/sqyre-persist/src/history/tests.rs::undoing_a_delete_brings_back_the_macro_its_references_and_its_buttons`
+- the one where macros are made, copied, renamed and deleted, and actions copied, moved and deleted → each step says so by name, and undoing it hands redo the same words  
+  `Test: crates/sqyre-persist/src/history/tests.rs::each_step_says_what_its_commit_did`
+- the one where macro Farm is made, undone and redone with a warning showing → the status line reads "Undid: added macro Farm", then "Redid: added macro Farm", and the warning again after four seconds; an error shows instead of either  
+  `Test: crates/sqyre-app/src/tests.rs::the_status_line_says_what_was_undone_and_redone`
+- the one where macros Farm and Bake are made, Bake is undone and each button is pointed at → the tooltips read "Undo: added macro Farm" and "Redo: added macro Bake"  
+  `Test: crates/sqyre-app/src/tests.rs::the_undo_and_redo_tooltips_name_their_steps`
 - the one where 102 macros are made, all undone, and one more made → 100 undo, M0 and M1 stay, nothing is left to redo  
   `Test: crates/sqyre-persist/src/history/tests.rs::each_commit_is_one_step_and_a_new_one_drops_what_was_undone`
 - the one where an undo can't be saved → nothing changes and it can be undone again  

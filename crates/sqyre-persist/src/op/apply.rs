@@ -61,6 +61,9 @@ pub enum CommitError {
     Tree(#[from] TreeError),
 }
 
+/// Why `add` takes a name `fresh` or a lookup just gave.
+const FOUND_FREE: &str = "the name was just found free";
+
 type Result<T> = std::result::Result<T, CommitError>;
 
 /// What a change does: each rename and delete, in order, every reference it
@@ -99,6 +102,9 @@ pub(crate) struct Preview {
     pub(crate) library: Library,
     pub(crate) report: ChangeReport,
     pub(crate) files: Vec<FileStep>,
+    /// What the last op did, for the whole: the ops before it only
+    /// prepare it (a recording's points before its actions).
+    pub(crate) described: String,
 }
 
 #[cfg(test)]
@@ -122,9 +128,13 @@ impl Library {
             library: self.clone(),
             report: ChangeReport::default(),
             files: Vec::new(),
+            described: String::new(),
         };
         for op in ops {
-            preview.apply(&op.change)?;
+            let subject = op.change.subject(&preview.library);
+            let made = preview.apply(&op.change)?;
+            let subject = subject.or_else(|| preview.library.name_of(made?));
+            preview.described = op.change.describe(&subject.unwrap_or_default());
         }
         let changed = crate::history::changed_ids(&self.macros, &preview.library.macros);
         preview.library.recheck(changed);
@@ -153,7 +163,7 @@ impl Library {
     }
 
     /// The macro whose tree holds action `id`.
-    fn action_macro(&self, id: EntityId<kind::Action>) -> Option<EntityId<kind::Macro>> {
+    pub(super) fn action_macro(&self, id: EntityId<kind::Action>) -> Option<EntityId<kind::Macro>> {
         self.macros
             .iter()
             .find(|(_, m)| m.root.contains_id(id))
@@ -161,7 +171,10 @@ impl Library {
     }
 
     /// The macro declaring variable `id`.
-    fn variable_macro(&self, id: EntityId<kind::Variable>) -> Option<EntityId<kind::Macro>> {
+    pub(super) fn variable_macro(
+        &self,
+        id: EntityId<kind::Variable>,
+    ) -> Option<EntityId<kind::Macro>> {
         self.macros
             .iter()
             .find(|(_, m)| m.variable_decls.by_id(id).is_some())
@@ -205,14 +218,14 @@ pub(crate) fn read_of_program<K: OfProgram>(
 
 /// Where a program entity is: its program, the list it is in, and its
 /// name.
-struct Located<K: OfProgram> {
+pub(super) struct Located<K: OfProgram> {
     program: EntityId<kind::Program>,
     program_name: EntityName<kind::Program>,
     at: K::At,
-    name: EntityName<K>,
+    pub(super) name: EntityName<K>,
 }
 
-fn locate<K: OfProgram>(library: &Library, id: EntityId<K>) -> Option<Located<K>> {
+pub(super) fn locate<K: OfProgram>(library: &Library, id: EntityId<K>) -> Option<Located<K>> {
     library.programs.iter().find_map(|(program_name, p)| {
         K::lists(p).into_iter().find_map(|(at, list)| {
             let (name, _) = list.by_id(id)?;
@@ -233,14 +246,14 @@ fn target_of<K: OfProgram>(program: &EntityName<kind::Program>, name: &str) -> E
 }
 
 /// Where an icon variant is: its program and item, and its name.
-struct VariantAt {
+pub(super) struct VariantAt {
     program_name: EntityName<kind::Program>,
     item: EntityId<kind::Item>,
     item_name: EntityName<kind::Item>,
-    name: EntityName<kind::Variant>,
+    pub(super) name: EntityName<kind::Variant>,
 }
 
-fn locate_variant(library: &Library, id: EntityId<kind::Variant>) -> Option<VariantAt> {
+pub(super) fn locate_variant(library: &Library, id: EntityId<kind::Variant>) -> Option<VariantAt> {
     library.variants.iter().find_map(|(item, variants)| {
         let (name, ()) = variants.by_id(id)?;
         let found = locate::<kind::Item>(library, *item)?;
@@ -303,9 +316,11 @@ fn check_not_fixed<K: Kind>(
 }
 
 impl Preview {
-    fn apply(&mut self, change: &Change) -> Result<()> {
+    /// Applies `change`, and gives back what it made, when that is what
+    /// it is for.
+    fn apply(&mut self, change: &Change) -> Result<Option<AnyTarget>> {
         match change {
-            Change::Create(created) => self.create(created),
+            Change::Create(created) => return self.create(created).map(Some),
             Change::Duplicate(target) => self.duplicate(*target),
             Change::Rename {
                 target,
@@ -324,10 +339,15 @@ impl Preview {
                 replaces,
                 name,
                 macro_,
-            } => self.replace_macro_document(replaces.clone(), name.clone(), macro_.clone()),
+            } => {
+                return self
+                    .replace_macro_document(replaces.clone(), name.clone(), macro_.clone())
+                    .map(|id| Some(AnyTarget::Macro(id)));
+            }
             Change::Update(updated) => self.update(updated),
             Change::Move { targets, to, slot } => self.move_actions(targets, *to, *slot),
-        }
+        }?;
+        Ok(None)
     }
 
     /// Follows `change` through every reference, and keeps it.
@@ -338,13 +358,14 @@ impl Preview {
         report.changes.push(change);
     }
 
-    fn create(&mut self, created: &Created) -> Result<()> {
+    fn create(&mut self, created: &Created) -> Result<AnyTarget> {
         let library = &mut self.library;
-        match created {
+        Ok(match created {
             Created::Macro(name, meta) => {
                 let name = fresh(name.as_str(), |k| library.macro_holding(k).is_some());
                 check_name(&name)?;
-                library.macros.add(name, Macro::with_meta(meta.clone()));
+                let id = library.macros.add(name, Macro::with_meta(meta.clone()));
+                AnyTarget::Macro(id.expect(FOUND_FREE))
             }
             Created::Program(name, meta) => {
                 let name = fresh(name.as_str(), |k| library.program_holding(k).is_some());
@@ -353,7 +374,8 @@ impl Preview {
                     meta: meta.clone(),
                     ..Program::default()
                 };
-                library.programs.add(name, program);
+                let id = library.programs.add(name, program);
+                AnyTarget::Program(id.expect(FOUND_FREE))
             }
             Created::Variable(InMacro { macro_, name }, decl) => {
                 let m = library
@@ -362,7 +384,8 @@ impl Preview {
                     .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 let name = fresh(name.as_str(), |k| m.variable_decls.contains(k));
                 check_name(&name)?;
-                m.variable_decls.add(name, decl.clone());
+                let id = m.variable_decls.add(name, decl.clone());
+                AnyTarget::Variable(id.expect(FOUND_FREE))
             }
             Created::Action(InTree { parent, slot }, action) => {
                 let macro_ = library
@@ -374,27 +397,23 @@ impl Preview {
                     .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 let mut action = action.clone();
                 action.reassign_uids();
+                let id = action.id;
                 m.root.insert_at(*parent, *slot, action)?;
+                AnyTarget::Action(id)
             }
-            Created::Item(place, value) => {
-                self.create_in(place, value)?;
-            }
-            Created::Point(place, value) => {
-                self.create_in(place, value)?;
-            }
+            Created::Item(place, value) => AnyTarget::Item(self.create_in(place, value)?),
+            Created::Point(place, value) => AnyTarget::Point(self.create_in(place, value)?),
             Created::SearchArea(place, value) => {
-                self.create_in(place, value)?;
+                AnyTarget::SearchArea(self.create_in(place, value)?)
             }
-            Created::Mask(place, value) => {
-                self.create_in(place, value)?;
-            }
-            Created::Atlas(place, value) => {
-                self.create_in(place, value)?;
-            }
+            Created::Mask(place, value) => AnyTarget::Mask(self.create_in(place, value)?),
+            Created::Atlas(place, value) => AnyTarget::Atlas(self.create_in(place, value)?),
             Created::OverlayButton(place, value) => {
-                self.create_in(place, value)?;
+                AnyTarget::OverlayButton(self.create_in(place, value)?)
             }
-            Created::Variant(place, image) => self.create_variant(place, image)?,
+            Created::Variant(place, image) => {
+                AnyTarget::Variant(self.create_variant(place, image)?)
+            }
             Created::PicturedItem(place, PicturedItem { item, original }) => {
                 let id = self.create_in(place, item)?;
                 let place = InItem {
@@ -403,19 +422,23 @@ impl Preview {
                     overwrite: false,
                 };
                 self.create_variant(&place, original)?;
+                AnyTarget::Item(id)
             }
-        }
-        Ok(())
+        })
     }
 
     /// A new icon variant, or the item's first, which is always Original. A
     /// taken name replaces that variant's image when `overwrite` says so.
-    fn create_variant(&mut self, place: &InItem, image: &PngImage) -> Result<()> {
+    fn create_variant(
+        &mut self,
+        place: &InItem,
+        image: &PngImage,
+    ) -> Result<EntityId<kind::Variant>> {
         let found = locate::<kind::Item>(&self.library, place.item.id).ok_or(
             CommitError::NotFound(EntityKind::Of(ProgramEntityKind::Item)),
         )?;
         let mut steps = Vec::new();
-        let (name, held) = {
+        let (id, name, held) = {
             let variants = self.library.variants.entry(place.item.id).or_default();
             let name = if variants.is_empty() {
                 EntityName::new(ORIGINAL_VARIANT)
@@ -423,12 +446,9 @@ impl Preview {
                 place.name.clone()
             };
             check_name(&name)?;
-            let held = variants.contains(name.key());
-            if !held {
-                // A free name, so `add` takes it.
-                variants.add(name.clone(), ());
-            }
-            (name, held)
+            let held = variants.id(name.key());
+            let id = held.unwrap_or_else(|| variants.add(name.clone(), ()).expect(FOUND_FREE));
+            (id, name, held.is_some())
         };
         let path = files::variant_file(&found.program_name, found.name.as_str(), name.as_str());
         if held {
@@ -449,7 +469,7 @@ impl Preview {
             png: image.shared(),
         });
         self.files.extend(steps);
-        Ok(())
+        Ok(id)
     }
 
     /// A mask's image set or removed. The mask itself does not change.
@@ -541,10 +561,7 @@ impl Preview {
             None => fresh(place.name.as_str(), |k| list.contains(k)),
         };
         check_name(&name)?;
-        Ok(list
-            .add(name, value.clone())
-            // The name was just found free.
-            .expect("a free name is taken"))
+        Ok(list.add(name, value.clone()).expect(FOUND_FREE))
     }
 
     fn duplicate(&mut self, target: AnyTarget) -> Result<()> {
@@ -1269,7 +1286,7 @@ impl Preview {
         replaces: Option<EntityName<kind::Macro>>,
         name: EntityName<kind::Macro>,
         macro_: Macro,
-    ) -> Result<()> {
+    ) -> Result<EntityId<kind::Macro>> {
         if let Some(src) = &replaces {
             check_not_fixed(src, || EntityTarget::Macro(src.clone()))?;
             self.library.macros.remove(src.key());
@@ -1289,8 +1306,7 @@ impl Preview {
         }
         let name = fresh(name.as_str(), |k| self.library.macro_holding(k).is_some());
         check_name(&name)?;
-        self.library.macros.add(name, macro_);
-        Ok(())
+        Ok(self.library.macros.add(name, macro_).expect(FOUND_FREE))
     }
 
     /// An item deleted with its icon variants and their files.
