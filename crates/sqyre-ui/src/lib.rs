@@ -53,7 +53,8 @@ pub use widgets::icon::{glyph, ActionIconSpec};
 pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};
 pub use widgets::image_view::{ImageView, ImageViewState};
 pub use widgets::list::{
-    name_matches, GroupSwitch, GroupedListOutcome, GroupedListRow, GroupedMenu, SortDir,
+    name_matches, text_matches, GroupSwitch, GroupedListOutcome, GroupedListRow, GroupedMenu,
+    SortDir,
 };
 pub use widgets::mask::{MaskEditor, MaskScrimState};
 pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};

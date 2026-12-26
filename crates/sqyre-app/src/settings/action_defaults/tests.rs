@@ -132,6 +132,7 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.type_into_label("Search settings", "image search");
     harness.run_steps(2);
     assert!(harness.state().settings.selected == SettingsSection::ActionDefaults);
+    assert!(!harness.has_label("Run macro"), "other types are hidden");
     harness.click_label("Image Search");
     harness.run_steps(2);
     assert!(harness.label_rects("Name").is_empty(), "no name to set");
@@ -142,6 +143,8 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     assert!(!harness.has_label("Image Search (changed)"));
 
+    harness.click_label("Clear search");
+    harness.run_steps(2);
     harness.click_label("Run macro");
     harness.run_steps(2);
     harness.click_button_label("Macro");

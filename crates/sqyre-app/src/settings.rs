@@ -10,7 +10,7 @@ mod tests;
 use sqyre_domain::Action;
 use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Palette, Theme};
-use sqyre_ui::{name_matches, Path, Segment, SidePanel, ZoomPress};
+use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
 
 use crate::core::{Core, Platform, SettingsStore};
 use crate::forms::ACTION_FORM;
@@ -93,6 +93,11 @@ impl SettingsPage {
             self.defaults.edited(core, path);
         } else if path.has_field("search") {
             self.filter();
+            // A filter opens the Advanced group that holds a match
+            // (`lists.md`): here, the right panel.
+            if self.selected.search(&self.query).finds_advanced() {
+                open_right_panel(core);
+            }
         } else if path.has_field("panic-save") {
             if let Some(wire) = self.panic_captured.take() {
                 if let Some(key) = sqyre_domain::Key::try_parse(&wire) {
@@ -107,30 +112,23 @@ impl SettingsPage {
         }
     }
 
-    /// Show the sections the query finds: by their label and keywords, or
-    /// by the label and help of any field in them.
+    /// Drop the search when `path` is a section something outside the
+    /// page asks for, so nothing in it stays hidden.
+    pub(crate) fn unhide(&mut self, path: &Path) {
+        if SettingsSection::ALL.iter().any(|s| s.path() == *path) {
+            self.query.clear();
+            self.filter();
+        }
+    }
+
+    /// Show the sections the query finds, by their label and keywords or
+    /// by anything in them.
     fn filter(&mut self) {
         let query = &self.query;
         self.sections = SettingsSection::ALL
             .iter()
             .copied()
-            .filter(|section| {
-                query.trim().is_empty()
-                    || name_matches(query, section.label())
-                    || section.keywords().iter().any(|k| name_matches(query, k))
-                    || (*section == SettingsSection::ActionDefaults
-                        && sqyre_domain::action_type_table()
-                            .iter()
-                            .any(|meta| name_matches(query, meta.label)))
-                    || section.specs().iter().any(|spec| {
-                        name_matches(query, spec.label) || name_matches(query, spec.help)
-                    })
-                    // "advanced" names every Advanced knob
-                    // (lists.md): a section holding one stays,
-                    // its advanced panel showing them unwrapped.
-                    || (name_matches(query, "advanced")
-                        && section.has_advanced())
-            })
+            .filter(|section| section.is_found(query))
             .collect();
         if !self.sections.contains(&self.selected) {
             if let Some(first) = self.sections.first() {

@@ -253,6 +253,13 @@ pub fn name_matches(query: &str, label: &str) -> bool {
     true
 }
 
+/// Whether a filter's trimmed `query` stands whole in `text`, whatever
+/// the case: for sentences, whose letters hold most short queries in
+/// order ([`name_matches`]).
+pub fn text_matches(query: &str, text: &str) -> bool {
+    text.to_lowercase().contains(&query.trim().to_lowercase())
+}
+
 /// What a search row did this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct SearchRowOutcome {
@@ -769,6 +776,15 @@ mod tests {
                 "query {query:?} against {label:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_sentence_matches_only_the_whole_query() {
+        let help = "How long the click marker stays, in milliseconds.";
+        for (query, want) in [("", true), (" CLICK marker ", true), ("tray", false)] {
+            assert_eq!(text_matches(query, help), want, "{query:?}");
+        }
+        assert!(name_matches("tray", help), "as a name it would match");
     }
 
     #[test]

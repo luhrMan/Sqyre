@@ -42,6 +42,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
 - On COSMIC, overlay buttons follow every program, not only those that run through X11.
 - What new actions start with is set in Settings, under Action defaults.
+- Searching Settings shows only the settings that match, not every setting of the sections they are in.
 - Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.
 - Preview images have a border, so you can see where they end.
 - Point at a program, item, icon variant, mask or search area, in a list or a picker, to see its saved image larger.

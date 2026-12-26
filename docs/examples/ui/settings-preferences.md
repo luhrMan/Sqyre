@@ -11,7 +11,10 @@ A preference the user changes is saved once it settles and comes back next time,
 - **Saved** — Changing a preference (checkbox, sort, scale, …) persists and restores on the next open/session. A save that fails says so on the surface that made the change ("Failed to save {what}: …" on its status line); a save with no surface (last selected macro, …) goes to the log. Nothing drops the error.
 - **Saved only when settled** — Preferences and side-panel open state are written on a user gesture or an explicit settled lifecycle event — never by unconditional per-frame writes. The file is written in the background, so nothing on screen waits for the disk, and changes close together are written once. What still waits is written before Sqyre quits, makes a backup or restores one. Window geometry and panel widths are kept by the window framework's own storage and written on its periodic save and at exit.
 - **The rewritten file has a new shape** — The new settings file's wire keys are its own; keys from the pre-rewrite file are not read (there is no compatibility shim), so a copied pre-rewrite file's preferences take the new defaults. The unusable-value rule above applies within the new shape.
-- **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)).
+- **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)): the sections are its groups, and so are the titled groups of settings in them. The other settings are hidden, and so are the other action types in Action defaults.
+- The search also looks in a setting's help, for the query as it is typed. A section found only by its keywords shows whole.
+- A match among the advanced settings opens the right panel. When there is none in the middle, the middle says where it is.
+- A section opened from elsewhere (an update's notes, an overlay button's menu) drops the search.
 - Spacing density is compact, normal, or spacious. It remaps the theme's space steps ([layout.md](layout.md)) and is saved with the other appearance preferences.
 
 - The settings for new macros and new buttons fill each one made after them, and change none made before.
@@ -64,7 +67,7 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_new_action_starts_as_the_default_of_its_type`
 - the one where that tolerance is set back by hand → the type is blank again, with nothing to reset  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_like_the_blank_one_is_not_kept`
-- the one where the settings search is given "image search", and Run macro's default is then given a macro → Action defaults stays, its form has no Name, and the macro is picked in the form's place  
+- the one where the settings search is given "image search", and once it is cleared Run macro's default is given a macro → Action defaults stays and lists Image Search without Run macro, its form has no Name, and the macro is picked in the form's place  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_is_edited_and_its_reference_picked_in_settings`
 - the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
@@ -131,6 +134,12 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/permissions/tests.rs::revoke_marks_portal_rows_needed`
 - the one where the settings search is given an everyday word for a setting → only the section holding it stays, with the selection moved there
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_and_reload`
+- the one where the settings search is given "volume", then "sound", then "window" → Sound shows its volume alone, then all of Sound shows, then Appearance shows its Window group without the UI scale
+  `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_hides_the_settings_it_does_not_find`
+- the one where the right panel is closed and the settings search is given "diagnostic" → the panel opens on the advanced setting found, and the middle says where it is; Data asked for by an update's notes then shows whole
+  `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_opens_the_advanced_settings_it_finds`
+- the one where the settings search is given "tray" → a help text that only holds those letters apart is no match
+  `Test: crates/sqyre-ui/src/widgets/list.rs::a_sentence_matches_only_the_whole_query`
 - the one where spacing density is set to compact and the settings file is loaded again → the density is still compact
   `Test: crates/sqyre-persist/src/settings/mod.rs::spacing_density_saves_and_loads`
 - the one where the settings file cannot be written and a preference changes → the change reports "Failed to save settings: …" instead of dropping the error

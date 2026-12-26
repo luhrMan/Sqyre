@@ -714,7 +714,10 @@ impl SqyreApp {
         for request in requests {
             match request {
                 Request::ShowPage(page) => self.show_page(page),
-                Request::Select(path) => self.select(&path),
+                Request::Select(path) => {
+                    self.settings.unhide(&path);
+                    self.select(&path);
+                }
                 Request::Open(path) => self.open_path(&path),
                 Request::Run(path, command) => self.run_command(&path, command),
                 Request::Launch(name, origin) => self.launch(&name, origin),

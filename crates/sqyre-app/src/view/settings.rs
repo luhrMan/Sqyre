@@ -1,9 +1,13 @@
 //! The Settings page: its sections, the panic key row and permissions.
 
 use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, Visit};
-use sqyre_ui::{glyph, ActionIconSpec, Intent, Path, ProblemMark, Segment, ShowCx, View};
+use sqyre_ui::{
+    glyph, name_matches, text_matches, ActionIconSpec, Intent, Path, ProblemMark, Segment, ShowCx,
+    View,
+};
 
 use crate::changelog::VersionNotes;
+use crate::settings::action_defaults::type_labels;
 use crate::view::macros::RefPickerView;
 
 /// One Settings section, in nav order (Permissions between Sound
@@ -97,7 +101,47 @@ impl SettingsSection {
                 "access",
                 "revoke",
             ],
-            SettingsSection::Data => &["data", "folder", "backup", "restore", "archive"],
+            SettingsSection::Data => &["data"],
+        }
+    }
+
+    /// The parts it shows beside its settings, each as the everyday words
+    /// the settings search finds it by.
+    fn parts(self) -> &'static [&'static [&'static str]] {
+        match self {
+            SettingsSection::General => &[PANIC_KEY_WORDS],
+            SettingsSection::Data => &[DATA_TOOLS_WORDS, UPDATE_WORDS],
+            SettingsSection::ActionDefaults
+            | SettingsSection::Appearance
+            | SettingsSection::Overlay
+            | SettingsSection::Sound
+            | SettingsSection::Permissions => &[],
+        }
+    }
+
+    /// Whether a search for `query` finds the section, or anything in it.
+    pub(crate) fn is_found(self, query: &str) -> bool {
+        name_matches(query, self.label())
+            || self.keywords().iter().any(|word| name_matches(query, word))
+            || self.holds(query)
+    }
+
+    /// Whether anything in the section matches `query` itself.
+    fn holds(self, query: &str) -> bool {
+        self.specs().iter().any(|spec| setting_matches(query, spec))
+            || self.parts().iter().any(|words| part_matches(query, words))
+            || (self == SettingsSection::ActionDefaults
+                && type_labels().any(|label| name_matches(query, label)))
+    }
+
+    /// What a search for `query` shows of the section: all of it when its
+    /// title matches (`lists.md`) or only its keywords do, else what
+    /// matches.
+    pub(crate) fn search(self, query: &str) -> SectionSearch<'_> {
+        SectionSearch {
+            section: self,
+            query,
+            whole: name_matches(query, self.label()) || !self.holds(query),
         }
     }
 
@@ -123,6 +167,71 @@ impl SettingsSection {
     pub fn from_path_name(name: &str) -> Option<SettingsSection> {
         let mut sections = SettingsSection::ALL.iter().copied();
         sections.find(|section| section.path_name() == name)
+    }
+}
+
+/// The everyday words for each part of a section that is no setting's
+/// field.
+const PANIC_KEY_WORDS: &[&str] = &["panic key", "stop"];
+const DATA_TOOLS_WORDS: &[&str] = &[
+    "data folder",
+    "reload library",
+    "backups folder",
+    "back up now",
+    "restore from backup",
+    "archive",
+];
+const UPDATE_WORDS: &[&str] = &["updates", "version", "what's new", "changelog"];
+
+fn part_matches(query: &str, words: &[&str]) -> bool {
+    words.iter().any(|word| name_matches(query, word))
+}
+
+/// Whether `query` finds a setting: by its name, its help, the title of
+/// the group it is in, "advanced" when it is, or a setting inside it.
+fn setting_matches(query: &str, spec: &FieldSpec) -> bool {
+    let inner = spec.kind.inner().unwrap_or(&[]);
+    name_matches(query, spec.label)
+        || text_matches(query, spec.help)
+        || name_matches(query, spec.section)
+        || (spec.advanced && name_matches(query, "advanced"))
+        || inner.iter().any(|spec| setting_matches(query, spec))
+}
+
+/// What the settings search shows of one section.
+#[derive(Clone, Copy, Debug)]
+pub struct SectionSearch<'a> {
+    section: SettingsSection,
+    query: &'a str,
+    /// All of the section shows.
+    whole: bool,
+}
+
+impl SectionSearch<'_> {
+    fn shows(&self, spec: &FieldSpec) -> bool {
+        self.whole || setting_matches(self.query, spec)
+    }
+
+    fn shows_part(&self, words: &[&str]) -> bool {
+        self.whole || part_matches(self.query, words)
+    }
+
+    fn shows_type(&self, label: &str) -> bool {
+        self.whole || name_matches(self.query, label)
+    }
+
+    /// Whether it picks out a setting under Advanced.
+    pub(crate) fn finds_advanced(&self) -> bool {
+        let mut specs = self.section.specs().iter();
+        !self.whole && specs.any(|spec| spec.advanced && self.shows(spec))
+    }
+
+    /// Whether all it shows is under Advanced.
+    fn finds_only_advanced(&self) -> bool {
+        let mut specs = self.section.specs().iter();
+        self.finds_advanced()
+            && !specs.any(|spec| !spec.advanced && self.shows(spec))
+            && !self.section.parts().iter().any(|p| self.shows_part(p))
     }
 }
 
@@ -167,6 +276,11 @@ impl View for SettingsPageView<'_> {
             Segment::Named("sections"),
             &mut sections_view,
         );
+        // Nothing matches, as the sections' list says.
+        if self.sections.is_empty() {
+            return;
+        }
+        let search = selected.search(self.query);
         if selected == SettingsSection::Permissions {
             let mut empty = TextView("Permissions has no advanced settings.");
             cx.place(
@@ -186,6 +300,7 @@ impl View for SettingsPageView<'_> {
         if selected == SettingsSection::ActionDefaults {
             let mut types = DefaultTypesView {
                 rows: &self.defaults,
+                search,
             };
             if let Some(form) = self.default_form.as_mut() {
                 cx.place(sqyre_ui::Place::Right, Segment::Named("form"), form);
@@ -199,6 +314,7 @@ impl View for SettingsPageView<'_> {
         }
         let mut advanced = SettingsSectionFormView {
             group: selected.group(self.settings),
+            search,
             advanced: true,
             panic: None,
             data: None,
@@ -209,17 +325,19 @@ impl View for SettingsPageView<'_> {
             &mut advanced,
         );
         let panic_setting = self.settings.runtime.panic_key.clone();
-        let panic_row = if selected == SettingsSection::General {
-            Some(PanicKeyRowView {
-                setting: panic_setting,
-                capturing: self.panic_capturing,
-                captured: self.panic_captured,
-            })
-        } else {
-            None
-        };
+        let panic_row =
+            if selected == SettingsSection::General && search.shows_part(PANIC_KEY_WORDS) {
+                Some(PanicKeyRowView {
+                    setting: panic_setting,
+                    capturing: self.panic_capturing,
+                    captured: self.panic_captured,
+                })
+            } else {
+                None
+            };
         let mut basic = SettingsSectionFormView {
             group: selected.group(self.settings),
+            search,
             advanced: false,
             panic: panic_row,
             data: (selected == SettingsSection::Data).then_some((&self.data_tools, &self.update)),
@@ -276,6 +394,7 @@ pub struct DefaultRow {
 /// Centre, Action defaults section: the action types.
 pub struct DefaultTypesView<'a> {
     pub rows: &'a [DefaultRow],
+    pub search: SectionSearch<'a>,
 }
 
 impl View for DefaultTypesView<'_> {
@@ -287,9 +406,15 @@ impl View for DefaultTypesView<'_> {
                 .path()
                 .child(Segment::Named(row.label))
         };
+        let search = self.search;
+        let rows: Vec<&DefaultRow> = self
+            .rows
+            .iter()
+            .filter(|row| search.shows_type(row.label))
+            .collect();
         cx.scroll_vertical(|cx| {
             let mut any_focused = false;
-            for row in self.rows {
+            for row in &rows {
                 let label = if row.changed {
                     format!("{} (changed)", row.label)
                 } else {
@@ -302,42 +427,63 @@ impl View for DefaultTypesView<'_> {
                 }
             }
             if any_focused {
-                let current = self.rows.iter().position(|row| row.selected);
-                if let Some(next) = cx.step_row(current, self.rows.len()) {
-                    cx.intent(Intent::Select(path(&self.rows[next])));
+                let current = rows.iter().position(|row| row.selected);
+                if let Some(next) = cx.step_row(current, rows.len()) {
+                    cx.intent(Intent::Select(path(rows[next])));
                 }
             }
         });
     }
 }
 
-/// The fields of an action a default holds: all but its name.
+/// Which of a value's fields a form of this page shows.
+#[derive(Clone, Copy, Debug)]
+enum FieldFilter<'a> {
+    /// What a default holds of an action: all but its name.
+    Default,
+    Search(SectionSearch<'a>),
+}
+
+impl FieldFilter<'_> {
+    fn shows(&self, spec: &FieldSpec) -> bool {
+        match self {
+            Self::Default => in_default(spec),
+            Self::Search(search) => search.shows(spec),
+        }
+    }
+}
+
+/// The fields of a value that `filter` shows.
 #[derive(Debug)]
-struct DefaultFields<'a>(&'a mut ActionKind);
+struct ShownFields<'a> {
+    fields: &'a mut dyn Visit,
+    filter: FieldFilter<'a>,
+}
 
 fn in_default(spec: &FieldSpec) -> bool {
     spec.key != "name"
 }
 
-impl Visit for DefaultFields<'_> {
+impl Visit for ShownFields<'_> {
     fn visit<'a>(&'a self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldRef<'a>)) {
-        self.0.visit(&mut |spec, field| {
-            if in_default(spec) {
+        self.fields.visit(&mut |spec, field| {
+            if self.filter.shows(spec) {
                 visitor(spec, field);
             }
         });
     }
 
     fn visit_mut<'a>(&'a mut self, visitor: &mut dyn FnMut(&'static FieldSpec, FieldMut<'a>)) {
-        self.0.visit_mut(&mut |spec, field| {
-            if in_default(spec) {
+        let filter = self.filter;
+        self.fields.visit_mut(&mut |spec, field| {
+            if filter.shows(spec) {
                 visitor(spec, field);
             }
         });
     }
 
     fn ignores(&self, field: &FieldSpec) -> bool {
-        self.0.ignores(field)
+        self.fields.ignores(field)
     }
 }
 
@@ -381,7 +527,11 @@ impl View for DefaultFormView<'_> {
             }
         });
         cx.section_heading(action.action_type().label(), None, "", |_| {});
-        cx.scroll_vertical(|cx| cx.form(&mut DefaultFields(&mut action.kind)));
+        let mut fields = ShownFields {
+            fields: &mut action.kind,
+            filter: FieldFilter::Default,
+        };
+        cx.scroll_vertical(|cx| cx.form(&mut fields));
     }
 }
 
@@ -524,6 +674,7 @@ impl View for PermissionsView<'_> {
 /// One side (basic or advanced) of a settings section's form.
 pub struct SettingsSectionFormView<'a> {
     pub group: &'a mut dyn sqyre_domain::Visit,
+    pub search: SectionSearch<'a>,
     pub advanced: bool,
     pub panic: Option<PanicKeyRowView<'a>>,
     pub data: Option<(&'a DataToolsView, &'a UpdateView)>,
@@ -531,18 +682,30 @@ pub struct SettingsSectionFormView<'a> {
 
 impl View for SettingsSectionFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let search = self.search;
+        let mut fields = ShownFields {
+            fields: &mut *self.group,
+            filter: FieldFilter::Search(search),
+        };
         cx.scroll_vertical(|cx| {
             if self.advanced {
-                cx.form_advanced(self.group);
+                cx.form_advanced(&mut fields);
                 return;
             }
-            cx.form_basic(self.group);
+            if search.finds_only_advanced() {
+                cx.text("What you searched for is in the advanced settings.");
+            }
+            cx.form_basic(&mut fields);
             if let Some(panic) = self.panic.as_mut() {
                 panic.show(cx);
             }
             if let Some((data, update)) = self.data {
-                data.show(cx);
-                update.show(cx);
+                if search.shows_part(DATA_TOOLS_WORDS) {
+                    data.show(cx);
+                }
+                if search.shows_part(UPDATE_WORDS) {
+                    update.show(cx);
+                }
             }
         });
     }

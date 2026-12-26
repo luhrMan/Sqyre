@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{Action, ActionType};
+use sqyre_domain::{Action, ActionType, ActionTypeMeta};
 use sqyre_persist::Settings;
 use sqyre_ui::{Path, Segment};
 
@@ -51,6 +51,17 @@ pub(crate) fn new_action(core: &Core, action_type: ActionType) -> Action {
     };
     core.report.error(Path::root(), problem);
     blank
+}
+
+/// The names of the types that have fields to set.
+pub(crate) fn type_labels() -> impl Iterator<Item = &'static str> {
+    types().map(|meta| meta.label)
+}
+
+/// The types that have fields to set.
+fn types() -> impl Iterator<Item = &'static ActionTypeMeta> {
+    let table = sqyre_domain::action_type_table().iter();
+    table.filter(|meta| has_default_fields(&Action::blank(meta.action_type).kind))
 }
 
 /// The Action defaults section.
@@ -157,9 +168,7 @@ impl ActionDefaults {
     /// something but blank.
     pub(super) fn rows(&self, settings: &Settings) -> Vec<DefaultRow> {
         let defaults = &settings.runtime.action_defaults;
-        sqyre_domain::action_type_table()
-            .iter()
-            .filter(|meta| has_default_fields(&Action::blank(meta.action_type).kind))
+        types()
             .map(|meta| DefaultRow {
                 label: meta.label,
                 selected: meta.action_type == self.selected,

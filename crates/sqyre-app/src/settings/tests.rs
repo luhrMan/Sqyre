@@ -295,6 +295,90 @@ fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
     );
 }
 
+/// The search hides the settings it does not find, whatever part of a
+/// section they are in (settings-preferences.md).
+#[test]
+fn settings_search_hides_the_settings_it_does_not_find() {
+    use SettingsSection::{Appearance, Data, General, Sound};
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    let labelled = |section: SettingsSection, key: &str| {
+        let mut specs = section.specs().iter();
+        specs.find(|spec| spec.key == key).expect(key).label
+    };
+    let volume = labelled(Sound, "sound_volume");
+    let finish = labelled(Sound, "play_finish_sound");
+    let limit = labelled(General, "loop_limit");
+    let glow = labelled(Appearance, "run_button_glow");
+    let border = labelled(Appearance, "window_border");
+    let scale = labelled(Appearance, "ui_scale");
+    let colours = labelled(Appearance, "action_colors");
+    let running: &str = &format!("Sqyre {}", crate::VERSION);
+    // The query, the section it opens, and what it shows and hides there.
+    let cases: [(&str, SettingsSection, &[&str], &[&str]); 9] = [
+        ("volume", Sound, &[volume], &[finish]),
+        // Its title: all of it.
+        ("sound", Sound, &[volume, finish], &[]),
+        // A word of its help.
+        ("halo", Appearance, &[glow], &[border, scale]),
+        // The title of a group: all of the group.
+        ("window", Appearance, &[border, glow], &[scale]),
+        // A setting inside another, under Advanced.
+        ("control flow", Appearance, &[colours], &[border]),
+        // Only a keyword: all of the section.
+        ("behavior", General, &[limit, "Record key"], &[]),
+        ("panic", General, &["Record key"], &[limit]),
+        ("restore from", Data, &["Restore from backup"], &[running]),
+        ("changelog", Data, &[running], &["Back up now"]),
+    ];
+    for (query, section, shown, hidden) in cases {
+        harness.type_into_label("Search settings", query);
+        harness.run_steps(2);
+        harness.click_label(section.label());
+        harness.run_steps(2);
+        for label in shown {
+            assert!(!harness.label_rects(label).is_empty(), "{query}: {label}");
+        }
+        for label in hidden {
+            assert!(harness.label_rects(label).is_empty(), "{query}: {label}");
+        }
+        harness.click_label("Clear search");
+        harness.run_steps(2);
+    }
+}
+
+/// A match under Advanced opens the closed right panel, and the middle
+/// says where it is; a section asked for from outside shows whole.
+#[test]
+fn settings_search_opens_the_advanced_settings_it_finds() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.state_mut().core.settings.value.ui.right_panel_open = false;
+    harness.type_into_label("Search settings", "diagnostic");
+    harness.run_steps(2);
+    let state = harness.state_mut();
+    assert!(state.core.settings.value.ui.right_panel_open);
+    assert_eq!(state.settings.selected, SettingsSection::General);
+    let said = harness.rects_containing("is in the advanced settings");
+    assert!(!said.is_empty(), "the middle says so");
+
+    let asked = vec![crate::request::Request::Select(
+        SettingsSection::Data.path(),
+    )];
+    harness.state_mut().carry_out(asked);
+    harness.run_steps(2);
+    let page = &harness.state().settings;
+    assert_eq!(page.selected, SettingsSection::Data);
+    assert!(page.query.is_empty(), "the search is dropped");
+    assert_eq!(page.sections, SettingsSection::ALL);
+}
+
 /// A section opened from outside the page may be one the search hides:
 /// no shown row is selected, so ↓ starts at the first (lists.md).
 #[test]
