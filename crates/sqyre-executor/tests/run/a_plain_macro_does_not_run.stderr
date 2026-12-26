@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+ --> tests/run/a_plain_macro_does_not_run.rs:5:43
+  |
+5 |     let _ = run(&EntityName::new("Farm"), macro_, kit);
+  |             ---                           ^^^^^^ expected `&RunnableMacro`, found `&Macro`
+  |             |
+  |             arguments to this function are incorrect
+  |
+  = note: expected reference `&sqyre_validate::runnable::RunnableMacro`
+             found reference `&sqyre_domain::Macro`
+note: function defined here
+ --> src/run.rs
+  |
+  | pub fn run(
+  |        ^^^

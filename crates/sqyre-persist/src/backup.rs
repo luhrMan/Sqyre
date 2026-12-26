@@ -1,992 +1,459 @@
-//! Full data-directory backup / restore as zip archives under `{sqyre_dir}/backups/`.
+//! Backups: zip archives of the data folder, and putting one back.
 //!
+//! Restoring is two halves. [`Backups::open`] unpacks an archive beside the
+//! live data and checks it, touching nothing (slow: run it on a job).
+//! [`OpenedBackup::restore`] then only moves files, all or none, and what it
+//! replaces waits in the trash like any deleted file.
 
+#[cfg(test)]
+mod tests;
+
+use crate::dirs::LOGS_FOLDER;
+use crate::error::at;
+use crate::files::{self, confined_join, FileError, Moved, TrashDir, TRASH_FOLDER};
+use crate::{DataDir, EncodeError, Library, PersistError, Settings, SettingsError, DB_FILE};
+use sqyre_domain::{Entities, Kind, NameKey, Program};
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
-use std::path::{Component, Path, PathBuf};
-use std::process;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-use parking_lot::Mutex;
-
 use thiserror::Error;
 use zip::read::ZipReadOptions;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::database::Database;
-use crate::import::{merge_databases_prefer_imported, ImportMode};
-use crate::paths::{backup_dir_override, db_path, sqyre_dir, DB_FILE, SETTINGS_FILE};
-use crate::settings::UserSettings;
+/// The backups folder in the data folder, unless the user chose another.
+const BACKUPS_FOLDER: &str = "backups";
+const NAME_PREFIX: &str = "sqyre-backup-";
+const NAME_SUFFIX: &str = ".zip";
 
-const BACKUPS_SUBDIR: &str = "backups";
-const BACKUP_PREFIX: &str = "sqyre-backup-";
-const BACKUP_SUFFIX: &str = ".zip";
+/// The most files one archive may hold, and the most they may unpack to:
+/// an archive from elsewhere must not fill the disk.
+const MAX_FILES: usize = 10_000;
+const MAX_UNPACKED_BYTES: u64 = 512 * 1024 * 1024;
 
-/// Max on-disk size of a backup `.zip` before restore refuses to open it.
-const MAX_ARCHIVE_FILE_BYTES: usize = 256 * 1024 * 1024;
-/// Max number of zip entries (files + directory markers) in one archive.
-const MAX_ARCHIVE_ENTRIES: usize = 10_000;
-/// Max total uncompressed payload when creating or extracting a backup.
-const MAX_EXPANDED_BYTES: usize = 512 * 1024 * 1024;
-
-/// Files / dirs under the data directory that are never included in a backup.
-const SKIP_NAMES: &[&str] = &[
-    BACKUPS_SUBDIR,
-    "sqyre.lock",
-    "crash.log",
-    "diag.log",
-    "last_site.txt",
-];
-
+/// Why a backup could not be made or put back.
 #[derive(Debug, Error)]
 pub enum BackupError {
     #[error(transparent)]
-    Io(#[from] io::Error),
+    Persist(Box<PersistError>),
     #[error(transparent)]
+    File(Box<FileError>),
+    #[error("the archive could not be read or written: {0}")]
     Zip(#[from] zip::result::ZipError),
-    #[error("{0}")]
-    Message(String),
+    #[error("a backup holds at most {MAX_FILES} files")]
+    TooManyFiles,
+    #[error("a backup holds at most {} MB", MAX_UNPACKED_BYTES / (1024 * 1024))]
+    TooLarge,
+    #[error("the archive is not a Sqyre backup: it holds no {DB_FILE}")]
+    NotABackup,
+    #[error("the archive's settings do not load: {0}")]
+    Settings(#[from] SettingsError),
+    #[error("the library to merge into does not load: {0}")]
+    LiveLibrary(#[source] Box<PersistError>),
 }
 
-pub type Result<T> = std::result::Result<T, BackupError>;
-
-/// `{sqyre_dir}/backups`, or the user's custom backups folder.
-pub fn backups_dir() -> PathBuf {
-    if let Some(p) = backup_dir_override() {
-        return p;
+impl From<PersistError> for BackupError {
+    fn from(error: PersistError) -> Self {
+        Self::Persist(Box::new(error))
     }
-    sqyre_dir().join(BACKUPS_SUBDIR)
 }
 
-/// Whether `name` looks like a Sqyre-managed backup archive.
-fn is_backup_filename(name: &str) -> bool {
-    name.starts_with(BACKUP_PREFIX) && name.ends_with(BACKUP_SUFFIX)
-}
-
-fn unix_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
-}
-
-/// Format `YYYYMMDD-HHMMSS` in UTC from a unix timestamp (no external time crate).
-fn format_timestamp(secs: u64) -> String {
-    // Civil calendar from unix days (Howard Hinnant algorithm).
-    let days = (secs / 86_400) as i64;
-    let tod = secs % 86_400;
-    let hour = tod / 3600;
-    let min = (tod % 3600) / 60;
-    let sec = tod % 60;
-
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = (z - era * 146_097) as u64;
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
-    let y = yoe as i64 + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = if m <= 2 { y + 1 } else { y };
-
-    format!("{y:04}{m:02}{d:02}-{hour:02}{min:02}{sec:02}")
-}
-
-fn should_skip_entry(name: &str) -> bool {
-    SKIP_NAMES.contains(&name)
-}
-
-/// Serializes backup create/restore so concurrent callers cannot interleave
-/// writes to the same scratch and archive directories.
-static BACKUP_OPS_LOCK: Mutex<()> = Mutex::new(());
-
-/// Unique suffix for restore scratch directories (`pid` + subsecond time).
-fn unique_scratch_suffix() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!("{}-{nanos}", process::id())
-}
-
-fn reject_if_archive_too_large(bytes: u64) -> Result<()> {
-    if bytes as usize > MAX_ARCHIVE_FILE_BYTES {
-        return Err(BackupError::Message(format!(
-            "backup archive too large ({} bytes; max {MAX_ARCHIVE_FILE_BYTES})",
-            bytes
-        )));
+impl From<FileError> for BackupError {
+    fn from(error: FileError) -> Self {
+        Self::File(Box::new(error))
     }
-    Ok(())
 }
 
-fn reject_if_too_many_entries(count: usize) -> Result<()> {
-    if count > MAX_ARCHIVE_ENTRIES {
-        return Err(BackupError::Message(format!(
-            "backup has too many entries ({count}; max {MAX_ARCHIVE_ENTRIES})"
-        )));
+impl From<EncodeError> for BackupError {
+    fn from(error: EncodeError) -> Self {
+        PersistError::from(error).into()
     }
-    Ok(())
 }
 
-fn reject_if_expanded_too_large(total: usize) -> Result<()> {
-    if total > MAX_EXPANDED_BYTES {
-        return Err(BackupError::Message(format!(
-            "backup expanded size exceeds limit ({total} bytes; max {MAX_EXPANDED_BYTES})"
-        )));
-    }
-    Ok(())
+type Result<T> = std::result::Result<T, BackupError>;
+
+/// What a restore does with what is there now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RestoreMode {
+    /// The archive replaces everything.
+    Overwrite,
+    /// The archive wins where both have something; the rest stays.
+    Merge,
 }
 
-fn copy_with_expanded_limit<R: Read, W: Write>(
-    reader: &mut R,
-    writer: &mut W,
-    expanded_total: &mut usize,
-) -> Result<()> {
-    let mut buf = [0u8; 8192];
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
-        }
-        *expanded_total = expanded_total.saturating_add(n);
-        reject_if_expanded_too_large(*expanded_total)?;
-        writer.write_all(&buf[..n])?;
-    }
-    Ok(())
+/// One data folder's backups, and the folder they are kept in.
+#[derive(Debug, Clone)]
+pub struct Backups {
+    data: DataDir,
+    folder: PathBuf,
 }
 
-/// Walk `root`, collecting relative file paths to include in the archive.
-fn collect_files(root: &Path) -> Result<Vec<PathBuf>> {
-    let mut out = Vec::new();
-    let mut stack = vec![root.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            // Only skip top-level names under the data dir.
-            if dir == root && should_skip_entry(&name) {
-                continue;
-            }
-            let file_type = entry.file_type()?;
-            if file_type.is_symlink() {
-                continue;
-            }
-            if file_type.is_dir() {
-                stack.push(path);
-            } else if file_type.is_file() {
-                let rel = path
-                    .strip_prefix(root)
-                    .map_err(|e| BackupError::Message(e.to_string()))?
-                    .to_path_buf();
-                out.push(rel);
-            }
-        }
-    }
-    out.sort();
-    reject_if_too_many_entries(out.len())?;
-    let mut expanded_total = 0usize;
-    for rel in &out {
-        let len = fs::metadata(root.join(rel))?.len() as usize;
-        expanded_total = expanded_total.saturating_add(len);
-        reject_if_expanded_too_large(expanded_total)?;
-    }
-    Ok(out)
-}
-
-/// Create a zip of the data directory; returns the path of the new archive.
-///
-/// Skips `backups/`, lock, and diagnostic logs. Builds via temp file + rename.
-pub fn create_backup() -> Result<PathBuf> {
-    let _guard = BACKUP_OPS_LOCK.lock();
-    let root = sqyre_dir();
-    if !root.exists() {
-        return Err(BackupError::Message(format!(
-            "data directory does not exist: {}",
-            root.display()
-        )));
-    }
-
-    let dest_dir = backups_dir();
-    fs::create_dir_all(&dest_dir)?;
-
-    let stamp = format_timestamp(unix_now());
-    let final_name = format!("{BACKUP_PREFIX}{stamp}{BACKUP_SUFFIX}");
-    let final_path = dest_dir.join(&final_name);
-    let tmp_path = dest_dir.join(format!("{final_name}.tmp"));
-
-    let files = collect_files(&root)?;
-    let write = || -> Result<()> {
-        let file = File::create(&tmp_path)?;
-        let mut zip = ZipWriter::new(file);
-        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-
-        let mut buf = Vec::new();
-        let mut expanded_total = 0usize;
-        for rel in &files {
-            let abs = root.join(rel);
-            let mut src = File::open(&abs)?;
-            buf.clear();
-            src.read_to_end(&mut buf)?;
-            expanded_total = expanded_total.saturating_add(buf.len());
-            reject_if_expanded_too_large(expanded_total)?;
-            // Zip paths use forward slashes.
-            let name = rel
-                .components()
-                .map(|c| c.as_os_str().to_string_lossy())
-                .collect::<Vec<_>>()
-                .join("/");
-            zip.start_file(name, opts)?;
-            zip.write_all(&buf)?;
-        }
-        zip.finish()?;
-        Ok(())
-    };
-
-    if let Err(e) = write() {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e);
-    }
-    if let Err(e) = fs::rename(&tmp_path, &final_path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(e.into());
-    }
-    Ok(final_path)
-}
-
-/// List managed backup archives, newest first (by filename).
-pub fn list_backups() -> Result<Vec<PathBuf>> {
-    let dir = backups_dir();
-    if !dir.exists() {
-        return Ok(Vec::new());
-    }
-    let mut paths = Vec::new();
-    for entry in fs::read_dir(&dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if !path.is_file() {
-            continue;
-        }
-        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-            continue;
+impl Backups {
+    /// The backups of `data` in `chosen`, or in the data folder when that
+    /// is blank.
+    pub fn new(data: &DataDir, chosen: &str) -> Self {
+        let folder = match chosen.trim() {
+            "" => data.path().join(BACKUPS_FOLDER),
+            chosen => PathBuf::from(chosen),
         };
-        if is_backup_filename(name) {
-            paths.push(path);
-        }
-    }
-    paths.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
-    Ok(paths)
-}
-
-/// Delete oldest managed backups beyond `max_keep`.
-pub fn prune_backups(max_keep: usize) -> Result<()> {
-    if max_keep == 0 {
-        return Ok(());
-    }
-    let paths = list_backups()?;
-    if paths.len() <= max_keep {
-        return Ok(());
-    }
-    for path in paths.into_iter().skip(max_keep) {
-        fs::remove_file(path)?;
-    }
-    Ok(())
-}
-
-/// Reject zip entries that would escape the destination via `..` or absolute paths.
-fn safe_extract_path(dest: &Path, name: &str) -> Result<PathBuf> {
-    let rel = Path::new(name);
-    if rel.is_absolute() {
-        return Err(BackupError::Message(format!(
-            "backup entry has absolute path: {name}"
-        )));
-    }
-    for c in rel.components() {
-        match c {
-            Component::Normal(_) | Component::CurDir => {}
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(BackupError::Message(format!(
-                    "backup entry has unsafe path: {name}"
-                )));
-            }
-        }
-    }
-    Ok(dest.join(rel))
-}
-
-fn is_restore_scratch_name(name: &str) -> bool {
-    name.starts_with(".restore-staging-") || name.starts_with(".restore-prev-")
-}
-
-/// Extract and validate a backup zip into `staging`. Caller removes `staging` on error.
-fn extract_backup_to_staging(zip_path: &Path, staging: &Path) -> Result<()> {
-    fs::create_dir_all(staging)?;
-    let file = File::open(zip_path)?;
-    let mut archive = ZipArchive::new(file)?;
-    reject_if_too_many_entries(archive.len())?;
-    // Declared-size pre-check; copy_with_expanded_limit still bounds the actual
-    // bytes written in case entries under-declare.
-    if let Some(size) = archive.decompressed_size() {
-        if size > MAX_EXPANDED_BYTES as u128 {
-            return Err(BackupError::Message(format!(
-                "backup expanded size exceeds limit ({size} bytes; max {MAX_EXPANDED_BYTES})"
-            )));
-        }
-    }
-    let mut expanded_total = 0usize;
-    for i in 0..archive.len() {
-        let mut entry = archive
-            .by_index_with_options(i, ZipReadOptions::new().enforce_header_consistency(true))?;
-        let name = entry.name()?.into_owned();
-        if name.ends_with('/') {
-            let dir = safe_extract_path(staging, name.trim_end_matches('/'))?;
-            fs::create_dir_all(dir)?;
-            continue;
-        }
-        let out_path = safe_extract_path(staging, &name)?;
-        if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let mut out = File::create(&out_path)?;
-        copy_with_expanded_limit(&mut entry, &mut out, &mut expanded_total)?;
-    }
-    let db_file = staging.join(DB_FILE);
-    if !db_file.is_file() {
-        return Err(BackupError::Message(
-            "backup is missing db.yaml (refusing restore)".into(),
-        ));
-    }
-    let db_text = fs::read_to_string(&db_file)?;
-    Database::from_yaml_with_warnings(&db_text)
-        .map_err(|e| BackupError::Message(format!("restored db.yaml is invalid: {e}")))?;
-    sanitize_staged_settings(&staging.join(SETTINGS_FILE))?;
-    Ok(())
-}
-
-/// `sqyre_dir` is machine-local: an imported archive must not redirect the
-/// data directory (the runtime override + XDG pointer would keep the attack
-/// across restarts). Parse the staged `settings.yaml` — rejecting the restore
-/// when it fails like an invalid db.yaml — and replace the field with the
-/// live install's value, preserving a legitimately relocated data dir.
-fn sanitize_staged_settings(path: &Path) -> Result<()> {
-    if !path.is_file() {
-        return Ok(());
-    }
-    // Staging happens before the live tree is moved aside, so the current
-    // settings are still readable here.
-    let live_dir = UserSettings::load_from_path(crate::settings_path())
-        .map(|s| s.data.sqyre_dir)
-        .unwrap_or_default();
-    let mut settings = UserSettings::load_from_path(path)
-        .map_err(|e| BackupError::Message(format!("restored settings.yaml is invalid: {e}")))?;
-    if settings.data.sqyre_dir.trim() == live_dir.trim() {
-        return Ok(());
-    }
-    settings.data.sqyre_dir = live_dir;
-    settings
-        .save_to_path(path)
-        .map_err(|e| BackupError::Message(format!("failed to sanitize settings.yaml: {e}")))
-}
-
-/// Import a backup archive using [`ImportMode`].
-pub fn import_backup(zip_path: &Path, mode: ImportMode) -> Result<()> {
-    match mode {
-        ImportMode::Overwrite => restore_backup(zip_path),
-        ImportMode::Merge => merge_backup(zip_path),
-    }
-}
-
-/// Extract a backup zip into the current data directory (full overwrite).
-///
-/// Staging + snapshot commit: the zip is fully extracted to a temporary staging
-/// directory first; on success, the live data tree (except `backups/` and restore
-/// scratch dirs) is moved aside and replaced. On any failure before commit, the
-/// live directory is left unchanged. After a successful commit the previous
-/// snapshot is deleted.
-pub fn restore_backup(zip_path: &Path) -> Result<()> {
-    let _guard = BACKUP_OPS_LOCK.lock();
-    if !zip_path.is_file() {
-        return Err(BackupError::Message(format!(
-            "backup file not found: {}",
-            zip_path.display()
-        )));
-    }
-    reject_if_archive_too_large(fs::metadata(zip_path)?.len())?;
-    let dest = sqyre_dir();
-    fs::create_dir_all(&dest)?;
-
-    let tag = unique_scratch_suffix();
-    let staging = dest.join(format!(".restore-staging-{tag}"));
-    let prev = dest.join(format!(".restore-prev-{tag}"));
-    // Clean leftovers from interrupted runs.
-    let _ = fs::remove_dir_all(&staging);
-    let _ = fs::remove_dir_all(&prev);
-
-    if let Err(e) = extract_backup_to_staging(zip_path, &staging) {
-        let _ = fs::remove_dir_all(&staging);
-        return Err(e);
-    }
-
-    // Move live entries aside (except backups/ and restore scratch).
-    fs::create_dir_all(&prev)?;
-    for entry in fs::read_dir(&dest)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name_str = name.to_string_lossy();
-        if name_str == BACKUPS_SUBDIR || is_restore_scratch_name(&name_str) {
-            continue;
-        }
-        let from = entry.path();
-        let to = prev.join(&name);
-        fs::rename(&from, &to).map_err(|e| {
-            // Best-effort rollback of partial move.
-            let _ = rollback_prev(&prev, &dest);
-            let _ = fs::remove_dir_all(&staging);
-            BackupError::Message(format!(
-                "failed to snapshot {} before restore: {e}",
-                from.display()
-            ))
-        })?;
-    }
-
-    // Commit staging into live dir.
-    for entry in fs::read_dir(&staging)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let from = entry.path();
-        let to = dest.join(&name);
-        if let Err(e) = fs::rename(&from, &to) {
-            let _ = rollback_prev(&prev, &dest);
-            let _ = fs::remove_dir_all(&staging);
-            return Err(BackupError::Message(format!(
-                "failed to commit restore entry {}: {e}",
-                name.to_string_lossy()
-            )));
+        Self {
+            data: data.clone(),
+            folder,
         }
     }
 
-    let _ = fs::remove_dir_all(&staging);
-    let _ = fs::remove_dir_all(&prev);
-    Ok(())
-}
-
-/// Merge a backup into the live data directory.
-///
-/// - `db.yaml`: deep-merge preferring imported macros/programs
-/// - `settings.yaml`: replace from archive when present
-/// - other files: copy from archive over live (live-only paths kept)
-fn merge_backup(zip_path: &Path) -> Result<()> {
-    let _guard = BACKUP_OPS_LOCK.lock();
-    if !zip_path.is_file() {
-        return Err(BackupError::Message(format!(
-            "backup file not found: {}",
-            zip_path.display()
-        )));
-    }
-    reject_if_archive_too_large(fs::metadata(zip_path)?.len())?;
-    let dest = sqyre_dir();
-    fs::create_dir_all(&dest)?;
-
-    let tag = unique_scratch_suffix();
-    let staging = dest.join(format!(".restore-staging-{tag}"));
-    let _ = fs::remove_dir_all(&staging);
-
-    if let Err(e) = extract_backup_to_staging(zip_path, &staging) {
-        let _ = fs::remove_dir_all(&staging);
-        return Err(e);
+    pub fn folder(&self) -> &Path {
+        &self.folder
     }
 
-    let commit = || -> Result<()> {
-        let live_db = Database::load_default().map_err(|e| {
-            BackupError::Message(format!("failed to load live db.yaml for merge: {e}"))
-        })?;
-        let imported_db = Database::load_from_path(staging.join(DB_FILE)).map_err(|e| {
-            BackupError::Message(format!("failed to load imported db.yaml for merge: {e}"))
-        })?;
-        let merged = merge_databases_prefer_imported(&live_db, &imported_db)
-            .map_err(|e| BackupError::Message(format!("db merge failed: {e}")))?;
-        merged
-            .save_to_path(db_path())
-            .map_err(|e| BackupError::Message(format!("failed to write merged db.yaml: {e}")))?;
+    /// Whether the entry `name` of the data folder is not part of a
+    /// backup, and so stays through a restore: backups themselves
+    /// (wherever in it the user keeps them), deleted files, logs.
+    fn stays(&self, name: &Path) -> bool {
+        [BACKUPS_FOLDER, TRASH_FOLDER, LOGS_FOLDER]
+            .iter()
+            .any(|kept| name == Path::new(kept))
+            || self.folder.starts_with(self.data.path().join(name))
+    }
 
-        let staged_settings = staging.join(SETTINGS_FILE);
-        if staged_settings.is_file() {
-            fs::copy(&staged_settings, dest.join(SETTINGS_FILE))?;
+    /// Archive the data folder as of `now`, returning the new file. It
+    /// appears under its name only once whole.
+    pub fn create(&self, now: SystemTime) -> Result<PathBuf> {
+        let files = files_under(self.data.path(), &|name| self.stays(name))?;
+        fs::create_dir_all(&self.folder).map_err(at(&self.folder))?;
+        let name = format!("{NAME_PREFIX}{}{NAME_SUFFIX}", timestamp(now));
+        let path = self.folder.join(&name);
+        let partial = self.folder.join(format!("{name}.tmp"));
+        let written = self
+            .write_archive(&partial, &files)
+            .and_then(|()| Ok(fs::rename(&partial, &path).map_err(at(&path))?));
+        if let Err(error) = written {
+            // The backup already failed; a partial file is only clutter.
+            let _ = fs::remove_file(&partial);
+            return Err(error);
         }
-
-        merge_copy_tree(&staging, &dest)?;
-        Ok(())
-    };
-
-    let result = commit();
-    let _ = fs::remove_dir_all(&staging);
-    result
-}
-
-/// Copy files from `src` into `dest`, overwriting on conflict. Skips `db.yaml`
-/// (already written merged), `backups/`, and restore scratch dirs. Live-only
-/// paths are left untouched.
-fn merge_copy_tree(src: &Path, dest: &Path) -> Result<()> {
-    let mut stack = vec![src.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        for entry in fs::read_dir(&dir)? {
-            let entry = entry?;
-            let path = entry.path();
-            let name = entry.file_name();
-            let name_str = name.to_string_lossy();
-            let rel = path
-                .strip_prefix(src)
-                .map_err(|e| BackupError::Message(e.to_string()))?;
-
-            // Top-level skips under the staging root.
-            if dir == src
-                && (name_str == BACKUPS_SUBDIR
-                    || name_str == DB_FILE
-                    || is_restore_scratch_name(&name_str))
-            {
-                continue;
-            }
-
-            let file_type = entry.file_type()?;
-            if file_type.is_symlink() {
-                continue;
-            }
-            let target = dest.join(rel);
-            if file_type.is_dir() {
-                fs::create_dir_all(&target)?;
-                stack.push(path);
-            } else if file_type.is_file() {
-                if let Some(parent) = target.parent() {
-                    fs::create_dir_all(parent)?;
-                }
-                fs::copy(&path, &target)?;
-            }
-        }
+        Ok(path)
     }
-    Ok(())
-}
 
-fn rollback_prev(prev: &Path, dest: &Path) -> Result<()> {
-    if !prev.exists() {
-        return Ok(());
-    }
-    for entry in fs::read_dir(prev)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let from = entry.path();
-        let to = dest.join(&name);
-        if to.exists() {
-            if to.is_dir() {
-                let _ = fs::remove_dir_all(&to);
+    fn write_archive(&self, path: &Path, files: &[PathBuf]) -> Result<()> {
+        let mut zip = ZipWriter::new(File::create(path).map_err(at(path))?);
+        for file in files {
+            // A PNG is compressed already.
+            let method = if file.extension().is_some_and(|ext| ext == "png") {
+                CompressionMethod::Stored
             } else {
-                let _ = fs::remove_file(&to);
+                CompressionMethod::Deflated
+            };
+            let parts: Vec<_> = file.iter().map(|part| part.to_string_lossy()).collect();
+            zip.start_file(
+                parts.join("/"),
+                SimpleFileOptions::default().compression_method(method),
+            )?;
+            let source = self.data.path().join(file);
+            let mut reader = File::open(&source).map_err(at(&source))?;
+            io::copy(&mut reader, &mut zip).map_err(at(&source))?;
+        }
+        let file = zip.finish()?;
+        file.sync_all().map_err(at(path))?;
+        Ok(())
+    }
+
+    /// Every backup in the folder, newest first.
+    pub fn list(&self) -> Result<Vec<PathBuf>> {
+        let entries = match fs::read_dir(&self.folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(at(&self.folder)(e).into()),
+        };
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(at(&self.folder))?;
+            if let Ok(name) = entry.file_name().into_string() {
+                if name.starts_with(NAME_PREFIX) && name.ends_with(NAME_SUFFIX) {
+                    names.push(name);
+                }
             }
         }
-        fs::rename(&from, &to)?;
+        // The timestamp in the name sorts by age.
+        names.sort_unstable_by(|a, b| b.cmp(a));
+        Ok(names.iter().map(|name| self.folder.join(name)).collect())
     }
-    let _ = fs::remove_dir_all(prev);
+
+    /// Delete the oldest backups past the newest `keep`.
+    pub fn prune(&self, keep: usize) -> Result<()> {
+        for path in self.list()?.into_iter().skip(keep.max(1)) {
+            fs::remove_file(&path).map_err(at(&path))?;
+        }
+        Ok(())
+    }
+
+    /// Unpack `archive` and check that its library and settings load.
+    /// Nothing live changes.
+    pub fn open(&self, archive: &Path) -> Result<OpenedBackup> {
+        let trash = TrashDir::for_commit(&self.data);
+        // In the trash, so one left behind by a crash is pruned with it.
+        let unpacked = DataDir::at(trash.ensure()?.join("unpacked"));
+        let opened = OpenedBackup {
+            backups: self.clone(),
+            trash,
+            unpacked,
+        };
+        unpack(archive, opened.unpacked.path())?;
+        if !opened.unpacked.db_file().is_file() {
+            return Err(BackupError::NotABackup);
+        }
+        Library::load(&opened.unpacked)?;
+        Settings::load(&opened.unpacked)?;
+        Ok(opened)
+    }
+}
+
+/// An archive unpacked and checked, ready to be put back. Dropping it
+/// without restoring leaves everything as it was.
+#[derive(Debug)]
+pub struct OpenedBackup {
+    backups: Backups,
+    trash: TrashDir,
+    unpacked: DataDir,
+}
+
+impl OpenedBackup {
+    /// Put the archive's files in place of the live ones. When a file
+    /// cannot be moved, those already moved go back.
+    pub fn restore(self, mode: RestoreMode) -> Result<()> {
+        let data = &self.backups.data;
+        self.keep_this_machines_settings()?;
+        if mode == RestoreMode::Merge {
+            let mut live =
+                Library::load(data).map_err(|error| BackupError::LiveLibrary(Box::new(error)))?;
+            merge(&mut live, &Library::load(&self.unpacked)?);
+            let text = live.to_yaml()?;
+            crate::fs::atomic_write(&self.unpacked.db_file(), text.as_bytes())?;
+        }
+        let stays = |name: &Path| self.backups.stays(name);
+        let incoming = files_under(self.unpacked.path(), &stays)?;
+        // Where each incoming file lands, and the live files that make
+        // way: every one, or in a merge those landed on.
+        let places: Vec<PathBuf> = match mode {
+            RestoreMode::Overwrite => incoming.clone(),
+            RestoreMode::Merge => incoming
+                .iter()
+                .map(|file| spelled_as_live(data.path(), file))
+                .collect(),
+        };
+        let replaced: Vec<PathBuf> = match mode {
+            RestoreMode::Overwrite => files_under(data.path(), &stays)?,
+            RestoreMode::Merge => places
+                .iter()
+                .filter(|place| data.path().join(place).exists())
+                .cloned()
+                .collect(),
+        };
+        let old = self.trash.ensure()?.join("replaced");
+        let mut moves = Vec::new();
+        for file in &replaced {
+            moves.push(Moved {
+                from: data.path().join(file),
+                to: confined_join(&old, file)?,
+            });
+        }
+        for (file, place) in incoming.iter().zip(&places) {
+            moves.push(Moved {
+                from: self.unpacked.path().join(file),
+                to: confined_join(data.path(), place)?,
+            });
+        }
+        Ok(files::apply_moves(&moves)?)
+    }
+
+    /// The backups folder and when the last backup was made are this
+    /// machine's: an archive brings neither.
+    fn keep_this_machines_settings(&self) -> Result<()> {
+        if !self.unpacked.settings_file().is_file() {
+            return Ok(());
+        }
+        let live = Settings::load(&self.backups.data)
+            .map(|settings| settings.data)
+            .unwrap_or_default();
+        let mut settings = Settings::load(&self.unpacked)?;
+        settings.data.backup_dir = live.backup_dir;
+        settings.data.last_backup_unix = live.last_backup_unix;
+        Ok(settings.save(&self.unpacked)?)
+    }
+}
+
+impl Drop for OpenedBackup {
+    fn drop(&mut self) {
+        // Empty after a restore. What cannot be removed now is pruned
+        // with the trash.
+        let _ = fs::remove_dir_all(self.unpacked.path());
+        let _ = fs::remove_dir(self.trash.path());
+    }
+}
+
+/// Every file under `root`, relative to it, but for the top-level entries
+/// `skip` names. Links are not followed.
+fn files_under(root: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let mut bytes = 0;
+    let mut folders = vec![PathBuf::new()];
+    while let Some(folder) = folders.pop() {
+        let path = root.join(&folder);
+        for entry in fs::read_dir(&path).map_err(at(&path))? {
+            let entry = entry.map_err(at(&path))?;
+            let relative = folder.join(entry.file_name());
+            if folder.as_os_str().is_empty() && skip(&relative) {
+                continue;
+            }
+            let meta = entry.metadata().map_err(at(entry.path()))?;
+            if meta.is_dir() {
+                folders.push(relative);
+            } else if meta.is_file() {
+                files.push(relative);
+                bytes += meta.len();
+            }
+            check_size(files.len(), bytes)?;
+        }
+    }
+    files.sort_unstable();
+    Ok(files)
+}
+
+fn check_size(files: usize, bytes: u64) -> Result<()> {
+    if files > MAX_FILES {
+        return Err(BackupError::TooManyFiles);
+    }
+    if bytes > MAX_UNPACKED_BYTES {
+        return Err(BackupError::TooLarge);
+    }
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::paths::with_sqyre_dir_override;
-
-    #[test]
-    fn format_timestamp_epoch() {
-        assert_eq!(format_timestamp(0), "19700101-000000");
-        // 2024-03-15 12:34:56 UTC
-        assert_eq!(format_timestamp(1_710_506_096), "20240315-123456");
-    }
-
-    #[test]
-    fn create_list_prune_restore_roundtrip() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(data.join("images/icons"))?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        fs::write(data.join(SETTINGS_FILE), "data:\n  backup_enabled: false\n")?;
-        fs::write(data.join("images/icons/a.png"), b"png")?;
-        fs::write(data.join("crash.log"), "ignore")?;
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            let path = create_backup()?;
-            assert!(path.exists());
-            assert!(is_backup_filename(
-                path.file_name().and_then(|n| n.to_str()).unwrap()
-            ));
-
-            // Extra managed archives to exercise prune (filenames sort newest-first).
-            let backups = backups_dir();
-            fs::write(backups.join("sqyre-backup-20000101-000000.zip"), b"old")?;
-            fs::write(backups.join("sqyre-backup-20990101-000000.zip"), b"new")?;
-            fs::write(backups.join("notes.txt"), b"keep")?;
-            prune_backups(2)?;
-            let listed = list_backups()?;
-            assert_eq!(listed.len(), 2);
-            assert!(backups.join("notes.txt").exists());
-            assert!(!backups.join("sqyre-backup-20000101-000000.zip").exists());
-
-            // Wipe user data and restore the real archive.
-            fs::remove_file(data.join(DB_FILE))?;
-            fs::remove_file(data.join("images/icons/a.png"))?;
-            restore_backup(&path)?;
-            assert_eq!(
-                fs::read_to_string(data.join(DB_FILE)).unwrap(),
-                "macros: {}\nprograms: {}\n"
-            );
-            assert_eq!(fs::read(data.join("images/icons/a.png")).unwrap(), b"png");
-            assert!(!ZipArchive::new(File::open(&path)?)?
-                .file_names()
-                .filter_map(|n| n.ok())
-                .any(|n| n == "crash.log"));
-            Ok(())
-        })
-    }
-
-    #[test]
-    fn restore_rejects_archive_without_db_yaml_and_keeps_live_data() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(&data)?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        let original = fs::read_to_string(data.join(DB_FILE)).unwrap();
-
-        let bad_zip = tmp.path().join("bad.zip");
-        {
-            let file = File::create(&bad_zip)?;
-            let mut zip = ZipWriter::new(file);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            zip.start_file(SETTINGS_FILE, opts)?;
-            zip.write_all(b"data:\n  backup_enabled: false\n")?;
-            zip.finish()?;
+fn unpack(archive: &Path, into: &Path) -> Result<()> {
+    let file = File::open(archive).map_err(at(archive))?;
+    let mut zip = ZipArchive::new(file)?;
+    let mut bytes = 0;
+    check_size(zip.len(), bytes)?;
+    fs::create_dir_all(into).map_err(at(into))?;
+    for index in 0..zip.len() {
+        let options = ZipReadOptions::new().enforce_header_consistency(true);
+        let entry = zip.by_index_with_options(index, options)?;
+        let name = entry.name()?.into_owned();
+        let path = confined_join(into, Path::new(&name))?;
+        if name.ends_with('/') {
+            fs::create_dir_all(&path).map_err(at(&path))?;
+            continue;
         }
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            let err = restore_backup(&bad_zip).unwrap_err();
-            assert!(err.to_string().contains("missing db.yaml"), "got {err}");
-            assert_eq!(fs::read_to_string(data.join(DB_FILE)).unwrap(), original);
-            Ok(())
-        })?;
-        Ok(())
-    }
-
-    #[test]
-    fn safe_extract_rejects_traversal() {
-        let dest = Path::new("/tmp/dest");
-        assert!(safe_extract_path(dest, "../etc/passwd").is_err());
-        assert!(safe_extract_path(dest, "/etc/passwd").is_err());
-        assert!(safe_extract_path(dest, "images/icons/a.png").is_ok());
-    }
-
-    #[test]
-    fn restore_limits_reject_oversized_archive_and_too_many_entries() {
-        assert!(reject_if_archive_too_large(MAX_ARCHIVE_FILE_BYTES as u64).is_ok());
-        assert!(reject_if_archive_too_large(MAX_ARCHIVE_FILE_BYTES as u64 + 1).is_err());
-
-        assert!(reject_if_too_many_entries(MAX_ARCHIVE_ENTRIES).is_ok());
-        assert!(reject_if_too_many_entries(MAX_ARCHIVE_ENTRIES + 1).is_err());
-
-        assert!(reject_if_expanded_too_large(MAX_EXPANDED_BYTES).is_ok());
-        assert!(reject_if_expanded_too_large(MAX_EXPANDED_BYTES + 1).is_err());
-    }
-
-    #[test]
-    fn restore_rejects_oversized_archive_and_keeps_live_data() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(&data)?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        let original = fs::read_to_string(data.join(DB_FILE)).unwrap();
-
-        let big_zip = tmp.path().join("big.zip");
-        fs::write(&big_zip, vec![0u8; MAX_ARCHIVE_FILE_BYTES + 1])?;
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            let err = restore_backup(&big_zip).unwrap_err();
-            assert!(err.to_string().contains("too large"), "got {err}");
-            assert_eq!(fs::read_to_string(data.join(DB_FILE)).unwrap(), original);
-            Ok(())
-        })?;
-        Ok(())
-    }
-
-    #[test]
-    fn restore_rejects_invalid_db_yaml_and_keeps_live_data() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(&data)?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        let original = fs::read_to_string(data.join(DB_FILE)).unwrap();
-
-        let bad_zip = tmp.path().join("bad-db.zip");
-        {
-            let file = File::create(&bad_zip)?;
-            let mut zip = ZipWriter::new(file);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            zip.start_file(DB_FILE, opts)?;
-            zip.write_all(b"macros: [unterminated")?;
-            zip.finish()?;
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(at(parent))?;
         }
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            let err = restore_backup(&bad_zip).unwrap_err();
-            assert!(err.to_string().contains("invalid"), "got {err}");
-            assert_eq!(fs::read_to_string(data.join(DB_FILE)).unwrap(), original);
-            Ok(())
-        })?;
-        Ok(())
+        let mut out = File::create(&path).map_err(at(&path))?;
+        // Counted as written: an entry's own size is only its claim.
+        let room = MAX_UNPACKED_BYTES - bytes;
+        bytes += io::copy(&mut entry.take(room + 1), &mut out).map_err(at(&path))?;
+        check_size(index, bytes)?;
     }
+    Ok(())
+}
 
-    #[test]
-    fn restore_replaces_sqyre_dir_with_live_value() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(&data)?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        // A legitimately relocated data dir must survive restore.
-        fs::write(
-            data.join(SETTINGS_FILE),
-            "data:\n  sqyre_dir: /tmp/live-sqyre-dir\n",
-        )?;
-
-        let zip_path = tmp.path().join("redirect.zip");
-        {
-            let file = File::create(&zip_path)?;
-            let mut zip = ZipWriter::new(file);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            zip.start_file(DB_FILE, opts)?;
-            zip.write_all(b"macros: {}\nprograms: {}\n")?;
-            zip.start_file(SETTINGS_FILE, opts)?;
-            zip.write_all(b"data:\n  sqyre_dir: /tmp/evil-sqyre-dir\n  backup_enabled: true\n")?;
-            zip.finish()?;
-        }
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            restore_backup(&zip_path)?;
-            let restored = UserSettings::load_from_path(data.join(SETTINGS_FILE))
-                .map_err(|e| BackupError::Message(e.to_string()))?;
-            assert_eq!(restored.data.sqyre_dir, "/tmp/live-sqyre-dir");
-            Ok(())
-        })?;
-        Ok(())
+/// `file`, each part spelled as the live folder spells it: `farm/a.png`
+/// lands on `Farm/A.png`, as the two are one name to the library.
+fn spelled_as_live(root: &Path, file: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in file {
+        let folder = root.join(&out);
+        let live = if folder.join(part).exists() {
+            None
+        } else {
+            let key = NameKey::of(&part.to_string_lossy());
+            fs::read_dir(&folder)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|entry| entry.file_name())
+                .find(|name| NameKey::of(&name.to_string_lossy()) == key)
+        };
+        out.push(live.unwrap_or_else(|| part.to_owned()));
     }
+    out
+}
 
-    #[test]
-    fn restore_rejects_alias_bomb_settings() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(&data)?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        fs::write(data.join(SETTINGS_FILE), "data:\n  backup_enabled: false\n")?;
-        let original = fs::read_to_string(data.join(SETTINGS_FILE)).unwrap();
-
-        let zip_path = tmp.path().join("bomb.zip");
-        {
-            let file = File::create(&zip_path)?;
-            let mut zip = ZipWriter::new(file);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            zip.start_file(DB_FILE, opts)?;
-            zip.write_all(b"macros: {}\nprograms: {}\n")?;
-            zip.start_file(SETTINGS_FILE, opts)?;
-            zip.write_all(b"a: &x [1, 2, 3]\nb: *x\n")?;
-            zip.finish()?;
-        }
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            let err = restore_backup(&zip_path).unwrap_err();
-            assert!(
-                err.to_string().contains("settings.yaml is invalid"),
-                "got {err}"
-            );
-            assert_eq!(
-                fs::read_to_string(data.join(SETTINGS_FILE)).unwrap(),
-                original
-            );
-            Ok(())
-        })?;
-        Ok(())
-    }
-
-    #[test]
-    fn import_merge_prefers_imported_keeps_live_only_assets() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(data.join("images/icons"))?;
-        fs::create_dir_all(data.join("variables"))?;
-        fs::write(
-            data.join(DB_FILE),
-            r#"
-macros:
-  A:
-    name: A
-    globaldelay: 10
-    hotkey: []
-    root:
-      type: loop
-      name: root
-      count: 1
-      subactions: []
-programs: {}
-"#,
-        )?;
-        fs::write(data.join(SETTINGS_FILE), "data:\n  backup_enabled: false\n")?;
-        fs::write(data.join("images/icons/shared.png"), b"live-shared")?;
-        fs::write(data.join("images/icons/live-only.png"), b"live-only")?;
-        fs::write(data.join("variables/keep.txt"), b"keep")?;
-
-        // Build a backup archive with overlapping + new content.
-        let backup_root = tmp.path().join("backup-src");
-        fs::create_dir_all(backup_root.join("images/icons"))?;
-        fs::write(
-            backup_root.join(DB_FILE),
-            r#"
-macros:
-  A:
-    name: A
-    globaldelay: 99
-    hotkey: []
-    root:
-      type: loop
-      name: root
-      count: 1
-      subactions: []
-  B:
-    name: B
-    globaldelay: 0
-    hotkey: []
-    root:
-      type: loop
-      name: root
-      count: 1
-      subactions: []
-programs: {}
-"#,
-        )?;
-        fs::write(
-            backup_root.join(SETTINGS_FILE),
-            "data:\n  backup_enabled: true\n",
-        )?;
-        fs::write(
-            backup_root.join("images/icons/shared.png"),
-            b"imported-shared",
-        )?;
-        fs::write(
-            backup_root.join("images/icons/imported-only.png"),
-            b"imported",
-        )?;
-
-        let zip_path = tmp.path().join("merge.zip");
-        {
-            let file = File::create(&zip_path)?;
-            let mut zip = ZipWriter::new(file);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            for rel in [
-                DB_FILE,
-                SETTINGS_FILE,
-                "images/icons/shared.png",
-                "images/icons/imported-only.png",
-            ] {
-                zip.start_file(rel, opts)?;
-                zip.write_all(&fs::read(backup_root.join(rel))?)?;
+/// Everything in `other` into `live`. On a name both have, `other`'s wins;
+/// two programs of one name merge entity by entity.
+fn merge(live: &mut Library, other: &Library) {
+    live.broken_macros
+        .retain(|entry| !other.macros.contains(entry.name().key()));
+    live.broken_programs
+        .retain(|entry| !other.programs.contains(entry.name().key()));
+    take_all(&mut live.macros, &other.macros);
+    for (name, program) in other.programs.iter() {
+        match live.programs.get_mut(name.key()) {
+            Some(mine) => merge_program(mine, program),
+            None => {
+                live.programs.insert(name.clone(), program.clone());
             }
-            zip.finish()?;
         }
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            import_backup(&zip_path, ImportMode::Merge)?;
-
-            let db = Database::load_default().map_err(|e| BackupError::Message(e.to_string()))?;
-            assert_eq!(db.macros["A"].global_delay, 99);
-            assert!(db.macros.contains_key("B"));
-            assert_eq!(
-                fs::read_to_string(data.join(SETTINGS_FILE)).unwrap(),
-                "data:\n  backup_enabled: true\n"
-            );
-            assert_eq!(
-                fs::read(data.join("images/icons/shared.png")).unwrap(),
-                b"imported-shared"
-            );
-            assert_eq!(
-                fs::read(data.join("images/icons/live-only.png")).unwrap(),
-                b"live-only"
-            );
-            assert_eq!(
-                fs::read(data.join("images/icons/imported-only.png")).unwrap(),
-                b"imported"
-            );
-            assert_eq!(fs::read(data.join("variables/keep.txt")).unwrap(), b"keep");
-            Ok(())
-        })?;
-        Ok(())
     }
-
-    #[test]
-    fn import_overwrite_replaces_live_only_assets() -> Result<()> {
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(data.join("images/icons"))?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        fs::write(data.join(SETTINGS_FILE), "data:\n  backup_enabled: false\n")?;
-        fs::write(data.join("images/icons/live-only.png"), b"gone")?;
-
-        let zip_path = tmp.path().join("overwrite.zip");
-        {
-            let file = File::create(&zip_path)?;
-            let mut zip = ZipWriter::new(file);
-            let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-            zip.start_file(DB_FILE, opts)?;
-            zip.write_all(b"macros: {}\nprograms: {}\n")?;
-            zip.start_file(SETTINGS_FILE, opts)?;
-            zip.write_all(b"data:\n  backup_enabled: true\n")?;
-            zip.start_file("images/icons/from-backup.png", opts)?;
-            zip.write_all(b"new")?;
-            zip.finish()?;
+    // An entry of the archive that does not load comes along as written,
+    // unless something here has its name.
+    for entry in &other.broken_macros {
+        if live.macro_holding(entry.name().key()).is_none() {
+            live.broken_macros.push(entry.clone());
         }
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            import_backup(&zip_path, ImportMode::Overwrite)?;
-            assert!(!data.join("images/icons/live-only.png").exists());
-            assert_eq!(
-                fs::read(data.join("images/icons/from-backup.png")).unwrap(),
-                b"new"
-            );
-            assert_eq!(
-                fs::read_to_string(data.join(SETTINGS_FILE)).unwrap(),
-                "data:\n  backup_enabled: true\n"
-            );
-            Ok(())
-        })?;
-        Ok(())
     }
-
-    #[cfg(unix)]
-    #[test]
-    fn create_backup_skips_symlink_files() -> Result<()> {
-        use std::os::unix::fs::symlink;
-
-        let tmp = tempfile::tempdir().map_err(BackupError::from)?;
-        let data = tmp.path().join(sqyre_ports::APP_DIR_NAME);
-        fs::create_dir_all(data.join("images"))?;
-        fs::write(data.join(DB_FILE), "macros: {}\nprograms: {}\n")?;
-        fs::write(data.join("images/real.png"), b"png")?;
-        symlink(data.join("images/real.png"), data.join("images/link.png"))?;
-
-        with_sqyre_dir_override(data.clone(), || -> Result<()> {
-            let path = create_backup()?;
-            let archive = ZipArchive::new(File::open(&path)?)?;
-            let names: Vec<_> = archive
-                .file_names()
-                .map(|n| n.map(|n| n.into_owned()))
-                .collect::<std::result::Result<_, _>>()?;
-            assert!(names.iter().any(|n| n == "images/real.png"));
-            assert!(!names.iter().any(|n| n == "images/link.png"));
-            Ok(())
-        })?;
-        Ok(())
+    for entry in &other.broken_programs {
+        if live.program_holding(entry.name().key()).is_none() {
+            live.broken_programs.push(entry.clone());
+        }
     }
+}
+
+fn merge_program(mine: &mut Program, other: &Program) {
+    mine.meta = other.meta.clone();
+    take_all(&mut mine.items, &other.items);
+    take_all(&mut mine.masks, &other.masks);
+    take_all(&mut mine.atlases, &other.atlases);
+    take_all(&mut mine.overlay_buttons, &other.overlay_buttons);
+    for (resolution, coordinates) in &other.coordinates {
+        let mine = mine.coordinates.entry(*resolution).or_default();
+        take_all(&mut mine.points, &coordinates.points);
+        take_all(&mut mine.search_areas, &coordinates.search_areas);
+    }
+}
+
+fn take_all<K: Kind, T: Clone>(mine: &mut Entities<K, T>, other: &Entities<K, T>) {
+    for (name, value) in other.iter() {
+        mine.insert(name.clone(), value.clone());
+    }
+}
+
+/// `YYYYMMDD-HHMMSS` in UTC.
+pub(crate) fn timestamp(time: SystemTime) -> String {
+    let secs = time
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let (days, time) = (secs / 86_400, secs % 86_400);
+    // The civil date from a day count (Howard Hinnant's algorithm), for
+    // days on or after 1970.
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let day_of_era = z % 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + u64::from(month <= 2);
+    format!(
+        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
+        time / 3600,
+        time % 3600 / 60,
+        time % 60
+    )
 }

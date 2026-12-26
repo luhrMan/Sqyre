@@ -1,16 +1,11 @@
 #!/usr/bin/env bash
-# Regenerate README screenshots from in-memory egui tests.
+# Render the audit scenes from the in-memory egui tests to target/audit/.
 # Needs a working wgpu device (lavapipe in the dev container / CI image).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-export SQYRE_UPDATE_SCREENSHOTS=1
-export UPDATE_SNAPSHOTS=force
+SQYRE_AUDIT=1 cargo test -p sqyre-ui -p sqyre-app -- --nocapture
 
-mkdir -p docs/images
-
-cargo test -p sqyre-app --test docs_screenshots -- --nocapture
-
-echo "Done. Commit docs/images/ if the goldens changed."
+echo "Done: target/audit/"

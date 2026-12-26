@@ -1,61 +1,40 @@
 //! Audible cue preferences.
 
+use super::bounds;
 use serde::{Deserialize, Serialize};
 
-pub const DEFAULT_PLAY_FINISH_SOUND: bool = true;
-pub const DEFAULT_SOUND_VOLUME: f32 = 0.25;
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// Cue sounds for runs and for adding or deleting things.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]
+#[serde(default)]
 pub struct SoundSettings {
-    /// Play an audible cue when a top-level macro run finishes successfully.
-    #[serde(default = "default_play_finish_sound")]
+    /// Play a cue when a top-level macro run finishes.
+    #[field(section = "Cues")]
     pub play_finish_sound: bool,
-
-    /// Play an audible cue when the user adds macros, actions, or catalog entities.
-    #[serde(default = "default_play_add_sound")]
+    /// Play a cue when macros, actions or catalog entities are added.
     pub play_add_sound: bool,
-
-    /// Play an audible cue when the user deletes macros, actions, or catalog entities.
-    #[serde(default = "default_play_delete_sound")]
+    /// Play a cue when macros, actions or catalog entities are deleted.
     pub play_delete_sound: bool,
-
-    /// Playback volume for app cue sounds (`0.0`–`1.0`).
-    #[serde(default = "default_sound_volume")]
-    pub sound_volume: f32,
-
-    /// Custom macro-finished cue file (empty = built-in).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// Playback volume, from 0.0 to 1.0.
+    #[field(kind = Bounded(bounds::SOUND_VOLUME))]
+    pub sound_volume: f64,
+    /// Custom finished-run cue file (empty = built-in).
+    #[field(skip)]
     pub finish_sound_file: String,
-
-    /// Custom add-item cue file (empty = built-in).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// Custom add cue file (empty = built-in).
+    #[field(skip)]
     pub add_sound_file: String,
-
-    /// Custom delete-item cue file (empty = built-in).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
+    /// Custom delete cue file (empty = built-in).
+    #[field(skip)]
     pub delete_sound_file: String,
-}
-
-fn default_play_finish_sound() -> bool {
-    DEFAULT_PLAY_FINISH_SOUND
-}
-fn default_play_add_sound() -> bool {
-    true
-}
-fn default_play_delete_sound() -> bool {
-    true
-}
-fn default_sound_volume() -> f32 {
-    DEFAULT_SOUND_VOLUME
 }
 
 impl Default for SoundSettings {
     fn default() -> Self {
         Self {
-            play_finish_sound: DEFAULT_PLAY_FINISH_SOUND,
+            play_finish_sound: true,
             play_add_sound: true,
             play_delete_sound: true,
-            sound_volume: DEFAULT_SOUND_VOLUME,
+            sound_volume: 0.25,
             finish_sound_file: String::new(),
             add_sound_file: String::new(),
             delete_sound_file: String::new(),
@@ -63,12 +42,4 @@ impl Default for SoundSettings {
     }
 }
 
-impl SoundSettings {
-    /// Clamp numeric ranges to settings UI bounds.
-    pub fn clamp(&mut self) {
-        if !self.sound_volume.is_finite() {
-            self.sound_volume = DEFAULT_SOUND_VOLUME;
-        }
-        self.sound_volume = self.sound_volume.clamp(0.0, 1.0);
-    }
-}
+impl sqyre_domain::Unused for SoundSettings {}

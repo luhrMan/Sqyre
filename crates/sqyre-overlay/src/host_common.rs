@@ -1,8 +1,28 @@
 //! OS-neutral overlay host DTOs and helpers shared by X11, Windows, and Wayland hosts.
 
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
-use crate::ButtonFace;
+use crate::{ButtonFace, OverlayButtonContextAction};
+use parking_lot::Mutex;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_bridges::PointerButtons;
+use sqyre_domain::{kind, EntityName};
+use sqyre_ports::{DesktopRect, MonitorLayout};
 use std::collections::HashMap;
+use std::sync::{atomic::AtomicBool, Arc};
+
+/// Asks the app to run another frame (a click queued, a menu closed, a
+/// relocate drag moved). A plain closure value: no egui type crosses this
+/// crate's host API (Decision 7).
+pub type WakeFn = Arc<dyn Fn() + Send + Sync>;
+
+/// Asks the app to stop the running macro (a press-to-stop release).
+/// A plain closure value over the app's stop flag (Decision 7).
+pub type StopFn = Arc<dyn Fn() + Send + Sync>;
+
+/// Capture-omit callback: `hook(true)` hides every button from
+/// detection captures, `hook(false)` shows them again. The façade
+/// hands it to its one `SpanCounter` as the hide/show pair.
+pub type OmitHook = Arc<dyn Fn(bool) + Send + Sync>;
 
 /// Desired on-screen button (physical pixels, host desktop coordinates).
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +47,63 @@ pub struct OverlayButtonMove {
     pub id: String,
     pub x: i32,
     pub y: i32,
+}
+
+/// Queues and flags shared between the app and a native button host thread.
+///
+/// Every field is an `Arc`, so a clone hands the host the same slots the app drains.
+#[derive(Clone)]
+pub struct HostQueues {
+    /// Macro names queued by clicks; the app drains them on an egui frame.
+    /// `MacroOverlay` swaps in the app's queue before it starts a host.
+    pub pending: Arc<Mutex<Vec<String>>>,
+    /// Positions committed by relocate drags.
+    pub pending_moves: Arc<Mutex<Vec<OverlayButtonMove>>>,
+    /// Name of the macro the worker is running (busy and press-to-stop):
+    /// the run session's own mark, updated by the app on launch/finish.
+    /// Never a list selection (overlay-buttons.md).
+    pub running_macro: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    /// Mouse buttons down as the app's OS hook sees them, over any window.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub pointer: PointerButtons,
+    /// Context-menu picks (Open settings / Disable).
+    pub pending_context: Arc<Mutex<Vec<OverlayButtonContextAction>>>,
+    /// Image-gate found map (id → show). The app may swap in a new Arc.
+    pub visibility: Arc<Mutex<HashMap<String, bool>>>,
+    /// Raises the app's stop on a press-to-stop release, on the host
+    /// thread, without waiting for a frame.
+    pub stop_raiser: StopFn,
+    /// When true, a press while a macro is running requests stop.
+    pub press_stops: Arc<AtomicBool>,
+}
+
+impl HostQueues {
+    /// Fresh empty slots; press-to-stop starts on.
+    pub fn new() -> Self {
+        Self {
+            pending: Arc::default(),
+            pending_moves: Arc::default(),
+            running_macro: Arc::default(),
+            #[cfg(any(target_os = "linux", target_os = "windows"))]
+            pointer: PointerButtons::new(),
+            pending_context: Arc::default(),
+            visibility: Arc::default(),
+            stop_raiser: Arc::new(|| {}),
+            press_stops: Arc::new(AtomicBool::new(true)),
+        }
+    }
+}
+
+impl Default for HostQueues {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Every monitor rectangle the layout knows, in slot order (the rects
+/// popup placement picks from).
+pub fn monitor_rects(layout: &dyn MonitorLayout) -> Vec<DesktopRect> {
+    layout.monitors().into_iter().map(|m| m.rect).collect()
 }
 
 /// What a spec update changed, for the minimal repaint/reshape path.
@@ -69,6 +146,33 @@ pub fn spec_delta(old: &OverlayButtonSpec, new: &OverlayButtonSpec) -> SpecDelta
             || old.tip != new.tip
             || old.busy != new.busy,
         input: old.input_enabled != new.input_enabled,
+    }
+}
+
+/// What a Win32 layered button redraws after a spec update.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LayeredUpdate {
+    /// Rebuild the rounded window region (size or radius changed).
+    pub region: bool,
+    /// Re-rasterize the face.
+    pub repaint: bool,
+    /// Move by re-blitting the cached pixels (position-only change).
+    pub reblit: bool,
+}
+
+/// Decide a layered-window update from `delta`. A dragged button keeps its
+/// live position, so its position change is ignored; with no cached pixels a
+/// move repaints instead of re-blitting.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn layered_update(delta: SpecDelta, dragging: bool, has_cached: bool) -> LayeredUpdate {
+    let region = delta.size || delta.radius;
+    let moved = delta.pos && !dragging;
+    let repaint = region || delta.style || (moved && !has_cached);
+    LayeredUpdate {
+        region,
+        repaint,
+        reblit: moved && has_cached && !repaint,
     }
 }
 
@@ -193,18 +297,6 @@ pub fn prepare_hub_satellite_spec(
     place_hub_satellite_face(fan, hub_geom, spec);
 }
 
-/// Live button fields the shared fan / gate loops need (no OS handles).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct HubButtonView {
-    pub face_x: i32,
-    pub face_y: i32,
-    pub face_w: u32,
-    pub face_h: u32,
-    pub mapped: bool,
-    pub visibility_gated: bool,
-    pub input_enabled: bool,
-}
-
 /// Capture-omit / relocate / fan / found-map inputs for [`button_should_show`].
 #[derive(Debug, Clone)]
 pub struct GateVisibilityCtx {
@@ -222,139 +314,18 @@ pub fn button_should_show(id: &str, visibility_gated: bool, ctx: &GateVisibility
         && (ctx.relocate || !visibility_gated || ctx.found.get(id).copied().unwrap_or(false))
 }
 
-/// OS-local hooks for shared hub-fan / visibility orchestration.
-///
-/// Place, rearm, and gate-map loops live in this module; hosts only move,
-/// map/unmap, and sync input on real surfaces/windows.
-pub trait HubFanHost {
-    fn hub_fan(&mut self) -> &mut HubFanState;
-    fn hub_face_geom(&self) -> (i32, i32, u32, u32);
-    fn hosted_button_ids(&self) -> Vec<String>;
-    fn button_view(&self, id: &str) -> Option<HubButtonView>;
-    /// Write satellite face top-left into the live spec (no OS move).
-    fn set_satellite_xy(&mut self, id: &str, x: i32, y: i32);
-    fn set_satellite_input_enabled(&mut self, id: &str, enabled: bool);
-    /// OS move/repaint for a button that is already mapped.
-    fn move_mapped_button(&mut self, id: &str);
-    /// Apply `input_enabled` to the OS hit target for a mapped button.
-    fn sync_mapped_input(&mut self, id: &str);
-    /// Map or unmap. Host updates its `mapped` flag and performs OS show/hide.
-    fn set_button_mapped(&mut self, id: &str, show: bool);
-    fn visibility_context(&self) -> GateVisibilityCtx;
-    fn sync_dismiss_arm(&mut self);
-    fn flush_after_fan(&mut self);
-}
-
-/// Place every remembered satellite at the current fan `t` (mapped ones move on OS).
-pub fn place_all_satellites<H: HubFanHost>(host: &mut H) {
-    let hub = host.hub_face_geom();
-    let (fan_t, ids) = {
-        let fan = host.hub_fan();
-        (fan.t, fan.satellite_ids())
-    };
-    let mut moves: Vec<(String, i32, i32)> = Vec::new();
-    for id in ids {
-        let Some(rest) = host.hub_fan().rest_of(&id) else {
-            continue;
-        };
-        let Some(view) = host.button_view(&id) else {
-            continue;
-        };
-        let origin = hub_origin(hub.0, hub.1, hub.2, hub.3, view.face_w, view.face_h);
-        let (x, y) = satellite_pos(fan_t, rest, origin);
-        if view.face_x == x && view.face_y == y {
-            continue;
-        }
-        moves.push((id, x, y));
+/// Hold the screen while `wanted`: the session's pointer is known only then.
+#[cfg(target_os = "linux")]
+pub(crate) fn hold_screen(
+    held: &mut Option<sqyre_ports::HeldSpan>,
+    session: &dyn sqyre_ports::CaptureSession,
+    wanted: bool,
+) {
+    if wanted {
+        held.get_or_insert_with(|| session.hold());
+    } else {
+        *held = None;
     }
-    for (id, x, y) in moves {
-        let mapped = host.button_view(&id).is_some_and(|v| v.mapped);
-        host.set_satellite_xy(&id, x, y);
-        if mapped {
-            host.move_mapped_button(&id);
-        }
-    }
-}
-
-/// Arm/disarm satellite hit input from fan fully-open state.
-pub fn rearm_satellite_input<H: HubFanHost>(host: &mut H) {
-    let enabled = host.hub_fan().fully_open();
-    let ids = host.hub_fan().satellite_ids();
-    let mut sync: Vec<(String, bool)> = Vec::new();
-    for id in ids {
-        let Some(view) = host.button_view(&id) else {
-            continue;
-        };
-        if view.input_enabled == enabled {
-            continue;
-        }
-        sync.push((id, view.mapped));
-    }
-    for (id, mapped) in sync {
-        host.set_satellite_input_enabled(&id, enabled);
-        if mapped {
-            host.sync_mapped_input(&id);
-        }
-    }
-}
-
-/// Map/unmap all hosted buttons from capture-omit, fan, relocate, and found-map.
-pub fn apply_hosted_visibility<H: HubFanHost>(host: &mut H) {
-    let ctx = host.visibility_context();
-    let ids = host.hosted_button_ids();
-    for id in ids {
-        let Some(view) = host.button_view(&id) else {
-            continue;
-        };
-        let show = button_should_show(&id, view.visibility_gated, &ctx);
-        if show == view.mapped {
-            continue;
-        }
-        host.set_button_mapped(&id, show);
-    }
-}
-
-/// Fan open/close visibility (same gate rules as image-search map/unmap).
-pub fn apply_fan_visibility<H: HubFanHost>(host: &mut H) {
-    apply_hosted_visibility(host);
-}
-
-/// Apply an expand/collapse command, placing immediately when snapped or settled.
-pub fn apply_hub_fan_cmd<H: HubFanHost>(host: &mut H, expanded: bool, snap: bool) {
-    let was_open = host.hub_fan().fully_open();
-    host.hub_fan().set_expanded(expanded, snap);
-    if snap || !host.hub_fan().animating() {
-        place_all_satellites(host);
-    }
-    if was_open != host.hub_fan().fully_open() {
-        rearm_satellite_input(host);
-    }
-    apply_fan_visibility(host);
-    host.sync_dismiss_arm();
-    host.flush_after_fan();
-}
-
-/// Advance hub fan travel; returns whether travel is still in progress.
-pub fn tick_hub_fan<H: HubFanHost>(host: &mut H) -> bool {
-    let was_open = host.hub_fan().fully_open();
-    let was_traveling = host.hub_fan().open_or_traveling();
-    if !host.hub_fan().tick() {
-        if was_traveling && !host.hub_fan().open_or_traveling() {
-            apply_fan_visibility(host);
-        }
-        host.sync_dismiss_arm();
-        return false;
-    }
-    if !was_traveling {
-        apply_fan_visibility(host);
-    }
-    place_all_satellites(host);
-    if was_open != host.hub_fan().fully_open() {
-        rearm_satellite_input(host);
-    }
-    host.sync_dismiss_arm();
-    host.flush_after_fan();
-    true
 }
 
 #[cfg(test)]
@@ -474,12 +445,63 @@ mod tests {
         };
         assert!(spec_delta(&base, &tinted).style);
 
+        let rebordered = OverlayButtonSpec {
+            face: ButtonFace {
+                border_width: base.face.border_width + 2.0,
+                ..base.face
+            },
+            ..base.clone()
+        };
+        let d = spec_delta(&base, &rebordered);
+        assert!(
+            d.style && !d.geom() && !d.radius && !d.input,
+            "a border-width-only change repaints (overlay-buttons.md)"
+        );
+
         let muted = OverlayButtonSpec {
             input_enabled: false,
             ..base.clone()
         };
         let d = spec_delta(&base, &muted);
         assert!(d.input && !d.geom() && !d.radius && !d.style);
+    }
+
+    #[test]
+    fn layered_update_repaints_every_paint_change() {
+        let base = spec();
+        let mut thicker = base.clone();
+        thicker.face.border_width = 4.0;
+        let mut tinted = base.clone();
+        tinted.face.icon_hover = [1, 2, 3, 4];
+        for changed in [thicker, tinted] {
+            let up = layered_update(spec_delta(&base, &changed), false, true);
+            assert!(up.repaint && !up.region && !up.reblit);
+        }
+        let mut moved = base.clone();
+        moved.face.x += 5;
+        let d = spec_delta(&base, &moved);
+        assert_eq!(
+            layered_update(d, false, true),
+            LayeredUpdate {
+                region: false,
+                repaint: false,
+                reblit: true
+            }
+        );
+        assert!(layered_update(d, false, false).repaint);
+        assert_eq!(
+            layered_update(d, true, true),
+            LayeredUpdate {
+                region: false,
+                repaint: false,
+                reblit: false
+            },
+            "a dragged button keeps its live position"
+        );
+        let mut rounder = base.clone();
+        rounder.face.corner_radius = 20.0;
+        let up = layered_update(spec_delta(&base, &rounder), false, true);
+        assert!(up.region && up.repaint);
     }
 
     #[test]
@@ -604,6 +626,28 @@ mod tests {
     }
 
     #[test]
+    fn monitor_rects_read_the_layout_in_slot_order() {
+        let rects = [
+            sqyre_ports::DesktopRect {
+                x: 0,
+                y: 0,
+                w: 1920,
+                h: 1080,
+            },
+            sqyre_ports::DesktopRect {
+                x: 1920,
+                y: 0,
+                w: 2560,
+                h: 1440,
+            },
+        ];
+        let layout = sqyre_ports::test_support::FixedMonitors::new(rects.to_vec());
+        assert_eq!(monitor_rects(&layout), rects);
+        let empty = sqyre_ports::test_support::FixedMonitors::new(vec![]);
+        assert!(monitor_rects(&empty).is_empty());
+    }
+
+    #[test]
     fn prepare_hub_satellite_remembers_rest_and_places_closed() {
         let mut fan = HubFanState::default();
         let mut sat = OverlayButtonSpec {
@@ -624,129 +668,5 @@ mod tests {
         assert_eq!(sat.face.x, 100 + (48 - 40) / 2);
         assert_eq!(sat.face.y, 100 + (48 - 40) / 2);
         assert!(!sat.input_enabled);
-    }
-
-    #[derive(Default)]
-    struct FakeHost {
-        fan: HubFanState,
-        hub: (i32, i32, u32, u32),
-        buttons: HashMap<String, HubButtonView>,
-        moved: Vec<String>,
-        mapped_ops: Vec<(String, bool)>,
-        input_sync: Vec<String>,
-        relocate: bool,
-        omit: bool,
-        found: HashMap<String, bool>,
-    }
-
-    impl HubFanHost for FakeHost {
-        fn hub_fan(&mut self) -> &mut HubFanState {
-            &mut self.fan
-        }
-        fn hub_face_geom(&self) -> (i32, i32, u32, u32) {
-            self.hub
-        }
-        fn hosted_button_ids(&self) -> Vec<String> {
-            self.buttons.keys().cloned().collect()
-        }
-        fn button_view(&self, id: &str) -> Option<HubButtonView> {
-            self.buttons.get(id).copied()
-        }
-        fn set_satellite_xy(&mut self, id: &str, x: i32, y: i32) {
-            if let Some(b) = self.buttons.get_mut(id) {
-                b.face_x = x;
-                b.face_y = y;
-            }
-        }
-        fn set_satellite_input_enabled(&mut self, id: &str, enabled: bool) {
-            if let Some(b) = self.buttons.get_mut(id) {
-                b.input_enabled = enabled;
-            }
-        }
-        fn move_mapped_button(&mut self, id: &str) {
-            self.moved.push(id.to_string());
-        }
-        fn sync_mapped_input(&mut self, id: &str) {
-            self.input_sync.push(id.to_string());
-        }
-        fn set_button_mapped(&mut self, id: &str, show: bool) {
-            if let Some(b) = self.buttons.get_mut(id) {
-                b.mapped = show;
-            }
-            self.mapped_ops.push((id.to_string(), show));
-        }
-        fn visibility_context(&self) -> GateVisibilityCtx {
-            GateVisibilityCtx {
-                capture_omit: self.omit,
-                relocate: self.relocate,
-                fan_open_or_traveling: self.fan.open_or_traveling(),
-                found: self.found.clone(),
-            }
-        }
-        fn sync_dismiss_arm(&mut self) {}
-        fn flush_after_fan(&mut self) {}
-    }
-
-    #[test]
-    fn shared_place_and_visibility_drive_host_hooks() {
-        let sat = "__sqyre_hub_new_point";
-        let mut host = FakeHost {
-            hub: (10, 20, 48, 48),
-            ..FakeHost::default()
-        };
-        host.fan.remember_rest(sat, 100, 200);
-        host.buttons.insert(
-            sat.into(),
-            HubButtonView {
-                face_x: 10 + (48 - 40) / 2,
-                face_y: 20 + (48 - 40) / 2,
-                face_w: 40,
-                face_h: 40,
-                mapped: false,
-                visibility_gated: false,
-                input_enabled: false,
-            },
-        );
-        host.buttons.insert(
-            sqyre_persist::QUICK_ACCESS_HUB_ID.into(),
-            HubButtonView {
-                face_x: 10,
-                face_y: 20,
-                face_w: 48,
-                face_h: 48,
-                mapped: true,
-                visibility_gated: false,
-                input_enabled: true,
-            },
-        );
-
-        // Closed: satellite stays unmapped; hub stays up.
-        apply_hosted_visibility(&mut host);
-        assert!(host.mapped_ops.is_empty());
-        assert!(!host.buttons[sat].mapped);
-
-        apply_hub_fan_cmd(&mut host, true, true);
-        assert!(host.buttons[sat].mapped);
-        assert!(host.mapped_ops.iter().any(|(id, show)| id == sat && *show));
-        assert_eq!(host.buttons[sat].face_x, 100);
-        assert_eq!(host.buttons[sat].face_y, 200);
-        assert!(host.buttons[sat].input_enabled);
-
-        // Travel with mapped satellite should move OS face (may take a few
-        // ticks before smoothstep changes a pixel).
-        host.fan.set_expanded(false, false);
-        host.moved.clear();
-        for _ in 0..20 {
-            if !tick_hub_fan(&mut host) {
-                break;
-            }
-            if host.moved.iter().any(|id| id == sat) {
-                break;
-            }
-        }
-        assert!(
-            host.moved.iter().any(|id| id == sat),
-            "expected move_mapped_button during collapse"
-        );
     }
 }

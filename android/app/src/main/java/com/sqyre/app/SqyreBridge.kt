@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Path
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -36,7 +37,7 @@ object SqyreBridge {
     init {
         // NativeActivity dlopens the same library, but JNI only resolves `external`
         // methods in libraries loaded through System.loadLibrary.
-        System.loadLibrary("sqyre_app")
+        System.loadLibrary(BuildConfig.NATIVE_LIB)
     }
 
     @Volatile private var appContext: Context? = null
@@ -75,9 +76,6 @@ object SqyreBridge {
     )
 
     @JvmStatic external fun nativeOnProjectionStopped()
-
-    /** The notification permission dialog from [requestNotifications] closed (or was not needed). */
-    @JvmStatic external fun nativeOnNotificationsAnswered()
 
     /** [MainActivity] started or stopped; frames seen while hidden become the editor backdrop. */
     @JvmStatic external fun nativeOnShellVisible(visible: Boolean)
@@ -259,15 +257,6 @@ object SqyreBridge {
         act.runOnUiThread { act.requestProjection() }
     }
 
-    /** Ask for notifications; false when there is nothing to ask (no answer will follow). */
-    @JvmStatic
-    fun requestNotifications(): Boolean {
-        val act = activity.get() ?: return false
-        if (!act.notificationsAskable()) return false
-        act.runOnUiThread { act.requestNotifications() }
-        return true
-    }
-
     @JvmStatic
     fun accessibilityEnabled(): Boolean = SqyreAccessibilityService.instance != null
 
@@ -279,20 +268,32 @@ object SqyreBridge {
         )
     }
 
-    /** Mirror the macro status line into the projection notification while Sqyre is hidden. */
-    @JvmStatic
-    fun setRunStatus(text: String) {
-        try {
-            ProjectionService.updateStatus(text)
-        } catch (e: Exception) {
-            Log.w(TAG, "setRunStatus failed", e)
-        }
-    }
-
     /** False when the user blocked Sqyre's notifications (that hides Stop / Continue). */
     @JvmStatic
     fun notificationsEnabled(): Boolean =
         appContext?.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() ?: false
+
+    /**
+     * System App info for [packageName]. The running-program path on Android is
+     * a package, and the Files app cannot browse another app's install directory.
+     */
+    @JvmStatic
+    fun openAppInfo(packageName: String): Int = guarded("openAppInfo") {
+        val ctx = appContext ?: return@guarded REJECTED
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return@guarded REJECTED
+        try {
+            ctx.packageManager.getApplicationInfo(pkg, 0)
+        } catch (e: PackageManager.NameNotFoundException) {
+            return@guarded APP_NOT_FOUND
+        }
+        ctx.startActivity(
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.fromParts("package", pkg, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+        OK
+    }
 
     @JvmStatic
     fun openNotificationSettings() {

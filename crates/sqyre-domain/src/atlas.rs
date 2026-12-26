@@ -1,12 +1,16 @@
-//! Pure atlas layout: Collections placed by screen bounds, neighbors by geometry.
+//! Pure atlas layout: search areas and points placed by screen bounds.
 
-use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use crate::grid::grid_cell_rect;
+use crate::AtlasTarget;
+use thiserror::Error;
 
-/// One Collection member of an atlas, with resolved pixel bounds and grid size.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// One atlas member with resolved pixel bounds and grid size.
+///
+/// Points use a 1×1 grid and a 1px rect `(x, y, x+1, y+1)` so neighbor
+/// overlap stays strict (`a0 < b1 && b0 < a1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AtlasNode {
-    pub collection: String,
+    pub member: AtlasTarget,
     /// Inclusive screen rect `(left, top, right, bottom)`.
     pub bounds: (i32, i32, i32, i32),
     pub rows: i32,
@@ -41,120 +45,89 @@ pub enum NavDir {
 /// Allowed perpendicular overlap slack when judging edge clearance (pixels).
 const EDGE_SLACK: i32 = 4;
 
-/// Axis-aligned union of cells in a grid over `bounds` (left, top, right, bottom).
-/// Cells are 1-based inclusive `(r1,c1)-(r2,c2)`. `rows`/`cols` are the full grid.
-pub fn grid_cell_rect(
-    bounds: (i32, i32, i32, i32),
-    rows: i32,
-    cols: i32,
-    r1: i32,
-    c1: i32,
-    r2: i32,
-    c2: i32,
-) -> Option<(i32, i32, i32, i32)> {
-    if rows < 1 || cols < 1 {
-        return None;
-    }
-    let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-    let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
-    if r1 < 1 || c1 < 1 || r2 > rows || c2 > cols {
-        return None;
-    }
-    let (left_x, top_y, right_x, bottom_y) = bounds;
-    let width = right_x - left_x;
-    let height = bottom_y - top_y;
-    if width <= 0 || height <= 0 {
-        return None;
-    }
-    Some((
-        left_x + (c1 - 1) * width / cols,
-        top_y + (r1 - 1) * height / rows,
-        left_x + c2 * width / cols,
-        top_y + r2 * height / rows,
-    ))
+/// Why one atlas member could not become an [`AtlasNode`]; `E` is the
+/// error the caller's `lookup` and `resolve_bounds` give, kept as the source.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum AtlasMemberFault<E: std::error::Error + 'static> {
+    #[error("lookup {member}: {source}")]
+    Lookup {
+        member: AtlasTarget,
+        #[source]
+        source: E,
+    },
+    #[error("invalid grid {rows}x{cols} for {member}")]
+    BadGrid {
+        member: AtlasTarget,
+        rows: i32,
+        cols: i32,
+    },
+    #[error("resolve bounds for {member}: {source}")]
+    Bounds {
+        member: AtlasTarget,
+        #[source]
+        source: E,
+    },
 }
 
-/// One sliding footprint placement inside a collection grid selection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct GridPlacement {
-    /// Pixel union of the covered cells `(left, top, right, bottom)`.
-    pub rect: (i32, i32, i32, i32),
-    /// Inclusive 1-based cell range covered by this footprint.
-    pub r1: i32,
-    pub c1: i32,
-    pub r2: i32,
-    pub c2: i32,
-}
-
-impl GridPlacement {
-    /// Every cell `(row, col)` covered by this footprint.
-    pub fn cells(self) -> impl Iterator<Item = (i32, i32)> {
-        let r1 = self.r1;
-        let r2 = self.r2;
-        let c1 = self.c1;
-        let c2 = self.c2;
-        (r1..=r2).flat_map(move |r| (c1..=c2).map(move |c| (r, c)))
-    }
-
-    /// True when any covered cell is already claimed.
-    pub fn overlaps_occupied(self, occupied: &HashSet<(i32, i32)>) -> bool {
-        self.cells().any(|cell| occupied.contains(&cell))
-    }
-
-    /// Mark every covered cell as claimed.
-    pub fn claim_into(self, occupied: &mut HashSet<(i32, i32)>) {
-        occupied.extend(self.cells());
-    }
-}
-
-/// Slide an `item` rows×cols footprint through a selected cell range.
-///
-/// Each placement is the pixel union of that many cells. Origins step by one
-/// cell. `item` below 1 is treated as 1. Empty when the footprint does not fit
-/// in `selection` `(r1, c1, r2, c2)`. `grid` is `(rows, cols)`.
-pub fn grid_item_placements(
-    bounds: (i32, i32, i32, i32),
-    grid: (i32, i32),
-    selection: (i32, i32, i32, i32),
-    item: (i32, i32),
-) -> Vec<GridPlacement> {
-    let (grid_rows, grid_cols) = grid;
-    let (sel_r1, sel_c1, sel_r2, sel_c2) = selection;
-    let (item_rows, item_cols) = item;
-    let item_rows = item_rows.max(1);
-    let item_cols = item_cols.max(1);
-    let (sel_r1, sel_r2) = if sel_r1 <= sel_r2 {
-        (sel_r1, sel_r2)
-    } else {
-        (sel_r2, sel_r1)
-    };
-    let (sel_c1, sel_c2) = if sel_c1 <= sel_c2 {
-        (sel_c1, sel_c2)
-    } else {
-        (sel_c2, sel_c1)
-    };
-    let max_r = sel_r2 - item_rows + 1;
-    let max_c = sel_c2 - item_cols + 1;
-    if max_r < sel_r1 || max_c < sel_c1 {
-        return Vec::new();
-    }
-    let mut out = Vec::new();
-    for r in sel_r1..=max_r {
-        for c in sel_c1..=max_c {
-            let r2 = r + item_rows - 1;
-            let c2 = c + item_cols - 1;
-            if let Some(rect) = grid_cell_rect(bounds, grid_rows, grid_cols, r, c, r2, c2) {
-                out.push(GridPlacement {
-                    rect,
-                    r1: r,
-                    c1: c,
-                    r2,
-                    c2,
-                });
-            }
+impl<E: std::error::Error + 'static> AtlasMemberFault<E> {
+    pub fn member(&self) -> &AtlasTarget {
+        match self {
+            Self::Lookup { member, .. }
+            | Self::BadGrid { member, .. }
+            | Self::Bounds { member, .. } => member,
         }
     }
-    out
+
+    pub fn name(&self) -> &str {
+        self.member().name()
+    }
+}
+
+/// Resolve each member into an [`AtlasNode`].
+///
+/// `lookup` returns `(rows, cols)` for a search area, or `(1, 1)` for a point.
+/// `resolve_bounds` returns the member's pixel rect. A failure is recorded and
+/// the remaining members still run.
+pub fn assemble_atlas_nodes<E: std::error::Error + 'static>(
+    members: &[AtlasTarget],
+    lookup: impl Fn(&AtlasTarget) -> Result<(i32, i32), E>,
+    resolve_bounds: impl Fn(&AtlasTarget) -> Result<(i32, i32, i32, i32), E>,
+) -> (Vec<AtlasNode>, Vec<AtlasMemberFault<E>>) {
+    let mut nodes = Vec::with_capacity(members.len());
+    let mut faults = Vec::new();
+    for member in members {
+        let (rows, cols) = match lookup(member) {
+            Ok(grid) => grid,
+            Err(source) => {
+                faults.push(AtlasMemberFault::Lookup {
+                    member: member.clone(),
+                    source,
+                });
+                continue;
+            }
+        };
+        if rows < 1 || cols < 1 {
+            faults.push(AtlasMemberFault::BadGrid {
+                member: member.clone(),
+                rows,
+                cols,
+            });
+            continue;
+        }
+        match resolve_bounds(member) {
+            Ok(bounds) => nodes.push(AtlasNode {
+                member: member.clone(),
+                bounds,
+                rows,
+                cols,
+            }),
+            Err(source) => faults.push(AtlasMemberFault::Bounds {
+                member: member.clone(),
+                source,
+            }),
+        }
+    }
+    (nodes, faults)
 }
 
 impl AtlasLayout {
@@ -174,9 +147,12 @@ impl AtlasLayout {
         self.nodes.len()
     }
 
-    /// Index of the node named `collection`, if present.
-    pub fn find_collection(&self, collection: &str) -> Option<usize> {
-        self.nodes.iter().position(|n| n.collection == collection)
+    /// Index of the first node with this name, if present.
+    ///
+    /// Start input is a name. When a point and a search area share it, the
+    /// earlier member wins.
+    pub fn find_name(&self, name: &str) -> Option<usize> {
+        self.nodes.iter().position(|n| n.member.name() == name)
     }
 
     /// Pixel rect of a single cell (1-based). Returns `None` when out of range.
@@ -200,8 +176,9 @@ impl AtlasLayout {
     }
 
     /// Move one step in `dir`. Stays in-grid when possible; otherwise hops to a
-    /// geometrically adjacent member. When no neighbor exists, wraps or clamps
-    /// within the current collection per `wrap`.
+    /// geometrically adjacent member. A 1×1 area or point leaves the member
+    /// immediately. When no neighbor exists, wraps or clamps within the
+    /// current member per `wrap`.
     pub fn step(&self, pos: AtlasPos, dir: NavDir, wrap: bool) -> AtlasPos {
         let Some(node) = self.nodes.get(pos.node) else {
             return pos;
@@ -257,26 +234,6 @@ impl AtlasLayout {
             row: row.clamp(1, node.rows.max(1)),
             col: col.clamp(1, node.cols.max(1)),
         }
-    }
-
-    /// Derived neighbor for each cardinal direction from `from`, if any.
-    pub fn neighbor_links(&self, from: usize) -> Vec<(NavDir, usize)> {
-        let dirs = [NavDir::Up, NavDir::Down, NavDir::Left, NavDir::Right];
-        let Some(node) = self.nodes.get(from) else {
-            return Vec::new();
-        };
-        // Probe from the center cell so perpendicular alignment is stable.
-        let probe = AtlasPos {
-            node: from,
-            row: ((node.rows + 1) / 2).max(1),
-            col: ((node.cols + 1) / 2).max(1),
-        };
-        dirs.into_iter()
-            .filter_map(|dir| {
-                let hop = self.find_neighbor(probe, dir)?;
-                Some((dir, hop.node))
-            })
-            .collect()
     }
 
     fn find_neighbor(&self, pos: AtlasPos, dir: NavDir) -> Option<AtlasPos> {
@@ -411,79 +368,102 @@ fn spans_overlap(a0: i32, a1: i32, b0: i32, b1: i32) -> bool {
 mod tests {
     use super::*;
 
+    #[test]
+    fn assemble_keeps_good_members_and_records_faults() {
+        let members = vec![
+            AtlasTarget::SearchArea(crate::EntityName::new("Ok")),
+            AtlasTarget::SearchArea(crate::EntityName::new("Bad")),
+            AtlasTarget::Point(crate::EntityName::new("Miss")),
+            AtlasTarget::SearchArea(crate::EntityName::new("Area")),
+        ];
+        let (nodes, faults) = assemble_atlas_nodes(
+            &members,
+            |member| match member.name() {
+                "Ok" | "Area" => Ok((2, 3)),
+                "Bad" => Ok((0, 2)),
+                _ => Err(Fault::Missing),
+            },
+            |member| {
+                if member.name() == "Area" {
+                    Err(Fault::NoArea)
+                } else {
+                    Ok((0, 0, 10, 10))
+                }
+            },
+        );
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(
+            nodes[0].member,
+            AtlasTarget::SearchArea(crate::EntityName::new("Ok"))
+        );
+        assert_eq!(nodes[0].bounds, (0, 0, 10, 10));
+        assert_eq!(nodes[0].rows, 2);
+        assert_eq!(nodes[0].cols, 3);
+        assert!(matches!(
+            &faults[0],
+            AtlasMemberFault::BadGrid {
+                member,
+                rows: 0,
+                cols: 2,
+            } if member.name() == "Bad"
+        ));
+        assert!(matches!(
+            &faults[1],
+            AtlasMemberFault::Lookup { member, source: Fault::Missing }
+                if matches!(member, AtlasTarget::Point(name) if name.as_str() == "Miss")
+        ));
+        assert!(matches!(
+            &faults[2],
+            AtlasMemberFault::Bounds { member, source: Fault::NoArea }
+                if member.name() == "Area"
+        ));
+        let source = std::error::Error::source(&faults[2]).map(ToString::to_string);
+        assert_eq!(source.as_deref(), Some("no area"));
+    }
+
+    /// A caller's resolve error, kept as each fault's source.
+    #[derive(Debug, PartialEq, Error)]
+    enum Fault {
+        #[error("missing")]
+        Missing,
+        #[error("no area")]
+        NoArea,
+    }
+
+    #[test]
+    fn one_by_one_and_point_step_to_a_neighbor() {
+        let layout = AtlasLayout::new(vec![
+            node("Cell", (0, 0, 10, 10), 1, 1),
+            AtlasNode {
+                member: AtlasTarget::Point(crate::EntityName::new("Mark")),
+                bounds: (20, 0, 21, 10),
+                rows: 1,
+                cols: 1,
+            },
+        ]);
+        let hop = layout.step(
+            AtlasPos {
+                node: 0,
+                row: 1,
+                col: 1,
+            },
+            NavDir::Right,
+            false,
+        );
+        assert_eq!(hop.node, 1);
+        assert!(matches!(
+            layout.nodes()[hop.node].member,
+            AtlasTarget::Point(_)
+        ));
+    }
+
     fn node(name: &str, bounds: (i32, i32, i32, i32), rows: i32, cols: i32) -> AtlasNode {
         AtlasNode {
-            collection: name.into(),
+            member: AtlasTarget::SearchArea(crate::EntityName::new(name)),
             bounds,
             rows,
             cols,
         }
-    }
-
-    #[test]
-    fn grid_cell_rect_2x2() {
-        assert_eq!(
-            grid_cell_rect((0, 0, 100, 100), 2, 2, 1, 1, 1, 1),
-            Some((0, 0, 50, 50))
-        );
-        assert_eq!(
-            grid_cell_rect((0, 0, 100, 100), 2, 2, 1, 2, 2, 2),
-            Some((50, 0, 100, 100))
-        );
-        assert_eq!(
-            grid_cell_rect((0, 0, 100, 100), 2, 2, 1, 1, 2, 2),
-            Some((0, 0, 100, 100))
-        );
-        assert!(grid_cell_rect((0, 0, 100, 100), 2, 2, 1, 1, 3, 1).is_none());
-    }
-
-    #[test]
-    fn grid_item_placements_slide_by_cell() {
-        let bounds = (0, 0, 40, 40);
-        assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (1, 1)).len(),
-            4
-        );
-        assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (2, 2)),
-            vec![GridPlacement {
-                rect: (0, 0, 40, 40),
-                r1: 1,
-                c1: 1,
-                r2: 2,
-                c2: 2,
-            }]
-        );
-        assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (2, 1)),
-            vec![
-                GridPlacement {
-                    rect: (0, 0, 20, 40),
-                    r1: 1,
-                    c1: 1,
-                    r2: 2,
-                    c2: 1,
-                },
-                GridPlacement {
-                    rect: (20, 0, 40, 40),
-                    r1: 1,
-                    c1: 2,
-                    r2: 2,
-                    c2: 2,
-                },
-            ]
-        );
-        assert!(grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (3, 1)).is_empty());
-        assert_eq!(
-            grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (0, 0)).len(),
-            4
-        );
-        let one = grid_item_placements(bounds, (2, 2), (1, 1, 2, 2), (1, 1))[0];
-        assert_eq!(one.cells().collect::<Vec<_>>(), vec![(1, 1)]);
-        let mut occupied = HashSet::from([(1, 1)]);
-        assert!(one.overlaps_occupied(&occupied));
-        one.claim_into(&mut occupied);
-        assert_eq!(occupied.len(), 1);
     }
 
     #[test]
@@ -631,16 +611,17 @@ mod tests {
     }
 
     #[test]
-    fn neighbor_links_report_derived_edges() {
+    fn a_step_off_an_edge_goes_to_the_member_on_that_side() {
         let layout = AtlasLayout::new(vec![
             node("A", (0, 0, 100, 100), 2, 2),
             node("B", (120, 0, 220, 100), 2, 2),
             node("C", (0, 120, 100, 220), 2, 2),
         ]);
-        let links = layout.neighbor_links(0);
-        assert!(links.contains(&(NavDir::Right, 1)));
-        assert!(links.contains(&(NavDir::Down, 2)));
-        assert!(!links.iter().any(|(d, _)| *d == NavDir::Left));
-        assert!(!links.iter().any(|(d, _)| *d == NavDir::Up));
+        let at = |node, row, col| AtlasPos { node, row, col };
+        assert_eq!(layout.step(at(0, 1, 2), NavDir::Right, false), at(1, 1, 1));
+        assert_eq!(layout.step(at(0, 2, 1), NavDir::Down, false), at(2, 1, 1));
+        for dir in [NavDir::Left, NavDir::Up] {
+            assert_eq!(layout.step(at(0, 1, 1), dir, false), at(0, 1, 1));
+        }
     }
 }

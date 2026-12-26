@@ -1,17 +1,22 @@
-//! Floating macro overlay buttons and Phosphor icon catalog.
+//! Floating macro overlay buttons, marks, and the recording grab.
 //!
-//! Split from `sqyre-app` so overlay input/compositor work can iterate without
-//! rebuilding the full desktop shell. Live buttons ship with `native-runtime`
-//! (`overlay-buttons`). Fast local loop:
-//! `cargo run -p sqyre-overlay --features sandbox --bin overlay_sandbox`.
+//! This crate is the second egui crate (I19) and names no
+//! `sqyre-ui` type: services arrive as ports values.
 
-#![cfg_attr(
-    not(feature = "runtime"),
-    allow(dead_code, reason = "editor builds keep only the icon catalog")
-)]
+// This crate's platform hosts are X11 / layer-shell / Win32 FFI, so the
+// root carries no `forbid(unsafe_code)`. The architecture suite names the
+// crate in its FFI set with that reason, and clippy's
+// `undocumented_unsafe_blocks` (workspace warn, denied by
+// `make clippy`) requires a `// SAFETY:` comment on every block.
 
-mod brand_s;
-pub mod icons;
+/// Internal spec id of the Quick Access hub face (never persisted; the
+/// stored button is the domain's hub name in `General`; a relocate
+/// move's button id names it).
+pub const HUB_FACE_ID: &str = "__sqyre_hub";
+/// Internal fire token that only collapses an open hub fan.
+pub(crate) const HUB_DISMISS_TOKEN: &str = "__sqyre_hub_dismiss";
+/// Icon id that paints the brand shield instead of a glyph.
+pub(crate) const HUB_ICON_ID: &str = sqyre_domain::QUICK_ACCESS_HUB_ICON;
 
 /// Positioned, styled overlay button face shared by the per-platform spec DTOs
 /// (physical pixels, host-window/desktop coordinates).
@@ -36,89 +41,87 @@ pub struct ButtonFace {
     pub brand: bool,
 }
 
-#[cfg(all(feature = "runtime", any(target_os = "linux", target_os = "windows")))]
-mod chooser_hit;
-#[cfg(feature = "runtime")]
-mod context_menu;
-#[cfg(feature = "runtime")]
-mod focus_gate;
-#[cfg(all(
-    feature = "runtime",
-    any(target_os = "linux", target_os = "windows", test)
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
+#[cfg(any(target_os = "android", test))]
+pub mod button_visibility;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod click_fx;
+pub mod context_menu;
+mod env;
+pub mod focus_gate;
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub mod fps_diag;
+pub mod gate_poll;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) mod host;
+pub mod host_common;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod host_core;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod host_handle;
+#[cfg(any(
+    target_os = "linux",
+    target_os = "windows",
+    target_os = "android",
+    test
 ))]
-mod fps_diag;
-#[cfg(feature = "runtime")]
-mod host_common;
-#[cfg(all(
-    feature = "runtime",
-    any(target_os = "linux", target_os = "windows", test)
-))]
-mod host_press;
-#[cfg(all(
-    feature = "runtime",
-    any(target_os = "linux", target_os = "windows", test)
-))]
-mod hub_dismiss;
-#[cfg(feature = "runtime")]
-mod hub_fan;
-#[cfg(feature = "runtime")]
-mod macro_overlay;
-#[cfg(all(
-    feature = "runtime",
-    any(target_os = "linux", target_os = "windows", test)
-))]
-mod os_popup;
-#[cfg(all(feature = "runtime", any(target_os = "linux", target_os = "windows")))]
+pub mod host_press;
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub mod hub_dismiss;
+pub mod hub_fan;
+pub mod hub_layout;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) mod kept_marks;
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
+pub mod macro_overlay;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod marks;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod menu_hit;
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
+pub mod os_popup;
+#[cfg(target_os = "android")]
+pub mod overlay_windows;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 mod pending_wake;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod popup_menu;
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "windows"))]
+pub mod raster;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub mod recording;
+#[cfg(target_os = "windows")]
+pub mod win;
 
-#[cfg(feature = "runtime")]
-pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
-
-#[cfg(all(feature = "runtime", target_os = "android"))]
-mod android_buttons;
-#[cfg(all(feature = "runtime", any(target_os = "android", test)))]
-mod button_visibility;
-#[cfg(all(feature = "runtime", target_os = "linux"))]
-mod linux_host;
-#[cfg(all(
-    feature = "runtime",
-    any(target_os = "linux", target_os = "android", target_os = "windows")
-))]
-mod raster;
-#[cfg(all(feature = "runtime", target_os = "linux"))]
-mod wayland_buttons;
-#[cfg(all(feature = "runtime", target_os = "windows"))]
-mod win_buttons;
-#[cfg(all(feature = "runtime", target_os = "linux"))]
-mod x11_buttons;
-
-#[cfg(feature = "runtime")]
+#[cfg(target_os = "android")]
+pub use android::{AndroidButtonHost, AndroidHostServices};
 pub use context_menu::{
     action_from_context_pick, context_menu_row_names, OverlayButtonContextAction, CTX_DISABLE,
     CTX_OPEN_SETTINGS,
 };
-#[cfg(feature = "runtime")]
+pub use gate_poll::{GateButton, GatePoller, GateTarget, GateWatch};
 pub use host_common::{
-    apply_hosted_visibility, apply_hub_fan_cmd, button_should_show, place_all_satellites,
-    place_hub_satellite_face, point_in_rounded_rect, prepare_hub_satellite_spec,
-    rearm_satellite_input, spec_contains, spec_contains_rounded, spec_delta, tick_hub_fan,
-    tip_refresh_decision, GateVisibilityCtx, HubButtonView, HubFanHost, OverlayButtonMove,
-    OverlayButtonSpec, SpecDelta, TipButtonView, TipRefreshInput,
+    button_should_show, place_hub_satellite_face, point_in_rounded_rect,
+    prepare_hub_satellite_spec, spec_contains, spec_contains_rounded, spec_delta,
+    tip_refresh_decision, GateVisibilityCtx, OverlayButtonMove, OverlayButtonSpec, SpecDelta,
+    TipButtonView, TipRefreshInput,
 };
-#[cfg(all(feature = "runtime", target_os = "linux"))]
-pub use linux_host::{HotkeyChooserResult, HotkeyChooserSpec, LinuxButtonHost};
-#[cfg(feature = "runtime")]
-pub use macro_overlay::{MacroOverlay, NativeHotkeyChooserResult};
-#[cfg(all(
-    feature = "runtime",
-    any(target_os = "linux", target_os = "windows", test)
-))]
+pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
+pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton};
+#[cfg(target_os = "android")]
+pub use macro_overlay::AndroidServices;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub use macro_overlay::HostServices;
+#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
+pub use macro_overlay::{
+    GateServices, MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot, ResolvedButton,
+};
+#[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub use os_popup::{
     clamp_popup_origin, monitor_for_point, place_cursor_popup, place_tip_near_button,
-    point_in_popup, MonitorRect, TIP_GAP_PX,
-};
-
-pub use icons::{
-    catalog, glyph_font_id, register_phosphor_family, resolve, show_icon_picker_grid,
-    style_preview_button, OverlayIcon, OverlayPaintStyle, DEFAULT_ICON_ID,
+    point_in_popup, TIP_GAP_PX,
 };

@@ -1,7 +1,8 @@
 //! Produced variable bindings (semantic output/value roles), independent of
-//! how they are rendered — see `sqyre-ui-model` for pill/tree chrome.
+//! how they are rendered — see `sqyre_ui::model` for pill/tree chrome.
 
-use crate::{Action, ActionKind, CoordinateOutputs, NavOutputs};
+use crate::{kind, EntityName};
+use crate::{Action, ActionKind, FieldRef, Visit};
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,69 +29,18 @@ impl BindingRole {
             _ => "Output",
         }
     }
-
-    pub fn validate_label(self, name: &str) -> String {
-        let name = name.trim();
-        match self {
-            Self::Value => format!("variable {name:?}"),
-            Self::Output => format!("output variable {name:?}"),
-            Self::OutputX => format!("output X variable {name:?}"),
-            Self::OutputY => format!("output Y variable {name:?}"),
-            _ => format!("variable {name:?}"),
-        }
-    }
 }
 
 /// Produced variable binding for tree/output chips.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VariableBinding {
-    pub name: String,
+    pub name: EntityName<kind::Variable>,
     pub role: BindingRole,
 }
 
 impl VariableBinding {
     pub fn pill_label(&self) -> &'static str {
         self.role.pill_label()
-    }
-}
-
-impl CoordinateOutputs {
-    pub fn variable_bindings(&self) -> Vec<VariableBinding> {
-        let mut out = Vec::new();
-        if !self.output_x_variable.is_empty() {
-            out.push(VariableBinding {
-                name: self.output_x_variable.clone(),
-                role: BindingRole::OutputX,
-            });
-        }
-        if !self.output_y_variable.is_empty() {
-            out.push(VariableBinding {
-                name: self.output_y_variable.clone(),
-                role: BindingRole::OutputY,
-            });
-        }
-        out
-    }
-}
-
-impl NavOutputs {
-    pub fn variable_bindings(&self) -> Vec<VariableBinding> {
-        let mut out = Vec::new();
-        for (name, role) in [
-            (&self.output_ref, BindingRole::Ref),
-            (&self.output_atlas, BindingRole::Atlas),
-            (&self.output_row, BindingRole::Row),
-            (&self.output_col, BindingRole::Col),
-            (&self.output_collection, BindingRole::Collection),
-        ] {
-            if !name.is_empty() {
-                out.push(VariableBinding {
-                    name: name.clone(),
-                    role,
-                });
-            }
-        }
-        out
     }
 }
 
@@ -101,49 +51,40 @@ impl Action {
 }
 
 impl ActionKind {
+    /// Every named output field (rows included), in wire order.
     pub fn variable_bindings(&self) -> Vec<VariableBinding> {
-        match self {
-            Self::SetVariable { assignments } => assignments
-                .iter()
-                .filter(|a| !a.variable_name.is_empty())
-                .map(|a| VariableBinding {
-                    name: a.variable_name.clone(),
-                    role: BindingRole::Value,
-                })
-                .collect(),
-            Self::ImageSearch(d) => d.detection.coords.variable_bindings(),
-            Self::FindPixel(d) => d.detection.coords.variable_bindings(),
-            Self::Ocr(d) => {
-                let mut out = d.detection.coords.variable_bindings();
-                if !d.output_variable.is_empty() {
-                    out.push(VariableBinding {
-                        name: d.output_variable.clone(),
-                        role: BindingRole::Output,
-                    });
-                }
-                out
+        let mut out = Vec::new();
+        self.visit(&mut |_, value| push_outputs(value, &mut out));
+        out
+    }
+}
+
+fn push_outputs(value: FieldRef<'_>, out: &mut Vec<VariableBinding>) {
+    match value {
+        FieldRef::Output(name, role) if !name.is_empty() => out.push(VariableBinding {
+            name: EntityName::<kind::Variable>::new(name),
+            role,
+        }),
+        FieldRef::Rows(rows) => {
+            for i in 0..rows.len() {
+                rows.row(i).visit(&mut |_, value| push_outputs(value, out));
             }
-            Self::ForEachRow { sources, .. } => sources
-                .iter()
-                .filter(|s| !s.output_var.is_empty())
-                .map(|s| VariableBinding {
-                    name: s.output_var.clone(),
-                    role: BindingRole::Output,
-                })
-                .collect(),
-            Self::ForEachCell { .. } => Vec::new(),
-            Self::NavigateSelect(data) => data.outputs.variable_bindings(),
-            _ => Vec::new(),
         }
+        FieldRef::Toggle(Some(fields)) | FieldRef::Nested(fields) => {
+            fields.visit(&mut |_, value| push_outputs(value, out));
+        }
+        _ => {}
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ForEachRow;
+    use crate::Millis;
+    use crate::SetVariable;
     use crate::{
-        DetectionBranch, ListColumn, NavOutputs, NavigateSelectData, ScalarValue,
-        VariableAssignment,
+        DetectionBranch, ListColumn, NavOutputs, NavigateSelect, ScalarValue, VariableAssignment,
     };
 
     #[test]
@@ -162,57 +103,18 @@ mod tests {
     }
 
     #[test]
-    fn validate_labels_distinguish_roles() {
-        assert_eq!(
-            BindingRole::Value.validate_label("score"),
-            "variable \"score\""
-        );
-        assert_eq!(
-            BindingRole::Output.validate_label("text"),
-            "output variable \"text\""
-        );
-        assert_eq!(
-            BindingRole::OutputX.validate_label("x"),
-            "output X variable \"x\""
-        );
-        assert_eq!(BindingRole::Row.validate_label("r"), "variable \"r\"");
-    }
-
-    #[test]
-    fn coordinate_outputs_binding_roles() {
-        assert!(CoordinateOutputs::default().variable_bindings().is_empty());
-        let out = CoordinateOutputs {
-            output_x_variable: "px".into(),
-            output_y_variable: "py".into(),
-        }
-        .variable_bindings();
-        assert_eq!(
-            out,
-            vec![
-                VariableBinding {
-                    name: "px".into(),
-                    role: BindingRole::OutputX
-                },
-                VariableBinding {
-                    name: "py".into(),
-                    role: BindingRole::OutputY
-                },
-            ]
-        );
-    }
-
-    #[test]
-    fn nav_outputs_bind_all_fields() {
-        assert!(NavOutputs::default().variable_bindings().is_empty());
-        let out = NavOutputs {
-            output_ref: "ref".into(),
-            output_atlas: "a".into(),
-            output_row: "r".into(),
-            output_col: "c".into(),
-            output_collection: "col".into(),
-        }
-        .variable_bindings();
-        let roles: Vec<BindingRole> = out.iter().map(|b| b.role).collect();
+    fn nav_outputs_bind_all_fields_in_wire_order() {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
+            outputs: NavOutputs {
+                output_ref: "ref".into(),
+                output_atlas: "a".into(),
+                output_row: "r".into(),
+                output_col: "c".into(),
+                output_collection: "col".into(),
+            },
+            ..Default::default()
+        }));
+        let roles: Vec<BindingRole> = nav.variable_bindings().iter().map(|b| b.role).collect();
         assert_eq!(
             roles,
             vec![
@@ -228,7 +130,7 @@ mod tests {
     #[test]
     fn kind_variable_bindings_per_action() {
         // SetVariable skips blank names.
-        let set = ActionKind::SetVariable {
+        let set = ActionKind::SetVariable(SetVariable {
             assignments: vec![
                 VariableAssignment {
                     variable_name: "score".into(),
@@ -236,7 +138,7 @@ mod tests {
                 },
                 VariableAssignment::default(),
             ],
-        };
+        });
         let bindings = set.variable_bindings();
         assert_eq!(bindings.len(), 1);
         assert_eq!(bindings[0].role, BindingRole::Value);
@@ -245,7 +147,7 @@ mod tests {
         let mut detection = DetectionBranch::default();
         detection.coords.output_x_variable = "x".into();
         detection.coords.output_y_variable = "y".into();
-        let search = ActionKind::ImageSearch(Box::new(crate::ImageSearchData {
+        let search = ActionKind::ImageSearch(Box::new(crate::ImageSearch {
             tolerance: 0.95,
             match_method: crate::MatchMethod::CcoeffNormed,
             detection,
@@ -266,7 +168,7 @@ mod tests {
         );
 
         // ForEachRow binds populated output vars only.
-        let fe = ActionKind::ForEachRow {
+        let fe = ActionKind::ForEachRow(ForEachRow {
             name: String::new(),
             sources: vec![
                 ListColumn {
@@ -279,7 +181,7 @@ mod tests {
             start_row: ScalarValue::Int(1),
             end_row: ScalarValue::Int(1),
             subactions: Vec::new(),
-        };
+        });
         assert_eq!(
             fe.variable_bindings(),
             vec![VariableBinding {
@@ -289,7 +191,7 @@ mod tests {
         );
 
         // NavigateSelect delegates to NavOutputs.
-        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelectData {
+        let nav = ActionKind::NavigateSelect(Box::new(NavigateSelect {
             outputs: NavOutputs {
                 output_row: "r".into(),
                 ..Default::default()
@@ -305,10 +207,8 @@ mod tests {
         );
 
         // Leaf kinds bind nothing.
-        assert!(ActionKind::Wait {
-            time: ScalarValue::Int(0)
-        }
-        .variable_bindings()
-        .is_empty());
+        assert!(ActionKind::timed_wait(Millis(ScalarValue::Int(0)))
+            .variable_bindings()
+            .is_empty());
     }
 }

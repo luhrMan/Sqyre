@@ -1,7 +1,7 @@
 //! Win32 low-level keyboard/mouse hooks for global hotkeys.
 //!
-//! Replaces `rdev` on Windows: keeps the LL hook path fast (VK map only — no
-//! `AttachThreadInput` / `ToUnicodeEx`) so Windows does not silently remove the hook.
+//! Keeps the LL hook path fast (VK map only — no `AttachThreadInput` /
+//! `ToUnicodeEx`) so Windows does not silently remove the hook.
 //!
 //! Injected input (`SendInput` mouse moves / typed keys) is skipped so automation
 //! cannot flood the hook and cause Windows to drop it — that previously broke
@@ -11,15 +11,13 @@
 //! higher integrity than Sqyre (e.g. a game run as Administrator) — match
 //! elevation; extra poll/hotkey/raw-input sinks cannot bypass that.
 
-use crate::continue_wait::{vk_key_name, ContinueWaitBridge};
 use crate::error::HotkeyError;
-use crate::macro_hotkeys::MacroHotkeyBridge;
-use crate::macro_record::{MacroRecordBridge, RecordMouseButton};
-use crate::screen_click::ScreenClickBridge;
-use crate::service::{HotkeyCallbacks, HotkeyService};
-use parking_lot::Mutex;
-use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
+use crate::os_hooks::HotkeyBackend;
+use crate::tap::HookTap;
+use parking_lot::{Mutex, RwLock};
+use sqyre_bridges::HookEvent;
+use sqyre_domain::MouseButton;
+use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -33,17 +31,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-struct HookCtx {
-    stop: Arc<AtomicBool>,
-    callbacks: HotkeyCallbacks,
-    continue_wait: ContinueWaitBridge,
-    screen_click: ScreenClickBridge,
-    macro_record: MacroRecordBridge,
-    macro_hotkeys: MacroHotkeyBridge,
-    pressed: HashSet<&'static str>,
-}
-
-static CTX: Mutex<Option<HookCtx>> = Mutex::new(None);
+/// Who the running hooks feed.
+static CTX: Mutex<Option<HookTap>> = Mutex::new(None);
+/// The tap's move filter, read lock-free on every `WM_MOUSEMOVE`.
+static TAP_WANTS_MOVES: RwLock<Option<Arc<dyn Fn() -> bool + Send + Sync>>> = RwLock::new(None);
 static KEY_HOOK: AtomicIsize = AtomicIsize::new(0);
 static MOUSE_HOOK: AtomicIsize = AtomicIsize::new(0);
 static HOOK_THREAD_ID: AtomicU32 = AtomicU32::new(0);
@@ -60,139 +51,153 @@ fn take_hhook(slot: &AtomicIsize) -> HHOOK {
     HHOOK(slot.swap(0, Ordering::SeqCst) as *mut _)
 }
 
-pub struct OsHotkeys {
-    stop: Arc<AtomicBool>,
-    join: Mutex<Option<JoinHandle<()>>>,
-    continue_wait: ContinueWaitBridge,
-    screen_click: ScreenClickBridge,
-    macro_record: MacroRecordBridge,
-    macro_hotkeys: MacroHotkeyBridge,
+/// The hook watched in this session.
+pub(crate) fn session_backend() -> HotkeyBackend {
+    HotkeyBackend::Win32LlHook
 }
 
-impl OsHotkeys {
-    pub fn new(
-        continue_wait: ContinueWaitBridge,
-        screen_click: ScreenClickBridge,
-        macro_record: MacroRecordBridge,
-        macro_hotkeys: MacroHotkeyBridge,
-    ) -> Self {
-        Self {
-            stop: Arc::new(AtomicBool::new(false)),
-            join: Mutex::new(None),
-            continue_wait,
-            screen_click,
-            macro_record,
-            macro_hotkeys,
-        }
-    }
-}
+/// Install the LL hooks on a new thread feeding `tap`, and pump its
+/// messages until [`stop_hook_thread`].
+fn spawn_hook_thread(tap: HookTap) -> Result<JoinHandle<()>, HotkeyError> {
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), HotkeyError>>();
+    let handle = thread::Builder::new()
+        .name("sqyre-hotkeys".into())
+        .spawn(move || {
+            *CTX.lock() = Some(tap);
 
-impl HotkeyService for OsHotkeys {
-    fn start(&mut self, callbacks: HotkeyCallbacks) -> Result<(), HotkeyError> {
-        self.stop();
-        let stop = Arc::clone(&self.stop);
-        stop.store(false, Ordering::SeqCst);
-
-        let (ready_tx, ready_rx) = mpsc::channel::<Result<(), HotkeyError>>();
-        let continue_wait = self.continue_wait.clone();
-        let screen_click = self.screen_click.clone();
-        let macro_record = self.macro_record.clone();
-        let macro_hotkeys = self.macro_hotkeys.clone();
-
-        let handle = thread::Builder::new()
-            .name("sqyre-hotkeys".into())
-            .spawn(move || {
-                *CTX.lock() = Some(HookCtx {
-                    stop,
-                    callbacks,
-                    continue_wait,
-                    screen_click,
-                    macro_record,
-                    macro_hotkeys,
-                    pressed: HashSet::new(),
-                });
-
-                let install = (|| -> Result<(), HotkeyError> {
-                    // SAFETY: LL hooks; callback is valid for the lifetime of this thread.
-                    let key =
-                        unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), None, 0) }
-                            .map_err(|e| HotkeyError::Install(format!("WH_KEYBOARD_LL: {e}")))?;
-                    // SAFETY: same as above for mouse.
-                    let mouse =
-                        unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0) }
-                            .map_err(|e| {
-                                // SAFETY: `key` was just installed above and is not yet
-                                // stored, so nothing else unhooks it.
-                                let _ = unsafe { UnhookWindowsHookEx(key) };
-                                HotkeyError::Install(format!("WH_MOUSE_LL: {e}"))
-                            })?;
-                    store_hhook(&KEY_HOOK, key);
-                    store_hhook(&MOUSE_HOOK, mouse);
-                    // SAFETY: GetCurrentThreadId is always safe; this is the hook thread that
-                    // later receives PostThreadMessageW(WM_QUIT) from stop().
-                    HOOK_THREAD_ID.store(unsafe { GetCurrentThreadId() }, Ordering::SeqCst);
-                    Ok(())
-                })();
-
-                if let Err(e) = install {
-                    *CTX.lock() = None;
-                    let _ = ready_tx.send(Err(e));
-                    return;
-                }
-                let _ = ready_tx.send(Ok(()));
-
-                let mut msg = MSG::default();
-                loop {
-                    // SAFETY: standard Win32 message pump for the hook thread.
-                    let ret = unsafe { GetMessageW(&mut msg, None, 0, 0) };
-                    if ret.0 == 0 || ret.0 == -1 {
-                        break;
-                    }
-                    // SAFETY: `msg` was filled by the successful GetMessageW above.
-                    unsafe {
-                        let _ = TranslateMessage(&msg);
-                        DispatchMessageW(&msg);
-                    }
-                }
-
-                unhook_all();
-                *CTX.lock() = None;
-                HOOK_THREAD_ID.store(0, Ordering::SeqCst);
-            })
-            .map_err(|e| HotkeyError::ThreadSpawn(e.to_string()))?;
-
-        match ready_rx.recv() {
-            Ok(Ok(())) => {
-                *self.join.lock() = Some(handle);
+            let install = (|| -> Result<(), HotkeyError> {
+                // SAFETY: LL hooks; callback is valid for the lifetime of this thread.
+                let key =
+                    unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard_proc), None, 0) }
+                        .map_err(|e| HotkeyError::Install(format!("WH_KEYBOARD_LL: {e}")))?;
+                // SAFETY: same as above for mouse.
+                let mouse = unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0) }
+                    .map_err(|e| {
+                        // SAFETY: `key` was just installed above and is not yet
+                        // stored, so nothing else unhooks it.
+                        let _ = unsafe { UnhookWindowsHookEx(key) };
+                        HotkeyError::Install(format!("WH_MOUSE_LL: {e}"))
+                    })?;
+                store_hhook(&KEY_HOOK, key);
+                store_hhook(&MOUSE_HOOK, mouse);
+                // SAFETY: GetCurrentThreadId is always safe; this is the hook thread that
+                // later receives PostThreadMessageW(WM_QUIT) from stop().
+                HOOK_THREAD_ID.store(unsafe { GetCurrentThreadId() }, Ordering::SeqCst);
                 Ok(())
-            }
-            Ok(Err(e)) => {
-                let _ = handle.join();
-                Err(e)
-            }
-            Err(_) => {
-                let _ = handle.join();
-                Err(HotkeyError::Install(
-                    "hotkey thread exited before ready".into(),
-                ))
-            }
-        }
-    }
+            })();
 
-    fn stop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        let tid = HOOK_THREAD_ID.load(Ordering::SeqCst);
-        if tid != 0 {
-            // SAFETY: wakes GetMessageW on the hook thread.
-            let _ = unsafe { PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0)) };
-        }
-        if let Some(handle) = self.join.lock().take() {
+            if let Err(e) = install {
+                clear_tap();
+                let _ = ready_tx.send(Err(e));
+                return;
+            }
+            let _ = ready_tx.send(Ok(()));
+
+            let mut msg = MSG::default();
+            let mut failed = None;
+            loop {
+                // SAFETY: standard Win32 message pump for the hook thread.
+                let ret = unsafe { GetMessageW(&mut msg, None, 0, 0) };
+                if ret.0 == -1 {
+                    failed = Some(std::io::Error::last_os_error());
+                    break;
+                }
+                if ret.0 == 0 {
+                    break;
+                }
+                // SAFETY: `msg` was filled by the successful GetMessageW above.
+                unsafe {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+            }
+
+            unhook_all();
+            let tap = CTX.lock().take();
+            clear_tap();
+            HOOK_THREAD_ID.store(0, Ordering::SeqCst);
+            if let (Some(tap), Some(e)) = (tap, failed) {
+                (tap.on_end)(TapError::Pump(e));
+            }
+        })
+        .map_err(|e| HotkeyError::ThreadSpawn(e.to_string()))?;
+
+    match ready_rx.recv() {
+        Ok(Ok(())) => Ok(handle),
+        Ok(Err(e)) => {
             let _ = handle.join();
+            Err(e)
         }
-        unhook_all();
-        *CTX.lock() = None;
-        HOOK_THREAD_ID.store(0, Ordering::SeqCst);
+        Err(_) => {
+            let _ = handle.join();
+            Err(HotkeyError::Install(
+                "hotkey thread exited before ready".into(),
+            ))
+        }
     }
+}
+
+/// End the hook thread's message pump, wait for it, and unhook.
+fn stop_hook_thread(join: Option<JoinHandle<()>>) {
+    let tid = HOOK_THREAD_ID.load(Ordering::SeqCst);
+    if tid != 0 {
+        // SAFETY: wakes GetMessageW on the hook thread.
+        let _ = unsafe { PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0)) };
+    }
+    if let Some(handle) = join {
+        let _ = handle.join();
+    }
+    unhook_all();
+    clear_tap();
+    HOOK_THREAD_ID.store(0, Ordering::SeqCst);
+}
+
+fn clear_tap() {
+    *CTX.lock() = None;
+    *TAP_WANTS_MOVES.write() = None;
+}
+
+/// Why a tap could not start, or ended before its handle was dropped.
+#[derive(Debug, thiserror::Error)]
+pub enum TapError {
+    #[error("the OS hooks are already running")]
+    Busy,
+    #[error("cannot install the hooks")]
+    Install(#[source] HotkeyError),
+    #[error("the hook thread's message loop failed")]
+    Pump(#[source] std::io::Error),
+}
+
+/// A running tap; dropping it unhooks and waits for the hook thread.
+pub(crate) struct TapHandle {
+    join: Option<JoinHandle<()>>,
+}
+
+impl Drop for TapHandle {
+    fn drop(&mut self) {
+        stop_hook_thread(self.join.take());
+    }
+}
+
+/// Watch the OS hooks, handing every event to `tap`, until the handle is
+/// dropped. One set of hooks runs at a time.
+pub(crate) fn start_tap(tap: HookTap) -> Result<TapHandle, TapError> {
+    if CTX.lock().is_some() {
+        return Err(TapError::Busy);
+    }
+    *TAP_WANTS_MOVES.write() = Some(Arc::clone(&tap.wants_moves));
+    match spawn_hook_thread(tap) {
+        Ok(join) => Ok(TapHandle { join: Some(join) }),
+        Err(e) => {
+            *TAP_WANTS_MOVES.write() = None;
+            Err(TapError::Install(e))
+        }
+    }
+}
+
+/// Whether the tap wants a move.
+fn wants_moves() -> bool {
+    TAP_WANTS_MOVES.read().as_ref().is_some_and(|f| f())
 }
 
 fn unhook_all() {
@@ -223,9 +228,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
         // Game mouse-look floods WM_MOUSEMOVE. Skip the CTX lock unless recording
         // / screen-click needs coordinates — otherwise Windows drops the keyboard
         // hook and unfocused Esc dies.
-        let track_move = msg != WM_MOUSEMOVE
-            || crate::macro_record::hook_wants_mouse_moves()
-            || crate::screen_click::hook_wants_mouse_moves();
+        let track_move = msg != WM_MOUSEMOVE || wants_moves();
         if track_move {
             let _ = std::panic::catch_unwind(|| handle_mouse(wparam, lparam));
         }
@@ -244,7 +247,7 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
     let extended = kb.flags.contains(LLKHF_EXTENDED);
-    let Some(name) = vk_key_name(kb.vkCode, extended) else {
+    let Some(key) = sqyre_domain::key_for_windows_vk(kb.vkCode, extended) else {
         return;
     };
     let is_press = matches!(msg, WM_KEYDOWN | WM_SYSKEYDOWN);
@@ -253,88 +256,18 @@ fn handle_keyboard(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
 
-    // Work under the lock must stay tiny — Windows silently removes LL hooks that
-    // exceed ~300ms. Fire callbacks only after releasing CTX.
-    enum EscAction {
-        None,
-        Failsafe(Arc<dyn Fn() + Send + Sync>),
-        StopMacros(Arc<dyn Fn() + Send + Sync>),
-    }
+    deliver(HookEvent::Key {
+        key,
+        pressed: is_press,
+    });
+}
 
-    struct KeyUpdate {
-        pressed: HashSet<&'static str>,
-        continue_wait: ContinueWaitBridge,
-        macro_hotkeys: MacroHotkeyBridge,
-        on_fire: Arc<dyn Fn(String) + Send + Sync>,
-        macro_record: Option<MacroRecordBridge>,
-        esc: EscAction,
-    }
-
-    let update = {
-        let mut guard = CTX.lock();
-        let Some(ctx) = guard.as_mut() else {
-            return;
-        };
-        if ctx.stop.load(Ordering::SeqCst) {
-            return;
-        }
-
-        if is_press {
-            ctx.pressed.insert(name);
-        } else {
-            ctx.pressed.remove(name);
-        }
-
-        let mut esc = EscAction::None;
-        if is_press {
-            let ctrl = ctx.pressed.contains("ctrl");
-            let shift = ctx.pressed.contains("shift") || ctx.pressed.contains("rshift");
-            let panic_key = ctx.callbacks.panic_key.read().clone();
-            let is_panic = !panic_key.is_empty() && !ctrl && !shift && name == panic_key.as_str();
-            if name == "esc" {
-                if ctx.macro_record.on_escape() {
-                    // Macro recording takes Esc.
-                } else if ctx.screen_click.on_escape() {
-                    // Point/area recording takes Esc; don't also stop macros.
-                } else if crate::popup_escape::on_escape() {
-                    // Open popup (hotkey chooser) takes Esc.
-                } else if crate::failsafe_modifiers_held(&ctx.pressed) {
-                    esc = EscAction::Failsafe(Arc::clone(&ctx.callbacks.on_failsafe));
-                } else if is_panic && !ctx.continue_wait.continue_is_escape() {
-                    esc = EscAction::StopMacros(Arc::clone(&ctx.callbacks.on_escape_stop));
-                }
-            } else if is_panic {
-                esc = EscAction::StopMacros(Arc::clone(&ctx.callbacks.on_escape_stop));
-            }
-        }
-
-        KeyUpdate {
-            pressed: ctx.pressed.clone(),
-            continue_wait: ctx.continue_wait.clone(),
-            macro_hotkeys: ctx.macro_hotkeys.clone(),
-            on_fire: Arc::clone(&ctx.callbacks.on_macro_hotkey),
-            macro_record: ctx
-                .macro_record
-                .is_armed()
-                .then(|| ctx.macro_record.clone()),
-            esc,
-        }
-    };
-
-    // Esc stop first — must not wait on hotkey/record bridge work.
-    match update.esc {
-        EscAction::Failsafe(cb) => cb(),
-        EscAction::StopMacros(cb) => cb(),
-        EscAction::None => {}
-    }
-
-    update.continue_wait.on_pressed_keys(&update.pressed);
-    update
-        .macro_hotkeys
-        .on_pressed_keys(&update.pressed, &*update.on_fire);
-    if let Some(rec) = update.macro_record.as_ref() {
-        let keys: HashSet<&str> = update.pressed.iter().copied().collect();
-        rec.sync_pressed_keys(&keys);
+/// Hand `event` to the tap with `CTX` released: Windows silently removes a
+/// hook that runs past ~300ms, and another thread may hold the lock.
+fn deliver(event: HookEvent) {
+    let on_event = CTX.lock().as_ref().map(|tap| Arc::clone(&tap.on_event));
+    if let Some(on_event) = on_event {
+        on_event(event);
     }
 }
 
@@ -349,70 +282,23 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
         return;
     }
 
-    let mut guard = CTX.lock();
-    let Some(ctx) = guard.as_mut() else {
-        return;
-    };
-    if ctx.stop.load(Ordering::SeqCst) {
-        return;
-    }
-
-    if msg == WM_MOUSEMOVE {
-        let record_armed = ctx.macro_record.is_armed();
-        let click_armed = ctx.screen_click.is_armed();
-        if !record_armed && !click_armed {
+    let (x, y) = (mouse.pt.x, mouse.pt.y);
+    let (button, pressed) = match msg {
+        WM_MOUSEMOVE => {
+            deliver(HookEvent::Move { x, y });
             return;
         }
-        if !ctx.screen_click.grab_owns_input() {
-            ctx.screen_click.on_mouse_move(mouse.pt.x, mouse.pt.y);
-        }
-        ctx.macro_record.on_mouse_move(mouse.pt.x, mouse.pt.y);
-        return;
-    }
-
-    let (button, pressed) = match msg {
-        WM_LBUTTONDOWN => (RecordMouseButton::Left, true),
-        WM_LBUTTONUP => (RecordMouseButton::Left, false),
-        WM_RBUTTONDOWN => (RecordMouseButton::Right, true),
-        WM_RBUTTONUP => (RecordMouseButton::Right, false),
-        WM_MBUTTONDOWN => (RecordMouseButton::Middle, true),
-        WM_MBUTTONUP => (RecordMouseButton::Middle, false),
+        WM_LBUTTONDOWN => (MouseButton::Left, true),
+        WM_LBUTTONUP => (MouseButton::Left, false),
+        WM_RBUTTONDOWN => (MouseButton::Right, true),
+        WM_RBUTTONUP => (MouseButton::Right, false),
+        WM_MBUTTONDOWN => (MouseButton::Middle, true),
+        WM_MBUTTONUP => (MouseButton::Middle, false),
         _ => return,
     };
-    if button == RecordMouseButton::Left {
-        crate::pointer_buttons::set_left_button_down(pressed);
-    }
-    if button == RecordMouseButton::Right {
-        crate::pointer_buttons::set_right_button_down(pressed);
-    }
-    ctx.macro_record.set_last_pos(mouse.pt.x, mouse.pt.y);
-    ctx.screen_click.on_mouse_move(mouse.pt.x, mouse.pt.y);
-    ctx.macro_record.on_button(button, pressed);
-    if button == RecordMouseButton::Left
-        && ctx.screen_click.is_armed()
-        && !ctx.screen_click.block_hook_clicks()
-    {
-        if pressed {
-            ctx.screen_click.on_left_click();
-        } else {
-            ctx.screen_click.on_left_release();
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use crate::continue_wait::vk_key_name;
-
-    #[test]
-    fn vk_map_matches_sqyre_names() {
-        assert_eq!(vk_key_name(0x1B, false), Some("esc"));
-        assert_eq!(vk_key_name(0xA2, false), Some("ctrl"));
-        assert_eq!(vk_key_name(0xA0, false), Some("shift"));
-        assert_eq!(vk_key_name(0x41, false), Some("a"));
-        assert_eq!(vk_key_name(0x0D, false), Some("enter"));
-        assert_eq!(vk_key_name(0x0D, true), Some("num_enter"));
-        assert_eq!(vk_key_name(0x08, false), Some("backspace"));
-        assert_eq!(vk_key_name(0x2E, false), Some("delete"));
-    }
+    deliver(HookEvent::Button {
+        button,
+        pressed,
+        at: Some((x, y)),
+    });
 }

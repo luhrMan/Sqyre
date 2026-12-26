@@ -1,0 +1,5 @@
+error: `kind` is #[derive(Fields)]'s; a view field takes only `place`
+ --> tests/derive_view/view_rejects_kind.rs:5:13
+  |
+5 |     #[field(kind = Text)]
+  |             ^^^^

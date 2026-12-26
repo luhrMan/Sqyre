@@ -19,8 +19,8 @@
 # inside the Android image via Docker with /dev/kvm and the X11 socket passed in.
 #
 # Env:
-#   SQYRE_ANDROID_IMAGE   Docker image with the SDK + emulator (default: sqyre-dev-android;
-#                         built from .devcontainer/Dockerfile when missing)
+#   SQYRE_ANDROID_IMAGE   Docker image with the SDK + emulator, used as it is
+#                         (default: sqyre-dev-android, kept up to date by image.sh)
 #   SQYRE_EMULATOR_GPU    emulator -gpu mode (default: host with an X display and a /dev/dri
 #                         render node, else swangle_indirect)
 #   HOST_DISPLAY, HOST_XAUTHORITY
@@ -122,7 +122,7 @@ install_apk() {
 
 view_local() {
 	command -v scrcpy >/dev/null 2>&1 \
-		|| die "scrcpy not found (rebuild the image: docker rmi $DOCKER_IMAGE)"
+		|| die "scrcpy not found (it comes with sqyre-dev-android: make android-image)"
 	[ -n "${DISPLAY:-}" ] || die "no DISPLAY for the scrcpy window"
 	mkdir -p "$REPO_ROOT/target"
 	# The guest encodes the stream in software: 1200 px holds 60 fps, full size ~45.
@@ -154,12 +154,9 @@ start_local() {
 	fi
 }
 
+# Bring our own image up to date; an image named by the caller is used as it is.
 ensure_image() {
-	docker image inspect "$DOCKER_IMAGE" >/dev/null 2>&1 && return 0
-	echo "Building $DOCKER_IMAGE from .devcontainer/Dockerfile"
-	# `android` stage: base + SDK/NDK/emulator/scrcpy.
-	# Context is .devcontainer (not the whole repo) — the Dockerfile has no COPY.
-	docker build --target android -f "$REPO_ROOT/.devcontainer/Dockerfile" -t "$DOCKER_IMAGE" "$REPO_ROOT/.devcontainer"
+	[ -n "${SQYRE_ANDROID_IMAGE:-}" ] || bash "$_here/image.sh"
 }
 
 # Docker resolves device and mount paths on the host, which the devcontainer cannot see.

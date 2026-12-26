@@ -1,6 +1,6 @@
 # Sqyre Rust workspace
 
-Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux binary + AppImage + Flatpak, Windows `sqyre.exe` (MinGW cross), and the Android APK. macOS is not CI-checked yet.
+Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux binary + AppImage + Flatpak, Windows `sqyre.exe` (MinGW cross), and the Android APK.
 
 ## Layout
 
@@ -8,51 +8,54 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 |------|------|
 | `Cargo.toml` | Workspace manifest |
 | `crates/*` | Library + app crates |
-| `crates/sqyre-app/assets/icons/` | Brand icons (embedded by the app) |
+| `crates/sqyre-ui/assets/` | Brand SVGs (app shield, steppers) embedded by `sqyre-ui` |
+| `crates/sqyre-app/assets/icons/` | Packaging icons (`sqyre.png`, `sqyre.ico`) rasterized from the brand SVG. A test checks the PNG and draws it again: `cargo test -p sqyre-app --test packaging_icon -- --ignored` |
 | `assets/ocr-models/` | ocrs ONNX models, embedded at compile time (`make ocr-models`) |
 
 ## Crates
 
 | Crate | Role |
 |-------|------|
-| `sqyre-varref` | `${name}` / `{name}` grammar |
-| `sqyre-domain` | Macro + 21 action kinds |
-| `sqyre-ui-model` | Display params / tree pills / action colors + glyphs (app-facing UI chrome) |
+| `sqyre-domain` | Macro + action kinds; `{name}` variable-reference grammar (`varref`) |
+| `sqyre-fields-derive` | `Fields` / `View` derives |
 | `sqyre-serialize` | YAML codecs |
 | `sqyre-validate` | Names / action save checks |
 | `sqyre-persist` | `~/.sqyre/db.yaml` + program catalog + user settings / backups |
-| `sqyre-executor` | Injected automation / capture / match / coords |
-| `sqyre-match` | All six OpenCV `TM_*` methods + mask + peak/dedup |
+| `sqyre-ports` | OS-neutral service traits, values and errors |
+| `sqyre-bridges` | Pure hook↔UI state |
+| `sqyre-theme` | Look as data (no egui types) |
+| `sqyre-ui` | The renderer: walk, surfaces, widgets, eframe shell |
+| `sqyre-executor` | Runs a validated macro over ports |
+| `sqyre-match` | Normalized OpenCV `TM_*_NORMED` methods + mask + peak/dedup |
 | `sqyre-vision` | RGB load, match façade, find-pixel, OCR preprocess / ocrs |
-| `sqyre-input` | `AutomationBackend` (rustautogui lite + arboard) |
-| `sqyre-capture` | `ScreenCapturer` / focus / selection outline (`OsCapturer`, `OsWindowFocuser`: Linux X11, Windows GDI, macOS stub) |
-| `sqyre-hotkeys` | Esc stop / failsafe / macro hotkeys (`hooks` feature; stub default) |
+| `sqyre-input` | Input ports: XTest on X11, portal EIS on Wayland, SendInput on Windows, arboard |
+| `sqyre-capture` | Capture / focus / selection outline (Linux X11, Windows GDI, Android MediaProjection) |
+| `sqyre-hotkeys` | OS key and button hooks (`hooks`), desktop shortcuts on Wayland (`portal-shortcuts`) |
 | `sqyre-update` | GitHub Releases check + self-replace (Linux binary/AppImage, Windows `.exe`; Flatpak unsupported) |
-| `sqyre-overlay` | Floating macro overlay buttons + icon catalog (sandbox bin for fast iteration) |
-| `sqyre-app` | egui shell; Run/Stop macros |
+| `sqyre-overlay` | Floating macro overlay buttons |
+| `sqyre-android` | JNI boundary for the Kotlin shell |
+| `sqyre-probe` | Desktop session probe |
+| `sqyre-app` | Root value, dispatcher, services; Run/Stop macros |
+| `sqyre-dev` | Developer commands behind the Makefile (`diff-quality`, `coverage-floors`, `clean-sweep`, `agent-review`) and CI (`release-plan`); never shipped |
 
 ## Develop
 
-Requires **Rust ≥ 1.100.0** (egui 0.36 / PureCV). The repo pins `1.100.0` via [`rust-toolchain.toml`](../rust-toolchain.toml); the `.devcontainer` and Windows cross image match that; OCR is pure-Rust ocrs — no Tesseract/leptonica system libs.
+Requires **Rust ≥ 1.100.0** (egui 0.38 / PureCV). The repo pins `1.100.0` via [`rust-toolchain.toml`](../rust-toolchain.toml); the `.devcontainer` and Windows cross image match that; OCR is pure-Rust ocrs — no Tesseract/leptonica system libs.
 
-Linux automation/capture need X11 (`libx11-dev`, `libxtst-dev`, `libxinerama-dev`, `libxfixes-dev`). Windows uses GDI capture plus Win32 focus, selection outline, and low-level hotkey hooks (`windows` crate). macOS capture/focus remain stubbed.
+Linux automation/capture need X11 (`libx11-dev`, `libxtst-dev`, `libxinerama-dev`, `libxfixes-dev`). Windows uses GDI capture plus Win32 focus, selection outline, and low-level hotkey hooks (`windows` crate). Android uses MediaProjection capture and accessibility gestures.
 
 From the repo root:
 
 ```bash
 make                 # debug sqyre
-make overlay-sandbox # floating-button harness only (fast)
-cargo run -p sqyre-overlay --features sandbox --bin overlay_sandbox
-# Re-enable overlays in the full app when ready:
-cargo build -p sqyre-app --features portal-capture,overlay-buttons
 ```
 
 ```bash
 make                 # ./bin/sqyre (debug)
 make release         # fmt + check, then ./bin/sqyre (release)
 make windows         # fmt + check, then ./bin/sqyre.exe (Docker MinGW cross / native on Windows)
-make macos           # fmt + check, then ./bin/sqyre (macOS host)
-make check           # fmt --check + clippy (-D warnings) + cargo deny
+make check           # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
+make agent-review    # local read-only review since main; fails on a Block finding
 make test            # cargo nextest (falls back to cargo test)
 make smoke           # debug bin/sqyre --version
 make bench           # criterion (match / vision / serialize; not CI)
@@ -69,14 +72,12 @@ cargo nextest run --workspace
 cargo run -p sqyre-app
 ```
 
-Optional host tools (also installed in the `.devcontainer` image): `cargo-nextest`, `cargo-deny`, `cargo-llvm-cov`, `cargo-machete`, `lefthook`.
-
-Pre-push hooks: the image runs `lefthook install` on attach (`make check-fmt` / `clippy` / `deny` / `machete`, and flatpak cargo-sources sync). On the host, install [lefthook](https://lefthook.dev) then `lefthook install`.
+Optional host tools (also installed in the `.devcontainer` image): `cargo-nextest`, `cargo-deny`, `cargo-llvm-cov`, `cargo-machete`.
 
 Do not expect X11 inside the container — build there, run the binary on the host.
 
 Host binary: `./bin/sqyre` after `make`, or `./target/debug/sqyre` from cargo. Esc stops a running macro; Esc+Ctrl+Alt+Shift exits (failsafe).
 
-Still improving: Wayland, macOS capture / window focus / releases. Windows ships without an MSI.
+Still improving: Wayland. Windows ships without an MSI.
 
 OCR uses [ocrs](https://github.com/robertknight/ocrs). The ONNX models are embedded via `include_bytes!` from `assets/ocr-models/` (`make ocr-models`); `SQYRE_OCR_MODELS=<dir>` overrides them with a directory of model files.

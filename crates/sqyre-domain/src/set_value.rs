@@ -1,8 +1,14 @@
 //! Set-variable value resolution.
 
-use crate::{evaluate_expression, numeric_to_scalar, ResolveError, ScalarValue, VariableStore};
+use crate::{
+    evaluate_expression, numeric_to_scalar, NameKey, ResolveError, ScalarValue, VariableStore,
+};
 
 type Result<T> = std::result::Result<T, ResolveError>;
+
+pub fn text_has_var_ref(text: &str) -> bool {
+    crate::varref::contains(text)
+}
 
 /// Whether text will be evaluated as arithmetic at runtime.
 pub fn looks_like_arithmetic(text: &str) -> bool {
@@ -28,9 +34,7 @@ pub fn looks_like_arithmetic(text: &str) -> bool {
         }
     }
     let lower = t.to_ascii_lowercase();
-    for fn_name in [
-        "sqrt", "abs", "round", "floor", "ceil", "trunc", "sin", "cos", "tan", "ln",
-    ] {
+    for (fn_name, _) in crate::expr::FUNCTIONS {
         if lower.contains(&format!("{fn_name}(")) {
             return true;
         }
@@ -42,35 +46,35 @@ fn is_expr_number_char(b: u8) -> bool {
     b.is_ascii_digit() || b == b'.'
 }
 
-/// Expand `${references}` once. Values that themselves contain refs are left as-is.
+/// Expand `{references}` once. Values that themselves contain refs are left as-is.
 pub fn expand_variable_refs(text: &str, vars: &VariableStore) -> Result<String> {
-    if !sqyre_varref::contains(text) {
-        return Ok(sqyre_varref::unescape_plain(text));
+    if !crate::varref::contains(text) {
+        return Ok(crate::varref::unescape_plain(text));
     }
-    let segs = sqyre_varref::segments(text);
+    let segs = crate::varref::segments(text);
     if segs.is_empty() {
-        return Ok(sqyre_varref::unescape_plain(text));
+        return Ok(crate::varref::unescape_plain(text));
     }
     let mut out = String::new();
     for seg in segs {
         if !seg.is_ref {
-            out.push_str(&sqyre_varref::unescape_plain(&seg.text));
+            out.push_str(&crate::varref::unescape_plain(&seg.text));
             continue;
         }
-        let val = vars
-            .get(&seg.name)
-            .ok_or_else(|| ResolveError::UnresolvedVariable {
-                name: seg.name.clone(),
-            })?;
+        let val =
+            vars.get(&NameKey::of(&seg.name))
+                .ok_or_else(|| ResolveError::UnresolvedVariable {
+                    name: seg.name.clone(),
+                })?;
         out.push_str(&val.as_display());
     }
     Ok(out)
 }
 
-/// Resolve `${references}` in plain text; errors on unresolved or nested refs.
+/// Resolve `{references}` in plain text; errors on unresolved or nested refs.
 pub fn resolve_variables_in_text(text: &str, vars: &VariableStore) -> Result<String> {
     let out = expand_variable_refs(text, vars)?;
-    if sqyre_varref::contains(&out) {
+    if crate::varref::contains(&out) {
         return Err(ResolveError::NestedReference {
             text: text.to_string(),
         });
@@ -78,7 +82,7 @@ pub fn resolve_variables_in_text(text: &str, vars: &VariableStore) -> Result<Str
     Ok(out)
 }
 
-/// Resolve a Set action value: literals, text, `${refs}`, and arithmetic expressions.
+/// Resolve a Set action value: literals, text, `{refs}`, and arithmetic expressions.
 pub fn resolve_set_variable_value(
     value: &ScalarValue,
     vars: &VariableStore,
@@ -109,36 +113,64 @@ fn resolve_set_variable_string(text: &str, vars: &VariableStore) -> Result<Scala
     Ok(ScalarValue::String(resolved))
 }
 
-/// Resolve a scalar to `i32`: literals, `${refs}`, and arithmetic expressions.
-///
-/// Used for point/search-area coordinates, wait times, loop counts, etc.
+/// Resolve a scalar to `i32`: literals, `{refs}`, and arithmetic expressions,
+/// whose decimals are cut off. For wait times, loop counts, rows; a
+/// coordinate is [`resolve_coordinate`]'s.
 pub fn resolve_scalar_int(v: &ScalarValue, vars: &VariableStore) -> Result<i32> {
     match v {
         ScalarValue::Int(i) => Ok(*i as i32),
         ScalarValue::Float(f) => Ok(*f as i32),
         ScalarValue::Bool(b) => Ok(if *b { 1 } else { 0 }),
         ScalarValue::Null => Ok(0),
-        ScalarValue::String(s) => resolve_int_string(s, vars),
+        ScalarValue::String(s) => match number_text(s, vars)? {
+            NumberText::Evaluated(f) => Ok(f as i32),
+            NumberText::Plain(text) => text
+                .parse()
+                .map_err(|_| ResolveError::ParseInt { value: text }),
+        },
     }
 }
 
-fn resolve_int_string(text: &str, vars: &VariableStore) -> Result<i32> {
+/// Resolve a point's or search area's coordinate: as [`resolve_scalar_int`],
+/// but a decimal is the pixel nearest it, and a `{ref}` may hold one.
+pub fn resolve_coordinate(v: &ScalarValue, vars: &VariableStore) -> Result<i32> {
+    let exact = match v {
+        ScalarValue::Float(f) => *f,
+        ScalarValue::String(s) => match number_text(s, vars)? {
+            NumberText::Evaluated(f) => f,
+            NumberText::Plain(text) => match text.parse::<f64>() {
+                Ok(f) if f.is_finite() => f,
+                _ => return Err(ResolveError::ParseInt { value: text }),
+            },
+        },
+        ScalarValue::Int(_) | ScalarValue::Bool(_) | ScalarValue::Null => {
+            return resolve_scalar_int(v, vars)
+        }
+    };
+    Ok(crate::scalar::nearest_whole(exact))
+}
+
+/// What a number field's text comes to once its `{refs}` are read.
+enum NumberText {
+    /// Arithmetic, worked out.
+    Evaluated(f64),
+    /// Text with nothing to work out, trimmed.
+    Plain(String),
+}
+
+fn number_text(text: &str, vars: &VariableStore) -> Result<NumberText> {
     let trimmed = text.trim();
-    // Source may already be an expression with `${refs}` (evaluate_expression expands them).
+    // Source may already be an expression with `{refs}` (evaluate_expression expands them).
     if looks_like_arithmetic(trimmed) {
-        let f = evaluate_expression(trimmed, vars)?;
-        return Ok(f as i32);
+        return Ok(NumberText::Evaluated(evaluate_expression(trimmed, vars)?));
     }
     let resolved = resolve_variables_in_text(trimmed, vars)?;
     let resolved = resolved.trim();
-    // A lone `${ref}` can expand to an expression (e.g. builtin-built formulas).
+    // A lone `{ref}` can expand to an expression (e.g. builtin-built formulas).
     if looks_like_arithmetic(resolved) {
-        let f = evaluate_expression(resolved, vars)?;
-        return Ok(f as i32);
+        return Ok(NumberText::Evaluated(evaluate_expression(resolved, vars)?));
     }
-    resolved.parse().map_err(|_| ResolveError::ParseInt {
-        value: resolved.to_string(),
-    })
+    Ok(NumberText::Plain(resolved.to_string()))
 }
 
 #[cfg(test)]
@@ -149,11 +181,44 @@ mod tests {
     fn resolves_plain_text_and_refs() {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(5));
-        let v = resolve_set_variable_value(&ScalarValue::String("${x}".into()), &vars).unwrap();
+        let v = resolve_set_variable_value(&ScalarValue::String("{x}".into()), &vars).unwrap();
         assert_eq!(v, ScalarValue::Int(5));
 
         let v = resolve_set_variable_value(&ScalarValue::String("plain".into()), &vars).unwrap();
         assert_eq!(v, ScalarValue::String("plain".into()));
+    }
+
+    /// A decimal coordinate is the nearest pixel however it is written; a
+    /// count's decimals are cut off.
+    #[test]
+    fn a_decimal_coordinate_is_the_nearest_pixel() {
+        let mut vars = VariableStore::new();
+        vars.set("x", ScalarValue::Float(100.7));
+        let text = |s: &str| ScalarValue::String(s.into());
+        for (value, pixel) in [
+            (ScalarValue::Int(100), 100),
+            (ScalarValue::Float(100.7), 101),
+            (ScalarValue::Float(100.4), 100),
+            (ScalarValue::Float(-0.7), -1),
+            (text("{x}"), 101),
+            (text("{x} * 2"), 201),
+            (text("201 / 2"), 101),
+            (ScalarValue::Null, 0),
+        ] {
+            assert_eq!(
+                resolve_coordinate(&value, &vars).unwrap(),
+                pixel,
+                "{value:?}"
+            );
+            if let Some(literal) = value.as_literal_i32() {
+                assert_eq!(literal, pixel, "the editor agrees on {value:?}");
+            }
+        }
+        assert_eq!(resolve_scalar_int(&text("201 / 2"), &vars).unwrap(), 100);
+        assert!(resolve_scalar_int(&text("{x}"), &vars).is_err());
+        for bad in ["left", "inf", ""] {
+            assert!(resolve_coordinate(&text(bad), &vars).is_err(), "{bad:?}");
+        }
     }
 
     #[test]
@@ -161,7 +226,7 @@ mod tests {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(5));
         assert_eq!(
-            expand_variable_refs("show $${x} and ${x}", &vars).unwrap(),
+            expand_variable_refs("show ${x} and {x}", &vars).unwrap(),
             "show ${x} and 5"
         );
         assert_eq!(
@@ -174,7 +239,7 @@ mod tests {
     fn evaluates_arithmetic_expressions() {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(5));
-        let v = resolve_set_variable_value(&ScalarValue::String("1+${x}".into()), &vars).unwrap();
+        let v = resolve_set_variable_value(&ScalarValue::String("1+{x}".into()), &vars).unwrap();
         assert_eq!(v, ScalarValue::Int(6));
     }
 
@@ -192,7 +257,7 @@ mod tests {
         vars.set("w", ScalarValue::Int(1920));
         // Expression with refs (typical point formula).
         assert_eq!(
-            resolve_scalar_int(&ScalarValue::String("${ox}+(${w}/2)".into()), &vars).unwrap(),
+            resolve_scalar_int(&ScalarValue::String("{ox}+({w}/2)".into()), &vars).unwrap(),
             3520
         );
         // Already-expanded expression (builtin resolution left a formula string).
@@ -203,7 +268,7 @@ mod tests {
         // Ref whose value is itself an expression.
         vars.set("formula", ScalarValue::String("2560+(1920/2)".into()));
         assert_eq!(
-            resolve_scalar_int(&ScalarValue::String("${formula}".into()), &vars).unwrap(),
+            resolve_scalar_int(&ScalarValue::String("{formula}".into()), &vars).unwrap(),
             3520
         );
     }

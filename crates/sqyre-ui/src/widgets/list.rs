@@ -1,0 +1,824 @@
+//! The one list (lists.md): search row, selectable rows with row
+//! menus, and virtualized long lists. Placement is the renderer's:
+//! `New` in the search row, a row's commands in its row menu — the
+//! app hands over state and its kind, never a menu of its own.
+
+use egui::AtomExt as _;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use sqyre_domain::{EntityKind, OpKind};
+use sqyre_theme::Theme;
+
+use super::button::ButtonKind;
+use super::drawn::Points;
+use super::icon::{glyph, ActionIconSpec};
+use crate::intent::Command;
+use crate::path::Path;
+use crate::surface;
+use crate::view::RowOutcome;
+
+/// A vertical scroll area with no shrinking: the panel owns the
+/// height, the list owns the overflow.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::ScrollArea::vertical()
+        .auto_shrink([false, false])
+        .show(ui, add)
+        .inner
+}
+
+/// A row's horizontal scroll area, as wide as the panel and as tall
+/// as the row. The mouse wheel turns it without Shift.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn scroll_horizontal<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.scope(|ui| {
+        ui.style_mut().always_scroll_the_only_direction = true;
+        egui::ScrollArea::horizontal()
+            .auto_shrink([false, true])
+            .show(ui, add)
+            .inner
+    })
+    .inner
+}
+
+/// One selectable list row. Returns whether it was clicked.
+pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
+    list_row_response(ui, label, selected).clicked()
+}
+
+/// [`list_row`] with its response, for callers that hover-anchor
+/// a tooltip to the row.
+pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
+    list_row_icon_response(ui, label, selected, None, None)
+}
+
+/// [`list_row_response`] leading with an `icon`, if any, at the one
+/// icon size (`lists.md`: a program's or an item's saved icon beside
+/// its name): one selectable button carrying image and label, so the
+/// whole row clicks. A `count` of what the row holds follows the label
+/// as `(n)`, whole even when the label is cut short.
+pub(crate) fn list_row_icon_response(
+    ui: &mut egui::Ui,
+    label: &str,
+    selected: bool,
+    icon: Option<egui::TextureId>,
+    count: Option<usize>,
+) -> egui::Response {
+    let side = sqyre_theme::Size::Icon.points();
+    let spacing = ui.spacing();
+    let mut room = ui.available_width() - spacing.button_padding.x * 2.0;
+    if icon.is_some() {
+        room -= side + spacing.item_spacing.x;
+    }
+    // A long row label is cut short in the panel, with its whole
+    // text as its accessible name and on hover (`surfaces.md`).
+    let tail = count.map_or_else(String::new, |count| format!(" ({count})"));
+    if !tail.is_empty() {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let tail = super::drawn::Measured::text(ui, &tail, font, egui::Color32::WHITE);
+        room -= tail.width().get();
+    }
+    let shown = super::elide::elided_shown(ui, label, room.max(0.0)) + &tail;
+    let label = format!("{label}{tail}");
+    let text = egui::RichText::new(&shown);
+    let response = ui.add(match icon {
+        Some(tex) => {
+            let size = super::icon::fitted_size(ui.ctx(), tex);
+            // The square stays whatever the image's shape, so labels align.
+            let image = egui::Image::new((tex, size))
+                .fit_to_exact_size(size)
+                .atom_size(egui::Vec2::splat(side));
+            egui::Button::selectable(selected, (image, text))
+        }
+        None => egui::Button::selectable(selected, text),
+    });
+    if shown != label {
+        super::selected(&response, egui::Role::Button, true, selected, &label);
+        crate::surface::tip(ui, &response, &label);
+    }
+    response
+}
+
+/// A long list over cached rows: only the visible window's rows are
+/// laid out (`ScrollArea::show_rows`), each at the interact height.
+///
+/// Keys (`lists.md`): while a row holds the keyboard focus,
+/// ↑/↓ step the selection — the step is returned for the caller
+/// to apply over its selectable rows (wrapping, skipping
+/// headers); Enter opens the focused row by egui's own button
+/// activation. A selection that changed since last frame
+/// scrolls into view once.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+pub(crate) fn virtual_list(
+    ui: &mut egui::Ui,
+    total_rows: usize,
+    row_height: Points,
+    selected: Option<usize>,
+    mut render_row: impl FnMut(&mut egui::Ui, usize) -> bool,
+) -> Option<i32> {
+    let scroll_id = ui.make_persistent_id("virtual-list-scroll");
+    let prev_selected: Option<usize> =
+        super::temp::temp_state(ui.ctx(), scroll_id.with("selected"));
+    let viewport: f32 = super::temp::temp_state(ui.ctx(), scroll_id.with("viewport"));
+    // A selection made from outside the list scrolls into view once
+    // (lists.md): centre the offset on it. The offset is known before
+    // the rows lay out, so the builder carries it this frame (the
+    // selected row itself may be rows below the visible window).
+    let mut area = egui::ScrollArea::vertical()
+        .id_salt(scroll_id)
+        .auto_shrink([false, false]);
+    if selected != prev_selected {
+        if let Some(index) = selected {
+            // `show_rows` puts the item gap after every row.
+            let stride = row_height.get() + ui.spacing().item_spacing.y;
+            let offset = (index as f32 * stride - (viewport - row_height.get()) / 2.0).max(0.0);
+            area = area.vertical_scroll_offset(offset);
+        }
+        super::temp::set_temp_state(ui.ctx(), scroll_id.with("selected"), selected);
+    }
+    let mut any_focused = false;
+    let output = area.show_rows(ui, row_height.get(), total_rows, |ui, range| {
+        for index in range {
+            if render_row(ui, index) {
+                any_focused = true;
+            }
+        }
+    });
+    super::temp::set_temp_state(
+        ui.ctx(),
+        scroll_id.with("viewport"),
+        output.inner_rect.height(),
+    );
+    if any_focused {
+        take_arrow(ui)
+    } else {
+        None
+    }
+}
+
+/// The row a `step` of ∓1 reaches from `current` among `len`, wrapping
+/// at the ends (`lists.md`): from none, the first going down and the
+/// last going up. `None` when there are no rows.
+pub(crate) fn stepped(current: Option<usize>, step: i32, len: usize) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    Some(match current {
+        Some(current) => (current as i32 + step).rem_euclid(len as i32) as usize,
+        None if step > 0 => 0,
+        None => last,
+    })
+}
+
+/// What a list with no rows says: `empty`, or that nothing matches a
+/// typed `query` (`lists.md`).
+pub(crate) fn empty_text(query: &str, empty: &str) -> String {
+    match query.trim() {
+        "" => empty.to_string(),
+        query => format!("No match for \"{query}\""),
+    }
+}
+
+/// Take a ↓ (1) or ↑ (−1) press.
+pub(crate) fn take_arrow(ui: &egui::Ui) -> Option<i32> {
+    let take = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));
+    if take(egui::Key::ArrowDown) {
+        Some(1)
+    } else {
+        take(egui::Key::ArrowUp).then_some(-1)
+    }
+}
+
+/// Name order in a named list's search row (lists.md): A–Z by
+/// default, Z–A when chosen. Saved per list in settings; the
+/// choice itself lives in the app's view state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum SortDir {
+    #[default]
+    Ascending,
+    Descending,
+}
+
+impl SortDir {
+    pub(crate) fn toggled(self) -> Self {
+        match self {
+            Self::Ascending => Self::Descending,
+            Self::Descending => Self::Ascending,
+        }
+    }
+
+    /// The sort button's accessible name: the order in effect,
+    /// scoped by list — a page can show two sorted lists at once
+    /// (the Data Editor's program list beside an entity list).
+    pub(crate) fn name_for(self, list: &str) -> String {
+        match self {
+            Self::Ascending => format!("Sorted {list} A to Z"),
+            Self::Descending => format!("Sorted {list} Z to A"),
+        }
+    }
+
+    fn glyph(self) -> &'static str {
+        match self {
+            Self::Ascending => glyph::SORT_ASCENDING,
+            Self::Descending => glyph::SORT_DESCENDING,
+        }
+    }
+}
+
+/// Whether `label` matches a list filter `query` (lists.md): the
+/// trimmed query, case-folded (each char lowercased, today's fuzzy
+/// subsequence exactly), appearing in order inside the label.
+pub fn name_matches(query: &str, label: &str) -> bool {
+    let needle = query.trim();
+    if needle.is_empty() {
+        return true;
+    }
+    let mut hay = label.chars().flat_map(char::to_lowercase);
+    'outer: for nc in needle.chars().flat_map(char::to_lowercase) {
+        for hc in hay.by_ref() {
+            if hc == nc {
+                continue 'outer;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+/// Whether a filter's trimmed `query` stands whole in `text`, whatever
+/// the case: for sentences, whose letters hold most short queries in
+/// order ([`name_matches`]).
+pub fn text_matches(query: &str, text: &str) -> bool {
+    text.to_lowercase().contains(&query.trim().to_lowercase())
+}
+
+/// What a search row did this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SearchRowOutcome {
+    /// The query or the sort changed.
+    pub changed: bool,
+    /// The list's `New` button was clicked.
+    pub new_clicked: bool,
+    /// The expand/collapse-all button was clicked (a grouped
+    /// list only: `any_collapsed` given to [`search_row`]).
+    pub expand_clicked: bool,
+}
+
+/// The one search field (`lists.md`, `layout.md`): a bordered
+/// pair with the magnifier inside at the left and the clear
+/// button inside at the right. The clear slot is always
+/// reserved, so appearing or clearing never resizes the field.
+/// Returns the editor's response and whether Clear emptied
+/// the query this frame.
+pub(crate) fn search_field(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label: &str,
+    query: &mut String,
+) -> (egui::Response, bool) {
+    let mut cleared = false;
+    let mut response = None;
+    super::pair_frame(ui, theme, |ui| {
+        crate::layout::centred_row(ui, |ui| {
+            super::icon::action_icon(
+                ui,
+                &super::icon::ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
+                Points::from(sqyre_theme::Size::Icon),
+                ui.visuals().weak_text_color(),
+            );
+            super::row_separator(ui, theme);
+            let editor = super::singleline_frameless_hinted_response(
+                ui,
+                label,
+                query,
+                super::bare_icon_width(ui),
+            );
+            if query.is_empty() {
+                ui.allocate_space(egui::vec2(
+                    super::bare_icon_width(ui) - ui.spacing().item_spacing.x,
+                    ui.spacing().interact_size.y,
+                ));
+            } else if super::icon_button(ui, &ActionIconSpec::Glyph(glyph::X), "Clear search") {
+                query.clear();
+                cleared = true;
+            }
+            response = Some(editor);
+        });
+    });
+    (
+        response.expect("the search field paints its editor"),
+        cleared,
+    )
+}
+
+/// The search row at a list's top (lists.md): the bordered
+/// search field, then the list's actions — the sort toggle
+/// when the list is name-sorted (`sort` given), expand or
+/// collapse all when it is grouped (`any_collapsed`), `New`
+/// when `show_new`. The row is always there, even over an
+/// empty list. The field's hint (`Search {list}`) shows while
+/// it is empty and is its accessible name (`surfaces.md`).
+pub(crate) fn search_row(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    list: &str,
+    query: &mut String,
+    sort: Option<&mut SortDir>,
+    show_new: bool,
+    any_collapsed: Option<bool>,
+) -> SearchRowOutcome {
+    let mut outcome = SearchRowOutcome::default();
+    crate::layout::centred_row(ui, |ui| {
+        // The search field is one bordered pair (`layout.md`):
+        // magnifier inside at the left, clear slot inside at the
+        // right (always reserved, so typing never shifts the
+        // field), hint as the accessible name. Sort / expand /
+        // new stay outside the pair, after it.
+        let trailing = usize::from(sort.is_some())
+            + usize::from(any_collapsed.is_some())
+            + usize::from(show_new);
+        // Bound the pair by the trailing buttons actually shown
+        // beside it, so the row can never grow the panel past
+        // its edge (the slice's clipping lesson).
+        // Capped like every editor (`layout.md`): the pair's
+        // width never derives from its container alone, or an
+        // auto-sized window or popup feeds it back each frame.
+        let pair_cap = super::pair_cap(ui, 1);
+        let pair_width = (ui.available_width() - super::bare_icon_width(ui) * trailing as f32)
+            .min(pair_cap)
+            .max(sqyre_theme::Size::ScrollMin.points());
+        let label = format!("Search {list}");
+        // Last frame's focus, kept in egui memory: egui surrenders
+        // a focused field's focus on Esc before the frame paints,
+        // so only the previous frame still knows this field held
+        // the keyboard when the Esc press lands.
+        let focus_key = ui.make_persistent_id(("search-row-focus", list));
+        let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
+        let mut field = None;
+        ui.allocate_ui(egui::vec2(pair_width, ui.spacing().interact_size.y), |ui| {
+            field = Some(search_field(ui, theme, &label, query));
+        });
+        let (response, cleared) = field.expect("the search field paints its editor");
+        if cleared {
+            outcome.changed = true;
+        }
+        // `/` focuses this search unless another field has focus
+        // (surfaces.md).
+        let slash = !ui.ctx().text_edit_focused()
+            && ui.input(|i| {
+                i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        egui::Event::Key {
+                            key: egui::Key::Slash,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+        if slash {
+            response.request_focus();
+        }
+        if response.changed() {
+            outcome.changed = true;
+        }
+        // Esc clears a typed query (surfaces.md, as the palette's
+        // field does): while this field holds the keyboard the
+        // press is this row's, taken so no other surface acts on
+        // it this frame; with the query already empty it falls
+        // through to the shell's next step.
+        if was_focused == Some(response.id)
+            && !query.is_empty()
+            && ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape))
+        {
+            query.clear();
+            outcome.changed = true;
+        }
+        super::temp::set_temp_state(
+            ui.ctx(),
+            focus_key,
+            response.has_focus().then_some(response.id),
+        );
+        if let Some(sort) = sort {
+            let name = sort.name_for(list);
+            if super::icon_button(ui, &ActionIconSpec::Glyph(sort.glyph()), &name) {
+                *sort = sort.toggled();
+                outcome.changed = true;
+            }
+        }
+        // Expand or collapse all (lists.md): a grouped list's
+        // toggle, labelled by what it will do — expand while any
+        // group is closed, else collapse.
+        if let Some(any_collapsed) = any_collapsed {
+            let (icon, name) = if any_collapsed {
+                (glyph::TREE_STRUCTURE, "Expand all")
+            } else {
+                (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
+            };
+            if super::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
+                outcome.expand_clicked = true;
+            }
+        }
+        if show_new
+            && super::icon_button_kind(
+                ui,
+                &ActionIconSpec::Glyph(glyph::PLUS),
+                &format!("New {list}"),
+                ButtonKind::Create,
+                theme,
+                true,
+                "",
+            )
+        {
+            outcome.new_clicked = true;
+        }
+    });
+    outcome
+}
+
+/// One entry of a row menu, built by the renderer from the row
+/// kind's ops: picking it gives its `command` (the action tree's
+/// menu has picks of its own).
+#[derive(Clone, Debug)]
+pub(crate) struct MenuItem<P = Command> {
+    pub command: P,
+    pub label: &'static str,
+    pub icon: ActionIconSpec,
+    pub kind: ButtonKind,
+}
+
+/// The row-menu entries `kind` allows, in menu order: `New` lives
+/// in the search row and `Move` is drag-and-drop, never menu rows.
+pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
+    fn item(op: OpKind) -> Option<MenuItem> {
+        let (command, label, icon, kind) = match op {
+            OpKind::Duplicate => (
+                Command::Duplicate,
+                "Duplicate",
+                glyph::COPY,
+                ButtonKind::Neutral,
+            ),
+            OpKind::Rename => (
+                Command::Rename,
+                "Rename",
+                glyph::PENCIL,
+                ButtonKind::Neutral,
+            ),
+            OpKind::Delete => (Command::Delete, "Delete", glyph::TRASH, ButtonKind::Danger),
+            OpKind::New | OpKind::Move => return None,
+        };
+        Some(MenuItem {
+            command,
+            label,
+            icon: ActionIconSpec::Glyph(icon),
+            kind,
+        })
+    }
+    kind.ops().iter().filter_map(|&op| item(op)).collect()
+}
+
+/// Whether a row's menu opens now, and where: on a `secondary`
+/// click on the row, or Shift+F10 while the row holds the keys
+/// (`keyed_focus`: the row widget's own focus, or the tree view's
+/// focus with this row selected — a tree row's keys live on the
+/// view, not the row). The anchor is the pointer for a click, the
+/// row's `rect` for the keyboard.
+pub(crate) fn row_menu_open(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    secondary: bool,
+    keyed_focus: bool,
+) -> (bool, egui::PopupAnchor) {
+    // The event itself, not the modifiers snapshot: a pressed
+    // Shift+F10 key event is the chord, wherever it is seen.
+    let keyed = keyed_focus
+        && ui.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key {
+                        key: egui::Key::F10,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.shift
+                )
+            })
+        });
+    let anchor = if secondary {
+        egui::PopupAnchor::PointerFixed
+    } else {
+        egui::PopupAnchor::ParentRect(rect)
+    };
+    (secondary || keyed, anchor)
+}
+
+/// `response` (a list row or a grid cell) with its row menu: returns
+/// whether the row was clicked, the picked menu command if any, and
+/// whether the row holds the keyboard focus (the list's arrow keys,
+/// `lists.md`). Its menu state keys by the row's `path`.
+pub(crate) fn with_row_menu(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    path: &Path,
+    response: &egui::Response,
+    items: &[MenuItem],
+) -> RowOutcome {
+    let picked = row_menu(ui, theme, path, response, response.has_focus(), items);
+    RowOutcome::of(response, picked)
+}
+
+/// The menu of the row at `path`, opened as [`row_menu_open`] says:
+/// the picked command, if any.
+fn row_menu(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    path: &Path,
+    row: &egui::Response,
+    keyed_focus: bool,
+    items: &[MenuItem],
+) -> Option<Command> {
+    let (open_now, anchor) = row_menu_open(ui, row.rect, row.secondary_clicked(), keyed_focus);
+    let id = ui.make_persistent_id(path);
+    menu_pick(ui, theme, id, anchor, open_now, items)
+}
+
+/// The row menu itself, anchored and opened as [`row_menu_open`]
+/// decided: a pick is the chosen command.
+pub(crate) fn menu_pick<P: Copy>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    id: egui::Id,
+    anchor: egui::PopupAnchor,
+    open_now: bool,
+    items: &[MenuItem<P>],
+) -> Option<P> {
+    let mut picked = None;
+    surface::Surface::context_menu(id, anchor, open_now).show(ui, |ui| {
+        for item in items {
+            if super::icon_button_kind(ui, &item.icon, item.label, item.kind, theme, true, "") {
+                picked = Some(item.command);
+                surface::close_popups(ui.ctx());
+            }
+        }
+    });
+    picked
+}
+
+/// One row of a grouped tree list (`lists.md`): a group header
+/// (`group`, non-selectable, its `open` synced from the caller's
+/// session collapse) or a leaf. `menu` is a leaf's row-menu
+/// target; a menu-less leaf (a broken entry) has none.
+#[derive(Clone, Debug)]
+pub struct GroupedListRow<Id> {
+    pub id: Id,
+    pub depth: usize,
+    pub label: String,
+    /// How many a group holds, after its label.
+    pub count: Option<usize>,
+    pub group: bool,
+    pub open: bool,
+    pub problem: Option<crate::ProblemMark>,
+    pub menu: Option<GroupedMenu>,
+    /// Programs' saved process icons leading this row (`lists.md`):
+    /// a tag group's programs' icons, in the app's order; empty
+    /// for a row with none.
+    pub icons: Vec<std::sync::Arc<[u8]>>,
+    /// A group header's own switch, before its icons.
+    pub switch: Option<GroupSwitch>,
+    /// Whether a group header whose icons say its name shows only its
+    /// count beside them; its label and count stay its hover tip.
+    pub compact: bool,
+}
+
+/// An on/off button on a group's header (`lists.md`). Pressing it does
+/// not open or close the group.
+#[derive(Clone, Debug)]
+pub struct GroupSwitch {
+    pub icon: ActionIconSpec,
+    pub label: String,
+    pub on: bool,
+    /// Why it cannot be pressed now, if it cannot.
+    pub blocked: Option<String>,
+}
+
+/// A grouped leaf's row-menu target: its path (a pick runs there)
+/// and its kind (the menu its ops allow).
+#[derive(Clone, Debug)]
+pub struct GroupedMenu {
+    pub path: Path,
+    pub kind: EntityKind,
+}
+
+/// What one grouped-list frame produced: the leaf clicked,
+/// arrowed to or activated, and the groups opened or closed
+/// (closer, double-click, or a click on the header itself).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupedListOutcome<Id> {
+    pub selected: Option<Id>,
+    pub toggled: Vec<Id>,
+    /// The group whose switch was pressed.
+    pub switched: Option<Id>,
+}
+
+/// The grouped list's row painter for the tree shell: group
+/// headers are plain rows whose click toggles (the view's closer
+/// toggles too, reported by the shell); leaves are the one list's
+/// rows — a problem's mark follows the row, a menu leaf
+/// carries its kind's row menu. Outcomes land in cells the shell's
+/// caller reads after the frame.
+pub(crate) struct GroupedRows<'a, Id> {
+    pub rows: &'a [GroupedListRow<Id>],
+    /// Rows' leading program icons resolved for this frame,
+    /// aligned by index with `rows`.
+    pub(crate) icons: &'a [Vec<egui::TextureId>],
+    pub theme: &'a Theme,
+    pub selected: Option<&'a Id>,
+    pub clicked: Rc<RefCell<Option<Id>>>,
+    pub toggled: Rc<RefCell<Vec<Id>>>,
+    pub switched: Rc<RefCell<Option<Id>>>,
+    pub menu_pick: Rc<RefCell<Option<(Path, Command)>>>,
+    pub focused: Rc<Cell<bool>>,
+}
+
+impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
+    pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
+        let problem = self.rows[index].problem.as_ref();
+        super::problem_mark::marked_row(ui, self.theme, problem, |ui| {
+            self.paint_row(index, tree_focused, ui);
+        });
+    }
+
+    fn paint_row(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
+        let row = &self.rows[index];
+        let label = row.label.as_str();
+        if row.group {
+            // Programs' icons lead their group's header
+            // (`lists.md`); the header's label still toggles.
+            let response = if self.icons[index].is_empty() && row.switch.is_none() {
+                list_row_icon_response(ui, label, false, None, row.count)
+            } else {
+                crate::layout::centred_row(ui, |ui| {
+                    let switch = row.switch.as_ref();
+                    if let Some(response) =
+                        switch.and_then(|switch| super::button::switch_button(ui, switch))
+                    {
+                        // The arrows stay the list's while its switch
+                        // holds the keyboard.
+                        if response.has_focus() {
+                            self.focused.set(true);
+                        }
+                        if response.clicked() {
+                            *self.switched.borrow_mut() = Some(row.id.clone());
+                        }
+                    }
+                    for tex in &self.icons[index] {
+                        super::icon::texture_icon(ui, *tex);
+                    }
+                    match row.count {
+                        Some(count) if row.compact && !self.icons[index].is_empty() => {
+                            let label = format!("{label} ({count})");
+                            let response = list_row_response(ui, &format!("({count})"), false);
+                            super::selected(&response, egui::Role::Button, true, false, &label);
+                            crate::surface::tip(ui, &response, &label);
+                            response
+                        }
+                        count => list_row_icon_response(ui, label, false, None, count),
+                    }
+                })
+            };
+            if response.has_focus() {
+                self.focused.set(true);
+            }
+            if response.clicked() {
+                self.toggled.borrow_mut().push(row.id.clone());
+            }
+            return;
+        }
+        let is_selected = self.selected == Some(&row.id);
+        let leaf_icon = self.icons[index].first().copied();
+        let response = list_row_icon_response(ui, label, is_selected, leaf_icon, row.count);
+        if response.has_focus() {
+            self.focused.set(true);
+        }
+        if response.clicked() {
+            *self.clicked.borrow_mut() = Some(row.id.clone());
+        }
+        if let Some(menu) = &row.menu {
+            let keyed_focus = response.has_focus() || tree_focused;
+            let items = row_menu_items(menu.kind);
+            if let Some(command) =
+                row_menu(ui, self.theme, &menu.path, &response, keyed_focus, &items)
+            {
+                *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_row_stays_one_line_inside_its_width() {
+        let ctx = egui::Context::default();
+        let long = "A name far too long for the panel it is listed in";
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.set_max_width(120.0);
+            let short = list_row_response(ui, "Bag", false).rect;
+            let cut = list_row_response(ui, long, false).rect;
+            assert_eq!(cut.height(), short.height(), "one line");
+            assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
+            let icon = Some(egui::TextureId::default());
+            let short = list_row_icon_response(ui, "Bag", false, icon, None).rect;
+            let cut = list_row_icon_response(ui, long, false, icon, None).rect;
+            assert_eq!(cut.height(), short.height(), "one line beside an icon");
+            assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
+            let counted = list_row_icon_response(ui, long, false, icon, Some(12)).rect;
+            assert_eq!(counted.height(), short.height(), "one line with a count");
+            assert!(counted.width() <= 120.0, "{} fits", counted.width());
+        })
+        .drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn filter_matches_casefolded_subsequence_trimmed() {
+        let cases = [
+            ("", "Farm", true),
+            ("  ", "Farm", true),
+            ("fm", "Farm", true),
+            ("FM", "farm", true),
+            ("frm", "Farm", true),
+            ("farms", "Farm", false),
+            ("xyz", "Farm", false),
+            ("  fm  ", "Farm", true),
+            // Plain lowercase folding (today's fuzzy): ß does not
+            // expand to ss here — name *keys* fold fully, filters
+            // fold per char as they always have.
+            ("ss", "Straße", false),
+            ("STRASSE", "Straße", false),
+            ("straße", "Straße", true),
+        ];
+        for (query, label, want) in cases {
+            assert_eq!(
+                name_matches(query, label),
+                want,
+                "query {query:?} against {label:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sentence_matches_only_the_whole_query() {
+        let help = "How long the click marker stays, in milliseconds.";
+        for (query, want) in [("", true), (" CLICK marker ", true), ("tray", false)] {
+            assert_eq!(text_matches(query, help), want, "{query:?}");
+        }
+        assert!(name_matches("tray", help), "as a name it would match");
+    }
+
+    #[test]
+    fn a_row_with_an_icon_is_wider_than_the_same_label_plain() {
+        let ctx = egui::Context::default();
+        let tex = ctx.load_texture(
+            "program-icon-test",
+            egui::ColorImage::filled([2, 2], egui::Color32::RED),
+            egui::TextureOptions::LINEAR,
+        );
+        let mut with_icon = None;
+        let mut without_icon = None;
+        let out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            with_icon = Some(list_row_icon_response(ui, "Game", true, Some(tex.id()), None).rect);
+            without_icon = Some(list_row_icon_response(ui, "Game", false, None, None).rect);
+        });
+        let icon_rect = with_icon.expect("icon row");
+        let plain_rect = without_icon.expect("plain row");
+        assert!(
+            icon_rect.width() > plain_rect.width() + sqyre_theme::Size::Icon.points() - 1.0,
+            "the icon row is wider than the same label plain: {} vs {}",
+            icon_rect.width(),
+            plain_rect.width()
+        );
+        out.drop_without_applying_deltas();
+    }
+
+    #[test]
+    fn row_menu_offers_only_the_kinds_row_commands() {
+        let macro_items = row_menu_items(EntityKind::Macro);
+        let labels: Vec<&str> = macro_items.iter().map(|i| i.label).collect();
+        assert_eq!(labels, ["Duplicate", "Rename", "Delete"]);
+        let action_items = row_menu_items(EntityKind::Action);
+        let labels: Vec<&str> = action_items.iter().map(|i| i.label).collect();
+        assert_eq!(labels, ["Duplicate", "Delete"]);
+    }
+}

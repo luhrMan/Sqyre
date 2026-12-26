@@ -1,7 +1,7 @@
-//! Desktop-owned macro shortcuts (Wayland GlobalShortcuts portal).
+//! Desktop-owned shortcuts (Wayland GlobalShortcuts portal).
 //!
-//! When active, the compositor delivers macro chords and lets the user rebind
-//! them in its own settings; Sqyre's key matcher skips those macros.
+//! When active, the compositor delivers Sqyre's shortcuts and lets the user rebind
+//! them in its own settings; the hook skips those macros' chords.
 
 /// Live state of the desktop shortcut backend.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -9,9 +9,11 @@ pub enum SystemShortcutsStatus {
     /// No GlobalShortcuts portal on this platform / session.
     #[default]
     Unavailable,
+    /// Nothing offered yet: no macro has a hotkey.
+    Idle,
     /// The desktop's shortcut dialog is open.
     Waiting,
-    /// The desktop delivers `bound` macro hotkeys.
+    /// The desktop delivers `bound` shortcuts.
     Active { bound: usize },
     /// The user dismissed the dialog; Sqyre matches chords from input devices.
     Declined,

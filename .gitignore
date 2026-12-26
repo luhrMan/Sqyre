@@ -7,9 +7,6 @@ notes.md
 .history/
 *.vsix
 
-# Graphify local code graph (regenerated; do not commit)
-/graphify-out/
-
 # Local db.yaml conversion scratch (one-shot; do not commit)
 /db.yaml
 /db.yaml.bak
@@ -22,10 +19,12 @@ notes.md
 /bin/
 /out/
 /AppDir/
-/VERSION
 /target/
-/target-dhat/
+# Standalone sqyre-lite crate: own target dir + own lockfile (not a workspace member)
+crates/sqyre-lite/target/
+crates/sqyre-lite/Cargo.lock
 **/*.rs.bk
+*.profraw
 
 # Linux packaging build artifacts
 /appimage-build/
@@ -41,9 +40,13 @@ scripts/linux/packaging/flatpak/repo/
 scripts/linux/packaging/flatpak/.flatpak-builder/
 scripts/linux/packaging/flatpak/.flatpak-xdg/
 scripts/linux/packaging/flatpak/.com.sqyre.app.*.yml
+scripts/linux/packaging/flatpak/.com.sqyre.app.*.metainfo.xml
+scripts/linux/packaging/flatpak/cargo-sources.json
 
 # Android shell build outputs (cargo-ndk + Gradle)
 /android/app/src/main/jniLibs/
+/android/app/src/default/jniLibs/
+/android/app/src/next/jniLibs/
 /android/app/src/main/assets/
 /android/.gradle/
 /android/build/
@@ -68,13 +71,8 @@ db.migrated.yaml
 # Local update-signing private key (never commit)
 .secrets/
 mem.log
-dhat-heap.json
 
 docs/blog
 .cursor/cli.json
-.cursor/rules/git-identity.mdc
+.agents/skills/git-identity/
 sqyre-timelapse.mp4
-
-# Graphify local knowledge graph (generated; rebuild with `graphify update .`)
-/graphify-out/
-.cargo-target/

@@ -1,1113 +1,676 @@
-//! User settings persisted inside the Sqyre data directory.
+//! User settings: the preferences in `settings.yaml` inside the data
+//! directory.
 //!
-//! Lives at `~/.sqyre/settings.yaml` (or under a relocated data dir). A small
-//! pointer file at `~/.config/sqyre/data_dir` records a non-default data location
-//! so the next launch can find settings after a relocate.
+//! A stored value that cannot be used — a number outside its range, an
+//! unknown choice word, an unknown panic-key name — loads as written,
+//! is reported by [`Settings::unusable_rows`], and saves back unchanged
+//! until the user chooses a usable one. Nothing is clamped on load or
+//! save; the effective value clamps at its point of use. Decode retains
+//! an unknown choice word per field instead of failing the file: the
+//! one deliberate exception to the choice rule, which governs macro
+//! and program files.
 
+pub mod bounds;
 mod data;
 mod overlay;
-mod paths;
 mod runtime;
 mod sound;
 mod ui;
 
-pub use data::{
-    DataLifecycle, DEFAULT_AUTO_UPDATE_CHECK, DEFAULT_BACKUP_INTERVAL_HOURS,
-    DEFAULT_BACKUP_MAX_KEEP, DEFAULT_UPDATE_CHECK_INTERVAL_HOURS, MAX_BACKUP_INTERVAL_HOURS,
-    MAX_BACKUP_MAX_KEEP, MAX_UPDATE_CHECK_INTERVAL_HOURS, MIN_BACKUP_INTERVAL_HOURS,
-    MIN_BACKUP_MAX_KEEP, MIN_UPDATE_CHECK_INTERVAL_HOURS,
-};
-pub use overlay::{
-    default_overlay_position, default_quick_access_hub_button, ensure_quick_access_hub_button,
-    hub_position_on_monitor, is_quick_access_hub_id, snap_hub_button_to_monitor,
-    snap_hub_to_monitor, snap_hub_xy_to_monitor, HubEdge, OverlayButtonConfig, OverlaySettings,
-    OverlayVisibilityGate, OverlayVisibilityMode, DEFAULT_OVERLAY_ACCENT_HEX,
-    DEFAULT_OVERLAY_BORDER_WIDTH, DEFAULT_OVERLAY_BUTTON_SIZE, DEFAULT_OVERLAY_CORNER_RADIUS,
-    DEFAULT_OVERLAY_FALLBACK_SCREEN_H, DEFAULT_OVERLAY_FALLBACK_SCREEN_W,
-    DEFAULT_OVERLAY_GATE_BLUR, DEFAULT_OVERLAY_GATE_INTERVAL_MS, DEFAULT_OVERLAY_GATE_TOLERANCE,
-    DEFAULT_OVERLAY_ICON_HEX, DEFAULT_QUICK_ACCESS_OPACITY, HUB_MAX_EDGE_OVERHANG,
-    MAX_OVERLAY_BORDER_WIDTH, MAX_OVERLAY_BUTTON_SIZE, MAX_OVERLAY_CORNER_RADIUS,
-    MAX_OVERLAY_GATE_INTERVAL_MS, MIN_OVERLAY_BORDER_WIDTH, MIN_OVERLAY_BUTTON_SIZE,
-    MIN_OVERLAY_CORNER_RADIUS, MIN_OVERLAY_GATE_INTERVAL_MS, QUICK_ACCESS_HUB_DISMISS,
-    QUICK_ACCESS_HUB_ICON, QUICK_ACCESS_HUB_ID, QUICK_ACCESS_HUB_LABEL,
-};
-pub use paths::{move_dir, open_path_in_file_manager, open_sqyre_dir, settings_path};
-pub use runtime::{
-    available_worker_threads, default_worker_threads, HotkeyWhileRunning, RuntimePrefs,
-    DEFAULT_ACTION_LOG_MAX_ENTRIES, DEFAULT_CLICK_FLASH_MS,
-    DEFAULT_IMAGE_SEARCH_CLOSE_MATCHES_DISTANCE, DEFAULT_IMAGE_SEARCH_VARIANT_EXIT_EARLY,
-    DEFAULT_MACRO_KEYBOARD_DELAY_MS, DEFAULT_MACRO_MOUSE_DELAY_MS, DEFAULT_PANIC_KEY,
-    DEFAULT_RECORD_MOVE_MIN_DISTANCE, DEFAULT_RECORD_SNAP_POINT_PX, DEFAULT_RECORD_TAP_MAX_MS,
-    DEFAULT_RECORD_WAIT_THRESHOLD_MS, DEFAULT_RELEASE_HELD_INPUTS_ON_END,
-    DEFAULT_RUN_MACRO_MAX_DEPTH, DEFAULT_WHILE_MAX_ITERATIONS, DEFAULT_WORKER_THREADS_CAP,
-    MAX_ACTION_LOG_MAX_ENTRIES, MAX_CLICK_FLASH_MS, MAX_LOG_IMAGE_MAX_EDGE,
-    MAX_MEMORY_SAMPLE_INTERVAL_MS, MAX_RECORD_MOVE_MIN_DISTANCE, MAX_RECORD_SNAP_POINT_PX,
-    MAX_RECORD_TAP_MAX_MS, MAX_RECORD_WAIT_THRESHOLD_MS, MAX_RUN_MACRO_MAX_DEPTH,
-    MAX_WHILE_MAX_ITERATIONS, MIN_ACTION_LOG_MAX_ENTRIES, MIN_CLICK_FLASH_MS,
-    MIN_LOG_IMAGE_MAX_EDGE, MIN_MEMORY_SAMPLE_INTERVAL_MS, MIN_RECORD_MOVE_MIN_DISTANCE,
-    MIN_RECORD_SNAP_POINT_PX, MIN_RECORD_TAP_MAX_MS, MIN_RECORD_WAIT_THRESHOLD_MS,
-    MIN_RUN_MACRO_MAX_DEPTH, MIN_WHILE_MAX_ITERATIONS, MIN_WORKER_THREADS,
-};
-pub use sound::{SoundSettings, DEFAULT_PLAY_FINISH_SOUND, DEFAULT_SOUND_VOLUME};
-pub use ui::{
-    ActionColorPrefs, UiDensity, UiFontFamily, UiLayout, DEFAULT_DATA_EDITOR_LEFT_FRAC,
-    DEFAULT_HIDE_APP_DURING_RECORDING, DEFAULT_MACRO_LIST_FRAC, DEFAULT_UI_FONT_SIZE,
-    DEFAULT_UI_SCALE, MAX_DATA_EDITOR_LEFT_FRAC, MAX_MACRO_LIST_FRAC, MAX_UI_SCALE,
-    MIN_DATA_EDITOR_LEFT_FRAC, MIN_MACRO_LIST_FRAC, MIN_UI_SCALE,
-};
+pub use data::DataSettings;
+pub use overlay::{default_quick_access_hub_button, repair_quick_access_hub, OverlaySettings};
+pub use runtime::RuntimeSettings;
+pub use sound::SoundSettings;
+pub use ui::{ActionColorPrefs, UiSettings};
 
 use serde::{Deserialize, Serialize};
-use std::fs;
-use std::path::{Path, PathBuf};
+use sqyre_domain::{
+    string_enum, CatalogItemSort, Choice, FieldKind, FieldMut, FieldRef, FieldType, HotkeyTrigger,
+    Key, Visit, WireEnum,
+};
 
-use crate::{PersistError, Result};
-
-use paths::{apply_data_dir_pointer, write_data_dir_pointer};
-use sqyre_domain::{rename_coordinate_entity, rename_coordinate_program, CoordinateRef};
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-pub struct UserSettings {
-    #[serde(default)]
-    pub runtime: RuntimePrefs,
-    #[serde(default)]
-    pub ui: UiLayout,
-    #[serde(default)]
-    pub overlay: OverlaySettings,
-    #[serde(default)]
-    pub sound: SoundSettings,
-    #[serde(default)]
-    pub data: DataLifecycle,
+fn io_error(path: std::path::PathBuf, error: crate::PersistError) -> SettingsError {
+    let source = match error {
+        crate::PersistError::Io { source, .. } => source,
+        other => std::io::Error::other(other),
+    };
+    SettingsError::Io { path, source }
 }
 
-impl UserSettings {
-    pub fn load_default() -> Result<Self> {
-        {
-            apply_data_dir_pointer();
-            Self::load_from_path(settings_path())
-        }
-    }
+/// The settings file in the data directory.
+pub const SETTINGS_FILE: &str = "settings.yaml";
+const MAX_SETTINGS_BYTES: usize = 1024 * 1024;
 
-    pub fn load_from_path(path: impl AsRef<Path>) -> Result<Self> {
-        let path = path.as_ref();
-        if !path.exists() {
-            // Clamp seeds the Quick Access hub (and other defaults) so first
-            // startup shows chrome without waiting for another settings write.
-            let mut s = Self::default();
-            s.clamp();
-            return Ok(s);
-        }
-        let text = fs::read_to_string(path)?;
-        const MAX_SETTINGS_YAML_BYTES: usize = 1024 * 1024;
-        if text.len() > MAX_SETTINGS_YAML_BYTES {
-            return Err(PersistError::Message(format!(
-                "settings.yaml too large ({} bytes; max {MAX_SETTINGS_YAML_BYTES})",
-                text.len()
-            )));
-        }
-        sqyre_serialize::check_yaml_safety(&text)?;
-        let mut s: Self = serde_yaml::from_str(&text)?;
-        s.clamp();
-        Ok(s)
-    }
+/// Why the settings file could not be read or written as a whole. One
+/// unusable value never fails the file (see the module docs); this is
+/// for the file, not for a field.
+#[derive(Debug, thiserror::Error)]
+pub enum SettingsError {
+    #[error("settings.yaml is too large ({bytes} bytes; max {MAX_SETTINGS_BYTES})")]
+    TooLarge {
+        /// The file's size in bytes.
+        bytes: usize,
+    },
+    #[error("settings.yaml did not pass the YAML safety check: {0}")]
+    Yaml(#[source] sqyre_serialize::SerializeError),
+    #[error("settings.yaml did not parse: {0}")]
+    Parse(#[source] serde_yaml::Error),
+    #[error("settings could not be written as YAML: {0}")]
+    Encode(#[source] serde_yaml::Error),
+    #[error("{}: {source}", path.display())]
+    Io {
+        path: std::path::PathBuf,
+        #[source]
+        source: std::io::Error,
+    },
+}
 
-    pub fn save_default(&self) -> Result<()> {
-        {
-            // The runtime override is set by whoever relocated the data dir
-            // (settings UI, pointer file at load, tests); an empty `sqyre_dir`
-            // must not clear it or saves would leak to the real ~/.sqyre.
-            write_data_dir_pointer(&self.data.sqyre_dir)?;
-            self.save_to_path(settings_path())
-        }
-    }
+/// A stored setting value that cannot be used as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnusableRow {
+    /// The settings group holding it, e.g. `runtime`.
+    pub group: &'static str,
+    /// Its key in the group, outermost first where it is nested:
+    /// `["action_colors", "wait"]`.
+    pub keys: Vec<&'static str>,
+    /// Why it cannot be used, in words for the user.
+    pub message: String,
+}
 
-    pub fn save_to_path(&self, path: impl AsRef<Path>) -> Result<()> {
-        let path = path.as_ref();
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
+/// Why `field` cannot be used as stored; `None` when it can.
+fn unusable(field: FieldRef<'_>) -> Option<String> {
+    match field {
+        FieldRef::Bounded(number, range) => {
+            let value = number.get().filter(|value| !range.contains(*value))?;
+            Some(format!(
+                "{} is {} (allowed {}–{})",
+                range.label, value, range.min, range.max
+            ))
         }
-        let mut clamped = self.clone();
-        clamped.clamp();
-        crate::fs_util::atomic_write(path, serde_yaml::to_string(&clamped)?)?;
-        Ok(())
+        FieldRef::Enum(choice) => choice
+            .unknown()
+            .map(|word| format!("unknown choice {word:?}")),
+        // Every text setting the page shows is a colour, or empty for the
+        // default.
+        FieldRef::Text(hex) => {
+            let trimmed = hex.trim();
+            let usable = trimmed.is_empty() || sqyre_domain::parse_hex_color(trimmed).is_some();
+            (!usable).then(|| format!("{hex:?} is not a colour like #rrggbb"))
+        }
+        _ => None,
     }
+}
 
-    /// Propagate a macro rename into overlay button macro refs.
-    pub fn rename_overlay_macro(&mut self, old_name: &str, new_name: &str) -> bool {
-        let old_name = old_name.trim();
-        let new_name = new_name.trim();
-        if old_name == new_name || old_name.is_empty() || new_name.is_empty() {
-            return false;
+/// Adds a row for each unusable field of `value`, which is at `keys` in
+/// `group`.
+fn push_unusable(
+    rows: &mut Vec<UnusableRow>,
+    group: &'static str,
+    keys: &[&'static str],
+    value: &dyn Visit,
+) {
+    value.visit(&mut |spec, field| {
+        let keys = [keys, &[spec.key]].concat();
+        if let FieldRef::Nested(inner) = field {
+            push_unusable(rows, group, &keys, inner);
+        } else if let Some(message) = unusable(field) {
+            rows.push(UnusableRow {
+                group,
+                keys,
+                message,
+            });
         }
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            if btn.macro_name == old_name {
-                btn.macro_name = new_name.to_string();
-                changed = true;
+    });
+}
+
+macro_rules! nested_field_type {
+    ($T:ty) => {
+        impl FieldType for $T {
+            const KIND: FieldKind = FieldKind::Nested(<$T as sqyre_domain::Fields>::FIELDS);
+
+            fn field_ref(&self) -> FieldRef<'_> {
+                FieldRef::Nested(self)
+            }
+
+            fn field_mut(&mut self) -> FieldMut<'_> {
+                FieldMut::Nested(self)
             }
         }
-        changed
+    };
+}
+
+nested_field_type!(RuntimeSettings);
+nested_field_type!(UiSettings);
+nested_field_type!(OverlaySettings);
+nested_field_type!(SoundSettings);
+nested_field_type!(DataSettings);
+nested_field_type!(ActionColorPrefs);
+
+/// All preferences, one group per concern.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]
+#[serde(default)]
+pub struct Settings {
+    /// Run, hook, search and recording preferences.
+    pub runtime: RuntimeSettings,
+    /// Appearance and shell-layout preferences.
+    pub ui: UiSettings,
+    /// Overlay behaviour and new-button defaults.
+    pub overlay: OverlaySettings,
+    /// Cue-sound preferences.
+    pub sound: SoundSettings,
+    /// Backup, update-check and session preferences.
+    pub data: DataSettings,
+}
+
+impl sqyre_domain::Unused for Settings {}
+
+impl Settings {
+    /// Load the settings in `data_dir`; a missing file is the defaults.
+    pub fn load(data_dir: &crate::DataDir) -> Result<Self, SettingsError> {
+        let path = data_dir.settings_file();
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => {
+                return Err(SettingsError::Io {
+                    path: path.clone(),
+                    source: e,
+                })
+            }
+        };
+        Self::from_yaml(&text)
     }
 
-    /// Propagate a catalog point rename into overlay button point refs.
-    pub fn rename_overlay_point_entity(
-        &mut self,
-        program: &str,
-        old_name: &str,
-        new_name: &str,
-    ) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.point.clone());
-            let next = rename_coordinate_entity(&cur, program, old_name, new_name);
-            if next != cur {
-                btn.point = next.0;
-                changed = true;
-            }
+    fn from_yaml(text: &str) -> Result<Self, SettingsError> {
+        if text.len() > MAX_SETTINGS_BYTES {
+            return Err(SettingsError::TooLarge { bytes: text.len() });
         }
-        changed
-    }
-
-    /// Propagate a catalog search-area rename into overlay visibility-gate refs.
-    pub fn rename_overlay_search_area_entity(
-        &mut self,
-        program: &str,
-        old_name: &str,
-        new_name: &str,
-    ) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.visibility_gate.search_area.clone());
-            let next = rename_coordinate_entity(&cur, program, old_name, new_name);
-            if next != cur {
-                btn.visibility_gate.search_area = next.0;
-                changed = true;
-            }
+        if text.trim().is_empty() {
+            return Ok(Self::default());
         }
-        changed
+        sqyre_serialize::check_yaml_safety(text).map_err(SettingsError::Yaml)?;
+        serde_yaml::from_str(text).map_err(SettingsError::Parse)
     }
 
-    /// Move hotkey tag filters that are a renamed program's name tag (or a path under it).
-    pub fn rename_hotkey_tag_program(&mut self, old_program: &str, new_program: &str) -> bool {
-        sqyre_domain::rename_tags_for_program(
-            &mut self.runtime.hotkey_tag_filters,
-            old_program,
-            new_program,
-        )
+    /// Write the settings to `settings.yaml` in `data_dir`, atomically.
+    /// Values are written as held — usable or not; nothing is clamped here.
+    pub fn save(&self, data_dir: &crate::DataDir) -> Result<(), SettingsError> {
+        data_dir
+            .create()
+            .map_err(|e| io_error(data_dir.path().to_path_buf(), e))?;
+        let text = serde_yaml::to_string(self).map_err(SettingsError::Encode)?;
+        let path = data_dir.settings_file();
+        crate::fs::atomic_write(&path, text.as_bytes()).map_err(|e| io_error(path, e))
     }
 
-    /// Propagate a program rename into overlay button point / gate search-area refs.
-    pub fn rename_overlay_point_program(&mut self, old_program: &str, new_program: &str) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.point.clone());
-            let next = rename_coordinate_program(&cur, old_program, new_program);
-            if next != cur {
-                btn.point = next.0;
-                changed = true;
+    /// Every stored value that cannot be used as written: the fields' in
+    /// their order, then the panic key's, which the page records with a
+    /// control of its own. The settings page marks exactly these rows.
+    pub fn unusable_rows(&self) -> Vec<UnusableRow> {
+        let mut rows = Vec::new();
+        self.visit(&mut |group, settings| {
+            if let FieldRef::Nested(settings) = settings {
+                push_unusable(&mut rows, group.key, &[], settings);
             }
-            let cur = CoordinateRef(btn.visibility_gate.search_area.clone());
-            let next = rename_coordinate_program(&cur, old_program, new_program);
-            if next != cur {
-                btn.visibility_gate.search_area = next.0;
-                changed = true;
-            }
+        });
+        if let Some(PanicKey::Unknown(word)) = &self.runtime.panic_key {
+            rows.push(UnusableRow {
+                group: "runtime",
+                keys: vec!["panic_key"],
+                message: format!("unknown key {word:?}; record a key or turn the panic key off"),
+            });
         }
-        changed
+        rows
     }
+}
 
-    /// Remove overlay buttons bound to a deleted program.
-    ///
-    /// The seeded Quick Access hub is kept even if its program name matches.
-    pub fn remove_overlay_buttons_for_program(&mut self, program: &str) -> bool {
-        let before = self.overlay.overlay_buttons.len();
-        self.overlay
-            .overlay_buttons
-            .retain(|btn| btn.program != program || is_quick_access_hub_id(&btn.id));
-        self.overlay.overlay_buttons.len() != before
-    }
+/// The key that stops a running macro unless the setting says otherwise.
+pub const DEFAULT_PANIC_KEY: Key = Key::Esc;
 
-    /// Clear overlay button point refs that target a deleted catalog point.
-    pub fn clear_overlay_point_refs(&mut self, program: &str, name: &str) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.point.clone());
-            if cur.is_empty() || cur.name() != name {
-                continue;
-            }
-            let matches = match cur.program() {
-                Some(p) => p == program,
-                None => true,
-            };
-            if matches {
-                btn.point.clear();
-                changed = true;
-            }
-        }
-        changed
-    }
+/// A configured panic key as read from the file: a recognised key, or
+/// the stored text that names none (kept, trimmed, saved back
+/// unchanged, and no panic key while it stays unknown).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PanicKey {
+    Key(Key),
+    Unknown(String),
+}
 
-    /// Clear overlay visibility-gate search-area refs that target a deleted area.
-    pub fn clear_overlay_search_area_refs(&mut self, program: &str, name: &str) -> bool {
-        let mut changed = false;
-        for btn in &mut self.overlay.overlay_buttons {
-            let cur = CoordinateRef(btn.visibility_gate.search_area.clone());
-            if cur.is_empty() || cur.name() != name {
-                continue;
-            }
-            let matches = match cur.program() {
-                Some(p) => p == program,
-                None => true,
-            };
-            if matches {
-                btn.visibility_gate.search_area.clear();
-                changed = true;
-            }
-        }
-        changed
-    }
-
-    /// Clamp numeric ranges to settings UI bounds.
-    pub fn clamp(&mut self) {
-        self.runtime.clamp();
-        self.ui.clamp();
-        self.overlay.clamp();
-        self.sound.clamp();
-        self.data.clamp();
-        let _ = ensure_quick_access_hub_button(&mut self.overlay);
-    }
-
-    /// Apply `sqyre_dir` override to the process-wide data directory.
-    pub fn apply_sqyre_dir_override(&self) {
-        let path = self.data.sqyre_dir.trim();
-        if path.is_empty() {
-            crate::set_sqyre_dir_override(None);
-        } else {
-            crate::set_sqyre_dir_override(Some(PathBuf::from(path)));
+impl PanicKey {
+    /// The key the hooks listen for; `None` while the stored text is unknown.
+    pub fn key(&self) -> Option<Key> {
+        match self {
+            Self::Key(k) => Some(*k),
+            Self::Unknown(_) => None,
         }
     }
 
-    /// Apply `backup_dir` override to the process-wide backups directory.
-    pub fn apply_backup_dir_override(&self) {
-        let path = self.data.backup_dir.trim();
-        if path.is_empty() {
-            crate::set_backup_dir_override(None);
-        } else {
-            crate::set_backup_dir_override(Some(PathBuf::from(path)));
+    /// Hooks-side value of an optional setting: unset and unknown both mean no panic key.
+    pub fn active_key(setting: &Option<Self>) -> Option<Key> {
+        setting.as_ref().and_then(Self::key)
+    }
+}
+
+impl Default for PanicKey {
+    fn default() -> Self {
+        Self::Key(DEFAULT_PANIC_KEY)
+    }
+}
+
+impl Serialize for PanicKey {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Key(k) => k.serialize(serializer),
+            Self::Unknown(text) => serializer.serialize_str(text),
         }
+    }
+}
+
+impl<'de> Deserialize<'de> for PanicKey {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Ok(match Key::try_parse(text.trim()) {
+            Some(k) => Self::Key(k),
+            None => Self::Unknown(text.trim().to_string()),
+        })
+    }
+}
+
+/// A choice enum whose stored word might name no known value.
+pub trait RetainedChoice: Clone + PartialEq + Default + std::fmt::Debug {
+    /// Every known value as a choice, in dropdown order.
+    const CHOICES: &'static [Choice];
+    /// The value a stored word names, case-insensitively after trim.
+    fn try_parse_word(word: &str) -> Option<Self>;
+    /// The word written for this value.
+    fn wire_of(&self) -> &'static str;
+    /// The name the UI shows for this value.
+    fn label_of(&self) -> &'static str;
+}
+
+/// A settings choice as stored: a known value, or the unknown word the
+/// file held for it (trimmed, saved back unchanged). Choosing a usable
+/// value replaces the unknown word; nothing else rewrites it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Retained<E> {
+    Known(E),
+    Unknown(String),
+}
+
+impl<E: RetainedChoice> Default for Retained<E> {
+    fn default() -> Self {
+        Self::Known(E::default())
+    }
+}
+
+impl<E: RetainedChoice> Retained<E> {
+    /// The value to act on: the known choice, or the enum's default while
+    /// the stored word is unknown (the row stays marked until fixed).
+    pub fn effective(&self) -> E {
+        match self {
+            Self::Known(value) => value.clone(),
+            Self::Unknown(_) => E::default(),
+        }
+    }
+}
+
+impl<E: RetainedChoice> Serialize for Retained<E> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::Known(value) => serializer.serialize_str(value.wire_of()),
+            Self::Unknown(word) => serializer.serialize_str(word),
+        }
+    }
+}
+
+impl<'de, E: RetainedChoice> Deserialize<'de> for Retained<E> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        let trimmed = text.trim();
+        Ok(match E::try_parse_word(trimmed) {
+            Some(value) => Self::Known(value),
+            None => Self::Unknown(trimmed.to_string()),
+        })
+    }
+}
+
+impl<E: RetainedChoice> FieldType for Retained<E> {
+    const KIND: FieldKind = FieldKind::Enum(E::CHOICES);
+
+    fn field_ref(&self) -> FieldRef<'_> {
+        FieldRef::Enum(self)
+    }
+
+    fn field_mut(&mut self) -> FieldMut<'_> {
+        FieldMut::Enum(self)
+    }
+}
+
+impl<E: RetainedChoice> WireEnum for Retained<E> {
+    fn wire(&self) -> &'static str {
+        match self {
+            Self::Known(value) => value.wire_of(),
+            Self::Unknown(_) => "",
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Known(value) => value.label_of(),
+            Self::Unknown(_) => "Unknown value",
+        }
+    }
+
+    fn choices(&self) -> &'static [Choice] {
+        E::CHOICES
+    }
+
+    fn set_wire(&mut self, wire: &str) -> bool {
+        match E::try_parse_word(wire) {
+            Some(value) => {
+                *self = Self::Known(value);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn unknown(&self) -> Option<&str> {
+        match self {
+            Self::Known(_) => None,
+            Self::Unknown(word) => Some(word),
+        }
+    }
+}
+
+/// Lets a [`Retained`] hold each of these string enums.
+macro_rules! retained_choices {
+    ($($Name:ident),+ $(,)?) => {$(
+        impl RetainedChoice for $Name {
+            const CHOICES: &'static [Choice] = $Name::CHOICES;
+
+            fn try_parse_word(word: &str) -> Option<Self> {
+                $Name::try_parse(word)
+            }
+
+            fn wire_of(&self) -> &'static str {
+                self.as_str()
+            }
+
+            fn label_of(&self) -> &'static str {
+                self.label()
+            }
+        }
+    )+};
+}
+
+retained_choices!(
+    CatalogItemSort,
+    HotkeyTrigger,
+    HotkeyWhileRunning,
+    ListSort,
+    UiDensity,
+    UiFontFamily,
+);
+
+string_enum! {
+    /// What a macro's hotkey does when pressed while a macro runs.
+    #[derive(Default)]
+    pub enum HotkeyWhileRunning {
+        /// Extra presses are dropped while the macro runs.
+        #[default]
+        Ignore = "ignore" => "Ignore",
+        /// Pressing the hotkey again stops the run.
+        Stop = "stop" => "Stop the run",
+        /// Pressing the hotkey again restarts the macro.
+        Restart = "restart" => "Restart",
+    }
+}
+
+string_enum! {
+    /// Spacing density for the theme's one gap.
+    #[derive(Default)]
+    pub enum UiDensity {
+        /// Tight gaps.
+        Compact = "compact" => "Compact",
+        /// The default gap.
+        #[default]
+        Normal = "normal" => "Normal",
+        /// Loose gaps.
+        Spacious = "spacious" => "Spacious",
+    }
+}
+
+string_enum! {
+    /// The UI text font family.
+    #[derive(Default)]
+    pub enum UiFontFamily {
+        /// The standard UI font.
+        #[default]
+        Standard = "standard" => "Standard",
+        /// Monospace for all UI text.
+        Monospace = "monospace" => "Monospace",
+    }
+}
+
+string_enum! {
+    /// A list's name order.
+    #[derive(Default)]
+    pub enum ListSort {
+        /// A–Z by name key.
+        #[default]
+        Ascending = "ascending" => "A to Z",
+        /// Z–A by name key.
+        Descending = "descending" => "Z to A",
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::CatalogItemSort;
-    use tempfile::tempdir;
 
-    #[test]
-    fn roundtrip_settings() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join(crate::paths::SETTINGS_FILE);
-        let mut s = UserSettings {
-            runtime: RuntimePrefs {
-                save_meta_images: true,
-                highlight_active_action: true,
-                image_search_close_matches_distance: 25,
-                image_search_variant_exit_early: false,
-                hotkey_tag_filters: vec!["combat".into()],
-                last_selected_macro: "farm loop".into(),
-                permissions_intro_done: true,
-                ..Default::default()
-            },
-            ui: UiLayout {
-                show_empty_program_headers: true,
-                ui_scale: 1.2,
-                ui_density: UiDensity::Spaced,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        s.ui.action_colors.detection = "#aabbcc".into();
-        s.overlay.overlay_buttons.push(OverlayButtonConfig {
-            id: "btn-1".into(),
-            program: "Demo Game".into(),
-            enabled: true,
-            macro_name: "demo".into(),
-            icon: "bolt".into(),
-            point: String::new(),
-            x: 100.0,
-            y: 200.0,
-            size: 64.0,
-            corner_radius: 12.0,
-            border_width: 2.0,
-            border_color: "#ff0000".into(),
-            border_alpha: 200,
-            bg_color: "#112233".into(),
-            bg_alpha: 128,
-            icon_color: "#abcdef".into(),
-            icon_alpha: 240,
-            icon_hover_color: "#fedcba".into(),
-            visibility_gate: OverlayVisibilityGate::default(),
-        });
-        s.save_to_path(&path).unwrap();
-
-        let loaded = UserSettings::load_from_path(&path).unwrap();
-        assert!(loaded.runtime.save_meta_images);
-        assert!(loaded.runtime.highlight_active_action);
-        assert_eq!(loaded.runtime.image_search_close_matches_distance, 25);
-        assert!(!loaded.runtime.image_search_variant_exit_early);
-        assert!((loaded.ui.ui_scale - 1.2).abs() < f32::EPSILON);
-        assert_eq!(loaded.ui.action_colors.detection, "#aabbcc");
-        assert!(
-            loaded
-                .overlay
-                .overlay_buttons
-                .iter()
-                .any(|b| is_quick_access_hub_id(&b.id)),
-            "load clamps and seeds the hub"
-        );
-        let btn = loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .find(|b| b.id == "btn-1")
-            .expect("demo button");
-        assert!(btn.enabled);
-        assert_eq!(btn.program, "Demo Game");
-        assert_eq!(btn.macro_name, "demo");
-        assert_eq!(btn.icon, "bolt");
-        assert!((btn.size - 64.0).abs() < f32::EPSILON);
-        assert!((btn.corner_radius - 12.0).abs() < f32::EPSILON);
-        assert_eq!(btn.border_color, "#ff0000");
-        assert_eq!(btn.border_alpha, 200);
-        assert_eq!(btn.bg_color, "#112233");
-        assert_eq!(btn.bg_alpha, 128);
-        assert_eq!(btn.icon_color, "#abcdef");
-        assert_eq!(btn.icon_hover_color, "#fedcba");
-        assert_eq!(
-            loaded.runtime.hotkey_tag_filters,
-            vec!["combat".to_string()]
-        );
-        assert_eq!(loaded.ui.ui_density, UiDensity::Spaced);
-        assert_eq!(loaded.runtime.last_selected_macro, "farm loop");
-        assert!(loaded.runtime.permissions_intro_done);
-        assert!(loaded.overlay.overlay_press_stops_run);
-        assert!(loaded.overlay.overlay_buttons_in_detection);
-        assert!(!loaded.overlay.overlay_buttons_over_sqyre);
-        assert!(!loaded.runtime.hotkey_tags_while_focused);
-        assert!(
-            (loaded.ui.data_editor_left_split - DEFAULT_DATA_EDITOR_LEFT_FRAC).abs() < f32::EPSILON
-        );
+    fn data_dir(dir: &tempfile::TempDir) -> crate::DataDir {
+        crate::DataDir::at(dir.path().join("data"))
     }
 
     #[test]
-    fn default_settings_do_not_seed_hub_until_clamp() {
-        assert!(
-            UserSettings::default().overlay.overlay_buttons.is_empty(),
-            "defaults do not seed the hub until clamp"
-        );
+    fn a_missing_file_is_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = Settings::load(&data_dir(&dir)).unwrap();
+        assert_eq!(settings, Settings::default());
+        assert!(settings.unusable_rows().is_empty());
     }
 
     #[test]
-    fn ensure_quick_access_hub_button_seeds_and_repairs() {
-        let mut s = UserSettings::default();
-        assert!(ensure_quick_access_hub_button(&mut s.overlay));
-        assert_eq!(s.overlay.overlay_buttons.len(), 1);
-        let hub = &s.overlay.overlay_buttons[0];
-        assert_eq!(hub.id, QUICK_ACCESS_HUB_ID);
-        assert_eq!(hub.program, sqyre_domain::GENERAL_PROGRAM);
-        assert_eq!(hub.macro_name, QUICK_ACCESS_HUB_ID);
-        assert_eq!(hub.icon, QUICK_ACCESS_HUB_ICON);
-        assert_eq!(hub.display_name(), QUICK_ACCESS_HUB_LABEL);
-        assert_eq!(hub.border_width, 0.0);
-        assert_eq!(hub.bg_alpha, 0);
-        assert_eq!(hub.icon_alpha, DEFAULT_QUICK_ACCESS_OPACITY);
-        assert!(!ensure_quick_access_hub_button(&mut s.overlay));
-
-        s.overlay.overlay_buttons[0].program = "Other".into();
-        s.overlay.overlay_buttons[0].macro_name = "wrong".into();
-        s.overlay.overlay_buttons[0].icon = "bolt".into();
-        s.overlay.overlay_buttons[0].point = "General~Monitor 1 Center".into();
-        s.overlay.overlay_buttons[0].border_width = 2.0;
-        s.overlay.overlay_buttons[0].border_alpha = 200;
-        s.overlay.overlay_buttons[0].bg_alpha = 128;
-        assert!(ensure_quick_access_hub_button(&mut s.overlay));
-        let hub = &s.overlay.overlay_buttons[0];
-        assert_eq!(hub.program, sqyre_domain::GENERAL_PROGRAM);
-        assert_eq!(hub.macro_name, QUICK_ACCESS_HUB_ID);
-        assert_eq!(hub.icon, QUICK_ACCESS_HUB_ICON);
-        assert!(hub.point.is_empty());
-        assert_eq!(hub.border_width, 0.0);
-        assert_eq!(hub.border_alpha, 0);
-        assert_eq!(hub.bg_alpha, 0);
-    }
-
-    #[test]
-    fn clamp_seeds_quick_access_hub_button() {
-        let mut s = UserSettings::default();
-        s.clamp();
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-    }
-
-    #[test]
-    fn snap_hub_prefers_nearest_edge() {
-        let (edge, offset) = snap_hub_to_monitor(0.0, 200.0, 26.0, 0.0, 0.0, 1920.0, 1080.0);
-        assert_eq!(edge, HubEdge::Left);
-        assert!((offset - 200.0 / (1080.0 - 26.0)).abs() < 0.01);
-
-        let (edge, offset) = snap_hub_to_monitor(1894.0, 540.0, 26.0, 0.0, 0.0, 1920.0, 1080.0);
-        assert_eq!(edge, HubEdge::Right);
-        assert!((offset - 540.0 / (1080.0 - 26.0)).abs() < 0.01);
-
-        let (x, y) = hub_position_on_monitor(HubEdge::Right, 0.5, 0.0, 0.0, 1920.0, 1080.0, 26.0);
-        assert!((x - (1920.0 - 26.0)).abs() < f32::EPSILON);
-        assert!((y - 0.5 * (1080.0 - 26.0)).abs() < f32::EPSILON);
-
-        // Physical face size at 2× must not be clamped to the points max (128).
-        let (x2, _) = hub_position_on_monitor(HubEdge::Right, 0.5, 0.0, 0.0, 3840.0, 2160.0, 52.0);
-        assert!((x2 - (3840.0 - 52.0)).abs() < f32::EPSILON);
-
-        let mut btn = default_quick_access_hub_button();
-        btn.x = 100.0;
-        btn.y = 400.0;
-        let edge = snap_hub_button_to_monitor(&mut btn, 0.0, 0.0, 1920.0, 1080.0, 26.0);
-        assert_eq!(edge, HubEdge::Left);
-        assert!((btn.x - 0.0).abs() < f32::EPSILON);
-        assert!((btn.y - 400.0).abs() < 1.0);
-
-        // 50% of the face may hang past the right edge; 50% stays on-screen.
-        let size = 40.0;
-        let (edge, x, _) = snap_hub_xy_to_monitor(1900.0, 500.0, size, 0.0, 0.0, 1920.0, 1080.0);
-        assert_eq!(edge, HubEdge::Right);
-        let flush = 1920.0 - size;
-        let max_out = size * HUB_MAX_EDGE_OVERHANG;
-        assert!(x >= flush - 0.5 && x <= flush + max_out + 0.5, "x={x}");
-        // Dragged past 50%: clamp to max overhang (only 50% visible).
-        let (_, x_hang, _) = snap_hub_xy_to_monitor(1920.0, 500.0, size, 0.0, 0.0, 1920.0, 1080.0);
-        assert!((x_hang - (flush + max_out)).abs() < 1.0, "x_hang={x_hang}");
-
-        // Left edge: past left + past top; center still nearer Left than Top.
-        let (edge, x_l, y_l) =
-            snap_hub_xy_to_monitor(-100.0, -100.0, size, 0.0, 0.0, 1920.0, 1080.0);
-        assert_eq!(edge, HubEdge::Left);
-        assert!((x_l - (-max_out)).abs() < 1.0, "x_l={x_l}");
-        assert!((y_l - (-max_out)).abs() < 1.0, "y_l={y_l}");
-    }
-
-    #[test]
-    fn data_editor_items_sort_and_tag_priority_roundtrip() {
-        let s = UserSettings {
-            ui: UiLayout {
-                data_editor_items_sort: CatalogItemSort::Tags,
-                data_editor_items_tag_priority: vec!["rare".into(), "heal".into()],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let yaml = serde_yaml::to_string(&s).unwrap();
-        assert!(yaml.contains("data_editor_items_sort: tags"));
-        assert!(yaml.contains("ui:"));
-        assert!(yaml.contains("rare"));
-        let back: UserSettings = serde_yaml::from_str(&yaml).unwrap();
-        assert_eq!(back.ui.data_editor_items_sort, CatalogItemSort::Tags);
-        assert_eq!(
-            back.ui.data_editor_items_tag_priority,
-            vec!["rare".to_string(), "heal".to_string()]
-        );
-
-        let defaults = UserSettings::default();
-        let default_yaml = serde_yaml::to_string(&defaults).unwrap();
-        assert!(
-            !default_yaml.contains("data_editor_items_sort"),
-            "default NameAsc sort should omit from yaml"
-        );
-        assert!(
-            !default_yaml.contains("data_editor_items_tag_priority"),
-            "empty tag priority should omit from yaml"
-        );
-    }
-
-    #[test]
-    fn new_customization_fields_roundtrip() {
-        let s = UserSettings {
-            runtime: RuntimePrefs {
-                diagnostic_logging: true,
-                memory_logging: true,
-                memory_logging_interval_ms: 2_000,
-                restore_last_macro: false,
-                restore_cursor_on_end: true,
-                click_flash_ms: 500,
-                default_keyboard_delay_ms: 40,
-                default_mouse_delay_ms: 60,
-                panic_key: "f12".into(),
-                hotkey_while_running: HotkeyWhileRunning::Restart,
-                default_hotkey_trigger: "release".into(),
-                record_wait_threshold_ms: 100,
-                record_move_min_distance: 16,
-                record_tap_max_ms: 300,
-                record_snap_point_px: 40,
-                ..Default::default()
-            },
-            ui: UiLayout {
-                accent_color: "#336699".into(),
-                mono_font_size: 15,
-                ui_font_family: UiFontFamily::Monospace,
-                window_decorations: false,
-                window_width: 1100.0,
-                window_height: 750.0,
-                window_pos_x: Some(10.0),
-                window_pos_y: Some(20.0),
-                window_maximized: true,
-                ..Default::default()
-            },
-            overlay: OverlaySettings {
-                overlay_default_size: 40.0,
-                overlay_gate_default_interval_ms: 400,
-                ..Default::default()
-            },
-            sound: SoundSettings {
-                finish_sound_file: "/tmp/finish.mp3".into(),
-                ..Default::default()
-            },
-            data: DataLifecycle {
-                close_to_tray: true,
-                start_minimized: true,
-                backup_dir: "/tmp/backups".into(),
-                update_check_interval_hours: 12,
-                update_include_prerelease: true,
-                ..Default::default()
-            },
-        };
-        let back: UserSettings = serde_yaml::from_str(&serde_yaml::to_string(&s).unwrap()).unwrap();
-        assert!(back.runtime.diagnostic_logging);
-        assert!(!back.ui.window_decorations);
-        assert!(back.runtime.suspend_screen_capture_when_idle);
-        assert!(back.runtime.memory_logging);
-        assert_eq!(back.runtime.memory_logging_interval_ms, 2_000);
-        assert!(!back.runtime.restore_last_macro);
-        assert!(back.data.close_to_tray);
-        assert!(back.data.start_minimized);
-        assert!(back.runtime.restore_cursor_on_end);
-        assert_eq!(back.runtime.click_flash_ms, 500);
-        assert_eq!(back.runtime.default_keyboard_delay_ms, 40);
-        assert_eq!(back.runtime.default_mouse_delay_ms, 60);
-        assert_eq!(back.runtime.panic_key, "f12");
-        assert_eq!(
-            back.runtime.hotkey_while_running,
-            HotkeyWhileRunning::Restart
-        );
-        assert_eq!(back.runtime.default_hotkey_trigger, "release");
-        assert_eq!(back.runtime.record_wait_threshold_ms, 100);
-        assert_eq!(back.runtime.record_move_min_distance, 16);
-        assert_eq!(back.runtime.record_tap_max_ms, 300);
-        assert_eq!(back.runtime.record_snap_point_px, 40);
-        assert!((back.overlay.overlay_default_size - 40.0).abs() < f32::EPSILON);
-        assert_eq!(back.overlay.overlay_gate_default_interval_ms, 400);
-        assert_eq!(back.sound.finish_sound_file, "/tmp/finish.mp3");
-        assert_eq!(back.data.backup_dir, "/tmp/backups");
-        assert_eq!(back.data.update_check_interval_hours, 12);
-        assert!(back.data.update_include_prerelease);
-        assert_eq!(back.ui.accent_color, "#336699");
-        assert_eq!(back.ui.mono_font_size, 15);
-        assert_eq!(back.ui.ui_font_family, UiFontFamily::Monospace);
-        assert!((back.ui.window_width - 1100.0).abs() < f32::EPSILON);
-        assert_eq!(back.ui.window_pos_x, Some(10.0));
-        assert!(back.ui.window_maximized);
-    }
-
-    #[test]
-    fn window_decorations_defaults_on_and_roundtrips_off() {
-        let missing: UserSettings = serde_yaml::from_str("{}\n").unwrap();
-        assert!(missing.ui.window_decorations);
-        let off = UserSettings {
-            ui: UiLayout {
-                window_decorations: false,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let back: UserSettings =
-            serde_yaml::from_str(&serde_yaml::to_string(&off).unwrap()).unwrap();
-        assert!(!back.ui.window_decorations);
-    }
-
-    #[test]
-    fn suspend_screen_capture_defaults_on_and_roundtrips_off() {
-        let missing: UserSettings = serde_yaml::from_str("{}\n").unwrap();
-        assert!(missing.runtime.suspend_screen_capture_when_idle);
-        let off = UserSettings {
-            runtime: RuntimePrefs {
-                suspend_screen_capture_when_idle: false,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let back: UserSettings =
-            serde_yaml::from_str(&serde_yaml::to_string(&off).unwrap()).unwrap();
-        assert!(!back.runtime.suspend_screen_capture_when_idle);
-    }
-
-    #[test]
-    fn clamp_normalizes_new_fields() {
-        let mut s = UserSettings {
-            runtime: RuntimePrefs {
-                panic_key: "  F12  ".into(),
-                default_hotkey_trigger: "bogus".into(),
-                record_wait_threshold_ms: 1,
-                ..Default::default()
-            },
-            ui: UiLayout {
-                accent_color: "not-a-color".into(),
-                ..Default::default()
-            },
-            data: DataLifecycle {
-                update_check_interval_hours: -5,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        s.clamp();
-        assert_eq!(s.runtime.panic_key, "f12");
-        assert_eq!(s.runtime.default_hotkey_trigger, "press");
-        assert!(s.ui.accent_color.is_empty());
-        assert_eq!(
-            s.runtime.record_wait_threshold_ms,
-            DEFAULT_RECORD_WAIT_THRESHOLD_MS
-        );
-        assert_eq!(s.data.update_check_interval_hours, 0);
-    }
-
-    #[test]
-    fn hotkey_while_running_and_font_family_have_labels() {
-        assert_eq!(HotkeyWhileRunning::default(), HotkeyWhileRunning::Ignore);
-        for p in HotkeyWhileRunning::ALL {
-            assert!(!p.label().is_empty());
-        }
-        assert_eq!(UiFontFamily::default(), UiFontFamily::Standard);
-        for f in UiFontFamily::ALL {
-            assert!(!f.label().is_empty());
-        }
-    }
-
-    #[test]
-    fn ui_density_defaults_normal_and_maps_to_gap_tiers() {
-        assert_eq!(UiDensity::default(), UiDensity::Normal);
-        let mut value = serde_yaml::to_value(UserSettings::default()).unwrap();
-        let part = value
-            .as_mapping_mut()
-            .unwrap()
-            .get_mut(serde_yaml::Value::String("ui".into()))
-            .unwrap()
-            .as_mapping_mut()
-            .unwrap();
-        part.remove(serde_yaml::Value::String("ui_density".into()));
-        let settings: UserSettings = serde_yaml::from_value(value).unwrap();
-        assert_eq!(settings.ui.ui_density, UiDensity::Normal);
-        // Section gaps scale 4/8/12; element gaps 2/4/8.
-        assert_eq!(UiDensity::Compact.section_gap(), 4.0);
-        assert_eq!(UiDensity::Normal.section_gap(), 8.0);
-        assert_eq!(UiDensity::Spaced.section_gap(), 12.0);
-        assert_eq!(UiDensity::Compact.element_gap(), 2.0);
-        assert_eq!(UiDensity::Normal.element_gap(), 4.0);
-        assert_eq!(UiDensity::Spaced.element_gap(), 8.0);
-        assert_eq!(
-            UiDensity::ALL.map(|d| d.label()),
-            ["Compact", "Normal", "Spaced"]
-        );
-    }
-
-    #[test]
-    fn overlay_press_stops_run_defaults_on_when_absent() {
-        assert!(UserSettings::default().overlay.overlay_press_stops_run);
-        let mut value = serde_yaml::to_value(UserSettings::default()).unwrap();
-        let part = value
-            .as_mapping_mut()
-            .unwrap()
-            .get_mut(serde_yaml::Value::String("overlay".into()))
-            .unwrap()
-            .as_mapping_mut()
-            .unwrap();
-        part.remove(serde_yaml::Value::String("overlay_press_stops_run".into()));
-        let settings: UserSettings = serde_yaml::from_value(value).unwrap();
-        assert!(settings.overlay.overlay_press_stops_run);
-
-        let off = UserSettings {
-            overlay: OverlaySettings {
-                overlay_press_stops_run: false,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let back: UserSettings =
-            serde_yaml::from_str(&serde_yaml::to_string(&off).unwrap()).unwrap();
-        assert!(!back.overlay.overlay_press_stops_run);
-    }
-
-    #[test]
-    fn overlay_buttons_in_detection_defaults_on_when_absent() {
-        assert!(UserSettings::default().overlay.overlay_buttons_in_detection);
-        let mut value = serde_yaml::to_value(UserSettings::default()).unwrap();
-        let part = value
-            .as_mapping_mut()
-            .unwrap()
-            .get_mut(serde_yaml::Value::String("overlay".into()))
-            .unwrap()
-            .as_mapping_mut()
-            .unwrap();
-        part.remove(serde_yaml::Value::String(
-            "overlay_buttons_in_detection".into(),
-        ));
-        let settings: UserSettings = serde_yaml::from_value(value).unwrap();
-        assert!(settings.overlay.overlay_buttons_in_detection);
-
-        let off = UserSettings {
-            overlay: OverlaySettings {
-                overlay_buttons_in_detection: false,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let back: UserSettings =
-            serde_yaml::from_str(&serde_yaml::to_string(&off).unwrap()).unwrap();
-        assert!(!back.overlay.overlay_buttons_in_detection);
-    }
-
-    #[test]
-    fn overlay_buttons_over_sqyre_defaults_off_when_absent() {
-        assert!(!UserSettings::default().overlay.overlay_buttons_over_sqyre);
-        let mut value = serde_yaml::to_value(UserSettings::default()).unwrap();
-        let part = value
-            .as_mapping_mut()
-            .unwrap()
-            .get_mut(serde_yaml::Value::String("overlay".into()))
-            .unwrap()
-            .as_mapping_mut()
-            .unwrap();
-        part.remove(serde_yaml::Value::String(
-            "overlay_buttons_over_sqyre".into(),
-        ));
-        let settings: UserSettings = serde_yaml::from_value(value).unwrap();
-        assert!(!settings.overlay.overlay_buttons_over_sqyre);
-
-        let on = UserSettings {
-            overlay: OverlaySettings {
-                overlay_buttons_over_sqyre: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let back: UserSettings =
-            serde_yaml::from_str(&serde_yaml::to_string(&on).unwrap()).unwrap();
-        assert!(back.overlay.overlay_buttons_over_sqyre);
-    }
-
-    #[test]
-    fn click_effect_defaults_off_when_absent() {
-        assert!(!UserSettings::default().runtime.click_effect);
-        let mut value = serde_yaml::to_value(UserSettings::default()).unwrap();
-        let part = value
-            .as_mapping_mut()
-            .unwrap()
-            .get_mut(serde_yaml::Value::String("runtime".into()))
-            .unwrap()
-            .as_mapping_mut()
-            .unwrap();
-        part.remove(serde_yaml::Value::String("click_effect".into()));
-        let settings: UserSettings = serde_yaml::from_value(value).unwrap();
-        assert!(!settings.runtime.click_effect);
-
-        let on = UserSettings {
-            runtime: RuntimePrefs {
-                click_effect: true,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let back: UserSettings =
-            serde_yaml::from_str(&serde_yaml::to_string(&on).unwrap()).unwrap();
-        assert!(back.runtime.click_effect);
-    }
-
-    #[test]
-    fn clamp_action_log_max_entries() {
-        let mut s = UserSettings {
-            runtime: RuntimePrefs {
-                action_log_max_entries: 0,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        s.clamp();
-        assert_eq!(
-            s.runtime.action_log_max_entries,
-            DEFAULT_ACTION_LOG_MAX_ENTRIES
-        );
-        s.runtime.action_log_max_entries = 5;
-        s.clamp();
-        assert_eq!(s.runtime.action_log_max_entries, MIN_ACTION_LOG_MAX_ENTRIES);
-        s.runtime.action_log_max_entries = 999_999;
-        s.clamp();
-        assert_eq!(s.runtime.action_log_max_entries, MAX_ACTION_LOG_MAX_ENTRIES);
-        assert_eq!(
-            usize::try_from(MAX_ACTION_LOG_MAX_ENTRIES).unwrap(),
-            sqyre_ports::MAX_ENTRIES_PER_ACTION
-        );
-    }
-
-    #[test]
-    fn action_log_max_entries_defaults_when_absent() {
-        let mut value = serde_yaml::to_value(UserSettings::default()).unwrap();
-        let part = value
-            .as_mapping_mut()
-            .unwrap()
-            .get_mut(serde_yaml::Value::String("runtime".into()))
-            .unwrap()
-            .as_mapping_mut()
-            .unwrap();
-        part.remove(serde_yaml::Value::String("action_log_max_entries".into()));
-        let settings: UserSettings = serde_yaml::from_value(value).unwrap();
-        assert_eq!(
-            settings.runtime.action_log_max_entries,
-            DEFAULT_ACTION_LOG_MAX_ENTRIES
-        );
-    }
-
-    #[test]
-    fn clamp_data_editor_left_frac() {
-        let mut s = UserSettings {
-            ui: UiLayout {
-                data_editor_left_split: 0.05,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        s.clamp();
-        assert!((s.ui.data_editor_left_split - MIN_DATA_EDITOR_LEFT_FRAC).abs() < f32::EPSILON);
-        s.ui.data_editor_left_split = 0.9;
-        s.clamp();
-        assert!((s.ui.data_editor_left_split - MAX_DATA_EDITOR_LEFT_FRAC).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn clamp_macro_list_frac() {
-        let mut s = UserSettings {
-            ui: UiLayout {
-                macro_list_split: 0.05,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        s.clamp();
-        assert!((s.ui.macro_list_split - MIN_MACRO_LIST_FRAC).abs() < f32::EPSILON);
-        s.ui.macro_list_split = 0.9;
-        s.clamp();
-        assert!((s.ui.macro_list_split - MAX_MACRO_LIST_FRAC).abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn default_worker_threads_caps_at_sixteen() {
-        let d = default_worker_threads();
-        assert!(d >= MIN_WORKER_THREADS);
-        assert!(d <= DEFAULT_WORKER_THREADS_CAP);
-        assert!(d <= available_worker_threads());
-        let mut s = UserSettings::default();
-        assert_eq!(s.runtime.worker_threads, d);
-        s.runtime.worker_threads = 0;
-        s.clamp();
-        assert_eq!(s.runtime.worker_threads, d);
-        s.runtime.worker_threads = available_worker_threads().saturating_add(100);
-        s.clamp();
-        assert_eq!(s.runtime.worker_threads, available_worker_threads());
-    }
-
-    #[test]
-    fn rename_overlay_macro_updates_matching_buttons() {
-        let mut s = UserSettings::default();
-        let mut a = OverlayButtonConfig::new("a", "P");
-        a.macro_name = "old".into();
-        let mut b = OverlayButtonConfig::new("b", "P");
-        b.macro_name = "other".into();
-        s.overlay.overlay_buttons.push(a);
-        s.overlay.overlay_buttons.push(b);
-        assert!(s.rename_overlay_macro("old", "new"));
-        assert_eq!(s.overlay.overlay_buttons[0].macro_name, "new");
-        assert_eq!(s.overlay.overlay_buttons[1].macro_name, "other");
-        assert!(!s.rename_overlay_macro("old", "new"));
-        assert!(!s.rename_overlay_macro("", "x"));
-        assert!(!s.rename_overlay_macro("new", "new"));
-    }
-
-    #[test]
-    fn remove_overlay_buttons_for_program_drops_matching() {
-        let mut s = UserSettings::default();
-        s.overlay
-            .overlay_buttons
-            .push(OverlayButtonConfig::new("keep", "Other"));
-        s.overlay
-            .overlay_buttons
-            .push(OverlayButtonConfig::new("drop-a", "Gone"));
-        s.overlay
-            .overlay_buttons
-            .push(OverlayButtonConfig::new("drop-b", "Gone"));
-        s.overlay
-            .overlay_buttons
-            .push(default_quick_access_hub_button());
-        assert!(s.remove_overlay_buttons_for_program("Gone"));
-        assert_eq!(s.overlay.overlay_buttons.len(), 2);
-        assert!(s.overlay.overlay_buttons.iter().any(|b| b.id == "keep"));
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-        assert!(!s.remove_overlay_buttons_for_program("Gone"));
-        assert!(!s.remove_overlay_buttons_for_program("Missing"));
-        // Hub stays even when clearing General program buttons.
-        assert!(!s.remove_overlay_buttons_for_program(sqyre_domain::GENERAL_PROGRAM));
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-
-        let dir = tempdir().unwrap();
-        let path = dir.path().join(crate::paths::SETTINGS_FILE);
-        s.save_to_path(&path).unwrap();
-        let loaded = UserSettings::load_from_path(&path).unwrap();
-        assert!(loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| b.id == "keep"));
-        assert!(loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
-        assert_eq!(
-            loaded
-                .overlay
-                .overlay_buttons
-                .iter()
-                .find(|b| b.id == "keep")
-                .map(|b| b.program.as_str()),
-            Some("Other")
-        );
-    }
-
-    #[test]
-    fn rename_hotkey_tag_program_follows_name_and_nested_paths() {
-        let mut s = UserSettings {
-            runtime: RuntimePrefs {
-                hotkey_tag_filters: vec!["Old".into(), "Old/raid".into(), "keep".into()],
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        assert!(s.rename_hotkey_tag_program("Old", "New"));
-        assert_eq!(
-            s.runtime.hotkey_tag_filters,
-            vec![
-                "New".to_string(),
-                "New/raid".to_string(),
-                "keep".to_string()
-            ]
-        );
-        assert!(!s.rename_hotkey_tag_program("New", "New"));
-    }
-
-    #[test]
-    fn hotkey_tag_filters_omitted_defaults_empty() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join(crate::paths::SETTINGS_FILE);
-        std::fs::write(&path, "runtime:\n  save_meta_images: true\n").unwrap();
-        let loaded = UserSettings::load_from_path(&path).unwrap();
-        assert!(loaded.runtime.hotkey_tag_filters.is_empty());
-        assert!(!loaded.runtime.hotkey_tags_while_focused);
-        assert!(loaded.runtime.image_search_variant_exit_early);
-    }
-
-    #[test]
-    fn overlay_style_defaults_when_omitted() {
-        let dir = tempdir().unwrap();
-        let path = dir.path().join(crate::paths::SETTINGS_FILE);
+    fn pre_rewrite_keys_are_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_dir(&dir);
+        data.create().unwrap();
+        // Flat pre-rewrite keys, none of them nested under the new
+        // shape's sections: every preference takes its new default.
         std::fs::write(
-            &path,
-            r#"
-overlay:
-  overlay_buttons:
-    - id: btn-legacy
-      program: P
-      macro_name: m
-      x: 1.0
-      y: 2.0
-      size: 40.0
-"#,
+            data.path().join(SETTINGS_FILE),
+            "loop_limit: 5\npanic_key: F9\nui_font_size: 20\n",
         )
         .unwrap();
-        let loaded = UserSettings::load_from_path(&path).unwrap();
-        let btn = loaded
-            .overlay
-            .overlay_buttons
-            .iter()
-            .find(|b| b.id == "btn-legacy")
-            .expect("legacy button");
-        assert!(btn.enabled);
-        assert!((btn.corner_radius - DEFAULT_OVERLAY_CORNER_RADIUS).abs() < f32::EPSILON);
-        assert!((btn.border_width - DEFAULT_OVERLAY_BORDER_WIDTH).abs() < f32::EPSILON);
-        assert!(btn.border_color.is_empty());
-        assert_eq!(btn.border_alpha, 255);
-        assert_eq!(btn.bg_alpha, 0);
-        assert_eq!(btn.icon_alpha, 255);
+        let loaded = Settings::load(&data).unwrap();
+        assert_eq!(loaded, Settings::default());
+    }
+
+    /// Spacing density is an appearance preference: compact
+    /// survives save and load (`settings-preferences.md`).
+    #[test]
+    fn spacing_density_saves_and_loads() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_dir(&dir);
+        let mut settings = Settings::default();
+        settings.ui.density = Retained::Known(UiDensity::Compact);
+        settings.save(&data).unwrap();
+        let loaded = Settings::load(&data).unwrap();
+        assert_eq!(loaded.ui.density, Retained::Known(UiDensity::Compact));
+    }
+
+    #[test]
+    fn defaults_round_trip_through_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_dir(&dir);
+        Settings::default().save(&data).unwrap();
+        let loaded = Settings::load(&data).unwrap();
+        assert_eq!(loaded, Settings::default());
+    }
+
+    /// An unusable settings file loads as written, marks its rows, and
+    /// saves back unchanged until a value is fixed (decision 1).
+    #[test]
+    fn unusable_values_load_as_written_mark_their_rows_and_save_back_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_dir(&dir);
+        data.create().unwrap();
+        let yaml = "\
+runtime:
+  loop_limit: 0
+  hotkey_while_running: bogus
+  panic_key: nonsensekey
+ui:
+  ui_font_size: 99
+  accent_color: nothex
+  action_colors:
+    wait: nothex
+  macro_sort: sideways
+sound:
+  sound_volume: 2.0
+";
+        std::fs::write(data.path().join(SETTINGS_FILE), yaml).unwrap();
+        let settings = Settings::load(&data).unwrap();
+        assert_eq!(settings.runtime.loop_limit, 0);
         assert_eq!(
-            btn.border_rgba(),
-            OverlayButtonConfig::resolve_rgba("", 255, DEFAULT_OVERLAY_ACCENT_HEX)
+            settings.runtime.hotkey_while_running,
+            Retained::Unknown("bogus".into())
         );
-        assert!(loaded
-            .overlay
-            .overlay_buttons
+        assert_eq!(
+            settings.runtime.panic_key,
+            Some(PanicKey::Unknown("nonsensekey".into()))
+        );
+        assert_eq!(settings.ui.macro_sort, Retained::Unknown("sideways".into()));
+        let rows: Vec<String> = settings
+            .unusable_rows()
             .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
+            .map(|row| format!("{}.{}: {}", row.group, row.keys.join("."), row.message))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                "runtime.loop_limit: loop limit is 0 (allowed 1–10000000)",
+                "runtime.hotkey_while_running: unknown choice \"bogus\"",
+                "ui.ui_font_size: font size is 99 (allowed 10–28)",
+                "ui.accent_color: \"nothex\" is not a colour like #rrggbb",
+                "ui.action_colors.wait: \"nothex\" is not a colour like #rrggbb",
+                "ui.macro_sort: unknown choice \"sideways\"",
+                "sound.sound_volume: sound volume is 2 (allowed 0–1)",
+                "runtime.panic_key: unknown key \"nonsensekey\"; record a key or turn the panic key off",
+            ]
+        );
+        // Saving another change does not rewrite the unusable values.
+        let mut edited = settings.clone();
+        edited.sound.play_finish_sound = false;
+        edited.save(&data).unwrap();
+        let reloaded = Settings::load(&data).unwrap();
+        assert_eq!(reloaded, edited);
+        assert_eq!(reloaded.runtime.loop_limit, 0);
+        assert_eq!(
+            reloaded.runtime.hotkey_while_running,
+            Retained::Unknown("bogus".into())
+        );
+    }
+
+    /// Each choice's stored word and label, in the order the dropdown
+    /// lists them. The words are what settings files hold.
+    #[test]
+    fn every_choice_keeps_its_stored_word_and_label() {
+        fn check<E: RetainedChoice>(expected: &[(E, &str, &str)]) {
+            let listed: Vec<_> = E::CHOICES.iter().map(|c| (c.wire, c.label)).collect();
+            let words: Vec<_> = expected.iter().map(|(_, w, l)| (*w, *l)).collect();
+            assert_eq!(listed, words);
+            for (value, word, label) in expected {
+                let known = Retained::Known(value.clone());
+                assert_eq!(WireEnum::wire(&known), *word);
+                assert_eq!(WireEnum::label(&known), *label);
+                assert_eq!(serde_yaml::to_string(&known).unwrap(), format!("{word}\n"));
+                for spelled in [word.to_string(), format!("'  {} '", word.to_uppercase())] {
+                    let read: Retained<E> = serde_yaml::from_str(&spelled).unwrap();
+                    assert_eq!(read, known, "{spelled}");
+                }
+            }
+        }
+        check(&[
+            (HotkeyWhileRunning::Ignore, "ignore", "Ignore"),
+            (HotkeyWhileRunning::Stop, "stop", "Stop the run"),
+            (HotkeyWhileRunning::Restart, "restart", "Restart"),
+        ]);
+        check(&[
+            (HotkeyTrigger::Press, "press", "On press"),
+            (HotkeyTrigger::Release, "release", "On release"),
+        ]);
+        check(&[
+            (UiDensity::Compact, "compact", "Compact"),
+            (UiDensity::Normal, "normal", "Normal"),
+            (UiDensity::Spacious, "spacious", "Spacious"),
+        ]);
+        check(&[
+            (UiFontFamily::Standard, "standard", "Standard"),
+            (UiFontFamily::Monospace, "monospace", "Monospace"),
+        ]);
+        check(&[
+            (ListSort::Ascending, "ascending", "A to Z"),
+            (ListSort::Descending, "descending", "Z to A"),
+        ]);
+        check(&[
+            (CatalogItemSort::NameAsc, "name_asc", "Name A→Z"),
+            (CatalogItemSort::NameDesc, "name_desc", "Name Z→A"),
+            (
+                CatalogItemSort::FootprintLarge,
+                "footprint_large",
+                "Larger footprint",
+            ),
+            (
+                CatalogItemSort::FootprintSmall,
+                "footprint_small",
+                "Smaller footprint",
+            ),
+            (CatalogItemSort::Tags, "tags", "Tags"),
+        ]);
     }
 
     #[test]
-    fn settings_path_is_under_sqyre_dir() {
-        let dir = tempdir().unwrap();
-        crate::paths::with_sqyre_dir_override(dir.path().to_path_buf(), || {
-            assert_eq!(
-                settings_path(),
-                dir.path().join(crate::paths::SETTINGS_FILE)
-            );
-        });
+    fn choosing_a_usable_value_replaces_the_unknown_word() {
+        let mut choice: Retained<ListSort> = Retained::Unknown("sideways".into());
+        assert_eq!(choice.effective(), ListSort::Ascending);
+        let wire: &mut dyn WireEnum = &mut choice;
+        assert!(wire.set_wire("descending"));
+        assert!(!wire.set_wire("sideways"));
+        assert_eq!(choice, Retained::Known(ListSort::Descending));
     }
 
     #[test]
-    fn missing_file_uses_clamped_defaults() {
-        let dir = tempdir().unwrap();
-        let s = UserSettings::load_from_path(dir.path().join("nope.yaml")).unwrap();
-        let mut expected = UserSettings::default();
-        expected.clamp();
-        assert_eq!(s, expected);
-        assert!(s
-            .overlay
-            .overlay_buttons
-            .iter()
-            .any(|b| is_quick_access_hub_id(&b.id)));
+    fn a_file_that_is_not_yaml_fails_the_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_dir(&dir);
+        data.create().unwrap();
+        std::fs::write(data.path().join(SETTINGS_FILE), "runtime: [1,\n").unwrap();
+        let err = Settings::load(&data).expect_err("malformed yaml must fail");
+        assert!(
+            matches!(err, SettingsError::Yaml(_) | SettingsError::Parse(_)),
+            "expected a yaml/parse error, got {err:?}"
+        );
     }
 
     #[test]
-    fn move_dir_relocates_tree() {
-        let root = tempdir().unwrap();
-        let src = root.path().join("old");
-        let dst = root.path().join("new");
-        fs::create_dir_all(src.join("images")).unwrap();
-        fs::write(src.join(crate::paths::DB_FILE), "macros: {}\n").unwrap();
-        move_dir(&src, &dst).unwrap();
-        assert!(!src.exists());
-        assert!(dst.join(crate::paths::DB_FILE).exists());
-        assert!(dst.join("images").is_dir());
+    fn the_panic_key_defaults_to_esc_and_unknown_is_none() {
+        let mut runtime = RuntimeSettings::default();
+        assert_eq!(runtime.panic_key_effective(), Some(Key::Esc));
+        runtime.panic_key = None;
+        assert_eq!(runtime.panic_key_effective(), None);
+        runtime.panic_key = Some(PanicKey::Unknown("xyz".into()));
+        assert_eq!(runtime.panic_key_effective(), None);
     }
 }

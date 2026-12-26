@@ -1,0 +1,5 @@
+error: unknown `field` attribute `colour`; expected one of: kind, output, label, advanced, section, summary, needed, skip
+ --> tests/derive_fields/unknown_attribute.rs:6:13
+  |
+6 |     #[field(colour)]
+  |             ^^^^^^

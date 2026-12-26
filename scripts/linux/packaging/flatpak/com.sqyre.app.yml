@@ -10,8 +10,8 @@
 #     org.freedesktop.Sdk.Extension.rust-stable//25.08 \
 #     org.freedesktop.Sdk.Extension.llvm21//25.08
 #
-# Offline crates: keep cargo-sources.json in sync with Cargo.lock via
-#   scripts/linux/packaging/flatpak/generate-cargo-sources.sh
+# Offline crates: build-flatpak.sh writes cargo-sources.json from Cargo.lock
+# (generate-cargo-sources.sh) for every build.
 #
 # Efficiency notes (local rebuilds):
 #   - cargo-vendor is archive-sourced → flatpak-builder cache
@@ -131,26 +131,16 @@ modules:
         cp -a --reflink=auto "${FLATPAK_DEST}/lib/sqyre-cargo" cargo
         # One cargo invocation builds both bins (shared deps compile once).
         # -j: cargo ignores make -j; use flatpak-builder's job budget.
-        cargo --offline build -p sqyre-app -p sqyre-probe --profile dist --features portal-capture \
+        cargo --offline build -p sqyre-app -p sqyre-probe --profile dist \
           -j"$FLATPAK_BUILDER_N_JOBS"
       - install -Dm755 target/dist/sqyre ${FLATPAK_DEST}/bin/sqyre
       - install -Dm755 target/dist/sqyre-probe ${FLATPAK_DEST}/bin/sqyre-probe
+      - install -Dm644 crates/sqyre-app/assets/icons/sqyre.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
       - |
         set -euo pipefail
-        ICON="crates/sqyre-app/assets/icons/sqyre.png"
-        if [ ! -f "$ICON" ]; then
-          echo "ERROR: missing $ICON (run scripts/linux/packaging/generate-app-icon.sh 256)" >&2
-          exit 1
-        fi
-        install -Dm644 "$ICON" "${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png"
-      - install -Dm644 com.sqyre.app.desktop ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop
-      - |
-        set -euo pipefail
-        META=com.sqyre.app.metainfo.xml
-        META_OUT="${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml"
-        mkdir -p "$(dirname "$META_OUT")"
-        # Stamp release version into AppStream when building a release Flatpak.
-        sed "s/version=\"0.0.0-dev\"/version=\"${RELEASE_VERSION:-0.0.0-dev}\"/" "$META" > "$META_OUT"
+        install -d "${FLATPAK_DEST}/share/applications"
+        sed "s/^Exec=.*/Exec=sqyre/" com.sqyre.app.desktop > "${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop"
+      - install -Dm644 com.sqyre.app.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
       - |
         set -euo pipefail
         # OCR models are embedded via include_bytes! — needed at compile time.
@@ -181,7 +171,11 @@ modules:
       - type: file
         path: com.sqyre.app.desktop
       - type: file
-        path: com.sqyre.app.metainfo.xml
+        path: __METAINFO__
+        dest-filename: com.sqyre.app.metainfo.xml
+      # Built into the app, which shows it.
+      - type: file
+        path: ../../../../CHANGELOG.md
 cleanup-commands:
   - find /app -type f -exec chmod u=rwX,go=rX {} +
   - find /app -type d -exec chmod u=rwx,go=rx {} +

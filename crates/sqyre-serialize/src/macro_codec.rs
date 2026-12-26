@@ -1,93 +1,133 @@
-//! Macro ↔ YAML map / string.
+//! Macro ↔ YAML. A macro in `db.yaml` is an entry under its name, which is
+//! its key; a macro document on its own (the YAML Builder, an import)
+//! writes the name under `name`, beside the macro's own keys.
 
-use crate::{check_yaml_nesting_depth, validate_action_type_keys, Result, SerializeError};
+use crate::{check_yaml_nesting_depth, mapping, Result, SerializeError};
 use serde_yaml::{Mapping, Value};
-use sqyre_domain::{ActionId, ActionKind, Macro};
+use sqyre_domain::Loop;
+use sqyre_domain::{kind, Action, ActionKind, EntityName, Macro};
 
-/// Decode a macro from a YAML mapping.
+/// The key a macro document writes its macro's name under.
+const NAME: &str = "name";
+
+/// Decode a macro from its entry: its keys, without its name.
 pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
     check_yaml_nesting_depth(data)?;
-    let raw = data
-        .as_mapping()
-        .ok_or_else(|| SerializeError::msg("expected mapping for macro"))?;
-    let name_hint = raw
-        .get(Value::String("name".into()))
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
-    if let Some(root) = raw.get(Value::String("root".into())) {
-        validate_action_type_keys(root)?;
+    if !data.is_mapping() {
+        return Err(SerializeError::Message("expected mapping for macro"));
     }
-    let mut macro_: Macro = serde_yaml::from_value(Value::Mapping(raw.clone()))?;
-    if macro_.name.is_empty() && !name_hint.is_empty() {
-        macro_.name = name_hint;
+    let mut macro_: Macro = serde_yaml::from_value(data.clone())?;
+    // The macro root loop runs its children once, whatever the file says.
+    if let ActionKind::Loop(Loop { name, count, .. }) = &mut macro_.root.kind {
+        if name == "root" {
+            *count = Some(sqyre_domain::Count::Times(1));
+        }
     }
-    if matches!(&macro_.root.kind, ActionKind::Loop { name, .. } if name == "root") {
-        macro_.root.id = ActionId::root();
+    if !matches!(macro_.root.kind, ActionKind::Loop(_)) {
+        return Err(SerializeError::RootNotALoop);
     }
-    if !matches!(macro_.root.kind, ActionKind::Loop { .. }) {
-        return Err(SerializeError::msg(format!(
-            "macro \"{}\": root must be a loop",
-            macro_.name
-        )));
-    }
-    macro_.hotkey_trigger = Macro::parse_hotkey_trigger(&macro_.hotkey_trigger);
     macro_.init_runtime_variables();
     Ok(macro_)
 }
 
-/// Encode a macro to a YAML mapping (lowercase keys).
+/// Encode a macro to its entry (lowercase keys), without its name.
 pub fn encode_macro_to_map(macro_: &Macro) -> Result<Mapping> {
-    match serde_yaml::to_value(macro_)? {
-        Value::Mapping(m) => Ok(m),
-        other => Err(SerializeError::msg(format!(
-            "expected mapping, got {other:?}"
-        ))),
-    }
+    mapping(serde_yaml::to_value(macro_)?)
 }
 
-/// Reject absurdly large single-macro YAML documents before parsing.
-pub const MAX_MACRO_YAML_BYTES: usize = 4 * 1024 * 1024;
+/// Reject absurdly large pasted or typed YAML before parsing.
+pub(crate) const MAX_YAML_BYTES: usize = 4 * 1024 * 1024;
 
-pub fn decode_macro_from_yaml(yaml: &str) -> Result<Macro> {
-    if yaml.len() > MAX_MACRO_YAML_BYTES {
-        return Err(SerializeError::msg(format!(
-            "macro yaml too large ({} bytes; max {MAX_MACRO_YAML_BYTES})",
-            yaml.len()
-        )));
+/// Parse pasted or typed YAML, once it is known safe to.
+pub(crate) fn parse_guarded(yaml: &str) -> Result<Value> {
+    if yaml.len() > MAX_YAML_BYTES {
+        return Err(SerializeError::TooLarge { len: yaml.len() });
     }
     crate::check_yaml_safety(yaml)?;
-    let value: Value = serde_yaml::from_str(yaml)?;
-    decode_macro_from_map(&value)
+    Ok(serde_yaml::from_str(yaml)?)
 }
 
-pub fn encode_macro_to_yaml(macro_: &Macro) -> Result<String> {
-    Ok(serde_yaml::to_string(&encode_macro_to_map(macro_)?)?)
+/// `actions` as text, for the clipboard: a list of them, without their
+/// identities.
+pub fn encode_actions(actions: &[&Action]) -> Result<String> {
+    Ok(serde_yaml::to_string(actions)?)
+}
+
+/// Actions from text: a list of them, or one alone. Each gets an identity
+/// of its own.
+pub fn decode_actions(yaml: &str) -> Result<Vec<Action>> {
+    let value = match parse_guarded(yaml)? {
+        one @ Value::Mapping(_) => Value::Sequence(vec![one]),
+        value => value,
+    };
+    check_yaml_nesting_depth(&value)?;
+    Ok(serde_yaml::from_value(value)?)
+}
+
+/// A macro document: the macro's name and the macro.
+pub fn decode_macro_document(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro)> {
+    let (name, entry) = split_document(parse_guarded(yaml)?)?;
+    Ok((name, decode_macro_from_map(&entry)?))
+}
+
+/// A parsed macro document as its macro's name and entry.
+pub(crate) fn split_document(doc: Value) -> Result<(EntityName<kind::Macro>, Value)> {
+    let mut entry = mapping(doc)?;
+    let Some(Value::String(name)) = entry.remove(NAME) else {
+        return Err(SerializeError::NoName);
+    };
+    Ok((EntityName::new(name), Value::Mapping(entry)))
+}
+
+/// `macro_` as a document named `name`, the name first.
+pub fn encode_macro_document(name: &EntityName<kind::Macro>, macro_: &Macro) -> Result<String> {
+    let mut doc = Mapping::new();
+    doc.insert(NAME.into(), name.as_str().into());
+    doc.extend(encode_macro_to_map(macro_)?);
+    Ok(serde_yaml::to_string(&doc)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
-    use sqyre_domain::{Action, ActionKind, MouseButton, PressState, ScalarValue};
+    use sqyre_domain::Millis;
+    use sqyre_domain::Move;
+    use sqyre_domain::{MouseButton, Press, PressInput, PressState, ScalarValue};
 
     #[test]
-    fn roundtrip_wait_and_click() {
-        let mut m = Macro::new("demo", 10, vec!["f1".into()]);
+    fn roundtrip_wait_and_press() {
+        let mut m = Macro::new(10, vec![sqyre_domain::Key::F1]);
         m.root = sqyre_domain::root_loop(vec![
-            Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(5),
-            }),
-            Action::new(ActionKind::Click {
-                button: MouseButton::Left,
-                state: PressState::Down,
-            }),
+            Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(5)))),
+            Action::new(ActionKind::Press(Press::new(
+                PressInput::Button(MouseButton::Left),
+                PressState::Down,
+            ))),
         ]);
         let map = encode_macro_to_map(&m).unwrap();
         let restored = decode_macro_from_map(&Value::Mapping(map)).unwrap();
-        assert_eq!(restored.name, "demo");
-        assert_eq!(restored.global_delay, 10);
+        assert_eq!(restored.meta.global_delay, 10);
         assert_eq!(restored.root.children().len(), 2);
+    }
+
+    #[test]
+    fn copied_actions_come_back_as_new_ones() {
+        let inside = Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(5))));
+        let actions = [sqyre_domain::root_loop(vec![inside.clone()]), inside];
+        let text = encode_actions(&actions.each_ref()).unwrap();
+        let back = decode_actions(&text).unwrap();
+        assert_eq!(back.len(), 2);
+        assert_eq!(back[0].children().len(), 1);
+        assert_ne!(back[1].id, actions[1].id);
+        assert_eq!(
+            encode_actions(&back.iter().collect::<Vec<_>>()).unwrap(),
+            text
+        );
+        assert_eq!(decode_actions("type: wait\ntime: 5\n").unwrap().len(), 1);
+        for not_actions in ["hello", "- hello", "a: &x [1]\nb: *x\n"] {
+            assert!(decode_actions(not_actions).is_err(), "{not_actions:?}");
+        }
     }
 
     #[test]
@@ -99,35 +139,34 @@ keyboarddelay: 25
 mousedelay: 25
 hotkey: []
 variables:
-  - name: delay
+  delay:
     type: number
     initialvalue: "3"
-    description: ""
 root:
   type: loop
   name: root
   count: 1
   subactions:
     - type: wait
-      time: ${delay}
+      time: "{delay}"
     - type: loopjump
       mode: break
 "#;
-        let m = decode_macro_from_yaml(yaml).unwrap();
-        assert_eq!(m.name, "wait-var");
+        let (name, m) = decode_macro_document(yaml).unwrap();
+        assert_eq!(name.as_str(), "wait-var");
         assert_eq!(m.variable_decls.len(), 1);
         assert_eq!(m.root.children().len(), 2);
     }
 
     #[test]
     fn rejects_yaml_aliases_and_oversized_input() {
-        let err = decode_macro_from_yaml("a: &x [1]\nb: *x\n")
+        let err = decode_macro_document("a: &x [1]\nb: *x\n")
             .unwrap_err()
             .to_string();
         assert!(err.contains("aliases"), "{err}");
 
-        let big = format!("name: {}\n", "x".repeat(MAX_MACRO_YAML_BYTES));
-        let err = decode_macro_from_yaml(&big).unwrap_err().to_string();
+        let big = format!("name: {}\n", "x".repeat(MAX_YAML_BYTES));
+        let err = decode_macro_document(&big).unwrap_err().to_string();
         assert!(err.contains("too large"), "{err}");
     }
 
@@ -139,13 +178,58 @@ globaldelay: 0
 keyboarddelay: 0
 mousedelay: 0
 hotkey: []
-variables: []
 root:
   type: wait
   time: 1
 "#;
-        let err = decode_macro_from_yaml(yaml).unwrap_err().to_string();
+        let err = decode_macro_document(yaml).unwrap_err().to_string();
         assert!(err.contains("root must be a loop"), "{err}");
+    }
+
+    #[test]
+    fn root_loop_runs_once_whatever_the_file_says() {
+        let yaml = "name: r\nroot:\n  type: loop\n  name: root\n  count: 5\n";
+        let (_, m) = decode_macro_document(yaml).unwrap();
+        assert!(matches!(
+            m.root.kind,
+            ActionKind::Loop(Loop {
+                count: Some(sqyre_domain::Count::Times(1)),
+                ..
+            })
+        ));
+    }
+
+    /// Decode keeps numbers as written; range problems are reported by
+    /// `sqyre-validate`, never silently fixed here.
+    #[test]
+    fn decode_keeps_out_of_range_values_as_written() {
+        let yaml = r#"
+name: raw
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: imagesearch
+    name: img
+    matchscalepercent: 5
+  - type: ocr
+    blur: 0
+  - type: findpixel
+    colortolerance: 150
+  - type: move
+    smoothlow: 0.4
+"#;
+        let (_, m) = decode_macro_document(yaml).unwrap();
+        let kids = m.root.children();
+        assert!(
+            matches!(&kids[0].kind, ActionKind::ImageSearch(d) if d.match_scale_percent.0 == 5)
+        );
+        assert!(matches!(&kids[1].kind, ActionKind::Ocr(d) if d.blur == 0));
+        assert!(matches!(&kids[2].kind, ActionKind::FindPixel(d) if d.color_tolerance.0 == 150));
+        assert!(matches!(
+            &kids[3].kind,
+            ActionKind::Move(Move { smooth: false, smooth_low, .. }) if (*smooth_low - 0.4).abs() < f64::EPSILON
+        ));
     }
 
     #[test]
@@ -156,7 +240,6 @@ globaldelay: 0
 keyboarddelay: 0
 mousedelay: 0
 hotkey: []
-variables: []
 root:
   type: loop
   name: root
@@ -165,9 +248,9 @@ root:
     - type: notarealaction
       time: 1
 "#;
-        let err = decode_macro_from_yaml(yaml).unwrap_err().to_string();
+        let err = decode_macro_document(yaml).unwrap_err().to_string();
         assert!(
-            err.contains("unknown action type") && err.contains("notarealaction"),
+            err.contains("unknown variant `notarealaction`") && err.contains("`wait`"),
             "{err}"
         );
     }
@@ -188,7 +271,7 @@ root:
         let err = decode_macro_from_map(&Value::Mapping(m))
             .unwrap_err()
             .to_string();
-        assert!(err.contains("expected mapping for action"), "{err}");
+        assert!(err.contains("expected struct Action"), "{err}");
 
         let mut root = Mapping::new();
         root.insert(Value::String("name".into()), Value::String("root".into()));
@@ -198,7 +281,7 @@ root:
         let err = decode_macro_from_map(&Value::Mapping(m))
             .unwrap_err()
             .to_string();
-        assert!(err.contains("action missing type"), "{err}");
+        assert!(err.contains("missing field `type`"), "{err}");
     }
 
     #[test]
@@ -253,44 +336,45 @@ root:
         fn yaml_roundtrip_preserves_wait_and_loop_kinds(
             name in "[a-zA-Z][a-zA-Z0-9_ ]{0,24}",
             wait_ms in 0i64..10_000,
-            loop_count in 1i64..20,
+            loop_count in 1u32..20,
         ) {
-            let mut m = Macro::new(name.trim(), 0, vec![]);
-            prop_assume!(!m.name.is_empty());
+            let name = EntityName::new(name);
+            prop_assume!(!name.key().is_empty());
+            let mut m = Macro::new(0, vec![]);
             m.root = sqyre_domain::root_loop(vec![
-                Action::new( ActionKind::Wait {
-                        time: ScalarValue::Int(wait_ms),
-                    }),
-                Action::new( ActionKind::Loop {
+                Action::new( ActionKind::timed_wait(Millis(ScalarValue::Int(wait_ms)))),
+                Action::new( ActionKind::Loop(Loop {
                         name: "inner".into(),
-                        count: ScalarValue::Int(loop_count),
-                        subactions: vec![Action::new(ActionKind::Wait {
-                                time: ScalarValue::Int(1),
-                            })],
-                    }),
+                        count: Some(sqyre_domain::Count::Times(loop_count)),
+                        condition: None,
+                        subactions: vec![Action::new(ActionKind::timed_wait(Millis(ScalarValue::Int(1))))],
+                    })),
             ]);
-            let yaml = encode_macro_to_yaml(&m).expect("encode yaml");
-            let restored = decode_macro_from_yaml(&yaml).expect("decode yaml");
-            prop_assert_eq!(&restored.name, &m.name);
+            let yaml = encode_macro_document(&name, &m).expect("encode yaml");
+            let (restored_name, restored) = decode_macro_document(&yaml).expect("decode yaml");
+            prop_assert_eq!(restored_name.as_str(), name.as_str());
             prop_assert_eq!(&restored.root.children()[0].kind, &m.root.children()[0].kind);
             match (
                 &restored.root.children()[1].kind,
                 &m.root.children()[1].kind,
             ) {
                 (
-                    ActionKind::Loop {
+                    ActionKind::Loop(Loop {
                         name: n1,
                         count: c1,
+                        condition: k1,
                         subactions: s1,
-                    },
-                    ActionKind::Loop {
+                    }),
+                    ActionKind::Loop(Loop {
                         name: n2,
                         count: c2,
+                        condition: k2,
                         subactions: s2,
-                    },
+                    }),
                 ) => {
                     prop_assert_eq!(n1, n2);
                     prop_assert_eq!(c1, c2);
+                    prop_assert_eq!(k1, k2);
                     prop_assert_eq!(s1.len(), s2.len());
                     prop_assert_eq!(&s1[0].kind, &s2[0].kind);
                 }

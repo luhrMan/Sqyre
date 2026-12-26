@@ -1,6 +1,6 @@
 use crate::image::Point;
-use crate::template::MatchMap;
 use rayon::prelude::*;
+use sqyre_domain::MatchMap;
 use sqyre_domain::MatchMethod;
 use std::collections::HashMap;
 

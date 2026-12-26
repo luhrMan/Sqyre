@@ -1,0 +1,23 @@
+error[E0277]: `Store` has no `Unused` rule
+ --> tests/derive_fields/missing_unused.rs:3:17
+  |
+3 | #[derive(Debug, Fields)]
+  |                 ^^^^^^ `#[derive(Fields)]` asks this type which of its fields are unused
+  |
+help: the trait `Unused` is not implemented for `Store`
+ --> tests/derive_fields/missing_unused.rs:4:1
+  |
+4 | struct Store {
+  | ^^^^^^^^^^^^
+  = note: write `impl Unused for Store {}` when none of its fields ever is
+  = help: the following other types implement trait `Unused`:
+            ActionFlags
+            AtlasMember
+            Condition
+            ConditionClause
+            CoordinateOutputs
+            Coordinates
+            DetectionBranch
+            ListColumn
+          and $N others
+  = note: this error originates in the derive macro `Fields` (in Nightly builds, run with -Z macro-backtrace for more info)

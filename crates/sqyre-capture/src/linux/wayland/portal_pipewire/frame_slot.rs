@@ -1,11 +1,12 @@
 //! Frame cache / slot helpers for portal PipeWire capture.
 
-use super::{KICK_RECT_MAX, LOGGED_FRAME_DROUGHT, STALE_REGION_AGE};
+use super::{KICK_RECT_MAX, LINGER, LOGGED_FRAME_DROUGHT, STALE_REGION_AGE};
 use crate::error::CaptureError;
-use crate::linux::wayland::portal_session::{rects_overlap, union_rect};
+use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
-use sqyre_ports::{cap_log, DesktopRect, RgbCapture};
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::DesktopRect;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -22,11 +23,18 @@ pub(super) struct FrameSlot {
     /// `STARVED_KICKS_DEAD` on any dest → capturer dead → session reopens.
     pub(super) starved_kicks: Vec<(DesktopRect, u32)>,
     /// When false, PipeWire callbacks dequeue but skip copying into `cache.pixels`.
-    /// Cleared after a macro so the full-desktop RGBA buffer can be released;
-    /// re-enabled when a capture waits for a frame.
+    /// Off while nothing captures, so that the full-desktop RGBA buffer is let go.
     pub(super) buffering: bool,
-    /// Last capture that needed the CPU mirror (buffering enable or cache crop).
+    /// The streams are asked to run. The PipeWire thread pauses them otherwise,
+    /// and the compositor then records nothing.
+    pub(super) awake: bool,
+    /// A capture asked for a frame since the streams woke.
+    pub(super) looked: bool,
+    /// Last time a frame was asked for, or the screen began to be held.
     pub(super) last_demand: Instant,
+    /// Streams this session has, and how many deliver frames now.
+    pub(super) streams: u32,
+    pub(super) streaming: u32,
 }
 
 pub(super) struct FrameCache {
@@ -62,14 +70,43 @@ pub(super) fn release_slot_cache(slot: &mut FrameSlot) {
     }
 }
 
-/// Time left before an idle buffering mirror should be released (zero = now).
-pub(super) fn idle_release_remaining(
-    slot: &FrameSlot,
-    idle: Duration,
-    now: Instant,
-) -> Option<Duration> {
-    slot.buffering
-        .then(|| idle.saturating_sub(now.saturating_duration_since(slot.last_demand)))
+/// Keep count of the streams that deliver frames as one changes state.
+pub(super) fn note_streaming(slot: &mut FrameSlot, was: bool, now: bool) {
+    match (was, now) {
+        (false, true) => slot.streaming = slot.streaming.saturating_add(1),
+        (true, false) => slot.streaming = slot.streaming.saturating_sub(1),
+        _ => {}
+    }
+}
+
+/// Ask for the streams and their frames as of `now`. Whether they were asleep.
+pub(super) fn wake(slot: &mut FrameSlot, now: Instant) -> bool {
+    slot.last_demand = now;
+    slot.buffering = true;
+    !std::mem::replace(&mut slot.awake, true)
+}
+
+/// Put the streams to sleep once nobody has asked for a frame for [`LINGER`]
+/// and the screen is not `held`. Returns when to look again; `None` when only
+/// a new demand or the end of the hold can change anything.
+///
+/// Held streams stay up, and keep copying only when something looks.
+pub(super) fn rest(slot: &mut FrameSlot, held: bool, now: Instant) -> Option<Duration> {
+    if !slot.awake {
+        return None;
+    }
+    let left = LINGER.saturating_sub(now.saturating_duration_since(slot.last_demand));
+    if !left.is_zero() {
+        return Some(left);
+    }
+    if !(held && slot.looked) {
+        release_slot_cache(slot);
+    }
+    if !held {
+        slot.awake = false;
+        slot.looked = false;
+    }
+    None
 }
 
 pub(super) fn note_region_copy(slot: &mut FrameSlot, dest: DesktopRect) {
@@ -122,7 +159,7 @@ pub(super) fn region_copy_is_stale(slot: &FrameSlot, rect: DesktopRect) -> bool 
     let age = slot
         .region_copy_at
         .iter()
-        .filter(|(r, _)| rects_overlap(*r, rect))
+        .filter(|(r, _)| r.overlaps(rect))
         .map(|(_, t)| t.elapsed())
         .min();
     match age {
@@ -134,7 +171,7 @@ pub(super) fn region_copy_is_stale(slot: &FrameSlot, rect: DesktopRect) -> bool 
 pub(super) fn region_generation(slot: &FrameSlot, rect: DesktopRect) -> u64 {
     slot.region_gen
         .iter()
-        .filter(|(r, _)| rects_overlap(*r, rect))
+        .filter(|(r, _)| r.overlaps(rect))
         .map(|(_, g)| *g)
         .max()
         .unwrap_or(0)
@@ -145,7 +182,7 @@ pub(super) fn overlapping_stream_dest(slot: &FrameSlot, rect: DesktopRect) -> De
         .monitor_rects
         .iter()
         .copied()
-        .find(|d| rects_overlap(*d, rect))
+        .find(|d| d.overlaps(rect))
         .unwrap_or(rect)
 }
 
@@ -189,7 +226,7 @@ pub(super) fn cache_crop_geom(
         return Err(CaptureError::EmptyRect);
     }
     if !cache.ready {
-        return Err(sqyre_ports::NotReady::NoFrameYet.into());
+        return Err(crate::NotReady::NoFrameYet.into());
     }
 
     let vb = cache.virtual_bounds;
@@ -325,7 +362,7 @@ pub(super) fn ensure_cache_contains(cache: &mut FrameCache, rect: DesktopRect) {
     let vb = if cache.virtual_bounds.w <= 0 || cache.virtual_bounds.h <= 0 {
         rect
     } else {
-        union_rect(cache.virtual_bounds, rect)
+        cache.virtual_bounds.union(rect)
     };
     if vb == cache.virtual_bounds && !cache.pixels.is_empty() {
         return;

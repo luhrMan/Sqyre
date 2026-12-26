@@ -1,13 +1,26 @@
 //! OCR capture preprocessing.
 
+use crate::VisionError;
 use sqyre_match::{blur_image_owned, search_blur_kernel, ImageBuf};
-use sqyre_ports::PortError;
 
 /// One intermediate image from OCR preprocessing (chronological).
 #[derive(Debug, Clone)]
 pub struct OcrPreprocessStep {
     pub label: String,
+    /// Which step this is, for a caller that names steps itself.
+    pub stage: OcrPreprocessStage,
     pub image: ImageBuf,
+}
+
+/// The steps of OCR preprocessing, in the order they run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OcrPreprocessStage {
+    Grayscale,
+    Blur,
+    Threshold,
+    Resize,
+    /// The image OCR reads.
+    Ready,
 }
 
 /// Options for OCR capture preprocessing.
@@ -69,7 +82,7 @@ impl OcrPreprocessOptions {
 pub fn preprocess_for_ocr(
     img: &ImageBuf,
     opts: OcrPreprocessOptions,
-) -> Result<(ImageBuf, f64), PortError> {
+) -> Result<(ImageBuf, f64), VisionError> {
     let (out, scale, _) = preprocess_for_ocr_with_steps(img, opts, false)?;
     Ok((out, scale))
 }
@@ -79,9 +92,9 @@ pub fn preprocess_for_ocr_with_steps(
     img: &ImageBuf,
     opts: OcrPreprocessOptions,
     collect_steps: bool,
-) -> Result<(ImageBuf, f64, Vec<OcrPreprocessStep>), PortError> {
+) -> Result<(ImageBuf, f64, Vec<OcrPreprocessStep>), VisionError> {
     if img.width == 0 || img.height == 0 {
-        return Err(PortError::invalid("empty OCR image"));
+        return Err(VisionError::EmptyOcr);
     }
     let mut steps = Vec::new();
     let mut step_n = 0u32;
@@ -92,6 +105,7 @@ pub fn preprocess_for_ocr_with_steps(
             step_n += 1;
             steps.push(OcrPreprocessStep {
                 label: format!("{step_n}. Grayscale"),
+                stage: OcrPreprocessStage::Grayscale,
                 image: g.clone(),
             });
         }
@@ -99,19 +113,19 @@ pub fn preprocess_for_ocr_with_steps(
     } else if img.channels == 1 || img.channels == 3 {
         img.clone()
     } else {
-        return Err(PortError::invalid(format!(
-            "unsupported OCR channels {}",
-            img.channels
-        )));
+        return Err(VisionError::UnsupportedChannels {
+            channels: img.channels,
+        });
     };
 
     if opts.blur && opts.blur_amount > 0 {
         let k = search_blur_kernel(opts.blur_amount);
-        cur = blur_image_owned(cur, k).map_err(|e| PortError::Message(format!("OCR blur: {e}")))?;
+        cur = blur_image_owned(cur, k).map_err(|source| VisionError::OcrBlur { source })?;
         if collect_steps {
             step_n += 1;
             steps.push(OcrPreprocessStep {
                 label: format!("{step_n}. Blur (amount={})", opts.blur_amount),
+                stage: OcrPreprocessStage::Blur,
                 image: cur.clone(),
             });
         }
@@ -142,6 +156,7 @@ pub fn preprocess_for_ocr_with_steps(
             };
             steps.push(OcrPreprocessStep {
                 label,
+                stage: OcrPreprocessStage::Threshold,
                 image: cur.clone(),
             });
         }
@@ -155,20 +170,20 @@ pub fn preprocess_for_ocr_with_steps(
             step_n += 1;
             steps.push(OcrPreprocessStep {
                 label: format!("{step_n}. Resize ×{scale:.2}"),
+                stage: OcrPreprocessStage::Resize,
                 image: cur.clone(),
             });
         }
     }
 
     if cur.width == 0 || cur.height == 0 {
-        return Err(PortError::Message(
-            "preprocessing produced empty image".into(),
-        ));
+        return Err(VisionError::EmptyPreprocess);
     }
     if collect_steps {
         step_n += 1;
         steps.push(OcrPreprocessStep {
             label: format!("{step_n}. Ready for OCR"),
+            stage: OcrPreprocessStage::Ready,
             image: cur.clone(),
         });
     }
@@ -273,9 +288,9 @@ fn dilate_2x2(img: &ImageBuf) -> ImageBuf {
     ImageBuf::from_raw(w, h, 1, out)
 }
 
-fn resize_image(img: &ImageBuf, scale: f64) -> Result<ImageBuf, PortError> {
+fn resize_image(img: &ImageBuf, scale: f64) -> Result<ImageBuf, VisionError> {
     if scale <= 0.0 {
-        return Err(PortError::invalid("invalid resize scale"));
+        return Err(VisionError::InvalidResizeScale);
     }
     let nw = ((img.width as f64) * scale).round().max(1.0) as usize;
     let nh = ((img.height as f64) * scale).round().max(1.0) as usize;
@@ -357,6 +372,15 @@ mod tests {
         assert!(steps[0].label.contains("Grayscale"));
         assert!(steps.iter().any(|s| s.label.contains("Threshold")));
         assert!(steps.last().unwrap().label.contains("Ready for OCR"));
+        let stages: Vec<OcrPreprocessStage> = steps.iter().map(|s| s.stage).collect();
+        assert_eq!(
+            stages,
+            [
+                OcrPreprocessStage::Grayscale,
+                OcrPreprocessStage::Threshold,
+                OcrPreprocessStage::Ready
+            ]
+        );
         let (_, _, none) = preprocess_for_ocr_with_steps(&img, opts, false).unwrap();
         assert!(none.is_empty());
     }

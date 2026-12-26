@@ -5,7 +5,7 @@ Local and CI builds use **Rust** (`make` → `./bin/sqyre`; `make appimage` / `m
 | Path | Contents |
 |------|----------|
 | `scripts/linux/packaging/appimage/` | AppImage recipe, build script, desktop file |
-| `scripts/linux/packaging/flatpak/` | Flatpak manifest, AppStream metainfo, cargo-sources, build script |
+| `scripts/linux/packaging/flatpak/` | Flatpak manifest, AppStream metainfo, build script |
 
 App entrypoint: `sqyre-app` → binary name `sqyre`. App ID: `com.sqyre.app`.
 
@@ -26,12 +26,12 @@ From the repo root:
 
 ```bash
 make appimage
-# or: RELEASE_VERSION=1.2.3 scripts/linux/packaging/appimage/build-appimage.sh
+# or: RELEASE_VERSION=3.0.0 scripts/linux/packaging/appimage/build-appimage.sh
 ```
 
 If `appimage-builder` / `mksquashfs` / `patchelf` are not on the host, the script **falls back to Docker** using [`.devcontainer/Dockerfile`](../../../.devcontainer/Dockerfile) (same image CI uses). Force a native-only attempt with `SQYRE_APPIMAGE_FORCE_NATIVE=1`. Set `SQYRE_APPIMAGE_SKIP_BUILD=1` to package an existing `$CARGO_TARGET_DIR/dist/sqyre` instead of running cargo (CI reuses the `build-linux` binary this way).
 
-Version resolution order: `RELEASE_VERSION` env → `VERSION` file → `crates/sqyre-app/Cargo.toml`.
+Version: `RELEASE_VERSION`, else the root `Cargo.toml` version marked `-dev` ([Versions](../../../docs/DEVELOPING.md#versions)).
 
 Output: **`bin/*.AppImage`**. `sqyre.AppDir` and build artifacts stay under `scripts/linux/packaging/appimage/`.
 
@@ -49,7 +49,7 @@ The recipe requires `assets/ocr-models/text-detection.onnx` + `text-recognition.
 
 ## Flatpak (Flathub-ready)
 
-Manifest: [`flatpak/com.sqyre.app.yml`](flatpak/com.sqyre.app.yml) — Freedesktop **25.08**, Rust SDK extension, `portal-capture` build. AppStream: [`com.sqyre.app.metainfo.xml`](flatpak/com.sqyre.app.metainfo.xml).
+Manifest: [`flatpak/com.sqyre.app.yml`](flatpak/com.sqyre.app.yml) — Freedesktop **25.08**, Rust SDK extension. AppStream: [`com.sqyre.app.metainfo.xml`](flatpak/com.sqyre.app.metainfo.xml); `build-flatpak.sh` adds the version and its [`CHANGELOG.md`](../../../CHANGELOG.md) notes.
 
 ### Prerequisites
 
@@ -78,7 +78,7 @@ left root-owned files under `.flatpak-builder/`, the script reclaims them with
 
 ```bash
 make flatpak
-# or: RELEASE_VERSION=1.2.3 scripts/linux/packaging/flatpak/build-flatpak.sh
+# or: RELEASE_VERSION=3.0.0 scripts/linux/packaging/flatpak/build-flatpak.sh
 ```
 
 Output: **`bin/com.sqyre.app.flatpak`**.
@@ -94,17 +94,9 @@ flatpak run com.sqyre.app
 flatpak run --command=sqyre-probe com.sqyre.app --json
 ```
 
-### Offline crates (`cargo-sources.json`)
+### Offline crates
 
-Flathub builds are offline. Keep [`cargo-sources.json`](flatpak/cargo-sources.json) in sync with `Cargo.lock`:
-
-```bash
-scripts/linux/packaging/flatpak/generate-cargo-sources.sh
-```
-
-The script pins `flatpak-cargo-generator.py` to a commit + SHA256 (not `master`). Override with `SQYRE_CARGO_GENERATOR_COMMIT` / `SQYRE_CARGO_GENERATOR_SHA256`, or force refresh with `SQYRE_REFRESH_CARGO_GENERATOR=1`.
-
-Regenerate and commit whenever `Cargo.lock` changes.
+Flatpak builds are offline: `flatpak-builder` downloads the crates first, from a list. `build-flatpak.sh` writes that list (`cargo-sources.json`, not committed) from `Cargo.lock` for every build, with `generate-cargo-sources.sh`. Every dependency has to come from crates.io; CI runs the script on every change, so one that does not fails there.
 
 ### Sandbox / data / updates
 
@@ -116,7 +108,7 @@ Regenerate and commit whenever `Cargo.lock` changes.
 
 ### Parity check
 
-Treat launch as insufficient. After install on a graphical session, run `sqyre-probe` inside the Flatpak and confirm required caps (`capture.*`, `windows.list`, `input.open`, `hotkeys.start`, `outline.open`, `grab.open`) per [linux-desktop-parity](../../../.cursor/skills/linux-desktop-parity/SKILL.md). On GNOME Wayland, `windows.list` needs the host AT-SPI finish-args above.
+Treat launch as insufficient. After install on a graphical session, run `sqyre-probe` inside the Flatpak and confirm required caps (`capture.*`, `windows.list`, `input.open`, `hotkeys.start`, `outline.open`, `grab.open`) per [Linux desktops](../../../docs/DEVELOPING.md#linux-desktops). On GNOME Wayland, `windows.list` needs the host AT-SPI finish-args above.
 
 ---
 
@@ -136,16 +128,6 @@ make dev
 ./bin/sqyre-dev/sqyre
 ```
 
-**Heap-profile variant** (local leak hunts only — slower allocator, not for shipping):
-
-```bash
-make release-bundle-dhat
-cd /tmp && SQYRE_MEM=1 /path/to/bin/sqyre-bundle-dhat/sqyre
-# quit cleanly → dhat-heap.json in cwd; view at https://nnethercote.github.io/dh_view/dh_view.html
-```
-
-Uses a separate Cargo target dir (`target-dhat/`) so it does not overwrite `target/release/sqyre`.
-
 Requires **patchelf** (installed in the devcontainer). Build on the target glibc family you intend to ship against (same constraint as AppImage). Does **not** run `make check` (unlike `make appimage` / `make flatpak`); run `make check` yourself before shipping.
 
 **Wayland portal capture:** `libpipewire` / `libspa-*` are **not** bundled — the host PipeWire stack (GNOME/KDE already ship it) must provide SPA plugins. Bundling breaks with `can't make support.system handle`.
@@ -160,6 +142,5 @@ Requires **patchelf** (installed in the devcontainer). Build on the target glibc
 |--------|---------|------------------|
 | **Bundled dir** | `make release-bundle` | Rust + patchelf |
 | **Dev bundle** | `make dev` | Same layout as bundled dir; `--release` (no LTO) → `bin/sqyre-dev/` |
-| **Bundled + dhat** | `make release-bundle-dhat` | Same; `dhat-heap` for allocation profiles (not shipping) |
 | **AppImage** | `make appimage` | Rust + appimage-builder |
 | **Flatpak** | `make flatpak` | flatpak-builder + Freedesktop 25.08 (+ Docker privileged fallback) |

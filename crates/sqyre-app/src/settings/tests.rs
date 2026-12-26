@@ -1,0 +1,493 @@
+//! Tests of the Settings page: its sections and search, saving settings when they
+
+use sqyre_domain::NameKey;
+use sqyre_persist::DataDir;
+use sqyre_ui::{App, Intent, Path, Segment, SortDir};
+
+use super::theme;
+use crate::test_support::{fixture_app, macros_view, saved_settings};
+use crate::view::settings::SettingsSection;
+use crate::view::PageKind;
+use crate::SqyreApp;
+
+#[test]
+fn settings_save_only_when_they_change() {
+    let (mut app, dir) = fixture_app();
+    let file = dir.path().join("data/settings.yaml");
+    app.apply(vec![]);
+    app.apply(vec![]);
+    assert!(!file.exists(), "an unchanged settings writes nothing");
+    *macros_view(&mut app).list.sort = SortDir::Descending;
+    app.apply(vec![]);
+    app.core.settings.file().write_now();
+    let text = std::fs::read_to_string(&file).expect("settings saved");
+    assert!(text.contains("macro_sort: descending"), "{text}");
+    std::fs::remove_file(&file).expect("take the file away");
+    app.apply(vec![]);
+    app.core.settings.file().write_now();
+    assert!(!file.exists(), "a second unchanged batch rewrites nothing");
+}
+
+#[test]
+fn the_panic_key_reaches_the_bridges_on_change() {
+    let (mut app, _dir) = fixture_app();
+    assert_eq!(
+        app.core.platform.bridges.panic_key.get(),
+        Some(sqyre_domain::Key::Esc),
+        "the default panic key is synced at load"
+    );
+    app.core.settings.value.runtime.panic_key =
+        Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
+    app.apply(vec![]);
+    assert_eq!(
+        app.core.platform.bridges.panic_key.get(),
+        None,
+        "an unknown panic key is no panic key"
+    );
+}
+
+#[test]
+fn an_unusable_settings_value_loads_as_written_and_is_reported() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(
+        data.settings_file(),
+        "runtime:\n  loop_limit: 0\n  panic_key: nonsensekey\n",
+    )
+    .expect("settings file");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    assert_eq!(app.core.settings.value.runtime.loop_limit, 0);
+    let problems = app.core.report.problems.lock();
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert!(
+        messages.iter().any(|m| m.contains("loop limit is 0")),
+        "per-field problem at its walk path: {messages:?}"
+    );
+}
+
+#[test]
+fn quitting_writes_the_settings_that_still_wait() {
+    let (mut app, dir) = fixture_app();
+    app.core.settings.value.runtime.loop_limit = 5;
+    app.apply(vec![]);
+    app.exit();
+    let data = DataDir::at(dir.path().join("data"));
+    let reopened = SqyreApp::load_headless(&data).expect("app loads");
+    assert_eq!(reopened.core.settings.value.runtime.loop_limit, 5);
+}
+
+/// A settings save that fails says so, instead of dropping
+/// the error (settings-preferences.md).
+#[test]
+fn settings_save_failure_is_reported() {
+    let (mut app, _dir) = fixture_app();
+    let file = app.core.library.data_dir.settings_file();
+    let _ = std::fs::remove_file(&file);
+    std::fs::create_dir(&file).expect("settings path blocked by a directory");
+    app.core.settings.value.runtime.panic_key =
+        Some(sqyre_persist::PanicKey::Unknown("xyz".into()));
+    app.apply(vec![]);
+    app.core.settings.file().write_now();
+    app.poll();
+    let problems = app.core.report.problems.lock();
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert!(
+        messages
+            .iter()
+            .any(|m| m.contains("Failed to save settings")),
+        "the failed save is reported: {messages:?}"
+    );
+}
+
+/// The panic key row shows its error until a usable key is
+/// recorded or it is turned off (settings-preferences.md).
+#[test]
+fn unknown_panic_key_row_says_so() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(data.settings_file(), "runtime:\n  panic_key: nonsensekey\n")
+        .expect("settings file");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    assert!(
+        harness.has_label_contains("Unknown key \"nonsensekey\""),
+        "the panic key row shows why it cannot be used"
+    );
+}
+
+/// The Settings page: sections left, basic centre, advanced
+/// right; edits are live and save when settled.
+#[test]
+fn settings_page_edits_live_and_saves_when_settled() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    assert_eq!(harness.state().page, PageKind::Settings);
+    for label in ["General", "Appearance", "Overlay", "Sound", "Data"] {
+        assert!(harness.has_label(label), "section {label} in nav");
+    }
+    assert!(
+        !harness.rects_containing("Loop limit").is_empty(),
+        "basic field in the centre"
+    );
+    assert!(
+        !harness.rects_containing("Restore last macro").is_empty(),
+        "advanced field on the right"
+    );
+    // A live edit saves after the batch, with no draft in between.
+    {
+        let state = harness.state_mut();
+        state.core.settings.value.runtime.loop_limit = 5;
+        state.apply(vec![]);
+    }
+    harness.run_steps(1);
+    let state = harness.state();
+    assert_eq!(saved_settings(state).runtime.loop_limit, 5);
+    // The panic row shows the stored key and can turn it off.
+    assert!(harness.has_label_contains("Panic key"));
+    harness.click_label("Turn off");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert_eq!(state.core.settings.value.runtime.panic_key, None);
+    assert_eq!(state.core.platform.bridges.panic_key.get(), None);
+}
+
+/// An action colour is a field inside a field: its mark is at its own row.
+#[test]
+fn an_unusable_action_colour_is_reported_at_its_row() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(
+        data.settings_file(),
+        "ui:\n  action_colors:\n    wait: nothex\n",
+    )
+    .expect("settings file");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let row = Path::named("page")
+        .child(Segment::Named("advanced"))
+        .child(Segment::Field("action_colors"))
+        .child(Segment::Field("wait"));
+    let problems = app.core.report.problems.lock();
+    assert_eq!(
+        problems
+            .iter()
+            .filter(|p| p.scope == row)
+            .map(|p| p.message.as_str())
+            .collect::<Vec<_>>(),
+        ["\"nothex\" is not a colour like #rrggbb"]
+    );
+}
+
+/// An unusable stored value marks its row on the Settings page.
+#[test]
+fn settings_page_marks_an_unusable_value() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(data.settings_file(), "runtime:\n  loop_limit: 0\n").expect("settings");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    assert!(
+        !harness.rects_containing("Error: ").is_empty(),
+        "the unusable loop limit is marked"
+    );
+}
+
+/// Settings search filters sections by everyday words; the Data
+/// section's reload reads the library from disk again.
+#[test]
+fn settings_search_and_reload() {
+    let (app, dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.type_into_label("Search settings", "backup");
+    harness.run_steps(2);
+    assert!(harness.has_label("Data"), "backup finds Data");
+    assert!(!harness.has_label("Appearance"), "others filtered out");
+    harness.click_label("Data");
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().settings.selected,
+        SettingsSection::Data,
+        "section selected"
+    );
+    // External edit on disk, then reload.
+    let data_dir = DataDir::at(dir.path().join("data"));
+    std::fs::write(
+        data_dir.db_file(),
+        "macros:\n  External:\n    root:\n      type: loop\n      name: root\nprograms: {}\n",
+    )
+    .unwrap();
+    harness.state_mut().apply(vec![Intent::Edited(
+        Path::root().child(Segment::Field("settings-reload")),
+    )]);
+    assert!(
+        harness
+            .state()
+            .core
+            .library
+            .handle
+            .library()
+            .macro_(&NameKey::of("External"))
+            .is_some(),
+        "reloaded from disk"
+    );
+}
+
+/// The settings search's "advanced" names every Advanced knob
+/// (lists.md): sections holding one stay — General first, so
+/// selected — sections with none go, and the knob itself
+/// shows in the right panel, which never collapses it.
+#[test]
+fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.type_into_label("Search settings", "advanced");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert!(
+        state.settings.sections.contains(&SettingsSection::General),
+        "General holds advanced knobs"
+    );
+    assert!(
+        state.settings.sections.contains(&SettingsSection::Data),
+        "Data holds advanced knobs"
+    );
+    assert!(
+        !state.settings.sections.contains(&SettingsSection::Sound),
+        "Sound holds none"
+    );
+    assert!(
+        !state
+            .settings
+            .sections
+            .contains(&SettingsSection::Permissions),
+        "Permissions holds none"
+    );
+    assert_eq!(
+        state.settings.selected,
+        SettingsSection::General,
+        "the first match is selected"
+    );
+    assert!(
+        !harness.rects_containing("Restore last macro").is_empty(),
+        "the advanced knob shows in the right panel"
+    );
+    assert!(
+        !harness.has_label("Sound"),
+        "Sound's nav row is filtered out"
+    );
+}
+
+/// The search hides the settings it does not find, whatever part of a
+/// section they are in (settings-preferences.md).
+#[test]
+fn settings_search_hides_the_settings_it_does_not_find() {
+    use SettingsSection::{Appearance, Data, General, Sound};
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    let labelled = |section: SettingsSection, key: &str| {
+        let mut specs = section.specs().iter();
+        specs.find(|spec| spec.key == key).expect(key).label
+    };
+    let volume = labelled(Sound, "sound_volume");
+    let finish = labelled(Sound, "play_finish_sound");
+    let limit = labelled(General, "loop_limit");
+    let glow = labelled(Appearance, "run_button_glow");
+    let border = labelled(Appearance, "window_border");
+    let scale = labelled(Appearance, "ui_scale");
+    let colours = labelled(Appearance, "action_colors");
+    let running: &str = &format!("Sqyre {}", crate::VERSION);
+    // The query, the section it opens, and what it shows and hides there.
+    let cases: [(&str, SettingsSection, &[&str], &[&str]); 9] = [
+        ("volume", Sound, &[volume], &[finish]),
+        // Its title: all of it.
+        ("sound", Sound, &[volume, finish], &[]),
+        // A word of its help.
+        ("halo", Appearance, &[glow], &[border, scale]),
+        // The title of a group: all of the group.
+        ("window", Appearance, &[border, glow], &[scale]),
+        // A setting inside another, under Advanced.
+        ("control flow", Appearance, &[colours], &[border]),
+        // Only a keyword: all of the section.
+        ("behavior", General, &[limit, "Record key"], &[]),
+        ("panic", General, &["Record key"], &[limit]),
+        ("restore from", Data, &["Restore from backup"], &[running]),
+        ("changelog", Data, &[running], &["Back up now"]),
+    ];
+    for (query, section, shown, hidden) in cases {
+        harness.type_into_label("Search settings", query);
+        harness.run_steps(2);
+        harness.click_label(section.label());
+        harness.run_steps(2);
+        for label in shown {
+            assert!(!harness.label_rects(label).is_empty(), "{query}: {label}");
+        }
+        for label in hidden {
+            assert!(harness.label_rects(label).is_empty(), "{query}: {label}");
+        }
+        harness.click_label("Clear search");
+        harness.run_steps(2);
+    }
+}
+
+/// A match under Advanced opens the closed right panel, and the middle
+/// says where it is; a section asked for from outside shows whole.
+#[test]
+fn settings_search_opens_the_advanced_settings_it_finds() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.state_mut().core.settings.value.ui.right_panel_open = false;
+    harness.type_into_label("Search settings", "diagnostic");
+    harness.run_steps(2);
+    let state = harness.state_mut();
+    assert!(state.core.settings.value.ui.right_panel_open);
+    assert_eq!(state.settings.selected, SettingsSection::General);
+    let said = harness.rects_containing("is in the advanced settings");
+    assert!(!said.is_empty(), "the middle says so");
+
+    let asked = vec![crate::request::Request::Select(
+        SettingsSection::Data.path(),
+    )];
+    harness.state_mut().carry_out(asked);
+    harness.run_steps(2);
+    let page = &harness.state().settings;
+    assert_eq!(page.selected, SettingsSection::Data);
+    assert!(page.query.is_empty(), "the search is dropped");
+    assert_eq!(page.sections, SettingsSection::ALL);
+}
+
+/// A section opened from outside the page may be one the search hides:
+/// no shown row is selected, so ↓ starts at the first (lists.md).
+#[test]
+fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
+    use sqyre_ui::test::TestKey;
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.type_into_label("Search settings", "advanced");
+    harness.run_steps(2);
+    let shown = harness.state().settings.sections.clone();
+    assert!(shown.len() > 1, "there is a second row to land on");
+    for (key, expected) in [
+        (TestKey::ArrowDown, shown[0]),
+        (TestKey::ArrowUp, shown[shown.len() - 1]),
+    ] {
+        harness.state_mut().settings.selected = SettingsSection::Sound;
+        harness.run_steps(1);
+        harness.focus_label(shown[0].label());
+        harness.run_steps(1);
+        harness.press_test_key(key);
+        harness.run_steps(2);
+        assert_eq!(harness.state().settings.selected, expected);
+    }
+}
+
+/// The zoom shortcuts edit the UI scale a tenth at a time, within its range.
+#[test]
+fn zoom_shortcuts_edit_the_ui_scale() {
+    use sqyre_ui::test::TestKey;
+
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let mut press = |key: TestKey| {
+        harness.press_command_test_key(key);
+        harness.run_steps(2);
+        harness.state().core.settings.value.ui.ui_scale
+    };
+    assert_eq!(press(TestKey::Equals), 1.1);
+    assert_eq!(press(TestKey::Equals), 1.2);
+    assert_eq!(press(TestKey::Num0), 1.0);
+    for _ in 0..8 {
+        press(TestKey::Minus);
+    }
+    assert_eq!(press(TestKey::Minus), 0.5, "the smallest there is");
+}
+
+/// The appearance settings make the look: the window's title bar and line,
+/// the font, the zoom and each action colour, where it is one.
+#[test]
+fn the_look_follows_the_appearance_settings() {
+    let (mut app, _dir) = fixture_app();
+    let usual = theme(&app.core.settings.value.ui);
+    let ui = &mut app.core.settings.value.ui;
+    ui.action_colors.wait = "#102030".into();
+    ui.action_colors.detection = "nonsense".into();
+    ui.ui_font_family = sqyre_persist::Retained::Known(sqyre_persist::UiFontFamily::Monospace);
+    ui.window_decorations = false;
+    ui.ui_scale = 99.0;
+    let look = theme(&app.core.settings.value.ui);
+    let (fills, before) = (
+        look.palette().action_pastels,
+        usual.palette().action_pastels,
+    );
+    assert_eq!(fills.wait, sqyre_theme::Color::rgb(16, 32, 48));
+    assert_eq!(fills.detection, before.detection);
+    assert!(look.mono_ui() && !usual.mono_ui());
+    assert!(look.window().border && !look.window().decorations);
+    assert_eq!((usual.zoom(), look.zoom()), (1.0, 2.5));
+    app.core.settings.value.ui.window_border = false;
+    assert!(!theme(&app.core.settings.value.ui).window().border);
+}
+
+/// With the title bar off the toolbar has the window's buttons.
+#[test]
+fn the_toolbar_has_the_windows_buttons_while_the_title_bar_is_off() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let names = ["Minimize", "Maximize", "Close window"];
+    assert!(names.iter().all(|name| !harness.has_label(name)));
+    harness
+        .state_mut()
+        .core
+        .settings
+        .value
+        .ui
+        .window_decorations = false;
+    harness.run_steps(2);
+    assert!(names.iter().all(|name| harness.has_label(name)));
+}
+
+/// Every setting's icon tells it apart from the others under its
+/// heading (`layout.md`), and so do Match Check's own settings.
+#[test]
+fn every_setting_has_its_own_icon() {
+    use sqyre_domain::Fields;
+
+    for (form, fields) in [
+        ("General", sqyre_persist::RuntimeSettings::FIELDS),
+        ("Appearance", sqyre_persist::UiSettings::FIELDS),
+        ("Overlay", sqyre_persist::OverlaySettings::FIELDS),
+        ("Sound", sqyre_persist::SoundSettings::FIELDS),
+        ("Data", sqyre_persist::DataSettings::FIELDS),
+        ("Match Check", crate::data::tools::MatchSettings::FIELDS),
+    ] {
+        sqyre_ui::test::assert_field_icons(form, fields);
+    }
+}

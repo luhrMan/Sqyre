@@ -3,7 +3,7 @@
 Sqyre ships a bare `sqyre.exe` (no MSI). Build it with:
 
 ```bash
-make windows          # Docker MinGW cross from Linux/macOS; native on Windows
+make windows          # Docker MinGW cross from Linux; native on Windows
 ```
 
 ## Cross image
@@ -22,7 +22,7 @@ make windows          # Docker MinGW cross from Linux/macOS; native on Windows
 2. Else try `docker pull` of `SQYRE_WINDOWS_REGISTRY_IMAGE`, or `ghcr.io/<owner>/<repo>-windows-cross:latest` (from `GITHUB_REPOSITORY` / `origin`).
 3. Else `docker build`.
 
-CI pushes the runnable image to GHCR on main (content-hash tag + `:latest`). **Rebuild the local image** after Dockerfile or `mingw-lld-link.sh` changes (`docker build -f scripts/windows/Dockerfile -t sqyre-windows-cross:latest scripts/windows`), or delete the tag so the next `make windows` pulls/rebuilds.
+The `windows-image` CI job pushes the runnable image to GHCR (content-hash tag + `:latest`). **Rebuild the local image** after Dockerfile or `mingw-lld-link.sh` changes (`docker build -f scripts/windows/Dockerfile -t sqyre-windows-cross:latest scripts/windows`), or delete the tag so the next `make windows` pulls/rebuilds.
 
 ### Compile caches
 
@@ -59,4 +59,4 @@ SQYRE_WINDOWS_SCCACHE=1 make windows   # sccache (CI / cold caches)
 
 Output: `bin/sqyre.exe`.
 
-Set `RELEASE_VERSION` (or a `VERSION` file) before `make windows` so the binary embeds `SQYRE_VERSION` for in-app auto-update. Local builds without either default to `0.0.0-dev` (update checks disabled). See [DEVELOPING.md](../../docs/DEVELOPING.md).
+`make windows` embeds the version and writes it into the file details. Without `RELEASE_VERSION` it is a `-dev` build, which never updates itself ([Versions](../../docs/DEVELOPING.md#versions)).

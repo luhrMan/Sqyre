@@ -2,7 +2,7 @@
 //! then remap peaks back to full-resolution coordinates.
 
 use crate::image_util::resize_nearest;
-use sqyre_domain::{clamp_match_scale_percent, DEFAULT_MATCH_SCALE_PERCENT};
+use sqyre_domain::{Bounded, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{ImageBuf, Point};
 
 /// Result of applying [`scale_for_match`] to a search/template pair.
@@ -24,7 +24,7 @@ pub fn scale_for_match(
     mask: Option<&[u8]>,
     match_scale_percent: i32,
 ) -> ScaledMatchInputs {
-    let percent = clamp_match_scale_percent(match_scale_percent);
+    let percent = Bounded::MATCH_SCALE_PERCENT.clamp(match_scale_percent);
     if percent >= DEFAULT_MATCH_SCALE_PERCENT {
         return ScaledMatchInputs {
             search: search.clone(),

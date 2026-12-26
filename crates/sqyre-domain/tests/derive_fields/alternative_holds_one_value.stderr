@@ -1,0 +1,5 @@
+error: an alternative holds exactly one value: `Variant(Type)`
+ --> tests/derive_fields/alternative_holds_one_value.rs:8:5
+  |
+8 |     Nothing,
+  |     ^^^^^^^

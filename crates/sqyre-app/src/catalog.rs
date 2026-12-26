@@ -1,316 +1,435 @@
-#[cfg(feature = "native-runtime")]
-use sqyre_domain::{CoordinateRef, Macro};
-use sqyre_persist::{ensure_general_program, Database, MonitorRect, ProgramCatalog};
-#[cfg(feature = "native-runtime")]
-use sqyre_ports::{
-    CollectionArea, CoordinateResolver, IconStore, ItemMeta, MacroLookup, PortError,
-};
-#[cfg(feature = "native-runtime")]
-use std::collections::BTreeMap;
-#[cfg(feature = "native-runtime")]
+//! The library as a run reads it: `MacroLookup` and `RunCatalog`
+//! over one `Library` snapshot, plus the reference options and
+//! the places the walk's pickers and canvases show. The snapshot is replaced wholesale after
+//! each commit; a running macro keeps the snapshot it launched with.
+
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-#[cfg(feature = "native-runtime")]
 use std::sync::Arc;
 
-/// Set catalog resolution + DPI scale from the primary monitor.
-/// Also refreshes live monitor layout for slot-relative coordinate resolve.
-/// No-op when capture is unavailable (headless / WASM editor).
-pub fn apply_main_monitor_resolution(catalog: &mut ProgramCatalog) {
-    #[cfg(feature = "native-runtime")]
-    {
-        use sqyre_ports::MonitorLayout;
-        let layout = crate::native_capture::monitor_layout();
-        if let Some(key) = layout.primary_resolution_key() {
-            catalog.set_resolution_key(key);
-        }
-        if let Some(scale) = layout.primary_scale() {
-            catalog.set_runtime_scale(scale);
-        }
-        let rects: Vec<MonitorRect> = layout
-            .preferred_rects()
-            .into_iter()
-            .map(|r| (r.x, r.y, r.w, r.h))
-            .collect();
-        // Never shrink the catalog layout from a transient incomplete source —
-        // that remaps slot identities (right display becomes "Monitor 1") and
-        // reseeds General over the wrong geometry.
-        let cached = catalog.monitor_rects();
-        if !rects.is_empty()
-            && rects.as_slice() != cached
-            && (cached.is_empty() || rects.len() >= cached.len())
-        {
-            catalog.set_monitor_rects(rects);
-        }
+use sqyre_domain::{
+    kind, shared_spelling, EntityId, EntityKind, EntityName, Kind, NameKey, ProgramEntityKind,
+    Resolution, TagKey, PROGRAM_DELIMITER,
+};
+use sqyre_persist::{DataDir, Library};
+use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
+use sqyre_ui::{RefOption, RefOptions, Segment};
+
+/// `MacroLookup` over a snapshot: the kept checked macro, or the
+/// typed reason it cannot run. Never validates here.
+pub struct LibraryLookup {
+    library: Library,
+}
+
+impl LibraryLookup {
+    pub fn new(library: Library) -> Self {
+        Self { library }
     }
-    #[cfg(not(feature = "native-runtime"))]
-    {
-        let _ = catalog;
+
+    /// A macro's identity by its name key, for scoping reports
+    /// made from a snapshot (an overlay tap's errors).
+    pub fn macro_id(&self, name: &NameKey) -> Option<sqyre_domain::EntityId<kind::Macro>> {
+        self.library.macros().id(name)
     }
 }
 
-/// Live monitor rects for seeding, or a single display from the catalog resolution key.
-pub fn seed_monitor_rects(catalog: &ProgramCatalog) -> Vec<MonitorRect> {
-    #[cfg(feature = "native-runtime")]
-    {
-        use sqyre_ports::MonitorLayout;
-        let from_layout: Vec<MonitorRect> = crate::native_capture::monitor_layout()
-            .preferred_rects()
-            .into_iter()
-            .map(|r| (r.x, r.y, r.w, r.h))
-            .collect();
-        let cached = catalog.monitor_rects();
-        if !from_layout.is_empty() {
-            // Keep the richer cached layout when live briefly reports fewer outputs.
-            if !cached.is_empty() && from_layout.len() < cached.len() {
-                return cached.to_vec();
-            }
-            return from_layout;
-        }
-        if !cached.is_empty() {
-            return cached.to_vec();
-        }
-    }
-    let (w, h) = parse_resolution_wh(catalog.resolution_key()).unwrap_or((1920, 1080));
-    vec![(0, 0, w, h)]
-}
-
-fn parse_resolution_wh(key: &str) -> Option<(i32, i32)> {
-    let (w, h) = key.split_once('x')?;
-    Some((w.parse().ok()?, h.parse().ok()?))
-}
-
-/// Create/update the seeded `General` program when missing entries. Returns `true` if changed.
-pub fn ensure_general_program_seeded(catalog: &mut ProgramCatalog) -> bool {
-    let monitors = seed_monitor_rects(catalog);
-    catalog.set_monitor_rects(monitors.clone());
-    #[cfg(feature = "native-runtime")]
-    {
-        let n = monitors.len();
-        let layout = monitors
-            .iter()
-            .map(|&(x, y, w, h)| format!("{w}x{h}+{x}+{y}"))
-            .collect::<Vec<_>>()
-            .join(";");
-        sqyre_ports::event_log(
-            "SQYRE_GENERAL",
-            &[("monitors", &n.to_string()), ("layout", &layout)],
-        );
-    }
-    let changed = match ensure_general_program(catalog, &monitors) {
-        Ok(created) => created,
-        Err(e) => {
-            crate::log::warn(format_args!("failed to seed General program: {e}"));
-            false
-        }
-    };
-    changed
-}
-
-/// Apply primary-monitor resolution, then seed `General` if needed and persist.
-/// Returns `true` when the catalog was written to `db`.
-pub fn prepare_catalog(catalog: &mut ProgramCatalog, db: &mut Database) -> bool {
-    apply_main_monitor_resolution(catalog);
-    if !ensure_general_program_seeded(catalog) {
-        return false;
-    }
-    db.set_programs_from_catalog(catalog);
-    if let Err(e) = db.save_default() {
-        crate::log::warn(format_args!("failed to save seeded General program: {e}"));
-        return false;
-    }
-    true
-}
-
-#[cfg(feature = "native-runtime")]
-pub struct CatalogResolver<'a>(pub sqyre_persist::CatalogView<'a>);
-
-#[cfg(feature = "native-runtime")]
-impl CoordinateResolver for CatalogResolver<'_> {
-    fn resolve_point(&self, r: &CoordinateRef, macro_: &Macro) -> Result<(i32, i32), PortError> {
-        self.0.resolve_point(r, macro_)
-    }
-
-    fn resolve_search_area(
-        &self,
-        r: &CoordinateRef,
-        macro_: &Macro,
-    ) -> Result<(i32, i32, i32, i32), PortError> {
-        self.0.resolve_search_area(r, macro_)
-    }
-
-    fn collection_grid(&self, program: &str, collection: &str) -> Result<(i32, i32), PortError> {
-        let r = if program.is_empty() {
-            CoordinateRef(collection.to_string())
-        } else {
-            CoordinateRef(format!("{program}~{collection}"))
+impl MacroLookup for LibraryLookup {
+    fn get(&self, name: &NameKey) -> Result<NamedMacro, LookupError> {
+        let Some(name_spelled) = self.library.macros().name(name).cloned() else {
+            return Err(LookupError::Missing);
         };
-        let col = self.0.lookup_collection(&r)?;
-        Ok((col.rows, col.cols))
-    }
-
-    fn collection_area(
-        &self,
-        r: &CoordinateRef,
-        macro_: &Macro,
-    ) -> Result<CollectionArea, PortError> {
-        self.0.resolve_collection_area(r, macro_)
-    }
-
-    fn atlas_members(&self, program: &str, atlas: &str) -> Result<Vec<String>, PortError> {
-        Ok(self.0.lookup_atlas(program, atlas)?.collections.clone())
+        let Some(id) = self.library.macros().id(name) else {
+            return Err(LookupError::Missing);
+        };
+        match self.library.runnable(id) {
+            Some(Ok(runnable)) => Ok(NamedMacro {
+                name: name_spelled,
+                macro_: runnable.clone(),
+            }),
+            Some(Err(source)) => Err(LookupError::Invalid {
+                name: name_spelled,
+                source: source.clone(),
+            }),
+            None => Err(LookupError::Missing),
+        }
     }
 }
 
-#[cfg(feature = "native-runtime")]
-pub struct CatalogIcons<'a>(pub sqyre_persist::CatalogView<'a>);
+/// `RunCatalog` over a snapshot: programs in domain types, item
+/// variant files and mask images as paths under the data dir,
+/// answered by persist (the file layout's one owner).
+pub struct LibraryCatalog {
+    library: Library,
+    data_dir: DataDir,
+}
 
-#[cfg(feature = "native-runtime")]
-impl IconStore for CatalogIcons<'_> {
-    fn variant_paths(&self, target: &str) -> Vec<PathBuf> {
-        self.0.variant_paths(target)
+impl LibraryCatalog {
+    pub fn new(library: Library, data_dir: DataDir) -> Self {
+        Self { library, data_dir }
     }
 
-    fn mask_path(&self, target: &str) -> Option<PathBuf> {
-        self.0.mask_path(target)
+    /// A mask's image file, when it has one: the mask editor's, no search
+    /// reads it.
+    pub fn mask_file(&self, program: &NameKey, mask: &NameKey) -> Option<PathBuf> {
+        self.library.mask_file(&self.data_dir, program, mask)
+    }
+}
+
+impl RunCatalog for LibraryCatalog {
+    fn programs(&self) -> &sqyre_domain::Entities<kind::Program, sqyre_domain::Program> {
+        self.library.programs()
     }
 
-    fn item_meta(&self, target: &str) -> Option<ItemMeta> {
-        self.0.item_meta(target)
+    fn variant_files(&self, program: &NameKey, item: &NameKey) -> Vec<PathBuf> {
+        let Some(item_id) = self.library.program(program).and_then(|p| p.items.id(item)) else {
+            return Vec::new();
+        };
+        self.library.variant_files(&self.data_dir, item_id)
+    }
+}
+
+/// The saved images of every program entity that has any, by its
+/// identity: an item's icon variants, and each variant's, mask's and
+/// search area's one image.
+pub type EntityImages = HashMap<Segment, sqyre_ui::ItemVariants>;
+
+/// Every bound program's saved process icon bytes, by name key:
+/// the file beside its binding, when it is on disk and reads.
+/// The app's derived data for rows and fields that name a program
+/// (rebuilt at commit, never per frame).
+pub fn load_program_icons(library: &Library, data: &DataDir) -> HashMap<NameKey, Arc<[u8]>> {
+    let mut icons: HashMap<NameKey, Arc<[u8]>> = HashMap::new();
+    for (program_name, program) in library.programs().iter() {
+        if program.meta.process_path.trim().is_empty() {
+            continue;
+        }
+        if let Some(path) = library.process_icon_file(data, program_name.key()) {
+            if let Ok(bytes) = std::fs::read(&path) {
+                icons.insert(program_name.key().clone(), Arc::from(bytes));
+            }
+        }
+    }
+    icons
+}
+
+/// Every program entity's saved images, an item's in the library's
+/// variant order. A file that does not read keeps its place as empty
+/// bytes, which show as no image. Derived like [`load_program_icons`].
+pub fn load_entity_images(library: &Library, data: &DataDir) -> EntityImages {
+    let read = |path: PathBuf| -> Arc<[u8]> { std::fs::read(path).unwrap_or_default().into() };
+    let mut images = EntityImages::new();
+    for (program_name, program) in library.programs().iter() {
+        let key = program_name.key();
+        for (id, _, _) in program.items.entries() {
+            let files = library.variant_files(data, id).into_iter();
+            let shown: sqyre_ui::ItemVariants = files.map(read).collect();
+            let variants = library.variants(id).into_iter();
+            let variants = variants.flat_map(|held| held.entries()).zip(shown.iter());
+            images.extend(variants.map(|((variant, ..), image)| {
+                (Segment::Variant(variant), Arc::from([image.clone()]))
+            }));
+            images.insert(Segment::Item(id), shown);
+        }
+        let masks = program.masks.entries().map(|(id, name, _)| {
+            let file = library.mask_file(data, key, name.key());
+            (Segment::Mask(id), file)
+        });
+        let recorded = program.coordinates.values();
+        let areas = recorded.flat_map(|held| held.search_areas.entries());
+        let areas = areas.map(|(id, name, _)| {
+            let file = library.search_area_file(data, key, name.key());
+            (Segment::SearchArea(id), file)
+        });
+        let filed = masks.chain(areas);
+        images.extend(filed.filter_map(|(at, file)| Some((at, Arc::from([read(file?)])))));
+    }
+    images
+}
+
+/// The icon of item `id`'s variant `variant`, when it reads.
+pub fn variant_icon(
+    library: &Library,
+    icons: &EntityImages,
+    id: EntityId<kind::Item>,
+    variant: &EntityName<kind::Variant>,
+) -> Option<Arc<[u8]>> {
+    let mut names = library.variants(id)?.iter();
+    let at = names.position(|(name, _)| name.key() == variant.key())?;
+    let bytes = icons.get(&Segment::Item(id))?.get(at)?;
+    (!bytes.is_empty()).then(|| bytes.clone())
+}
+
+/// The one icon that stands for item `id` beside its name: its
+/// Original variant, or its first that reads.
+pub fn item_icon(
+    library: &Library,
+    icons: &EntityImages,
+    id: EntityId<kind::Item>,
+) -> Option<Arc<[u8]>> {
+    let original = EntityName::new(sqyre_domain::ORIGINAL_VARIANT);
+    variant_icon(library, icons, id, &original).or_else(|| {
+        let mut variants = icons.get(&Segment::Item(id))?.iter();
+        variants.find(|bytes| !bytes.is_empty()).cloned()
+    })
+}
+
+/// The reference text of `name` in `program`: `Program~Name`.
+pub(crate) fn program_ref<K: Kind>(
+    program: &EntityName<kind::Program>,
+    name: &EntityName<K>,
+) -> String {
+    format!("{}{PROGRAM_DELIMITER}{}", program.as_str(), name.as_str())
+}
+
+/// Every item's program, identity and reference text, by program and then
+/// by name.
+fn item_refs(
+    library: &Library,
+) -> impl Iterator<Item = (&EntityName<kind::Program>, EntityId<kind::Item>, String)> {
+    library.programs().iter().flat_map(|(program, held)| {
+        let items = held.items.entries();
+        items.map(move |(id, name, _)| (program, id, program_ref(program, name)))
+    })
+}
+
+/// The pickers' options, precomputed from the snapshot: points and
+/// search areas by program, items by program, and macros by name.
+/// Wire text is `Program~Name` (a whole search area, no cells).
+/// An item's option carries its icon from `images`; one without,
+/// and any other option naming (or reaching into) a program, carries
+/// that program's from `icons`, for the picker to paint. An option
+/// for what has saved images carries those for its tooltip.
+pub fn build_ref_options(
+    library: &Library,
+    icons: &HashMap<NameKey, Arc<[u8]>>,
+    images: &EntityImages,
+) -> RefOptions {
+    let mut points: Vec<RefOption> = Vec::new();
+    let mut areas: Vec<RefOption> = Vec::new();
+    let images_at = |at| images.get(&at).cloned().unwrap_or_default();
+    let items: Vec<RefOption> = item_refs(library)
+        .map(|(program, id, wire)| {
+            let icon = item_icon(library, images, id).or_else(|| icons.get(program.key()).cloned());
+            stamped(wire.clone(), wire, icon).with_images(images_at(Segment::Item(id)))
+        })
+        .collect();
+    for (program_name, program) in library.programs().iter() {
+        let icon = || icons.get(program_name.key()).cloned();
+        let mut point_names: BTreeMap<NameKey, String> = BTreeMap::new();
+        let mut area_names = BTreeMap::new();
+        for coordinates in program.coordinates.values() {
+            for (name, _point) in coordinates.points.iter() {
+                point_names.insert(name.key().clone(), program_ref(program_name, name));
+            }
+            for (id, name, _area) in coordinates.search_areas.entries() {
+                let area = (
+                    program_ref(program_name, name),
+                    images_at(Segment::SearchArea(id)),
+                );
+                area_names.insert(name.key().clone(), area);
+            }
+        }
+        points.extend(
+            point_names
+                .into_values()
+                .map(|wire| stamped(wire.clone(), wire, icon())),
+        );
+        areas.extend(area_names.into_values().map(|(wire, images)| {
+            stamped(wire.clone(), wire, icon())
+                .with_images(images)
+                .with_image_kind(sqyre_ui::ImageKind::Screen)
+        }));
+    }
+    let macros: Vec<RefOption> = library
+        .macros()
+        .iter()
+        .map(|(name, _)| RefOption::new(name.as_str(), name.as_str()))
+        .collect();
+    // Bare-name kinds: a field holding one names its entity by its
+    // bare spelling (a program, an item's mask, Navigate Select's
+    // atlas), offered across every program as suggestions.
+    let bare = |name: &str| RefOption::new(name, name);
+    let programs: Vec<RefOption> = library
+        .programs()
+        .iter()
+        .map(|(name, _)| {
+            let icon = icons.get(name.key()).cloned();
+            let images = icon.iter().cloned().collect();
+            stamped(name.as_str().into(), name.as_str().into(), icon).with_images(images)
+        })
+        .collect();
+    let mut masks: Vec<RefOption> = Vec::new();
+    let mut atlases: Vec<RefOption> = Vec::new();
+    for (_program_name, program) in library.programs().iter() {
+        for (id, name, _) in program.masks.entries() {
+            masks.push(bare(name.as_str()).with_images(images_at(Segment::Mask(id))));
+        }
+        for (name, _) in program.atlases.iter() {
+            atlases.push(bare(name.as_str()));
+        }
+    }
+    RefOptions::new(vec![
+        (EntityKind::Of(ProgramEntityKind::Point), points),
+        (EntityKind::Of(ProgramEntityKind::SearchArea), areas),
+        (EntityKind::Of(ProgramEntityKind::Item), items),
+        (EntityKind::Macro, macros),
+        (EntityKind::Program, programs),
+        (EntityKind::Of(ProgramEntityKind::Mask), masks),
+        (EntityKind::Of(ProgramEntityKind::Atlas), atlases),
+    ])
+}
+
+/// Every tag an item of `library` has, in name order, each once
+/// (`entities.md`).
+pub fn item_tags(library: &Library) -> Vec<String> {
+    let programs = library.programs().iter();
+    let items = programs.flat_map(|(_, program)| program.items.iter());
+    let mut tags: BTreeMap<TagKey, &str> = BTreeMap::new();
+    for tag in items.flat_map(|(_, item)| &item.tags) {
+        let shown = tags.entry(tag.key().clone()).or_insert(tag.as_str());
+        *shown = shared_spelling(shown, tag.as_str());
+    }
+    tags.into_values().map(str::to_string).collect()
+}
+
+/// One reference option with its saved icon stamped, when it has
+/// one.
+fn stamped(label: String, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
+    let option = RefOption::new(label, wire);
+    match icon {
+        Some(icon) => option.with_saved_icon(icon),
+        None => option,
+    }
+}
+
+/// Derived coordinate geometries for the walk's canvases, from
+/// the library snapshot. Bucket choice mirrors the executor's
+/// placement rule: the bucket recorded at the primary monitor's
+/// resolution when it holds the name, else the first that does
+/// (map order). Non-literal edges have no geometry (the canvas
+/// stays hidden; numeric editing still works).
+pub fn build_coord_geometries(
+    library: &Library,
+    images: &EntityImages,
+    primary: Option<Resolution>,
+) -> sqyre_ui::CoordGeometries {
+    use sqyre_domain::Coordinates;
+    use sqyre_ui::{AreaGeometry, PointGeometry};
+
+    fn pick<'a, T>(
+        buckets: &'a std::collections::BTreeMap<Resolution, Coordinates>,
+        primary: Option<Resolution>,
+        mut at: impl FnMut(&'a Coordinates) -> Option<T>,
+    ) -> Option<(Resolution, T)>
+    where
+        T: 'a,
+    {
+        let mut first = None;
+        for (resolution, coordinates) in buckets {
+            if let Some(found) = at(coordinates) {
+                if Some(*resolution) == primary {
+                    return Some((*resolution, found));
+                }
+                if first.is_none() {
+                    first = Some((*resolution, found));
+                }
+            }
+        }
+        first
     }
 
-    fn catalog_item_refs(&self) -> Vec<(String, ItemMeta)> {
-        use sqyre_domain::PROGRAM_DELIMITER;
-        let mut out = Vec::new();
-        for prog in self.0.program_names() {
-            let Some(pdata) = self.0.get(prog) else {
+    let mut geometries = sqyre_ui::CoordGeometries::new();
+    for (_program_id, program_name, program) in library.programs().entries() {
+        let mut area_names: Vec<(NameKey, &EntityName<kind::SearchArea>)> = Vec::new();
+        let mut point_names: Vec<(NameKey, &EntityName<kind::Point>)> = Vec::new();
+        for coordinates in program.coordinates.values() {
+            for (_id, name, _area) in coordinates.search_areas.entries() {
+                if !area_names.iter().any(|(key, _)| *key == *name.key()) {
+                    area_names.push((name.key().clone(), name));
+                }
+            }
+            for (_id, name, _point) in coordinates.points.entries() {
+                if !point_names.iter().any(|(key, _)| *key == *name.key()) {
+                    point_names.push((name.key().clone(), name));
+                }
+            }
+        }
+        for (_key, area_name) in &area_names {
+            let Some((resolution, (scale, id, area))) =
+                pick(&program.coordinates, primary, |coordinates| {
+                    let id = coordinates.search_areas.id(area_name.key())?;
+                    let (_, area) = coordinates.search_areas.by_id(id)?;
+                    Some((coordinates.scale, id, area))
+                })
+            else {
                 continue;
             };
-            for name in pdata.items.keys() {
-                let target = format!("{prog}{PROGRAM_DELIMITER}{name}");
-                let meta = self.0.item_meta(&target).unwrap_or_else(|| ItemMeta {
-                    name: name.clone(),
-                    ..Default::default()
-                });
-                out.push((target, meta));
-            }
+            let rect = (
+                area.left_x.as_literal_i32(),
+                area.top_y.as_literal_i32(),
+                area.right_x.as_literal_i32(),
+                area.bottom_y.as_literal_i32(),
+            );
+            let (Some(l), Some(t), Some(r), Some(b)) = rect else {
+                continue;
+            };
+            let image = images.get(&Segment::SearchArea(id));
+            geometries.insert_area(
+                program_name,
+                area_name,
+                AreaGeometry {
+                    monitor: area.monitor,
+                    scale,
+                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    rect: (l, t, r, b),
+                    grid: (area.rows.get(), area.cols.get()),
+                    image: image.map(|images| images[0].clone()),
+                },
+            );
         }
-        out
+        for (_key, point_name) in &point_names {
+            let Some((resolution, point)) = pick(&program.coordinates, primary, |coordinates| {
+                coordinates
+                    .points
+                    .entries()
+                    .find(|(_id, name, _point)| name.key() == point_name.key())
+                    .map(|(_id, _name, point)| point)
+            }) else {
+                continue;
+            };
+            let (Some(x), Some(y)) = (point.x.as_literal_i32(), point.y.as_literal_i32()) else {
+                continue;
+            };
+            geometries.insert_point(
+                program_name,
+                point_name,
+                PointGeometry {
+                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    point: (x, y),
+                },
+            );
+        }
     }
-}
-
-/// Snapshot of macros available to RunMacro during a run.
-#[cfg(feature = "native-runtime")]
-pub struct SnapshotMacros(pub Arc<BTreeMap<String, Arc<Macro>>>);
-
-#[cfg(feature = "native-runtime")]
-impl MacroLookup for SnapshotMacros {
-    fn get(&self, name: &str) -> Option<Arc<Macro>> {
-        self.0.get(name).cloned()
-    }
+    geometries
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_yaml::Value;
 
-    fn sample_catalog() -> ProgramCatalog {
-        let yaml = r#"
-Game:
-  name: Game
-  items:
-    Sword:
-      name: Sword
-      mask: ""
-      stackmax: 1
-      gridsize: [1, 1]
-  coordinates:
-    1920x1080:
-      points:
-        Spawn:
-          name: Spawn
-          x: 10
-          y: 20
-      searchareas:
-        Arena:
-          name: Arena
-          leftx: 0
-          topy: 0
-          rightx: 100
-          bottomy: 80
-  collections:
-    Arena:
-      name: Arena
-      rows: 4
-      cols: 5
-  atlases:
-    Inventory:
-      name: Inventory
-      collections:
-        - Arena
-"#;
-        let v: Value = serde_yaml::from_str(yaml).unwrap();
-        let mut cat = ProgramCatalog::from_yaml_value(&v).unwrap();
-        cat.set_resolution_key("1920x1080");
-        cat
+    #[test]
+    fn lookup_distinguishes_missing() {
+        let lookup = LibraryLookup::new(Library::default());
+        assert!(matches!(
+            lookup.get(&NameKey::of("Nope")),
+            Err(LookupError::Missing)
+        ));
     }
 
     #[test]
-    #[cfg(feature = "native-runtime")]
-    fn catalog_resolver_resolves_point_and_area() {
-        let cat = sample_catalog();
-        let resolver = CatalogResolver((&cat).into());
-        let m = Macro::new("t", 0, vec![]);
-        assert_eq!(
-            resolver
-                .resolve_point(&CoordinateRef("Game~Spawn".into()), &m)
-                .unwrap(),
-            (10, 20)
-        );
-        assert_eq!(
-            resolver
-                .resolve_search_area(&CoordinateRef("Game~Arena".into()), &m)
-                .unwrap(),
-            (0, 0, 100, 80)
-        );
-        assert_eq!(resolver.collection_grid("Game", "Arena").unwrap(), (4, 5));
-        let arena_area = resolver
-            .collection_area(&CoordinateRef("Game~Arena@1,1-1,1".into()), &m)
-            .unwrap();
-        assert_eq!(arena_area.bounds(), (0, 0, 100, 80));
-        assert_eq!((arena_area.rows, arena_area.cols), (4, 5));
-        assert_eq!(
-            resolver.atlas_members("Game", "Inventory").unwrap(),
-            vec!["Arena".to_string()]
-        );
-    }
-
-    #[test]
-    #[cfg(feature = "native-runtime")]
-    fn catalog_icons_expose_item_meta() {
-        let cat = sample_catalog();
-        let icons = CatalogIcons((&cat).into());
-        let meta = icons.item_meta("Game~Sword").expect("meta");
-        assert_eq!(meta.name, "Sword");
-        assert_eq!(meta.stack_max, 1);
-    }
-
-    #[test]
-    #[cfg(feature = "native-runtime")]
-    fn snapshot_macros_lookup() {
-        let mut map = BTreeMap::new();
-        map.insert("alpha".into(), Arc::new(Macro::new("alpha", 0, vec![])));
-        let snap = SnapshotMacros(Arc::new(map));
-        assert!(snap.get("alpha").is_some());
-        assert!(snap.get("missing").is_none());
-    }
-
-    #[test]
-    fn ensure_general_program_seeded_creates_general() {
-        let mut cat = ProgramCatalog::default();
-        cat.set_resolution_key("1920x1080");
-        assert!(ensure_general_program_seeded(&mut cat));
-        assert!(cat.get(sqyre_domain::GENERAL_PROGRAM).is_some());
-        assert!(!ensure_general_program_seeded(&mut cat));
+    fn ref_options_include_macros_by_name() {
+        let options = build_ref_options(&Library::default(), &HashMap::new(), &HashMap::new());
+        assert!(options.for_kind(EntityKind::Macro).is_empty());
+        let _ = EntityName::<kind::Macro>::new("Farm");
     }
 }

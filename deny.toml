@@ -64,6 +64,179 @@ highlight = "all"
 workspace-default-features = "allow"
 external-default-features = "allow"
 
+# The app and overlay may name the platform crates.
+# The architecture suite checks the same edges.
+
+# egui is limited to sqyre-ui / sqyre-overlay.
+[[bans.deny]]
+name = "egui"
+wrappers = [
+  "eframe",
+  "egui-phosphor",
+  "egui-wgpu",
+  "egui-winit",
+  "egui_glow",
+  "egui_kittest",
+  "egui_ltreeview",
+  "sqyre-overlay",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-android"
+wrappers = [
+  "sqyre-capture",
+  "sqyre-input",
+  "sqyre-probe",
+  "sqyre-app",
+  "sqyre-overlay",
+]
+
+[[bans.deny]]
+name = "sqyre-capture"
+wrappers = [
+  "sqyre-hotkeys",
+  "sqyre-input",
+  "sqyre-app",
+  "sqyre-overlay",
+  "sqyre-probe",
+]
+
+[[bans.deny]]
+name = "sqyre-hotkeys"
+wrappers = [
+  "sqyre-app",
+  "sqyre-overlay",
+  "sqyre-probe",
+]
+
+[[bans.deny]]
+name = "sqyre-input"
+wrappers = [
+  "sqyre-app",
+]
+
+[[bans.deny]]
+name = "sqyre-match"
+wrappers = [
+  "sqyre-vision",
+]
+
+# Layer edges (structure/README.md Target): each crate names the crates
+# that may depend on it; a crate created later adds itself.
+# A crate gets its row with its first dependent (an empty list bans it).
+[[bans.deny]]
+name = "sqyre-bridges"
+wrappers = [
+  "sqyre-hotkeys",
+  "sqyre-app",
+  "sqyre-overlay",
+]
+
+[[bans.deny]]
+name = "sqyre-domain"
+wrappers = [
+  "sqyre-android",
+  "sqyre-capture",
+  "sqyre-hotkeys",
+  "sqyre-input",
+  "sqyre-match",
+  "sqyre-probe",
+  "sqyre-vision",
+  "sqyre-app",
+  "sqyre-bridges",
+  "sqyre-executor",
+  "sqyre-overlay",
+  "sqyre-persist",
+  "sqyre-ports",
+  "sqyre-serialize",
+  "sqyre-ui",
+  "sqyre-validate",
+]
+
+[[bans.deny]]
+name = "sqyre-executor"
+wrappers = [
+  "sqyre-app",
+]
+
+[[bans.deny]]
+name = "sqyre-fields-derive"
+wrappers = [
+  "sqyre-domain",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-persist"
+wrappers = [
+  "sqyre-app",
+  "sqyre-overlay",
+]
+
+[[bans.deny]]
+name = "sqyre-ports"
+wrappers = [
+  "sqyre-capture",
+  "sqyre-input",
+  "sqyre-probe",
+  "sqyre-vision",
+  "sqyre-app",
+  "sqyre-bridges",
+  "sqyre-executor",
+  "sqyre-overlay",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-serialize"
+wrappers = [
+  "sqyre-app",
+  "sqyre-persist",
+]
+
+[[bans.deny]]
+name = "sqyre-theme"
+wrappers = [
+  "sqyre-app",
+  "sqyre-overlay",
+  "sqyre-ui",
+]
+
+[[bans.deny]]
+name = "sqyre-ui"
+wrappers = [
+  "sqyre-app",
+]
+
+[[bans.deny]]
+name = "sqyre-validate"
+wrappers = [
+  "sqyre-app",
+  "sqyre-executor",
+  "sqyre-persist",
+  "sqyre-ports",
+  "sqyre-serialize",
+]
+
+[[bans.deny]]
+name = "sqyre-probe"
+wrappers = [
+  "sqyre-app",
+]
+
+[[bans.deny]]
+name = "sqyre-vision"
+wrappers = [
+  "sqyre-app",
+]
+
+# Win32 goes through the `windows` crate, never `winapi`. criterion's
+# page_size is the one third-party user.
+[[bans.deny]]
+name = "winapi"
+wrappers = ["page_size"]
+
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"

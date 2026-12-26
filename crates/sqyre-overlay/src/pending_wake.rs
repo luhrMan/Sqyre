@@ -1,48 +1,74 @@
-//! Wake the egui loop when an overlay click is queued.
+//! Wake the app loop when an overlay click is queued.
 //!
-//! Overlay fires only drain on a ROOT frame. On GNOME Wayland an unfocused
-//! idle window often ignores a single `request_repaint` (same as macro hotkeys),
-//! so we nudge until the shared pending queue empties.
+//! Overlay fires only drain on an app frame; a single wake can be lost on
+//! an unfocused idle window, so [`DrainWaker`] keeps nudging until the
+//! queue empties. The wake itself is a plain closure value (Decision 7):
+//! this module names no egui type.
 
-use egui::Context;
+use crate::host_common::WakeFn;
 use parking_lot::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-static NUDGING: AtomicBool = AtomicBool::new(false);
-
 const NUDGE_ITERS: u32 = 100;
-const NUDGE_MS: u64 = 20;
+const NUDGE_INTERVAL: Duration = Duration::from_millis(20);
 
-/// `request_repaint` now and keep nudging until `pending` is empty.
-pub(crate) fn wake_until_drained(ctx: &Context, pending: &Arc<Mutex<Vec<String>>>) {
-    ctx.request_repaint();
-    start_nudge(ctx.clone(), Arc::clone(pending));
+/// One nudge thread at a time per queue; declare one `static` per queue.
+pub struct DrainWaker {
+    nudging: AtomicBool,
+    thread_name: &'static str,
 }
 
-fn start_nudge(ctx: Context, pending: Arc<Mutex<Vec<String>>>) {
-    if NUDGING
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        return;
+impl DrainWaker {
+    pub const fn new(thread_name: &'static str) -> Self {
+        Self {
+            nudging: AtomicBool::new(false),
+            thread_name,
+        }
     }
-    let _ = thread::Builder::new()
-        .name("sqyre-overlay-wake".into())
-        .spawn(move || {
-            for _ in 0..NUDGE_ITERS {
-                if pending.lock().is_empty() {
-                    break;
+
+    /// Wake now and keep nudging until `pending` is empty.
+    pub fn wake_until_drained<T: Send + 'static>(
+        &'static self,
+        wake: &WakeFn,
+        pending: &Arc<Mutex<Vec<T>>>,
+    ) {
+        wake();
+        self.start_nudge(Arc::clone(wake), Arc::clone(pending));
+    }
+
+    fn start_nudge<T: Send + 'static>(&'static self, wake: WakeFn, pending: Arc<Mutex<Vec<T>>>) {
+        if self
+            .nudging
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return;
+        }
+        let spawned = thread::Builder::new()
+            .name(self.thread_name.into())
+            .spawn(move || {
+                for _ in 0..NUDGE_ITERS {
+                    if pending.lock().is_empty() {
+                        break;
+                    }
+                    wake();
+                    thread::sleep(NUDGE_INTERVAL);
                 }
-                ctx.request_repaint();
-                thread::sleep(Duration::from_millis(NUDGE_MS));
-            }
-            NUDGING.store(false, Ordering::SeqCst);
-            if !pending.lock().is_empty() {
-                ctx.request_repaint();
-                start_nudge(ctx, pending);
-            }
-        });
+                self.nudging.store(false, Ordering::SeqCst);
+                // Something may have queued while we were clearing the flag.
+                if !pending.lock().is_empty() {
+                    wake();
+                    self.start_nudge(wake, pending);
+                }
+            });
+        if spawned.is_err() {
+            self.nudging.store(false, Ordering::SeqCst);
+        }
+    }
 }
+
+/// Nudges until the shared overlay pending queue drains.
+pub(crate) static OVERLAY_WAKER: DrainWaker = DrainWaker::new("sqyre-overlay-wake");

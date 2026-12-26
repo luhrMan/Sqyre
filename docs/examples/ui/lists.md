@@ -1,0 +1,146 @@
+# Lists: one list for every list
+
+## Story
+
+Every list in Sqyre, flat or grouped, is the one list, and every grouped list and the action tree are one tree view, so ordering, filtering, grouping, selection, keys, row menus and empty states behave the same everywhere.
+
+## Rules
+
+### Rows
+
+- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
+- A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
+- The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows its icon variants, as any tooltip shows images. A cell selects, and opens its row menu, as a row does.
+- A row or picker option for something with saved images (a program, an item, an icon variant, a mask, a search area) shows them in its tooltip, each with its size in pixels and as large as a preview of it may be ([layout.md](layout.md)). One without has no such tooltip.
+- A cell of any icon grid shows only its item's icon, at its own proportions, or the Sqyre shield when the item has none; it never draws the item's name, which is its accessible name.
+- An item with several icon variants shows each in turn, one a second, wherever its icon shows in a grid; the cell never changes size.
+- A row may have a row menu of its commands ([shell.md](shell.md)); a destructive one asks first ([surfaces.md](surfaces.md)).
+- **Disable.** Wherever a row can be disabled (list rows, atlas members, actions), Disable keeps it in place, shows it disabled, and skips it wherever it would be used; its menu entry becomes **Enable**, which puts it back.
+- A cell may be outlined by what it is (Image Search items: included ones in the run-start colour, excluded ones in the run-stop colour).
+
+### Order
+
+- Reversing a list reverses its groups too; a trailing group (the macro list's Untagged) stays at the end, and the selected row stays selected and in view.
+- The Data Editor's items sort by name, size or tags. Items that tie are in name order, whatever their case.
+- A list with its own order keeps it and offers no sort: action logs (in log order), Add Action, Image Search targets (in search order), runtime variables, the window picker and the hotkey chooser.
+
+### Filter
+
+- A list that can grow past a screenful has one search row at its top: one bordered search field — magnifier inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (sort, expand or collapse all, refresh) after it. The row is always there.
+- A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and lists its matches A–Z.
+- A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
+- An empty list says what it would hold ("No macros yet"); a filter that matches nothing says so ("No match for …").
+
+### Groups
+
+- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
+- A list may gather rows that have no group into a trailing named group (the macro list's Untagged).
+
+### Nesting
+
+- Each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one. A closed or empty one has none.
+- A guide is in its row's colour, bright enough to read on the panel: the accent for a group, the action type's for an action ([action-tree.md](action-tree.md)). The guide the selected row hangs from is brighter and thicker.
+
+### Selection and keys
+
+- A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
+- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
+
+## Examples
+
+### Rows
+
+- the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
+  `Test: crates/sqyre-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
+  `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
+- the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too, its tooltip saying each reason
+  `Test: crates/sqyre-app/src/tests.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
+- the one where an action of Farm has a problem, and Barn then Farm is selected while the settings cannot be saved → the action's row is marked again
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved`
+- the one where saving point Close fails, and the points are then searched for "clo" → its row is still marked
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::searching_a_list_keeps_the_problem_marks_of_its_rows`
+- the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_saved_program_icon_reaches_the_program_list_row`
+  `Test: crates/sqyre-ui/src/view.rs::program_icons_answer_by_name_key_and_freshen`
+- the one where a row leads with a program icon → it is wider than the same label plain, paints the icon beside the label, and still clicks by its label
+  `Test: crates/sqyre-ui/src/test.rs::a_row_with_a_program_icon_keeps_its_label_and_click`
+  `Test: crates/sqyre-ui/src/widgets/list.rs::a_row_with_an_icon_is_wider_than_the_same_label_plain`
+
+- the one where mask Round has an image and mask Bare has none → hovering Round's row shows the image's size under it, hovering Bare's shows nothing, and only Round's picker option has an image
+  `Test: crates/sqyre-app/src/data/images/tests.rs::a_saved_image_shows_in_the_tooltip_of_its_row_and_option`
+- the one where Bag has icon variants and Rope has none → the item grid holds a cell named for each, and clicking a cell selects its item
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_item_grid_shows_every_item_and_selects_by_click`
+- the one where an item has no icon → its cell draws an image and no text
+  `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::a_cell_without_an_icon_draws_the_shield_and_no_text`
+- the one where an item has three icon variants → its cell shows each in turn, one a second, then the first again; an item with one keeps it
+  `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::variants_take_turns_each_second`
+
+### Order
+
+- the one where a grouped macro list is reversed with a macro selected → the named groups reverse their order, the trailing Untagged group stays at the end, and the selection stays on the same macro
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
+- the one where Game's items Zebra, apple and Mango are one cell each, without tags → by size or by tags they show as apple, Mango, Zebra
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case`
+- the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
+  `Test: crates/sqyre-app/src/macros/variables/tests.rs::runtime_variables_keep_their_snapshot_order`  
+  `Test: crates/sqyre-domain/src/action/meta.rs::table_is_every_type_in_order`
+- the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order with no sort
+  `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
+
+### Filter
+
+- the one where a filter query is typed in another case, spaces around it → rows whose label or keywords hold it as a case-folding subsequence stay; the command palette's matches list A–Z the same way
+  `Test: crates/sqyre-ui/src/widgets/list.rs::filter_matches_casefolded_subsequence_trimmed`
+  `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`
+- the one where no macros exist, then a filter matches none of them → the list says "No macros yet", then 'No match for "farm"'
+  `Test: crates/sqyre-app/src/tests.rs::empty_and_no_match_states_say_so`
+- the one where a search row holds a query → its Clear button empties the query
+  `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+- the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::search_row_expand_and_collapse_all_toggle_every_group`
+- the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
+- the one where the settings search is given "advanced" → sections holding advanced settings stay (Sound and Permissions go), General stands selected, and its Worker threads knob shows in the right panel
+  `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_for_advanced_finds_sections_holding_advanced_knobs`
+
+### Groups
+
+- the one where macros are tagged Farm/Wheat → nested group headers show their counts, and collapsing a group hides its subtree for the session
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_groups_by_tag_path_and_collapses`
+- the one where macros have no tag → they gather in a trailing Untagged group at the end of the list
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_groups_by_tag_path_and_collapses`
+- the one where a group is collapsed and the app is reopened over the same data → the group is expanded again, its open state never saved
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::collapsed_groups_are_not_saved`
+- the one where Game is bound with a saved icon and tagged Farm, and macros are tagged Game, Game/raid and Farm → the Game and Farm group headers lead with Game's icon, and raid's header carries none
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_group_headers_carry_their_programs_icon`
+- the one where headers are compact and only Game has an icon → Game's header is its icon and count, and Longish's keeps its name
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_compact_header_shows_its_icon_and_count_and_keeps_its_name`
+
+### Nesting
+
+- the one where a loop holds a search with two actions inside and then a third action → the loop's guide branches to the search and the third action, the search's to its two, and selecting one of those two brightens the search's guide alone
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::a_guide_branches_to_the_rows_directly_inside`
+- the one where that search is closed → its guide goes and the loop's still reaches the third action
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::a_closed_row_has_no_guide`
+
+### Selection and keys
+
+- the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+- the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
+- the one where the settings search hides the selected section, and ↓ or ↑ is pressed on a shown one → ↓ selects the first section shown and ↑ the last
+  `Test: crates/sqyre-app/src/settings/tests.rs::arrows_start_at_the_ends_when_the_search_hides_the_section`
+- the one where seven items stand three to a grid row and ↓, ↑, → and ← are pressed → ↓ and ↑ stay in the column and wrap within it, → from the last item reaches the first, and ← goes back
+  `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_and_wrap`
+- the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::an_outside_selection_scrolls_into_view`
+- the one where the palette stands on its last row and ↓ is pressed, then ↑ → the selection wraps to the first row and back to the last
+  `Test: crates/sqyre-ui/src/test.rs::palette_arrows_move_and_enter_picks`
+- the one where a `{sco` field offers scone and score, and ↓ ↓ ↑ Enter are pressed → the highlight wraps down to score, back to scone, up to score, and Enter picks it, leaving "plus {score}"
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::brace_completion_arrows_wrap_and_enter_picks`
+
+## Out of scope
+
+- The action tree's own rules: Else branches and where actions may go (see [action-tree.md](action-tree.md))
+- Which settings a settings search finds (see [settings-preferences.md](settings-preferences.md))

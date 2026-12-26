@@ -1,30 +1,30 @@
-//! Blurred-template and resized-mask cache.
+//! Blurred-template and prepared-template cache.
 //!
 //! Entries are keyed by path (+ blur kernel / size / method). Hot lookups trust
-//! cached entries without `stat`; disk edits must call the invalidate helpers
-//! (or [`clear_search_cache`] after a macro). The cache is process-global for
-//! reuse within a macro; call [`clear_search_cache`] when a run finishes so
-//! peak RSS can be released (also clears Rayon FFT/direct TLS via
+//! cached entries without `stat`, so an edit on disk is seen only after
+//! [`clear_search_cache`]. The cache is process-global for reuse within a
+//! macro; call [`clear_search_cache`] when a run finishes so peak RSS can be
+//! released (also clears Rayon FFT/direct TLS via
 //! [`sqyre_match::clear_match_scratch`]).
 
-use crate::image_util::{flip_image_buf, flip_mask_u8, load_rgb_image, mask_as_u8, resize_mask};
-use parking_lot::{Mutex, RwLock};
-use sqyre_domain::{MatchMethod, PlaneFlip};
+use crate::image_util::{flip_image_buf, load_rgb_image};
+use crate::VisionError;
+use parking_lot::RwLock;
+use sqyre_domain::{Mask, PlaneFlip};
+use sqyre_match::MatchMethod;
 use sqyre_match::{blur_image_owned, prepare_template, ImageBuf, PreparedTemplate};
-use sqyre_ports::PortError;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
-/// Soft cap on cached template + mask + prepared-template bytes (evict oldest on insert).
+/// Soft cap on cached template + prepared-template bytes (evict oldest on insert).
 const MAX_CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy)]
 enum EntryKind {
     Template,
-    Mask,
     Prepared,
 }
 
@@ -46,23 +46,12 @@ struct TemplateEntry {
     last_used: AtomicU64,
 }
 
-struct MaskEntry {
-    /// CV_8U-style bytes, length `width * height`.
-    mask: Arc<Vec<u8>>,
-    mod_time: SystemTime,
-    bytes: usize,
-    last_used: AtomicU64,
-}
-
 /// Packed/sparse template samples for a (template, mask, method) triple — the
 /// per-match-attempt work `build_packed_template` + `SparseTemplate::from_packed`
 /// would otherwise redo on every match attempt against the same icon.
 struct PreparedEntry {
     prepared: Arc<PreparedTemplate>,
-    icon_path: std::path::PathBuf,
-    mask_path: Option<std::path::PathBuf>,
     tmpl_mod_time: SystemTime,
-    mask_mod_time: Option<SystemTime>,
     blur_kernel: i32,
     bytes: usize,
     last_used: AtomicU64,
@@ -71,21 +60,20 @@ struct PreparedEntry {
 #[derive(Default)]
 struct SearchCache {
     templates: HashMap<String, TemplateEntry>,
-    image_masks: HashMap<String, MaskEntry>,
     prepared: HashMap<String, PreparedEntry>,
     bytes: usize,
 }
 
+/// Searches that run at the same time may each build an entry that is not kept
+/// yet; every insert answers with the first one, so they share it. Nothing
+/// waits for another's build: a build uses the Rayon pool, and a pool worker
+/// that waits there can take up a second search needing the same entry, which
+/// would wait for its own thread.
 impl SearchCache {
     fn remove_key(&mut self, kind: EntryKind, key: &str) {
         match kind {
             EntryKind::Template => {
                 if let Some(e) = self.templates.remove(key) {
-                    self.bytes = self.bytes.saturating_sub(e.bytes);
-                }
-            }
-            EntryKind::Mask => {
-                if let Some(e) = self.image_masks.remove(key) {
                     self.bytes = self.bytes.saturating_sub(e.bytes);
                 }
             }
@@ -114,14 +102,6 @@ impl SearchCache {
                 k,
             );
         }
-        for (k, e) in &self.image_masks {
-            consider(
-                &mut best,
-                e.last_used.load(Ordering::Relaxed),
-                EntryKind::Mask,
-                k,
-            );
-        }
         for (k, e) in &self.prepared {
             consider(
                 &mut best,
@@ -142,30 +122,34 @@ impl SearchCache {
         }
     }
 
-    fn insert_template(&mut self, key: String, entry: TemplateEntry) {
+    fn insert_template(&mut self, key: String, entry: TemplateEntry) -> Arc<ImageBuf> {
+        let held = self.templates.get(&key);
+        if let Some(held) = held.filter(|held| held.mod_time == entry.mod_time) {
+            return Arc::clone(&held.blurred);
+        }
         self.remove_key(EntryKind::Template, &key);
         self.evict_until_fits(entry.bytes);
         self.bytes += entry.bytes;
+        let kept = Arc::clone(&entry.blurred);
         self.templates.insert(key, entry);
+        kept
     }
 
-    fn insert_mask(&mut self, key: String, entry: MaskEntry) {
-        self.remove_key(EntryKind::Mask, &key);
-        self.evict_until_fits(entry.bytes);
-        self.bytes += entry.bytes;
-        self.image_masks.insert(key, entry);
-    }
-
-    fn insert_prepared(&mut self, key: String, entry: PreparedEntry) {
+    fn insert_prepared(&mut self, key: String, entry: PreparedEntry) -> Arc<PreparedTemplate> {
+        let held = self.prepared.get(&key);
+        if let Some(held) = held.filter(|held| held.tmpl_mod_time == entry.tmpl_mod_time) {
+            return Arc::clone(&held.prepared);
+        }
         self.remove_key(EntryKind::Prepared, &key);
         self.evict_until_fits(entry.bytes);
         self.bytes += entry.bytes;
+        let kept = Arc::clone(&entry.prepared);
         self.prepared.insert(key, entry);
+        kept
     }
 
     fn clear(&mut self) {
         self.templates.clear();
-        self.image_masks.clear();
         self.prepared.clear();
         self.bytes = 0;
     }
@@ -176,61 +160,23 @@ fn cache() -> &'static RwLock<SearchCache> {
     CACHE.get_or_init(|| RwLock::new(SearchCache::default()))
 }
 
-/// Per-key gates so parallel variant jobs do not stampede the same cold load.
-fn template_inflight() -> &'static Mutex<HashMap<String, Arc<Mutex<()>>>> {
-    static GATES: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
-    GATES.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn mask_inflight() -> &'static Mutex<HashMap<String, Arc<Mutex<()>>>> {
-    static GATES: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
-    GATES.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn prepared_inflight() -> &'static Mutex<HashMap<String, Arc<Mutex<()>>>> {
-    static GATES: OnceLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = OnceLock::new();
-    GATES.get_or_init(|| Mutex::new(HashMap::new()))
-}
-
-fn inflight_gate(
-    map: &'static Mutex<HashMap<String, Arc<Mutex<()>>>>,
-    key: &str,
-) -> Arc<Mutex<()>> {
-    let mut gates = map.lock();
-    Arc::clone(
-        gates
-            .entry(key.to_string())
-            .or_insert_with(|| Arc::new(Mutex::new(()))),
-    )
-}
-
-fn drop_inflight_gate(map: &'static Mutex<HashMap<String, Arc<Mutex<()>>>>, key: &str) {
-    map.lock().remove(key);
-}
-
 fn template_cache_key(path: &Path, blur_kernel: i32, plane_flip: PlaneFlip) -> String {
     format!("{}\0{blur_kernel}\0{plane_flip:?}", path.display())
 }
 
-fn mask_cache_key(path: &Path, rows: usize, cols: usize, plane_flip: PlaneFlip) -> String {
-    format!("{}\0{rows}\0{cols}\0{plane_flip:?}", path.display())
-}
-
 /// Prepared-template cache key: template identity (path + blur + flip) is the same as
-/// [`template_cache_key`]; mask path and match method also select distinct packing.
+/// [`template_cache_key`]; the mask's settings and the match method also select
+/// distinct packing, so an edited mask is never answered from the old one.
 fn prepared_cache_key(
     icon_path: &Path,
     blur_kernel: i32,
     plane_flip: PlaneFlip,
-    mask_path: Option<&Path>,
+    mask: Option<&Mask>,
     method: MatchMethod,
 ) -> String {
-    let mask_part = mask_path.map(|p| p.display().to_string());
     format!(
-        "{}\0{blur_kernel}\0{plane_flip:?}\0{:?}\0{}",
-        icon_path.display(),
-        method,
-        mask_part.as_deref().unwrap_or("")
+        "{}\0{blur_kernel}\0{plane_flip:?}\0{method:?}\0{mask:?}",
+        icon_path.display()
     )
 }
 
@@ -241,10 +187,9 @@ fn file_mtime(path: &Path) -> Option<SystemTime> {
 /// Snapshot of process-global search-cache occupancy (for leak / RSS diagnostics).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct SearchCacheStats {
-    /// Approximate retained bytes across templates, masks, and prepared entries.
+    /// Approximate retained bytes across templates and prepared entries.
     pub bytes: usize,
     pub templates: usize,
-    pub masks: usize,
     pub prepared: usize,
 }
 
@@ -254,29 +199,26 @@ pub fn search_cache_stats() -> SearchCacheStats {
     SearchCacheStats {
         bytes: guard.bytes,
         templates: guard.templates.len(),
-        masks: guard.image_masks.len(),
         prepared: guard.prepared.len(),
     }
 }
 
-/// Clears all cached templates, masks, and prepared templates (call after a macro finishes).
+/// Clears all cached and prepared templates (call after a macro finishes).
 ///
 /// Also releases per-Rayon-worker FFT/direct match scratch so peak DFT buffers do not
 /// keep process RSS ratcheted across runs.
 pub fn clear_search_cache() {
     cache().write().clear();
-    template_inflight().lock().clear();
-    mask_inflight().lock().clear();
-    prepared_inflight().lock().clear();
     sqyre_match::clear_match_scratch();
 }
 
-/// Clears all cached templates and masks (tests).
+/// Clears all cached templates (tests).
 pub fn reset_search_cache_for_testing() {
     clear_search_cache();
 }
 
-/// Serializes tests that share the process-global search cache.
+/// Serializes tests that share the process-global search cache: every test
+/// that searches for an icon takes it, or it adds entries while another counts.
 pub fn with_search_cache_test_lock<R>(f: impl FnOnce() -> R) -> R {
     use parking_lot::Mutex;
     use std::sync::OnceLock;
@@ -284,58 +226,6 @@ pub fn with_search_cache_test_lock<R>(f: impl FnOnce() -> R) -> R {
     let lock = LOCK.get_or_init(|| Mutex::new(()));
     let _guard = lock.lock();
     f()
-}
-
-/// Drop cached templates whose path starts with `icon_prefix` (item or program icons dir).
-pub fn invalidate_search_templates_under(icon_prefix: &Path) {
-    let prefix = icon_prefix.to_string_lossy();
-    let mut guard = cache().write();
-    let keys: Vec<String> = guard
-        .templates
-        .keys()
-        .filter(|k| k.starts_with(prefix.as_ref()))
-        .cloned()
-        .collect();
-    for key in keys {
-        guard.remove_key(EntryKind::Template, &key);
-    }
-    let prepared_keys: Vec<String> = guard
-        .prepared
-        .iter()
-        .filter(|(_, e)| e.icon_path.starts_with(icon_prefix))
-        .map(|(k, _)| k.clone())
-        .collect();
-    for key in prepared_keys {
-        guard.remove_key(EntryKind::Prepared, &key);
-    }
-}
-
-/// Drop cached masks whose path starts with `mask_prefix`.
-pub fn invalidate_search_masks_under(mask_prefix: &Path) {
-    let prefix = mask_prefix.to_string_lossy();
-    let mut guard = cache().write();
-    let keys: Vec<String> = guard
-        .image_masks
-        .keys()
-        .filter(|k| k.starts_with(prefix.as_ref()))
-        .cloned()
-        .collect();
-    for key in keys {
-        guard.remove_key(EntryKind::Mask, &key);
-    }
-    let prepared_keys: Vec<String> = guard
-        .prepared
-        .iter()
-        .filter(|(_, e)| {
-            e.mask_path
-                .as_deref()
-                .is_some_and(|p| p.starts_with(mask_prefix))
-        })
-        .map(|(k, _)| k.clone())
-        .collect();
-    for key in prepared_keys {
-        guard.remove_key(EntryKind::Prepared, &key);
-    }
 }
 
 fn template_cache_hit(key: &str, mod_time: SystemTime, blur_kernel: i32) -> Option<Arc<ImageBuf>> {
@@ -350,8 +240,8 @@ fn template_cache_hit(key: &str, mod_time: SystemTime, blur_kernel: i32) -> Opti
     }
 }
 
-/// Trust a cached template without `stat` — disk edits must call
-/// [`invalidate_search_templates_under`] (or [`clear_search_cache`]).
+/// Trust a cached template without `stat`: an edit on disk is seen only after
+/// [`clear_search_cache`].
 fn template_cache_hit_trusted(key: &str, blur_kernel: i32) -> Option<Arc<ImageBuf>> {
     let guard = cache().read();
     let entry = guard.templates.get(key)?;
@@ -363,31 +253,13 @@ fn template_cache_hit_trusted(key: &str, blur_kernel: i32) -> Option<Arc<ImageBu
     }
 }
 
-fn mask_cache_hit(key: &str, mod_time: SystemTime) -> Option<Arc<Vec<u8>>> {
-    let guard = cache().read();
-    let entry = guard.image_masks.get(key)?;
-    if entry.mod_time == mod_time {
-        entry.last_used.store(next_tick(), Ordering::Relaxed);
-        Some(Arc::clone(&entry.mask))
-    } else {
-        None
-    }
-}
-
-fn mask_cache_hit_trusted(key: &str) -> Option<Arc<Vec<u8>>> {
-    let guard = cache().read();
-    let entry = guard.image_masks.get(key)?;
-    entry.last_used.store(next_tick(), Ordering::Relaxed);
-    Some(Arc::clone(&entry.mask))
-}
-
 /// Load (or reuse) a blurred template for `icon_path` at `blur_kernel`, optionally
 /// mirrored via `plane_flip` before blur.
 pub fn get_cached_blurred_template(
     icon_path: &Path,
     blur_kernel: i32,
     plane_flip: PlaneFlip,
-) -> Result<Arc<ImageBuf>, PortError> {
+) -> Result<Arc<ImageBuf>, VisionError> {
     let key = template_cache_key(icon_path, blur_kernel, plane_flip);
 
     // Hot path: skip `stat` when an entry is already present for this key.
@@ -395,112 +267,46 @@ pub fn get_cached_blurred_template(
         return Ok(hit);
     }
 
-    let mod_time = file_mtime(icon_path)
-        .ok_or_else(|| PortError::Message(format!("stat {}: missing", icon_path.display())))?;
+    let mod_time = file_mtime(icon_path).ok_or_else(|| VisionError::Missing {
+        path: icon_path.to_path_buf(),
+    })?;
 
     if let Some(hit) = template_cache_hit(&key, mod_time, blur_kernel) {
         return Ok(hit);
     }
 
-    let gate = inflight_gate(template_inflight(), &key);
-    let _busy = gate.lock();
-    // Another variant may have filled the cache while we waited.
-    if let Some(hit) = template_cache_hit_trusted(&key, blur_kernel)
-        .or_else(|| template_cache_hit(&key, mod_time, blur_kernel))
-    {
-        drop(_busy);
-        drop_inflight_gate(template_inflight(), &key);
-        return Ok(hit);
-    }
-
     let raw = load_rgb_image(icon_path)?;
     let oriented = flip_image_buf(&raw, plane_flip);
-    let blurred = Arc::new(
-        blur_image_owned(oriented, blur_kernel)
-            .map_err(|e| PortError::Message(format!("blur {}: {e}", icon_path.display())))?,
-    );
+    let blurred =
+        Arc::new(
+            blur_image_owned(oriented, blur_kernel).map_err(|source| VisionError::Blur {
+                path: icon_path.to_path_buf(),
+                source,
+            })?,
+        );
     let bytes = blurred.data.len();
 
-    cache().write().insert_template(
-        key.clone(),
+    let kept = cache().write().insert_template(
+        key,
         TemplateEntry {
-            blurred: Arc::clone(&blurred),
+            blurred,
             mod_time,
             blur_kernel,
             bytes,
             last_used: AtomicU64::new(next_tick()),
         },
     );
-    drop(_busy);
-    drop_inflight_gate(template_inflight(), &key);
-    Ok(blurred)
-}
-
-/// Load (or reuse) a file mask resized to `template_cols` × `template_rows` as CV_8U bytes,
-/// optionally mirrored via `plane_flip` to match a flipped template.
-pub fn get_cached_image_mask(
-    mask_path: &Path,
-    template_rows: usize,
-    template_cols: usize,
-    plane_flip: PlaneFlip,
-) -> Option<Arc<Vec<u8>>> {
-    let key = mask_cache_key(mask_path, template_rows, template_cols, plane_flip);
-
-    if let Some(hit) = mask_cache_hit_trusted(&key) {
-        return Some(hit);
-    }
-
-    let mod_time = file_mtime(mask_path)?;
-
-    if let Some(hit) = mask_cache_hit(&key, mod_time) {
-        return Some(hit);
-    }
-
-    let gate = inflight_gate(mask_inflight(), &key);
-    let _busy = gate.lock();
-    if let Some(hit) = mask_cache_hit_trusted(&key).or_else(|| mask_cache_hit(&key, mod_time)) {
-        drop(_busy);
-        drop_inflight_gate(mask_inflight(), &key);
-        return Some(hit);
-    }
-
-    let loaded = load_rgb_image(mask_path).ok()?;
-    let resized = resize_mask(&loaded, template_cols, template_rows);
-    let flat = mask_as_u8(&resized);
-    let mask = Arc::new(flip_mask_u8(
-        &flat,
-        template_cols,
-        template_rows,
-        plane_flip,
-    ));
-    let bytes = mask.len();
-
-    cache().write().insert_mask(
-        key.clone(),
-        MaskEntry {
-            mask: Arc::clone(&mask),
-            mod_time,
-            bytes,
-            last_used: AtomicU64::new(next_tick()),
-        },
-    );
-    drop(_busy);
-    drop_inflight_gate(mask_inflight(), &key);
-    Some(mask)
+    Ok(kept)
 }
 
 fn prepared_cache_hit(
     key: &str,
     tmpl_mod_time: SystemTime,
-    mask_mod_time: Option<SystemTime>,
     blur_kernel: i32,
 ) -> Option<Arc<PreparedTemplate>> {
     let guard = cache().read();
     let entry = guard.prepared.get(key)?;
-    if entry.tmpl_mod_time == tmpl_mod_time
-        && entry.mask_mod_time == mask_mod_time
-        && entry.blur_kernel == blur_kernel
-    {
+    if entry.tmpl_mod_time == tmpl_mod_time && entry.blur_kernel == blur_kernel {
         entry.last_used.store(next_tick(), Ordering::Relaxed);
         Some(Arc::clone(&entry.prepared))
     } else {
@@ -519,8 +325,8 @@ fn prepared_cache_hit_trusted(key: &str, blur_kernel: i32) -> Option<Arc<Prepare
     }
 }
 
-/// Load (or reuse) the packed/sparse template for `icon_path` at `blur_kernel`, masked
-/// by the (already resized) `mask` from `mask_path` if any, for `method`.
+/// Load (or reuse) the packed/sparse template for `icon_path` at `blur_kernel`, for `method`,
+/// masked by `mask` if any: its settings and the pixels it keeps of the template.
 ///
 /// Caches `build_packed_template` + `SparseTemplate::from_packed` alongside the blurred
 /// template cache, so repeated match attempts against the same icon (wait/repeat loops)
@@ -530,55 +336,50 @@ pub fn get_cached_prepared_template(
     blur_kernel: i32,
     plane_flip: PlaneFlip,
     template: &ImageBuf,
-    mask_path: Option<&Path>,
-    mask: Option<&[u8]>,
+    mask: Option<(&Mask, &[u8])>,
     method: MatchMethod,
-) -> Result<Arc<PreparedTemplate>, PortError> {
-    let key = prepared_cache_key(icon_path, blur_kernel, plane_flip, mask_path, method);
+) -> Result<Arc<PreparedTemplate>, VisionError> {
+    let key = prepared_cache_key(
+        icon_path,
+        blur_kernel,
+        plane_flip,
+        mask.map(|(m, _)| m),
+        method,
+    );
 
     if let Some(hit) = prepared_cache_hit_trusted(&key, blur_kernel) {
         return Ok(hit);
     }
 
-    let tmpl_mod_time = file_mtime(icon_path)
-        .ok_or_else(|| PortError::Message(format!("stat {}: missing", icon_path.display())))?;
-    let mask_mod_time = mask_path.and_then(file_mtime);
+    let tmpl_mod_time = file_mtime(icon_path).ok_or_else(|| VisionError::Missing {
+        path: icon_path.to_path_buf(),
+    })?;
 
-    if let Some(hit) = prepared_cache_hit(&key, tmpl_mod_time, mask_mod_time, blur_kernel) {
+    if let Some(hit) = prepared_cache_hit(&key, tmpl_mod_time, blur_kernel) {
         return Ok(hit);
     }
 
-    let gate = inflight_gate(prepared_inflight(), &key);
-    let _busy = gate.lock();
-    if let Some(hit) = prepared_cache_hit_trusted(&key, blur_kernel)
-        .or_else(|| prepared_cache_hit(&key, tmpl_mod_time, mask_mod_time, blur_kernel))
-    {
-        drop(_busy);
-        drop_inflight_gate(prepared_inflight(), &key);
-        return Ok(hit);
-    }
-
-    let prepared = Arc::new(prepare_template(template, mask, method).map_err(|e| {
-        PortError::Message(format!("prepare template {}: {e}", icon_path.display()))
-    })?);
+    let prepared = Arc::new(
+        prepare_template(template, mask.map(|(_, kept)| kept), method).map_err(|source| {
+            VisionError::Prepare {
+                path: icon_path.to_path_buf(),
+                source,
+            }
+        })?,
+    );
     let bytes = prepared.approx_bytes();
 
-    cache().write().insert_prepared(
-        key.clone(),
+    let kept = cache().write().insert_prepared(
+        key,
         PreparedEntry {
-            prepared: Arc::clone(&prepared),
-            icon_path: icon_path.to_path_buf(),
-            mask_path: mask_path.map(Path::to_path_buf),
+            prepared,
             tmpl_mod_time,
-            mask_mod_time,
             blur_kernel,
             bytes,
             last_used: AtomicU64::new(next_tick()),
         },
     );
-    drop(_busy);
-    drop_inflight_gate(prepared_inflight(), &key);
-    Ok(prepared)
+    Ok(kept)
 }
 
 #[cfg(test)]
@@ -657,7 +458,6 @@ mod tests {
                 PlaneFlip::None,
                 tmpl.as_ref(),
                 None,
-                None,
                 MatchMethod::CcoeffNormed,
             )
             .unwrap();
@@ -676,23 +476,7 @@ mod tests {
     }
 
     #[test]
-    fn invalidate_by_prefix() {
-        with_search_cache_test_lock(|| {
-            reset_search_cache_for_testing();
-            let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("icon.png");
-            write_rgb(&path, 4, 4, [1, 2, 3]);
-            let k = search_blur_kernel(0);
-            let _ = get_cached_blurred_template(&path, k, PlaneFlip::None).unwrap();
-            invalidate_search_templates_under(dir.path());
-            let a = get_cached_blurred_template(&path, k, PlaneFlip::None).unwrap();
-            let b = get_cached_blurred_template(&path, k, PlaneFlip::None).unwrap();
-            assert!(Arc::ptr_eq(&a, &b));
-        });
-    }
-
-    #[test]
-    fn parallel_misses_single_flight() {
+    fn parallel_misses_share_one_template() {
         with_search_cache_test_lock(|| {
             reset_search_cache_for_testing();
             let dir = tempfile::tempdir().unwrap();

@@ -21,14 +21,16 @@ pub use error::AndroidError;
 pub use frame::{Frame, FrameLayout, FrameStore, Projection, ShotRequest, DEMAND_WINDOW};
 pub use insets::{InsetStore, Insets};
 pub use overlay_input::{
-    clear_overlay_input_handlers, clear_overlay_run_handler, request_overlay_run,
-    set_overlay_run_handler,
+    clear_overlay_input_handlers, request_overlay_run, set_overlay_run_handler,
 };
 pub use picks::DocumentPicks;
 pub use pointer::{
     Gesture, PointerError, PointerPlanner, LONG_PRESS_MS, MAX_GESTURE_MS, SCROLL_MS, TAP_MS,
 };
-pub use screenshot::{enter_screenshot_capture, prefer_screenshot, shot_delay, ScreenshotGuard};
+pub use screenshot::{
+    enter_screenshot_capture, prefer_screenshot, screenshots_keep_up, shot_delay, ScreenshotGuard,
+};
+pub use sqyre_domain::MouseButton;
 
 use parking_lot::Mutex;
 use std::sync::Arc;

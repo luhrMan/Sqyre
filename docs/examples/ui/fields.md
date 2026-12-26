@@ -1,0 +1,157 @@
+# Fields: every field edits, checks, saves and shows one way
+
+## Story
+
+Every form in Sqyre (an action, a macro, a program entity, a setting) is built from its type's fields, so a field of one kind edits, checks, saves and shows the same way wherever it is, and a rule about fields holds for all of them at once.
+
+## Rules
+
+### Editing
+
+- A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
+- A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item option in a picker with the item's own icon ([lists.md](lists.md)).
+- A number shows its value with its unit, to type or drag, then the brand S split into its two strokes in the accent colour: the upper increases the value and the lower decreases it. Typing, dragging and stepping stay in the field's range; a stored value outside it shows as it is until edited.
+- A field that holds tags is an entry box followed by one pill for each tag ([layout.md](layout.md)), wrapping when the row is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
+- A tag filter field is the same, but its pills say what they do: green with a `+` for a tag it includes, red with a `−` for one it excludes. Clicking a pill turns one into the other; its menu (right-click or Shift+F10) does too, or removes it. A tag is filtered on once: typing it again with the other sign changes its pill. While a tag is typed, the tags items have are offered below the box.
+
+### Alignment
+
+- Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark stands after the pair ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
+- A keys field leads its row with that field's icon, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
+- An items field leads with that field's icon, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them its items show only as icons, in cells of the item grid ([lists.md](lists.md)); a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
+
+### Checks
+
+- A check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99"); a field in a row names the row ("Prompt: set Variable in Questions 1").
+- A required field that is empty is reported as "set", "record" (keys) or "add" (rows). An empty reference (a point, search area, cell range or macro) can be saved: it is reported, and the macro won't run until it is set. Any other required field refuses saving.
+
+### Saving
+
+- A form's Save is available exactly while what it holds differs from what is saved, whichever part differs: an action's Disabled and Else count as its fields do.
+- A form holds unsaved edits only while it shows. Whatever hides it (selecting something else, another page, view or tab, closing its popup or its panel) asks first ([surfaces.md](surfaces.md#prompts)): **Save** saves them and goes on, **Discard** drops them and any problem they had and goes on, **Cancel** stays with them. A save that does not land stays with them too. There is no Revert. A reference field's picker, a recorder or a prompt over the form does not hide it, and neither does hiding Sqyre's window.
+- The same question comes before anything else that would lose unsaved edits: quitting, by the tray or by closing the window; cutting what is being edited; an Undo or Redo that removes it, where Save saves and undoes nothing; picking another macro for an overlay button; saving a macro's YAML while one of its actions is edited. A delete asks already, and says which unsaved edits go with it.
+- Spaces typed around a name stay in its field as typed; alone they are no edit, and saving drops them.
+- A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A variant's Cancel rename drops the name without asking.
+- When something else changes what a form shows (Undo, a rename), a form with no unsaved edits shows the new value; one with edits keeps them and says so.
+- A field is left out of the saved file only while it holds its default; any other value, an emptied one included, is saved as it is and reloads the same.
+- An output variable left empty writes nothing when its action runs.
+
+### Pills and tips
+
+- A row's pills and its tooltip show its fields as the form labels them, in the form's order: a choice by its label ("Right", "Tap"), a checked box by its own label ("Append"), a number with its unit ("250 ms", "12%").
+- An empty field the thing needs shows "Not set"; an unset point, search area or cell range shows "(unset)" instead; other empty fields are left out.
+
+### Variables in fields
+
+- Every field that takes a value takes `{variable}` references the same way: typing an unfinished `{…` opens suggestions of the known variables, picking one replaces just that token, and the suggestions wrap like every list ([lists.md](lists.md)). `{` after `$`, and `{{`, open nothing. The AI and YAML builders complete `@` the same way.
+- A reference to a variable the macro does not know is a warning, shown on the field and in its tooltip; it never stops a save.
+- A point, search-area or cells field holds a reference ([entities.md](entities.md#references)) or exactly one `{variable}` whose value is read as a reference when the macro runs; a variable inside other text (`Game~{name}`) is not accepted.
+- Variable names compare as names do ([entities.md](entities.md#names)): `{count}`, `{COUNT}` and `{ Count }` are one variable, and a name Sqyre sets while running is reserved in any case.
+- A variable shows as a chip wherever a value holds one, with the unknown-variable warning colour where it applies: in a pill, a tooltip, the text box it is typed in, an items field, a Prompt's question and the runtime and built-in lists of the Variables view. A variable an action writes to is a chip in its pills and tooltip too. The YAML and AI builders show plain text.
+
+## Examples
+
+- the one where an Image Search's Blur is stepped → the S's upper stroke stands right above its lower one, the upper adds 1 and the lower takes it back
+  `Test: crates/sqyre-ui/src/test.rs::a_number_entry_steps_by_the_split_s`
+- the one where "+Big Farm" is typed into a tags field twice, each ended by a comma, then "-raid night" and the field is left → it shows two pills, and clicking the first leaves only "-raid night"; macro and item tags and tag priority all do so
+  `Test: crates/sqyre-ui/src/test.rs::every_tags_field_takes_several_tags_as_pills`
+- the one where "+Big Farm", "-holy" and "-big farm" are typed as tag filters → there is one pill for each tag, both excluding; a click on holy includes it, and big farm's menu removes it
+  `Test: crates/sqyre-ui/src/test.rs::a_tag_filters_pill_flips_and_its_menu_removes_it`
+- the one where "-ra" is typed as a tag filter and items are tagged "rare" and "Rare" → "Rare" is offered once, and picking it excludes it
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::a_tag_filter_offers_the_items_tags`
+- the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
+  `Test: crates/sqyre-app/src/data/draft/tests.rs::enter_adds_each_of_a_programs_tags`
+- the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
+  `Test: crates/sqyre-domain/src/variables.rs::a_variable_is_one_name_per_key`
+- the one where a variable is declared "ROWCOUNT" or "Monitor2WIDTH" → it is a reserved name; "monitorxwidth" is not  
+  `Test: crates/sqyre-domain/src/variables.rs::builtin_names_are_reserved_in_any_case`
+- the one where a point is "{Target}" or a For Each Cell's cells are "{Area}" → each is a variable, and validation accepts it before the variable has a value  
+  `Test: crates/sqyre-domain/src/coord_ref.rs::references_parse_once_into_their_parts`  
+  `Test: crates/sqyre-validate/src/lib.rs::for_each_cell_takes_its_cells_from_a_variable`
+- the one where a saved choice holds a value its list does not offer → the file does not load, and the load error names the field and the values it allows, with nothing falling back to a default
+  `Test: crates/sqyre-serialize/src/wire_check.rs::reports_each_problem_at_its_path`
+- the one where settings hold unknown choices and out-of-range numbers → they load as written, their rows are marked unusable, and saving another change writes them back unchanged
+  `Test: crates/sqyre-persist/src/settings/mod.rs::unusable_values_load_as_written_mark_their_rows_and_save_back_unchanged`
+- the one where the settings file's colour for Wait actions is "nothex" → the Wait colour's own row is marked
+  `Test: crates/sqyre-app/src/settings/tests.rs::an_unusable_action_colour_is_reported_at_its_row`
+- the one where a Mouse Move has no point, or an Image Search's Blur is out of range → the check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99")
+  `Test: crates/sqyre-validate/src/message_snapshot.rs::message_snapshot_matches`
+- the one where a required field is empty → it is reported as "set", "record" or "add" by its kind, an empty reference can still save but the macro will not run, and any other required field refuses saving
+  `Test: crates/sqyre-validate/src/message_snapshot.rs::message_snapshot_matches`
+- the one where a form with an unsaved edit and a problem is left for another page, view, tab or selection, or its panel is closed → it asks first: Cancel stays with both, Discard goes and both are gone when back, Save goes with the edit saved (an action, a variable, an item, a program)  
+  `Test: crates/sqyre-app/src/forms/tests.rs::hiding_an_actions_form_asks_about_its_edits`  
+  `Test: crates/sqyre-app/src/forms/tests.rs::hiding_a_variables_form_asks_about_its_edits`  
+  `Test: crates/sqyre-app/src/forms/tests.rs::hiding_a_data_editor_form_asks_about_its_edits`
+- the one where Delays holds an unsaved edit and is closed, or Hotkey is opened in its place → it asks; Cancel opens Delays again with the edit, Discard goes on without it  
+  `Test: crates/sqyre-app/src/forms/tests.rs::closing_a_macro_settings_popup_asks_about_its_edits`
+- the one where a macro's, then an item's name is typed without Enter and the page is left → it asks about the name; Save renames, Discard shows the saved name  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::a_typed_name_is_asked_about`
+- the one where a space, then "Two" is typed after macro Farm's name, and a space after item Gem's → both spaces stay as typed; the macro saves as "Farm Two", and leaving Gem asks nothing
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::a_space_after_a_saved_name_stays_and_is_no_edit`
+- the one where Save is answered but the typed name is taken, or a macro is running → the page stays, with the edit and why it was not saved  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::a_save_that_does_not_land_stays`
+- the one where an action and Delays are both edited and the page is left → one question names both, and Save saves both  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::several_edits_are_one_question`
+- the one where an action is added inside one that is being edited, and Save is answered → the edit is saved and the new action is in it  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::saving_after_adding_inside_an_edited_action_keeps_both`
+- the one where Sqyre is quit from the tray, or its window closed, with an action edited → it asks, in front of other windows; Cancel stays open and calls off an update's restart, Save saves and quits  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::quitting_asks_about_unsaved_edits`  
+  `Test: crates/sqyre-ui/src/shell.rs::a_closed_window_stays_while_the_app_has_something_to_ask`
+- the one where an edited overlay button is given another macro → it asks, and Save keeps the edit on the button's new macro  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::moving_an_edited_overlay_button_asks_first`
+- the one where an edited action is deleted, cut, or its making is undone → Delete's prompt names the edits that go; the others ask, and Save instead of an Undo keeps the action  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::removing_what_is_edited_asks_or_says_so`
+- the one where Delays is edited and a delete's prompt opens over it → the delete is answered first, then the question about Delays shows  
+  `Test: crates/sqyre-app/src/unsaved/tests.rs::the_question_waits_for_a_prompt_in_front`
+- the one where an edited action's form stands beside the YAML builder, or its Search area's picker is opened → the edit is still there  
+  `Test: crates/sqyre-app/src/forms/tests.rs::what_leaves_the_form_on_show_keeps_its_edits`
+- the one where an action is saved, then Undo is pressed with its form untouched → the form shows the old value and has nothing to save  
+  `Test: crates/sqyre-app/src/forms/tests.rs::a_form_without_edits_follows_undo`
+- the one where the right panel is closed and an action is disabled from its row menu → it is saved at once  
+  `Test: crates/sqyre-app/src/forms/tests.rs::a_row_menu_edit_saves_while_the_form_is_hidden`
+- the one where a field is emptied after holding a value → only the default writes nothing; the emptied value saves as it is and reloads the same
+  `Test: crates/sqyre-domain/tests/wire_defaults.rs::every_default_writes_only_the_keys_without_one`
+- the one where an action's Disabled is checked, unchecked, then checked and saved, and Add else is checked and saved → the form is dirty, clean, then dirty until Save; each save lands
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_actions_flags_make_its_form_dirty_and_save`
+- the one where an action's output variable is left empty → running the action writes no variable
+  `Test: crates/sqyre-executor/src/text/tests.rs::an_empty_output_writes_nothing`
+- the one where a field references a variable the macro does not know → the field warns, a mark after it in its row says why on hover, saving still lands, and fixing the text clears the warning
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
+  `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
+- the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_carry_field_pills_and_tips`
+- the one where a form's fields are measured across name lengths → the pairs that begin two sections start at the same x, and the field's icon names the field
+  `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
+- the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre
+  `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_centre`
+- the one where a macro hotkey holds Ctrl, Shift and A → each key is plain text with no entry box, its remove stands right after it, and A's pair is narrower than Shift's
+  `Test: crates/sqyre-ui/src/test.rs::a_hotkeys_keys_are_text_as_wide_as_their_names`
+- the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
+- the one where a Prompt has no questions, a condition no clauses and a Set no assignments → each of those lines reads "Not set"; a For Each Row with no lists has no line for them
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::an_empty_list_reads_not_set_or_is_left_out`
+- the one where an Image Search's Items picker is open over Bag and Rope, and Bag, Rope and Bag again are clicked → the grid stays open throughout, and only Rope is picked
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_is_a_grid_that_toggles_and_stays_open`
+- the one where an Image Search holds Bag, `{loot}` and an item that is gone → Bag is an icon and the others are chips, a click on each drops it, and typing `{loot}` adds it again
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::a_click_on_a_target_drops_it_and_a_variable_is_a_chip`
+- the one where an overlay button shows while Gem is on screen → its form shows Gem's icon, and none of the selected action's items
+  `Test: crates/sqyre-app/src/data/draft/tests.rs::an_overlay_buttons_items_are_icons`
+- the one where Bag has Gold and Original icons → Bag's option and palette jump lead with Original, and in an Image Search's items Bag shows both and `Game~Bag~Gold` only Gold
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
+- the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
+- the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::brace_completion_replaces_just_the_token`
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
+- the one where a field ends in a dollar brace or a double brace → no suggestion opens
+  `Test: crates/sqyre-ui/src/widgets/combo.rs::unfinished_tokens_open_and_close_by_the_rules`
+- the one where a text box holds "{SCORE} + {gone}" and score is known → each reference has a chip, gone's in the warning colour
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::an_editors_references_have_chips`
+- the one where a Set row's pill reads "{score} + {missing}" with score declared → score chips as a known reference and missing in the warning colour, the pill's own text unchanged
+  `Test: crates/sqyre-ui/src/widgets/pill.rs::pill_runs_split_references_and_mark_the_unknown`
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_pills_with_variable_references_paint_as_chips`
+
+## Out of scope
+
+- How each action type behaves (see [action-tree.md](action-tree.md))
+- Free text editors with no fields: the YAML builder's document

@@ -1,28 +1,31 @@
-//! Macro executor with injected backends (automation + capture/match).
+//! Runs a checked macro over the run's ports (`structure/README.md`).
+//!
+//! The executor runs only a [`RunnableMacro`](sqyre_validate::RunnableMacro),
+//! the one the library checked. A run's state (its variables, the Run Macro
+//! stack, the window it focused last) is the executor's own: the macro is
+//! never written. Every service arrives in the [`RunKit`] as a ports value,
+//! so the executor names no OS and no platform crate.
 
-mod actions;
-mod backends;
-mod ctx;
+#![forbid(unsafe_code)]
+
+mod clock;
+mod coords;
+mod detect;
 mod error;
-mod log_draw;
+mod files;
+mod flow;
+mod input;
+mod kit;
 mod navigate;
-mod path_confine;
-#[cfg(test)]
-mod pipeline_tests;
-mod resolve;
 mod run;
-mod search;
-#[cfg(test)]
-pub(crate) mod test_support;
+mod text;
 
-pub use backends::*;
-pub use ctx::{ExecDeps, Executor, DEFAULT_RUN_MACRO_MAX_DEPTH, DEFAULT_WHILE_MAX_ITERATIONS};
-pub use error::{ExecError, FlowSignal, SearchError};
-pub use log_draw::{crop_match_preview, draw_rect_rgb};
-pub use run::{execute_action, execute_macro, execute_macro_with};
-pub use sqyre_ports::{
-    clear_highlights, highlight_clear, highlight_cursor, highlight_fill, lines_for,
-    ActionHighlighter, ActionLogEntry, ActionLogger, HighlightEvent, HighlightKind,
-    HighlightSnapshot, LogImage, RuntimeVarSink, SharedActionLog, SharedHighlighter,
-    SharedRuntimeVars, MAX_ENTRIES_PER_ACTION,
-};
+#[cfg(test)]
+mod test_support;
+
+pub use clock::{Clock, SystemClock};
+pub use coords::CoordError;
+pub use error::{ActionError, RunError};
+pub use files::FileError;
+pub use kit::{Launch, RunKit, RunServices};
+pub use run::run;

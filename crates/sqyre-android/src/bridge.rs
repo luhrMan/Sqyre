@@ -6,7 +6,7 @@
 
 use crate::frame::FrameLayout;
 use crate::pointer::Gesture;
-use crate::screenshot::shot_delay;
+use crate::screenshot::{shot_delay, MIN_GAP};
 use crate::{
     frames, insets, parse_app_line, parse_app_list, picks, request_continue, request_stop, status,
     AndroidError, AppIcon, Insets, LaunchableApp,
@@ -18,15 +18,11 @@ use jni::sys::{jboolean, jint};
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JValue, JavaVM, Outcome};
 use parking_lot::Mutex;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
 
 /// Time of the last screenshot that Android accepted.
 static LAST_SHOT: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// Current AOSP minimum gap. Keep in step with `sqyre_domain::SCREENSHOT_MIN_GAP_MS`.
-const MIN_GAP: std::time::Duration = std::time::Duration::from_millis(333);
 
 /// Android 11 refuses a second screenshot for a full second.
 const SLOW_GAP: std::time::Duration = std::time::Duration::from_millis(1000);
@@ -291,33 +287,6 @@ pub fn request_projection() -> Result<(), AndroidError> {
     })
 }
 
-/// Notification permission dialog shown by [`request_notifications`] and not yet answered.
-static NOTIFICATIONS_PROMPT_OPEN: AtomicBool = AtomicBool::new(false);
-
-/// Show the notification permission dialog (Android 13+). Returns `false` when there was
-/// nothing to ask, so no answer will follow.
-pub fn request_notifications() -> Result<bool, AndroidError> {
-    NOTIFICATIONS_PROMPT_OPEN.store(true, Ordering::Release);
-    let asked = with_bridge(|env, class| {
-        env.call_static_method(
-            class,
-            jni_str!("requestNotifications"),
-            jni_sig!("()Z"),
-            &[],
-        )?
-        .z()
-    });
-    if !matches!(asked, Ok(true)) {
-        NOTIFICATIONS_PROMPT_OPEN.store(false, Ordering::Release);
-    }
-    asked
-}
-
-/// True while the dialog from [`request_notifications`] is still up.
-pub fn notifications_prompt_open() -> bool {
-    NOTIFICATIONS_PROMPT_OPEN.load(Ordering::Acquire)
-}
-
 pub fn accessibility_enabled() -> Result<bool, AndroidError> {
     with_bridge(|env, class| {
         env.call_static_method(
@@ -342,21 +311,6 @@ pub fn open_accessibility_settings() -> Result<(), AndroidError> {
     })
 }
 
-/// Mirror the macro status line into the projection foreground notification, so
-/// progress stays visible in the shade while Sqyre is backgrounded.
-pub fn set_run_status(text: &str) -> Result<(), AndroidError> {
-    with_bridge(|env, class| {
-        let text = env.new_string(text)?;
-        env.call_static_method(
-            class,
-            jni_str!("setRunStatus"),
-            jni_sig!("(Ljava/lang/String;)V"),
-            &[(&text).into()],
-        )?
-        .v()
-    })
-}
-
 /// False when the user blocked Sqyre's notifications, which hides Stop and Continue.
 pub fn notifications_enabled() -> Result<bool, AndroidError> {
     with_bridge(|env, class| {
@@ -368,6 +322,24 @@ pub fn notifications_enabled() -> Result<bool, AndroidError> {
         )?
         .z()
     })
+}
+
+/// Open the system App info screen for `package`.
+///
+/// Android stores a bound program as its package name. The Files app cannot
+/// show another app's install directory, so the program-form folder uses this.
+pub fn open_app_info(package: &str) -> Result<(), AndroidError> {
+    let code = with_bridge(|env, class| {
+        let package = env.new_string(package)?;
+        env.call_static_method(
+            class,
+            jni_str!("openAppInfo"),
+            jni_sig!("(Ljava/lang/String;)I"),
+            &[(&package).into()],
+        )?
+        .i()
+    })?;
+    status::check(code)
 }
 
 pub fn open_notification_settings() -> Result<(), AndroidError> {
@@ -588,18 +560,6 @@ pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnProjectionStopped(
         frames().mark_stopped();
         Ok(())
     });
-}
-
-#[no_mangle]
-#[allow(
-    non_snake_case,
-    reason = "JNI symbol names are fixed by the Kotlin class"
-)]
-pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnNotificationsAnswered(
-    _env: EnvUnowned,
-    _class: JClass,
-) {
-    NOTIFICATIONS_PROMPT_OPEN.store(false, Ordering::Release);
 }
 
 #[no_mangle]

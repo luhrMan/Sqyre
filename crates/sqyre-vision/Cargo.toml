@@ -1,6 +1,6 @@
 [package]
 name = "sqyre-vision"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -13,7 +13,6 @@ workspace = true
 [dependencies]
 image = { workspace = true }
 parking_lot = { workspace = true }
-pulp = { workspace = true }
 rayon = { workspace = true }
 regex = { workspace = true }
 thiserror = { workspace = true }

@@ -1,10 +1,12 @@
 //! Linux window list / focus: Wayland (foreign-toplevel + AT-SPI) merged with X11.
 
-use super::{atspi_windows, foreign_toplevel, wayland_clients};
+use super::foreign_toplevel::Front;
+use super::{atspi_windows, clients, foreign_toplevel};
+use crate::linux::x11::focus as x11_focus;
 use crate::window_match::{paths_equal, titles_equal};
-use crate::x11_focus;
+use crate::AutomationError;
+use crate::WindowFocuser;
 use crate::{CaptureError, WindowInfo};
-use sqyre_ports::{AutomationError, FocusedWindow, WindowFocuser};
 
 /// Bring a window to the front by executable path + window title.
 #[derive(Debug, Default, Clone, Copy)]
@@ -13,10 +15,6 @@ pub struct OsWindowFocuser;
 impl WindowFocuser for OsWindowFocuser {
     fn focus(&self, process_path: &str, window_title: &str) -> Result<(), AutomationError> {
         activate_window(process_path, window_title)
-    }
-
-    fn focused(&self) -> Result<Option<FocusedWindow>, AutomationError> {
-        crate::focused_window_target()
     }
 }
 
@@ -31,7 +29,7 @@ pub(crate) fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
         clients.as_deref().unwrap_or(&[]),
         x11.as_deref().unwrap_or(&[]),
     ]);
-    sqyre_ports::cap_log(
+    sqyre_ports::diag::cap_log(
         "FOCUS",
         if merged.is_empty() { "fail" } else { "ok" },
         &format!(
@@ -71,18 +69,20 @@ pub(crate) fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
     Ok(merged)
 }
 
+/// The window in front, without its icon.
 pub(crate) fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     // Hybrid GNOME/etc.: X11 `_NET_ACTIVE_WINDOW` is cheap and correct for XWayland
-    // games. foreign-toplevel + AT-SPI each open a new connection and round-trip the
-    // session; doing that every overlay focus poll makes gated buttons laggy whenever
-    // an X11 window holds focus.
+    // games. The AT-SPI walk asks every running app; it is only for a compositor
+    // that does not tell which window is in front, since the overlay polls this.
     if std::env::var_os("DISPLAY").is_some() {
         if let Ok(Some(w)) = x11_focus::get_active_window() {
             return Ok(Some(w));
         }
     }
-    if let Ok(Some(w)) = foreign_toplevel::active_window() {
-        return Ok(Some(w));
+    match foreign_toplevel::front() {
+        Ok(Front::Window(w)) => return Ok(Some(w)),
+        Ok(Front::Nothing) => return Ok(None),
+        Ok(Front::Untold) | Err(_) => {}
     }
     if let Ok(Some(w)) = atspi_windows::active_window() {
         return Ok(Some(w));
@@ -107,7 +107,7 @@ pub(crate) fn activate_window(
     if let Ok(true) = atspi_windows::activate(path, title) {
         return Ok(());
     }
-    if let Ok(true) = wayland_clients::activate(path, title) {
+    if let Ok(true) = clients::activate(path, title) {
         return Ok(());
     }
     x11_focus::activate_window(path, title)
@@ -155,7 +155,7 @@ fn wayland_clients_list() -> Result<Vec<WindowInfo>, CaptureError> {
     if !crate::linux::LinuxSessionInfo::detect().has_wayland {
         return Ok(Vec::new());
     }
-    wayland_clients::list_windows()
+    clients::list_windows()
 }
 
 fn merge_window_lists(
@@ -225,64 +225,56 @@ fn is_app_id_key(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::window;
 
-    fn win(title: &str, name: &str, path: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: name.into(),
-            process_path: path.into(),
-            icon: None,
+    /// Merging two backends' lists: one entry per app window, keeping the
+    /// most useful process path.
+    #[test]
+    fn merge_window_lists_dedupes_and_picks_the_best_path() {
+        let cases = [
+            (
+                "same title and path dedupe",
+                window("Terminal", "gnome-terminal", "/usr/bin/gnome-terminal"),
+                window(
+                    "Terminal",
+                    "gnome-terminal-server",
+                    "/usr/bin/gnome-terminal",
+                ),
+                &["/usr/bin/gnome-terminal"][..],
+            ),
+            (
+                "distinct apps with one title stay apart",
+                window(
+                    "Settings",
+                    "gnome-control-center",
+                    "/usr/bin/gnome-control-center",
+                ),
+                window("Settings", "steam", "/usr/bin/steam"),
+                &["/usr/bin/gnome-control-center", "/usr/bin/steam"],
+            ),
+            (
+                "empty path filled from the other list",
+                window("Firefox", "firefox", ""),
+                window("Firefox", "firefox", "/usr/lib/firefox/firefox"),
+                &["/usr/lib/firefox/firefox"],
+            ),
+            (
+                "host exe beats app id",
+                window("Files", "nautilus", "org.gnome.Nautilus"),
+                window("Files", "nautilus", "/usr/bin/nautilus"),
+                &["/usr/bin/nautilus"],
+            ),
+            (
+                "flatpak id beats /app prefix",
+                window("Firefox", "firefox", "/app/bin/firefox"),
+                window("Firefox", "firefox", "org.mozilla.firefox"),
+                &["org.mozilla.firefox"],
+            ),
+        ];
+        for (case, a, b, paths) in cases {
+            let merged = merge_window_lists([vec![a], vec![b]]);
+            let got: Vec<_> = merged.iter().map(|w| w.process_path.as_str()).collect();
+            assert_eq!(got, paths, "{case}");
         }
-    }
-
-    #[test]
-    fn merge_dedupes_same_title_and_path() {
-        let a = vec![win("Terminal", "gnome-terminal", "/usr/bin/gnome-terminal")];
-        let b = vec![win(
-            "Terminal",
-            "gnome-terminal-server",
-            "/usr/bin/gnome-terminal",
-        )];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-    }
-
-    #[test]
-    fn merge_keeps_distinct_apps_with_same_title() {
-        let a = vec![win(
-            "Settings",
-            "gnome-control-center",
-            "/usr/bin/gnome-control-center",
-        )];
-        let b = vec![win("Settings", "steam", "/usr/bin/steam")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 2);
-    }
-
-    #[test]
-    fn merge_fills_empty_path_from_other_list() {
-        let a = vec![win("Firefox", "firefox", "")];
-        let b = vec![win("Firefox", "firefox", "/usr/lib/firefox/firefox")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].process_path, "/usr/lib/firefox/firefox");
-    }
-
-    #[test]
-    fn merge_prefers_host_exe_over_app_id() {
-        let a = vec![win("Files", "nautilus", "org.gnome.Nautilus")];
-        let b = vec![win("Files", "nautilus", "/usr/bin/nautilus")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].process_path, "/usr/bin/nautilus");
-    }
-
-    #[test]
-    fn merge_prefers_flatpak_id_over_app_prefix() {
-        let a = vec![win("Firefox", "firefox", "/app/bin/firefox")];
-        let b = vec![win("Firefox", "firefox", "org.mozilla.firefox")];
-        let merged = merge_window_lists([&a, &b]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].process_path, "org.mozilla.firefox");
     }
 }

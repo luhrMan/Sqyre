@@ -1,0 +1,21 @@
+[package]
+name = "sqyre-dev"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Developer commands behind the Makefile; never shipped"
+
+[lints]
+workspace = true
+
+[dependencies]
+proc-macro2 = { workspace = true, features = ["span-locations"] }
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqyre-update = { path = "../sqyre-update" }
+syn = { workspace = true, features = ["full", "visit"] }
+tempfile = { workspace = true }
+thiserror = { workspace = true }

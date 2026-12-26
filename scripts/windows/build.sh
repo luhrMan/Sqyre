@@ -152,7 +152,7 @@ run_native() {
   local cargo_incremental="${CARGO_INCREMENTAL:-1}"
   local profile="${SQYRE_CARGO_PROFILE:-dist}"
   mkdir -p "$REPO_ROOT/bin"
-  echo "Building Windows $profile (native, CARGO_INCREMENTAL=$cargo_incremental)…"
+  echo "Building Windows $profile (sqyre-app, native, CARGO_INCREMENTAL=$cargo_incremental)…"
   (
     cd "$REPO_ROOT"
     export CARGO_INCREMENTAL="$cargo_incremental"
@@ -337,9 +337,9 @@ run_docker() {
       echo "Compiling sqyre-app for x86_64-pc-windows-gnu (profile=$profile)…"
       # shellcheck disable=SC2086
       cargo build -p sqyre-app --profile "$profile" --target x86_64-pc-windows-gnu ${CARGO_FLAGS:-}
-      cp -f "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/${profile}/sqyre.exe" /workspace/bin/sqyre.exe
+      cp -f "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/${profile}/sqyre.exe" "/workspace/bin/sqyre.exe"
       # Strip only the shipped copy — leave cargo target/ symbols for debugging.
-      x86_64-w64-mingw32-strip --strip-unneeded /workspace/bin/sqyre.exe || true
+      x86_64-w64-mingw32-strip --strip-unneeded "/workspace/bin/sqyre.exe" || true
       if command -v sccache >/dev/null && [ -n "${RUSTC_WRAPPER:-}" ]; then
         sccache --show-stats || true
       fi

@@ -13,6 +13,8 @@ cd "$SCRIPT_DIR"
 
 # shellcheck source=scripts/lib/repo-root.sh
 . "$SCRIPT_DIR/../../../lib/repo-root.sh"
+# shellcheck source=scripts/lib/version.sh
+. "$SCRIPT_DIR/../../../lib/version.sh"
 # shellcheck source=scripts/lib/docker-host-path.sh
 . "$SCRIPT_DIR/../../../lib/docker-host-path.sh"
 
@@ -41,19 +43,7 @@ BUILD_DIR="$SCRIPT_DIR/build-dir"
 REPO_DIR="$SCRIPT_DIR/repo"
 STATE_DIR="$SCRIPT_DIR/.flatpak-builder"
 
-# Version: RELEASE_VERSION env (CI), else VERSION file, else Cargo.toml.
-APP_VERSION="${RELEASE_VERSION:-}"
-if [ -z "$APP_VERSION" ] && [ -f "$REPO_ROOT/VERSION" ]; then
-  APP_VERSION="$(tr -d '[:space:]' < "$REPO_ROOT/VERSION")"
-fi
-if [ -z "$APP_VERSION" ]; then
-  APP_VERSION="$(sed -n 's/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' \
-    "$REPO_ROOT/crates/sqyre-app/Cargo.toml" | head -1)"
-fi
-if [ -z "$APP_VERSION" ]; then
-  echo "Could not determine app version (set RELEASE_VERSION or write VERSION)" >&2
-  exit 1
-fi
+APP_VERSION="$(build_version)"
 export RELEASE_VERSION="$APP_VERSION"
 
 need_native_tools() {
@@ -95,20 +85,6 @@ ensure_ocr_models() {
   fi
 }
 
-ensure_icon() {
-  ICON="$REPO_ROOT/crates/sqyre-app/assets/icons/sqyre.png"
-  if [ ! -f "$ICON" ]; then
-    "$SCRIPT_DIR/../generate-app-icon.sh" 256
-  fi
-}
-
-ensure_cargo_sources() {
-  if [ ! -f "$SCRIPT_DIR/cargo-sources.json" ]; then
-    echo "cargo-sources.json missing; generating…"
-    "$SCRIPT_DIR/generate-cargo-sources.sh"
-  fi
-}
-
 ensure_runtimes() {
   if ! flatpak remotes --user 2>/dev/null | grep -q flathub; then
     flatpak remote-add --user --if-not-exists flathub \
@@ -135,18 +111,37 @@ ensure_runtimes() {
   fi
 }
 
+# This version's changelog section as an AppStream <release>.
+appstream_release() {
+  local notes
+  notes="$(changelog_section "${APP_VERSION%-dev}")" || return 1
+  printf '<release version="%s" date="%s">\n<description>\n' "$APP_VERSION" "$(date -u +%F)"
+  awk '
+    { gsub(/&/, "\\&amp;"); gsub(/</, "\\&lt;"); gsub(/>/, "\\&gt;"); gsub(/`/, "") }
+    /^- / { if (!list) print "<ul>"; list = 1; print "<li>" substr($0, 3) "</li>"; next }
+    NF { if (list) print "</ul>"; list = 0; sub(/^#+ /, ""); print "<p>" $0 "</p>" }
+    END { if (list) print "</ul>" }
+  ' <<<"$notes"
+  printf '</description>\n</release>\n'
+}
+
 run_native() {
   ensure_ocr_models
-  ensure_icon
-  ensure_cargo_sources
+  "$SCRIPT_DIR/generate-cargo-sources.sh"
   ensure_writable_packaging_dirs
   ensure_runtimes
 
   RECIPE_TMP="$(mktemp -p "$SCRIPT_DIR" .com.sqyre.app.XXXXXX.yml)"
-  cleanup() { rm -f "$RECIPE_TMP"; }
+  METAINFO_TMP="$(mktemp -p "$SCRIPT_DIR" .com.sqyre.app.XXXXXX.metainfo.xml)"
+  RELEASE_TMP="$(mktemp)"
+  cleanup() { rm -f "$RECIPE_TMP" "$METAINFO_TMP" "$RELEASE_TMP"; }
   trap cleanup EXIT
 
-  sed -e "s#__APP_VERSION__#${APP_VERSION}#g" "$MANIFEST_SRC" > "$RECIPE_TMP"
+  appstream_release > "$RELEASE_TMP"
+  sed -e "/__RELEASE__/{r $RELEASE_TMP" -e "d}" "$SCRIPT_DIR/${APP_ID}.metainfo.xml" > "$METAINFO_TMP"
+  sed -e "s#__APP_VERSION__#${APP_VERSION}#g" \
+      -e "s#__METAINFO__#$(basename "$METAINFO_TMP")#g" \
+      "$MANIFEST_SRC" > "$RECIPE_TMP"
 
   OUT_DIR="$REPO_ROOT/bin"
   mkdir -p "$OUT_DIR"
@@ -194,8 +189,6 @@ run_docker() {
   IMAGE="${SQYRE_FLATPAK_IMAGE:-ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08}"
 
   ensure_ocr_models
-  ensure_icon
-  ensure_cargo_sources
 
   # Persist flatpak user data across Docker runs. HOME=/tmp forced a full
   # Platform/Sdk/extension reinstall on every build (~GB + minutes).

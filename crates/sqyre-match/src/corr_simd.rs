@@ -35,7 +35,9 @@ impl PlanarF32 {
         self.width * self.height
     }
 
-    /// Interleaved `u8` RGB/gray → planar `f32` (rows in parallel).
+    /// Interleaved `u8` RGB/gray → planar `f32` (rows in parallel, but serial
+    /// on a Rayon worker: a prep shared by parallel searches is built once
+    /// under its lock, and a worker waiting there must not take up another).
     pub fn from_interleaved(img: &ImageBuf) -> Self {
         let w = img.width;
         let h = img.height;
@@ -44,7 +46,7 @@ impl PlanarF32 {
         let mut data = vec![0.0_f32; plane * ch];
         let data_addr = data.as_mut_ptr() as usize;
         let src = img.data.as_slice();
-        (0..h).into_par_iter().for_each(|y| {
+        let fill_row = |y: usize| {
             let arch = pulp_arch();
             arch.dispatch(|| {
                 for x in 0..w {
@@ -53,14 +55,19 @@ impl PlanarF32 {
                     for c in 0..ch {
                         let ptr = data_addr as *mut f32;
                         // SAFETY: `c * plane + gi < ch * plane == data.len()` and `data` outlives
-                        // the blocking par loop; each row `y` owns a disjoint `gi` range per plane.
+                        // the blocking loop; each row `y` owns a disjoint `gi` range per plane.
                         unsafe {
                             *ptr.add(c * plane + gi) = src[pi + c] as f32;
                         }
                     }
                 }
             });
-        });
+        };
+        if crate::template::on_rayon_worker() {
+            (0..h).for_each(fill_row);
+        } else {
+            (0..h).into_par_iter().for_each(fill_row);
+        }
         Self {
             data,
             width: w,

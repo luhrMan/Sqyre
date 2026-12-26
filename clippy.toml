@@ -1,0 +1,18 @@
+# Controls go through sqyre-ui's widgets (shared size, look, focus ring, tip and
+# accessible name). A control egui-specific enough to need the raw builder opts
+# out with a reasoned `#[expect(clippy::disallowed_methods)]`.
+disallowed-methods = [
+    { path = "egui::Ui::button", reason = "use a widgets:: icon button (icon_button, icon_button_kind, save_button)" },
+    { path = "egui::Ui::small_button", reason = "use a widgets:: icon button (one button size)" },
+    { path = "egui::Ui::selectable_label", reason = "use widgets::tab_button, or widgets::list::list_row for a list row" },
+    { path = "egui::Button::new", reason = "use a widgets:: icon button, or widgets::list::list_row for a list row" },
+    { path = "egui::TextEdit::singleline", reason = "use widgets::text_edit's singleline fields" },
+    { path = "egui::TextEdit::multiline", reason = "use widgets::text_edit's multiline fields" },
+    { path = "egui::Ui::checkbox", reason = "use widgets::checkbox (help tip)" },
+    { path = "egui::Checkbox::new", reason = "use widgets::checkbox (help tip)" },
+    { path = "egui::Window::new", reason = "use surface::Surface::window" },
+    { path = "egui::DragValue::new", reason = "use widgets::number / widgets::optional (steppers, one number entry)" },
+    { path = "egui::ComboBox::from_id_salt", reason = "use widgets::combo / widgets::picker" },
+    { path = "egui::ComboBox::from_label", reason = "use widgets::combo / widgets::picker" },
+    { path = "egui::ComboBox::new", reason = "use widgets::combo / widgets::picker" },
+]

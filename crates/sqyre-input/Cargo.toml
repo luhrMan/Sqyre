@@ -1,11 +1,11 @@
 [package]
 name = "sqyre-input"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "OS AutomationBackend (rustautogui lite + arboard on desktop; accessibility gestures on Android)"
+description = "OS Input: native key codes, XTest or portal EIS on Linux, SendInput on Windows, arboard on desktop; accessibility gestures on Android"
 
 [lints]
 workspace = true
@@ -14,11 +14,15 @@ workspace = true
 default = []
 
 [dependencies]
+parking_lot = { workspace = true }
+sqyre-domain = { path = "../sqyre-domain" }
 sqyre-ports = { path = "../sqyre-ports" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-rustautogui = { workspace = true }
 arboard = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+sqyre-capture = { path = "../sqyre-capture" }
 
 [target.'cfg(target_os = "android")'.dependencies]
 sqyre-android = { path = "../sqyre-android" }

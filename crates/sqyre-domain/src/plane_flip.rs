@@ -1,31 +1,18 @@
 //! Template plane-flip enum for Image Search / Match Check.
 
-use serde::{Deserialize, Serialize};
-
-/// Mirror the template across one or both axes before matching.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PlaneFlip {
-    #[default]
-    None,
-    Horizontal,
-    Vertical,
-    Both,
+crate::string_enum! {
+    /// Mirror the template across one or both axes before matching.
+    #[derive(Default, Hash)]
+    pub enum PlaneFlip {
+        #[default]
+        None = "none" => "None",
+        Horizontal = "horizontal" => "Horizontal",
+        Vertical = "vertical" => "Vertical",
+        Both = "both" => "Both",
+    }
 }
 
 impl PlaneFlip {
-    pub const ALL: [Self; 4] = [Self::None, Self::Horizontal, Self::Vertical, Self::Both];
-
-    /// Everyday name for the Plane flip combo.
-    pub fn ui_label(self) -> &'static str {
-        match self {
-            Self::None => "None",
-            Self::Horizontal => "Horizontal",
-            Self::Vertical => "Vertical",
-            Self::Both => "Both",
-        }
-    }
-
     /// Short hover hint for the combo option.
     pub fn ui_hint(self) -> &'static str {
         match self {
@@ -55,22 +42,6 @@ impl PlaneFlip {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn serde_uses_snake_case_wire_names() {
-        let yaml = serde_yaml::to_string(&PlaneFlip::Horizontal).unwrap();
-        assert_eq!(yaml.trim(), "horizontal");
-        let back: PlaneFlip = serde_yaml::from_str("both").unwrap();
-        assert_eq!(back, PlaneFlip::Both);
-    }
-
-    #[test]
-    fn every_mode_has_ui_text() {
-        for m in PlaneFlip::ALL {
-            assert!(!m.ui_label().is_empty());
-            assert!(!m.ui_hint().is_empty());
-        }
-    }
 
     #[test]
     fn both_flips_both_axes() {

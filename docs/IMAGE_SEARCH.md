@@ -16,7 +16,7 @@ In the Data Editor, each item has:
 | **Icon variants** | Extra looks (`Item~Alt.png`, …) |
 | **Cols** / **Rows** | How many collection cells this item occupies (0 counts as 1) |
 | **Stack max** | Catalog stack size (exposed as `StackMax` on a hit) |
-| **Mask** | Optional mask applied during matching |
+| **Mask** | Optional circle or rectangle left out of the icon when matching; **Inverse** keeps only that part |
 
 On a hit, builtin variables include `ItemName`, `VariantName` (empty for Original), `Cols`, `Rows`, `StackMax`, and template pixel size.
 
@@ -25,17 +25,17 @@ On a hit, builtin variables include `ItemName`, `VariantName` (empty for Origina
 **Search area** comes from the Data Editor and is one of:
 
 1. **Desktop region** — a named screen rectangle. The whole capture is searched once per item.
-2. **Collection cell range** — `Program~Collection@r1,c1-r2,c2` (1-based, inclusive). Only those cells are captured; matching uses **placements** (below).
+2. **Search-area cells** — a filled block is `Program~Name@r1,c1-r2,c2` (1-based, inclusive). The grid is that search area's rows and columns. Any other selection is sorted cells joined by `+`, such as `Program~Name@1,1+1,3+2,2`. Sqyre captures the bounding box once. A filled block is searched as that rectangle. A sparse set searches only the selected cells: Image Search builds placements from those cells, OCR blanks the holes, and Find Pixel drops hits that land in a hole.
 
 ![Two kinds of Search area](images/image-search-area-types.png)
 
-Match centers feed **Output X** / **Output Y**. Nest a **Move** to `General~Image Search Reference` (`${foundX}` / `${foundY}`) to follow each hit:
+Match centers feed **Output X** / **Output Y**. Nest a **Move** to `General~Image Search Reference` (`{foundX}` / `{foundY}`) to follow each hit:
 
 ![From hit to mouse move](images/image-search-found-to-move.png)
 
 ## Collection grids and placements
 
-A **Collection** has its own search bounds plus a **Rows** × **Cols** grid. When Image Search targets a cell range on that collection, Sqyre slides each item’s footprint through the selection **one cell at a time**. Each slide position is a **placement** (the pixel union of the covered cells).
+A **Collection** has its own search bounds plus a **Rows** × **Cols** grid. When Image Search targets cells on that collection, Sqyre slides each item’s footprint through the selection **one cell at a time**. A placement is kept only when every cell of the footprint is selected. Each slide position is a **placement** (the pixel union of the covered cells).
 
 ![Collection placements](images/image-search-collection-placements.png)
 
@@ -43,7 +43,7 @@ Examples on a selected 2×2 block:
 
 - **1×1 item** → 4 placements (every cell)
 - **2×2 item** → 1 placement (the whole block)
-- Footprint larger than the selection → no placements → that item is skipped
+- Footprint larger than the selection, or covering a cell that is not selected → no placements → that item is skipped
 
 Straddling a cell boundary does not count: a 1×1 search only accepts icons that sit inside one placement’s cells.
 

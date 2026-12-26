@@ -1,159 +1,129 @@
 //! Screen capture in absolute virtual-desktop coordinates.
 
 #[cfg(target_os = "android")]
-mod android_capture;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-mod click_fx_host;
+mod android;
+mod automation_error;
 mod error;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod grab_stub;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-mod outline_geometry;
-mod outline_rect;
+mod marks;
+#[cfg(target_os = "linux")]
+use linux::marks as platform_marks;
+#[cfg(target_os = "windows")]
+use win::marks as platform_marks;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-mod outline_stub;
-mod overlay_omit;
-mod overlay_omit_gate;
+mod marks_stub;
 mod pixel_convert;
+mod ports;
+mod rgb;
 mod selection_grab;
+mod session_desktop;
 #[macro_use]
 mod shared_run;
-#[cfg(target_os = "linux")]
-mod linux_grab;
-#[cfg(target_os = "linux")]
-mod linux_outline;
 mod stub;
 #[cfg(target_os = "windows")]
-mod win_capture;
-#[cfg(target_os = "windows")]
-mod win_focus;
-#[cfg(target_os = "windows")]
-mod win_grab;
-#[cfg(target_os = "windows")]
-mod win_outline;
-#[cfg(target_os = "windows")]
-mod win_point_markers;
+mod win;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod window_match;
-#[cfg(target_os = "linux")]
-mod x11_capture;
-#[cfg(target_os = "linux")]
-mod x11_errors;
-#[cfg(target_os = "linux")]
-mod x11_focus;
-#[cfg(target_os = "linux")]
-mod x11_grab;
-#[cfg(target_os = "linux")]
-mod x11_outline;
-#[cfg(target_os = "linux")]
-mod x11_point_markers;
-#[cfg(target_os = "linux")]
-mod x11_secondary;
-#[cfg(target_os = "linux")]
-mod x11_snapshot_overlay;
 
 mod ports_bridge;
 
-pub use error::{linux_session_capture_warning, CaptureError, NotReady};
+pub use automation_error::{AutomationError, WindowFocuser};
+pub use error::{CaptureError, NotReady};
+pub use ports::{OsCapture, OsWindows};
+pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
+pub use session_desktop::{
+    cosmic_desktop_session, LinuxSessionKind, APP_DIR_NAME, APP_ID, APP_NAME,
+};
+pub use sqyre_ports::{DesktopRect, ProcessIcon, WindowInfo};
+
+/// A window with no icon, for tests.
+#[cfg(test)]
+pub(crate) fn window(
+    title: impl Into<String>,
+    process_name: impl Into<String>,
+    process_path: impl Into<String>,
+) -> WindowInfo {
+    WindowInfo {
+        title: title.into(),
+        process_name: process_name.into(),
+        process_path: process_path.into(),
+        icon: None,
+    }
+}
 #[cfg(target_os = "linux")]
 pub use linux::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
-    shared_capturer_open_superseded, LinuxCaptureBackend, LinuxSessionInfo, LinuxSessionKind,
-    OsCapturer, SharedRunCapturer,
-};
-pub use outline_rect::OutlineRect;
-pub use overlay_omit::{
-    detection_omit_guard, detection_omit_needs_fresh_frame, overlay_buttons_in_detection,
-    overlay_capture_omitted, set_overlay_buttons_in_detection, set_overlay_omit_hook,
+    shared_capturer_open_superseded, LinuxCaptureBackend, LinuxSessionInfo, OsCapturer,
 };
 pub use pixel_convert::{
     crop_packed_rgba, crop_packed_rgba_to_rgb, strip_rgba_row_to_rgb, swizzle_row_to_rgba,
-    zpixmap_to_rgb, zpixmap_to_rgba, RgbaSrcFormat, PARALLEL_ROW_GATE,
+    zpixmap_to_rgb, zpixmap_to_rgba, PixelConvertError, RgbaSrcFormat, PARALLEL_ROW_GATE,
 };
-pub use ports_bridge::wire_ports_capture_status;
+pub use ports_bridge::portal_stream_frames;
 pub use selection_grab::GrabPoll;
-pub use stub::{NullCapturer, SolidCapturer};
+pub use stub::NullCapturer;
 
 #[cfg(target_os = "windows")]
-pub use win_capture::{
+pub use win::capture::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
-    shared_capturer_open_superseded, OsCapturer, SharedRunCapturer,
+    shared_capturer_open_superseded, OsCapturer,
 };
 
 #[cfg(target_os = "android")]
-pub use android_capture::{
+pub use android::{
     reset_shared_capturer, shared_capturer, shared_capturer_if_ready, shared_capturer_is_opening,
-    shared_capturer_open_superseded, OsCapturer, OsWindowFocuser, SharedRunCapturer,
+    shared_capturer_open_superseded, OsCapturer, OsWindowFocuser,
 };
-
-#[cfg(all(target_os = "linux", feature = "portal-capture"))]
-pub use linux::wayland::PortalEisInput;
 
 #[cfg(target_os = "linux")]
 pub use linux::wayland::layer_surface::{
     attach_argb_pixels, layer_shell_logical, layer_shell_surface_works, output_desktop_rect,
-    rects_overlap, AttachedShm, GrabAccum, LayerShellConn, OutputGeom,
+    AttachedShm, GrabAccum, LayerShellConn, OutputGeom,
 };
 #[cfg(target_os = "linux")]
-pub use linux::wayland::{
-    layer_overlay_available, layer_shell_available, prefers_layer_shell_overlay_session,
-    OsWindowFocuser,
-};
+pub use linux::wayland::{layer_overlay_available, OsWindowFocuser};
 
 #[cfg(target_os = "windows")]
-pub use win_focus::OsWindowFocuser;
+pub use win::focus::OsWindowFocuser;
 
+#[cfg(target_os = "linux")]
+pub use linux::{linux_input, LinuxInput, PortalRemoteInput, X11Input};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub use click_fx_host::ClickFxHost;
+pub use marks::{MarkSurface, OsMarkSurface};
 
 #[cfg(target_os = "linux")]
-pub use linux_outline::SelectionOutline;
-#[cfg(target_os = "linux")]
-pub use x11_outline::x11_root_pointer;
-#[cfg(target_os = "linux")]
-pub use x11_point_markers::PointMarkerOverlay;
-
-#[cfg(target_os = "windows")]
-pub use win_outline::SelectionOutline;
-#[cfg(target_os = "windows")]
-pub use win_point_markers::PointMarkerOverlay;
+pub use linux::grab::SelectionGrab;
 
 #[cfg(target_os = "linux")]
-pub use linux_grab::SelectionGrab;
-
-#[cfg(target_os = "linux")]
-pub use x11_snapshot_overlay::{FrozenFrame, FrozenSelectionOverlay};
+pub use linux::x11::selection_cover::SelectionCover;
 
 #[cfg(target_os = "windows")]
-pub use win_grab::SelectionGrab;
+pub use win::grab::SelectionGrab;
 
-/// True if `display` is a Sqyre secondary X11 connection (for winit error hooks).
-#[cfg(target_os = "linux")]
-pub fn owns_secondary_x_display(display: *mut std::ffi::c_void) -> bool {
-    x11_secondary::owns(display)
-}
-
-/// Register a Sqyre-owned X11 `Display*` so winit's error hook does not poison it.
-#[cfg(target_os = "linux")]
-pub fn register_secondary_x_display(display: *mut std::ffi::c_void) {
-    x11_secondary::register(display.cast());
-}
-
-/// Unregister after `XCloseDisplay`.
-#[cfg(target_os = "linux")]
-pub fn unregister_secondary_x_display(display: *mut std::ffi::c_void) {
-    x11_secondary::unregister(display.cast());
+/// Claim the desktop app id for this process before any portal call: move into
+/// an `app-<id>-<pid>.scope` unit so xdg-desktop-portal can derive the id, and
+/// (with `portal-capture`) register it before GlobalShortcuts caches an empty
+/// one. No-op off Linux.
+pub fn claim_app_id(app_id: &str) {
+    #[cfg(target_os = "linux")]
+    linux::app_scope::enter_app_scope(app_id);
+    #[cfg(all(target_os = "linux", feature = "portal-capture"))]
+    linux::wayland::register_portal_app_now();
+    #[cfg(not(target_os = "linux"))]
+    let _ = app_id;
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-pub use outline_stub::{ClickFxHost, PointMarkerOverlay, SelectionOutline};
+pub use marks_stub::OsMarkSurface;
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub use grab_stub::SelectionGrab;
 
-/// macOS / other: capture not implemented yet.
+/// Other platforms: capture is not implemented.
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 pub type OsCapturer = NullCapturer;
 
@@ -180,82 +150,6 @@ pub fn shared_capturer_open_superseded() -> bool {
     false
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-pub struct SharedRunCapturer(pub std::sync::Arc<OsCapturer>);
-
-#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-impl sqyre_ports::ScreenCapturer for SharedRunCapturer {
-    fn capture_monitor(
-        &mut self,
-        _display_index: i32,
-    ) -> Result<image::RgbaImage, sqyre_ports::CaptureError> {
-        Err(sqyre_ports::CaptureError::UnsupportedPlatform)
-    }
-    fn capture_rect(
-        &mut self,
-        _rect: sqyre_ports::DesktopRect,
-    ) -> Result<image::RgbaImage, sqyre_ports::CaptureError> {
-        Err(sqyre_ports::CaptureError::UnsupportedPlatform)
-    }
-    fn virtual_bounds(&mut self) -> Result<sqyre_ports::DesktopRect, sqyre_ports::CaptureError> {
-        Ok(sqyre_ports::DesktopRect {
-            x: 0,
-            y: 0,
-            w: 1,
-            h: 1,
-        })
-    }
-}
-
-/// RGBA icon extracted from an OS window or executable.
-#[derive(Debug, Clone)]
-pub struct ProcessIcon {
-    pub width: u32,
-    pub height: u32,
-    /// Unmultiplied RGBA, `width * height * 4` bytes.
-    pub rgba: Vec<u8>,
-}
-
-/// One top-level application window for Focus Window picker UI.
-#[derive(Debug, Clone)]
-pub struct WindowInfo {
-    pub title: String,
-    pub process_name: String,
-    pub process_path: String,
-    /// Best-effort OS icon (filled by [`list_open_windows`] when available).
-    pub icon: Option<ProcessIcon>,
-}
-
-impl PartialEq for WindowInfo {
-    fn eq(&self, other: &Self) -> bool {
-        self.title == other.title
-            && self.process_name == other.process_name
-            && self.process_path == other.process_path
-    }
-}
-
-impl Eq for WindowInfo {}
-
-impl WindowInfo {
-    /// Human-readable list line: `title  (name — path)`.
-    pub fn label(&self) -> String {
-        let title = self.title.trim();
-        let title = if title.is_empty() {
-            "(untitled)"
-        } else {
-            title
-        };
-        let name = self.process_name.trim();
-        let path = self.process_path.trim();
-        match (name.is_empty(), path.is_empty()) {
-            (false, false) => format!("{title}  ({name} — {path})"),
-            (false, true) => format!("{title}  ({name})"),
-            (true, false) => format!("{title}  ({path})"),
-            (true, true) => title.to_string(),
-        }
-    }
-}
-
 /// Preferred pixel size when picking among multi-resolution OS icons.
 pub const PROCESS_ICON_TARGET_PX: u32 = 48;
 
@@ -267,7 +161,7 @@ pub const PROCESS_ICON_TARGET_PX: u32 = 48;
 /// Other platforms: always `None`.
 #[cfg(target_os = "linux")]
 pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
-    if let Some(icon) = x11_focus::process_icon(process_path, window_title) {
+    if let Some(icon) = linux::x11::focus::process_icon(process_path, window_title) {
         return Some(icon);
     }
     let path = process_path.trim();
@@ -280,12 +174,12 @@ pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIco
 
 #[cfg(target_os = "windows")]
 pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
-    win_focus::process_icon(process_path, window_title)
+    win::focus::process_icon(process_path, window_title)
 }
 
 #[cfg(target_os = "android")]
 pub fn process_icon(process_path: &str, _window_title: &str) -> Option<ProcessIcon> {
-    android_capture::process_icon(process_path)
+    android::process_icon(process_path)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
@@ -310,7 +204,7 @@ fn physical_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
             }
         }
     }
-    let rects = crate::x11_capture::query_x11_monitor_rects();
+    let rects = crate::linux::x11::capture::query_x11_monitor_rects();
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), rects.clone()));
     rects
 }
@@ -358,11 +252,11 @@ pub(crate) fn with_primary_monitor_first(
 fn query_os_primary_rect() -> Option<sqyre_ports::DesktopRect> {
     #[cfg(target_os = "linux")]
     {
-        crate::x11_capture::query_x11_primary_rect()
+        crate::linux::x11::capture::query_x11_primary_rect()
     }
     #[cfg(target_os = "windows")]
     {
-        crate::win_capture::query_windows_primary_rect()
+        crate::win::capture::query_windows_primary_rect()
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
@@ -374,7 +268,6 @@ fn query_os_primary_rect() -> Option<sqyre_ports::DesktopRect> {
 /// reports **more** outputs than the portal (partial ScreenCast streams must not
 /// shrink the logical slot map and reseed General).
 pub fn preferred_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
-    wire_ports_capture_status();
     let capture = shared_capturer_nonblocking()
         .ok()
         .and_then(|c| c.monitor_rects_ref().ok())
@@ -395,36 +288,9 @@ pub fn preferred_monitor_rects() -> Vec<sqyre_ports::DesktopRect> {
     }
 }
 
-/// Sorted 1-based monitor slots from [`preferred_monitor_rects`].
-pub fn monitor_slots() -> Vec<sqyre_ports::MonitorSlot> {
-    preferred_monitor_rects()
-        .into_iter()
-        .enumerate()
-        .map(|(i, rect)| sqyre_ports::MonitorSlot {
-            index: (i + 1) as u32,
-            rect,
-        })
-        .collect()
-}
-
-/// Slot-1 live monitor resolution key (`"{w}x{h}"`).
-/// Uses [`preferred_monitor_rects`] so the key matches logical Monitor 1
-/// (OS primary-first on Linux/Windows).
-/// Returns `None` when no display is available (headless / CI).
-///
-/// Does not block on a portal ScreenCast picker: if opening may block and the
-/// capturer is not ready yet, returns `None`.
-pub fn main_monitor_resolution_key() -> Option<String> {
-    let mut rects = preferred_monitor_rects();
-    if rects.is_empty() {
-        let capturer = shared_capturer_nonblocking().ok()?;
-        rects = capturer.monitor_rects_ref().ok()?;
-        rects.retain(|r| r.w > 0 && r.h > 0);
-        rects.sort_by_key(|r| (r.x, r.y, r.w, r.h));
-        rects = with_primary_monitor_first(rects, query_os_primary_rect());
-    }
-    let r = rects.first()?;
-    Some(format!("{}x{}", r.w, r.h))
+/// Sorted 1-based monitors from [`preferred_monitor_rects`].
+pub fn monitor_slots() -> Vec<sqyre_ports::Monitor> {
+    crate::ports::monitors_from_rects(preferred_monitor_rects())
 }
 
 /// True when opening [`shared_capturer`] may block on a portal ScreenCast permission dialog.
@@ -461,33 +327,24 @@ pub fn portal_remote_desktop_granted() -> bool {
     }
 }
 
-/// Whether portal PipeWire nodes suspend after the desktop sits idle.
+/// Keep the screen coming between captures (`true`), or let capture rest until
+/// something asks for a frame again (`false`).
 ///
-/// Default is on. An open Wayland session applies the change on its stream
-/// thread; the next session reads it at connect. No-op without portal capture.
-pub fn set_pipewire_suspend_on_idle(suspend: bool) {
+/// Only a Wayland portal session records between captures at all; on Android
+/// the end of a hold lets go of the last frame.
+#[cfg_attr(
+    not(any(
+        all(target_os = "linux", feature = "portal-capture"),
+        target_os = "android"
+    )),
+    expect(unused_variables, reason = "these captures record nothing in between")
+)]
+pub fn set_capture_held(held: bool) {
     #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-    {
-        linux::wayland::set_pipewire_suspend_on_idle(suspend);
-    }
-    #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
-    {
-        let _ = suspend;
-    }
-}
-
-/// True while a slept portal stream is waking for a capture.
-///
-/// Stays on through driver-restart blips and the gap before the next retry,
-/// and clears once a stream has stayed up.
-pub fn pipewire_stream_waking() -> bool {
-    #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-    {
-        linux::wayland::pipewire_stream_waking()
-    }
-    #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
-    {
-        false
+    linux::wayland::set_capture_held(held);
+    #[cfg(target_os = "android")]
+    if let (false, Some(Ok(cap))) = (held, shared_capturer_if_ready()) {
+        cap.release_cpu_frame_cache();
     }
 }
 
@@ -505,7 +362,7 @@ pub fn portal_input_ready() -> bool {
 
 /// Block until Wayland EIS is ready, the handshake fails, or the wait budget is spent.
 #[cfg(all(target_os = "linux", feature = "portal-capture"))]
-pub fn portal_input_wait() -> Result<(), sqyre_ports::AutomationError> {
+pub fn portal_input_wait() -> Result<(), crate::AutomationError> {
     linux::wayland::portal_input_wait()
 }
 
@@ -524,7 +381,6 @@ pub fn portal_cursor_position() -> Option<(i32, i32)> {
 
 /// Absolute desktop cursor in physical pixels (portal → X11 capturer → Win32).
 pub fn desktop_cursor_position() -> Option<(i32, i32)> {
-    wire_ports_capture_status();
     if let Some(pos) = portal_cursor_position() {
         return Some(pos);
     }
@@ -584,60 +440,6 @@ pub fn nudge_portal_capture_after_ui_hide() {
 #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
 pub fn nudge_portal_capture_after_ui_hide() {}
 
-/// Release the portal PipeWire CPU frame mirror after a macro (no-op if unused / X11).
-///
-/// Stops further frame copies until the next capture wait so the full-desktop RGBA
-/// buffer does not keep RSS elevated while idle. Streams stay connected.
-pub fn release_capture_frame_cache() {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    {
-        let Some(Ok(cap)) = shared_capturer_if_ready() else {
-            return;
-        };
-        cap.release_cpu_frame_cache();
-    }
-}
-
-/// Release the portal CPU frame mirror once no capture has used it for `idle`.
-///
-/// Call outside macro runs only. Returns how long until the next check is due, or
-/// `None` when nothing is buffering (no-op off the Linux portal).
-#[cfg_attr(
-    not(target_os = "linux"),
-    expect(
-        unused_variables,
-        reason = "only the Linux portal mirror is idle-released"
-    )
-)]
-pub fn release_idle_capture_frame_cache(idle: std::time::Duration) -> Option<std::time::Duration> {
-    #[cfg(target_os = "linux")]
-    {
-        match shared_capturer_if_ready() {
-            Some(Ok(cap)) => cap.release_cpu_frame_cache_if_idle(idle),
-            _ => None,
-        }
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        None
-    }
-}
-
-/// Current portal CPU frame-cache size in bytes (0 if unused / released / non-portal).
-pub fn capture_frame_cache_bytes() -> usize {
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    {
-        match shared_capturer_if_ready() {
-            Some(Ok(cap)) => cap.cpu_frame_cache_bytes(),
-            _ => 0,
-        }
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "android")))]
-    {
-        0
-    }
-}
-
 /// [`shared_capturer`] unless that would wait on a portal picker from this thread.
 ///
 /// Use from the UI thread. The deferred Linux probe (or a worker) should call
@@ -692,11 +494,11 @@ fn kick_portal_reopen() {}
 pub fn main_monitor_scale() -> Option<f32> {
     #[cfg(target_os = "linux")]
     {
-        x11_capture::primary_monitor_scale()
+        linux::x11::capture::primary_monitor_scale()
     }
     #[cfg(target_os = "windows")]
     {
-        win_capture::primary_monitor_scale()
+        win::capture::primary_monitor_scale()
     }
     #[cfg(not(any(target_os = "linux", target_os = "windows")))]
     {
@@ -709,39 +511,19 @@ pub fn main_monitor_scale() -> Option<f32> {
 pub fn enable_per_monitor_dpi_v2() {
     #[cfg(target_os = "windows")]
     {
-        win_capture::enable_per_monitor_dpi_v2();
+        win::capture::enable_per_monitor_dpi_v2();
     }
 }
 
-/// Number of displays from the live capturer, or `1` when capture is unavailable.
-pub fn monitor_count() -> usize {
-    use sqyre_ports::ScreenCapturer;
-    let Ok(capturer) = shared_capturer() else {
-        return 1;
-    };
-    let mut wrap = SharedRunCapturer(capturer);
-    wrap.monitor_sizes().map(|s| s.len().max(1)).unwrap_or(1)
-}
-
-/// Process-wide [`sqyre_ports::MonitorLayout`] for app UI / catalog seeding.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct OsMonitorLayout;
-
-impl sqyre_ports::MonitorLayout for OsMonitorLayout {
-    fn preferred_rects(&self) -> Vec<sqyre_ports::DesktopRect> {
-        preferred_monitor_rects()
-    }
-
-    fn count(&self) -> usize {
-        monitor_count()
-    }
-
-    fn primary_resolution_key(&self) -> Option<String> {
-        main_monitor_resolution_key()
-    }
-
-    fn primary_scale(&self) -> Option<f32> {
-        main_monitor_scale()
+/// Let a windowed (no console) Windows build print to the terminal it was
+/// started from. No-op elsewhere, and when there is no such terminal.
+///
+/// Only for a process about to print and exit: closing a terminal ends
+/// every process attached to it.
+pub fn attach_parent_console() {
+    #[cfg(target_os = "windows")]
+    {
+        win::console::attach_parent_console();
     }
 }
 
@@ -753,12 +535,12 @@ pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
 
 #[cfg(target_os = "windows")]
 pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
-    win_focus::list_open_windows()
+    win::focus::list_open_windows()
 }
 
 #[cfg(target_os = "android")]
 pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
-    android_capture::list_open_windows()
+    android::list_open_windows()
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
@@ -774,12 +556,12 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
 
 #[cfg(target_os = "windows")]
 pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
-    win_focus::get_active_window()
+    win::focus::get_active_window()
 }
 
 #[cfg(target_os = "android")]
 pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
-    android_capture::get_active_window()
+    android::get_active_window()
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
@@ -787,191 +569,15 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     Err(CaptureError::UnsupportedPlatform)
 }
 
-/// X11: hide overlay tool windows from Alt-Tab / taskbar (no-op elsewhere).
-#[cfg(target_os = "linux")]
-pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
-    x11_focus::skip_taskbar_for_overlay_windows()
-}
-
-#[cfg(not(target_os = "linux"))]
-pub fn skip_taskbar_for_overlay_windows() -> Result<(), CaptureError> {
-    Ok(())
-}
-
-/// Windows: enable DWM per-pixel alpha on overlay HWNDs (no-op elsewhere).
-///
-/// Needed because eframe/glow strips `transparent` when creating deferred viewports.
-#[cfg(target_os = "windows")]
-pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    win_focus::enable_overlay_window_transparency()
-}
-
-/// Linux X11: clear opaque window backings on overlay XWayland surfaces.
-#[cfg(target_os = "linux")]
-pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    x11_focus::enable_overlay_window_transparency()
-}
-
-#[cfg(not(any(target_os = "windows", target_os = "linux")))]
-pub fn enable_overlay_window_transparency() -> Result<(), CaptureError> {
-    Ok(())
-}
-
 /// Stable WM title used by floating macro-overlay viewports.
 #[cfg(target_os = "linux")]
-pub use x11_focus::{set_wm_class, OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
+pub use linux::x11::focus::{set_wm_class, OVERLAY_TIP_WM_TITLE, OVERLAY_WM_TITLE};
 
 #[cfg(not(target_os = "linux"))]
 pub const OVERLAY_WM_TITLE: &str = "sqyre-overlay";
 
 #[cfg(not(target_os = "linux"))]
 pub const OVERLAY_TIP_WM_TITLE: &str = "sqyre-overlay-tip";
-
-/// True when the focused window belongs to this process (e.g. an overlay button).
-pub fn active_window_is_our_process() -> bool {
-    let Ok(Some(win)) = get_active_window() else {
-        return false;
-    };
-    window_is_our_process(&win)
-}
-
-/// Focused window as a Focus Window target ([`sqyre_ports::WindowFocuser::focused`]).
-#[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
-pub(crate) fn focused_window_target(
-) -> Result<Option<sqyre_ports::FocusedWindow>, sqyre_ports::AutomationError> {
-    let win =
-        get_active_window().map_err(|e| sqyre_ports::AutomationError::Backend(e.to_string()))?;
-    Ok(win.as_ref().and_then(focus_target_of))
-}
-
-/// `None` for overlay buttons (not app windows) and windows `focus` could not match.
-#[cfg(any(
-    target_os = "linux",
-    target_os = "windows",
-    target_os = "android",
-    test
-))]
-fn focus_target_of(win: &WindowInfo) -> Option<sqyre_ports::FocusedWindow> {
-    let title = win.title.trim();
-    if title.is_empty() || title_is_overlay_chrome(title) {
-        return None;
-    }
-    let path = [&win.process_path, &win.process_name]
-        .into_iter()
-        .map(|s| s.trim())
-        .find(|s| !s.is_empty())?;
-    Some(sqyre_ports::FocusedWindow {
-        process_path: path.to_string(),
-        window_title: title.to_string(),
-    })
-}
-
-fn title_is_overlay_chrome(title: &str) -> bool {
-    let t = title.trim();
-    t == OVERLAY_WM_TITLE || t == OVERLAY_TIP_WM_TITLE
-}
-
-/// Android application id. Overlay focus treats this package as Sqyre.
-pub const ANDROID_APP_PACKAGE: &str = "com.sqyre.app";
-
-/// True when `win` is owned by this process's executable.
-pub fn window_is_our_process(win: &WindowInfo) -> bool {
-    // Overlay chrome uses a fixed WM title; path matching can fail via AT-SPI.
-    if title_is_overlay_chrome(&win.title) {
-        return true;
-    }
-    // Android reports the app package, not `current_exe`.
-    if win.process_path.trim() == ANDROID_APP_PACKAGE {
-        return true;
-    }
-
-    {
-        let Ok(exe) = std::env::current_exe() else {
-            return false;
-        };
-        window_matches_process(win, &exe.to_string_lossy())
-    }
-}
-
-/// Focus that should not replace overlay program-gating (`last_foreign`).
-///
-/// On GNOME Wayland, opening portal ScreenCast (and similar shell dialogs) steals
-/// focus for a moment. Storing that as the last foreign window poisons gated
-/// overlays: after the dialog closes, fullscreen games often report `None` and
-/// the bad `last_foreign` sticks until process restart.
-pub fn window_is_transient_shell_focus(win: &WindowInfo) -> bool {
-    if title_is_overlay_chrome(&win.title) {
-        return true;
-    }
-    let name = win.process_name.trim().to_ascii_lowercase();
-    let path = win.process_path.trim().to_ascii_lowercase();
-    let title = win.title.trim().to_ascii_lowercase();
-    let path_base = std::path::Path::new(path.as_str())
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    name.contains("xdg-desktop-portal")
-        || path.contains("xdg-desktop-portal")
-        || name == "gnome-shell"
-        || path_base == "gnome-shell"
-        || name == "gsd-xsettings"
-        // Steam *client* flashes (not Proton games under .../Steam/steamapps/...).
-        || name == "steam"
-        || name == "steamwebhelper"
-        || path_base == "steam"
-        || path_base == "steamwebhelper"
-        || (title.contains("share") && (title.contains("screen") || title.contains("audio")))
-        || title.contains("screen sharing")
-        || title.contains("screencast")
-        || title.contains("remote desktop")
-}
-
-/// True when `program` is empty, or the focused window looks like that catalog program.
-///
-/// Matching is case-insensitive against process name, executable basename, or window title
-/// (exact or contains). Catalog program names are user-defined labels, not OS process names.
-pub fn active_window_matches_program(program: &str) -> bool {
-    let program = program.trim();
-    if program.is_empty() {
-        return true;
-    }
-    let Ok(Some(win)) = get_active_window() else {
-        return false;
-    };
-    window_matches_program(&win, program)
-}
-
-/// True when `process_path` is empty, or the focused window's executable matches it.
-pub fn active_window_matches_process(process_path: &str) -> bool {
-    let process_path = process_path.trim();
-    if process_path.is_empty() {
-        return true;
-    }
-    let Ok(Some(win)) = get_active_window() else {
-        return false;
-    };
-    window_matches_process(&win, process_path)
-}
-
-/// Case-insensitive match of a window against a catalog program name.
-pub fn window_matches_program(win: &WindowInfo, program: &str) -> bool {
-    let needle = program.trim().to_lowercase();
-    if needle.is_empty() {
-        return true;
-    }
-    let name = win.process_name.trim().to_lowercase();
-    let title = win.title.trim().to_lowercase();
-    let basename = std::path::Path::new(win.process_path.trim())
-        .file_name()
-        .map(|n| n.to_string_lossy().to_lowercase())
-        .unwrap_or_default();
-    name == needle
-        || basename == needle
-        || title == needle
-        || name.contains(&needle)
-        || basename.contains(&needle)
-        || title.contains(&needle)
-}
 
 /// Match by full executable path, or by basename when either side is a bare name.
 pub fn window_matches_process(win: &WindowInfo, process_path: &str) -> bool {
@@ -1030,82 +636,33 @@ fn wine_preloader_names_equivalent(a: &str, b: &str) -> bool {
     }
 }
 
-/// Exact trim match of window title (Focus Window / overlay binding parity).
-/// Empty `window_title` always matches (process-only binding).
-pub fn window_matches_title(win: &WindowInfo, window_title: &str) -> bool {
-    let want = window_title.trim();
-    if want.is_empty() {
-        return true;
-    }
-    win.title.trim() == want
-}
-
-/// Match a program binding: process path required; title required when non-empty.
-/// Disambiguates shared executables (e.g. multiple games under one `GameThread` binary).
-pub fn window_matches_binding(win: &WindowInfo, process_path: &str, window_title: &str) -> bool {
-    window_matches_process(win, process_path) && window_matches_title(win, window_title)
-}
-
 /// Stub focuser when OS window activation is not implemented.
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
 #[derive(Debug, Default, Clone, Copy)]
 pub struct OsWindowFocuser;
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-impl sqyre_ports::WindowFocuser for OsWindowFocuser {
+impl crate::WindowFocuser for OsWindowFocuser {
     fn focus(
         &self,
         _process_path: &str,
         _window_title: &str,
-    ) -> Result<(), sqyre_ports::AutomationError> {
-        Err(sqyre_ports::AutomationError::Unsupported("focus window"))
-    }
-
-    fn focused(&self) -> Result<Option<sqyre_ports::FocusedWindow>, sqyre_ports::AutomationError> {
-        Err(sqyre_ports::AutomationError::Unsupported("focused window"))
+    ) -> Result<(), crate::AutomationError> {
+        Err(crate::AutomationError::Unsupported("focus window"))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::WindowInfo;
+    use crate::window;
     use sqyre_ports::DesktopRect;
 
-    fn win(title: &str, name: &str, path: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: name.into(),
-            process_path: path.into(),
-            icon: None,
-        }
-    }
-
     #[test]
-    fn focus_target_prefers_path_then_process_name() {
-        let t = crate::focus_target_of(&win(" Doc ", "app", "/usr/bin/app")).unwrap();
-        assert_eq!(t.process_path, "/usr/bin/app");
-        assert_eq!(t.window_title, "Doc");
-        let t = crate::focus_target_of(&win("Doc", "app", "  ")).unwrap();
-        assert_eq!(t.process_path, "app");
-    }
-
-    #[test]
-    fn focus_target_skips_overlay_and_unaddressable_windows() {
-        assert!(crate::focus_target_of(&win(
-            crate::OVERLAY_WM_TITLE,
-            sqyre_ports::APP_ID,
-            "/bin/sqyre"
-        ))
-        .is_none());
-        assert!(crate::focus_target_of(&win("", "app", "/usr/bin/app")).is_none());
-        assert!(crate::focus_target_of(&win("Doc", "", "")).is_none());
-    }
-
-    #[test]
-    fn release_capture_frame_cache_is_noop_without_shared_capturer() {
-        // No portal session in unit tests — public post-run hooks must stay safe.
-        crate::release_capture_frame_cache();
-        assert_eq!(crate::capture_frame_cache_bytes(), 0);
+    fn holding_capture_without_a_session_does_nothing() {
+        // No portal session in unit tests: a run must not open one by holding.
+        crate::set_capture_held(true);
+        crate::set_capture_held(false);
+        assert!(crate::shared_capturer_if_ready().is_none());
     }
 
     #[test]
@@ -1173,48 +730,18 @@ mod tests {
 
     #[test]
     fn window_info_label() {
-        let w = WindowInfo {
-            title: "Notes".into(),
-            process_name: "gedit".into(),
-            process_path: "/usr/bin/gedit".into(),
-            icon: None,
-        };
+        let w = window("Notes", "gedit", "/usr/bin/gedit");
         assert_eq!(w.label(), "Notes  (gedit — /usr/bin/gedit)");
-        assert_eq!(
-            WindowInfo {
-                title: "  ".into(),
-                process_name: "x".into(),
-                process_path: String::new(),
-                icon: None,
-            }
-            .label(),
-            "(untitled)  (x)"
-        );
-    }
-
-    #[test]
-    fn window_matches_program_name() {
-        let w = WindowInfo {
-            title: "Demo Game — Lobby".into(),
-            process_name: "demo-game".into(),
-            process_path: "/opt/demo-game/bin/DemoGame".into(),
-            icon: None,
-        };
-        assert!(super::window_matches_program(&w, "Demo Game"));
-        assert!(super::window_matches_program(&w, "demo-game"));
-        assert!(super::window_matches_program(&w, "DemoGame"));
-        assert!(!super::window_matches_program(&w, "OtherApp"));
-        assert!(super::window_matches_program(&w, ""));
+        assert_eq!(window("  ", "x", "").label(), "(untitled)  (x)");
     }
 
     #[test]
     fn window_matches_process_path() {
-        let w = WindowInfo {
-            title: "Demo Game — Lobby".into(),
-            process_name: "demo-game".into(),
-            process_path: "/opt/demo-game/bin/DemoGame".into(),
-            icon: None,
-        };
+        let w = window(
+            "Demo Game — Lobby",
+            "demo-game",
+            "/opt/demo-game/bin/DemoGame",
+        );
         assert!(super::window_matches_process(
             &w,
             "/opt/demo-game/bin/DemoGame"
@@ -1223,131 +750,20 @@ mod tests {
         assert!(super::window_matches_process(&w, "/elsewhere/DemoGame"));
         assert!(!super::window_matches_process(&w, "/opt/other/OtherApp"));
         assert!(super::window_matches_process(&w, ""));
-        let unnamed = WindowInfo {
-            title: "Firefox".into(),
-            process_name: "firefox".into(),
-            process_path: String::new(),
-            icon: None,
-        };
+        let unnamed = window("Firefox", "firefox", "");
         assert!(super::window_matches_process(&unnamed, "/usr/bin/firefox"));
         assert!(super::window_matches_process(&unnamed, "firefox"));
         assert!(!super::window_matches_process(&unnamed, "chrome"));
         // Title used as Flatpak fallback key when /proc identity is unavailable.
         assert!(super::window_matches_process(&unnamed, "Firefox"));
-        let title_key = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "mistfall".into(),
-            process_path: "Mistfall Hunter".into(),
-            icon: None,
-        };
+        let title_key = window("Mistfall Hunter", "mistfall", "Mistfall Hunter");
         assert!(super::window_matches_process(&title_key, "Mistfall Hunter"));
     }
 
     #[test]
-    fn window_matches_binding_shared_exe() {
-        let w = WindowInfo {
-            title: "Game A".into(),
-            process_name: "GameThread".into(),
-            process_path: "/opt/launcher/GameThread".into(),
-            icon: None,
-        };
-        assert!(super::window_matches_binding(
-            &w,
-            "/opt/launcher/GameThread",
-            "Game A"
-        ));
-        assert!(!super::window_matches_binding(
-            &w,
-            "/opt/launcher/GameThread",
-            "Game B"
-        ));
-        // Empty title → process-only (single-exe programs).
-        assert!(super::window_matches_binding(
-            &w,
-            "/opt/launcher/GameThread",
-            ""
-        ));
-        assert!(super::window_matches_title(&w, " Game A "));
-        assert!(!super::window_matches_title(&w, "Game B"));
-    }
-
-    #[test]
     fn window_matches_proton_wine_preloader_aliases() {
-        let w = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "GameThread".into(),
-            process_path: "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader".into(),
-            icon: None,
-        };
+        let w = window("Mistfall Hunter", "GameThread", "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader");
         let catalog = "/var/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine64-preloader";
         assert!(super::window_matches_process(&w, catalog));
-        assert!(super::window_matches_binding(
-            &w,
-            catalog,
-            "Mistfall Hunter"
-        ));
-        assert!(!super::window_matches_binding(&w, catalog, "Other Game"));
-    }
-
-    #[test]
-    fn transient_shell_focus_detects_portal_and_overlay() {
-        let portal = WindowInfo {
-            title: "Share your screen".into(),
-            process_name: "xdg-desktop-portal-gnome".into(),
-            process_path: "/usr/libexec/xdg-desktop-portal-gnome".into(),
-            icon: None,
-        };
-        assert!(super::window_is_transient_shell_focus(&portal));
-
-        let shell = WindowInfo {
-            title: "gnome-shell".into(),
-            process_name: "gnome-shell".into(),
-            process_path: "/usr/bin/gnome-shell".into(),
-            icon: None,
-        };
-        assert!(super::window_is_transient_shell_focus(&shell));
-
-        let overlay = WindowInfo {
-            title: super::OVERLAY_WM_TITLE.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: String::new(),
-            icon: None,
-        };
-        assert!(super::window_is_transient_shell_focus(&overlay));
-        assert!(super::window_is_our_process(&overlay));
-
-        let tip = WindowInfo {
-            title: super::OVERLAY_TIP_WM_TITLE.into(),
-            process_name: sqyre_ports::APP_ID.into(),
-            process_path: String::new(),
-            icon: None,
-        };
-        assert!(super::window_is_transient_shell_focus(&tip));
-        assert!(super::window_is_our_process(&tip));
-
-        let game = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "MistfallHunter".into(),
-            process_path: "/opt/mistfall/MistfallHunter".into(),
-            icon: None,
-        };
-        assert!(!super::window_is_transient_shell_focus(&game));
-
-        let steam = WindowInfo {
-            title: "Steam".into(),
-            process_name: "steamwebhelper".into(),
-            process_path: "/home/chris/.local/share/Steam/ubuntu12_64/steamwebhelper".into(),
-            icon: None,
-        };
-        assert!(super::window_is_transient_shell_focus(&steam));
-
-        // Proton games live under .../Steam/steamapps/... — must NOT be treated as Steam chrome.
-        let proton_game = WindowInfo {
-            title: "Mistfall Hunter".into(),
-            process_name: "wine-preloader".into(),
-            process_path: "/home/chris/.local/share/Steam/steamapps/common/Proton - Experimental/files/lib/wine/x86_64-unix/wine-preloader".into(),
-            icon: None,
-        };
-        assert!(!super::window_is_transient_shell_focus(&proton_game));
     }
 }

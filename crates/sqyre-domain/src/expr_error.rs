@@ -27,10 +27,10 @@ pub enum ExprError {
     UnknownFunction { name: String },
 }
 
-/// Failure expanding `${variable}` references or coercing resolved text.
+/// Failure expanding `{variable}` references or coercing resolved text.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ResolveError {
-    #[error("unresolved variable ${{{name}}}")]
+    #[error("unresolved variable {{{name}}}")]
     UnresolvedVariable { name: String },
     #[error("unresolved variable reference in {text:?}")]
     NestedReference { text: String },

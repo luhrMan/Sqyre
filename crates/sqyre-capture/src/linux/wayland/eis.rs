@@ -3,15 +3,18 @@
 //! GNOME 46+ ignores `NotifyPointer*` once the session is on EIS. Absolute
 //! pointer also needs ScreenCast streams on the same Remote Desktop session.
 
+use crate::cosmic_desktop_session;
 use crate::error::CaptureError;
+use crate::linux::fd_poll::poll_readable_timeout;
+use crate::AutomationError;
+use crate::APP_ID;
 use reis::ei::{self, button::ButtonState, keyboard::KeyState};
 use reis::event::{Device, DeviceCapability, EiEvent, EiEventConverter, Region};
 use reis::handshake::EiHandshaker;
 use reis::PendingRequestResult;
-use sqyre_ports::cap_log;
-use sqyre_ports::{cosmic_desktop_session, AutomationError, APP_ID};
+use sqyre_ports::diag::cap_log;
 use std::io::ErrorKind;
-use std::os::fd::{AsFd, AsRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -251,7 +254,7 @@ impl EisInput {
     }
 
     fn missing(cap: DeviceCapability) -> AutomationError {
-        AutomationError::Backend(format!("EIS has no resumed {cap:?} device"))
+        AutomationError::Message(format!("EIS has no resumed {cap:?} device"))
     }
 
     /// Cosmic advertises `virtual pointer` and `virtual absolute pointer`.
@@ -298,7 +301,7 @@ impl EisInput {
                     "fail",
                     &format!("abs outside region pos={x},{y} {detail}"),
                 );
-                AutomationError::Backend(format!(
+                AutomationError::Message(format!(
                     "EIS absolute pointer ({x},{y}) outside device regions ({detail})"
                 ))
             })?;
@@ -369,7 +372,7 @@ impl EisInput {
                         "fail",
                         &format!("click reseat outside region pos={x},{y} {detail}"),
                     );
-                    AutomationError::Backend(format!(
+                    AutomationError::Message(format!(
                         "EIS click reseat ({x},{y}) outside device regions ({detail})"
                     ))
                 })?;
@@ -558,7 +561,17 @@ fn portal_cursor_label() -> String {
 /// `1440x960+0+0@2` for a 2880×1920 output); Sqyre works in physical pixels.
 /// The physical rect is taken as the logical rect × scale. No regions means
 /// the device is unrestricted and takes desktop pixels as-is.
-fn region_coords(regions: &[Region], x: i32, y: i32) -> Result<(f32, f32), String> {
+/// Coordinate is outside every device region (`Region` list in `detail`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RegionCoordError(String);
+
+impl std::fmt::Display for RegionCoordError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+fn region_coords(regions: &[Region], x: i32, y: i32) -> Result<(f32, f32), RegionCoordError> {
     if regions.is_empty() {
         return Ok((x as f32, y as f32));
     }
@@ -587,6 +600,7 @@ fn region_coords(regions: &[Region], x: i32, y: i32) -> Result<(f32, f32), Strin
                 .collect::<Vec<_>>()
                 .join(",")
         })
+        .map_err(RegionCoordError)
 }
 
 fn handshake_with_timeout(
@@ -658,27 +672,6 @@ fn monotonic_us() -> u64 {
     let sec = u64::try_from(ts.tv_sec).unwrap_or(0);
     let nsec = u64::try_from(ts.tv_nsec).unwrap_or(0);
     sec.saturating_mul(1_000_000) + nsec / 1_000
-}
-
-fn poll_readable_timeout(fd: impl AsFd, timeout: Duration) -> std::io::Result<bool> {
-    let mut pfd = libc::pollfd {
-        fd: fd.as_fd().as_raw_fd(),
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    let ms = timeout.as_millis().min(i32::MAX as u128) as libc::c_int;
-    loop {
-        // SAFETY: `pfd` is a single valid pollfd for `fd` for the duration of this call.
-        let n = unsafe { libc::poll(&mut pfd, 1, ms) };
-        if n < 0 {
-            let err = std::io::Error::last_os_error();
-            if err.kind() == ErrorKind::Interrupted {
-                continue;
-            }
-            return Err(err);
-        }
-        return Ok(n > 0);
-    }
 }
 
 #[cfg(test)]

@@ -19,8 +19,6 @@ pub(super) fn grant_screencast_streams(
 pub fn portal_screencast_granted() -> bool {
     SCREENCAST_SESSION_GRANTED.load(Ordering::SeqCst)
         || super::tokens::read_restore_token_at(&super::tokens::restore_token_path()).is_some()
-        || super::tokens::read_restore_token_at(&super::tokens::legacy_screencast_token_path())
-            .is_some()
 }
 
 /// Remote Desktop devices were granted on the live combined portal session.

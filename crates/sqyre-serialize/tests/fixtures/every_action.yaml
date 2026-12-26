@@ -1,0 +1,225 @@
+name: every action
+root:
+  type: loop
+  name: root
+  subactions:
+  - disabled: true
+    type: loop
+    count: ${n}
+    name: outer
+    subactions:
+    - type: loopjump
+      mode: continue
+  - type: loop
+    count: 7
+    name: w
+    match: any
+    clauses:
+    - left: ${a}
+      operator: '>='
+      right: 3
+    subactions:
+    - type: loopjump
+      mode: break
+  - elseenabled: true
+    type: conditional
+    name: c
+    match: any
+    clauses:
+    - left: ${b}
+      operator: contains
+      right: x
+    subactions:
+    - type: wait
+      time: 5
+    elseactions:
+    - type: wait
+      waitmode: continuekey
+      time: 2000
+      message: go on
+      continuekey:
+      - ctrl
+      - f2
+  - type: imagesearch
+    name: img
+    targettags:
+    - loot
+    targets:
+    - Prog~Item A
+    - Prog~Item B
+    tolerance: 0.8
+    blur: 3
+    matchscalepercent: 50
+    matchmethod: ccorr_normed
+    planeflip: both
+    sortby: tags
+    sortthen: footprint_small
+    tagpriority:
+    - rare
+    - common
+    searcharea: Prog~Area
+    repeatmode: waituntilfound
+    waittilfoundseconds: 4.0
+    waittilfoundintervalms: 250
+    maxiterations: 3
+    outputxvariable: ix
+    outputyvariable: iy
+    grouping: column
+    horizontal: right_to_left
+    vertical: bottom_to_top
+    subactions:
+    - type: move
+      point: ${ix},${iy}
+    elseactions:
+    - type: runmacro
+      macroname: fallback
+  - type: ocr
+    name: read
+    target: Hello
+    outputvariable: txt
+    matchmode: exact
+    casesensitive: true
+    blur: 4
+    minthreshold: 120
+    resize: 2.5
+    grayscale: false
+    thresholdotsu: true
+    thresholdinvert: true
+    searcharea: Prog~Area
+    repeatmode: repeatwhilefound
+    waittilfoundseconds: 2.5
+    waittilfoundintervalms: 100
+    maxiterations: 6
+    outputxvariable: ox
+    outputyvariable: oy
+    grouping: column
+    horizontal: right_to_left
+    vertical: bottom_to_top
+    subactions:
+    - type: type
+      text: ${txt}
+      delayms: 15
+    elseactions:
+    - type: loopjump
+      mode: break
+  - type: findpixel
+    name: px
+    targetcolor: 00ff00
+    colortolerance: 12
+    searcharea: Prog~Area
+    repeatmode: once
+    waittilfoundseconds: 1.5
+    waittilfoundintervalms: 50
+    maxiterations: 2
+    outputxvariable: px
+    outputyvariable: py
+    grouping: column
+    horizontal: right_to_left
+    vertical: bottom_to_top
+    subactions:
+    - type: press
+      button: right
+      state: down
+    - type: scroll
+      direction: up
+    elseactions:
+    - type: loopjump
+      mode: continue
+  - type: foreachrow
+    name: rows
+    sources:
+    - source: list.txt
+      outputvar: line
+      isfile: true
+      skipblanklines: true
+    startrow: 2
+    endrow: ${last}
+    subactions:
+    - type: press
+      key: enter
+      state: up
+  - type: foreachcell
+    name: cells
+    cells: Prog~Area@1,1-2,3
+    subactions:
+    - type: setvariable
+      assignments:
+      - variablename: v
+        value: ${v} + 1
+  - type: prompt
+    message: Pick
+    questions:
+    - label: Where
+      variablename: where
+      kind: point
+  - type: move
+    point: Prog~Point
+    smooth: true
+    smoothlow: 0.1
+    smoothhigh: 0.3
+    smoothdelayms: 4
+  - type: savevariable
+    variablename: v
+    destination: out.txt
+    append: true
+    appendnewline: true
+  - type: focuswindow
+    processpath: /usr/bin/app
+    windowtitle: App
+    previous: true
+  - type: navigateselect
+    program: Prog
+    atlas: Grid
+    chordup:
+    - w
+    chorddown:
+    - s
+    chordleft:
+    - a
+    chordright:
+    - d
+    chordselect:
+    - space
+    chordback:
+    - esc
+    wrapedges: false
+    movecursorwithnav: false
+    smooth: true
+    holdrepeat: true
+    select:
+      key: e
+      state: down
+    inatlas: ina
+    inrow: inr
+    incol: inc
+    incollection: incoll
+    outputref: oref
+    outputatlas: oatlas
+    outputrow: orow
+    outputcol: ocol
+    outputcollection: ocoll
+    subactions:
+    - type: navigatekey
+      name: drop
+      chord:
+      - q
+      exit: true
+      subactions:
+      - type: press
+        button: left
+        state: down
+globaldelay: 10
+keyboarddelay: 20
+mousedelay: 30
+hotkey:
+- ctrl
+- shift
+- f1
+hotkey_trigger: release
+tags:
+- demo
+variables:
+  n:
+    type: number
+    initialvalue: '2'
+    description: count

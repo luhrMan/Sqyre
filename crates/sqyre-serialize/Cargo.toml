@@ -1,6 +1,6 @@
 [package]
 name = "sqyre-serialize"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -14,8 +14,8 @@ workspace = true
 serde_yaml = { workspace = true }
 libyaml-safer = { workspace = true }
 thiserror = { workspace = true }
-uuid = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
+sqyre-validate = { path = "../sqyre-validate" }
 
 [dev-dependencies]
 proptest = { workspace = true }

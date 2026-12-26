@@ -8,7 +8,7 @@ use pw::spa::buffer::{
 };
 use pw::spa::param::video::VideoFormat;
 use pw::spa::pod::Pod;
-use sqyre_ports::cap_log;
+use sqyre_ports::diag::cap_log;
 
 pub(super) fn pw_video_enum_format_bytes() -> Result<Vec<u8>, CaptureError> {
     let obj = pw::spa::pod::object!(

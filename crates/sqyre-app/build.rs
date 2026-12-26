@@ -1,14 +1,17 @@
 //! Embed Windows PE icon / version resources for `sqyre.exe`, and stamp
-//! `SQYRE_VERSION` for the auto-updater.
+//! `SQYRE_VERSION`, which the updater compares with the newest release.
 //!
 //! Explorer and shortcuts use the RT_GROUP_ICON in the executable, not the
-//! runtime egui window icon from the SVG.
-
-use std::path::PathBuf;
+//! runtime egui window icon from the SVG. The build script cannot call the
+//! crate env module, so the target OS is read here.
 
 fn main() {
-    emit_sqyre_version();
+    let version = stamp_version();
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the build script cannot call the crate env module"
+    )]
     let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     if target_os != "windows" {
         return;
@@ -18,43 +21,46 @@ fn main() {
 
     let mut res = winresource::WindowsResource::new();
     res.set_icon("assets/icons/sqyre.ico");
-    // Prefer the branded product name over the crate name in file properties.
-    // OriginalFilename helps Task Manager / shell associate the process with this EXE.
     res.set("ProductName", "Sqyre");
     res.set("FileDescription", "Sqyre");
     res.set("OriginalFilename", "sqyre.exe");
+    res.set("FileVersion", &version);
+    res.set("ProductVersion", &version);
+    let number = windows_version(&version);
+    res.set_version_info(winresource::VersionInfo::FILEVERSION, number);
+    res.set_version_info(winresource::VersionInfo::PRODUCTVERSION, number);
     if let Err(err) = res.compile() {
         panic!("embed Windows icon resource: {err}");
     }
 }
 
-/// Prefer `RELEASE_VERSION` env, then a repo-root `VERSION` file, else `0.0.0-dev`.
-fn emit_sqyre_version() {
+/// The `RELEASE_VERSION` variable, else the workspace version marked `-dev`: a
+/// development build, which never updates itself.
+fn stamp_version() -> String {
     println!("cargo:rerun-if-env-changed=RELEASE_VERSION");
-
-    let mut version = std::env::var("RELEASE_VERSION")
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-
-    let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default());
-    // crates/sqyre-app → repo root
-    let version_file = manifest_dir
-        .parent()
-        .and_then(|p| p.parent())
-        .map(|root| root.join("VERSION"));
-    if let Some(ref path) = version_file {
-        println!("cargo:rerun-if-changed={}", path.display());
-        if version.is_none() {
-            if let Ok(contents) = std::fs::read_to_string(path) {
-                let trimmed = contents.trim();
-                if !trimmed.is_empty() {
-                    version = Some(trimmed.to_string());
-                }
-            }
-        }
-    }
-
-    let version = version.unwrap_or_else(|| "0.0.0-dev".to_string());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the build script cannot call the crate env module"
+    )]
+    let given = std::env::var("RELEASE_VERSION").ok();
+    let version = given
+        .map(|version| version.trim().to_string())
+        .filter(|version| !version.is_empty())
+        .unwrap_or_else(|| concat!(env!("CARGO_PKG_VERSION"), "-dev").to_string());
     println!("cargo:rustc-env=SQYRE_VERSION={version}");
+    version
+}
+
+/// `MAJOR.MINOR.PATCH` as Windows packs it: 16 bits each, then a zero build number.
+fn windows_version(version: &str) -> u64 {
+    let numbers = version.trim_end_matches("-dev").split('.');
+    numbers
+        .map(|number| {
+            number
+                .parse::<u16>()
+                .unwrap_or_else(|err| panic!("version {version}: {err}"))
+        })
+        .chain(std::iter::repeat(0))
+        .take(4)
+        .fold(0, |packed, number| packed << 16 | u64::from(number))
 }

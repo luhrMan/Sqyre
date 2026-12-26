@@ -4,9 +4,8 @@
 //! sees a button, then map/unmaps image gates on that host. Android decides here
 //! because the activity stops drawing while another app is in front.
 
-use sqyre_capture::{
-    window_is_our_process, window_matches_binding, window_matches_program, WindowInfo,
-};
+use crate::focus_gate::{window_is_our_process, window_matches_program_name};
+use sqyre_ports::{WindowBinding, WindowInfo};
 use std::collections::HashMap;
 
 /// One button the Android host may show. Positions are physical pixels.
@@ -78,9 +77,13 @@ fn program_matches(btn: &AndroidButtonSpec, focus: Option<&WindowInfo>) -> bool 
         return false;
     };
     if !btn.process_path.trim().is_empty() {
-        return window_matches_binding(win, &btn.process_path, &btn.window_title);
+        return WindowBinding {
+            process_path: btn.process_path.clone(),
+            window_title: btn.window_title.clone(),
+        }
+        .matches(win);
     }
-    window_matches_program(win, &btn.program)
+    window_matches_program_name(win, &btn.program)
 }
 
 /// Keep the button's top-left on the display. A zero screen size leaves `x,y` alone.
@@ -96,6 +99,7 @@ pub fn clamp_origin(x: i32, y: i32, w: u32, h: u32, screen_w: i32, screen_h: i32
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_ports::test_support::window;
 
     fn spec(id: &str, gated: bool) -> AndroidButtonSpec {
         AndroidButtonSpec {
@@ -125,12 +129,7 @@ mod tests {
     }
 
     fn win(path: &str, title: &str) -> WindowInfo {
-        WindowInfo {
-            title: title.into(),
-            process_name: "game".into(),
-            process_path: path.into(),
-            icon: None,
-        }
+        window(title, "game", path)
     }
 
     fn ids<'a>(shown: &[&'a AndroidButtonSpec]) -> Vec<&'a str> {
@@ -199,7 +198,7 @@ mod tests {
     fn sqyre_in_front_hides_program_buttons() {
         let btn = spec("g", true);
         let found = HashMap::new();
-        let ours = win(sqyre_capture::ANDROID_APP_PACKAGE, sqyre_ports::APP_NAME);
+        let ours = win(crate::focus_gate::ANDROID_PACKAGE, "Sqyre");
         assert!(shown_buttons(&[btn], Some(&ours), false, true, &found).is_empty());
     }
 
@@ -209,7 +208,7 @@ mod tests {
         btn.program.clear();
         btn.process_path.clear();
         let found = HashMap::new();
-        let ours = win(sqyre_capture::ANDROID_APP_PACKAGE, sqyre_ports::APP_NAME);
+        let ours = win(crate::focus_gate::ANDROID_PACKAGE, "Sqyre");
         assert!(shown_buttons(
             std::slice::from_ref(&btn),
             Some(&ours),
@@ -264,7 +263,7 @@ mod tests {
             ["g"]
         );
         found.insert("g".into(), false);
-        let ours = win(sqyre_capture::ANDROID_APP_PACKAGE, sqyre_ports::APP_NAME);
+        let ours = win(crate::focus_gate::ANDROID_PACKAGE, "Sqyre");
         assert_eq!(
             ids(&shown_buttons(&[btn], Some(&ours), true, false, &found)),
             ["g"]

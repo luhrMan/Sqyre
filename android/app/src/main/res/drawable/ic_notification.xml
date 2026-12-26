@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status-bar silhouette of the gold shield/S path in crates/sqyre-app/assets/icons/sqyre.svg; only alpha is used. -->
+<!-- Status-bar silhouette of the gold shield/S path in crates/sqyre-theme/assets/sqyre.svg; only alpha is used. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"

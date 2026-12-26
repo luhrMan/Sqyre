@@ -19,8 +19,6 @@ ICON_DIR="$DATA_HOME/icons/hicolor/256x256/apps"
 DESKTOP_DST="$DESKTOP_DIR/com.sqyre.app.desktop"
 ICON_DST="$ICON_DIR/com.sqyre.app.png"
 
-"$SCRIPT_DIR/generate-app-icon.sh" 256
-
 mkdir -p "$DESKTOP_DIR" "$ICON_DIR"
 cp -f "$REPO_ROOT/crates/sqyre-app/assets/icons/sqyre.png" "$ICON_DST"
 

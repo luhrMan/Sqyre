@@ -1,1055 +1,464 @@
-use crate::actions::{
-    execute_focus_window, execute_for_each_cell, execute_for_each_row, execute_pause,
-    execute_run_macro, execute_save_variable, execute_set_variable, execute_while, FlowLoopCtx,
-};
-use crate::backends::{AutomationBackend, MoveOptions};
-use crate::error::{ExecError, FlowSignal, Result};
-use crate::navigate::{execute_navigate_key, execute_navigate_select};
-use crate::search::{execute_find_pixel, execute_image_search, execute_ocr};
+//! One run: the Run Macro stack, each action in turn, and the delays after
+//! them (`docs/examples/runtime/playback-input.md`).
+
+use crate::coords::Coords;
+use crate::error::Failure;
+use crate::{ActionError, RunError, RunKit};
 use sqyre_domain::{
-    action_type_label, Action, ActionId, ActionKind, LoopJumpMode, Macro, MouseButton, PressState,
-    ScalarValue,
+    kind, monitor_size_vars, validate_continue_key, Action, ActionKind, DelayClass, EntityId,
+    EntityName, LoopJumpMode, Macro, MacroMeta, ScalarValue, VariableStore, WaitMode,
 };
-use sqyre_ports::{clear_highlights, highlight_cursor};
-use std::collections::BTreeSet;
-use std::time::Instant;
+use sqyre_ports::{
+    ChordWait, Highlight, LiveVariable, LogEntry, Motion, PromptOutcome, WaitOutcome, WindowInfo,
+};
+use sqyre_validate::RunnableMacro;
+use std::any::Any;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::time::Duration;
 
-pub use crate::ctx::{ExecDeps, Executor};
-pub(crate) use crate::resolve::{eval_clauses, resolve_int, resolve_text};
-
-/// Run a macro from a clean runtime variable store.
-pub fn execute_macro(macro_: &mut Macro, automation: &mut dyn AutomationBackend) -> Result<()> {
-    execute_macro_with(macro_, ExecDeps::new(automation))
+/// Where a run goes after an action. Break, Continue and a stop are flow,
+/// not errors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flow {
+    Next,
+    Break,
+    Continue,
+    Stopped,
 }
 
-pub fn execute_macro_with(macro_: &mut Macro, deps: ExecDeps<'_>) -> Result<()> {
-    let macro_started = Instant::now();
-    let mut exec = Executor {
-        deps,
-        stop_requested: false,
-        held_keys: BTreeSet::new(),
-        held_buttons: BTreeSet::new(),
-        run_macro_stack: vec![macro_.name.clone()],
-        published_vars_revision: None,
-        capture_dirty: true,
-        previous_focus: None,
-        last_pointer: None,
+pub(crate) type Step = Result<Flow, Failure>;
+
+/// The macro running now: its name, settings and variables.
+pub(crate) struct Frame<'m> {
+    pub(crate) name: EntityName<kind::Macro>,
+    pub(crate) meta: &'m MacroMeta,
+    pub(crate) root: EntityId<kind::Action>,
+    pub(crate) vars: VariableStore,
+}
+
+/// A run's own state: nothing of it is written into a macro.
+pub(crate) struct Runner<'k> {
+    pub(crate) kit: &'k RunKit,
+    pub(crate) coords: Coords<'k>,
+    /// The macros running, outermost first.
+    stack: Vec<EntityName<kind::Macro>>,
+    /// The window that was active before the last Focus Window.
+    pub(crate) previous_window: Option<WindowInfo>,
+    /// Input may have changed the screen since the last capture.
+    pub(crate) screen_changed: bool,
+    pub(crate) memo: crate::detect::FrameMemo,
+    published: Option<u64>,
+}
+
+/// What a panic said.
+fn panic_message(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".into())
+}
+
+/// Run `macro_`, called `name`, to its end or its stop. A stop ends the run
+/// without an error; held keys and buttons are let go however it ends, a
+/// panic included.
+pub fn run(
+    name: &EntityName<kind::Macro>,
+    macro_: &RunnableMacro,
+    kit: &RunKit,
+) -> Result<(), RunError> {
+    let mut runner = Runner {
+        kit,
+        coords: Coords::new(kit.catalog.programs(), &*kit.services.monitors),
+        stack: vec![name.clone()],
+        previous_window: None,
+        screen_changed: true,
+        memo: Default::default(),
+        published: None,
     };
-    macro_.init_runtime_variables();
-    let monitor_sizes = match exec.deps.capturer.as_mut() {
-        Some(c) => c.monitor_sizes().unwrap_or_else(|_| vec![(0, 0)]),
-        None => vec![(0, 0)],
-    };
-    crate::ctx::apply_monitor_sizes(macro_, &monitor_sizes);
-    exec.publish_runtime_vars(macro_);
-    let root = macro_.root.clone();
-    let root_id = root.id;
-    let result = match execute_action(&mut exec, &root, macro_) {
-        Err(ExecError::Flow(FlowSignal::Stopped)) => Ok(()),
-        other => other,
-    };
-    exec.log_timing(root_id, "macro total", macro_started.elapsed());
-    clear_highlights(exec.deps.highlighter);
-    if exec.deps.release_held_inputs {
-        exec.release_held_inputs();
-    }
-    result
-}
-
-fn action_headline(action: &Action) -> String {
-    format!(
-        "{}: {}",
-        action_type_label(action.type_key()),
-        action.display_name()
-    )
-}
-
-pub fn execute_action(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Result<()> {
-    exec.check_stopped()?;
-    // Skip root loop — no cursor on macro root.
-    if !action.id.is_root() {
-        highlight_cursor(exec.deps.highlighter, &macro_.name, Some(action.id));
-    }
-    exec.log_with(action.id, || action_headline(action));
-    let action_started = Instant::now();
-    let dispatch_started = Instant::now();
-    let result = dispatch(exec, action, macro_);
-    exec.log_timing(action.id, "dispatch", dispatch_started.elapsed());
-    // Delay only on success or Break/Continue (not Stopped/errors).
-    let delay_result = match &result {
-        Ok(())
-        | Err(ExecError::Flow(FlowSignal::Break))
-        | Err(ExecError::Flow(FlowSignal::Continue)) => {
-            exec.publish_runtime_vars(macro_);
-            let delay_started = Instant::now();
-            let delay_out = apply_delay(exec, action, macro_);
-            exec.log_timing(action.id, "post-delay", delay_started.elapsed());
-            delay_out
-        }
-        Err(_) => Ok(()),
-    };
-    exec.log_timing(action.id, "total", action_started.elapsed());
-    match delay_result {
-        Ok(()) => result,
-        Err(e) => Err(e),
-    }
-}
-
-fn apply_delay(exec: &mut Executor<'_>, action: &Action, macro_: &Macro) -> Result<()> {
-    if macro_.global_delay > 0 {
-        exec.interruptible_sleep(macro_.global_delay)?;
-    }
-    match sqyre_domain::action_delay_class(action.type_key()) {
-        sqyre_domain::DelayClass::Keyboard if macro_.keyboard_delay > 0 => {
-            exec.interruptible_sleep(macro_.keyboard_delay)?;
-        }
-        sqyre_domain::DelayClass::Mouse if macro_.mouse_delay > 0 => {
-            exec.interruptible_sleep(macro_.mouse_delay)?;
-        }
-        _ => {}
-    }
-    Ok(())
-}
-
-fn dispatch(exec: &mut Executor<'_>, action: &Action, macro_: &mut Macro) -> Result<()> {
-    match &action.kind {
-        ActionKind::Wait { time } => {
-            let ms = resolve_int(time, macro_)?;
-            if ms > 0 {
-                exec.interruptible_sleep(ms)?;
-            }
-            Ok(())
-        }
-        ActionKind::LoopJump { mode } => match mode {
-            LoopJumpMode::Break => {
-                exec.log(action.id, "Break");
-                Err(FlowSignal::Break.into())
-            }
-            LoopJumpMode::Continue => {
-                exec.log(action.id, "Continue");
-                Err(FlowSignal::Continue.into())
-            }
+    let s = &kit.services;
+    let cursor = kit.options.restore_cursor.then(|| s.input.cursor());
+    let result = catch_unwind(AssertUnwindSafe(|| runner.macro_body(name, macro_))).unwrap_or_else(
+        |panic| {
+            Err(RunError::Panicked {
+                name: name.clone(),
+                message: panic_message(&*panic),
+            })
         },
-        ActionKind::Loop {
-            name,
-            count,
-            subactions,
-        } => run_loop(exec, action.id, name, count, subactions, macro_),
-        ActionKind::Conditional {
-            condition,
-            subactions,
-            else_actions,
-        } => {
-            let ok = eval_clauses(condition.match_mode, &condition.clauses, macro_)?;
-            if ok {
-                exec.log(
-                    action.id,
-                    format!("Conditional {:?}: true, running branch", condition.name),
-                );
-                run_children(exec, subactions, macro_)
-            } else if else_actions.is_empty() {
-                exec.log(
-                    action.id,
-                    format!("Conditional {:?}: false, skipping branch", condition.name),
-                );
-                Ok(())
-            } else {
-                exec.log(
-                    action.id,
-                    format!("Conditional {:?}: false, running else", condition.name),
-                );
-                run_children(exec, else_actions, macro_)
-            }
-        }
-        ActionKind::Click { button, state } => {
-            if *button == MouseButton::Scroll {
-                let up = matches!(*state, PressState::Up);
-                exec.mark_capture_dirty();
-                exec.deps.automation.scroll(up).map_err(ExecError::from)
-            } else {
-                match *state {
-                    PressState::Down => exec.input_click_down(button.as_str()),
-                    PressState::Up => exec.input_click_up(button.as_str()),
-                    PressState::Tap => exec.input_click_tap(button.as_str(), macro_.mouse_delay),
-                }
-            }
-        }
-        ActionKind::Key { key, state } => match *state {
-            PressState::Down => exec.input_key_down(key),
-            PressState::Up => exec.input_key_up(key),
-            PressState::Tap => {
-                exec.input_key_down(key)?;
-                exec.input_key_up(key)
-            }
-        },
-        ActionKind::Type { text, delay_ms } => {
-            let resolved = resolve_text(text, macro_)?;
-            for ch in resolved.chars() {
-                exec.check_stopped()?;
-                exec.mark_capture_dirty();
-                exec.deps.automation.type_char(ch)?;
-                if *delay_ms > 0 {
-                    exec.interruptible_sleep(*delay_ms)?;
-                }
-            }
-            Ok(())
-        }
-        ActionKind::Move {
-            point,
-            smooth,
-            smooth_low,
-            smooth_high,
-            smooth_delay_ms,
-        } => {
-            let (x, y) = if let Some(resolver) = exec.deps.resolver {
-                resolver.resolve_point(point, macro_).map_err(|e| {
-                    ExecError::Message(format!(
-                        "Move: failed to resolve point {}: {e}",
-                        point.as_str()
-                    ))
-                })?
-            } else {
-                return Err(ExecError::Message(
-                    "Move: coordinate resolver not configured".into(),
-                ));
-            };
-            exec.log(action.id, format!("Move → ({x}, {y}) [{}]", point.as_str()));
-            exec.mark_capture_dirty();
-            exec.move_pointer_to(
-                x,
-                y,
-                MoveOptions {
-                    smooth: *smooth,
-                    low: *smooth_low,
-                    high: *smooth_high,
-                    delay_ms: *smooth_delay_ms,
-                },
+    );
+    s.highlights.emit(Highlight::ClearAll);
+    if kit.options.release_held_inputs {
+        if let Err(e) = s.held.release_all() {
+            s.log.log(
+                macro_.root.id,
+                LogEntry::Text(format!("Could not let go of held inputs: {e}")),
             );
-            Ok(())
         }
-        ActionKind::SetVariable { assignments } => {
-            execute_set_variable(exec, action.id, assignments, macro_)
-        }
-        ActionKind::ImageSearch(_) => execute_image_search(exec, action, macro_, run_children),
-        ActionKind::FindPixel(_) => execute_find_pixel(exec, action, macro_, run_children),
-        ActionKind::FocusWindow {
-            process_path,
-            window_title,
-            previous,
-        } => execute_focus_window(exec, action.id, process_path, window_title, *previous),
-        ActionKind::SaveVariable {
-            variable_name,
-            destination,
-            append,
-            append_newline,
-        } => execute_save_variable(
-            exec,
-            action.id,
-            variable_name,
-            destination,
-            *append,
-            *append_newline,
-            macro_,
-        ),
-        ActionKind::While {
-            condition,
-            max_iterations,
-            subactions,
-        } => execute_while(
-            exec,
-            &FlowLoopCtx {
-                action_id: action.id,
-                name: &condition.name,
-                subactions,
-            },
-            condition.match_mode,
-            &condition.clauses,
-            *max_iterations,
-            macro_,
-            run_children,
-        ),
-        ActionKind::ForEachRow {
-            name,
-            sources,
-            start_row,
-            end_row,
-            subactions,
-        } => execute_for_each_row(
-            exec,
-            &FlowLoopCtx {
-                action_id: action.id,
-                name,
-                subactions,
-            },
-            sources,
-            start_row,
-            end_row,
-            macro_,
-            run_children,
-        ),
-        ActionKind::ForEachCell {
-            name,
-            cells,
-            subactions,
-        } => execute_for_each_cell(
-            exec,
-            &FlowLoopCtx {
-                action_id: action.id,
-                name,
-                subactions,
-            },
-            cells,
-            macro_,
-            run_children,
-        ),
-        ActionKind::Pause {
-            message,
-            continue_key,
-            pass_through,
-        } => execute_pause(
-            exec,
-            action.id,
-            message,
-            continue_key,
-            *pass_through,
-            macro_,
-        ),
-        ActionKind::RunMacro { macro_name } => {
-            execute_run_macro(exec, action.id, macro_name, macro_, execute_action)
-        }
-        ActionKind::Ocr(_) => execute_ocr(exec, action, macro_, run_children),
-        ActionKind::NavigateSelect(_) => {
-            execute_navigate_select(exec, action, macro_, run_children)
-        }
-        ActionKind::NavigateKey { .. } => execute_navigate_key(exec, action, macro_),
     }
+    // After the release, so that a held button drags nothing back.
+    if let Some((x, y)) = cursor.flatten() {
+        if let Err(e) = s.input.move_to(x, y, Motion::Jump) {
+            s.log.log(
+                macro_.root.id,
+                LogEntry::Text(format!("Could not put the cursor back: {e}")),
+            );
+        }
+    }
+    result.map(|_| ())
 }
 
-fn run_loop(
-    exec: &mut Executor<'_>,
-    action_id: ActionId,
-    name: &str,
-    count: &ScalarValue,
-    subactions: &[Action],
-    macro_: &mut Macro,
-) -> Result<()> {
-    let n = resolve_int(count, macro_)?.max(0);
-    for i in 0..n {
-        exec.check_stopped()?;
-        exec.log(action_id, format!("Loop: {name} iteration {}", i + 1));
-        match run_children(exec, subactions, macro_) {
-            Err(ExecError::Flow(FlowSignal::Break)) => break,
-            Err(ExecError::Flow(FlowSignal::Continue)) => continue,
-            Err(e) => return Err(e),
-            Ok(()) => {}
+impl<'k> Runner<'k> {
+    pub(crate) fn stopped(&self) -> bool {
+        self.kit.services.stop.is_stopped()
+    }
+
+    pub(crate) fn log(&self, action: EntityId<kind::Action>, text: impl Into<String>) {
+        self.kit
+            .services
+            .log
+            .log(action, LogEntry::Text(text.into()));
+    }
+
+    pub(crate) fn verbose(&self) -> bool {
+        self.kit.services.log.verbose_enabled()
+    }
+
+    /// Sleep `ms` milliseconds; `true` when the run was stopped first.
+    pub(crate) fn sleep_ms(&self, ms: u64) -> bool {
+        if ms == 0 {
+            return self.stopped();
+        }
+        let s = &self.kit.services;
+        s.clock.sleep(Duration::from_millis(ms), &s.stop)
+    }
+
+    pub(crate) fn progress(&self, frame: &Frame<'_>, action: EntityId<kind::Action>, fill: f64) {
+        self.kit.services.highlights.emit(Highlight::Progress {
+            macro_: frame.name.clone(),
+            action,
+            fill,
+        });
+    }
+
+    fn macro_body(
+        &mut self,
+        name: &EntityName<kind::Macro>,
+        macro_: &Macro,
+    ) -> Result<Flow, RunError> {
+        if !matches!(macro_.root.kind, ActionKind::Loop(_)) {
+            return Err(RunError::NoRoot { name: name.clone() });
+        }
+        let mut frame = Frame {
+            name: name.clone(),
+            meta: &macro_.meta,
+            root: macro_.root.id,
+            vars: macro_.initial_variables(),
+        };
+        self.monitor_vars(&mut frame.vars);
+        self.publish(&frame);
+        self.action(&macro_.root, &mut frame)
+    }
+
+    /// `monitor1Width`, `monitor1Height`, … for each live monitor.
+    fn monitor_vars(&self, vars: &mut VariableStore) {
+        let monitors = self.kit.services.monitors.monitors();
+        let mut sizes: Vec<(i32, i32)> = monitors.iter().map(|m| (m.rect.w, m.rect.h)).collect();
+        if sizes.is_empty() {
+            sizes.push((0, 0));
+        }
+        for (i, (w, h)) in sizes.into_iter().enumerate() {
+            let [width, height] = monitor_size_vars(i + 1);
+            vars.set(width, ScalarValue::Int(w.into()));
+            vars.set(height, ScalarValue::Int(h.into()));
         }
     }
-    Ok(())
-}
 
-pub(crate) fn run_children(
-    exec: &mut Executor<'_>,
-    children: &[Action],
-    macro_: &mut Macro,
-) -> Result<()> {
-    for child in children {
-        execute_action(exec, child, macro_)?;
+    /// Show the variables when they changed.
+    fn publish(&mut self, frame: &Frame<'_>) {
+        let revision = frame.vars.revision();
+        if self.published == Some(revision) {
+            return;
+        }
+        self.published = Some(revision);
+        let live: Vec<LiveVariable> = frame
+            .vars
+            .iter()
+            .map(|(name, value)| (name.clone(), value.as_display()))
+            .collect();
+        self.kit.services.live_vars.publish(&live);
     }
-    Ok(())
+
+    /// Run one action, then its delays.
+    pub(crate) fn action(
+        &mut self,
+        action: &Action,
+        frame: &mut Frame<'_>,
+    ) -> Result<Flow, RunError> {
+        if self.stopped() {
+            return Ok(Flow::Stopped);
+        }
+        let root = action.id == frame.root;
+        if action.flags.disabled && !root {
+            self.log(action.id, "Disabled — skipped");
+            return Ok(Flow::Next);
+        }
+        if !root {
+            self.kit.services.highlights.emit(Highlight::Running {
+                macro_: frame.name.clone(),
+                action: action.id,
+            });
+        }
+        self.log(
+            action.id,
+            format!(
+                "{}: {}",
+                action.action_type().label(),
+                action.display_name()
+            ),
+        );
+        let flow = self
+            .dispatch(action, frame)
+            .map_err(|failure| match failure {
+                Failure::Run(e) => e,
+                Failure::Action(source) => RunError::Action {
+                    macro_: frame.name.clone(),
+                    action: action.id,
+                    kind: action.action_type(),
+                    source,
+                },
+            })?;
+        if flow == Flow::Stopped {
+            return Ok(flow);
+        }
+        self.publish(frame);
+        // The root is the macro itself, not one of its actions: no delay.
+        if !root && self.delay(action, frame.meta) {
+            return Ok(Flow::Stopped);
+        }
+        Ok(flow)
+    }
+
+    /// The macro's global delay, then its mouse or keyboard delay as the
+    /// action's kind says; `true` when stopped.
+    fn delay(&self, action: &Action, meta: &MacroMeta) -> bool {
+        let ms = |v: i32| u64::try_from(v).unwrap_or(0);
+        if self.sleep_ms(ms(meta.global_delay)) {
+            return true;
+        }
+        match action.kind.delay_class() {
+            DelayClass::Mouse => self.sleep_ms(ms(meta.mouse_delay)),
+            DelayClass::Keyboard => self.sleep_ms(ms(meta.keyboard_delay)),
+            DelayClass::None => false,
+        }
+    }
+
+    /// Run `children` in order; a Break, Continue or stop ends the list.
+    pub(crate) fn children(&mut self, children: &[Action], frame: &mut Frame<'_>) -> Step {
+        for child in children {
+            match self.action(child, frame).map_err(Failure::Run)? {
+                Flow::Next => {}
+                other => return Ok(other),
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    /// One pass of a loop's children: Continue ends the pass, Break the
+    /// loop. `None` when the loop should end (Break or a stop).
+    pub(crate) fn pass(
+        &mut self,
+        children: &[Action],
+        frame: &mut Frame<'_>,
+    ) -> Result<Option<Flow>, Failure> {
+        Ok(match self.children(children, frame)? {
+            Flow::Next | Flow::Continue => None,
+            Flow::Break => Some(Flow::Next),
+            Flow::Stopped => Some(Flow::Stopped),
+        })
+    }
+
+    fn dispatch(&mut self, action: &Action, frame: &mut Frame<'_>) -> Step {
+        let id = action.id;
+        match &action.kind {
+            ActionKind::Loop(l) => {
+                let passes = match &l.count {
+                    Some(count) => count.evaluate(&frame.vars)?,
+                    None => self.kit.options.loop_limit.get(),
+                };
+                for i in 0..passes {
+                    if self.stopped() {
+                        return Ok(Flow::Stopped);
+                    }
+                    if let Some(condition) = &l.condition {
+                        if !crate::text::holds(condition, &frame.vars)? {
+                            self.log(id, format!("Loop: the condition is false after {i} passes"));
+                            break;
+                        }
+                    }
+                    if id != frame.root {
+                        self.progress(frame, id, f64::from(i) / f64::from(passes));
+                    }
+                    if let Some(end) = self.pass(&l.subactions, frame)? {
+                        return Ok(end);
+                    }
+                }
+                Ok(Flow::Next)
+            }
+            ActionKind::Conditional(c) => {
+                if crate::text::holds(&c.condition, &frame.vars)? {
+                    self.children(&c.subactions, frame)
+                } else if action.else_folder_visible() {
+                    self.children(&c.else_actions, frame)
+                } else {
+                    Ok(Flow::Next)
+                }
+            }
+            ActionKind::LoopJump(j) => Ok(match j.mode {
+                LoopJumpMode::Break => Flow::Break,
+                LoopJumpMode::Continue => Flow::Continue,
+            }),
+            ActionKind::Wait(w) => self.wait(id, w, frame),
+            ActionKind::Prompt(p) => self.prompt(id, p, frame),
+            ActionKind::SetVariable(set) => {
+                for a in &set.assignments {
+                    let value = sqyre_domain::resolve_set_variable_value(&a.value, &frame.vars)?;
+                    if self.verbose() {
+                        self.log(
+                            id,
+                            format!("Set {} = {}", a.variable_name, value.as_display()),
+                        );
+                    } else {
+                        self.log(id, format!("Set {}", a.variable_name));
+                    }
+                    frame.vars.set(a.variable_name.clone(), value);
+                }
+                Ok(Flow::Next)
+            }
+            ActionKind::SaveVariable(save) => {
+                self.save_variable(id, save, frame)?;
+                Ok(Flow::Next)
+            }
+            ActionKind::RunMacro(rm) => {
+                let flow = self.sub_macro(&rm.macro_name).map_err(Failure::Run)?;
+                Ok(if flow == Flow::Stopped {
+                    flow
+                } else {
+                    Flow::Next
+                })
+            }
+            ActionKind::Move(m) => self.move_to(id, m, frame),
+            ActionKind::Press(p) => self.press(id, *p, frame),
+            ActionKind::Scroll(s) => self.scroll(s.direction),
+            ActionKind::Type(t) => self.type_text(id, t, frame),
+            ActionKind::FocusWindow(f) => self.focus_window(id, f),
+            ActionKind::ImageSearch(search) => self.image_search(action, search, frame),
+            ActionKind::Ocr(ocr) => self.ocr(action, ocr, frame),
+            ActionKind::FindPixel(find) => self.find_pixel(action, find, frame),
+            ActionKind::ForEachRow(rows) => self.for_each_row(id, rows, frame),
+            ActionKind::ForEachCell(cells) => self.for_each_cell(id, cells, frame),
+            ActionKind::NavigateSelect(nav) => self.navigate_select(id, nav, frame),
+            ActionKind::NavigateKey(_) => Err(ActionError::NavigateKeyOutside.into()),
+        }
+    }
+
+    fn wait(
+        &mut self,
+        id: EntityId<kind::Action>,
+        w: &sqyre_domain::Wait,
+        frame: &Frame<'_>,
+    ) -> Step {
+        match w.mode {
+            WaitMode::Timed => {
+                let ms = crate::text::int(&w.time.0, &frame.vars)?;
+                let stopped = self.sleep_ms(u64::try_from(ms).unwrap_or(0));
+                Ok(if stopped { Flow::Stopped } else { Flow::Next })
+            }
+            WaitMode::ContinueKey => {
+                validate_continue_key(&w.continue_key)?;
+                let message = crate::text::expand(&w.message, &frame.vars)
+                    .unwrap_or_else(|_| w.message.clone());
+                let keys = sqyre_domain::join_keys(&w.continue_key, " + ");
+                if message.is_empty() {
+                    self.log(id, format!("Waiting for {keys}"));
+                } else {
+                    self.log(id, format!("Waiting for {keys}: {message}"));
+                }
+                let s = &self.kit.services;
+                let chord = [ChordWait {
+                    keys: w.continue_key.clone(),
+                    hold_repeat: false,
+                }];
+                match s.waiter.wait_for_chord(&chord, &s.stop)? {
+                    WaitOutcome::Done(_) if !self.stopped() => Ok(Flow::Next),
+                    _ => Ok(Flow::Stopped),
+                }
+            }
+        }
+    }
+
+    fn prompt(
+        &mut self,
+        id: EntityId<kind::Action>,
+        p: &sqyre_domain::Prompt,
+        frame: &mut Frame<'_>,
+    ) -> Step {
+        if p.questions.is_empty() {
+            return Err(ActionError::NoQuestions.into());
+        }
+        let message =
+            crate::text::expand(&p.message, &frame.vars).unwrap_or_else(|_| p.message.clone());
+        let s = &self.kit.services;
+        let answers = match s.prompt.ask(&message, &p.questions, &s.stop)? {
+            PromptOutcome::Answered(answers) => answers,
+            PromptOutcome::Cancelled => {
+                self.log(id, "Prompt cancelled: the run stops");
+                return Ok(Flow::Stopped);
+            }
+            PromptOutcome::Stopped => return Ok(Flow::Stopped),
+        };
+        if answers.len() != p.questions.len() {
+            return Err(ActionError::PromptAnswers {
+                asked: p.questions.len(),
+                got: answers.len(),
+            }
+            .into());
+        }
+        for (q, answer) in p.questions.iter().zip(answers) {
+            if q.variable_name.is_empty() {
+                continue;
+            }
+            // An answer is typed text: its name is logged, never its value.
+            self.log(id, format!("Prompt set {}", q.variable_name));
+            frame
+                .vars
+                .set(q.variable_name.clone(), ScalarValue::String(answer));
+        }
+        Ok(Flow::Next)
+    }
+
+    /// Run the macro `name` from its own variables, its root loop as a
+    /// direct run would.
+    fn sub_macro(&mut self, name: &EntityName<kind::Macro>) -> Result<Flow, RunError> {
+        if self.stack.iter().any(|n| n == name) {
+            let mut stack = self.stack.clone();
+            stack.push(name.clone());
+            return Err(RunError::Cycle { stack });
+        }
+        let max = self.kit.options.run_macro_depth;
+        if self.stack.len() >= max.get() as usize {
+            return Err(RunError::DepthExceeded { max });
+        }
+        let named = self
+            .kit
+            .macros
+            .get(name.key())
+            .map_err(|e| RunError::lookup(name.clone(), e))?;
+        self.stack.push(named.name.clone());
+        let flow = self.macro_body(&named.name, &named.macro_);
+        self.stack.pop();
+        flow
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::backends::DesktopRect;
-    use crate::lines_for;
-    use crate::test_support::{fast_macro_of, macro_of, FixedResolver};
-    use crate::test_support::{RecordingBackend, RecordingCapturer};
-    use sqyre_domain::{
-        root_loop, Action, ActionId, ActionKind, ConditionOperator, CoordinateRef, MatchMode,
-        ScalarValue, VariableAssignment,
-    };
-    use std::sync::atomic::{AtomicBool, Ordering};
-
-    const RUN_RESOLVER: FixedResolver = FixedResolver::point_area((42, 99), (0, 0, 10, 10));
-
-    #[test]
-    fn executes_wait_loop_break() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = macro_of(vec![
-            Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(10),
-            }),
-            Action::new(ActionKind::Loop {
-                name: "inner".into(),
-                count: ScalarValue::Int(3),
-                subactions: vec![
-                    Action::new(ActionKind::Wait {
-                        time: ScalarValue::Int(1),
-                    }),
-                    Action::new(ActionKind::LoopJump {
-                        mode: LoopJumpMode::Break,
-                    }),
-                ],
-            }),
-        ]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        backend.assert_logged("sleep:10");
-        assert_eq!(
-            backend
-                .log
-                .iter()
-                .filter(|e| e.as_str() == "sleep:1")
-                .count(),
-            1
-        );
-    }
-
-    #[test]
-    fn apply_monitor_builtins_from_capturer() {
-        let mut backend = RecordingBackend::default();
-        let mut capturer = RecordingCapturer {
-            bounds: DesktopRect {
-                x: 0,
-                y: 0,
-                w: 1920,
-                h: 1080,
-            },
-            ..Default::default()
-        };
-        let mut macro_ = macro_of(vec![]);
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend).capturer(&mut capturer),
-        )
-        .unwrap();
-        assert_eq!(
-            macro_.variables.get("monitor1Width"),
-            Some(&ScalarValue::Int(1920))
-        );
-        assert_eq!(
-            macro_.variables.get("monitor1Height"),
-            Some(&ScalarValue::Int(1080))
-        );
-    }
-
-    #[test]
-    fn wait_aborts_on_stop_flag() {
-        use std::sync::atomic::AtomicBool;
-        let mut backend = RecordingBackend::default();
-        let stop = AtomicBool::new(true);
-        let mut macro_ = Macro::new("t", 0, vec![]);
-        let wait_id = ActionId::new();
-        macro_.root = root_loop(vec![Action {
-            id: wait_id,
-            kind: ActionKind::Wait {
-                time: ScalarValue::Int(5000),
-            },
-        }]);
-        // Top-level execute_macro maps Stopped → Ok; assert we did not sleep 5s.
-        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).stop_flag(&stop)).unwrap();
-        let slept: i32 = backend
-            .log
-            .iter()
-            .filter_map(|e| e.strip_prefix("sleep:")?.parse::<i32>().ok())
-            .sum();
-        assert!(
-            slept < 5000,
-            "interruptible wait must abort early, slept {slept}ms: {:?}",
-            backend.log
-        );
-    }
-
-    #[test]
-    fn stopped_action_skips_global_delay() {
-        use std::sync::atomic::AtomicBool;
-        let mut backend = RecordingBackend::default();
-        let stop = AtomicBool::new(true);
-        let mut macro_ = Macro::new("t", 250, vec![]);
-        macro_.root = root_loop(vec![Action::new(ActionKind::Wait {
-            time: ScalarValue::Int(10),
-        })]);
-        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).stop_flag(&stop)).unwrap();
-        backend.assert_not_logged("sleep:250");
-    }
-
-    #[test]
-    fn interruptible_sleep_returns_stopped() {
-        use std::sync::atomic::AtomicBool;
-        let mut backend = RecordingBackend::default();
-        let stop = AtomicBool::new(true);
-        let mut exec = Executor {
-            deps: ExecDeps {
-                stop_flag: Some(&stop),
-                ..ExecDeps::new(&mut backend)
-            },
-            stop_requested: false,
-            held_keys: BTreeSet::new(),
-            held_buttons: BTreeSet::new(),
-            run_macro_stack: Vec::new(),
-            published_vars_revision: None,
-            capture_dirty: true,
-            previous_focus: None,
-            last_pointer: None,
-        };
-        let err = exec.interruptible_sleep(1000).unwrap_err();
-        assert!(matches!(err, ExecError::Flow(FlowSignal::Stopped)));
-    }
-
-    #[test]
-    fn releases_held_keys_and_buttons_when_macro_ends() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = fast_macro_of(vec![
-            Action::new(ActionKind::Key {
-                key: "shift".into(),
-                state: PressState::Down,
-            }),
-            Action::new(ActionKind::Click {
-                button: "left".into(),
-                state: PressState::Down,
-            }),
-        ]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        assert_eq!(
-            backend.log,
-            vec![
-                "keydown:shift".to_string(),
-                "click:left:down".to_string(),
-                "keyup:shift".to_string(),
-                "click:left:up".to_string(),
-            ]
-        );
-    }
-
-    #[test]
-    fn does_not_double_release_balanced_presses() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = fast_macro_of(vec![
-            Action::new(ActionKind::Key {
-                key: "a".into(),
-                state: PressState::Down,
-            }),
-            Action::new(ActionKind::Key {
-                key: "a".into(),
-                state: PressState::Up,
-            }),
-        ]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        assert_eq!(
-            backend
-                .log
-                .iter()
-                .filter(|e| e.as_str() == "keyup:a")
-                .count(),
-            1
-        );
-    }
-
-    #[test]
-    fn skips_held_input_release_when_disabled() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = fast_macro_of(vec![
-            Action::new(ActionKind::Key {
-                key: "shift".into(),
-                state: PressState::Down,
-            }),
-            Action::new(ActionKind::Click {
-                button: "left".into(),
-                state: PressState::Down,
-            }),
-        ]);
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend).release_held_inputs(false),
-        )
-        .unwrap();
-        assert_eq!(
-            backend.log,
-            vec!["keydown:shift".to_string(), "click:left:down".to_string(),]
-        );
-    }
-
-    #[test]
-    fn move_uses_coordinate_resolver() {
-        let mut backend = RecordingBackend::default();
-        let resolver = RUN_RESOLVER;
-        let mut macro_ = macro_of(vec![
-            Action::new(ActionKind::Move {
-                point: CoordinateRef("Prog~Spot".into()),
-                smooth: false,
-                smooth_low: 0.05,
-                smooth_high: 0.2,
-                smooth_delay_ms: 1,
-            }),
-            Action::new(ActionKind::Click {
-                button: "left".into(),
-                state: PressState::Down,
-            }),
-            Action::new(ActionKind::Click {
-                button: "left".into(),
-                state: PressState::Up,
-            }),
-        ]);
-        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).resolver(&resolver)).unwrap();
-        backend.assert_logged("move:42,99,smooth=false");
-        backend.assert_logged("click:left:down");
-    }
-
-    #[test]
-    fn click_reports_pointer_target_to_sink_once_per_press() {
-        let mut backend = RecordingBackend::default();
-        let resolver = RUN_RESOLVER;
-        let fx = sqyre_ports::SharedClickFx::new();
-        let hits = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let hits2 = std::sync::Arc::clone(&hits);
-        fx.set_on_click(Some(move |x, y| hits2.lock().unwrap().push((x, y))));
-        let mut macro_ = Macro::new("t", 0, vec![]);
-        macro_.mouse_delay = 0;
-        macro_.root = root_loop(vec![
-            Action::new(ActionKind::Move {
-                point: CoordinateRef("Prog~Spot".into()),
-                smooth: false,
-                smooth_low: 0.05,
-                smooth_high: 0.2,
-                smooth_delay_ms: 1,
-            }),
-            Action::new(ActionKind::Click {
-                button: "left".into(),
-                state: PressState::Tap,
-            }),
-        ]);
-        execute_macro_with(
-            &mut macro_,
-            ExecDeps::new(&mut backend)
-                .resolver(&resolver)
-                .click_fx(&fx),
-        )
-        .unwrap();
-        assert_eq!(*hits.lock().unwrap(), vec![(42, 99)]);
-    }
-
-    #[test]
-    fn click_without_move_uses_backend_cursor_position() {
-        let mut backend = RecordingBackend {
-            pos: Some((5, 6)),
-            ..RecordingBackend::default()
-        };
-        let fx = sqyre_ports::SharedClickFx::new();
-        let hits = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let hits2 = std::sync::Arc::clone(&hits);
-        fx.set_on_click(Some(move |x, y| hits2.lock().unwrap().push((x, y))));
-        let mut macro_ = macro_of(vec![Action::new(ActionKind::Click {
-            button: "left".into(),
-            state: PressState::Down,
-        })]);
-        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).click_fx(&fx)).unwrap();
-        assert_eq!(*hits.lock().unwrap(), vec![(5, 6)]);
-    }
-
-    #[test]
-    fn tap_click_and_key_press_down_then_up() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = fast_macro_of(vec![
-            Action::new(ActionKind::Click {
-                button: "left".into(),
-                state: PressState::Tap,
-            }),
-            Action::new(ActionKind::Key {
-                key: "a".into(),
-                state: PressState::Tap,
-            }),
-        ]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        let click_down = backend
-            .log
-            .iter()
-            .filter(|e| e.as_str() == "click:left:down")
-            .count();
-        let click_up = backend
-            .log
-            .iter()
-            .filter(|e| e.as_str() == "click:left:up")
-            .count();
-        assert_eq!(click_down, 1);
-        assert_eq!(click_up, 1);
-        backend.assert_logged("keydown:a");
-        backend.assert_logged("keyup:a");
-    }
-
-    #[test]
-    fn action_logger_tags_wait_and_click() {
-        let mut backend = RecordingBackend::default();
-        let logger = crate::SharedActionLog::new();
-        let wait_id = ActionId::new();
-        let click_id = ActionId::new();
-        let mut macro_ = macro_of(vec![
-            Action {
-                id: wait_id,
-                kind: ActionKind::Wait {
-                    time: ScalarValue::Int(10),
-                },
-            },
-            Action {
-                id: click_id,
-                kind: ActionKind::Click {
-                    button: "left".into(),
-                    state: PressState::Down,
-                },
-            },
-        ]);
-        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).logger(&logger)).unwrap();
-        let wait_lines = lines_for(&logger.entries_for(wait_id));
-        let click_lines = lines_for(&logger.entries_for(click_id));
-        assert!(
-            wait_lines.iter().any(|l| l.starts_with("Wait:")),
-            "wait lines: {wait_lines:?}"
-        );
-        assert!(
-            click_lines.iter().any(|l| l.starts_with("Click:")),
-            "click lines: {click_lines:?}"
-        );
-        assert!(
-            wait_lines.iter().any(|l| l.starts_with("timing: total ")),
-            "wait timing: {wait_lines:?}"
-        );
-        assert!(
-            click_lines.iter().any(|l| l.starts_with("timing: total ")),
-            "click timing: {click_lines:?}"
-        );
-        let root_lines = lines_for(&logger.entries_for(macro_.root.id));
-        assert!(
-            root_lines
-                .iter()
-                .any(|l| l.starts_with("timing: macro total ")),
-            "macro timing: {root_lines:?}"
-        );
-        assert!(!wait_lines.is_empty());
-        assert!(!click_lines.is_empty());
-    }
-
-    #[test]
-    fn conditional_runs_branch_when_true_skips_when_false() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = Macro::new("t", 0, vec![]);
-        macro_.variable_decls.push(sqyre_domain::VariableDecl {
-            name: "flag".into(),
-            type_: sqyre_domain::VariableType::Text,
-            initial_value: "yes".into(),
-            description: String::new(),
-        });
-        macro_.root = root_loop(vec![
-            Action::new(ActionKind::Conditional {
-                condition: sqyre_domain::ConditionBlock {
-                    name: "ok".into(),
-                    match_mode: "all".into(),
-                    clauses: vec![sqyre_domain::ConditionClause {
-                        left: ScalarValue::String("${flag}".into()),
-                        operator: ConditionOperator::Equals,
-                        right: ScalarValue::String("yes".into()),
-                    }],
-                },
-                subactions: vec![Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(7),
-                })],
-                else_actions: Vec::new(),
-            }),
-            Action::new(ActionKind::Conditional {
-                condition: sqyre_domain::ConditionBlock {
-                    name: "no".into(),
-                    match_mode: "all".into(),
-                    clauses: vec![sqyre_domain::ConditionClause {
-                        left: ScalarValue::String("${flag}".into()),
-                        operator: ConditionOperator::Equals,
-                        right: ScalarValue::String("no".into()),
-                    }],
-                },
-                subactions: vec![Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(99),
-                })],
-                else_actions: vec![Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(5),
-                })],
-            }),
-        ]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        backend.assert_logged("sleep:7");
-        backend.assert_not_logged("sleep:99");
-        backend.assert_logged("sleep:5");
-    }
-
-    #[test]
-    fn conditional_any_mode_and_operators() {
-        let mut macro_ = Macro::new("t", 0, vec![]);
-        macro_
-            .variables
-            .set("name", ScalarValue::String("hello".into()));
-        macro_
-            .variables
-            .set("empty", ScalarValue::String("".into()));
-        assert!(eval_clauses(
-            MatchMode::Any,
-            &[
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("x".into()),
-                    operator: ConditionOperator::Equals,
-                    right: ScalarValue::String("y".into()),
-                },
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${name}".into()),
-                    operator: ConditionOperator::Contains,
-                    right: ScalarValue::String("ell".into()),
-                },
-            ],
-            &macro_
-        )
-        .unwrap());
-        macro_
-            .variables
-            .set("item", ScalarValue::String("Mistfall Hunter".into()));
-        assert!(eval_clauses(
-            MatchMode::All,
-            &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("${item}".into()),
-                operator: ConditionOperator::Equals,
-                right: ScalarValue::String("Mistfall Hunter".into()),
-            }],
-            &macro_
-        )
-        .unwrap());
-        assert!(eval_clauses(
-            MatchMode::All,
-            &[
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${name}".into()),
-                    operator: ConditionOperator::StartsWith,
-                    right: ScalarValue::String("he".into()),
-                },
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${name}".into()),
-                    operator: ConditionOperator::EndsWith,
-                    right: ScalarValue::String("lo".into()),
-                },
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("name".into()),
-                    operator: ConditionOperator::IsSet,
-                    right: ScalarValue::Null,
-                },
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("${empty}".into()),
-                    operator: ConditionOperator::IsEmpty,
-                    right: ScalarValue::Null,
-                },
-            ],
-            &macro_
-        )
-        .unwrap());
-        assert!(!eval_clauses(
-            MatchMode::All,
-            &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("a".into()),
-                operator: ConditionOperator::NotEquals,
-                right: ScalarValue::String("a".into()),
-            }],
-            &macro_
-        )
-        .unwrap());
-    }
-
-    #[test]
-    fn conditional_numeric_operators() {
-        let macro_ = Macro::new("t", 0, vec![]);
-        assert!(eval_clauses(
-            MatchMode::All,
-            &[
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("10".into()),
-                    operator: ConditionOperator::GreaterThan,
-                    right: ScalarValue::String("2".into()),
-                },
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("3".into()),
-                    operator: ConditionOperator::LessOrEqual,
-                    right: ScalarValue::String("3.0".into()),
-                },
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("1".into()),
-                    operator: ConditionOperator::LessThan,
-                    right: ScalarValue::String("2".into()),
-                },
-                sqyre_domain::ConditionClause {
-                    left: ScalarValue::String("5".into()),
-                    operator: ConditionOperator::GreaterOrEqual,
-                    right: ScalarValue::String("5".into()),
-                },
-            ],
-            &macro_
-        )
-        .unwrap());
-        assert!(!eval_clauses(
-            MatchMode::All,
-            &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("1".into()),
-                operator: ConditionOperator::GreaterThan,
-                right: ScalarValue::String("2".into()),
-            }],
-            &macro_
-        )
-        .unwrap());
-    }
-
-    #[test]
-    fn is_set_uses_variable_name_not_value() {
-        let mut macro_ = Macro::new("t", 0, vec![]);
-        macro_
-            .variables
-            .set("flag", ScalarValue::String("yes".into()));
-        // `${flag}` must look up "flag", not the expanded value "yes".
-        assert!(eval_clauses(
-            MatchMode::All,
-            &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("${flag}".into()),
-                operator: ConditionOperator::IsSet,
-                right: ScalarValue::Null,
-            }],
-            &macro_
-        )
-        .unwrap());
-        assert!(!eval_clauses(
-            MatchMode::All,
-            &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("${missing}".into()),
-                operator: ConditionOperator::IsSet,
-                right: ScalarValue::Null,
-            }],
-            &macro_
-        )
-        .unwrap());
-        // Bare name still works.
-        assert!(eval_clauses(
-            MatchMode::All,
-            &[sqyre_domain::ConditionClause {
-                left: ScalarValue::String("flag".into()),
-                operator: ConditionOperator::IsSet,
-                right: ScalarValue::Null,
-            }],
-            &macro_
-        )
-        .unwrap());
-    }
-
-    #[test]
-    fn set_variable_resolves_refs_and_unresolved_errors() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = Macro::new("t", 0, vec![]);
-        macro_.variable_decls.push(sqyre_domain::VariableDecl {
-            name: "base".into(),
-            type_: sqyre_domain::VariableType::Text,
-            initial_value: "world".into(),
-            description: String::new(),
-        });
-        macro_.root = root_loop(vec![Action::new(ActionKind::SetVariable {
-            assignments: vec![VariableAssignment::new(
-                "msg",
-                sqyre_domain::ScalarValue::String("hello ${base}".into()),
-            )],
-        })]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        assert_eq!(
-            macro_.variables.get("msg").map(|v| v.as_display()),
-            Some("hello world".into())
-        );
-
-        macro_.root = root_loop(vec![Action::new(ActionKind::Type {
-            text: "hi ${missing}".into(),
-            delay_ms: 0,
-        })]);
-        let err = execute_macro(&mut macro_, &mut backend).unwrap_err();
-        assert!(err.to_string().contains("unresolved"));
-    }
-
-    #[test]
-    fn stop_flag_halts_mid_loop() {
-        let mut backend = RecordingBackend::default();
-        let stop = AtomicBool::new(false);
-        let mut macro_ = macro_of(vec![Action::new(ActionKind::Loop {
-            name: "many".into(),
-            count: ScalarValue::Int(5),
-            subactions: vec![Action::new(ActionKind::Wait {
-                time: ScalarValue::Int(1),
-            })],
-        })]);
-        // Latch stop after construction; executor polls each iteration.
-        stop.store(true, Ordering::SeqCst);
-        execute_macro_with(&mut macro_, ExecDeps::new(&mut backend).stop_flag(&stop)).unwrap();
-        assert!(
-            backend
-                .log
-                .iter()
-                .filter(|e| e.as_str() == "sleep:1")
-                .count()
-                < 5
-        );
-    }
-
-    #[test]
-    fn applies_global_and_mouse_delays() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = Macro::new("t", 0, vec![]);
-        macro_.global_delay = 3;
-        macro_.mouse_delay = 5;
-        macro_.keyboard_delay = 0;
-        macro_.root = root_loop(vec![Action::new(ActionKind::Click {
-            button: "left".into(),
-            state: PressState::Down,
-        })]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        backend.assert_logged("click:left:down");
-        backend.assert_logged("sleep:3");
-        backend.assert_logged("sleep:5");
-    }
-
-    #[test]
-    fn loop_continue_skips_rest_of_iteration() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = fast_macro_of(vec![Action::new(ActionKind::Loop {
-            name: "c".into(),
-            count: ScalarValue::Int(2),
-            subactions: vec![
-                Action::new(ActionKind::LoopJump {
-                    mode: LoopJumpMode::Continue,
-                }),
-                Action::new(ActionKind::Wait {
-                    time: ScalarValue::Int(50),
-                }),
-            ],
-        })]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        backend.assert_not_logged("sleep:50");
-    }
-
-    #[test]
-    fn type_emits_chars_with_delay() {
-        let mut backend = RecordingBackend::default();
-        let mut macro_ = fast_macro_of(vec![Action::new(ActionKind::Type {
-            text: "ab".into(),
-            delay_ms: 2,
-        })]);
-        execute_macro(&mut macro_, &mut backend).unwrap();
-        assert_eq!(
-            backend
-                .log
-                .iter()
-                .filter(|e| e.starts_with("type:"))
-                .collect::<Vec<_>>(),
-            vec!["type:a", "type:b"]
-        );
-        assert_eq!(
-            backend
-                .log
-                .iter()
-                .filter(|e| e.as_str() == "sleep:2")
-                .count(),
-            2
-        );
-    }
-}
+mod tests;

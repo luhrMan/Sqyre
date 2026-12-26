@@ -1,0 +1,64 @@
+blank move (run): Mouse Move: set Point
+blank move (save): ok
+blank press (run): ok
+blank press (save): ok
+blank scroll (run): ok
+blank scroll (save): ok
+blank type (run): ok
+blank type (save): ok
+blank imagesearch (run): Image Search: add at least one target item or include (+ ) tag
+blank imagesearch (save): ok
+blank ocr (run): ok
+blank ocr (save): ok
+blank findpixel (run): ok
+blank findpixel (save): ok
+blank setvariable (run): Set: set Variable in Assignments 1
+blank setvariable (save): Set: set Variable in Assignments 1
+blank savevariable (run): Save to: set Variable
+blank savevariable (save): Save to: set Variable
+blank loop (run): ok
+blank loop (save): ok
+blank loopjump (run): ok
+blank loopjump (save): ok
+blank foreachrow (run): For each row: add at least one source column
+blank foreachrow (save): For each row: add at least one source column
+blank foreachcell (run): For each cell: set Cells
+blank foreachcell (save): ok
+blank conditional (run): If: add Clauses
+blank conditional (save): If: add Clauses
+blank wait (run): ok
+blank wait (save): ok
+blank prompt (run): Prompt: set Variable in Questions 1
+blank prompt (save): Prompt: set Variable in Questions 1
+blank focuswindow (run): Focus window: set App
+blank focuswindow (save): Focus window: set App
+blank runmacro (run): Run macro: set Macro
+blank runmacro (save): ok
+blank navigateselect (run): ok
+blank navigateselect (save): ok
+blank navigatekey (run): Nav Key: record Chord
+blank navigatekey (save): Nav Key: record Chord
+move Smooth low too high: Mouse Move: Smooth low must be between 0 and 1
+move Smooth high too high: Mouse Move: Smooth high must be between 0 and 1
+move Smooth delay ms too high: Mouse Move: Smooth delay ms must be between 0 and 10000
+type Delay ms too high: Type: Delay ms must be between 0 and 10000
+imagesearch Tolerance too high: Image Search: Tolerance must be between 0 and 1
+imagesearch Blur too high: Image Search: Blur must be between 0 and 99
+imagesearch Match scale too high: Image Search: Match scale must be between 10 and 100
+imagesearch Wait seconds too high: Image Search: Wait seconds must be between 0 and 1000000
+imagesearch Interval ms too high: Image Search: Interval ms must be between 1 and 3600000
+imagesearch Max iterations too high: Image Search: Max iterations must be between 1 and 10000000
+ocr Blur too high: OCR: Blur must be between 0 and 99
+ocr Min threshold too high: OCR: Min threshold must be between 0 and 255
+ocr Resize too high: OCR: Resize must be between 0.01 and 10
+ocr Wait seconds too high: OCR: Wait seconds must be between 0 and 1000000
+ocr Interval ms too high: OCR: Interval ms must be between 1 and 3600000
+ocr Max iterations too high: OCR: Max iterations must be between 1 and 10000000
+findpixel Color tolerance too high: Find pixel: Color tolerance must be between 0 and 100
+findpixel Wait seconds too high: Find pixel: Wait seconds must be between 0 and 1000000
+findpixel Interval ms too high: Find pixel: Interval ms must be between 1 and 3600000
+findpixel Max iterations too high: Find pixel: Max iterations must be between 1 and 10000000
+loop count bad expression: Loop: Count: failed to evaluate expression: unexpected Some('$')
+wait time bad expression: Wait: Time (ms): failed to evaluate expression: unexpected Some('$')
+set variable name is an expression: Set: Variable in Assignments 1 "a+1": invalid variable: must be a simple variable name, not an expression
+set variable name is a builtin: Set: Variable in Assignments 1 "Row": invalid variable: "Row" is a reserved runtime builtin name

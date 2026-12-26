@@ -3,18 +3,10 @@ use parking_lot::Mutex;
 use rayon::prelude::*;
 use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
-use sqyre_domain::MatchMethod;
+use sqyre_domain::{MatchMap, MatchMethod};
 use std::collections::HashMap;
 use std::sync::Arc;
 use thiserror::Error;
-
-/// Correlation result map: size `(W−w+1)×(H−h+1)`, row-major `f32`.
-#[derive(Clone, Debug)]
-pub struct MatchMap {
-    pub width: usize,
-    pub height: usize,
-    pub scores: Vec<f32>,
-}
 
 #[derive(Debug, Error)]
 pub enum MatchError {
@@ -30,7 +22,7 @@ pub enum MatchError {
     #[error("mask length {got} does not match template area {want}")]
     MaskSize { got: usize, want: usize },
     #[error("blur failed: {0}")]
-    Blur(String),
+    Message(String),
     #[error("empty image")]
     Empty,
 }
@@ -45,7 +37,7 @@ const FFT_DIRECT_COST_THRESHOLD: u64 = 4_000_000;
 /// so hot match paths stay serial when this returns true. Callers that are not
 /// already on the pool (single-variant / unit tests) still get row parallelism.
 #[inline]
-fn on_rayon_worker() -> bool {
+pub(crate) fn on_rayon_worker() -> bool {
     rayon::current_thread_index().is_some()
 }
 
@@ -324,7 +316,7 @@ fn match_direct(
 
     let owned_integ;
     let prep_integ;
-    let integ = if full_mask && method_needs_search_integrals(method) {
+    let integ = if full_mask {
         Some(if let Some(prep) = search_prep {
             prep_integ = prep.integrals(search);
             prep_integ.as_ref()
@@ -366,11 +358,6 @@ fn match_direct(
                         i_prime_sq.max(0.0),
                         t_energy,
                     );
-                }
-            } else if matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff) {
-                // Correlation alone — no window integrals / sum-sq.
-                for (ox, cell) in row.iter_mut().enumerate() {
-                    *cell = numer[ox];
                 }
             } else if method == MatchMethod::CcoeffNormed {
                 // Masked CCOEFF_NORMED: ΣT'=0 ⇒ numer = Σ T'·I.
@@ -670,14 +657,6 @@ fn match_fft(
         }
     }
 
-    if matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff) {
-        return Ok(MatchMap {
-            width: out_w,
-            height: out_h,
-            scores: corr,
-        });
-    }
-
     let owned_integ;
     let prep_integ;
     let integ = if let Some(prep) = search_prep {
@@ -727,7 +706,6 @@ fn match_fft(
 #[inline]
 fn finish_score(method: MatchMethod, numer: f64, i_sq: f64, i_prime_sq: f64, t_energy: f64) -> f32 {
     match method {
-        MatchMethod::Ccorr | MatchMethod::Ccoeff => numer as f32,
         MatchMethod::CcorrNormed => {
             let denom = (t_energy * i_sq.max(0.0)).sqrt();
             if denom > f64::EPSILON {
@@ -744,7 +722,6 @@ fn finish_score(method: MatchMethod, numer: f64, i_sq: f64, i_prime_sq: f64, t_e
                 0.0
             }
         }
-        MatchMethod::Sqdiff => (i_sq - 2.0 * numer + t_energy).max(0.0) as f32,
         MatchMethod::SqdiffNormed => {
             let sq = (i_sq - 2.0 * numer + t_energy).max(0.0);
             let denom = (t_energy * i_sq.max(0.0)).sqrt();
@@ -816,10 +793,10 @@ struct SearchIntegrals {
 
 /// Per-capture search-frame prep, built once and shared across every template variant
 /// matched against the same buffer: planar `f32` (eager, for the direct correlator).
-/// Integral images (for normed / SQDIFF finish) and FFT cross-correlations are built
+/// Integral images (for normalized finish) and FFT cross-correlations are built
 /// lazily on first need — integrals once per prep, FFTs per padded DFT size.
 pub struct SearchPrep {
-    /// Built on first method that needs window sums (`CCOEFF_NORMED`, `*_NORMED`, `SQDIFF*`).
+    /// Built on first match (`CCOEFF_NORMED`, `CCORR_NORMED`, `SQDIFF_NORMED`).
     integrals: Mutex<Option<Arc<SearchIntegrals>>>,
     planar: crate::corr_simd::PlanarF32,
     fft_cache: Mutex<HashMap<(usize, usize), Arc<SearchFft>>>,
@@ -831,15 +808,8 @@ pub struct SearchPrep {
 type SearchFft = Vec<Vec<Complex<f32>>>;
 type FftInflightGates = Mutex<HashMap<(usize, usize), Arc<Mutex<()>>>>;
 
-/// Raw `CCORR` / `CCOEFF` scores are correlation alone; other methods need window
-/// ΣI / ΣI² from integral images (full mask) or sparse sum-sq (masked).
-#[inline]
-fn method_needs_search_integrals(method: MatchMethod) -> bool {
-    !matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff)
-}
-
 impl SearchPrep {
-    /// Integral images for normed / SQDIFF finish. Built once under the mutex so
+    /// Integral images for normalized finish. Built once under the mutex so
     /// parallel variant matches do not stampede; subsequent calls clone the `Arc`.
     fn integrals(&self, search: &ImageBuf) -> Arc<SearchIntegrals> {
         let mut slot = self.integrals.lock();
@@ -1151,58 +1121,40 @@ mod tests {
         );
     }
 
+    /// Wall-clock guard on both correlation paths: a small template runs
+    /// direct, a huge one takes the FFT path.
     #[test]
-    fn large_search_completes_quickly() {
-        let tmpl = patterned(32, 32);
-        let mut search = gray(640, 480, 25);
-        search.stamp(&tmpl, 200, 150);
-        let t0 = Instant::now();
-        let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
-        let elapsed = t0.elapsed();
-        let budget = perf_budget_secs(2.0);
-        assert!(
-            elapsed.as_secs_f64() < budget,
-            "640x480 match took {elapsed:?} (budget {budget}s)"
-        );
-        let matches = find_peaks_for_method(
-            &map,
-            0.95,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::CcoeffNormed,
-        );
-        assert!(
-            matches
-                .iter()
-                .any(|p| (p.x - 200).abs() <= 1 && (p.y - 150).abs() <= 1),
-            "expected peak near (200,150), got {matches:?}"
-        );
-    }
-
-    #[test]
-    fn huge_template_fft_path_is_fast() {
-        let tmpl = patterned(120, 150);
-        let mut search = gray(1100, 700, 20);
-        search.stamp(&tmpl, 400, 200);
-        let t0 = Instant::now();
-        let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
-        let elapsed = t0.elapsed();
-        let budget = perf_budget_secs(5.0);
-        assert!(
-            elapsed.as_secs_f64() < budget,
-            "1100x700 / 120x150 took {elapsed:?} (budget {budget}s) — FFT path broken?"
-        );
-        let matches = find_peaks_for_method(
-            &map,
-            0.95,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::CcoeffNormed,
-        );
-        assert!(
-            matches
-                .iter()
-                .any(|p| (p.x - 400).abs() <= 2 && (p.y - 200).abs() <= 2),
-            "expected peak near (400,200), got {matches:?}"
-        );
+    fn large_searches_finish_within_budget() {
+        // (template, search, stamp at, budget secs, peak tolerance)
+        let cases = [
+            ((32, 32), (640, 480, 25), (200, 150), 2.0, 1),
+            ((120, 150), (1100, 700, 20), (400, 200), 5.0, 2),
+        ];
+        for ((tw, th), (sw, sh, fill), (x, y), secs, tol) in cases {
+            let tmpl = patterned(tw, th);
+            let mut search = gray(sw, sh, fill);
+            search.stamp(&tmpl, x, y);
+            let t0 = Instant::now();
+            let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
+            let elapsed = t0.elapsed();
+            let budget = perf_budget_secs(secs);
+            assert!(
+                elapsed.as_secs_f64() < budget,
+                "{sw}x{sh} / {tw}x{th} took {elapsed:?} (budget {budget}s)"
+            );
+            let matches = find_peaks_for_method(
+                &map,
+                0.95,
+                DEFAULT_CLOSE_MATCHES_DISTANCE,
+                MatchMethod::CcoeffNormed,
+            );
+            assert!(
+                matches
+                    .iter()
+                    .any(|p| (p.x - x as i32).abs() <= tol && (p.y - y as i32).abs() <= tol),
+                "expected peak near ({x},{y}), got {matches:?}"
+            );
+        }
     }
 
     #[test]
@@ -1370,14 +1322,6 @@ mod tests {
             "planar-only prep must not build integrals eagerly"
         );
 
-        let prepared = prepare_template(&tmpl, None, MatchMethod::Ccorr).unwrap();
-        let map = match_template_with_prepared(&search, &tmpl, &prepared, Some(&prep)).unwrap();
-        assert!(!map.scores.is_empty());
-        assert!(
-            !prep.integrals_ready(),
-            "CCORR must not force integral images"
-        );
-
         let prepared_n = prepare_template(&tmpl, None, MatchMethod::CcoeffNormed).unwrap();
         let map_n = match_template_with_prepared(&search, &tmpl, &prepared_n, Some(&prep)).unwrap();
         assert!(
@@ -1398,7 +1342,7 @@ mod tests {
         let mut search = gray(40, 40, 30);
         search.stamp(&tmpl, 5, 5);
         let prep = prepare_search(&search);
-        for method in MatchMethod::ALL {
+        for &method in MatchMethod::ALL {
             let prepared = prepare_template(&tmpl, None, method).unwrap();
             let with =
                 match_template_with_prepared(&search, &tmpl, &prepared, Some(&prep)).unwrap();

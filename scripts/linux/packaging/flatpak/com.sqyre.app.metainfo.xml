@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   AppStream metainfo for Flathub / software centers.
-  Keep in sync with README project description; bump <releases> when tagging.
+  Keep in sync with README project description. build-flatpak.sh fills in <releases>.
 -->
 <component type="desktop-application">
   <id>com.sqyre.app</id>
@@ -54,7 +54,6 @@
   </keywords>
   <content_rating type="oars-1.1" />
   <releases>
-    <!-- RELEASE_VERSION stamped at package time; placeholder for unstamped builds -->
-    <release version="0.0.0-dev" date="2026-09-14" />
+    __RELEASE__
   </releases>
 </component>

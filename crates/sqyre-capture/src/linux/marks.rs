@@ -1,0 +1,58 @@
+//! The Linux [`MarkSurface`]: layer-shell surfaces where the compositor offers
+//! them, else X11 windows (X11, or XWayland on a compositor without layer-shell).
+
+use crate::linux::session::LinuxSessionInfo;
+use crate::linux::wayland::layer_shell_surface_works;
+use crate::linux::wayland::marks::LayerMarkSurface;
+use crate::linux::x11::marks::X11MarkSurface;
+use crate::marks::MarkSurface;
+use crate::CaptureError;
+use sqyre_ports::DesktopRect;
+
+pub enum OsMarkSurface {
+    X11(Box<X11MarkSurface>),
+    Layer(Box<LayerMarkSurface>),
+}
+
+impl OsMarkSurface {
+    /// The session's surface with `count` rectangles created up front.
+    pub fn open(count: usize) -> Result<Self, CaptureError> {
+        let session = LinuxSessionInfo::detect();
+        if session.has_wayland && layer_shell_surface_works().is_ok() {
+            match LayerMarkSurface::open(count) {
+                Ok(layer) => return Ok(Self::Layer(Box::new(layer))),
+                Err(e) => {
+                    sqyre_ports::diag::cap_log(
+                        "OUTLINE",
+                        "layer-fail",
+                        &format!("falling back to X11: {e}"),
+                    );
+                }
+            }
+        }
+        X11MarkSurface::open(count).map(|s| Self::X11(Box::new(s)))
+    }
+
+    pub fn virtual_rects(&self) -> Vec<DesktopRect> {
+        match self {
+            Self::X11(s) => s.virtual_rects(),
+            Self::Layer(s) => s.virtual_rects(),
+        }
+    }
+}
+
+impl MarkSurface for OsMarkSurface {
+    fn set_rects(&mut self, rects: &[DesktopRect]) {
+        match self {
+            Self::X11(s) => s.set_rects(rects),
+            Self::Layer(s) => s.set_rects(rects),
+        }
+    }
+
+    fn backend(&self) -> &'static str {
+        match self {
+            Self::X11(s) => s.backend(),
+            Self::Layer(s) => s.backend(),
+        }
+    }
+}

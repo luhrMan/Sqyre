@@ -4,6 +4,12 @@ plugins {
     id("com.android.application")
 }
 
+// RELEASE_VERSION (CI), else the workspace version in Cargo.toml marked -dev.
+val sqyreVersion = System.getenv("RELEASE_VERSION")?.takeIf { it.isNotBlank() }
+    ?: Regex("(?m)^version = \"(.+)\"$")
+        .find(rootDir.resolveSibling("Cargo.toml").readText())!!
+        .groupValues[1] + "-dev"
+
 android {
     namespace = "com.sqyre.app"
     compileSdk = 35
@@ -21,18 +27,15 @@ android {
 
     defaultConfig {
         applicationId = "com.sqyre.app"
+        // The native library `SqyreBridge` dlopens.
+        buildConfigField("String", "NATIVE_LIB", "\"sqyre_app\"")
         minSdk = 29
         targetSdk = 35
-        versionCode = System.getenv("RELEASE_VERSION")?.let { v ->
-            v.split(".").take(3).map { it.toIntOrNull() ?: 0 }.let { parts ->
-                if (parts.size == 3 && parts[0] >= 2000) {
-                    parts[0] * 10000 + parts[1] * 100 + parts[2]
-                } else {
-                    1
-                }
-            }
-        } ?: 1
-        versionName = System.getenv("RELEASE_VERSION") ?: "0.1.0"
+        // Android installs only a higher code than the one it has. Releases before
+        // 3.0 used their date (20261126), which 3.0.0's 30000000 is above.
+        versionCode = sqyreVersion.removeSuffix("-dev").split(".").map { it.toInt() }
+            .let { (major, minor, patch) -> major * 10_000_000 + minor * 10_000 + patch }
+        versionName = sqyreVersion
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }
@@ -58,12 +61,16 @@ android {
         }
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
     // Built-in Kotlin (AGP 9) defaults jvmTarget to compileOptions.targetCompatibility.
-    // cargo-ndk writes libsqyre_app.so into the default jniLibs path
-    // (app/src/main/jniLibs/<abi>/) via scripts/android/build-apk.sh.
+    // cargo-ndk writes the library into app/src/main/jniLibs/<abi>/libsqyre_app.so
+    // via scripts/android/build-apk.sh.
 }

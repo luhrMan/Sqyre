@@ -4,7 +4,6 @@
 //! while Sqyre is unfocused — Wayland/XWayland starve background frames the
 //! same way fullscreen games do for the busy spinner.
 
-use sqyre_persist::{QUICK_ACCESS_HUB_DISMISS, QUICK_ACCESS_HUB_ID};
 use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
@@ -23,7 +22,7 @@ pub fn hub_fan_ease(t: f32) -> f32 {
 
 /// Radial action button id (travels with the fan).
 pub fn is_hub_satellite_id(id: &str) -> bool {
-    id.starts_with("__sqyre_hub") && id != QUICK_ACCESS_HUB_ID && id != QUICK_ACCESS_HUB_DISMISS
+    id.starts_with("__sqyre_hub") && id != crate::HUB_FACE_ID && id != crate::HUB_DISMISS_TOKEN
 }
 
 /// Hub face or satellite (outside-click dismiss chrome).
@@ -169,11 +168,11 @@ mod tests {
 
     #[test]
     fn satellite_ids() {
-        assert!(!is_hub_satellite_id(QUICK_ACCESS_HUB_ID));
+        assert!(!is_hub_satellite_id(crate::HUB_FACE_ID));
         assert!(is_hub_satellite_id("__sqyre_hub_new_point"));
-        assert!(!is_hub_satellite_id(QUICK_ACCESS_HUB_DISMISS));
+        assert!(!is_hub_satellite_id(crate::HUB_DISMISS_TOKEN));
         assert!(is_hub_chrome_id("__sqyre_hub_new_point"));
-        assert!(is_hub_chrome_id(QUICK_ACCESS_HUB_ID));
+        assert!(is_hub_chrome_id(crate::HUB_FACE_ID));
     }
 
     #[test]

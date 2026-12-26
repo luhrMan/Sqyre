@@ -1,0 +1,340 @@
+//! Unsaved edits: which forms hold some, and the question asked before
+//! anything drops them (`fields.md`).
+
+#[cfg(test)]
+mod tests;
+
+use sqyre_persist::{Library, Replace};
+use sqyre_ui::{Command, Intent, Path};
+
+use crate::confirms::PendingRename;
+use crate::data::{self, DataEdits};
+use crate::macros::{self, MacroEdits};
+use crate::view::macros::TreePopup;
+use crate::view::overlays::{push_listed, UnsavedPrompt};
+use crate::view::PageKind;
+use crate::SqyreApp;
+
+/// One thing that holds edits until they are saved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edits {
+    Macro(MacroEdits),
+    Data(DataEdits),
+}
+
+impl Edits {
+    /// In the order they are saved: the YAML last, as saving it makes the
+    /// macro anew, its actions included.
+    const ALL: [Self; 8] = [
+        Self::Macro(MacroEdits::Action),
+        Self::Macro(MacroEdits::Name),
+        Self::Macro(MacroEdits::Settings),
+        Self::Macro(MacroEdits::Variable),
+        Self::Data(DataEdits::Form),
+        Self::Data(DataEdits::Name),
+        Self::Data(DataEdits::VariantName),
+        Self::Macro(MacroEdits::Yaml),
+    ];
+}
+
+/// What the window shows: all that decides which forms do.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Place {
+    page: PageKind,
+    right_panel: bool,
+    macros: macros::Place,
+    data: data::Place,
+}
+
+/// What the user was doing when unsaved edits stood in its way.
+pub(crate) enum Then {
+    Go(Box<Place>),
+    Do(Intent),
+    Rename {
+        pending: PendingRename,
+        replace: Option<Replace>,
+        scope: Path,
+    },
+    Quit,
+}
+
+/// The question about unsaved edits, while it waits for its answer.
+pub(crate) struct Leaving {
+    lost: Vec<Edits>,
+    then: Then,
+    /// The popup the edits are in, closed while the question shows.
+    popup: Option<TreePopup>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Save,
+    Discard,
+    Cancel,
+}
+
+impl SqyreApp {
+    pub(crate) fn place(&self) -> Place {
+        Place {
+            page: self.page,
+            right_panel: self.core.settings.value.ui.right_panel_open,
+            macros: self.macros.place(),
+            data: self.data.place(),
+        }
+    }
+
+    fn go_to(&mut self, place: Place) {
+        self.page = place.page;
+        self.core.settings.value.ui.right_panel_open = place.right_panel;
+        self.macros.go_to(place.macros);
+        self.data.go_to(place.data);
+        // The rows of both lists, the tree and the panels follow.
+        self.refresh_derived();
+    }
+
+    /// Whether `edits` holds something to save.
+    fn is_unsaved(&self, edits: Edits) -> bool {
+        match edits {
+            Edits::Macro(edits) => self.macros.is_unsaved(edits),
+            Edits::Data(edits) => self.data.is_unsaved(edits),
+        }
+    }
+
+    /// Whether the form `edits` was opened for is still on show.
+    fn is_shown(&self, edits: Edits) -> bool {
+        match edits {
+            Edits::Macro(edits) => self.macros.is_shown(edits, self.showing(PageKind::Macros)),
+            Edits::Data(edits) => {
+                let library = self.core.library.handle.library();
+                self.data
+                    .is_shown(edits, library, self.showing(PageKind::Data))
+            }
+        }
+    }
+
+    fn unsaved(&self, which: impl Fn(Edits) -> bool) -> Vec<Edits> {
+        let all = Edits::ALL.into_iter();
+        all.filter(|edits| self.is_unsaved(*edits) && which(*edits))
+            .collect()
+    }
+
+    /// Whether anything at all waits to be saved.
+    pub(crate) fn any_unsaved(&self) -> bool {
+        Edits::ALL.into_iter().any(|edits| self.is_unsaved(edits))
+    }
+
+    /// The unsaved edits of what `library` no longer holds.
+    pub(crate) fn unsaved_gone_in(&self, library: &Library) -> Vec<Edits> {
+        self.unsaved(|edits| match edits {
+            Edits::Macro(edits) => self.macros.edits_gone_in(edits, library),
+            Edits::Data(edits) => self.data.edits_gone_in(edits, library),
+        })
+    }
+
+    /// Stay where unsaved edits are, and ask about them, when what shows
+    /// now would hide them. Every way of hiding a form comes through here.
+    pub(crate) fn hold_unsaved(&mut self) {
+        if let Some(leaving) = &self.leaving {
+            let mut held = self.shown.clone().unwrap_or_else(|| self.place());
+            held.macros = held.macros.without_popup();
+            if self.place() == held {
+                return;
+            }
+            if matches!(leaving.then, Then::Quit) {
+                self.update.call_off_restart();
+            }
+            self.leaving = None;
+        }
+        let lost = self.unsaved(|edits| !self.is_shown(edits));
+        if lost.is_empty() {
+            return;
+        }
+        let to = self.place();
+        self.go_to(self.shown.clone().unwrap_or_else(|| to.clone()));
+        self.ask_about(lost, Then::Go(Box::new(to)));
+    }
+
+    /// Ask what to do with the edits in `lost`, then do `then`. Whether
+    /// there was something to ask; if not, nothing was done.
+    pub(crate) fn ask_first(&mut self, lost: Vec<Edits>, then: Then) -> bool {
+        let ask = !lost.is_empty();
+        if ask {
+            self.ask_about(lost, then);
+        }
+        ask
+    }
+
+    fn ask_about(&mut self, lost: Vec<Edits>, then: Then) {
+        let popup = match self.leaving.take() {
+            Some(leaving) => leaving.popup,
+            None => self.macros.cover_popup(),
+        };
+        self.leaving = Some(Leaving { lost, then, popup });
+    }
+
+    /// Ask about the unsaved edits that `library`, the one to come, has no
+    /// place for.
+    pub(crate) fn ask_before_losing(&mut self, library: &Library, then: Then) -> bool {
+        self.ask_first(self.unsaved_gone_in(library), then)
+    }
+
+    /// Ask about the unsaved edits of a macro that is about to be made
+    /// anew from its YAML.
+    pub(crate) fn ask_before_yaml(&mut self, then: Then) -> bool {
+        let lost = self
+            .unsaved(|edits| matches!(edits, Edits::Macro(MacroEdits::Action | MacroEdits::Name)));
+        self.ask_first(lost, then)
+    }
+
+    /// Ask about the name typed for another icon variant than the one about
+    /// to be renamed.
+    pub(crate) fn ask_before_variant_name(&mut self, then: Then) -> bool {
+        let lost = self.unsaved(|edits| edits == Edits::Data(DataEdits::VariantName));
+        self.ask_first(lost, then)
+    }
+
+    /// Quit, asking first while anything is unsaved.
+    pub(crate) fn quit(&mut self) {
+        if self.ask_first(self.unsaved(|_| true), Then::Quit) {
+            // The tray quits from behind any window: the question must be seen.
+            self.set_tray_visible(true);
+        } else {
+            self.quit_now();
+        }
+    }
+
+    fn quit_now(&mut self) {
+        sqyre_ports::diag::set_process_exiting();
+        self.core.cx.request_quit();
+    }
+
+    /// The question's answer. A save that does not land stays with the
+    /// edits, where its problem shows.
+    pub(crate) fn answer_unsaved(&mut self, answer: Answer) {
+        let Some(leaving) = self.leaving.take() else {
+            return;
+        };
+        self.macros.uncover_popup(leaving.popup);
+        let from = self.macros.place();
+        let go = match answer {
+            Answer::Cancel => false,
+            Answer::Save => self.save_unsaved(&leaving.lost),
+            Answer::Discard => {
+                for edits in leaving.lost {
+                    self.drop_unsaved(edits);
+                }
+                true
+            }
+        };
+        if !go {
+            if matches!(leaving.then, Then::Quit) {
+                // An update's restart was called off with it.
+                self.update.call_off_restart();
+            }
+            return;
+        }
+        match leaving.then {
+            Then::Go(mut to) => {
+                // Saved as YAML, the macro is a new one.
+                to.macros.follow(&from, self.macros.place());
+                self.go_to(*to);
+            }
+            // Undo would take back the save itself.
+            Then::Do(Intent::Run(_, Command::Undo | Command::Redo)) if answer == Answer::Save => {}
+            Then::Do(intent) => self.take(intent),
+            Then::Rename {
+                pending,
+                replace,
+                scope,
+            } => self.land_rename(&pending, replace, &scope),
+            Then::Quit => self.quit_now(),
+        }
+    }
+
+    /// Save each of `lost`; whether all of it landed.
+    fn save_unsaved(&mut self, lost: &[Edits]) -> bool {
+        if self.gate().refuses(&self.core.report, Path::root(), "save") {
+            return false;
+        }
+        for edits in lost {
+            if !self.is_unsaved(*edits) {
+                continue;
+            }
+            match edits {
+                Edits::Macro(edits) => self.save_macro_edits(*edits),
+                Edits::Data(edits) => self.save_data_edits(*edits),
+            }
+            self.refresh_if_changed();
+            self.sync_names();
+            // Not saved, or another question came up.
+            if self.is_unsaved(*edits) || self.leaving.is_some() {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn drop_unsaved(&mut self, edits: Edits) {
+        match edits {
+            Edits::Macro(edits) => self.macros.drop_edits(&self.core.report, edits),
+            Edits::Data(edits) => self.data.drop_edits(&self.core, edits),
+        }
+    }
+
+    /// Keep the name fields on what is selected.
+    pub(crate) fn sync_names(&mut self) {
+        let library = self.core.library.handle.library();
+        self.macros.sync_name(library);
+        let showing = self.showing(PageKind::Data);
+        self.data
+            .sync_names(self.core.library.handle.library(), showing);
+    }
+
+    /// `edits` in words, as the question names it.
+    fn describe(&self, edits: Edits) -> String {
+        let library = self.core.library.handle.library();
+        match edits {
+            Edits::Macro(edits) => self.macros.describe_edits(edits, library),
+            Edits::Data(edits) => self.data.describe_edits(edits, library),
+        }
+    }
+
+    /// What a delete that takes `lost` with it adds to its prompt.
+    pub(crate) fn lost_line(&self, lost: &[Edits]) -> Option<String> {
+        let names: Vec<String> = lost.iter().map(|edits| self.describe(*edits)).collect();
+        (!names.is_empty()).then(|| format!("Unsaved changes are lost: {}.", names.join(", ")))
+    }
+
+    /// The question, once no other prompt is in front of it.
+    pub(crate) fn unsaved_prompt(&self) -> Option<UnsavedPrompt> {
+        let leaving = self.leaving.as_ref().filter(|_| !self.prompt_waiting())?;
+        let names: Vec<String> = leaving.lost.iter().map(|e| self.describe(*e)).collect();
+        Some(match &names[..] {
+            [name] => UnsavedPrompt {
+                message: format!("Save your changes to {name}?"),
+                lines: Vec::new(),
+            },
+            _ => {
+                let mut text = "You changed:".to_string();
+                push_listed(&mut text, &names);
+                UnsavedPrompt {
+                    message: "Save your changes?".to_string(),
+                    lines: vec![text],
+                }
+            }
+        })
+    }
+
+    /// Whether another prompt has the window.
+    pub(crate) fn prompt_waiting(&self) -> bool {
+        self.core.platform.bridges.recording.status().is_some()
+            || self.startup.intro().is_some()
+            || self.pending_delete.is_some()
+            || self.macros.asks_about_recording()
+            || self.pending_replace.is_some()
+            || self.macros.asks_which_yaml()
+            || self.backup.opened().is_some()
+            || self.macros.records_key()
+            || self.run.asks(&self.core.platform.prompts)
+    }
+}

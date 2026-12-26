@@ -1,0 +1,174 @@
+//! Starting and ending runs: the steps a run takes across the areas.
+
+use sqyre_domain::{kind, EntityId, EntityName};
+use sqyre_executor::{Launch, RunKit};
+use sqyre_ports::HighlightSnapshot;
+use sqyre_ui::{JobId, Path};
+
+use crate::feedback;
+use crate::run::PromptChange;
+use crate::services::build_run_services;
+use crate::surfaces::Surface;
+use crate::view::macros::MacroCenterKind;
+use crate::view::PageKind;
+use crate::SqyreApp;
+
+impl SqyreApp {
+    /// Adopt an overlay button's run (launched from the kit
+    /// snapshot on a background thread) as the app's running run:
+    /// the mark, the palette's mutating-command gate and the
+    /// result drain then treat it like any foreground launch.
+    pub(crate) fn adopt_overlay_run(&mut self) {
+        if self.run.is_running() {
+            return;
+        }
+        let Some(active) = self.shell_events.active() else {
+            return;
+        };
+        if !active.overlay {
+            return;
+        }
+        let macros = self.core.library.handle.library().macros();
+        let id = macros.id(active.name.key());
+        self.run_started(active.name, id, active.job);
+    }
+
+    /// End the run whose job is done, and start it again when its hotkey
+    /// asked for that.
+    pub(crate) fn poll_run(&mut self) {
+        let Some(ended) = self.run.take_ended(&self.core.platform.jobs) else {
+            return;
+        };
+        self.shell_events.clear_active(ended.job);
+        self.overlay.mark_running(None);
+        // The palette's mutating commands return when the run ends.
+        self.rebuild_palette();
+        // A stopped run did not finish.
+        let stopped = self.core.platform.bridges.stop.is_raised();
+        let scope = ended.scope;
+        match ended.result {
+            Some(Ok(())) if stopped => {}
+            Some(Ok(())) => self.core.play(sqyre_ports::Cue::Finish),
+            Some(Err(error)) => self.core.report.error(scope, error.to_string()),
+            None => self.core.report.error(scope, "the run result was lost"),
+        }
+        if let Some(name) = ended.restart {
+            self.launch(&name, Launch::Hotkey);
+        }
+    }
+
+    pub(crate) fn launch_selected(&mut self) {
+        let macros = self.core.library.handle.library().macros();
+        let selected = self.macros.selected().and_then(|id| macros.by_id(id));
+        if let Some(name) = selected.map(|(name, _)| name.clone()) {
+            self.launch(&name, Launch::Toolbar);
+        }
+    }
+
+    /// A run kit over the current library snapshot and settings:
+    /// every foreground launch and every Android kit snapshot
+    /// builds one the same way.
+    pub(crate) fn build_kit(&self) -> RunKit {
+        RunKit::new(
+            self.core.settings.value.runtime.run_options(),
+            build_run_services(
+                &self.core.platform,
+                &self.core.library.data_dir,
+                self.overlay.detection(),
+            ),
+            self.core.library.lookup.clone(),
+            self.core.library.catalog.clone(),
+        )
+    }
+
+    /// The one way a run starts, from every origin (toolbar,
+    /// hotkey, chooser pick): one `RunKit`, one error for a macro
+    /// that cannot run. The running mark follows the run, never
+    /// the list selection (S8). An overlay button launches through
+    /// the kit snapshot instead (a background thread cannot hold
+    /// `&mut self`), then the next frame adopts its job as the
+    /// running run.
+    pub(crate) fn launch(&mut self, name: &EntityName<kind::Macro>, origin: Launch) {
+        let id = self.core.library.handle.library().macros().id(name.key());
+        let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
+        if self.run.is_running() || self.shell_events.is_running() {
+            self.core
+                .report
+                .error(scope, format!("{} is already running", name.as_str()));
+            return;
+        }
+        if id.is_none() {
+            self.core
+                .report
+                .error(scope, format!("{} is not in the library", name.as_str()));
+            return;
+        }
+        self.core.platform.bridges.stop.lower();
+        let kit = self.build_kit();
+        let job_name = name.clone();
+        let held = self.core.platform.adapters.held.clone();
+        held.clear_for_run();
+        let job = self.core.platform.jobs.spawn(move || {
+            held.settle_for_run();
+            kit.launch(origin, &job_name)
+        });
+        self.shell_events.note_active(name.clone(), job);
+        self.run_started(name.clone(), id, job);
+    }
+
+    fn run_started(
+        &mut self,
+        name: EntityName<kind::Macro>,
+        id: Option<EntityId<kind::Macro>>,
+        job: JobId,
+    ) {
+        self.overlay.mark_running(Some(name.clone()));
+        self.run.started(name, id, job);
+        // The palette leaves out every mutating command while a
+        // macro runs (shell.md), so its entries rebuild here.
+        self.rebuild_palette();
+    }
+
+    /// What a run highlights in the tree that shows.
+    pub(crate) fn run_highlight(&self) -> HighlightSnapshot {
+        let tree_shown = self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Tree);
+        if tree_shown && self.run.is_running() {
+            feedback::highlight(&self.core, self.macros.selected())
+        } else {
+            HighlightSnapshot::default()
+        }
+    }
+
+    /// Settle what the hooks fired (page-shell): a direct fire and a
+    /// chord firing one macro launch at once; a chord's several wait for
+    /// the chooser.
+    pub(crate) fn drain_fired(&mut self) {
+        self.run.take_fired(&self.core);
+        if self.run.is_running() {
+            return;
+        }
+        while !self.run.is_running() {
+            let library = self.core.library.handle.library();
+            let Some(name) = self.run.take_unshared(library) else {
+                break;
+            };
+            self.launch(&name, Launch::Hotkey);
+        }
+        if self.run.sync_chooser(self.core.library.handle.library()) {
+            self.opening(Surface::Chooser, None);
+        }
+    }
+
+    /// Follow the Prompt a run waits on: a screen pick its answers asked
+    /// for goes with it.
+    pub(crate) fn sync_prompt(&mut self) {
+        match self.run.sync_prompt(&self.core) {
+            PromptChange::Asked => {
+                self.macros.drop_prompt_pick(&self.core);
+                self.opening(Surface::RunPrompt, None);
+            }
+            PromptChange::Unchanged => {}
+            PromptChange::Nothing => self.macros.drop_prompt_pick(&self.core),
+        }
+    }
+}

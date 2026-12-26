@@ -1,0 +1,612 @@
+//! Tests of the Data Editor lists: program and entity rows, and what is selected.
+
+use std::path::PathBuf;
+
+use sqyre_domain::{
+    kind, ActionKind, EntityKind, EntityName, Item, ItemRef, NameKey, ProgramEntityKind, TagFilter,
+    TagName,
+};
+use sqyre_persist::{DataDir, InProgram, Op, Retained};
+use sqyre_ui::{App, Intent, Path, Segment};
+
+use crate::test_support::{
+    app_with_macro, commit_atlas_game, commit_bound_program, commit_item, commit_program,
+    commit_variant, data_view, edit_action, edit_data, fixture_app, form_action, open_data_editor,
+    problems_at, program_named, refuse_saves, saved_settings, search_palette, select_program,
+};
+use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
+use crate::view::PageKind;
+use crate::{env, SqyreApp};
+
+#[test]
+fn data_editor_new_program_and_tabs_render() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    assert_eq!(harness.state().page, PageKind::Data);
+    for label in [
+        "Search programs",
+        "New programs",
+        "Programs",
+        "Items",
+        "Points",
+        "Search Areas",
+        "Masks",
+        "Atlases",
+        "Overlay Buttons",
+        "General",
+    ] {
+        assert!(
+            harness.has_label(label) || harness.has_label_contains(label),
+            "label {label} renders"
+        );
+    }
+    // General was seeded and refresh selects the first program:
+    // the Programs tab centre is its form.
+    assert!(
+        harness.has_label("Pick window"),
+        "the running-program row leads the program form"
+    );
+    assert!(
+        harness.has_label("(none)"),
+        "an unbound program names no running window"
+    );
+    harness.click_label("New programs");
+    harness.run_steps(2);
+    let state = harness.state();
+    let programs = state.core.library.handle.library().programs();
+    assert!(
+        programs.contains(&NameKey::of("New Program")),
+        "New in the search row made a program"
+    );
+    let name = data_view(harness.state_mut()).form.name;
+    assert_eq!(
+        name, "New Program",
+        "the new program is selected, its name in the row"
+    );
+}
+
+/// An item's own icon stands for it in its picker option, its
+/// palette jump and its Image Search row (`fields.md`): the
+/// Original, not the first by name; a target naming a variant
+/// shows that one.
+#[test]
+fn an_items_own_icon_leads_its_option_jump_and_target_row() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let bag = commit_item(&mut app, game, "Bag");
+    commit_variant(&mut app, bag, "Original", b"original");
+    commit_variant(&mut app, bag, "Gold", b"gold");
+    let original = Some(&b"original"[..]);
+
+    let items = app
+        .core
+        .cx
+        .ref_options(EntityKind::Of(ProgramEntityKind::Item));
+    assert_eq!(items[0].saved_icon.as_deref(), original);
+
+    let rows = search_palette(&mut app, "Bag");
+    let mut rows = rows.iter();
+    let row = rows.find(|row| row.label == "Bag").expect("Bag's jump");
+    assert_eq!(row.saved_icon.as_deref(), original);
+
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    edit_action(&mut app, |action| match &mut action.kind {
+        ActionKind::ImageSearch(search) => {
+            search.targets = ["Game~Bag", "Game~Bag~Gold"].map(ItemRef::parse).to_vec();
+        }
+        other => panic!("expected Image Search, got {other:?}"),
+    });
+    app.sync_fields();
+    let groups = app.core.cx.target_groups();
+    let icons = groups[0].cells.iter().map(|(_, cell)| cell.variants.len());
+    assert_eq!(
+        icons.collect::<Vec<_>>(),
+        [2, 1],
+        "both icons, then the one"
+    );
+    let gold = &groups[0].cells[1].1;
+    assert_eq!(gold.name, "Bag~Gold");
+    assert_eq!(&*gold.variants[0], b"gold");
+}
+
+/// An items field's picker (`fields.md`): a click on a cell picks its
+/// item, another drops it, and the grid stays open.
+#[test]
+fn the_items_picker_is_a_grid_that_toggles_and_stays_open() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    commit_item(&mut app, game, "Bag");
+    commit_item(&mut app, game, "Rope");
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_nth_label("Items", 1);
+    harness.run_steps(2);
+    for (cell, picked) in [
+        ("Game~Bag", &["Game~Bag"][..]),
+        ("Game~Rope", &["Game~Bag", "Game~Rope"]),
+        ("Game~Bag", &["Game~Rope"]),
+    ] {
+        harness.pointer_click_largest_label_containing(cell);
+        harness.run_steps(2);
+        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
+            panic!("expected Image Search");
+        };
+        let picked: Vec<_> = picked.iter().map(|wire| ItemRef::parse(wire)).collect();
+        assert_eq!(search.targets, picked, "after {cell}");
+    }
+}
+
+/// An Image Search's form shows its items only as icons, and what has no
+/// item as a chip; a click drops either, and an item a tag brings in stays
+/// (`fields.md`).
+#[test]
+fn a_click_on_a_target_drops_it_and_a_variable_is_a_chip() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    commit_item(&mut app, game, "Bag");
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    edit_action(&mut app, |action| match &mut action.kind {
+        ActionKind::ImageSearch(search) => {
+            search.targets = ["Game~Bag", "{loot}", "Game~Gone"]
+                .map(ItemRef::parse)
+                .to_vec();
+        }
+        other => panic!("expected Image Search, got {other:?}"),
+    });
+    app.sync_fields();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let mut left = vec!["Game~Bag", "{loot}", "Game~Gone"];
+    for target in ["Bag", "{loot}", "Game~Gone"] {
+        harness.click_label(target);
+        harness.run_steps(2);
+        left.remove(0);
+        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
+            panic!("expected Image Search");
+        };
+        let wires: Vec<_> = search.targets.iter().map(ItemRef::to_wire).collect();
+        assert_eq!(wires, left, "after a click on {target}");
+    }
+    for key in "{loot}".chars() {
+        harness.type_into_text_box("Items by name", &key.to_string());
+        harness.run_steps(2);
+    }
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    assert!(harness.has_label("{loot}"), "a typed variable is a chip");
+}
+
+/// Typing a tag filter offers the tags items have; picking one adds it
+/// with the sign that was typed (`fields.md`).
+#[test]
+fn a_tag_filter_offers_the_items_tags() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    for (name, tag) in [("Bag", "rare"), ("Rope", "Rare"), ("Sword", "holy")] {
+        let library = app.core.library.handle.library();
+        let into = InProgram {
+            program: library.target::<kind::Program>(game).expect("Game"),
+            at: (),
+            name: EntityName::<kind::Item>::new(name),
+        };
+        let item = Item {
+            tags: vec![TagName::new(tag)],
+            ..Item::default()
+        };
+        assert!(app
+            .core
+            .commit(vec![Op::create::<Item>(into, item)], &Path::root()));
+    }
+    app.refresh_derived();
+    assert_eq!(app.core.cx.item_tags(), ["holy", "Rare"]);
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    for key in "-ra".chars() {
+        harness.type_into_text_box("Tags", &key.to_string());
+        harness.run_steps(2);
+    }
+    harness.click_label("Rare");
+    harness.run_steps(2);
+    let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
+        panic!("expected Image Search");
+    };
+    assert_eq!(search.target_tags, [TagFilter::new("-rare")]);
+}
+
+/// The item grid (`lists.md`): a cell per item, whether or not
+/// it has icons, and a click selects it.
+#[test]
+fn the_item_grid_shows_every_item_and_selects_by_click() {
+    let (mut app, dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let icons = dir.path().join("data/images/icons/Game");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    for variant in ["Gold", "Original"] {
+        std::fs::write(icons.join(format!("Bag~{variant}.png")), variant).expect("icon");
+    }
+    commit_item(&mut app, game, "Bag");
+    commit_item(&mut app, game, "Rope");
+    drop(app);
+    let data = DataDir::at(dir.path().join("data"));
+    let mut app = SqyreApp::load_headless(&data).expect("reloads");
+    app.refresh_derived();
+    let variants: Vec<Vec<&[u8]>> = app
+        .core
+        .library
+        .images
+        .iter()
+        .filter(|(at, variants)| matches!(at, Segment::Item(_)) && !variants.is_empty())
+        .map(|(_, variants)| variants.iter().map(|bytes| &bytes[..]).collect())
+        .collect();
+    assert_eq!(variants, [[&b"Gold"[..], &b"Original"[..]]]);
+    let game = program_named(&app, "Game");
+    select_program(&mut app, game);
+    app.data.tab = DataTab::Items;
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
+    assert!(harness.has_label("Bag"));
+    harness.click_label("Rope");
+    harness.run_steps(2);
+    let state = harness.state();
+    let Some(DataSelection::Item(id)) = state.data.selection.entity else {
+        panic!("an item is selected");
+    };
+    let library = state.core.library.handle.library();
+    let (_, program) = library.programs().by_id(game).expect("Game");
+    assert_eq!(program.items.by_id(id).expect("item").0.as_str(), "Rope");
+}
+
+#[test]
+fn the_saved_program_icon_reaches_the_program_list_row() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let icons = dir.path().join("data/images/process");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
+    let state = harness.state();
+    assert_eq!(
+        state.core.cx.program_icon(&NameKey::of("game")).as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the list row's icon lookup answers by key"
+    );
+    assert!(harness.has_label("Game"), "the row paints beside its icon");
+    harness.click_label("Game");
+    harness.run_steps(2);
+    assert_eq!(harness.state().data.selection.program, Some(game));
+}
+
+#[test]
+fn data_editor_items_sort_toggle_persists_the_name_order() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Items");
+    harness.run_steps(2);
+    harness.click_label("Sorted items A to Z");
+    harness.run_steps(2);
+    let state = harness.state();
+    assert_eq!(
+        state
+            .core
+            .settings
+            .value
+            .ui
+            .data_editor_items_sort
+            .effective(),
+        sqyre_domain::CatalogItemSort::NameDesc,
+        "the toggle folds back into the persisted choice"
+    );
+    let loaded = saved_settings(state);
+    assert_eq!(
+        loaded.ui.data_editor_items_sort,
+        state.core.settings.value.ui.data_editor_items_sort
+    );
+}
+
+#[test]
+fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
+    use sqyre_domain::CatalogItemSort::{FootprintLarge, FootprintSmall, NameAsc, NameDesc, Tags};
+    let (mut app, _dir) = fixture_app();
+    let program = commit_program(&mut app, "Game");
+    for name in ["Zebra", "apple", "Mango"] {
+        commit_item(&mut app, program, name);
+    }
+    app.data.selection.program = Some(program);
+    app.data.tab = DataTab::Items;
+    for (sort, expected) in [
+        (NameAsc, ["apple", "Mango", "Zebra"]),
+        (NameDesc, ["Zebra", "Mango", "apple"]),
+        (FootprintLarge, ["apple", "Mango", "Zebra"]),
+        (FootprintSmall, ["apple", "Mango", "Zebra"]),
+        (Tags, ["apple", "Mango", "Zebra"]),
+    ] {
+        app.core.settings.value.ui.data_editor_items_sort = Retained::Known(sort);
+        app.data.rebuild_entities(&app.core);
+        let shown: Vec<&str> = app
+            .data
+            .lists
+            .open
+            .entities
+            .iter()
+            .map(|row| row.label.as_str())
+            .collect();
+        assert_eq!(shown, expected, "{sort}");
+    }
+}
+
+/// A line stands after Programs and before Screen Cap, and between no
+/// other two editor tabs (`shell.md`).
+#[test]
+fn separators_part_the_editor_tabs_by_group() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    // The tabs stand at the foot, below anything else of their name.
+    let tab_rect = |tab: &DataTab| {
+        let rects = harness.label_rects(tab.label()).into_iter();
+        rects
+            .max_by(|a, b| a[1].total_cmp(&b[1]))
+            .expect("the tab renders")
+    };
+    // A separator stands one gap after its tab; the panel's edge may
+    // cross the row too.
+    let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
+    let parted: Vec<(DataTab, DataTab)> = DataTab::ALL
+        .windows(2)
+        .filter(|pair| {
+            let before = tab_rect(&pair[0]);
+            let lines = harness.lines_across(before);
+            lines.iter().any(|x| (x - before[2] - gap).abs() <= 1.0)
+        })
+        .map(|pair| (pair[0], pair[1]))
+        .collect();
+    assert_eq!(
+        parted,
+        [
+            (DataTab::Programs, DataTab::Items),
+            (DataTab::OverlayButtons, DataTab::ScreenCap),
+        ]
+    );
+}
+
+/// The editor tabs stay on one row, and the mouse wheel over them
+/// brings the last one into a panel too narrow for all (`shell.md`).
+#[test]
+fn the_editor_tabs_scroll_sideways_on_one_row() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    let edge = harness.label_rect("New programs").expect("New renders")[2];
+    let first = harness.label_rect("Items").expect("Items renders");
+    let last = harness.label_rect("Match Check").expect("the tab renders");
+    assert_eq!(first[1], last[1], "one row");
+    assert!(last[2] > edge, "the row is wider than the panel");
+    harness.wheel_largest_label_containing("Overlay Buttons", -200.0);
+    let last = harness.label_rect("Match Check").expect("the tab renders");
+    assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
+    if env::audit_requested() {
+        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("data-editor-tabs-scrolled.png"))
+            .expect("page renders to a screenshot");
+    }
+    harness.click_label("Match Check");
+    harness.run_steps(2);
+    assert_eq!(harness.state().data.tab, DataTab::MatchCheck);
+}
+
+/// A tab opened from elsewhere scrolls into view once; the row then
+/// stays where the mouse wheel turns it (`shell.md`).
+#[test]
+fn the_open_editor_tab_scrolls_into_view_once() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    let start = harness.label_rect("Overlay Buttons").expect("renders")[0];
+    let edge = harness.label_rect("New programs").expect("New renders")[2];
+    harness.state_mut().data.tab = DataTab::MatchCheck;
+    harness.run_steps(30);
+    let last = harness.label_rect("Match Check").expect("the tab renders");
+    assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
+    harness.wheel_largest_label_containing("Overlay Buttons", 200.0);
+    harness.run_steps(30);
+    let turned = harness.label_rect("Overlay Buttons").expect("renders")[0];
+    assert_eq!(turned, start, "the row stays turned back to its start");
+}
+
+/// The Data Editor audit scene: program list with tabs, an
+/// entity list centre, an entity form right.
+#[test]
+fn audit_scene_data_editor_screenshot() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(2);
+    harness.click_label("Search Areas");
+    harness.run_steps(2);
+    assert!(harness.has_label("Data Editor"), "the page tab renders");
+    assert!(
+        harness.has_label_contains("Monitor 1 Center Square"),
+        "General's seeded search area lists"
+    );
+    assert!(
+        !harness.rects_containing("Select a search area").is_empty()
+            || harness.has_label_contains("Select a search area"),
+        "the right panel prompts for a selection"
+    );
+    if env::audit_requested() {
+        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("data-editor.png"))
+            .expect("page renders to a screenshot");
+    }
+}
+
+#[test]
+fn palette_and_ref_options_carry_the_saved_program_icon() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let _item = commit_item(&mut app, game, "Bag");
+    let icons = dir.path().join("data/images/process");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    std::fs::write(icons.join("Game.png"), b"icon-bytes").expect("saved icon");
+    app.refresh_derived();
+    let programs = app.core.cx.ref_options(EntityKind::Program);
+    let game_option = programs
+        .iter()
+        .find(|option| option.wire == "Game")
+        .expect("Game's program option");
+    assert_eq!(
+        game_option.saved_icon.as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the program option carries Game's icon"
+    );
+    let items = app
+        .core
+        .cx
+        .ref_options(EntityKind::Of(ProgramEntityKind::Item));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].wire, "Game~Bag");
+    assert_eq!(
+        items[0].saved_icon.as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the item option carries its program's icon"
+    );
+    let row = search_palette(&mut app, "Game")
+        .into_iter()
+        .find(|row| row.label == "Game")
+        .expect("the program jump row");
+    assert_eq!(
+        row.saved_icon.as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the palette's program row carries the icon"
+    );
+}
+
+#[test]
+fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "", "");
+    let _item = commit_item(&mut app, game, "Bag");
+    let _quest = commit_bound_program(&mut app, "Quest", "", "");
+    let listed = |app: &SqyreApp| -> Vec<String> {
+        let names = app.data.lists.open.programs.iter().map(|row| match row {
+            ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name, .. } => {
+                name.clone()
+            }
+        });
+        names
+            .filter(|name| name == "Game" || name == "Quest")
+            .collect()
+    };
+    app.page = PageKind::Data;
+    app.select(&program_path(game));
+    app.select(&DataTab::Items.path());
+    assert_eq!(listed(&app), ["Game"], "Quest is not, to begin with");
+    app.core.settings.value.ui.show_empty_program_headers = true;
+    app.apply(Vec::new());
+    assert_eq!(listed(&app), ["Game", "Quest"]);
+    app.core.settings.value.ui.show_empty_program_headers = false;
+    app.apply(Vec::new());
+    app.data.lists.program_query = "que".to_string();
+    app.data.rebuild_programs(&app.core);
+    assert_eq!(listed(&app), ["Quest"], "a search finds it");
+    app.data.lists.program_query.clear();
+    app.select(&DataTab::Masks.path());
+    assert_eq!(listed(&app), ["Game"], "the selected one stays");
+    app.select(&DataTab::Programs.path());
+    assert_eq!(listed(&app), ["Game", "Quest"]);
+}
+
+#[test]
+fn a_program_row_shows_how_much_of_the_tab_it_holds() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "", "");
+    let _bag = commit_item(&mut app, game, "Bag");
+    let _rope = commit_item(&mut app, game, "Rope");
+    select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    assert!(harness.has_label("Game"), "no count on Programs");
+    harness.click_label("Items");
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (2)"));
+    harness.state_mut().data.lists.entity_queries[0] = "bag".to_string();
+    harness.state_mut().apply(Vec::new());
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (2)"), "a search does not change it");
+    let _lamp = commit_item(harness.state_mut(), game, "Lamp");
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (3)"), "a new item does");
+    harness.click_label("Masks");
+    harness.run_steps(2);
+    assert!(harness.has_label("Game (0)"));
+}
+
+/// A row that has a problem is marked (`lists.md`), and stays marked while
+/// the list is searched or sorted.
+#[test]
+fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
+    use crate::data::draft::DataDraft;
+    let (mut app, _dir) = fixture_app();
+    let (game, _, close, _) = commit_atlas_game(&mut app);
+    select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    harness.click_label("Points");
+    harness.run_steps(2);
+    harness.click_label("Close");
+    harness.run_steps(2);
+    edit_data(harness.state_mut(), |draft| match draft {
+        DataDraft::Point(open) => open.draft.value.x = sqyre_domain::ScalarValue::Int(7),
+        other => panic!("a {}", other.noun()),
+    });
+    let _refused = refuse_saves(harness.state());
+    harness.run_steps(1);
+    harness.click_button_label("Save point");
+    harness.run_steps(2);
+    let path = DataSelection::Point(close).path(game);
+    assert_eq!(problems_at(harness.state(), &path).len(), 1);
+    // Whether a mark stands in the row of Close, not only in Game's.
+    let marked = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let row = harness.label_rect("Close").expect("the row of Close");
+        let marks = harness.rects_containing("Error: ");
+        marks.iter().any(|mark| {
+            let middle = (mark[1] + mark[3]) / 2.0;
+            mark[0] >= row[0] && row[1] <= middle && middle <= row[3]
+        })
+    };
+    assert!(marked(&harness), "the refused save marks the row");
+    harness.type_into_text_box("Search points", "clo");
+    harness.run_steps(3);
+    assert_eq!(
+        problems_at(harness.state(), &path).len(),
+        1,
+        "the problem is still there"
+    );
+    assert!(marked(&harness), "and its row is still marked");
+}

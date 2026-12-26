@@ -1,1278 +1,1257 @@
-//! egui shell: load macros from `~/.sqyre`.
+// `deny`, not `forbid`: `android_main` (cfg android) is the FFI
+// entry `NativeActivity` calls by name, and `forbid` cannot be
+// scoped. The one `#[expect(unsafe_code)]` on it carries the
+// reason; everything else here stays unsafe-free.
+#![deny(unsafe_code)]
 
-mod action_logs_ui;
-mod action_tooltip;
-mod add_action;
-mod app_backends;
-mod app_docs;
-mod app_macro_ops;
-mod app_run;
-#[cfg(any(all(target_os = "android", feature = "native-runtime"), test))]
-mod app_shot;
-mod assets;
+//! The next app (slice): root value, view state, intent dispatcher
+//! and service wiring. It names no egui type; the renderer in
+//! `sqyre-ui` draws and the shell drives frames.
+
+mod android;
+mod backups;
+mod capture;
 mod catalog;
-mod chord_record;
-#[cfg(feature = "native-runtime")]
-mod click_fx;
-#[cfg(feature = "native-runtime")]
-mod collection_capture;
-mod command_palette;
-mod data_editor;
-mod data_editor_preview;
-mod demo_icons;
-#[cfg(target_os = "linux")]
-mod desktop_entry;
-#[cfg(feature = "native-runtime")]
-mod diag;
-pub mod docs_fixture;
-#[cfg(any(
-    test,
-    target_os = "windows",
-    all(target_os = "linux", feature = "native-runtime")
-))]
-mod egui_keys;
-mod file_dialogs;
-mod focus_nav;
-mod help_text;
-mod hotkey_chooser;
-#[cfg(feature = "native-runtime")]
-mod hotkey_focus_tags;
-mod hotkey_record;
-
-mod hotkey_wake;
-mod icon_cache;
-mod icon_variants;
-mod image_view;
-mod key_record;
-#[cfg(all(target_os = "linux", feature = "native-runtime"))]
-mod linux_focused_keys;
-mod log;
-mod macro_meta;
-mod macro_prompt_builder;
-mod macro_record;
-mod macro_yaml_builder;
-#[cfg(feature = "native-runtime")]
-mod mem_diag;
-mod model_icons;
-#[cfg(feature = "native-runtime")]
-mod native_capture;
-/// Phosphor overlay icon catalog + paint helpers (lives in `sqyre-overlay`).
-mod overlay_icons {
-    pub use sqyre_overlay::{
-        glyph_font_id, register_phosphor_family, resolve, show_icon_picker_grid,
-        style_preview_button, OverlayPaintStyle, DEFAULT_ICON_ID,
-    };
-}
-#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-mod overlay_context;
-#[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-mod overlay_visibility;
-mod paint_ctx;
-mod paint_metrics;
-#[cfg(feature = "native-runtime")]
-mod permissions_intro;
-#[cfg(feature = "native-runtime")]
-mod permissions_panel;
-mod pickers;
-#[cfg(feature = "native-runtime")]
-mod pixel_color;
-#[cfg(feature = "native-runtime")]
-mod preview_tooltip;
-#[cfg(not(feature = "native-runtime"))]
-#[path = "preview_tooltip_stub.rs"]
-mod preview_tooltip;
-mod quick_access;
-mod recorded_action;
-#[cfg(feature = "native-runtime")]
-mod recording_overlay;
-mod run_session;
-#[cfg(all(target_os = "android", feature = "native-runtime"))]
-mod screen_pick;
+mod changelog;
+mod confirms;
+mod control;
+mod core;
+mod data;
+mod draft_slot;
+mod env;
+mod feedback;
+mod field_path;
+mod files;
+mod forms;
+mod gate;
+mod hooks;
+mod hotkey_tags;
+mod launch;
+mod logs;
+mod macros;
+mod monitor_looks;
+mod name_edit;
+mod overlay;
+mod palette;
+mod placement;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod preview_outline;
+mod recorder;
+mod request;
+mod run;
+mod seed;
+mod services;
 mod settings;
-
-mod single_instance;
-
 mod sound;
-mod status_banner;
-pub mod theme;
-
+mod startup;
+mod surfaces;
+#[cfg(test)]
+mod test_support;
+#[cfg(test)]
+mod tests;
 mod tray;
-mod tree_chrome;
-mod tree_clipboard;
-mod tree_dnd;
-mod tree_history;
-mod tree_state;
-mod tree_swipe;
-mod ui_macro_list;
-mod ui_macro_tree;
-mod ui_overlays;
-mod ui_toolbar;
+mod unsaved;
+mod updates;
+mod view;
 
-mod update;
-mod var_pills;
-mod variables_panel;
-mod widgets;
-#[cfg(target_os = "windows")]
-mod win_focused_keys;
+/// The id the desktop knows Sqyre by.
+pub const APP_ID: &str = "com.sqyre.app";
 
-mod window_frame;
-mod window_types;
-mod workspace;
+/// The release this copy was built as (`build.rs`).
+pub const VERSION: &str = env!("SQYRE_VERSION");
 
-pub use settings::SettingsUi;
+pub use android::{ActiveRun, AndroidKit, ShellEvents};
+pub use updates::AfterQuit;
 
-use add_action::AddActionPicker;
-use app_backends::RunState;
-use catalog::{apply_main_monitor_resolution, ensure_general_program_seeded, prepare_catalog};
-use command_palette::CommandPaletteUi;
-use data_editor::DataEditor;
-use eframe::egui;
-use hotkey_record::HotkeyRecordUi;
-use icon_cache::IconCache;
-use key_record::KeyRecordUi;
-use macro_meta::MacroMetaUi;
-use macro_prompt_builder::MacroPromptBuilderUi;
-use macro_record::MacroRecordUi;
-use macro_yaml_builder::MacroYamlBuilderUi;
-use parking_lot::Mutex;
-use preview_tooltip::PreviewTooltipCache;
-use run_session::RunSession;
-use sqyre_hotkeys::{
-    default_hotkeys, HotkeyCallbacks, HotkeyService, MacroRecordBridge, ScreenClickBridge,
-};
-use sqyre_persist::{CatalogView, Database, ProgramCatalog, UserSettings};
-use sqyre_ports::{SharedActionLog, SharedHighlighter, SharedRuntimeVars};
+use std::collections::HashMap;
 use std::sync::Arc;
-use tree_state::TreeState;
-use workspace::Workspace;
+use std::time::{Instant, SystemTime};
 
-/// Install the global Rayon pool from user settings (once per process).
-#[cfg(feature = "native-runtime")]
-fn apply_worker_thread_pool(worker_threads: i32) {
-    let n = worker_threads.clamp(
-        sqyre_persist::MIN_WORKER_THREADS,
-        sqyre_persist::available_worker_threads(),
-    ) as usize;
-    match rayon::ThreadPoolBuilder::new()
-        .num_threads(n)
-        .build_global()
-    {
-        Ok(()) => {}
-        Err(e) => crate::log::warn(format!("worker thread pool already set: {e}")),
-    }
-}
+use parking_lot::Mutex;
+use sqyre_bridges::Bridges;
+use sqyre_domain::{kind, EntityId};
+use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
+use sqyre_ports::{InputError, Tray, TrayCommand};
+use sqyre_ui::{App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity};
 
-/// Launch the desktop shell (single-instance lock, tray, fonts).
-pub fn run() -> eframe::Result<()> {
-    run_with(native_options())
-}
+use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
+use backups::BackupState;
+use catalog::{EntityImages, LibraryCatalog, LibraryLookup};
+use confirms::{PendingDelete, PendingReplace};
+use control::Control;
+use data::draft::DataDraft;
+use data::entities::data_target_at;
+use data::{DataEdits, DataPage};
+use feedback::RunFeedback;
+use gate::Gate;
+use hooks::Hooks;
+use hotkey_tags::HotkeyTags;
+use logs::LogsWindow;
+use macros::page_view::Around;
+use macros::{MacroEdits, MacroPage};
+use monitor_looks::MonitorLooks;
+use overlay::{Editing, OverlaySync};
+use palette::{Offer, Palette};
+use request::Request;
+use run::RunState;
+use services::{AdapterSet, PromptService, SharedSinks};
+use settings::action_defaults::{new_action, type_named_in};
+use settings::SettingsPage;
+use startup::Startup;
+use surfaces::Surface;
+use unsaved::Answer;
+use updates::UpdateState;
+use view::data::{DataSelection, DataTab};
+use view::macros::MacroCenterKind;
+use view::overlays::{unsaved_path, ShellOverlaysView};
+use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
 
-/// Android entry point, called by `android-activity` on its main thread.
+/// Whether hiding the window for an armed capture is possible
+/// here: never on Android, whose one window is the pick's
+/// surface (`recording-input.md`).
 #[cfg(target_os = "android")]
-#[no_mangle]
-fn android_main(app: winit::platform::android::activity::AndroidApp) {
-    if let Some(home) = app.internal_data_path() {
-        sqyre_persist::set_home_dir(home);
-    }
-    let mut options = native_options();
-    options.android_app = Some(app);
-    if let Err(e) = run_with(options) {
-        crate::log::warn(format!("eframe exited with error: {e}"));
-    }
+const HIDE_FOR_RECORDING_SUPPORTED: bool = false;
+#[cfg(not(target_os = "android"))]
+const HIDE_FOR_RECORDING_SUPPORTED: bool = true;
+
+/// Why the app could not start.
+#[derive(Debug, thiserror::Error)]
+pub enum StartupError {
+    #[error(transparent)]
+    Persist(#[from] PersistError),
+    #[error(transparent)]
+    Input(#[from] InputError),
+    #[error(transparent)]
+    Seed(Box<seed::SeedError>),
 }
 
-fn native_options() -> eframe::NativeOptions {
-    // Saved geometry needs the settings file before eframe owns the viewport.
-    let saved_window = UserSettings::load_default().unwrap_or_default();
-    let options = eframe::NativeOptions {
-        viewport: {
-            let mut builder = egui::ViewportBuilder::default()
-                .with_min_inner_size([100.0, 100.0])
-                .with_title(sqyre_ports::APP_NAME)
-                .with_app_id(assets::APP_ID)
-                .with_icon(assets::app_icon())
-                .with_decorations(saved_window.ui.window_decorations)
-                .with_resizable(true);
-            builder = if saved_window.ui.window_width > 0.0 && saved_window.ui.window_height > 0.0 {
-                builder
-                    .with_inner_size([saved_window.ui.window_width, saved_window.ui.window_height])
-            } else {
-                builder.with_inner_size([960.0, 640.0])
-            };
-            if let (Some(x), Some(y)) = (saved_window.ui.window_pos_x, saved_window.ui.window_pos_y)
-            {
-                builder = builder.with_position([x, y]);
-            }
-            if saved_window.ui.window_maximized {
-                builder = builder.with_maximized(true);
-            }
-            let builder = builder;
-            // wgpu deferred overlay viewports inherit transparency from the root GL/VK config.
-            #[cfg(target_os = "linux")]
-            let builder = builder.with_transparent(true);
-            builder
-        },
-        // wgpu's DX12 HWND swapchain has no per-pixel alpha; glow + DWM blur-behind
-        // is required for deferred overlay button transparency (egui#3632).
-        // Linux Wayland: glow cannot create transparent deferred viewports; wgpu does.
-        #[cfg(target_os = "windows")]
-        renderer: eframe::Renderer::Glow,
-        #[cfg(target_os = "linux")]
-        renderer: eframe::Renderer::Wgpu,
-        // GLES works on every device; wgpu picks Vulkan, which crashes the emulator's
-        // SwiftShader host renderer and is unreliable on older phone drivers.
-        #[cfg(target_os = "android")]
-        renderer: eframe::Renderer::Glow,
-        ..Default::default()
-    };
-    // Native Wayland: winit's set_visible / set_outer_position are no-ops, so tray-hide
-    // cannot unmap the root window (the old 1×1 off-screen hack left an Alt-Tab skeleton)
-    // and X11 window-type / SKIP_TASKBAR hints never apply to overlay viewports.
-    // Prefer XWayland whenever DISPLAY is available (normal GNOME/Plasma/Cosmic sessions).
-    #[cfg(target_os = "linux")]
-    let mut options = options;
-    #[cfg(target_os = "linux")]
-    if std::env::var_os("DISPLAY").is_some() {
-        options.event_loop_builder = Some(Box::new(|builder| {
-            use winit::platform::x11::EventLoopBuilderExtX11 as _;
-            builder.with_x11();
-        }));
-        #[cfg(feature = "native-runtime")]
-        sqyre_ports::note("ui: X11/XWayland event loop (tray hide + overlay Alt-Tab)");
-    }
-    options
-}
-
-/// egui leaves the X11 WM_CLASS instance empty. Set both strings to the desktop id
-/// so XWayland's toplevel app id matches `com.sqyre.app.desktop`.
-#[cfg(all(feature = "native-runtime", target_os = "linux"))]
-fn publish_x11_wm_class(window: Option<&std::sync::Arc<winit::window::Window>>) {
-    let Some(window) = window else {
-        return;
-    };
-    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let Ok(handle) = window.window_handle() else {
-        return;
-    };
-    let xid = match handle.as_raw() {
-        RawWindowHandle::Xlib(h) => h.window,
-        RawWindowHandle::Xcb(h) => u64::from(h.window.get()),
-        _ => return,
-    };
-    sqyre_capture::set_wm_class(xid, assets::APP_ID);
-}
-
-fn run_with(options: eframe::NativeOptions) -> eframe::Result<()> {
-    let _ = sqyre_persist::initialize_directories();
-    #[cfg(feature = "native-runtime")]
-    {
-        crate::app_backends::tune_process_heap();
-        diag::install(sqyre_persist::sqyre_dir());
-    }
-    sqyre_update::cleanup_stale_update();
-    #[cfg(target_os = "linux")]
-    desktop_entry::install();
-    #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-    sqyre_capture::linux::app_scope::enter_app_scope(assets::APP_ID);
-    // Before eframe starts GlobalShortcuts. The first portal method on the
-    // shared connection freezes the app id the COSMIC permission dialog shows.
-    #[cfg(all(
-        feature = "native-runtime",
-        feature = "portal-capture",
-        target_os = "linux"
-    ))]
-    sqyre_capture::linux::wayland::register_portal_app_now();
-    #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-    install_x11_secondary_error_hook();
-
-    let instance_lock = match single_instance::try_acquire() {
-        Ok(Some(lock)) => Some(lock),
-        Ok(None) => {
-            crate::log::warn("Sqyre is already running");
-            std::process::exit(0);
-        }
-        Err(e) => {
-            crate::log::warn(format!("failed to acquire instance lock: {e}"));
-            std::process::exit(1);
-        }
-    };
-
-    let instance_lock = std::rc::Rc::new(std::cell::Cell::new(instance_lock));
-    let launch = |options: eframe::NativeOptions| {
-        let instance_lock = instance_lock.clone();
-        eframe::run_native(
-            assets::APP_ID,
-            options,
-            Box::new(move |cc| {
-                let mut app = SqyreApp::load();
-                #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-                publish_x11_wm_class(cc.winit_window());
-                app.lifecycle.instance_lock = instance_lock.take();
-                SettingsUi::install_fonts(&cc.egui_ctx, app.settings_ui.settings());
-                SettingsUi::apply_appearance(&cc.egui_ctx, app.settings_ui.settings());
-                app.bind_hotkey_repaint(cc.egui_ctx.clone());
-                app.tray =
-                    tray::SystemTray::install(cc.egui_ctx.clone(), cc.winit_window().cloned());
-                #[cfg(not(target_os = "android"))]
-                if app.settings_ui.settings().data.start_minimized {
-                    app.tray.hide_at_start(&cc.egui_ctx);
-                }
-                Ok(Box::new(app))
-            }),
-        )
-    };
-    #[cfg(target_os = "windows")]
-    let result = match launch(options) {
-        Err(e) if is_gl_startup_error(&e) => {
-            // VMs / RDP / basic display drivers often expose only GDI's GL 1.1;
-            // wgpu (DX12, WARP fallback) still runs, with opaque overlay buttons.
-            crate::log::warn(format!("OpenGL unavailable ({e}); falling back to wgpu"));
-            let mut options = native_options();
-            options.renderer = eframe::Renderer::Wgpu;
-            launch(options)
-        }
-        other => other,
-    };
-    #[cfg(not(target_os = "windows"))]
-    let result = launch(options);
-    #[cfg(feature = "native-runtime")]
-    sqyre_ports::mark_site("app:run_native:returned");
-    result
-}
-
-/// Glow failed before the app was created (no usable OpenGL 2.0+ context).
-#[cfg(target_os = "windows")]
-fn is_gl_startup_error(e: &eframe::Error) -> bool {
-    matches!(
-        e,
-        eframe::Error::OpenGL(_) | eframe::Error::Glutin(_) | eframe::Error::NoGlutinConfigs(..)
-    )
-}
-
-/// Handle `--version` / `--help` before starting the GUI.
-///
-/// Returns `true` when the process should exit without opening a window.
-pub fn handle_cli_args() -> bool {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    handle_cli_args_from(&args)
-}
-
-/// Parse CLI flags (tests pass argv without `argv[0]`).
-pub(crate) fn handle_cli_args_from(args: &[String]) -> bool {
-    let Some(arg) = args.first().map(String::as_str) else {
-        return false;
-    };
-    match arg {
-        "--version" | "-V" => {
-            println!("{}", crate::update::SQYRE_VERSION);
-            true
-        }
-        "--help" | "-h" => {
-            println!("Sqyre — desktop macro automation");
-            println!("Usage: sqyre [--version | --help]");
-            true
-        }
-        _ => false,
+impl From<seed::SeedError> for StartupError {
+    fn from(error: seed::SeedError) -> Self {
+        Self::Seed(Box::new(error))
     }
 }
 
-/// Keep winit from storing X errors that originate on Sqyre's secondary Displays.
-#[cfg(all(feature = "native-runtime", target_os = "linux"))]
-fn install_x11_secondary_error_hook() {
-    winit::platform::x11::register_xlib_error_hook(Box::new(|display, _event| {
-        sqyre_capture::owns_secondary_x_display(display)
-    }));
-}
-
-/// Hold hotkeys back while the first-start permissions popup is up, and on Wayland until
-/// the deferred ScreenCast picker has closed.
-#[cfg(feature = "native-runtime")]
-fn defer_hotkeys_at_startup(intro_pending: bool) -> bool {
-    #[cfg(target_os = "linux")]
-    {
-        intro_pending || sqyre_ports::shared_capturer_open_may_block()
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        intro_pending
-    }
-}
-
-/// Results awaited from worker threads, drained on the UI thread each frame.
-///
-#[derive(Default)]
-pub(crate) struct BackgroundTasks {
-    /// In-flight automatic backup.
-    pub backup: Option<std::sync::mpsc::Receiver<Result<std::path::PathBuf, String>>>,
-    /// Find Pixel color sample taken off the UI thread.
-    #[cfg(feature = "native-runtime")]
-    pub pixel_sample: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
-}
-
-/// Deferred Linux/Wayland startup work.
-///
-#[cfg(all(feature = "native-runtime", target_os = "linux"))]
-#[derive(Default)]
-pub(crate) struct PortalProbe {
-    /// Background portal ScreenCast probe (must not block startup).
-    pending: Option<std::sync::mpsc::Receiver<Result<(), String>>>,
-    /// True once the deferred probe has been started (or skipped).
-    finished: bool,
-    /// Do not start portal ScreenCast before this instant, so the first frames
-    /// stay responsive.
-    not_before: Option<std::time::Instant>,
-}
-
-#[cfg(all(feature = "native-runtime", target_os = "linux"))]
-impl PortalProbe {
-    /// Already-probed state, for harnesses that never start capture.
-    pub(crate) fn finished() -> Self {
-        Self {
-            finished: true,
-            ..Self::default()
-        }
-    }
-}
-
-/// Texture / preview caches owned by the app shell.
-pub(crate) struct AssetCaches {
-    pub icon_cache: IconCache,
-    pub preview_tooltips: PreviewTooltipCache,
-}
-
-/// Desktop overlay hosts (recording outlines, click FX, macro buttons, pick).
-///
-/// Field cfgs match the previous flat `SqyreApp` layout; the bundle itself is
-/// always present so call sites share one `overlay.` prefix.
-pub(crate) struct OverlayShell {
-    /// Window was hidden because a point/search-area recording is armed.
-    pub(crate) hidden_for_recording: bool,
-    /// Outline windows for live search-area selection rect.
-    #[cfg(feature = "native-runtime")]
-    pub(crate) recording_overlay: crate::recording_overlay::RecordingOverlay,
-    /// Gold square flash where automated clicks land (Settings → Macros).
-    #[cfg(feature = "native-runtime")]
-    pub(crate) click_fx_overlay: click_fx::ClickFxOverlay,
-    /// Android: still of the previous app to place a recorded point or search area on.
-    #[cfg(all(target_os = "android", feature = "native-runtime"))]
-    pub(crate) screen_pick: crate::screen_pick::ScreenPick,
-    /// Always-on-top floating buttons that start macros.
-    #[cfg(feature = "native-runtime")]
-    pub(crate) macro_overlay: sqyre_overlay::MacroOverlay,
-    /// Image-search visibility gate for overlay buttons.
-    #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-    pub(crate) overlay_visibility: overlay_visibility::OverlayVisibilityPoller,
-}
-
-/// Native startup / process lifecycle owned by the app shell.
-///
-/// Bundles deferred hotkeys, portal probe, permissions intro, background
-/// tasks, instance lock, and import/projection handoff so `SqyreApp` does not
-/// keep them as flat siblings. Field cfgs match the previous layout.
-pub(crate) struct NativeLifecycle {
-    /// Work handed to worker threads and polled each frame (native only).
-    pub(crate) tasks: BackgroundTasks,
-    /// Deferred Linux/Wayland portal startup.
-    #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-    pub(crate) portal_probe: PortalProbe,
-    /// First-start permissions popup; `None` once confirmed and every prompt was shown.
-    #[cfg(feature = "native-runtime")]
-    pub(crate) permissions_intro: Option<permissions_intro::PermissionsIntro>,
-    /// Process-wide single-instance lock (held for the app lifetime).
-    pub(crate) instance_lock: Option<single_instance::InstanceLock>,
-    /// Android: a screen-reading run parked behind the consent modal.
-    #[cfg(all(target_os = "android", feature = "native-runtime"))]
-    pub(crate) pending_projection_run: Option<app_run::PendingProjectionRun>,
-    /// Hotkeys not started yet: until the first-start permissions popup is confirmed,
-    /// and on Wayland until after the ScreenCast picker (evdev fds would steal its clicks).
-    #[cfg(feature = "native-runtime")]
-    pub(crate) hotkeys_deferred: Option<HotkeyCallbacks>,
-}
-
-/// Global hotkey service and related wake / chooser / focus-tag state.
-///
-/// Recording UIs (`hotkey_record`, `key_record`, `macro_record`) stay on
-/// `SqyreApp` — this nest is the runtime host only.
-pub(crate) struct HotkeyHost {
-    pub(crate) hotkeys: Box<dyn HotkeyService>,
-    pub(crate) screen_click: ScreenClickBridge,
-    pub(crate) macro_record_bridge: MacroRecordBridge,
-    /// Macro names requested by the hotkey thread (drained each frame).
-    pub(crate) pending_hotkey_macros: Arc<Mutex<Vec<String>>>,
-    /// egui context for waking the UI when a hotkey queues a macro while idle/unfocused.
-    pub(crate) hotkey_repaint: Arc<Mutex<Option<egui::Context>>>,
-    /// Auto-select Program macro tags for hotkeys while that program owns focus.
-    #[cfg(feature = "native-runtime")]
-    pub(crate) hotkey_focus_tags: hotkey_focus_tags::HotkeyFocusTagPoller,
-    /// Near-cursor menu when multiple macros share a hotkey chord.
-    pub(crate) hotkey_chooser: Option<hotkey_chooser::HotkeyChooserState>,
-    /// Live panic-key name shared with the global hotkey hook; synced from
-    /// settings each frame so edits apply without restarting the hook.
-    pub(crate) panic_key_slot: Arc<parking_lot::RwLock<String>>,
-    /// Macro to start once the current run stops (chooser pick while busy).
-    pub(crate) start_when_idle: Option<String>,
-}
-
+/// The slice app: the library door, the run wiring, and the pages.
 pub struct SqyreApp {
-    pub(crate) workspace: Workspace,
-    pub(crate) run_session: RunSession,
-    pub(crate) tree: TreeState,
-    /// Global hotkey service, bridges, chooser, and wake slots.
-    hotkey: HotkeyHost,
-    hotkey_record: HotkeyRecordUi,
-    key_record: KeyRecordUi,
-    macro_record: MacroRecordUi,
-    /// Texture / preview caches for chrome and tooltips.
-    assets: AssetCaches,
-    add_action_picker: AddActionPicker,
-    command_palette: CommandPaletteUi,
-    data_editor: DataEditor,
-    settings_ui: SettingsUi,
-    variables_panel: variables_panel::VariablesPanelUi,
-    macro_prompt_builder: MacroPromptBuilderUi,
-    macro_yaml_builder: MacroYamlBuilderUi,
-    /// Recording / click-FX / macro-button / screen-pick overlay hosts.
-    overlay: OverlayShell,
-    /// Native startup / process lifecycle (tasks, portal, permissions, import).
-    lifecycle: NativeLifecycle,
-    /// Edge hub radial fan animation state.
-    quick_access: quick_access::QuickAccessFan,
-    /// Left macro-list panel (open, filter, delete confirm).
-    macro_list: crate::ui_macro_list::MacroListPanel,
-
-    tray: tray::SystemTray,
-    /// Main-viewport size tracker for proportional floating-dialog scale.
-    viewport_scale: crate::widgets::ViewportScaleState,
-    /// Background update check / download (native only).
-    update: update::UpdateManager,
+    core: Core,
+    /// The Android shell's slots (stop, continue, overlay runs,
+    /// picks): a value on every platform, installed into the
+    /// bridge only on Android, its kit refreshed on commits and
+    /// settings changes.
+    shell_events: android::ShellEvents,
+    overlay: OverlaySync,
+    macros: MacroPage,
+    /// A delete awaiting its confirm prompt, with the message it shows.
+    pending_delete: Option<PendingDelete>,
+    /// A rename onto a taken name awaiting its answer.
+    pending_replace: Option<PendingReplace>,
+    backup: BackupState,
+    startup: Startup,
+    monitor_looks: MonitorLooks,
+    update: UpdateState,
+    feedback: RunFeedback,
+    /// What showed after the last sync of the forms: where their unsaved
+    /// edits are.
+    shown: Option<unsaved::Place>,
+    /// The question about unsaved edits, until it is answered.
+    leaving: Option<unsaved::Leaving>,
+    run: RunState,
+    hooks: Hooks,
+    /// The system tray icon, when the platform installed one; its
+    /// picks are drained in `frame` (`poll_tray`).
+    tray: Option<std::rc::Rc<dyn Tray>>,
+    /// Whether the main window hides in the tray. The one copy: the
+    /// tray's check mark mirrors it through `set_hidden`, and every
+    /// hide/show (tray picks today) writes it.
+    tray_hidden: bool,
+    settings: SettingsPage,
+    /// Pop-once watermark for the status line (I17).
+    status_seen: u64,
+    recomputes: u64,
+    /// The library generation the derived caches were built from.
+    refreshed: u64,
+    /// The page showing now; the only "is it showing" state (no back stack).
+    page: PageKind,
+    data: DataPage,
+    /// The option under the pointer in an open place picker.
+    hovered_option: Option<(sqyre_domain::EntityKind, String)>,
+    hotkey_tags: HotkeyTags,
+    palette: Palette,
+    logs: LogsWindow,
 }
 
 impl SqyreApp {
-    fn load() -> Self {
-        #[cfg(feature = "native-runtime")]
-        sqyre_capture::wire_ports_capture_status();
-        let settings = UserSettings::load_default().unwrap_or_else(|e| {
-            crate::log::warn(format!("failed to load settings: {e}"));
-            let mut s = UserSettings::default();
-            // Same as load_from_path: clamp seeds the Quick Access hub on first run.
-            s.clamp();
-            s
-        });
-        settings.apply_sqyre_dir_override();
-        settings.apply_backup_dir_override();
-        SettingsUi::apply_action_colors(&settings);
-        #[cfg(feature = "native-runtime")]
-        apply_worker_thread_pool(settings.runtime.worker_threads);
+    /// Load the library at `data_dir`, seed General, and build the
+    /// services. A library that did not load still opens (read-only,
+    /// its error as a problem); only platform/input failure refuses.
+    /// What to start once the app has ended: set when the user restarts
+    /// into an update.
+    pub fn after_quit(&self) -> AfterQuit {
+        self.update.after_quit()
+    }
 
-        let (mut hotkeys, continue_wait, screen_click, macro_record_bridge, macro_hotkeys) =
-            default_hotkeys();
-        #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-        {
-            screen_click.set_absolute_pos(sqyre_ports::portal_cursor_position);
-        }
-        let run = RunState::default();
-        let stop = run.stop.clone();
-        #[cfg(target_os = "android")]
-        {
-            sqyre_android::set_stop_handler({
-                let stop = stop.clone();
-                Arc::new(move || stop.request_stop())
-            });
-            sqyre_android::set_continue_handler({
-                let continue_wait = continue_wait.clone();
-                Arc::new(move || continue_wait.signal_continue())
-            });
-            #[cfg(feature = "native-runtime")]
-            crate::app_run::install_android_overlay_run();
-        }
-        #[cfg(not(any(
-            feature = "native-runtime",
-            target_os = "windows",
-            target_os = "android"
-        )))]
-        let _ = continue_wait;
-        let pending_hotkey_macros = Arc::new(Mutex::new(Vec::new()));
-        let pending_for_cb = Arc::clone(&pending_hotkey_macros);
-        let hotkey_repaint = Arc::new(Mutex::new(None::<egui::Context>));
-        let repaint_for_cb = Arc::clone(&hotkey_repaint);
-        let panic_key_slot = Arc::new(parking_lot::RwLock::new(settings.runtime.panic_key.clone()));
+    pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
+        // The tray's wake closure is the jobs' wake: a menu pick on
+        // the backend's thread repaints the frame that polls it.
+        let jobs = Jobs::new();
+        let wake_jobs = jobs.clone();
+        let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || wake_jobs.wake());
+        let mut app = Self::build(data_dir, jobs, AdapterSet::new(wake)?)?;
+        app.start();
+        Ok(app)
+    }
 
-        let hotkey_callbacks = HotkeyCallbacks {
-            on_escape_stop: Arc::new(move || stop.request_stop()),
-            on_failsafe: Arc::new(|| {
-                crate::log::warn(format!(
-                    "failsafe {} — exiting",
-                    sqyre_hotkeys::FAILSAFE_LABEL
-                ));
-                sqyre_input::release_held_inputs();
-                std::process::exit(0);
-            }),
-            on_macro_hotkey: Arc::new(move |name| {
-                crate::hotkey_wake::queue_macro_hotkey(&pending_for_cb, &repaint_for_cb, name);
-            }),
-            on_warn: Arc::new(crate::log::warn),
-            panic_key: Arc::clone(&panic_key_slot),
+    /// The app this crate's tests run: the same build over the fake
+    /// adapter set, so no test opens a window, reads a window list,
+    /// or sends a keystroke to the developer's desktop.
+    #[cfg(test)]
+    fn load_headless(data_dir: &DataDir) -> Result<Self, StartupError> {
+        Self::build(data_dir, Jobs::new(), AdapterSet::fake())
+    }
+
+    fn build(data_dir: &DataDir, jobs: Jobs, adapters: AdapterSet) -> Result<Self, StartupError> {
+        // Startup housekeeping (page-shell): prune the trash
+        // older than the keep window. A failure is a problem and
+        // a log line, never a refused start.
+        let prune_error = sqyre_persist::prune_trash(data_dir, std::time::SystemTime::now()).err();
+        let mut handle = LibraryHandle::load(data_dir);
+        let bridges = Bridges::new(android::continue_source());
+        let shared = SharedSinks::default();
+        let (settings, settings_error) = match Settings::load(data_dir) {
+            Ok(settings) => (settings, None),
+            Err(error) => (Settings::default(), Some(error)),
         };
-        #[cfg(feature = "native-runtime")]
-        let permissions_intro = (!settings.runtime.permissions_intro_done)
-            .then(permissions_intro::PermissionsIntro::new);
-        #[cfg(feature = "native-runtime")]
-        let hotkeys_deferred = if defer_hotkeys_at_startup(permissions_intro.is_some()) {
-            Some(hotkey_callbacks)
-        } else {
-            if let Err(e) = hotkeys.start(hotkey_callbacks) {
-                crate::log::warn(format!("failed to start global hotkeys: {e}"));
+        let mut live_filters = hotkey_tags::saved_hotkey_tags(&settings);
+        let mut seed_error =
+            seed::seed_general(&mut handle, &*adapters.monitors, &mut live_filters)
+                .err()
+                .map(|error| error.to_string());
+        if seed_error.is_none() {
+            seed_error = seed::ensure_temporary_program(&mut handle, &mut live_filters)
+                .err()
+                .map(|error| error.to_string());
+        }
+        let problems = Arc::new(Mutex::new(Problems::new()));
+        let shell_events = android::ShellEvents::new(&bridges, jobs.clone(), Arc::clone(&problems));
+        let snapshot = handle.library().clone();
+        let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
+        let lookup = Arc::new(LibraryLookup::new(snapshot));
+        let mut cx = FrameCx::new(problems.clone());
+        cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
+        let macros = MacroPage::new(adapters.monitors.monitors().len(), &settings.ui);
+        let data = DataPage::new(&settings.ui);
+        let tray = adapters.tray.clone();
+        let core = Core {
+            library: LibraryData {
+                handle,
+                generation: 0,
+                data_dir: data_dir.clone(),
+                primary: adapters.monitors.primary_resolution(),
+                live_filters,
+                followed_tags: None,
+                lookup,
+                catalog,
+                program_icons: HashMap::new(),
+                images: EntityImages::new(),
+            },
+            platform: Platform {
+                adapters,
+                shared,
+                bridges,
+                prompts: PromptService::new(),
+                jobs,
+            },
+            report: Report::new(problems),
+            settings: SettingsStore::new(settings, data_dir, settings_error.is_some()),
+            cx,
+            step_note: None,
+        };
+        let overlay = OverlaySync::new(&core, shell_events.clone());
+        let mut app = Self {
+            core,
+            shell_events,
+            tray,
+            tray_hidden: false,
+            overlay,
+            macros,
+            pending_delete: None,
+            pending_replace: None,
+            backup: BackupState::default(),
+            startup: Startup::default(),
+            monitor_looks: MonitorLooks::default(),
+            update: UpdateState::default(),
+            feedback: RunFeedback::default(),
+            shown: None,
+            leaving: None,
+            run: RunState::default(),
+            status_seen: 0,
+            recomputes: 0,
+            refreshed: 0,
+            page: PageKind::Macros,
+            data,
+            hooks: Hooks::default(),
+            settings: SettingsPage::default(),
+            hovered_option: None,
+            hotkey_tags: HotkeyTags::default(),
+            palette: Palette::default(),
+            logs: LogsWindow::default(),
+        };
+        if let Some(error) = app.core.library.handle.load_error() {
+            let message = error.to_string();
+            app.core.report.problems.lock().error(Path::root(), message);
+        }
+        if let Some(message) = seed_error {
+            app.core
+                .report
+                .problems
+                .lock()
+                .error(Path::root(), format!("Could not seed General: {message}"));
+        }
+        if let Some(error) = settings_error {
+            app.core
+                .report
+                .problems
+                .lock()
+                .error(Path::root(), format!("Settings did not load: {error}"));
+        }
+        if let Some(error) = prune_error {
+            sqyre_ports::diag::note(&format!("could not prune old trash: {error}"));
+            app.core
+                .report
+                .problems
+                .lock()
+                .error(Path::root(), format!("Could not prune old trash: {error}"));
+        }
+        #[cfg(target_os = "android")]
+        app.shell_events.install();
+        settings::push_panic_key(&app.core);
+        settings::sync_disk_logging(&app.core.settings.value);
+        app.feedback.follow_settings(&mut app.core);
+        app.macros.restore_last(&app.core);
+        app.overlay.follow_settings(&app.core);
+        settings::sync_problems(&mut app.core);
+        app.refresh_derived();
+        Ok(app)
+    }
+
+    /// The last of starting, once the app is built. Until the first-start
+    /// prompt is answered nothing that makes the desktop ask starts.
+    fn start(&mut self) {
+        // Sets starting at login again: Sqyre may have moved since.
+        self.sync_startup();
+        if self.startup.ask_intro(&self.core.settings.value) {
+            return;
+        }
+        self.start_hooks();
+        if self.core.settings.value.data.start_minimized && self.tray.is_some() {
+            self.set_tray_visible(false);
+        }
+    }
+
+    /// The first-start prompt was answered.
+    fn finish_intro(&mut self) {
+        if self.startup.finish_intro(&mut self.core.settings.value) {
+            self.start_hooks();
+        }
+    }
+
+    fn start_hooks(&mut self) {
+        // A phone has no global keys to watch.
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        self.hooks.start(&self.core, self.run.fired_sink());
+    }
+
+    /// Whether closing the window hides it in the tray.
+    fn closes_to_tray(&self) -> bool {
+        self.core.settings.value.data.close_to_tray && self.tray.is_some()
+    }
+
+    /// Follow the settings that say how Sqyre starts and closes.
+    fn sync_startup(&mut self) {
+        self.core.cx.set_close_to_tray(self.closes_to_tray());
+        self.startup.follow_settings(&mut self.core);
+    }
+
+    /// Use `settings` from now on, as if Sqyre had started with them.
+    /// What each pushes elsewhere follows at the end of the batch.
+    pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
+        self.core.library.live_filters = hotkey_tags::saved_hotkey_tags(&settings.value);
+        self.macros.follow_settings(&settings.value.ui);
+        self.data.follow_settings(&settings.value.ui);
+        self.core.settings = settings;
+        self.overlay.follow_settings(&self.core);
+    }
+
+    /// Reload the library from disk (Settings → Data): a fresh handle,
+    /// re-seeded, with selection, drafts and caches reset against it.
+    /// A file that still does not load keeps the current library.
+    fn reload_library(&mut self) {
+        let mut handle = LibraryHandle::load(&self.core.library.data_dir);
+        if let Some(error) = handle.load_error() {
+            let message = error.to_string();
+            self.core.report.error(
+                Path::named("page")
+                    .child(Segment::Named("basic"))
+                    .child(Segment::Field("reload")),
+                format!("Library did not load: {message}"),
+            );
+            return;
+        }
+        let mut seed_error = seed::seed_general(
+            &mut handle,
+            &*self.core.platform.adapters.monitors,
+            &mut self.core.library.live_filters,
+        )
+        .err()
+        .map(|error| error.to_string());
+        if seed_error.is_none() {
+            seed_error =
+                seed::ensure_temporary_program(&mut handle, &mut self.core.library.live_filters)
+                    .err()
+                    .map(|error| error.to_string());
+        }
+        self.core.library.replace(handle);
+        self.macros.reload(&self.core.report);
+        self.data.reload(&self.core);
+        self.close_page_surfaces();
+        if let Some(message) = seed_error {
+            self.core
+                .report
+                .problems
+                .lock()
+                .error(Path::root(), format!("Could not seed General: {message}"));
+        }
+    }
+
+    /// Follow a closed window, and apply the tray menu's picks queued since the last frame
+    /// (runs while the window is hidden in the tray, so Focus and
+    /// Quit land there too): Focus shows and focuses, the Hide
+    /// toggle flips, Quit asks the shell to close — never by
+    /// showing the window first.
+    fn poll_tray(&mut self) {
+        if self.core.cx.take_closed() {
+            if self.closes_to_tray() {
+                self.set_tray_visible(false);
+            } else {
+                self.quit();
             }
+        }
+        let Some(tray) = self.tray.clone() else {
+            return;
+        };
+        for command in tray.poll() {
+            match command {
+                TrayCommand::Focus => self.set_tray_visible(true),
+                TrayCommand::ToggleHidden => self.set_tray_visible(self.tray_hidden),
+                TrayCommand::Quit => {
+                    sqyre_ports::diag::event_log("SQYRE_TRAY", &[("quit", "yes")]);
+                    self.quit();
+                }
+            }
+        }
+    }
+
+    /// Show or hide the main window in the tray and record it, so
+    /// the tray's check mark agrees however the window was hidden.
+    /// Showing asks the shell to focus the window it remaps.
+    fn set_tray_visible(&mut self, visible: bool) {
+        self.tray_hidden = !visible;
+        self.core.cx.set_tray_hidden(self.tray_hidden);
+        if let Some(tray) = &self.tray {
+            tray.set_hidden(self.tray_hidden);
+        }
+        if visible {
+            self.core.cx.request_focus();
+        }
+        sqyre_ports::diag::event_log(
+            "SQYRE_TRAY",
+            &[("visible", if visible { "yes" } else { "no" })],
+        );
+    }
+
+    /// Refresh when the library changed since the last time: after each
+    /// intent, and after each poll or overlay event that can commit.
+    /// Handlers only commit, so until one returns the library is what
+    /// it reads, never a derived row.
+    fn refresh_if_changed(&mut self) {
+        if self.refreshed != self.core.library.generation {
+            self.refresh_derived();
+        }
+    }
+
+    /// Rebuild every derived cache from the library. Called when it
+    /// changed (and once at load), never per frame. Each step reads the
+    /// library; what else it needs of the steps before it is said beside it.
+    fn refresh_derived(&mut self) {
+        self.refreshed = self.core.library.generation;
+        self.recomputes += 1;
+        self.overlay.refresh();
+        // An image saved over an old one keeps its path, so a kept
+        // template would still show the old picture.
+        self.core.platform.adapters.templates.forget();
+        self.macros.follow_selection(&self.core);
+        self.core.library.read_icons();
+        self.hotkey_tags.refresh(&mut self.core);
+        // The icons are on its group headers and tree rows, the armed tags
+        // on its switches, and its tree is the followed selection's.
+        self.macros.refresh(&self.core);
+        self.data.refresh(&self.core);
+        // The icons are in the reference pickers.
+        self.core.offer_library();
+        settings::show_panels(&mut self.core);
+        // The followed selection's variables, and the item icons.
+        self.sync_fields();
+        // The armed tags pick the hotkeys.
+        hotkey_tags::bind_hotkeys(&mut self.core);
+        // The icons are on its rows, and the followed selection decides what
+        // it offers.
+        self.rebuild_palette();
+        self.logs.refresh(self.core.library.handle.library());
+        // The tree's action may have an open form, which was rebased.
+        self.macros.warn_unknown_variables(&mut self.core);
+        // Every report of the steps above, on the rows they made.
+        self.refresh_problem_flags();
+        // The Data Editor's followed selection and the new catalog. It may
+        // read the selected program's icon again, into what was offered.
+        self.data.derive(&mut self.core);
+        // The new lookup and catalog, and the settings with the chosen tags
+        // written back: a commit replaces the kit wholesale, a frame never
+        // touches it.
+        let kit = self.build_kit();
+        let lookup = Arc::clone(&self.core.library.lookup);
+        let settings = self.core.settings.value.clone();
+        self.shell_events.refresh(kit, lookup, settings);
+    }
+
+    /// Recompute the tree and list problem flags when the problems
+    /// generation moved (I17: a problem marks its path, every tree
+    /// ancestor and its entity's list row). Gated on the generation,
+    /// so a frame without a problems change computes nothing.
+    fn refresh_problem_flags(&mut self) {
+        self.macros.mark_problems(&self.core);
+        self.data.mark_problems(&self.core);
+    }
+
+    /// Bring what a frame shows up to date, once `poll` has taken in what
+    /// finished and refreshed.
+    fn sync_frame(&mut self) {
+        // The view says it again while the pointer stays.
+        self.hovered_option = None;
+        self.sync_forms();
+        // The drafts that the forms opened or dropped.
+        self.core.cx.set_ask_before_close(self.any_unsaved());
+        // After the forms, which can report problems.
+        self.refresh_problem_flags();
+        self.data.follow_moved_selection(&mut self.core);
+        // The followed selection is what the tools look for.
+        let (gate, showing) = (self.gate(), self.showing(PageKind::Data));
+        self.data.run_tools(&self.core, &gate, showing);
+        self.show_looks();
+    }
+
+    /// Give the canvases the looks at the monitors that are of what shows.
+    fn show_looks(&mut self) {
+        let shown = monitor_looks::Shown {
+            page: self.page,
+            tab: self.data.tab(),
+            data: self.data.entity(),
+            action: self.macros.selected_action(),
+        };
+        self.monitor_looks.show(&mut self.core, shown);
+    }
+
+    /// The overlay's part of a frame: the buttons and the marks on the
+    /// desktop follow what shows here, then what was done to the buttons
+    /// is carried out.
+    fn sync_overlay(&mut self) {
+        let selected = if let Some(DataSelection::OverlayButton(id)) = self.data.entity() {
+            Some(id)
+        } else {
             None
         };
-        #[cfg(not(feature = "native-runtime"))]
-        if let Err(e) = hotkeys.start(hotkey_callbacks) {
-            crate::log::warn(format!("failed to start global hotkeys: {e}"));
-        }
-
-        let highlighter = SharedHighlighter::new();
-        highlighter.set_enabled(settings.runtime.highlight_active_action);
-        let settings_ui = SettingsUi::from_settings(settings);
-        let action_log = SharedActionLog::new();
-        action_log.set_log_images(settings_ui.settings().runtime.save_meta_images);
-        action_log.set_log_verbose(settings_ui.settings().runtime.save_meta_images);
-        action_log
-            .set_max_entries(settings_ui.settings().runtime.action_log_max_entries.max(1) as usize);
-        let mut add_action_picker = AddActionPicker::default();
-        add_action_picker.load_from_settings(settings_ui.settings());
-
-        let (db, macros, catalog, load_error) = match Database::load_default_with_warnings() {
-            Ok((mut db, load_warnings)) => {
-                let mut catalog = Arc::unwrap_or_clone(db.program_catalog().unwrap_or_default());
-                let mut macros: Vec<_> = db.macros.values().cloned().collect();
-                macros.sort_by(|a, b| crate::macro_meta::cmp_display_name(&a.name, &b.name));
-                let _ = prepare_catalog(&mut catalog, &mut db);
-                let load_error = if load_warnings.is_empty() {
-                    None
-                } else {
-                    Some(load_warnings.join("\n"))
-                };
-                (db, macros, catalog, load_error)
-            }
-            Err(e) => {
-                let mut catalog = ProgramCatalog::default();
-                apply_main_monitor_resolution(&mut catalog);
-                let _ = ensure_general_program_seeded(&mut catalog);
-                (
-                    Database::default(),
-                    Vec::new(),
-                    catalog,
-                    Some(e.to_string()),
-                )
-            }
-        };
-
-        let platform_warning = {
-            #[cfg(feature = "native-runtime")]
-            {
-                #[cfg(any(target_os = "linux", target_os = "windows"))]
-                {
-                    // Initialize the shared OCR engine (embedded models).
-                    let ocr_warning = match sqyre_vision::shared_ocrs() {
-                        Ok(_) => None,
-                        Err(e) => {
-                            let warning = format!(
-                                "OCR unavailable: {}",
-                                crate::status_banner::user_error_detail(&e)
-                            );
-                            crate::log::warn(&warning);
-                            Some(warning)
-                        }
-                    };
-                    #[cfg(target_os = "linux")]
-                    {
-                        sqyre_ports::linux_session_capture_warning().or(ocr_warning)
-                    }
-                    #[cfg(target_os = "windows")]
-                    {
-                        ocr_warning
-                    }
-                }
-                #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-                {
-                    None
-                }
-            }
-            #[cfg(not(feature = "native-runtime"))]
-            {
-                None
-            }
-        };
-
-        let mut app = Self {
-            workspace: Workspace {
-                db,
-                macros,
-                catalog,
-                load_error,
-                platform_warning,
-                save_error: None,
-                selected_macro: 0,
-                macro_meta: MacroMetaUi::default(),
-                hotkey_tag_filters: settings_ui.settings().runtime.hotkey_tag_filters.clone(),
-            },
-            run_session: RunSession {
-                state: run,
-                #[cfg(any(feature = "native-runtime", target_os = "windows"))]
-                continue_wait,
-                macro_hotkeys,
-                action_log,
-                runtime_vars: SharedRuntimeVars::new(),
-                highlighter,
-                click_fx: sqyre_ports::SharedClickFx::new(),
-                logs_window: None,
-                logs_state: action_logs_ui::LogsWindowState::default(),
-            },
-            tree: TreeState::default(),
-            hotkey: HotkeyHost {
-                hotkeys,
-                screen_click,
-                macro_record_bridge,
-                pending_hotkey_macros,
-                hotkey_repaint,
-                #[cfg(feature = "native-runtime")]
-                hotkey_focus_tags: hotkey_focus_tags::HotkeyFocusTagPoller::new(),
-                hotkey_chooser: None,
-                panic_key_slot,
-                start_when_idle: None,
-            },
-            hotkey_record: HotkeyRecordUi::default(),
-            key_record: KeyRecordUi::default(),
-            macro_record: MacroRecordUi::default(),
-            assets: AssetCaches {
-                icon_cache: IconCache::new(),
-                preview_tooltips: PreviewTooltipCache::new(),
-            },
-            add_action_picker,
-            command_palette: CommandPaletteUi::default(),
-            data_editor: DataEditor::default(),
-            settings_ui,
-            variables_panel: variables_panel::VariablesPanelUi::default(),
-            macro_prompt_builder: MacroPromptBuilderUi::default(),
-            macro_yaml_builder: MacroYamlBuilderUi::default(),
-            overlay: OverlayShell {
-                hidden_for_recording: false,
-                #[cfg(feature = "native-runtime")]
-                recording_overlay: recording_overlay::RecordingOverlay::new(),
-                #[cfg(feature = "native-runtime")]
-                click_fx_overlay: click_fx::ClickFxOverlay::new(),
-                #[cfg(all(target_os = "android", feature = "native-runtime"))]
-                screen_pick: Default::default(),
-                #[cfg(feature = "native-runtime")]
-                macro_overlay: sqyre_overlay::MacroOverlay::new(),
-                #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-                overlay_visibility: overlay_visibility::OverlayVisibilityPoller::new(),
-            },
-            lifecycle: NativeLifecycle {
-                tasks: BackgroundTasks::default(),
-                #[cfg(all(feature = "native-runtime", target_os = "linux"))]
-                portal_probe: PortalProbe::default(),
-                #[cfg(feature = "native-runtime")]
-                permissions_intro,
-
-                instance_lock: None,
-                #[cfg(all(target_os = "android", feature = "native-runtime"))]
-                pending_projection_run: None,
-                #[cfg(feature = "native-runtime")]
-                hotkeys_deferred,
-            },
-            quick_access: quick_access::QuickAccessFan::default(),
-            macro_list: crate::ui_macro_list::MacroListPanel::default(),
-
-            tray: tray::SystemTray::default(),
-            viewport_scale: crate::widgets::ViewportScaleState::default(),
-
-            update: update::UpdateManager::default(),
-        };
-        #[cfg(all(
-            feature = "native-runtime",
-            any(target_os = "linux", target_os = "windows")
-        ))]
-        app.overlay
-            .macro_overlay
-            .set_run_stop(app.run_session.state.stop.clone());
-        if app.settings_ui.settings().runtime.restore_last_macro {
-            let last_selected = app
-                .settings_ui
-                .settings()
-                .runtime
-                .last_selected_macro
-                .clone();
-            app.select_macro_by_name(&last_selected);
-        }
-        app.refresh_macro_hotkey_bindings();
-
-        app.maybe_start_update_check();
-        app
-    }
-
-    #[cfg(feature = "native-runtime")]
-    pub(crate) fn start_deferred_hotkeys(&mut self) {
-        let Some(callbacks) = self.lifecycle.hotkeys_deferred.take() else {
-            return;
-        };
-        if let Err(e) = self.hotkey.hotkeys.start(callbacks) {
-            crate::log::warn(format!("failed to start global hotkeys: {e}"));
-        }
-    }
-
-    /// Start a background update check when the preference is on.
-    fn maybe_start_update_check(&mut self) {
-        let settings = self.settings_ui.settings();
-        if !settings.data.auto_update_check {
-            return;
-        }
-        let interval_hours = settings.data.update_check_interval_hours;
-        let include_prerelease = settings.data.update_include_prerelease;
-        // `0` checks on every launch; otherwise skip until the interval elapses.
-        let now_unix = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs() as i64)
-            .unwrap_or(0);
-        if interval_hours > 0 && settings.data.last_update_check_unix > 0 {
-            let elapsed_secs = now_unix - settings.data.last_update_check_unix;
-            if elapsed_secs < interval_hours as i64 * 3600 {
-                return;
-            }
-        }
-        if interval_hours > 0 {
-            self.settings_ui.settings_mut().data.last_update_check_unix = now_unix;
-            let _ = self.settings_ui.save_settings();
-        }
-        self.update.start_check(include_prerelease);
-    }
-
-    /// Persist the last window size/position/maximized state; `native_options`
-    /// restores it on the next launch. While maximized the normal geometry is
-    /// left untouched so un-maximizing restores the remembered window.
-    #[cfg(feature = "native-runtime")]
-    fn save_window_geometry(&mut self) {
-        let Some(window) = self.tray.root_window().cloned() else {
-            return;
-        };
-        let settings = self.settings_ui.settings_mut();
-        let maximized = window.is_maximized();
-        settings.ui.window_maximized = maximized;
-        if !maximized {
-            let ppp = (window.scale_factor() as f32).max(0.01);
-            let size = window.inner_size();
-            settings.ui.window_width = size.width as f32 / ppp;
-            settings.ui.window_height = size.height as f32 / ppp;
-            if let Ok(pos) = window.outer_position() {
-                settings.ui.window_pos_x = Some(pos.x as f32 / ppp);
-                settings.ui.window_pos_y = Some(pos.y as f32 / ppp);
-            }
-        }
-        let _ = self.settings_ui.save_settings();
-    }
-
-    /// Route a finished [`file_dialogs::request`] to the panel that asked for it.
-    fn apply_picked_file(&mut self, ctx: &egui::Context) {
-        if file_dialogs::pending() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(200));
-        }
-        let Some(picked) = file_dialogs::take_picked() else {
-            return;
-        };
-        match picked.purpose {
-            file_dialogs::PickPurpose::IconVariant => self.data_editor.add_picked_variant(
-                CatalogView::from(&self.workspace.catalog),
-                &mut self.assets.icon_cache,
-                self.settings_ui.settings(),
-                picked.path,
-            ),
-            file_dialogs::PickPurpose::MaskImage => self.data_editor.upload_mask_image(
-                CatalogView::from(&self.workspace.catalog),
-                &mut self.assets.icon_cache,
-                picked.path,
-            ),
-            purpose @ (file_dialogs::PickPurpose::RestoreBackup
-            | file_dialogs::PickPurpose::SqyreLocation
-            | file_dialogs::PickPurpose::HostSqyreLocation
-            | file_dialogs::PickPurpose::FinishSound
-            | file_dialogs::PickPurpose::AddSound
-            | file_dialogs::PickPurpose::DeleteSound
-            | file_dialogs::PickPurpose::BackupDir) => {
-                self.settings_ui.apply_pick(purpose, picked.path);
-            }
-        }
-    }
-}
-
-impl eframe::App for SqyreApp {
-    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        // Earliest chance to hand the pointer serial to xdg_toplevel.resize —
-        // before tray/hotkey work and before any paint. Late BeginResize is what
-        // made the window lurch, then sit still, then catch up.
-
-        if !self.settings_ui.settings().ui.window_decorations {
-            window_frame::poll_borderless_resize_start(ctx);
-            if window_frame::is_borderless_resize_active() {
-                return;
-            }
-        }
-        #[cfg(feature = "native-runtime")]
-        crate::mem_diag::tick(ctx);
-
-        self.tray.poll_commands(ctx, frame);
-        // Runs while minimized: eframe skips `ui` for a hidden root viewport.
-        #[cfg(feature = "native-runtime")]
-        {
-            let enabled = self
-                .settings_ui
-                .settings()
-                .runtime
-                .hotkey_tags_while_focused;
-            if let Some(tags) = self.hotkey.hotkey_focus_tags.poll(
-                enabled,
-                sqyre_persist::CatalogView::from(&self.workspace.catalog),
-            ) {
-                self.set_hotkey_tag_filters(tags);
-            }
-        }
-        // Sync the panic key into the hotkey hook's shared slot (Settings edits
-        // apply without restarting the hook thread).
-        {
-            let configured = &self.settings_ui.settings().runtime.panic_key;
-            if *self.hotkey.panic_key_slot.read() != *configured {
-                *self.hotkey.panic_key_slot.write() = configured.clone();
-            }
-        }
-        self.add_action_picker
-            .sync_from_settings(self.settings_ui.settings());
-        self.drain_pending_hotkey_macros(ctx);
-        #[cfg(all(feature = "native-runtime", feature = "overlay-buttons"))]
-        self.drain_overlay_context_actions(ctx);
-        #[cfg(all(target_os = "android", feature = "native-runtime"))]
-        if let Some(name) = crate::app_run::take_android_overlay_started() {
-            if let Some(idx) = self
-                .workspace
-                .macros
-                .iter()
-                .position(|m| m.name.eq_ignore_ascii_case(&name))
-            {
-                self.workspace.selected_macro = idx;
-                self.tree.last_exec_follow = None;
-                self.run_session.logs_state.clear();
-            }
-        }
-        if let Some(name) = self.poll_native_hotkey_chooser(ctx) {
-            self.start_chosen_macro(name, ctx);
-        }
-        self.poll_hotkey_chooser_escape(ctx);
-        self.poll_quick_access_escape(ctx);
-        self.start_deferred_pick(ctx);
-        self.apply_picked_file(ctx);
-        // Unmap as soon as the WM asks to close so portal/tray/wgpu teardown
-        // is not user-visible (Drop alone was finishing in <1s while the window
-        // stayed up for ~2s afterward).
-        #[cfg(feature = "native-runtime")]
-        if ctx.input(|i| i.viewport().close_requested()) {
-            if self.settings_ui.settings().data.close_to_tray && self.tray.is_active() {
-                sqyre_ports::mark_site("app:close_to_tray");
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.tray.hide(ctx, frame);
-            } else {
-                sqyre_ports::set_process_exiting();
-                sqyre_ports::mark_site("app:close_requested");
-                if let Some(win) = frame.winit_window().or(self.tray.root_window()) {
-                    win.set_visible(false);
-                }
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            }
-        }
-    }
-
-    // egui-winit fills safe-area insets only on iOS.
-    #[cfg(target_os = "android")]
-    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        let px = sqyre_android::insets().get();
-        let ppp = ctx.pixels_per_point();
-        raw_input.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
-            left: f32::from(px.left) / ppp,
-            right: f32::from(px.right) / ppp,
-            top: f32::from(px.top) / ppp,
-            bottom: f32::from(px.bottom) / ppp,
-        }));
-    }
-
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        focus_nav::lock_to_window(ui.ctx());
-        #[cfg(feature = "native-runtime")]
-        if sqyre_ports::pipewire_stream_waking() {
-            ui.ctx()
-                .request_repaint_after(sqyre_overlay::icons::SPINNER_TICK);
-        }
-
-        let borderless = !self.settings_ui.settings().ui.window_decorations;
-
-        // Re-fit spacing when the viewport crosses the auto-compact threshold.
-        SettingsUi::sync_density(ui.ctx(), self.settings_ui.settings());
-        // Poll background tasks before floating windows so Settings sees fresh update state.
-        ui_overlays::sync_frame_state(self, ui.ctx());
-        #[cfg(feature = "native-runtime")]
-        if self.overlay.hidden_for_recording
-            && (self.hotkey.screen_click.is_armed() || self.hotkey.macro_record_bridge.is_armed())
-        {
-            // Poll grab/snapshot while the main window is unmapped. If the
-            // completing click lands this frame, fall through so visibility is
-            // restored and Data Editor can take the recorded point/area —
-            // otherwise the wake poller stops and the frozen cover stays up.
-            self.sync_recording_overlay(ui.ctx());
-            if self.hotkey.screen_click.is_armed() || self.hotkey.macro_record_bridge.is_armed() {
-                return;
-            }
-            self.update_recording_visibility(ui.ctx());
-        }
-
-        if self.tray.application_hidden() {
-            return;
-        }
-
-        action_tooltip::claim_view_tip_scroll(ui.ctx());
-        ui_overlays::show_floating_windows(self, ui.ctx());
-
-        // The root viewport is transparent; translucent panel separators sit in
-        // gaps between panel fills and would show the desktop through them.
-        ui.painter()
-            .rect_filled(ui.ctx().viewport_rect(), 0.0, ui.visuals().panel_fill);
-
-        // The root Ui spans the whole viewport, including Android's system bars.
-        let content = ui.ctx().content_rect();
-        ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
-            self.show_panels(ui);
-        });
-
-        // After tips/panels paint so tooltip preview outlines apply this frame.
-        self.sync_recording_overlay(ui.ctx());
-        #[cfg(feature = "native-runtime")]
-        self.overlay.click_fx_overlay.sync(
-            &self.run_session.click_fx,
-            self.settings_ui.settings().runtime.click_flash_ms,
-            self.settings_ui.settings().runtime.click_effect,
-        );
-
-        if self.settings_ui.settings().ui.window_border {
-            paint_window_border(ui.ctx());
-        }
-
-        if borderless {
-            window_frame::handle_borderless_resize(ui.ctx());
-        }
-
-        // Modal sits above painted Sqyre chrome; skip shortcuts/palette while open.
-        if self.macro_yaml_builder.is_open() || self.macro_prompt_builder.is_open() {
-            return;
-        }
-        #[cfg(feature = "native-runtime")]
-        if self.lifecycle.permissions_intro.is_some() {
-            return;
-        }
-        ui_overlays::handle_shortcuts(self, ui);
-        ui_overlays::show_command_palette(self, ui.ctx());
-    }
-
-    /// Fully transparent clear so deferred overlay viewports (`with_transparent(true)`)
-    /// don't paint eframe's default dark plate behind the gold chrome.
-    ///
-    /// During a client-side borderless resize the clear stays opaque panel fill
-    /// while UI still paints live — a transparent clear + wgpu surface recreate
-    /// flashes the desktop each configure. On wasm there are no transparent OS
-    /// overlay windows — an opaque clear keeps a panic/blank frame from looking
-    /// like the page body color bleeding through.
-    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        if window_frame::is_borderless_resize_active() {
-            egui::Rgba::from(visuals.panel_fill).to_array()
+        let draft = if let Some(DataDraft::OverlayButton(open)) = self.data.edited() {
+            Some(&open.draft.value)
         } else {
-            [0.0, 0.0, 0.0, 0.0]
+            None
+        };
+        let editing = Editing {
+            tab_shows: self.page == PageKind::Data && self.data.tab() == DataTab::OverlayButtons,
+            selected,
+            draft,
+        };
+        self.overlay.sync(&self.core, &editing);
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        {
+            let (picking, picked) = self.cell_pick_marks().unzip();
+            let marks = overlay::Marks {
+                place: picking.or_else(|| self.previewed_place()),
+                picked,
+                find: self.logs.outlined_find(&self.core.platform),
+            };
+            self.overlay.mark(&self.core, marks);
+            let window = self.overlay.window_in_front(&self.core);
+            self.follow_focused_window(window);
+        }
+        let asked = self.overlay.poll_clicks();
+        self.carry_out(asked);
+        for moved in self.overlay.poll_moves() {
+            overlay::save_move(&mut self.core, &moved);
+            self.refresh_if_changed();
+        }
+        for pick in self.overlay.poll_menu_picks() {
+            let asked = overlay::menu_picked(&mut self.core, pick);
+            self.carry_out(asked);
+            self.refresh_if_changed();
         }
     }
-}
 
-impl SqyreApp {
-    /// Top bar, footer, macro list and the selected macro, in that order so the bars span the width.
-    fn show_panels(&mut self, ui: &mut egui::Ui) {
-        ui_toolbar::top_bar(self, ui);
-        ui_macro_list::show(self, ui);
-        self.persist_selected_macro();
+    /// Follow the program window in front with the hotkey tags.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn follow_focused_window(&mut self, window: Option<sqyre_ports::WindowInfo>) {
+        if self.hotkey_tags.follow(&mut self.core, window) {
+            self.arm_other_tags();
+        }
+    }
 
-        egui::CentralPanel::default()
-            .frame(
-                // Right margin is 0 so the action tree meets the macro-list
-                // separator; floating scrollbars overlay that edge. Left/top/
-                // bottom keep the usual breathing room from the window chrome.
-                egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin {
-                    left: crate::theme::SPACE_8 as i8,
-                    right: 0,
-                    top: crate::theme::SPACE_4 as i8,
-                    bottom: crate::theme::SPACE_4 as i8,
-                }),
+    /// Arm the hotkeys that other tags pick now, and show the tags' switches
+    /// in the macro list.
+    fn arm_other_tags(&mut self) {
+        self.macros.rebuild_list(&self.core.library);
+        hotkey_tags::bind_hotkeys(&mut self.core);
+    }
+
+    /// Open what is at `path`: a surface, or a reference field's picker.
+    fn open_path(&mut self, path: &Path) {
+        match Surface::at(path) {
+            Some(Surface::Palette) => {
+                self.opening(Surface::Palette, None);
+                self.palette.open();
+            }
+            Some(Surface::Menu) => self.opening(Surface::Menu, None),
+            Some(Surface::TreePopup) => self.open_tree_popup(path),
+            Some(Surface::WindowPicker) => self.open_window_picker(path),
+            Some(Surface::Logs) => self.open_logs(path),
+            // These open when something happens, not at a button.
+            Some(
+                Surface::Chooser
+                | Surface::KeyRecorder
+                | Surface::Recording
+                | Surface::Recorded
+                | Surface::DeletePrompt
+                | Surface::ReplacePrompt
+                | Surface::StaleYaml
+                | Surface::RestorePrompt
+                | Surface::RunPrompt,
+            ) => {}
+            None => {
+                let default = self.settings.open_default();
+                self.macros.open_ref_picker(default, path);
+            }
+        }
+    }
+
+    /// Close what is at `path`, which for a question is its Cancel.
+    fn close_path(&mut self, path: &Path) {
+        match Surface::at(path) {
+            Some(
+                surface @ (Surface::Palette
+                | Surface::Chooser
+                | Surface::Recorded
+                | Surface::ReplacePrompt
+                | Surface::StaleYaml
+                | Surface::RestorePrompt
+                | Surface::RunPrompt
+                | Surface::Logs),
+            ) => self.close_surface(surface),
+            Some(Surface::WindowPicker) => {
+                if self.data.picks_window_for() == path.program_id() {
+                    self.close_surface(Surface::WindowPicker);
+                }
+            }
+            // egui closes the first two itself. The others have controls of
+            // their own.
+            Some(
+                Surface::Menu
+                | Surface::TreePopup
+                | Surface::KeyRecorder
+                | Surface::Recording
+                | Surface::DeletePrompt,
+            ) => {}
+            None if *path == unsaved_path() => self.answer_unsaved(Answer::Cancel),
+            None if self.asks_to_delete(path) => self.close_surface(Surface::DeletePrompt),
+            None => self.macros.close_ref_picker_at(path),
+        }
+    }
+
+    /// Carry out what the prompt at `path` asked about.
+    fn confirm_path(&mut self, path: &Path) {
+        match Surface::at(path) {
+            Some(Surface::RunPrompt) => self.run.confirm_prompt(&self.core.platform.prompts),
+            Some(Surface::Recorded) => self.add_recorded(),
+            // The rest of these are not confirmed, but answered with buttons
+            // of their own.
+            Some(
+                Surface::TreePopup
+                | Surface::Logs
+                | Surface::Palette
+                | Surface::WindowPicker
+                | Surface::Menu
+                | Surface::Chooser
+                | Surface::KeyRecorder
+                | Surface::Recording
+                | Surface::DeletePrompt
+                | Surface::ReplacePrompt
+                | Surface::StaleYaml
+                | Surface::RestorePrompt,
+            ) => {}
+            None => self.confirm_delete(path),
+        }
+    }
+
+    /// Do what an area asked for, step by step.
+    fn carry_out(&mut self, requests: Vec<Request>) {
+        for request in requests {
+            match request {
+                Request::ShowPage(page) => self.show_page(page),
+                Request::Select(path) => {
+                    self.settings.unhide(&path);
+                    self.select(&path);
+                }
+                Request::Open(path) => self.open_path(&path),
+                Request::Run(path, command) => self.run_command(&path, command),
+                Request::Launch(name, origin) => self.launch(&name, origin),
+                Request::Quit => self.quit(),
+                Request::ToggleWindow => self.set_tray_visible(self.tray_hidden),
+                Request::PickShotArea => self.pick_shot_area(),
+                Request::NewEntity(tab) => {
+                    self.select(&tab.path());
+                    self.run_command(&Path::named("center"), Command::New);
+                }
+            }
+        }
+    }
+
+    fn gate(&self) -> Gate {
+        Gate::new(&self.core.library.handle, self.run.is_running())
+    }
+
+    /// Offer in the palette what can be done now.
+    fn rebuild_palette(&mut self) {
+        let offer = Offer {
+            running: self.run.is_running(),
+            macro_selected: self.macros.selected().is_some(),
+        };
+        self.palette.rebuild(&self.core.library, &offer);
+    }
+
+    /// Where a shortcut acts on the page on show.
+    fn shortcut_path(&self) -> Option<Path> {
+        match self.page {
+            PageKind::Macros => self.macros.shortcut_path(),
+            PageKind::Data => Some(self.data.scope()),
+            PageKind::Settings => None,
+        }
+    }
+
+    /// Show `page`, closing the surfaces of the page it leaves
+    /// first when the page actually changes.
+    fn show_page(&mut self, page: PageKind) {
+        if page != self.page {
+            self.close_page_surfaces();
+            self.page = page;
+        }
+    }
+
+    fn select(&mut self, path: &Path) {
+        let Some(last) = path.segments().last() else {
+            return;
+        };
+        match (*last, self.page) {
+            (Segment::Named(name), _) => self.show_named(name, path),
+            (Segment::Macro(id), _) => self.macros.select_macro(&self.core, id),
+            (Segment::Action(id), _) => self.select_actions(vec![id]),
+            (Segment::Variable(id), _) => {
+                self.macros.select_variable(id);
+                settings::open_right_panel(&mut self.core);
+            }
+            // What does not load has no identity, only its row in the list.
+            (Segment::Index(row), PageKind::Data) => self.data.select_broken(row),
+            (Segment::Index(row), PageKind::Macros | PageKind::Settings) => {
+                self.macros.select_broken(&self.core, row);
+            }
+            (
+                Segment::Program(_)
+                | Segment::Item(_)
+                | Segment::Point(_)
+                | Segment::SearchArea(_)
+                | Segment::Mask(_)
+                | Segment::Atlas(_)
+                | Segment::OverlayButton(_)
+                | Segment::Variant(_),
+                PageKind::Data,
+            ) => {
+                self.data.select(&self.core, path);
+                // A program's own row fills the middle only.
+                if !matches!(last, Segment::Program(_)) {
+                    settings::open_right_panel(&mut self.core);
+                }
+            }
+            (
+                Segment::Program(_)
+                | Segment::Item(_)
+                | Segment::Point(_)
+                | Segment::SearchArea(_)
+                | Segment::Mask(_)
+                | Segment::Atlas(_)
+                | Segment::OverlayButton(_)
+                | Segment::Variant(_),
+                PageKind::Macros | PageKind::Settings,
             )
-            .show(ui, |ui| {
-                if self.workspace.macros.is_empty() {
-                    let clicked = crate::widgets::show_overflow(ui, "empty_macros", 1.0, |ui| {
-                        crate::widgets::empty_state(
-                            ui,
-                            "No macros yet",
-                            Some("Create a macro or import a backup to get started."),
-                            Some(crate::widgets::EmptyCta::Add("New macro")),
-                            Some(crate::widgets::EmptyCta::Import("Import backup")),
-                        )
-                    });
-                    match clicked {
-                        crate::widgets::EmptyStateAction::Primary => self.create_macro(),
-                        crate::widgets::EmptyStateAction::Secondary => {
-                            self.settings_ui.request_restore_backup();
-                        }
-                        crate::widgets::EmptyStateAction::None => {}
-                    }
-                    return;
-                }
-                // Collapse state shares the tree's parent id — keep this outside the chrome strip.
-                let any_collapsed = ui_macro_tree::any_branch_collapsed(self, ui);
-                let mut force_openness = None;
-                let mut stop = false;
-                crate::widgets::show_overflow(ui, "editor_chrome", 0.7, |ui| {
-                    if !ui_toolbar::show_meta_and_hotkey(self, ui) {
-                        stop = true;
-                        return;
-                    }
-                    force_openness = ui_toolbar::action_toolbar(self, ui, any_collapsed);
-                });
-                if stop {
-                    return;
-                }
-                ui_macro_tree::show(self, ui, force_openness);
-                ui_toolbar::footer_floats(self, ui);
-            });
+            | (Segment::Field(_), _) => {}
+        }
     }
-}
 
-fn paint_window_border(ctx: &egui::Context) {
-    let stroke = theme::window_border_stroke();
-    ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Foreground,
-        egui::Id::new("sqyre_window_border"),
-    ))
-    .rect_stroke(
-        ctx.content_rect(),
-        theme::WINDOW_BORDER_RADIUS,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-}
-
-impl Drop for SqyreApp {
-    fn drop(&mut self) {
-        #[cfg(feature = "native-runtime")]
-        self.save_window_geometry();
-        #[cfg(feature = "native-runtime")]
-        {
-            sqyre_ports::set_process_exiting();
-            sqyre_ports::mark_site("app:drop:start");
-            // Belt-and-suspenders if close_requested was missed (e.g. tray Quit).
-            if let Some(win) = self.tray.root_window() {
-                win.set_visible(false);
+    /// Show the page, Data Editor tab, middle view of the Macros page or
+    /// part of Settings that `path` ends with the `name` of.
+    fn show_named(&mut self, name: &str, path: &Path) {
+        if let Some(page) = PageKind::from_path_name(name) {
+            self.show_page(page);
+        } else if let Some(tab) = DataTab::from_path_name(name) {
+            self.data.show_tab(&self.core, tab);
+        } else if let Some(center) = MacroCenterKind::from_path_name(name) {
+            self.macros.show_center(center);
+        } else {
+            let selected = self.settings.select(&self.core.platform, path);
+            if selected && self.settings.fills_right_panel() {
+                settings::open_right_panel(&mut self.core);
             }
         }
+    }
 
-        sqyre_input::release_held_inputs();
-        #[cfg(feature = "native-runtime")]
-        let t_hk = web_time::Instant::now();
-        self.hotkey.hotkeys.stop();
-        #[cfg(feature = "native-runtime")]
-        {
-            sqyre_ports::cap_log(
-                "APP",
-                "drop",
-                &format!("hotkeys_ms={}", t_hk.elapsed().as_millis()),
-            );
-            sqyre_ports::mark_site("app:drop:after_hotkeys");
+    /// Select actions of the tree, with their form on show.
+    fn select_actions(&mut self, ids: Vec<EntityId<kind::Action>>) {
+        self.macros.select_actions(ids);
+        settings::open_right_panel(&mut self.core);
+    }
+
+    fn edited(&mut self, path: &Path) {
+        let gate = self.gate();
+        match (Control::at(path), self.page) {
+            (Control::Tool(field), _) => {
+                let asked = self.data.tool_edited(&mut self.core, &gate, field);
+                self.carry_out(asked);
+            }
+            (Control::Palette, _) => {
+                let asked = self.palette.edited(path);
+                self.carry_out(asked);
+            }
+            (Control::Chooser, _) => {
+                let asked = self.run.edited(path);
+                self.carry_out(asked);
+            }
+            (Control::Logs, _) => self.logs.edited(&self.core.platform, path),
+            (Control::Unsaved(answer), _) => self.answer_unsaved(answer),
+            (Control::OverwriteYaml, _) => {
+                self.close_surface(Surface::StaleYaml);
+                self.save_yaml(true);
+            }
+            (Control::ReloadYaml, _) => {
+                self.close_surface(Surface::StaleYaml);
+                self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
+            }
+            (Control::Replace(answer), _) => self.confirm_replace(answer),
+            // Asked first, like every delete of saved data (`surfaces.md`).
+            (Control::RemoveMaskImage, _) => self.request_delete(path),
+            (Control::FinishIntro, _) => self.finish_intro(),
+            (Control::Update(press), _) => {
+                let asked = self.update.pressed(&self.core, &gate, press);
+                self.carry_out(asked);
+            }
+            (Control::Zoom(press), _) => {
+                settings::zoom(&mut self.core.settings.value.ui, press);
+            }
+            (Control::Panel(side), _) => settings::toggle_panel(&mut self.core, side),
+            (Control::Row(change), _) => {
+                let showing = self.showing(PageKind::Macros);
+                self.macros
+                    .change_row(&mut self.core, path, change, showing);
+            }
+            (Control::SaveKeys, _) => self.save_key_record(),
+            (Control::CancelKeys, _) => self.macros.cancel_key_record(&self.core),
+            (Control::RecordKeys, _) => self.open_key_record(path),
+            (Control::PickOnScreen, _) => {
+                let default = self.settings.open_default();
+                self.macros.pick_on_screen(&self.core, default, path);
+            }
+            (Control::OnPage, _) if self.macros.in_ref_picker(path) => self.pick_reference(path),
+            (Control::OnPage, PageKind::Macros) => {
+                self.macros.edited(&self.core, path);
+            }
+            (Control::OnPage, PageKind::Data) => {
+                self.data.control_edited(&mut self.core, &gate, path);
+            }
+            (Control::OnPage, PageKind::Settings) => self.settings.edited(&mut self.core, path),
+            (Control::StartRecording, PageKind::Macros) => self.start_recording(),
+            (Control::StopRecording, PageKind::Macros) => {
+                self.core.platform.bridges.recording.on_escape();
+            }
+            (Control::ImportAi, PageKind::Macros) => self.macros.import_ai(&mut self.core),
+            (Control::HotkeyTags, PageKind::Macros) => self.arm_other_tags(),
+            (Control::ButtonMacro, PageKind::Data) => self.rename_button(),
+            (Control::Backup(press), PageKind::Settings) => {
+                self.backup.pressed(&mut self.core, &gate, press);
+            }
+            (Control::ReloadLibrary, PageKind::Settings) => self.reload_library(),
+            (Control::Restore(mode), PageKind::Settings) => self.restore_backup(mode),
+            // The page of these is no longer the one on show.
+            (
+                Control::StartRecording
+                | Control::StopRecording
+                | Control::ImportAi
+                | Control::HotkeyTags,
+                PageKind::Data | PageKind::Settings,
+            )
+            | (Control::ButtonMacro, PageKind::Macros | PageKind::Settings)
+            | (
+                Control::Backup(_) | Control::ReloadLibrary | Control::Restore(_),
+                PageKind::Macros | PageKind::Data,
+            ) => {}
         }
+    }
 
-        // Tear down known-slow fields before automatic drop order so we get
-        // timed sites if quit hangs (tray dbus, X11 outline under XWayland games,
-        // portal kick/PipeWire join).
-        #[cfg(feature = "native-runtime")]
-        {
-            let t = web_time::Instant::now();
-            self.tray = tray::SystemTray::default();
-            sqyre_ports::cap_log(
-                "APP",
-                "drop",
-                &format!("tray_ms={}", t.elapsed().as_millis()),
-            );
-            sqyre_ports::mark_site("app:drop:after_tray");
-
-            let t = web_time::Instant::now();
-            self.overlay.macro_overlay = sqyre_overlay::MacroOverlay::new();
-            #[cfg(feature = "overlay-buttons")]
+    fn command_enabled(&self, path: &Path, command: Command) -> bool {
+        let gate = self.gate();
+        let library = self.core.library.handle.library();
+        let of_data = data_target_at(path).is_some();
+        match command {
+            Command::New => gate.may_change(),
+            Command::Save if self.yaml_shown() => {
+                self.macros.is_unsaved(MacroEdits::Yaml) && gate.may_change()
+            }
+            Command::Save if of_data => self.data.may(path, command, library, &gate),
+            Command::Duplicate | Command::Rename | Command::Delete
+                if of_data || path.has_field("broken-program") =>
             {
-                self.overlay.overlay_visibility =
-                    overlay_visibility::OverlayVisibilityPoller::new();
+                self.data.may(path, command, library, &gate)
             }
-            sqyre_ports::cap_log(
-                "APP",
-                "drop",
-                &format!("macro_overlay_ms={}", t.elapsed().as_millis()),
-            );
-            sqyre_ports::mark_site("app:drop:after_macro_overlay");
+            Command::Save
+            | Command::Duplicate
+            | Command::Rename
+            | Command::Delete
+            | Command::Move
+            | Command::Copy
+            | Command::Cut
+            | Command::RunMacro => self.macros.may(path, command, library, &gate),
+            Command::Undo => gate.may_change() && gate.undo.undo.is_some(),
+            Command::Redo => gate.may_change() && gate.undo.redo.is_some(),
+            Command::StopRun => gate.running,
+            Command::DismissWarnings => {
+                let problems = self.core.report.problems.lock();
+                let mut problems = problems.iter();
+                problems.any(|problem| problem.severity == Severity::Warning)
+            }
+        }
+    }
 
-            let t = web_time::Instant::now();
-            self.overlay.recording_overlay = recording_overlay::RecordingOverlay::new();
-            sqyre_ports::cap_log(
-                "APP",
-                "drop",
-                &format!("recording_overlay_ms={}", t.elapsed().as_millis()),
-            );
-            sqyre_ports::mark_site("app:drop:after_recording_overlay");
+    /// Carry out one intent; `apply` syncs what follows from it.
+    fn take(&mut self, intent: Intent) {
+        match intent {
+            Intent::Select(path) => self.select(&path),
+            Intent::Open(path) => self.open_path(&path),
+            Intent::Close(path) => self.close_path(&path),
+            Intent::Confirm(path) => self.confirm_path(&path),
+            Intent::Run(path, command) => self.run_command(&path, command),
+            Intent::Edited(path) => self.edited(&path),
+            Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
+            Intent::Look(monitor) => {
+                let gate = self.gate();
+                self.monitor_looks.look_at(&self.core, &gate, monitor);
+            }
+            Intent::SelectActions(ids) => self.select_actions(ids),
+            Intent::Paste(text) => {
+                let gate = self.gate();
+                self.macros.paste(&mut self.core, &gate, &text);
+            }
+            Intent::MoveActions(moved) => self.macros.move_actions(&mut self.core, &moved),
+        }
+    }
 
-            let t = web_time::Instant::now();
-            self.overlay.click_fx_overlay = click_fx::ClickFxOverlay::new();
-            sqyre_ports::cap_log(
-                "APP",
-                "drop",
-                &format!("click_fx_ms={}", t.elapsed().as_millis()),
-            );
-            sqyre_ports::mark_site("app:drop:after_click_fx");
-
-            let t = web_time::Instant::now();
-            self.assets.preview_tooltips = preview_tooltip::PreviewTooltipCache::new();
-            sqyre_ports::cap_log(
-                "APP",
-                "drop",
-                &format!("preview_ms={}", t.elapsed().as_millis()),
-            );
-            sqyre_ports::mark_site("app:drop:after_preview");
-
-            let t = web_time::Instant::now();
-            sqyre_capture::reset_shared_capturer();
-            sqyre_ports::cap_log(
-                "APP",
-                "drop",
-                &format!("capturer_ms={}", t.elapsed().as_millis()),
-            );
-            sqyre_ports::mark_site("app:drop:done");
+    fn run_command(&mut self, path: &Path, command: Command) {
+        // Dispatch re-checks enablement: a command offered while disabled
+        // (a shortcut, a palette entry, a stale menu) does nothing.
+        if !self.command_enabled(path, command) {
+            return;
+        }
+        let target = data_target_at(path);
+        match command {
+            Command::RunMacro => self.launch_selected(),
+            Command::StopRun => {
+                self.run.stop(&self.core.platform.bridges.stop);
+            }
+            Command::Save if self.yaml_shown() => self.save_yaml(false),
+            Command::Save if target.is_some() => self.save_data_edits(DataEdits::Form),
+            Command::Save => self.save_macro_edits(MacroEdits::at(path)),
+            Command::Undo => self.undo(path),
+            Command::Redo => self.redo(path),
+            Command::Rename => {
+                if let Some(target) = target {
+                    self.rename_data(target);
+                } else if let Some(id) = self.macros.macro_at(path) {
+                    self.rename_macro(id);
+                }
+            }
+            Command::Duplicate => {
+                if let Some(target) = target {
+                    self.data.duplicate(&mut self.core, target);
+                } else {
+                    self.macros.duplicate(&mut self.core, path);
+                }
+            }
+            Command::Delete => self.request_delete(path),
+            Command::Copy => {
+                self.macros.copy(&self.core, path);
+            }
+            Command::Cut => self.cut_actions(path),
+            Command::New if self.page == PageKind::Data => self.data.new_at(&mut self.core, path),
+            Command::New => {
+                // A pick in Add action names its type in the path.
+                if let Some(picked) = type_named_in(path.segments()) {
+                    let action = new_action(&self.core, picked);
+                    self.macros.insert_action(&mut self.core, action);
+                } else {
+                    self.macros.new_macro(&mut self.core);
+                }
+            }
+            Command::DismissWarnings => self.core.report.problems.lock().dismiss_warnings(),
+            Command::Move => self.macros.nudge(&mut self.core, path),
         }
     }
 }
 
-#[cfg(test)]
-mod cli_tests {
-    use super::handle_cli_args_from;
+impl App for SqyreApp {
+    type Root<'a> = ShellRootView<'a>;
 
-    #[test]
-    fn version_and_help_are_consumed() {
-        assert!(handle_cli_args_from(&["--version".into()]));
-        assert!(handle_cli_args_from(&["-V".into()]));
-        assert!(handle_cli_args_from(&["--help".into()]));
-        assert!(handle_cli_args_from(&["-h".into()]));
-        assert!(!handle_cli_args_from(&[]));
-        assert!(!handle_cli_args_from(&["--unknown".into()]));
+    fn poll(&mut self) {
+        self.core.settings.report_failure(&self.core.report);
+        self.adopt_overlay_run();
+        self.poll_run();
+        self.poll_tray();
+        // Here, not in `apply`: keys and picks arrive from the hook
+        // and the grab, in frames that raise no intent.
+        self.macros.poll_key_record(&self.core);
+        self.poll_screen_pick();
+        self.refresh_if_changed();
+        if let Some((started, events)) = self.core.platform.bridges.recording.take_finished() {
+            self.ask_recorded(started, events);
+        }
+        let _ = self.core.platform.bridges.recording.take_cancelled();
+        self.sync_overlay();
+        // Page-shell syncs: the permissions probe, the chooser queue, the
+        // run Prompt's drafts, and the Logs window's follow.
+        self.settings.poll(&self.core.platform);
+        self.drain_fired();
+        self.drain_record_request();
+        self.sync_prompt();
+        self.logs.sync(&self.core);
+        let showing = self.showing(PageKind::Data);
+        self.data.poll(&mut self.core, showing);
+        self.monitor_looks.poll(&self.core);
+        let (gate, showing) = (self.gate(), self.showing(PageKind::Settings));
+        let now = SystemTime::now();
+        if self.backup.poll(&mut self.core, &gate, showing, now) {
+            self.opening(Surface::RestorePrompt, None);
+        }
+        self.update.poll(&mut self.core, SystemTime::now());
+        self.refresh_if_changed();
+    }
+
+    fn frame(&mut self) -> Frame<'_, Self::Root<'_>> {
+        self.sync_frame();
+        let gate = self.gate();
+        // What is read from several areas, before the views borrow them.
+        let selected_path = self.shortcut_path();
+        let choice = self.choice_prompt();
+        let suspended = self.prompt_waiting() || self.leaving.is_some();
+        let run_highlight = self.run_highlight();
+        let ref_picker = self.ref_picker();
+        let recording = self.core.platform.bridges.recording.status();
+        let library = self.core.library.handle.library();
+        let selected = self.macros.describe_selected(library, &gate);
+        let asking = self.pending_delete.as_ref();
+        let theme = settings::theme(&self.core.settings.value.ui);
+        // One view for each area.
+        let data_tools = self.backup.view(&self.core, &gate);
+        let update = self.update.view(&self.core, &gate);
+        let notice = self.update.notice();
+        let problems = self.core.report.problems.lock();
+        let note = self.core.step_note(Instant::now());
+        let status = StatusView::of(&problems, &mut self.status_seen, note, notice);
+        drop(problems);
+        let data = if self.page == PageKind::Data {
+            let icons = &self.core.library.images;
+            let page = self.data.page_view(&self.core, icons, &gate, asking);
+            Some(Box::new(page))
+        } else {
+            None
+        };
+        let run = self.run.view(&self.core.platform.prompts);
+        let mut macros = self.macros.view(
+            &self.core.platform,
+            &self.core.settings.value.ui,
+            &mut self.core.library.live_filters,
+            &gate,
+        );
+        let ui = &self.core.settings.value.ui;
+        let toolbar = ToolbarView {
+            pages: PageKind::LANDED,
+            current: self.page,
+            selected_macro: selected.path.clone(),
+            running_macro: run.running_macro,
+            can_run: selected.can_run,
+            run_glow: ui.run_button_glow,
+            undo: if gate.running {
+                sqyre_persist::UndoState::default()
+            } else {
+                gate.undo.clone()
+            },
+            left_open: ui.left_panel_open,
+            right_open: ui.right_panel_open,
+            status,
+        };
+        let overlays = ShellOverlaysView {
+            recording_keys: macros.key_record.is_some() || recording.is_some(),
+            palette: self.palette.view(),
+            chooser_rows: run.chooser_rows,
+            key_record: macros.key_record.take(),
+            recorded: macros.recorded.take(),
+            logs: self.logs.view(),
+            intro: self.startup.intro(),
+            choice,
+            prompt: run.prompt,
+            suspended,
+            popup_open: macros.popup.is_some(),
+            running: gate.running,
+            selected_path,
+            tree_shown: self.page == PageKind::Macros && macros.center == MacroCenterKind::Tree,
+            page: self.page,
+        };
+        let page = match self.page {
+            PageKind::Macros => PageView::Macros(Box::new(macros.into_page(Around {
+                selected,
+                run: run_highlight,
+                confirm_delete: asking.map(PendingDelete::question),
+                recording_events: recording.map(|status| status.events),
+                ref_picker,
+            }))),
+            PageKind::Data => PageView::Data(data.expect("made above for this page")),
+            PageKind::Settings => PageView::Settings(Box::new(self.settings.view(
+                &mut self.core.settings,
+                data_tools,
+                update,
+                ref_picker,
+            ))),
+        };
+        Frame {
+            root: ShellRootView {
+                root: SqyreRoot { toolbar, page },
+                overlays,
+            },
+            cx: &self.core.cx,
+            theme,
+        }
+    }
+
+    fn apply(&mut self, intents: Vec<Intent>) {
+        for intent in intents {
+            self.take(intent);
+            self.refresh_if_changed();
+            self.sync_forms();
+        }
+        // The list's own order changed during the frame, if it did.
+        self.macros.keep_sort(&mut self.core.settings.value.ui);
+        self.settings
+            .sync_form(&self.core, self.page == PageKind::Settings);
+        self.macros.warn_unknown_variables(&mut self.core);
+        self.sync_fields();
+        // Hide the window while a capture is armed
+        // (`recording-input.md`): off on Android, whose one
+        // window is the pick's surface.
+        let hide_for_recording = HIDE_FOR_RECORDING_SUPPORTED
+            && self.core.settings.value.ui.hide_app_during_recording
+            && (self.core.platform.bridges.screen_click.is_armed()
+                || self.core.platform.bridges.recording.is_armed());
+        self.core.cx.set_hidden_for_recording(hide_for_recording);
+        settings::push_panic_key(&self.core);
+        settings::sync_disk_logging(&self.core.settings.value);
+        self.feedback.follow_settings(&mut self.core);
+        self.sync_startup();
+        self.macros.keep_last(&mut self.core);
+        if self.core.settings.save(&self.core.platform.jobs) {
+            self.overlay.follow_settings(&self.core);
+            self.data.rebuild_programs(&self.core);
+        }
+        // A settled settings change rebuilds the Android kit (its
+        // run options changed); an unchanged batch rebuilds
+        // nothing.
+        if !self.shell_events.kit_is_current(&self.core.settings.value) {
+            let kit = self.build_kit();
+            let lookup = Arc::clone(&self.core.library.lookup);
+            let settings = self.core.settings.value.clone();
+            self.shell_events.refresh(kit, lookup, settings);
+        }
+        settings::sync_problems(&mut self.core);
+    }
+
+    fn jobs(&self) -> &Jobs {
+        &self.core.platform.jobs
+    }
+
+    fn exit(&mut self) {
+        self.core.settings.file().write_now();
+    }
+}
+
+/// Android entry point, called by `android-activity` on its main
+/// thread: the app-private folder is the home (there is no OS
+/// home), so the app's data lives under it like the desktop
+/// `~/.sqyre` does under a real home.
+#[cfg(target_os = "android")]
+#[expect(
+    unsafe_code,
+    reason = "android_main is the FFI entry NativeActivity calls by name; its no_mangle export is this crate's whole unsafe surface"
+)]
+#[unsafe(no_mangle)]
+fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
+    let home = android_app
+        .internal_data_path()
+        .map(sqyre_persist::Home::at)
+        .or_else(|| sqyre_persist::Home::from_env().ok());
+    let Some(home) = home else {
+        sqyre_ports::diag::note("android: could not find the home directory");
+        return;
+    };
+    let data_dir = match home.data_dir() {
+        Ok(data_dir) => data_dir,
+        Err(error) => {
+            sqyre_ports::diag::note(&format!(
+                "android: could not resolve the data directory: {error}"
+            ));
+            return;
+        }
+    };
+    sqyre_ports::diag::start(data_dir.logs());
+    let app = match SqyreApp::load(&data_dir) {
+        Ok(app) => app,
+        Err(error) => {
+            sqyre_ports::diag::note(&format!("android: could not start: {error}"));
+            return;
+        }
+    };
+    let options = sqyre_ui::ShellOptions {
+        app_id: "com.sqyre.app",
+        ..sqyre_ui::ShellOptions::default()
+    };
+    if let Err(error) = sqyre_ui::run_android(options, app, android_app) {
+        sqyre_ports::diag::note(&format!("android: {error}"));
     }
 }

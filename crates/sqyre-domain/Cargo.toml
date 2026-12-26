@@ -1,6 +1,6 @@
 [package]
 name = "sqyre-domain"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -11,9 +11,18 @@ description = "Sqyre macro / action domain model"
 workspace = true
 
 [dependencies]
+sqyre-fields-derive = { path = "../sqyre-fields-derive" }
+caseless = { workspace = true }
+unicode-normalization = { workspace = true }
 serde = { workspace = true }
-serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
-sqyre-varref = { path = "../sqyre-varref" }
+
+[features]
+# Action builders for other crates' tests; enable from [dev-dependencies] only.
+test-support = []
+
+[dev-dependencies]
+trybuild = { workspace = true }
+proptest = { workspace = true }

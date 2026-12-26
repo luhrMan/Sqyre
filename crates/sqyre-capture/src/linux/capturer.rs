@@ -2,10 +2,10 @@
 
 use crate::error::CaptureError;
 use crate::linux::session::{LinuxCaptureBackend, LinuxSessionInfo};
-use crate::x11_capture::X11Capturer;
+use crate::linux::x11::capture::X11Capturer;
+use crate::RgbCapture;
 use image::RgbaImage;
-use sqyre_ports::{DesktopRect, RgbCapture};
-use std::time::Duration;
+use sqyre_ports::DesktopRect;
 
 #[cfg(feature = "portal-capture")]
 use crate::linux::wayland::PortalCapturer;
@@ -105,17 +105,16 @@ impl OsCapturer {
         right: i32,
         bottom: i32,
         fresh: bool,
+        _buttons: bool,
     ) -> Result<(RgbCapture, DesktopRect, u64), CaptureError> {
-        let _omit = crate::detection_omit_guard();
-        let fresh = fresh || crate::detection_omit_needs_fresh_frame();
         let vb = self.virtual_bounds_ref().ok();
-        let rect = sqyre_ports::clamp_search_rect(left, top, right, bottom, vb)?;
+        let rect = crate::clamp_search_rect(left, top, right, bottom, vb)?;
         let img = if fresh {
             self.capture_rect_rgb_fresh_ref(rect)?
         } else {
             self.capture_rect_rgb_ref(rect)?
         };
-        Ok((img, rect, sqyre_ports::unique_frame_token()))
+        Ok((img, rect, crate::unique_frame_token()))
     }
 
     pub fn virtual_bounds_ref(&self) -> Result<DesktopRect, CaptureError> {
@@ -134,42 +133,11 @@ impl OsCapturer {
         }
     }
 
-    pub fn monitor_sizes_ref(&self) -> Result<Vec<(i32, i32)>, CaptureError> {
-        match &self.0 {
-            Inner::X11(c) => c.monitor_sizes_ref(),
-            #[cfg(feature = "portal-capture")]
-            Inner::Portal(c) => c.monitor_sizes_ref(),
-        }
-    }
-
-    /// Drop portal CPU frame mirror (no-op for X11). See [`PortalCapturer::release_cpu_frame_cache`].
-    pub fn release_cpu_frame_cache(&self) {
-        match &self.0 {
-            Inner::X11(_) => {}
-            #[cfg(feature = "portal-capture")]
-            Inner::Portal(c) => c.release_cpu_frame_cache(),
-        }
-    }
-
-    /// See [`PortalCapturer::release_cpu_frame_cache_if_idle`]; `None` on X11.
-    #[cfg_attr(
-        not(feature = "portal-capture"),
-        expect(unused_variables, reason = "only the portal mirror is idle-released")
-    )]
-    pub fn release_cpu_frame_cache_if_idle(&self, idle: Duration) -> Option<Duration> {
-        match &self.0 {
-            Inner::X11(_) => None,
-            #[cfg(feature = "portal-capture")]
-            Inner::Portal(c) => c.release_cpu_frame_cache_if_idle(idle),
-        }
-    }
-
-    /// Bytes in the portal CPU frame cache (0 on X11 / when released).
-    pub fn cpu_frame_cache_bytes(&self) -> usize {
-        match &self.0 {
-            Inner::X11(_) => 0,
-            #[cfg(feature = "portal-capture")]
-            Inner::Portal(c) => c.cpu_frame_cache_bytes(),
+    /// See [`crate::set_capture_held`]; X11 records nothing between captures.
+    #[cfg(feature = "portal-capture")]
+    pub(crate) fn capture_held_changed(&self, held: bool) {
+        if let Inner::Portal(c) = &self.0 {
+            c.capture_held_changed(held);
         }
     }
 
@@ -180,13 +148,6 @@ impl OsCapturer {
             Inner::X11(_) => false,
             #[cfg(feature = "portal-capture")]
             Inner::Portal(c) => c.is_dead(),
-        }
-    }
-
-    #[cfg(feature = "portal-capture")]
-    pub(crate) fn apply_pipewire_suspend_on_idle(&self, suspend: bool) {
-        if let Inner::Portal(c) = &self.0 {
-            c.apply_pipewire_suspend_on_idle(suspend);
         }
     }
 }
@@ -206,4 +167,4 @@ fn open_wayland_portal() -> Result<OsCapturer, CaptureError> {
     }
 }
 
-crate::define_shared_run_capturer!();
+crate::define_shared_capturer!();

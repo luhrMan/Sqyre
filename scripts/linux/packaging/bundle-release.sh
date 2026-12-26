@@ -2,19 +2,17 @@
 # Build a portable Linux release directory.
 #
 # Output layout (under bin/<bundle-name>/):
-#   sqyre          — release binary ($ORIGIN/lib rpath; OCR models embedded)
+#   <binary>       — release binary ($ORIGIN/lib rpath; OCR models embedded)
 #   lib/           — linked .so deps (walked via ldd)
 #
 # Env overrides:
 #   SQYRE_BUNDLE_NAME     — directory under bin/ (default: sqyre-bundle)
-#   SQYRE_APP_FEATURES    — cargo feature flags (default: --features portal-capture)
-#   CARGO_TARGET_DIR      — where <profile>/sqyre is built
+#   CARGO_TARGET_DIR      — where <profile>/<binary> is built
 #   SQYRE_CARGO_PROFILE   — cargo profile (default: dist — LTO shipping opts)
 #   SQYRE_BUNDLE_SKIP_BUILD=1 — skip cargo; use existing binary
 #
 # Run from repo root: make release-bundle
 # Fast prototype: make dev → bin/sqyre-dev/ (release profile, no LTO)
-# Heap-profile variant: make release-bundle-dhat → bin/sqyre-bundle-dhat/
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -53,8 +51,6 @@ if [ -z "${RUSTUP_HOME:-}" ] && [ -d "$REPO_ROOT/.rustup-home" ]; then
   export RUSTUP_HOME="$REPO_ROOT/.rustup-home"
 fi
 
-SQYRE_APP_FEATURES="${SQYRE_APP_FEATURES:---features portal-capture}"
-
 # OCR models are embedded via include_bytes! — required at compile time.
 if [ ! -f "$REPO_ROOT/assets/ocr-models/text-detection.onnx" ] ||
   [ ! -f "$REPO_ROOT/assets/ocr-models/text-recognition.onnx" ]; then
@@ -62,12 +58,11 @@ if [ ! -f "$REPO_ROOT/assets/ocr-models/text-detection.onnx" ] ||
 fi
 
 if [ "${SQYRE_BUNDLE_SKIP_BUILD:-}" != "1" ]; then
-  echo "Building $CARGO_PROFILE binary ($SQYRE_APP_FEATURES)…"
+  echo "Building $CARGO_PROFILE binary…"
   (
     cd "$REPO_ROOT"
-    # Intentionally unquoted: features string is one or more cargo args.
     # shellcheck disable=SC2086
-    cargo build -p sqyre-app --profile "$CARGO_PROFILE" $SQYRE_APP_FEATURES ${CARGO_FLAGS:-}
+    cargo build -p sqyre-app --bin sqyre --profile "$CARGO_PROFILE" ${CARGO_FLAGS:-}
   )
 fi
 
@@ -192,17 +187,8 @@ if [ -n "$missing" ]; then
 fi
 
 echo "Bundled release: $BUNDLE_DIR"
-echo "  sqyre     $(du -h "$BINARY_DST" | cut -f1)"
+echo "  sqyre $(du -h "$BINARY_DST" | cut -f1)"
 echo "  lib/      $(find "$LIB_DIR" -maxdepth 1 -type f -o -type l | wc -l) shared objects"
 echo "  (ocrs models embedded in the binary)"
 echo ""
-case "$SQYRE_APP_FEATURES" in
-  *dhat-heap*)
-    echo "Heap profile build (dhat-heap): slower allocs; quit cleanly to write dhat-heap.json in cwd."
-    echo "Run:  cd <workdir> && SQYRE_MEM=1 $BUNDLE_DIR/sqyre"
-    echo "View: https://nnethercote.github.io/dh_view/dh_view.html"
-    ;;
-  *)
-    echo "Run: $BUNDLE_DIR/sqyre"
-    ;;
-esac
+echo "Run: $BUNDLE_DIR/sqyre"

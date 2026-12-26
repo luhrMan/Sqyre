@@ -1,11 +1,14 @@
 # CI on push/PR to main. Daily release at 23:00 UTC when main has changed.
+# A manual run is a dry run (artifacts only) unless `publish` is ticked.
 # Releases: Linux binary + AppImage + Flatpak, Windows .exe (MinGW cross),
 # signed Android APK (arm64).
-# Release tag / artifact names: vYYYY.MM.DD (e.g. v2026.03.03); HHMM suffix if that tag exists.
+# Release tag / artifact names: vMAJOR.MINOR.PATCH — MAJOR.MINOR from Cargo.toml, the next
+# free PATCH from the tags (`sqyre-dev release-plan`).
 #
-# `gate` always runs first and emits `ci` (push/PR, or a release will publish),
-# `should_release`, `version`, `sha`. Downstream jobs gate on those outputs; a
-# failed/skipped need auto-skips its dependents, so no always() plumbing.
+# `gate` always runs first and emits `ci` (push/PR, or release artifacts will be
+# built), `should_release` (build them), `publish` (and release them), `version`,
+# `sha`. Downstream jobs gate on those outputs; a failed/skipped need auto-skips
+# its dependents, so no always() plumbing.
 #
 # Caching (share what can be shared):
 # - Cargo registry (.cache/cargo): one key for all Linux jobs — warmed once per run.
@@ -31,28 +34,41 @@
 #   that pin their versions
 # Shared cache steps live in .github/actions/setup-rust-caches (composite);
 # the container env contract lives in .github/actions/run-in-build-image.
-# Release builds skip release-gate via SQYRE_SKIP_GATE=1 — the check job already
-# gated the same commit; releases on schedule/dispatch reuse that result.
-# Criterion benches (`make bench`) are local-only; Linux `check` runs fmt/clippy/
-# deny/machete/doctest/smoke, `test` runs instrumented coverage.
+# Release builds skip release-gate via SQYRE_SKIP_GATE=1 — the check job gates the
+# same commit in the same run. `release` waits for every check and test job.
+# Criterion benches (`make bench`) are local-only; Linux `check` runs diff-quality/
+# fmt/clippy/deny/machete/doctest/smoke, `test` runs instrumented coverage.
 
 name: Build and Release
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
+    # Docs don't need CI, except those the tests check: the Example Maps and the changelog.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**.md"
+      - "docs/examples/**"
+      - "CHANGELOG.md"
   pull_request:
     branches: [main]
-    paths-ignore:
-      - "docs/**"
-      - "**.md"
+    # Docs don't need CI, except those the tests check: the Example Maps and the changelog.
+    paths:
+      - "**"
+      - "!docs/**"
+      - "!**.md"
+      - "docs/examples/**"
+      - "CHANGELOG.md"
   schedule:
     # End of day UTC — only publishes when main moved since the last release tag.
     - cron: "0 23 * * *"
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub Release (off = build every release artifact, publish nothing)
+        type: boolean
+        default: false
 
 # Push/PR serialize per ref (new push cancels the old). Release-capable events
 # share one group so a schedule + dispatch can't race the same release tag.
@@ -85,10 +101,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      should_release: ${{ steps.decide.outputs.should_release }}
-      ci: ${{ steps.decide.outputs.ci }}
-      version: ${{ steps.decide.outputs.version }}
-      sha: ${{ steps.decide.outputs.sha }}
+      should_release: ${{ steps.plan.outputs.should_release }}
+      publish: ${{ steps.plan.outputs.publish }}
+      # Run the quality-gate/image jobs: every push/PR, plus release runs.
+      ci: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || steps.plan.outputs.should_release == 'true' }}
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -96,54 +114,45 @@ jobs:
           fetch-depth: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '0' || '1' }}
           ref: ${{ github.sha }}
 
+      # Push/PR runs release nothing, so they skip the toolchain and the build.
+      - name: Install Rust toolchain
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: dtolnay/rust-toolchain@1.100.0
+
       - name: Decide whether to release
-        id: decide
+        id: plan
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        env:
+          DRY_RUN_FLAG: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && '--dry-run' || '' }}
         run: |
           set -euo pipefail
-          SHOULD_RELEASE=false
-          VERSION=""
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            # Latest SemVer-ish / date tag (vYYYY.MM.DD or vYYYY.MM.DD.HHMM).
-            LATEST_TAG="$(git tag -l 'v*' --sort=-version:refname | head -n1 || true)"
-            if [ -z "$LATEST_TAG" ]; then
-              echo "No prior release tag; releasing HEAD."
-              SHOULD_RELEASE=true
-            else
-              # Match push paths-ignore: ignore docs-only / markdown-only changes.
-              RELEASABLE="$(git diff --name-only "${LATEST_TAG}..HEAD" \
-                | grep -Ev '(^docs/|\.md$)' || true)"
-              if [ -n "$RELEASABLE" ]; then
-                echo "Releasable changes since ${LATEST_TAG}:"
-                echo "$RELEASABLE"
-                SHOULD_RELEASE=true
-              else
-                echo "No releasable changes since ${LATEST_TAG}; skipping release."
-              fi
-            fi
-            if [ "$SHOULD_RELEASE" = true ]; then
-              VERSION="$(date -u +%Y.%m.%d)"
-              if git rev-parse "refs/tags/v${VERSION}" >/dev/null 2>&1; then
-                VERSION="$(date -u +%Y.%m.%d.%H%M)"
-                echo "Tag v$(date -u +%Y.%m.%d) already exists; using v${VERSION}."
-              fi
-            fi
-          fi
-          # `ci`: run the quality-gate/image jobs — every push/PR, plus release runs.
-          CI=false
-          if [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "pull_request" ] || [ "$SHOULD_RELEASE" = true ]; then
-            CI=true
-          fi
-          {
-            echo "should_release=${SHOULD_RELEASE}"
-            echo "ci=${CI}"
-            echo "version=${VERSION}"
-            echo "sha=${{ github.sha }}"
-          } >> "$GITHUB_OUTPUT"
+          cargo run --locked -p sqyre-dev -- release-plan ${DRY_RUN_FLAG:+"$DRY_RUN_FLAG"} | tee -a "$GITHUB_OUTPUT"
+
+      - name: Write release notes
+        if: steps.plan.outputs.should_release == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          export REPO_ROOT="$PWD"
+          . scripts/lib/version.sh
+          mkdir -p release-notes
+          changelog_section "$VERSION" > release-notes/notes.md
+          cp CHANGELOG.md release-notes/
+
+      - name: Upload release notes
+        if: steps.plan.outputs.should_release == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes/
+          if-no-files-found: error
+          retention-days: 1
 
       # Fail before any build job spins up: releases can't sign update
       # manifests without the configured public key in the tree.
       - name: Verify update public key is configured
-        if: steps.decide.outputs.should_release == 'true'
+        if: steps.plan.outputs.should_release == 'true'
         run: |
           set -euo pipefail
           PUBKEY_FILE="crates/sqyre-update/update_pubkey.hex"
@@ -205,6 +214,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           target: base
           push: ${{ env.GHCR_PUSH }}
+          load: "false"
 
   # Android toolchain image (base + SDK/NDK/Gradle/emulator). The android stage
   # builds `FROM base` inline in the same Buildx invocation, so this doesn't
@@ -230,8 +240,31 @@ jobs:
           local-tag: sqyre-android-build:latest
           target: android
           push: ${{ env.GHCR_PUSH }}
+          load: "false"
 
-  # Quality gates: fmt/clippy/deny/machete + doctests + smoke.
+  # MinGW cross image for windows-mingw and build-windows (and local `make windows`,
+  # which pulls :latest).
+  windows-image:
+    if: needs.gate.outputs.ci == 'true'
+    needs: [gate]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Ensure Windows cross image
+        uses: ./.github/actions/ensure-windows-image
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          push: ${{ env.GHCR_PUSH }}
+          load: "false"
+
+  # Quality gates: diff-quality/fmt/clippy/deny/machete + doctests + smoke.
   # Parallel with `test` (coverage) — clippy/debug vs instrumented artifacts.
   # Also gates release events: build jobs skip release-gate (SQYRE_SKIP_GATE),
   # so this is the fmt/clippy guard for schedule/dispatch runs.
@@ -247,6 +280,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
+          # diff-quality compares against the PR base / previous push tip.
+          fetch-depth: 0
 
       # linux-image already built/pushed; pull or rebuild from Buildx cache (fork PRs).
       - name: Ensure Linux build image
@@ -267,20 +302,22 @@ jobs:
       - name: Run Rust quality gates
         uses: ./.github/actions/run-in-build-image
         with:
+          extra-env: |
+            DIFF_BASE=${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
           script: |
             make check
             make doctest
             make smoke
-            # Committed cargo-sources.json must match Cargo.lock (flatpak deps).
-            scripts/linux/packaging/flatpak/check-cargo-sources.sh
+            # Fails when a dependency is one the Flatpak build cannot download.
+            scripts/linux/packaging/flatpak/generate-cargo-sources.sh
             sccache --show-stats || true
 
   # Instrumented nextest run = the Linux test pass. No target/ cache: llvm-cov
   # writes under target/llvm-cov-target and the report is uploaded — sccache
   # (GHA backend, which does cache -Cinstrument-coverage) carries the compiles.
   test:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
-    needs: [cargo-registry, linux-image]
+    if: needs.gate.outputs.ci == 'true'
+    needs: [gate, cargo-registry, linux-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -288,6 +325,8 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
 
       # linux-image already built/pushed; pull or rebuild from Buildx cache (fork PRs).
       - name: Ensure Linux build image
@@ -324,10 +363,10 @@ jobs:
           retention-days: 14
 
   # cargo-ndk checks need the NDK → runs on the fat android image so `test`
-  # stays on the slim one. Parallel with test; only gates PR/push.
+  # stays on the slim one. Parallel with test.
   check-android:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
-    needs: [cargo-registry, android-image]
+    if: needs.gate.outputs.ci == 'true'
+    needs: [gate, cargo-registry, android-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -335,6 +374,8 @@ jobs:
       packages: read
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
 
       - name: Ensure Android build image
         uses: ./.github/actions/ensure-linux-image
@@ -344,14 +385,13 @@ jobs:
           target: android
           push: "false"
 
-      # Same target key as build-android: ndk check artifacts land in
-      # target/aarch64-linux-android/debug.
+      # Own key: this job writes debug artifacts, build-android writes release ones.
       - name: Setup Rust caches
         uses: ./.github/actions/setup-rust-caches
         with:
           lock-hash: ${{ hashFiles('Cargo.lock', '.devcontainer/Dockerfile') }}
           ocr: "true"
-          target-key-prefix: cargo-target-android-v1
+          target-key-prefix: cargo-target-android-check-v1
           target-family: cargo-target-android
           target-paths: |
             target/aarch64-linux-android
@@ -366,15 +406,53 @@ jobs:
             make android-check
             sccache --show-stats || true
 
+  # Compile check for the target the shipped sqyre.exe uses, in the image that
+  # builds it. The native MSVC pass below does not cover windows-gnu.
+  windows-mingw:
+    if: github.event_name == 'pull_request'
+    needs: [gate, cargo-registry, windows-image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+
+      - name: Ensure Windows cross image
+        uses: ./.github/actions/ensure-windows-image
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          push: "false"
+
+      - name: Setup Rust caches
+        uses: ./.github/actions/setup-rust-caches
+        with:
+          lock-hash: ${{ hashFiles('Cargo.lock') }}
+          ocr: "true"
+
+      - name: Check MinGW target
+        uses: ./.github/actions/run-in-build-image
+        with:
+          image: sqyre-windows-cross
+          script: |
+            cargo check -p sqyre-app --target x86_64-pc-windows-gnu
+            sccache --show-stats || true
+
   # Native MSVC pass: full workspace clippy + nextest (kittest/docs goldens
   # render via wgpu on WARP), then a launch smoke of the real exe on the
   # runner's interactive desktop (GDI capture, llhook hotkeys, single instance).
   test-windows:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    if: needs.gate.outputs.ci == 'true'
+    needs: [gate]
     runs-on: windows-latest
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
 
       # Pinned channel (rust-toolchain.toml) isn't in the runner image; caching
       # the installed toolchains skips the ~200MB rustup download each run.
@@ -431,9 +509,6 @@ jobs:
         shell: pwsh
         run: ./scripts/windows/smoke.ps1 -Exe target/debug/sqyre.exe
 
-      - name: Desktop action parity test
-        run: cargo nextest run -p sqyre-app --test windows_actions --run-ignored only
-
   # Dist binary + AppImage + the update-signer helper in one job: the AppImage
   # packages the same stripped binary (already on disk at target/dist), and
   # sign_update_sums is a pure-Rust bin reused by the release job (same glibc
@@ -452,9 +527,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
-
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
 
       - name: Ensure Linux build image
         uses: ./.github/actions/ensure-linux-image
@@ -492,7 +564,7 @@ jobs:
           extra-env: |
             RELEASE_VERSION=${{ needs.gate.outputs.version }}
           script: |
-            cargo build -p sqyre-app --profile dist --features portal-capture
+            cargo build -p sqyre-app --bin sqyre --profile dist
             out="/workspace/sqyre-v${RELEASE_VERSION}-linux-amd64"
             cp "${CARGO_TARGET_DIR}/dist/sqyre" "$out"
             strip --strip-unneeded "$out"
@@ -549,9 +621,8 @@ jobs:
           path: bin/sign_update_sums
           retention-days: 3
 
-  # Needs only `gate`: the flatpak build is offline via the committed
-  # cargo-sources.json (validated against Cargo.lock by the check job), so it
-  # uses neither the host Cargo registry nor the Linux image.
+  # Needs only `gate`: flatpak-builder downloads the crates Cargo.lock names, so
+  # it uses neither the host Cargo registry nor the Linux image.
   build-flatpak:
     if: needs.gate.outputs.should_release == 'true'
     needs: [gate]
@@ -573,9 +644,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
-
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
 
       - name: Setup OCR model cache
         uses: ./.github/actions/setup-rust-caches
@@ -600,18 +668,6 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-flatpak-25.08-v1-${{ hashFiles('scripts/linux/packaging/flatpak/com.sqyre.app.yml') }}-
             ${{ runner.os }}-flatpak-25.08-v1-
-
-      - name: Ensure app icon PNG
-        run: |
-          if [ ! -f crates/sqyre-app/assets/icons/sqyre.png ]; then
-            scripts/linux/packaging/generate-app-icon.sh 256
-          fi
-
-      - name: Ensure cargo-sources.json
-        run: |
-          if [ ! -f scripts/linux/packaging/flatpak/cargo-sources.json ]; then
-            scripts/linux/packaging/flatpak/generate-cargo-sources.sh
-          fi
 
       - name: Build Flatpak bundle
         env:
@@ -642,7 +698,7 @@ jobs:
 
   build-windows:
     if: needs.gate.outputs.should_release == 'true'
-    needs: [gate, cargo-registry]
+    needs: [gate, cargo-registry, windows-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -654,9 +710,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
-
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
 
       - name: Ensure Windows cross image
         uses: ./.github/actions/ensure-windows-image
@@ -732,9 +785,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ needs.gate.outputs.sha }}
-
-      - name: Write VERSION
-        run: echo "${{ needs.gate.outputs.version }}" > VERSION
 
       - name: Decode Android release keystore
         env:
@@ -837,8 +887,8 @@ jobs:
           key: ${{ runner.os }}-gradle-v1-${{ hashFiles('android/**') }}-${{ steps.week.outputs.week }}
 
   release:
-    if: needs.gate.outputs.should_release == 'true'
-    needs: [gate, check, build-linux, build-flatpak, build-windows, build-android]
+    if: needs.gate.outputs.publish == 'true'
+    needs: [gate, check, test, test-windows, check-android, build-linux, build-flatpak, build-windows, build-android]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -870,6 +920,12 @@ jobs:
           name: update-signer-bin
           path: signer
 
+      - name: Download release notes artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: release-notes
+          path: artifacts/release-notes
+
       - name: Assemble release files and SHA256SUMS
         run: |
           set -euo pipefail
@@ -879,6 +935,8 @@ jobs:
           cp artifacts/linux-flatpak/*.flatpak release/
           cp artifacts/windows-binary-zip/*.zip release/
           cp artifacts/android-apk/*.apk release/
+          # The updater shows it, checked against SHA256SUMS like every other file.
+          cp artifacts/release-notes/CHANGELOG.md release/
           (cd release && sha256sum * > SHA256SUMS)
           cat release/SHA256SUMS
 
@@ -899,8 +957,12 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.gate.outputs.version }}
+          # Tag the commit that was built; the default is wherever main is now.
+          target_commitish: ${{ needs.gate.outputs.sha }}
+          # Not left to GitHub: it may rank the old date tags (v2026.x) above v3.
+          make_latest: "true"
           name: Release v${{ needs.gate.outputs.version }}
           files: release/*
-          generate_release_notes: true
+          body_path: artifacts/release-notes/notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

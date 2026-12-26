@@ -1,0 +1,358 @@
+//! The app's view types: the root, its pages, the toolbar and the status
+//! line. View types carry only borrowed state and cached derived data; every
+//! mutation goes out as an intent.
+
+pub mod data;
+pub mod macros;
+pub mod overlays;
+pub mod settings;
+pub mod summary;
+
+use sqyre_persist::UndoState;
+use sqyre_theme::Space;
+use sqyre_ui::{
+    glyph, ActionIconSpec, Command, Intent, Path, ProblemMark, Problems, Segment, Severity, ShowCx,
+    SidePanel, View,
+};
+
+use crate::updates::UpdateNotice;
+use crate::view::data::DataPageView;
+use crate::view::macros::MacroPageView;
+use crate::view::overlays::{palette_path, ShellOverlaysView};
+use crate::view::settings::SettingsPageView;
+
+/// The root value: the toolbar and the current page.
+#[derive(View)]
+pub struct SqyreRoot<'a> {
+    #[field(place = Toolbar)]
+    pub toolbar: ToolbarView<'a>,
+    pub page: PageView<'a>,
+}
+
+#[derive(View)]
+pub enum PageView<'a> {
+    Macros(Box<MacroPageView<'a>>),
+    Data(Box<DataPageView<'a>>),
+    Settings(Box<SettingsPageView<'a>>),
+}
+
+/// One primary page. A variant exists only once its page has landed;
+/// the toolbar shows a tab for each landed page, in `shell.md`
+/// order (Macros, Data Editor, Settings).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageKind {
+    Macros,
+    Data,
+    Settings,
+}
+
+impl PageKind {
+    /// The pages that have landed, in tab order.
+    pub const LANDED: &'static [PageKind] = &[PageKind::Macros, PageKind::Data, PageKind::Settings];
+
+    /// The tab's name, as a screen reader reads it.
+    pub fn label(self) -> &'static str {
+        match self {
+            PageKind::Macros => "Macros",
+            PageKind::Data => "Data Editor",
+            PageKind::Settings => "Settings",
+        }
+    }
+
+    /// The tab's icon.
+    pub fn icon(self) -> ActionIconSpec {
+        match self {
+            PageKind::Macros => ActionIconSpec::Glyph(glyph::HOUSE),
+            PageKind::Data => ActionIconSpec::Glyph(glyph::DATABASE),
+            PageKind::Settings => ActionIconSpec::Glyph(glyph::GEAR),
+        }
+    }
+
+    /// The page's name in its path.
+    fn path_name(self) -> &'static str {
+        match self {
+            PageKind::Macros => "page-macros",
+            PageKind::Data => "page-data",
+            PageKind::Settings => "page-settings",
+        }
+    }
+
+    /// The page's path: the tab's `Select` target.
+    pub fn path(self) -> Path {
+        Path::named(self.path_name())
+    }
+
+    /// The landed page a named path selects, if any.
+    pub fn from_path_name(name: &str) -> Option<PageKind> {
+        let mut pages = PageKind::LANDED.iter().copied();
+        pages.find(|page| page.path_name() == name)
+    }
+}
+
+/// Two rows of buttons: the page tabs, then the commands between the
+/// panel toggles, with the status line in the space they leave.
+pub struct ToolbarView<'a> {
+    /// Landed pages, in tab order.
+    pub pages: &'a [PageKind],
+    /// The page showing now.
+    pub current: PageKind,
+    pub selected_macro: Option<Path>,
+    pub running_macro: Option<String>,
+    pub can_run: bool,
+    /// Run has a halo while it can be pressed (a setting).
+    pub run_glow: bool,
+    pub undo: UndoState,
+    /// Whether the left panel shows (its toggle's label and the
+    /// saved setting move together, `shell.md`).
+    pub left_open: bool,
+    /// Whether the right panel shows.
+    pub right_open: bool,
+    pub status: StatusView<'a>,
+}
+
+impl ToolbarView<'_> {
+    fn panel_toggle(cx: &mut ShowCx<'_>, side: SidePanel, open: bool) {
+        let (icon, label) = match (side, open) {
+            (SidePanel::Left, true) => (ActionIconSpec::PanelLeft, "Hide left panel"),
+            (SidePanel::Left, false) => (ActionIconSpec::PanelLeft, "Show left panel"),
+            (SidePanel::Right, true) => (ActionIconSpec::PanelRight, "Hide right panel"),
+            (SidePanel::Right, false) => (ActionIconSpec::PanelRight, "Show right panel"),
+        };
+        if cx.icon_button(icon, label) {
+            cx.intent(side.toggle());
+        }
+    }
+}
+
+impl View for ToolbarView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        cx.window_drag_bar();
+        cx.horizontal(|cx| {
+            // The brand shield opens the command palette: the
+            // toolbar's first button, top-left (`shell.md`).
+            if cx.brand_button(self.running_macro.is_some()) {
+                cx.intent(Intent::Open(palette_path()));
+            }
+            for page in self.pages {
+                if cx.tab_button(page.icon(), page.label(), *page == self.current) {
+                    cx.intent(Intent::Select(page.path()));
+                }
+            }
+            cx.window_buttons();
+        });
+        cx.horizontal(|cx| {
+            Self::panel_toggle(cx, SidePanel::Left, self.left_open);
+            cx.space(Space::Lg);
+            if self.running_macro.is_some() {
+                let path = self.selected_macro.clone().unwrap_or_else(Path::root);
+                if cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop") {
+                    cx.intent(Intent::Run(path, Command::StopRun));
+                }
+            } else {
+                let tip = "Select a runnable macro";
+                if cx.run_button(self.can_run, self.run_glow, tip) {
+                    if let Some(path) = &self.selected_macro {
+                        cx.intent(Intent::Run(path.clone(), Command::RunMacro));
+                    }
+                }
+            }
+            for (icon, label, step, command) in [
+                (
+                    glyph::ARROW_COUNTER_CLOCKWISE,
+                    "Undo",
+                    &self.undo.undo,
+                    Command::Undo,
+                ),
+                (
+                    glyph::ARROW_CLOCKWISE,
+                    "Redo",
+                    &self.undo.redo,
+                    Command::Redo,
+                ),
+            ] {
+                let tip = match step {
+                    Some(did) => format!("{label}: {did}"),
+                    None => label.to_string(),
+                };
+                let icon = ActionIconSpec::Glyph(icon);
+                if cx.icon_button_tipped(icon, label, step.is_some(), &tip) {
+                    cx.intent(Intent::Run(Path::root(), command));
+                }
+            }
+            cx.space(Space::Lg);
+            cx.trailing(|cx| {
+                Self::panel_toggle(cx, SidePanel::Right, self.right_open);
+                cx.horizontal(|cx| {
+                    if let Some(name) = &self.running_macro {
+                        cx.text(&format!("Running {name}"));
+                    }
+                    self.status.show(cx);
+                });
+            });
+        });
+    }
+}
+
+/// The one status line: problem counts, newest first. A new
+/// problem pops its tooltip once (I17); warnings dismiss here,
+/// errors stay while their cause holds. What was just undone or redone
+/// shows for a moment before warnings and updates, never before errors.
+/// Its buttons lead, so a long text never pushes them out of reach.
+pub struct StatusView<'a> {
+    pub errors: usize,
+    pub warnings: usize,
+    /// Every problem, on one mark.
+    pub mark: Option<ProblemMark>,
+    /// The newest problem's message.
+    pub first: String,
+    pub newest_since: u64,
+    pub seen_since: &'a mut u64,
+    /// What was just undone or redone.
+    pub note: Option<String>,
+    /// Shown when there is no problem to show.
+    pub update: Option<UpdateNotice>,
+}
+
+impl<'a> StatusView<'a> {
+    pub fn of(
+        problems: &Problems,
+        seen_since: &'a mut u64,
+        note: Option<String>,
+        update: Option<UpdateNotice>,
+    ) -> Self {
+        let count = |severity| problems.iter().filter(|p| p.severity == severity).count();
+        let newest = problems.iter().max_by_key(|p| p.since);
+        Self {
+            errors: count(Severity::Error),
+            warnings: count(Severity::Warning),
+            mark: ProblemMark::of(problems.iter()),
+            first: newest.map(|p| p.message.clone()).unwrap_or_default(),
+            newest_since: newest.map_or(0, |p| p.since),
+            seen_since,
+            note,
+            update,
+        }
+    }
+
+    fn show_mark(&self, cx: &mut ShowCx<'_>) {
+        if let Some(mark) = &self.mark {
+            cx.problem_mark(mark);
+        }
+    }
+}
+
+impl View for StatusView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        if self.errors > 0 {
+            let first = self.first.clone();
+            cx.show_problem_once(self.newest_since, self.seen_since, &first);
+            self.show_mark(cx);
+            cx.text(&format!("{} problem(s): {first}", self.errors));
+        } else if let Some(note) = &self.note {
+            cx.text(note);
+        } else if self.warnings > 0 {
+            let first = self.first.clone();
+            cx.show_problem_once(self.newest_since, self.seen_since, &first);
+            let warnings = self.warnings;
+            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Dismiss warnings") {
+                cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
+            }
+            self.show_mark(cx);
+            cx.text(&format!("{warnings} warning(s)"));
+        } else if let Some(update) = &self.update {
+            let (text, action) = match update {
+                UpdateNotice::Available(version) => (
+                    format!("Sqyre {version} is available"),
+                    (
+                        glyph::DOWNLOAD_SIMPLE,
+                        "Download and install",
+                        "update-install",
+                    ),
+                ),
+                UpdateNotice::Installed(version) => (
+                    format!("Sqyre {version} is installed"),
+                    (glyph::ARROW_CLOCKWISE, "Restart Sqyre", "update-restart"),
+                ),
+            };
+            for (icon, label, field) in [
+                (glyph::NEWSPAPER, "What's new", "update-notes"),
+                action,
+                (glyph::X, "Later", "update-dismiss"),
+            ] {
+                if cx.icon_button(ActionIconSpec::Glyph(icon), label) {
+                    cx.intent(Intent::Edited(Path::root().child(Segment::Field(field))));
+                }
+            }
+            cx.text(&text);
+        }
+    }
+}
+
+/// The root the shell shows: the derived root (toolbar, page) first,
+/// then the page-shell overlays over it.
+pub struct ShellRootView<'a> {
+    pub root: SqyreRoot<'a>,
+    pub overlays: ShellOverlaysView<'a>,
+}
+
+impl View for ShellRootView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        self.root.show(cx);
+        self.overlays.show(cx);
+    }
+}
+
+/// Why a button that changes the library stands disabled.
+const CHANGE_BLOCKED: &str = "A macro is running, or the library is read-only";
+
+/// The centre for a selected macro or program that does not load: why,
+/// and the Delete commanded at `path`.
+fn show_broken(cx: &mut ShowCx<'_>, name: &str, error: &str, path: Path, may_delete: bool) {
+    cx.text(&format!("{name} does not load"));
+    cx.text(error);
+    if cx.icon_button_kind(
+        ActionIconSpec::Glyph(glyph::TRASH),
+        "Delete",
+        sqyre_ui::ButtonKind::Danger,
+        may_delete,
+        CHANGE_BLOCKED,
+    ) {
+        cx.intent(Intent::Run(path, Command::Delete));
+    }
+}
+
+/// What a name field's icon says of renaming, which Enter in the
+/// field does (`entities.md`).
+fn rename_help(enabled: bool) -> &'static str {
+    if enabled {
+        "Press Enter to rename"
+    } else {
+        "Renaming is unavailable: a macro is running, the library is read-only, or this name is fixed"
+    }
+}
+
+/// A form over a draft of what `path` names (`fields.md`): the strip
+/// that saves it, `what` it is, at the panel's foot, and its `fields`
+/// scrolling above.
+fn draft_form(
+    cx: &mut ShowCx<'_>,
+    path: &Path,
+    what: &str,
+    dirty: bool,
+    fields: impl FnOnce(&mut ShowCx<'_>),
+) {
+    cx.panel_foot(Segment::Field("actions"), |cx| {
+        cx.update_strip(path, what, dirty);
+    });
+    cx.scroll_vertical(fields);
+}
+
+/// A command to run in a terminal, and the button that copies it.
+fn show_command(cx: &mut ShowCx<'_>, command: &str) {
+    cx.horizontal(|cx| {
+        cx.text(command);
+        if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
+            cx.copy_text(command);
+        }
+    });
+}

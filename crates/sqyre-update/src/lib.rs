@@ -3,7 +3,7 @@
 //! Supported install shapes: Linux raw binary, Linux AppImage (`$APPIMAGE`), Windows `.exe`.
 //! Flatpak installs (`FLATPAK_ID`) are unsupported — use `flatpak update` instead.
 //! On Windows the install is always written as `sqyre.exe` (even if the running file was a
-//! versioned release name). macOS compiles but returns [`UpdateError::Unsupported`].
+//! versioned release name). Other platforms compile but return [`UpdateError::Unsupported`].
 //!
 //! Updates require a `SHA256SUMS` asset plus `SHA256SUMS.sig` (Ed25519 over a
 //! version-bound manifest — see [`sign::manifest_message`]). The selected zip is
@@ -12,8 +12,8 @@
 pub mod sign;
 mod version;
 
-pub use sign::{embedded_verifying_key, verify as verify_update_signature, SignError};
-pub use version::strip_v as strip_tag_prefix;
+pub use sign::{embedded_verifying_key, SignError};
+pub use version::{parse_release_version, strip_v, VersionParts};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -22,14 +22,18 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 use thiserror::Error;
-use version::{is_dev_sentinel, parse_release_version, version_newer};
+use version::{is_dev_build, version_newer};
 
 const USER_AGENT: &str = "Sqyre-Updater";
-const API_LATEST: &str = "https://api.github.com/repos/luhrMan/Squire/releases/latest";
-const API_RELEASES: &str = "https://api.github.com/repos/luhrMan/Squire/releases?per_page=10";
+/// Lowercase process/app-id name used for staged update payloads.
+const APP_ID: &str = "sqyre";
+const API_LATEST: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases/latest";
+const API_RELEASES: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases?per_page=10";
 const CHECKSUMS_NAME: &str = "SHA256SUMS";
 const CHECKSUMS_SIG_NAME: &str = "SHA256SUMS.sig";
+const CHANGELOG_NAME: &str = "CHANGELOG.md";
 /// Canonical Windows install name (release zips ship a versioned `.exe`).
 const WINDOWS_EXE_NAME: &str = "sqyre.exe";
 /// Hard cap on release zip downloads (bytes).
@@ -38,8 +42,15 @@ const MAX_ASSET_BYTES: u64 = 200 * 1024 * 1024;
 const MAX_CHECKSUMS_BYTES: u64 = 64 * 1024;
 /// Cap for the checksums signature file.
 const MAX_CHECKSUMS_SIG_BYTES: u64 = 4 * 1024;
+/// Cap for the changelog.
+const MAX_CHANGELOG_BYTES: u64 = 1024 * 1024;
 /// Cap for GitHub API JSON bodies.
 const MAX_API_BYTES: u64 = 2 * 1024 * 1024;
+/// A dead network ends a request instead of holding it open.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
+/// The whole of the largest download, on a slow line.
+const BODY_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// Redirect hops allowed while downloading; every hop is re-checked against the
 /// host allowlist.
 const MAX_REDIRECTS: u32 = 5;
@@ -51,6 +62,8 @@ pub enum UpdateStatus {
     Available {
         version: String,
         asset: ReleaseAsset,
+        /// The release's `CHANGELOG.md`, every version's notes.
+        changelog: String,
     },
 }
 
@@ -106,6 +119,8 @@ pub enum UpdateError {
     MissingChecksumSignature,
     #[error(transparent)]
     Signature(#[from] SignError),
+    #[error("release is missing CHANGELOG.md")]
+    MissingChangelog,
     #[error("no SHA-256 entry for asset {0}")]
     MissingAssetChecksum(String),
     #[error("download URL is not an allowed GitHub host: {0}")]
@@ -282,6 +297,9 @@ fn get_allowlisted(
         let response = ureq::get(&current)
             .config()
             .max_redirects(0)
+            .timeout_connect(Some(CONNECT_TIMEOUT))
+            .timeout_recv_response(Some(RESPONSE_TIMEOUT))
+            .timeout_recv_body(Some(BODY_TIMEOUT))
             .build()
             .header("User-Agent", USER_AGENT)
             .header("Accept", accept)
@@ -351,11 +369,15 @@ fn sha256_hex_file(path: &Path) -> Result<String, UpdateError> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(hasher
+    Ok(sha256_hex(hasher))
+}
+
+fn sha256_hex(hasher: Sha256) -> String {
+    hasher
         .finalize()
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect())
+        .collect()
 }
 
 /// The release an update check should offer: newest non-draft when
@@ -373,10 +395,18 @@ fn fetch_candidate_release(include_prerelease: bool) -> Result<GhRelease, Update
         .ok_or(UpdateError::NoRelease)
 }
 
+/// Why the running copy, stamped `current`, cannot update itself.
+pub fn unavailable(current: &str) -> Option<UpdateError> {
+    if is_dev_build(current) {
+        return Some(UpdateError::DevBuild(current.to_string()));
+    }
+    InstallKind::detect().err()
+}
+
 /// Query GitHub for the latest release and compare against `current` (embedded `SQYRE_VERSION`).
 pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateStatus, UpdateError> {
-    if is_dev_sentinel(current) {
-        return Err(UpdateError::DevBuild(current.to_string()));
+    if let Some(why) = unavailable(current) {
+        return Err(why);
     }
     let kind = InstallKind::detect()?;
     let _ = update_target_path(kind)?;
@@ -423,7 +453,7 @@ pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateSta
     let sig_bytes = http_get_bytes(&sig_asset.browser_download_url, MAX_CHECKSUMS_SIG_BYTES)?;
     let key = embedded_verifying_key()?;
     let manifest = sign::manifest_message(strip_v(&release.tag_name), sums_text.as_bytes());
-    verify_update_signature(&manifest, &sig_bytes, &key)?;
+    sign::verify(&manifest, &sig_bytes, &key)?;
 
     let sums = parse_sha256sums(&sums_text);
     let sha256 = sums
@@ -431,7 +461,19 @@ pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateSta
         .cloned()
         .ok_or_else(|| UpdateError::MissingAssetChecksum(asset.name.clone()))?;
 
+    let changelog_asset = release
+        .assets
+        .iter()
+        .find(|a| a.name == CHANGELOG_NAME)
+        .ok_or(UpdateError::MissingChangelog)?;
+    if changelog_asset.size > MAX_CHANGELOG_BYTES {
+        return Err(UpdateError::AssetTooLarge(changelog_asset.size));
+    }
+    let changelog = http_get_bytes(&changelog_asset.browser_download_url, MAX_CHANGELOG_BYTES)?;
+    let changelog = verified_changelog(changelog, &sums)?;
+
     Ok(UpdateStatus::Available {
+        changelog,
         version: strip_v(&release.tag_name).to_string(),
         asset: ReleaseAsset {
             name: asset.name.clone(),
@@ -440,6 +482,26 @@ pub fn check_latest(current: &str, include_prerelease: bool) -> Result<UpdateSta
             sha256,
         },
     })
+}
+
+/// The changelog as text, once it is the file the signed checksums name.
+fn verified_changelog(
+    bytes: Vec<u8>,
+    sums: &HashMap<String, String>,
+) -> Result<String, UpdateError> {
+    let expected = sums
+        .get(CHANGELOG_NAME)
+        .ok_or_else(|| UpdateError::MissingAssetChecksum(CHANGELOG_NAME.into()))?;
+    let actual = sha256_hex(Sha256::new_with_prefix(&bytes));
+    if actual != *expected {
+        return Err(UpdateError::ChecksumMismatch {
+            name: CHANGELOG_NAME.into(),
+            expected: expected.clone(),
+            actual,
+        });
+    }
+    String::from_utf8(bytes)
+        .map_err(|e| UpdateError::Http(format!("{CHANGELOG_NAME} not UTF-8: {e}")))
 }
 
 /// Download `asset` zip, verify size + SHA-256, extract the single payload file.
@@ -487,8 +549,9 @@ pub fn download_and_stage(asset: &ReleaseAsset) -> Result<StagedUpdate, UpdateEr
 /// Atomically replace the running install with `staged`.
 ///
 /// Re-hashes the staged payload first: it was verified at download time, and
-/// this closes the window between staging and install.
-pub fn apply(staged: StagedUpdate) -> Result<(), UpdateError> {
+/// this closes the window between staging and install. Returns what to
+/// [`restart`].
+pub fn apply(staged: StagedUpdate) -> Result<PathBuf, UpdateError> {
     let actual = sha256_hex_file(&staged.staged_path)?;
     if actual != staged.staged_sha256 {
         return Err(UpdateError::ChecksumMismatch {
@@ -500,11 +563,13 @@ pub fn apply(staged: StagedUpdate) -> Result<(), UpdateError> {
 
     #[cfg(target_os = "windows")]
     {
-        apply_windows(&staged.staged_path, &staged.target_path)
+        apply_windows(&staged.staged_path, &staged.target_path)?;
+        Ok(staged.target_path)
     }
     #[cfg(unix)]
     {
-        apply_unix(&staged.staged_path, &staged.target_path)
+        apply_unix(&staged.staged_path, &staged.target_path)?;
+        Ok(staged.target_path)
     }
     #[cfg(not(any(target_os = "windows", unix)))]
     {
@@ -528,7 +593,7 @@ pub fn cleanup_stale_update() {
                         let Some(s) = name.to_str() else {
                             continue;
                         };
-                        if s.starts_with(sqyre_ports::APP_ID) && s.ends_with(".old") {
+                        if s.starts_with(APP_ID) && s.ends_with(".old") {
                             let _ = fs::remove_file(entry.path());
                         }
                     }
@@ -540,21 +605,21 @@ pub fn cleanup_stale_update() {
 
 /// Re-exec (Unix) or spawn + exit (Windows) the installed binary. Does not return on success.
 ///
-/// Caller must drop the single-instance lock first.
-pub fn restart() -> Result<(), UpdateError> {
-    let kind = InstallKind::detect()?;
-    let launch = update_target_path(kind)?;
+/// `launch` is what [`apply`] returned: the running file was replaced, so
+/// Linux now names it "… (deleted)". Caller must drop the single-instance
+/// lock first.
+pub fn restart(launch: &Path) -> Result<(), UpdateError> {
     let args: Vec<String> = std::env::args().skip(1).collect();
 
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let err = Command::new(&launch).args(&args).exec();
+        let err = Command::new(launch).args(&args).exec();
         Err(UpdateError::Io(err))
     }
     #[cfg(target_os = "windows")]
     {
-        Command::new(&launch)
+        Command::new(launch)
             .args(&args)
             .spawn()
             .map_err(UpdateError::Io)?;
@@ -565,10 +630,6 @@ pub fn restart() -> Result<(), UpdateError> {
         let _ = (launch, args);
         Err(UpdateError::Unsupported)
     }
-}
-
-fn strip_v(tag: &str) -> &str {
-    version::strip_v(tag)
 }
 
 fn http_get_string(url: &str, max_bytes: u64) -> Result<String, UpdateError> {
@@ -690,13 +751,16 @@ fn apply_unix(staged: &Path, target: &Path) -> Result<(), UpdateError> {
         target
             .file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or(sqyre_ports::APP_ID)
+            .unwrap_or(APP_ID)
     ));
-    fs::copy(staged, &new_path)?;
-    let mut perms = fs::metadata(&new_path)?.permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(&new_path, perms)?;
-    fs::rename(&new_path, target)?;
+    let replaced = fs::copy(staged, &new_path)
+        .and_then(|_| fs::set_permissions(&new_path, fs::Permissions::from_mode(0o755)))
+        .and_then(|()| fs::rename(&new_path, target));
+    if let Err(error) = replaced {
+        // A full disk leaves no half-copied file beside the install.
+        let _ = fs::remove_file(&new_path);
+        return Err(UpdateError::Io(error));
+    }
     let _ = fs::remove_file(staged);
     Ok(())
 }
@@ -750,20 +814,36 @@ mod tests {
     }
 
     #[test]
+    fn a_changelog_the_signed_checksums_do_not_name_is_refused() {
+        let notes = b"## 3.1\n".to_vec();
+        let hash = sha256_hex(Sha256::new_with_prefix(&notes));
+        let sums = parse_sha256sums(&format!("{hash}  CHANGELOG.md\n"));
+        assert_eq!(verified_changelog(notes, &sums).unwrap(), "## 3.1\n");
+        assert!(matches!(
+            verified_changelog(b"## 3.2\n".to_vec(), &sums),
+            Err(UpdateError::ChecksumMismatch { .. })
+        ));
+        assert!(matches!(
+            verified_changelog(b"## 3.1\n".to_vec(), &HashMap::new()),
+            Err(UpdateError::MissingAssetChecksum(_))
+        ));
+    }
+
+    #[test]
     fn pick_asset_by_suffix() {
         let assets = vec![
             GhAsset {
-                name: "sqyre-v2026.07.23-linux-amd64.zip".into(),
+                name: "sqyre-v3.0.1-linux-amd64.zip".into(),
                 size: 1,
                 browser_download_url: "https://example/linux".into(),
             },
             GhAsset {
-                name: "Sqyre-v2026.07.23-x86_64.AppImage.zip".into(),
+                name: "Sqyre-v3.0.1-x86_64.AppImage.zip".into(),
                 size: 2,
                 browser_download_url: "https://example/appimage".into(),
             },
             GhAsset {
-                name: "sqyre-v2026.07.23-windows-amd64.zip".into(),
+                name: "sqyre-v3.0.1-windows-amd64.zip".into(),
                 size: 3,
                 browser_download_url: "https://example/win".into(),
             },
@@ -772,19 +852,19 @@ mod tests {
             InstallKind::LinuxBinary
                 .pick_asset(&assets)
                 .map(|a| a.name.as_str()),
-            Some("sqyre-v2026.07.23-linux-amd64.zip")
+            Some("sqyre-v3.0.1-linux-amd64.zip")
         );
         assert_eq!(
             InstallKind::LinuxAppImage
                 .pick_asset(&assets)
                 .map(|a| a.name.as_str()),
-            Some("Sqyre-v2026.07.23-x86_64.AppImage.zip")
+            Some("Sqyre-v3.0.1-x86_64.AppImage.zip")
         );
         assert_eq!(
             InstallKind::WindowsExe
                 .pick_asset(&assets)
                 .map(|a| a.name.as_str()),
-            Some("sqyre-v2026.07.23-windows-amd64.zip")
+            Some("sqyre-v3.0.1-windows-amd64.zip")
         );
     }
 
@@ -818,7 +898,7 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn allowlist_covers_api_and_asset_hosts() {
         for url in [
-            "https://api.github.com/repos/luhrMan/Squire/releases/latest",
+            "https://api.github.com/repos/luhrMan/Sqyre/releases/latest",
             "https://objects.githubusercontent.com/x",
             "https://release-assets.githubusercontent.com/x",
         ] {
@@ -837,12 +917,12 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn apply_rejects_staged_payload_swapped_after_download() {
         let staging = tempfile::tempdir().unwrap();
-        let payload = staging.path().join(sqyre_ports::APP_ID);
+        let payload = staging.path().join(APP_ID);
         fs::write(&payload, b"good").unwrap();
         let staged_sha256 = sha256_hex_file(&payload).unwrap();
 
         let target_dir = tempfile::tempdir().unwrap();
-        let target = target_dir.path().join(sqyre_ports::APP_ID);
+        let target = target_dir.path().join(APP_ID);
         fs::write(&target, b"original").unwrap();
 
         // Attacker replaces the staged file between staging and apply.
@@ -867,12 +947,12 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn apply_installs_untampered_payload() {
         let staging = tempfile::tempdir().unwrap();
-        let payload = staging.path().join(sqyre_ports::APP_ID);
+        let payload = staging.path().join(APP_ID);
         fs::write(&payload, b"new-build").unwrap();
         let staged_sha256 = sha256_hex_file(&payload).unwrap();
 
         let target_dir = tempfile::tempdir().unwrap();
-        let target = target_dir.path().join(sqyre_ports::APP_ID);
+        let target = target_dir.path().join(APP_ID);
         fs::write(&target, b"original").unwrap();
 
         apply(StagedUpdate {
@@ -890,7 +970,7 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
 
     #[test]
     fn windows_install_path_is_sqyre_exe() {
-        let versioned = PathBuf::from("/tmp/Downloads/sqyre-v2026.07.26-windows-amd64.exe");
+        let versioned = PathBuf::from("/tmp/Downloads/sqyre-v3.0.1-windows-amd64.exe");
         assert_eq!(
             windows_install_path(&versioned).unwrap(),
             PathBuf::from("/tmp/Downloads/sqyre.exe")

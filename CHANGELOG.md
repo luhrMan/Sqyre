@@ -1,0 +1,77 @@
+# Changelog
+
+What each version of Sqyre brings, newest first. Releases, the app and the Flatpak all show this file.
+
+## 3.0
+
+### Before you update
+
+- Macros, programs and settings from earlier versions are not converted. Copy your `.sqyre` folder somewhere safe before you start 3.0.
+- Earlier versions cannot update to 3.0 by themselves. Download 3.0 once from the releases page; after that, updates work as before.
+- Versions are now numbered 3.0, 3.1 and so on, instead of by date.
+
+### Added
+
+- Prompt: an action that asks you for a point, search area, item, atlas or text during a run and saves the answers in variables.
+- Pick a search area's cells right on the screen, in an action or when a Prompt asks: click or drag over them, and press Esc when done.
+- Scroll: turning the mouse wheel is an action of its own.
+- On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
+- A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
+- Undo and Redo say what they did in the toolbar's status line, and their tooltips say what they would do.
+- What's new: these notes show in Settings, under Data, and with every update before you install it.
+
+### Changed
+
+- Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
+- Every field in a form is marked by an icon for what it does; point at it for its name and help.
+- Short fields in a form (numbers, checkboxes, choices, colors) stand side by side in columns, as many as the panel has room for.
+- The side panels can no longer be widened until they cover the middle of the window.
+- Selecting something whose details show on the right opens the right panel if it is closed.
+- Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
+- Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.
+- An Image Search shows its items as icons, grouped by tag: green for tags it includes, red for tags it excludes. Click an item to drop it.
+- Tag filters are green or red. Click one to switch between including and excluding, right-click to remove it, and pick from your items' tags as you type.
+- Variables show as colored chips in text boxes, tooltips, Prompt questions and the Variables view, in a warning color when the macro does not know them.
+- In the Data Editor, each program shows how many items, points or other things it has on the open tab.
+- In the Data Editor, lines part the tab buttons at the bottom left: programs, what a program holds, and the tools. Turn the mouse wheel over the buttons, or swipe, when they do not all fit.
+- The Data Editor leaves out programs with nothing on the open tab. To list them all, turn on Show empty program headers in Settings.
+- Key presses and mouse clicks are one action, Press.
+- Pause is now part of Wait, and While is now part of Loop.
+- With no hotkey tag chosen, every macro hotkey works.
+- The toolbar is two rows: pages, then commands with a button at each end for the panel on that side. The side panels slide open and shut, and a double click on a panel's edge closes it.
+- Forms have no Revert button. Leaving a form with unsaved changes, or quitting, asks whether to save or discard them.
+- The YAML builder has a Save button in place of Apply, and always shows the macro as it is saved.
+- Save buttons glow yellow while there is something to save.
+- On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
+- On COSMIC, overlay buttons follow every program, not only those that run through X11.
+- What new actions start with is set in Settings, under Action defaults.
+- Searching Settings shows only the settings that match, not every setting of the sections they are in.
+- Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.
+- Preview images have a border, so you can see where they end.
+- Point at a program, item, icon variant, mask or search area, in a list or a picker, to see its saved image and its size.
+- Icons in tooltips and in the item form are shown no larger than in the item grid.
+- Drag a zoomed preview image with the left mouse button to move it, as the middle button does.
+- The monitor of a point or search area is chosen from a list of your connected monitors, with their sizes. One that is not connected says so, there and in the preview.
+- The preview of a search area or a point shows the live screen around it, with a thin box or marker and a button to look again.
+- On Wayland, your screen is recorded only while a macro, a preview, a recording or an overlay button needs it, which saves power. There is no setting for it.
+- A decimal coordinate is the nearest pixel everywhere: 100.7 is pixel 101 in a run, the editor and overlay buttons.
+- An item's mask leaves its circle or rectangle out of every image search: in a macro, in Match Check and for an overlay button's "Show when found".
+- An overlay button whose point is on a monitor that is not connected goes to its own saved position.
+- Problem marks stand beside the field or row they are about, red for an error and orange for a warning. Point at one to read what is wrong.
+
+### Fixed
+
+- A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.
+- A key or button held down while recording is held as long when the macro plays.
+- The close match distance can be set back to 0, the matcher's own distance.
+- An action color in Settings that cannot be read is marked.
+- Point at a button that is grayed out to read why.
+- Items of the same size, or with the same tags, are listed by name whatever their capitals.
+- Choosing another macro or changing a setting no longer waits for the disk.
+- An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.
+
+### Removed
+
+- The performance and log settings: worker threads, saved log images, the log entry limit, memory logging and pausing capture when idle.
+- Copying a log.
+- On Android, the run status text, the notification request and the choice of screenshot method.

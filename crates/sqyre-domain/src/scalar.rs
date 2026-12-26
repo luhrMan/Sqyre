@@ -1,9 +1,8 @@
 //! Scalar values and coordinate refs (serde wire: untagged YAML scalars / strings).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::path::Path;
 
-/// Operand / count / time value: literal number or string (often `${var}`).
+/// Operand / count / time value: literal number or string (often `{var}`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum ScalarValue {
     Int(i64),
@@ -33,6 +32,12 @@ impl<'de> Deserialize<'de> for ScalarValue {
     }
 }
 
+/// The whole number nearest `value`: the pixel a decimal coordinate means,
+/// in a run as in the editor and on the desktop.
+pub(crate) fn nearest_whole(value: f64) -> i32 {
+    value.round() as i32
+}
+
 impl ScalarValue {
     /// Convert from a YAML value (used by persist program codecs).
     pub fn from_yaml_value(v: &serde_yaml::Value) -> Self {
@@ -59,14 +64,14 @@ impl ScalarValue {
         }
     }
 
-    /// Convert to a YAML value (used by persist program codecs).
-    pub fn to_yaml_value(&self) -> serde_yaml::Value {
+    /// The literal integer this value is, when it is one: an
+    /// `Int`, or a `Float` rounded. Text (`{var}`, expressions)
+    /// and booleans are not literals.
+    pub fn as_literal_i32(&self) -> Option<i32> {
         match self {
-            Self::Null => serde_yaml::Value::Null,
-            Self::Bool(b) => serde_yaml::Value::Bool(*b),
-            Self::Int(i) => serde_yaml::Value::Number((*i).into()),
-            Self::Float(f) => serde_yaml::Value::Number(serde_yaml::Number::from(*f)),
-            Self::String(s) => serde_yaml::Value::String(s.clone()),
+            Self::Int(n) => i32::try_from(*n).ok(),
+            Self::Float(f) if f.is_finite() => Some(nearest_whole(*f)),
+            Self::Float(_) | Self::String(_) | Self::Bool(_) | Self::Null => None,
         }
     }
 
@@ -78,11 +83,6 @@ impl ScalarValue {
             Self::Float(f) => f.to_string(),
             Self::String(s) => s.clone(),
         }
-    }
-
-    /// True when a ForEachRow row bound (or similar) was present in YAML.
-    pub fn is_set(&self) -> bool {
-        !matches!(self, Self::Null)
     }
 
     pub fn is_null(&self) -> bool {
@@ -124,153 +124,37 @@ pub fn f32_changed(a: f32, b: f32) -> bool {
     (a - b).abs() > f32::EPSILON * a.abs().max(b.abs())
 }
 
-/// [`f32_changed`] for `f64` fields (e.g. match-tolerance ratios).
-pub fn f64_changed(a: f64, b: f64) -> bool {
-    (a - b).abs() > f64::EPSILON * a.abs().max(b.abs())
-}
-
 /// Seeded `General` program holding well-known Points, Search Areas, and Collections.
 pub const GENERAL_PROGRAM: &str = "General";
+
+/// The Quick Access hub's overlay button name in [`GENERAL_PROGRAM`].
+/// Buttons are named after macros, so no macro may take it.
+pub const QUICK_ACCESS_HUB_NAME: &str = "Quick Access Hub";
+
+/// The icon id that paints the brand shield instead of a glyph (the
+/// hub button's locked face).
+pub const QUICK_ACCESS_HUB_ICON: &str = "sqyre-brand";
 
 /// Scratch program for macro-recording temp points; overwritten each recording.
 pub const TEMPORARY_PROGRAM: &str = "temporary";
 
-/// `General` point that resolves to detection match coordinates (`${foundX}` / `${foundY}`).
+/// The icon variant every item starts with: its first image.
+pub const ORIGINAL_VARIANT: &str = "Original";
+
+/// `General` point that resolves to detection match coordinates (`{foundX}` / `{foundY}`).
 pub const IMAGE_SEARCH_REFERENCE: &str = "Image Search Reference";
 
-/// `General` point that resolves to the ForEachCell center (`${CellX}` / `${CellY}`).
+/// `General` point that resolves to the ForEachCell center (`{CellX}` / `{CellY}`).
 pub const CELL_COORDINATES: &str = "Cell Coordinates";
 
 /// `General` search area that resolves to the current ForEachCell bounds.
 pub const CELL_BOUNDS: &str = "Cell Bounds";
 
-/// Variant suffix from an icon path stem relative to `item`.
+/// `General` search area: centered square covering 25% of monitor 1's area.
 ///
-/// `Item.png` → `""`; `Item~Blue.png` → `"Blue"`. Stems that do not follow the
-/// `item` / `item~…` convention return the raw stem (tests / ad-hoc paths).
-pub fn variant_name_from_path(path: &Path, item: &str) -> String {
-    let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-        return String::new();
-    };
-    if stem == item {
-        return String::new();
-    }
-    let prefix = format!("{item}{PROGRAM_DELIMITER}");
-    stem.strip_prefix(&prefix).unwrap_or(stem).to_string()
-}
-
-/// Coordinate / search-area reference: `program~entity` or legacy name string.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct CoordinateRef(pub String);
-
-impl Serialize for CoordinateRef {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.is_empty() {
-            serializer.serialize_none()
-        } else {
-            serializer.serialize_str(&self.0)
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for CoordinateRef {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let v = Option::<String>::deserialize(deserializer)?;
-        Ok(Self(v.unwrap_or_default()))
-    }
-}
-
-impl CoordinateRef {
-    /// Tree / editor label when no catalog ref is set ([`crate::EMPTY_UNSET`]).
-    pub const UNSET_LABEL: &'static str = crate::EMPTY_UNSET;
-
-    pub fn is_empty(&self) -> bool {
-        self.0.trim().is_empty()
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn display_label(&self) -> &str {
-        if self.is_empty() {
-            Self::UNSET_LABEL
-        } else {
-            self.0.as_str()
-        }
-    }
-
-    /// Program portion before `~`, if present.
-    pub fn program(&self) -> Option<&str> {
-        let (prog, _) = self.split_program_name()?;
-        if prog.is_empty() {
-            None
-        } else {
-            Some(prog)
-        }
-    }
-
-    /// Entity name (point / search area / collection), without `@cell` suffix.
-    pub fn name(&self) -> &str {
-        let rest = match self.split_program_name() {
-            Some((_, rest)) => rest,
-            None => self.0.as_str(),
-        };
-        rest.split('@').next().unwrap_or(rest)
-    }
-
-    pub fn is_collection(&self) -> bool {
-        self.cell_range().is_some()
-    }
-
-    /// Build `program~name@r1,c1-r2,c2` (1-based inclusive; corners normalized).
-    pub fn collection(program: &str, name: &str, r1: i32, c1: i32, r2: i32, c2: i32) -> Self {
-        let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-        let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
-        let base = if program.is_empty() {
-            name.to_string()
-        } else {
-            format!("{program}{PROGRAM_DELIMITER}{name}")
-        };
-        Self(format!("{base}@{r1},{c1}-{r2},{c2}"))
-    }
-
-    /// Parses `@r1,c1-r2,c2` (1-based inclusive). Returns `(r1,c1,r2,c2)`.
-    pub fn cell_range(&self) -> Option<(i32, i32, i32, i32)> {
-        let s = self.0.as_str();
-        let (_, suffix) = s.split_once('@')?;
-        let (start, end) = suffix.split_once('-')?;
-        let (r1, c1) = parse_cell_pair(start)?;
-        let (r2, c2) = parse_cell_pair(end)?;
-        let (r1, r2) = if r1 <= r2 { (r1, r2) } else { (r2, r1) };
-        let (c1, c2) = if c1 <= c2 { (c1, c2) } else { (c2, c1) };
-        Some((r1, c1, r2, c2))
-    }
-
-    /// Replace program/entity portions, preserving any `@cell` suffix.
-    pub fn with_entity_name(&self, program: &str, new_name: &str) -> Self {
-        let range = self.cell_range();
-        let base = if program.is_empty() {
-            new_name.to_string()
-        } else {
-            format!("{program}{PROGRAM_DELIMITER}{new_name}")
-        };
-        if let Some((r1, c1, r2, c2)) = range {
-            Self(format!("{base}@{r1},{c1}-{r2},{c2}"))
-        } else {
-            Self(base)
-        }
-    }
-
-    fn split_program_name(&self) -> Option<(&str, &str)> {
-        self.0.split_once(PROGRAM_DELIMITER)
-    }
-}
-
-fn parse_cell_pair(s: &str) -> Option<(i32, i32)> {
-    let (a, b) = s.split_once(',')?;
-    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
-}
+/// Blank Image Search / OCR / Find Pixel actions point here so new detections
+/// start region-first instead of full-desktop.
+pub const DEFAULT_SEARCH_AREA: &str = "Monitor 1 Center Square";
 
 #[cfg(test)]
 mod tests {
@@ -286,26 +170,14 @@ mod tests {
     }
 
     #[test]
-    fn collection_ref_normalizes_corners() {
-        let r = CoordinateRef::collection("Demo", "bag", 2, 3, 1, 1);
-        assert_eq!(r.as_str(), "Demo~bag@1,1-2,3");
-        assert!(r.is_collection());
-        assert_eq!(r.program(), Some("Demo"));
-        assert_eq!(r.name(), "bag");
-        assert_eq!(r.cell_range(), Some((1, 1, 2, 3)));
-    }
-
-    #[test]
     fn scalar_yaml_roundtrip() {
         for v in [
             ScalarValue::Null,
             ScalarValue::Bool(true),
             ScalarValue::Int(42),
             ScalarValue::Float(1.5),
-            ScalarValue::String("${x}".into()),
+            ScalarValue::String("{x}".into()),
         ] {
-            let y = v.to_yaml_value();
-            assert_eq!(ScalarValue::from_yaml_value(&y), v);
             let ser = serde_yaml::to_value(&v).unwrap();
             let de: ScalarValue = serde_yaml::from_value(ser).unwrap();
             assert_eq!(de, v);
@@ -324,20 +196,5 @@ mod tests {
         // Large magnitudes: one-ULP noise at 1024 stays clean.
         assert!(!f32_changed(1024.0, 1024.0 + f32::EPSILON * 1024.0));
         assert!(f32_changed(1024.0, 1024.0 + f32::EPSILON * 4096.0));
-        // At 0.9 one ULP is EPSILON/2 — below the 0.9·EPSILON threshold — while
-        // two ULPs must register.
-        assert!(f64_changed(0.9, 0.9 + f64::EPSILON));
-        assert!(!f64_changed(0.9, 0.9 + f64::EPSILON / 2.0));
-    }
-
-    #[test]
-    fn variant_name_from_path_default_and_named() {
-        use std::path::Path;
-        assert_eq!(variant_name_from_path(Path::new("Item.png"), "Item"), "");
-        assert_eq!(
-            variant_name_from_path(Path::new("Item~Blue.png"), "Item"),
-            "Blue"
-        );
-        assert_eq!(variant_name_from_path(Path::new("v2.png"), "Item"), "v2");
     }
 }

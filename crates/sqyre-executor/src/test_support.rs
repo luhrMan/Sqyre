@@ -1,580 +1,427 @@
-//! Shared test doubles for executor unit/integration tests.
+//! A run kit of fakes: one timeline of inputs and sleeps, a clock that
+//! never sleeps, and scripted searches.
 
-use crate::backends::{
-    AutomationBackend, AutomationError, CollectionArea, ContinueKeyWaiter, CoordinateResolver,
-    DesktopRect, MacroLookup, MoveOptions, OcrEngine, PortError, ScreenCapturer, WindowFocuser,
+use crate::{Clock, RunKit, RunServices};
+use parking_lot::Mutex;
+use sqyre_domain::{
+    kind, Action, ActionKind, Coordinates, EntityName, GridSize, Key, Macro, MonitorSlot,
+    MouseButton, Point, Program, Resolution, RunOptions, ScalarValue, ScrollDirection, SearchArea,
 };
-use image::RgbaImage;
-use sqyre_domain::{grid_cell_rect, CoordinateRef, Macro};
-use std::collections::HashMap;
+use sqyre_ports::test_support::{
+    FixedMonitors, ListedWindows, MapCatalog, MapLookup, ScriptedOcr, ScriptedPixels,
+    ScriptedPrompt, ScriptedSearch, ScriptedWaiter, Sent, SolidCapturer,
+};
+use sqyre_ports::{
+    Capture, CaptureError, DesktopRect, Freshness, HeldInputs, HeldSpan, Input, InputError,
+    LogEntry, Motion, ScreenCapturer, SharedActionLog, SharedClickFx, SharedHighlighter,
+    SharedRuntimeVars, StopSignal, Stroke,
+};
+use sqyre_validate::RunnableMacro;
+use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-/// Collection grid metadata for [`FixedResolver`] atlas tests.
-#[derive(Debug, Clone, Copy)]
-pub struct FixedCollection {
-    pub rows: i32,
-    pub cols: i32,
-    pub bounds: (i32, i32, i32, i32),
+/// What happened, in order: an input sent or a sleep.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Event {
+    Sent(Sent),
+    Slept(Duration),
 }
 
-/// One atlas member passed to [`FixedResolver::with_atlas`].
-#[derive(Debug, Clone)]
-pub struct AtlasMemberSpec {
-    pub name: String,
-    pub collection: FixedCollection,
+pub(crate) fn ms(n: u64) -> Event {
+    Event::Slept(Duration::from_millis(n))
 }
 
-/// Fixed point + search-area resolver; optional collection grid / atlas.
-#[derive(Debug, Clone)]
-pub struct FixedResolver {
-    pub point: (i32, i32),
-    pub area: (i32, i32, i32, i32),
-    pub grid: Option<(i32, i32)>,
-    /// Collection name → grid; `None` for const/simple resolvers.
-    pub collections: Option<HashMap<String, FixedCollection>>,
-    pub atlas_members: Option<Vec<String>>,
-}
-
-impl FixedResolver {
-    pub const fn point_area(point: (i32, i32), area: (i32, i32, i32, i32)) -> Self {
-        Self {
-            point,
-            area,
-            grid: None,
-            collections: None,
-            atlas_members: None,
-        }
-    }
-
-    pub fn with_atlas(collections: Vec<AtlasMemberSpec>, members: Vec<String>) -> Self {
-        let mut map = HashMap::new();
-        for spec in collections {
-            map.insert(spec.name, spec.collection);
-        }
-        Self {
-            point: (0, 0),
-            area: (0, 0, 100, 100),
-            grid: None,
-            collections: Some(map),
-            atlas_members: Some(members),
-        }
-    }
-}
-
-/// Atlas member spec with `bounds` as `(x, y, w, h)`.
-pub fn atlas_member(
-    name: &str,
-    rows: i32,
-    cols: i32,
-    bounds: (i32, i32, i32, i32),
-) -> AtlasMemberSpec {
-    AtlasMemberSpec {
-        name: name.into(),
-        collection: FixedCollection { rows, cols, bounds },
-    }
-}
-
-/// Single-collection atlas whose member list is just that collection.
-pub fn one_atlas(name: &str, rows: i32, cols: i32, bounds: (i32, i32, i32, i32)) -> FixedResolver {
-    FixedResolver::with_atlas(
-        vec![atlas_member(name, rows, cols, bounds)],
-        vec![name.into()],
-    )
-}
-
-/// Macro "t" over `root` actions (default delays).
-pub fn macro_of(root: Vec<sqyre_domain::Action>) -> Macro {
-    let mut m = Macro::new("t", 0, vec![]);
-    m.root = sqyre_domain::root_loop(root);
-    m
-}
-
-/// `macro_of` with keyboard/mouse delays zeroed for fast tests.
-pub fn fast_macro_of(root: Vec<sqyre_domain::Action>) -> Macro {
-    let mut m = macro_of(root);
-    m.keyboard_delay = 0;
-    m.mouse_delay = 0;
-    m
-}
-
-/// Default used by most search tests: point (0,0), area (100,200)-(110,210).
-pub const SEARCH_FIXED_AREA: FixedResolver =
-    FixedResolver::point_area((0, 0), (100, 200, 110, 210));
-
-impl CoordinateResolver for FixedResolver {
-    fn resolve_point(&self, r: &CoordinateRef, _macro_: &Macro) -> Result<(i32, i32), PortError> {
-        if let Some((r1, c1, _, _)) = r.cell_range() {
-            if let Some(cols) = &self.collections {
-                if let Some(FixedCollection {
-                    rows,
-                    cols: cols_n,
-                    bounds: (lx, ty, rx, by),
-                }) = cols.get(r.name())
-                {
-                    let width = rx - lx;
-                    let height = by - ty;
-                    let cx = lx + (c1 - 1) * width / cols_n + width / (cols_n * 2);
-                    let cy = ty + (r1 - 1) * height / rows + height / (rows * 2);
-                    return Ok((cx, cy));
-                }
-            }
-            if self.grid.is_some() {
-                return Ok((c1 * 10, r1 * 10));
-            }
-        }
-        Ok(self.point)
-    }
-
-    fn resolve_search_area(
-        &self,
-        r: &CoordinateRef,
-        _macro_: &Macro,
-    ) -> Result<(i32, i32, i32, i32), PortError> {
-        if let Some((r1, c1, r2, c2)) = r.cell_range() {
-            if let Some(cols) = &self.collections {
-                if let Some(FixedCollection {
-                    rows,
-                    cols: cols_n,
-                    bounds,
-                }) = cols.get(r.name())
-                {
-                    return grid_cell_rect(*bounds, *rows, *cols_n, r1, c1, r2, c2).ok_or_else(
-                        || {
-                            PortError::invalid(format!(
-                                "cell range {r1},{c1}-{r2},{c2} out of bounds for {rows}x{cols_n}"
-                            ))
-                        },
-                    );
-                }
-            }
-        }
-        Ok(self.area)
-    }
-
-    fn collection_grid(&self, _program: &str, collection: &str) -> Result<(i32, i32), PortError> {
-        if let Some(cols) = &self.collections {
-            if let Some(FixedCollection { rows, cols, .. }) = cols.get(collection) {
-                return Ok((*rows, *cols));
-            }
-        }
-        self.grid
-            .ok_or_else(|| PortError::not_configured("collection grid lookup"))
-    }
-
-    fn collection_area(
-        &self,
-        r: &CoordinateRef,
-        _macro_: &Macro,
-    ) -> Result<CollectionArea, PortError> {
-        if let Some(cols) = &self.collections {
-            if let Some(FixedCollection {
-                rows,
-                cols,
-                bounds: (left, top, right, bottom),
-            }) = cols.get(r.name())
-            {
-                return Ok(CollectionArea {
-                    left: *left,
-                    top: *top,
-                    right: *right,
-                    bottom: *bottom,
-                    rows: *rows,
-                    cols: *cols,
-                });
-            }
-        }
-        if let Some((rows, cols)) = self.grid {
-            let (left, top, right, bottom) = self.area;
-            return Ok(CollectionArea {
-                left,
-                top,
-                right,
-                bottom,
-                rows,
-                cols,
-            });
-        }
-        Err(PortError::not_configured("collection area lookup"))
-    }
-
-    fn atlas_members(&self, _program: &str, _atlas: &str) -> Result<Vec<String>, PortError> {
-        self.atlas_members
-            .clone()
-            .ok_or_else(|| PortError::not_configured("atlas lookup"))
-    }
-}
-
-/// Test OCR engine that returns a fixed result.
 #[derive(Debug, Default)]
-pub struct FixedOcrEngine {
-    pub result: sqyre_vision::OcrRecognition,
-    pub log: std::sync::Mutex<Vec<String>>,
-}
+pub(crate) struct Timeline(Mutex<Vec<Event>>);
 
-impl OcrEngine for FixedOcrEngine {
-    fn recognize(
-        &self,
-        image: &sqyre_match::ImageBuf,
-    ) -> Result<sqyre_vision::OcrRecognition, PortError> {
-        if let Ok(mut g) = self.log.lock() {
-            g.push(format!(
-                "ocr:{}x{}c{}",
-                image.width, image.height, image.channels
-            ));
-        }
-        Ok(self.result.clone())
-    }
-}
-
-/// Test OCR engine that pops results from a FIFO queue (then repeats the last).
-#[derive(Debug, Default)]
-pub struct QueuedOcrEngine {
-    pub queue: std::sync::Mutex<Vec<sqyre_vision::OcrRecognition>>,
-    pub log: std::sync::Mutex<Vec<String>>,
-}
-
-impl OcrEngine for QueuedOcrEngine {
-    fn recognize(
-        &self,
-        image: &sqyre_match::ImageBuf,
-    ) -> Result<sqyre_vision::OcrRecognition, PortError> {
-        if let Ok(mut g) = self.log.lock() {
-            g.push(format!(
-                "ocr:{}x{}c{}",
-                image.width, image.height, image.channels
-            ));
-        }
-        let mut q = self
-            .queue
-            .lock()
-            .map_err(|_| PortError::Message("QueuedOcrEngine: lock poisoned".into()))?;
-        if q.is_empty() {
-            return Err(PortError::invalid("QueuedOcrEngine: empty queue"));
-        }
-        if q.len() == 1 {
-            return Ok(q[0].clone());
-        }
-        Ok(q.remove(0))
-    }
-}
-
-/// Recording backend for unit tests.
-#[derive(Debug, Default)]
-pub struct RecordingBackend {
-    pub log: Vec<String>,
-    /// Last `move_to` target (what a real backend's `cursor_position` returns).
-    pub pos: Option<(i32, i32)>,
-}
-
-impl RecordingBackend {
-    /// True when `event` appears in the recorded log.
-    pub fn has(&self, event: &str) -> bool {
-        self.log.iter().any(|e| e == event)
+impl Timeline {
+    pub(crate) fn events(&self) -> Vec<Event> {
+        self.0.lock().clone()
     }
 
-    /// Number of occurrences of `event` in the recorded log.
-    pub fn count(&self, event: &str) -> usize {
-        self.log.iter().filter(|e| e.as_str() == event).count()
-    }
-
-    /// Assert `event` was recorded at least once (dumps the log on failure).
-    pub fn assert_logged(&self, event: &str) {
-        assert!(self.has(event), "expected {event} in {:?}", self.log);
-    }
-
-    /// Assert `event` was never recorded (dumps the log on failure).
-    pub fn assert_not_logged(&self, event: &str) {
-        assert!(!self.has(event), "did not expect {event} in {:?}", self.log);
-    }
-}
-
-impl AutomationBackend for RecordingBackend {
-    fn milli_sleep(&mut self, ms: i32) {
-        self.log.push(format!("sleep:{ms}"));
-    }
-    fn move_to(&mut self, x: i32, y: i32, opts: MoveOptions) {
-        self.pos = Some((x, y));
-        self.log
-            .push(format!("move:{x},{y},smooth={}", opts.smooth));
-    }
-    fn cursor_position(&mut self) -> Option<(i32, i32)> {
-        self.pos
-    }
-    fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError> {
-        self.log.push(format!(
-            "click:{button}:{}",
-            if down { "down" } else { "up" }
-        ));
-        Ok(())
-    }
-    fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
-        self.log
-            .push(format!("scroll:{}", if up { "up" } else { "down" }));
-        Ok(())
-    }
-    fn key_down(&mut self, key: &str) -> Result<(), AutomationError> {
-        self.log.push(format!("keydown:{key}"));
-        Ok(())
-    }
-    fn key_up(&mut self, key: &str) -> Result<(), AutomationError> {
-        self.log.push(format!("keyup:{key}"));
-        Ok(())
-    }
-    fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {
-        self.log.push(format!("type:{ch}"));
-        Ok(())
-    }
-    fn write_clipboard(&mut self, s: &str) -> Result<(), AutomationError> {
-        self.log.push(format!("clipboard:{s}"));
-        Ok(())
-    }
-}
-
-/// Backend wrapper that trips `stop` after `after` `milli_sleep` calls so
-/// wait/retry loops abort; the inner backend's log stays inspectable.
-#[derive(Debug)]
-pub struct StopAfterSleeps {
-    pub inner: RecordingBackend,
-    pub stop: Arc<AtomicBool>,
-    pub sleeps: usize,
-    pub after: usize,
-}
-
-impl StopAfterSleeps {
-    pub fn new(stop: Arc<AtomicBool>, after: usize) -> Self {
-        Self {
-            inner: RecordingBackend::default(),
-            stop,
-            sleeps: 0,
-            after,
-        }
-    }
-}
-
-impl AutomationBackend for StopAfterSleeps {
-    fn milli_sleep(&mut self, ms: i32) {
-        self.inner.milli_sleep(ms);
-        self.sleeps += 1;
-        if self.sleeps >= self.after {
-            self.stop.store(true, Ordering::SeqCst);
-        }
-    }
-    fn move_to(&mut self, x: i32, y: i32, opts: MoveOptions) {
-        self.inner.move_to(x, y, opts);
-    }
-    fn cursor_position(&mut self) -> Option<(i32, i32)> {
-        self.inner.cursor_position()
-    }
-    fn click(&mut self, button: &str, down: bool) -> Result<(), AutomationError> {
-        self.inner.click(button, down)
-    }
-    fn scroll(&mut self, up: bool) -> Result<(), AutomationError> {
-        self.inner.scroll(up)
-    }
-    fn key_down(&mut self, key: &str) -> Result<(), AutomationError> {
-        self.inner.key_down(key)
-    }
-    fn key_up(&mut self, key: &str) -> Result<(), AutomationError> {
-        self.inner.key_up(key)
-    }
-    fn type_char(&mut self, ch: char) -> Result<(), AutomationError> {
-        self.inner.type_char(ch)
-    }
-    fn write_clipboard(&mut self, s: &str) -> Result<(), AutomationError> {
-        self.inner.write_clipboard(s)
-    }
-}
-
-/// In-memory capturer for tests.
-#[derive(Debug, Default)]
-pub struct RecordingCapturer {
-    pub log: Vec<String>,
-    /// Single image returned when [`Self::queue`] is empty.
-    pub next: Option<RgbaImage>,
-    /// FIFO images consumed one per capture (then falls back to [`Self::next`]).
-    pub queue: Vec<RgbaImage>,
-    pub bounds: DesktopRect,
-}
-
-impl RecordingCapturer {
-    /// True when `event` appears in the recorded log.
-    pub fn has(&self, event: &str) -> bool {
-        self.log.iter().any(|e| e == event)
-    }
-
-    /// True when any recorded event starts with `prefix`.
-    pub fn has_prefix(&self, prefix: &str) -> bool {
-        self.log.iter().any(|e| e.starts_with(prefix))
-    }
-
-    /// Assert `event` was recorded at least once (dumps the log on failure).
-    pub fn assert_logged(&self, event: &str) {
-        assert!(self.has(event), "expected {event} in {:?}", self.log);
-    }
-
-    fn take_image(&mut self) -> Result<RgbaImage, crate::CaptureError> {
-        if !self.queue.is_empty() {
-            return Ok(self.queue.remove(0));
-        }
-        self.next
-            .clone()
-            .ok_or_else(|| crate::CaptureError::Message("RecordingCapturer: no image".into()))
-    }
-}
-
-impl ScreenCapturer for RecordingCapturer {
-    fn capture_monitor(&mut self, display_index: i32) -> Result<RgbaImage, crate::CaptureError> {
-        self.log.push(format!("monitor:{display_index}"));
-        self.take_image()
-    }
-    fn capture_rect(&mut self, rect: DesktopRect) -> Result<RgbaImage, crate::CaptureError> {
-        self.log
-            .push(format!("rect:{},{},{},{}", rect.x, rect.y, rect.w, rect.h));
-        self.take_image()
-    }
-    fn capture_rect_rgb_fresh(
-        &mut self,
-        rect: DesktopRect,
-    ) -> Result<crate::backends::RgbCapture, crate::CaptureError> {
-        self.log.push(format!(
-            "rgb_fresh:{},{},{},{}",
-            rect.x, rect.y, rect.w, rect.h
-        ));
-        Ok(crate::backends::RgbCapture::from_rgba(&self.take_image()?))
-    }
-    fn virtual_bounds(&mut self) -> Result<DesktopRect, crate::CaptureError> {
-        Ok(self.bounds)
-    }
-}
-
-/// In-memory macro catalog for tests.
-#[derive(Debug, Default)]
-pub struct MapMacroLookup {
-    pub macros: std::collections::BTreeMap<String, Arc<Macro>>,
-}
-
-impl MacroLookup for MapMacroLookup {
-    fn get(&self, name: &str) -> Option<Arc<Macro>> {
-        self.macros.get(name).cloned()
-    }
-}
-
-/// Test waiter that returns immediately (does not block).
-#[derive(Debug, Default)]
-pub struct ImmediateContinueWaiter {
-    pub log: std::sync::Mutex<Vec<String>>,
-    /// Indices returned by successive `wait_for_any_chord` calls (defaults to 0).
-    pub any_queue: std::sync::Mutex<Vec<usize>>,
-}
-
-impl ImmediateContinueWaiter {
-    /// Waiter whose `wait_for_any_chord` returns `chords` in order.
-    pub fn queued(chords: &[usize]) -> Self {
-        Self {
-            any_queue: std::sync::Mutex::new(chords.to_vec()),
-            ..Default::default()
-        }
-    }
-}
-
-impl ContinueKeyWaiter for ImmediateContinueWaiter {
-    fn wait_for_continue(
-        &self,
-        keys: &[String],
-        pass_through: bool,
-        _stop: &AtomicBool,
-    ) -> Result<(), PortError> {
-        if keys.is_empty() {
-            return Err(PortError::invalid("pause: continue key not set"));
-        }
-        if let Ok(mut g) = self.log.lock() {
-            g.push(format!(
-                "continue:{}:passthrough={pass_through}",
-                keys.join("+")
-            ));
-        }
-        Ok(())
-    }
-
-    fn wait_for_any_chord(
-        &self,
-        chords: &[Vec<String>],
-        hold_repeat: &[bool],
-        pass_through: bool,
-        _stop: &AtomicBool,
-    ) -> Result<usize, PortError> {
-        if chords.is_empty() || chords.iter().all(|c| c.is_empty()) {
-            return Err(PortError::invalid("key wait: no chords configured"));
-        }
-        let idx = self
-            .any_queue
-            .lock()
-            .ok()
-            .and_then(|mut q| {
-                if q.is_empty() {
-                    None
-                } else {
-                    Some(q.remove(0))
-                }
+    pub(crate) fn sent(&self) -> Vec<Sent> {
+        self.events()
+            .into_iter()
+            .filter_map(|e| match e {
+                Event::Sent(s) => Some(s),
+                Event::Slept(_) => None,
             })
-            .unwrap_or(0);
-        if let Ok(mut g) = self.log.lock() {
-            let labels: Vec<String> = chords
-                .iter()
-                .enumerate()
-                .map(|(i, c)| {
-                    let hold = if hold_repeat.get(i).copied().unwrap_or(false) {
-                        "*"
-                    } else {
-                        ""
-                    };
-                    format!("{hold}{}", c.join("+"))
-                })
-                .collect();
-            g.push(format!(
-                "any:{}:pick={idx}:passthrough={pass_through}",
-                labels.join("|")
-            ));
-        }
-        Ok(idx.min(chords.len().saturating_sub(1)))
+            .collect()
+    }
+
+    fn push(&self, event: Event) {
+        self.0.lock().push(event);
     }
 }
 
-/// Test focuser that records calls; `focus` makes that window the `focused` one.
-#[derive(Debug, Default)]
-pub struct RecordingWindowFocuser {
-    pub log: std::sync::Mutex<Vec<String>>,
-    pub current: std::sync::Mutex<Option<sqyre_ports::FocusedWindow>>,
+/// Input that writes to the timeline and follows the pointer.
+#[derive(Debug)]
+pub(crate) struct TimedInput {
+    timeline: Arc<Timeline>,
+    cursor: Mutex<Option<(i32, i32)>>,
+    /// Nothing can be sent.
+    broken: bool,
 }
 
-impl RecordingWindowFocuser {
-    pub fn focused_on(process_path: &str, window_title: &str) -> Self {
-        Self {
-            current: std::sync::Mutex::new(Some(sqyre_ports::FocusedWindow {
-                process_path: process_path.into(),
-                window_title: window_title.into(),
-            })),
-            ..Self::default()
+impl TimedInput {
+    fn send(&self, sent: Sent) -> Result<(), InputError> {
+        if self.broken {
+            return Err(InputError::Unsupported { op: "send" });
         }
-    }
-}
-
-impl WindowFocuser for RecordingWindowFocuser {
-    fn focus(&self, process_path: &str, window_title: &str) -> Result<(), AutomationError> {
-        if let Ok(mut g) = self.log.lock() {
-            g.push(format!("focus:{process_path}:{window_title}"));
-        }
-        if let Ok(mut g) = self.current.lock() {
-            *g = Some(sqyre_ports::FocusedWindow {
-                process_path: process_path.into(),
-                window_title: window_title.into(),
-            });
-        }
+        self.timeline.push(Event::Sent(sent));
         Ok(())
     }
+}
 
-    fn focused(&self) -> Result<Option<sqyre_ports::FocusedWindow>, AutomationError> {
-        Ok(self.current.lock().ok().and_then(|g| g.clone()))
+impl Input for TimedInput {
+    fn move_to(&self, x: i32, y: i32, motion: Motion) -> Result<(), InputError> {
+        *self.cursor.lock() = Some((x, y));
+        self.send(Sent::Move { x, y, motion })
+    }
+
+    fn cursor(&self) -> Option<(i32, i32)> {
+        *self.cursor.lock()
+    }
+
+    fn button(&self, button: MouseButton, stroke: Stroke) -> Result<(), InputError> {
+        self.send(Sent::Button(button, stroke))
+    }
+
+    fn scroll(&self, direction: ScrollDirection) -> Result<(), InputError> {
+        self.send(Sent::Scroll(direction))
+    }
+
+    fn key(&self, key: Key, stroke: Stroke) -> Result<(), InputError> {
+        self.send(Sent::Key(key, stroke))
+    }
+
+    fn type_char(&self, ch: char) -> Result<(), InputError> {
+        self.send(Sent::Char(ch))
+    }
+
+    fn write_clipboard(&self, text: &str) -> Result<(), InputError> {
+        self.send(Sent::Clipboard(text.into()))
+    }
+}
+
+impl HeldInputs for TimedInput {
+    /// The app clears and settles before it launches; a run never does.
+    fn clear_for_run(&self) {}
+
+    fn settle_for_run(&self) {}
+
+    fn release_all(&self) -> Result<(), InputError> {
+        self.send(Sent::ReleaseAll)
+    }
+}
+
+/// A clock whose sleeps pass at once; it can raise the stop after a
+/// number of sleeps.
+#[derive(Debug)]
+pub(crate) struct FakeClock {
+    start: Instant,
+    elapsed: Mutex<Duration>,
+    timeline: Arc<Timeline>,
+    stop: Arc<AtomicBool>,
+    stop_after: Mutex<Option<usize>>,
+}
+
+impl Clock for FakeClock {
+    fn now(&self) -> Instant {
+        self.start + *self.elapsed.lock()
+    }
+
+    fn sleep(&self, duration: Duration, stop: &StopSignal) -> bool {
+        if stop.is_stopped() {
+            return true;
+        }
+        *self.elapsed.lock() += duration;
+        self.timeline.push(Event::Slept(duration));
+        let mut left = self.stop_after.lock();
+        if let Some(n) = left.as_mut() {
+            if *n <= 1 {
+                self.stop.store(true, Ordering::SeqCst);
+                *left = None;
+            } else {
+                *n -= 1;
+            }
+        }
+        stop.is_stopped()
+    }
+}
+
+/// The fakes behind one kit, kept for the test to read.
+pub(crate) struct Harness {
+    pub(crate) timeline: Arc<Timeline>,
+    pub(crate) clock: Arc<FakeClock>,
+    pub(crate) log: SharedActionLog,
+    pub(crate) vars: SharedRuntimeVars,
+    pub(crate) highlights: SharedHighlighter,
+    pub(crate) stop: Arc<AtomicBool>,
+    pub(crate) options: RunOptions,
+    pub(crate) templates: Arc<ScriptedSearch>,
+    pub(crate) pixels: Arc<ScriptedPixels>,
+    pub(crate) ocr: Arc<ScriptedOcr>,
+    pub(crate) waiter: Arc<ScriptedWaiter>,
+    pub(crate) prompt: Arc<ScriptedPrompt>,
+    pub(crate) windows: Arc<ListedWindows>,
+    pub(crate) lookup: MapLookup,
+    pub(crate) catalog: MapCatalog,
+    pub(crate) monitors: Vec<DesktopRect>,
+    pub(crate) capturer: Arc<dyn ScreenCapturer>,
+    /// Where the pointer is when a run starts.
+    pub(crate) cursor: Option<(i32, i32)>,
+    pub(crate) broken_input: bool,
+    pub(crate) variables_dir: Option<PathBuf>,
+}
+
+/// A search area by name, edges (left, top, right, bottom) and grid (rows,
+/// cols).
+pub(crate) type TestArea<'a> = (&'a str, (i32, i32, i32, i32), (u32, u32));
+
+/// The desktop the fakes show: one 1000×800 monitor.
+pub(crate) const DESKTOP: DesktopRect = DesktopRect::new(0, 0, 1000, 800);
+
+impl Harness {
+    pub(crate) fn new() -> Self {
+        let timeline = Arc::new(Timeline::default());
+        let stop = Arc::new(AtomicBool::new(false));
+        Self {
+            clock: Arc::new(FakeClock {
+                start: Instant::now(),
+                elapsed: Mutex::new(Duration::ZERO),
+                timeline: Arc::clone(&timeline),
+                stop: Arc::clone(&stop),
+                stop_after: Mutex::new(None),
+            }),
+            timeline,
+            log: SharedActionLog::new(),
+            vars: SharedRuntimeVars::new(),
+            highlights: SharedHighlighter::new(),
+            stop,
+            options: RunOptions::default(),
+            templates: Arc::new(ScriptedSearch::new(Vec::new())),
+            pixels: Arc::new(ScriptedPixels::new(Vec::new())),
+            ocr: Arc::new(ScriptedOcr::new(Vec::new())),
+            waiter: Arc::new(ScriptedWaiter::new(Vec::new())),
+            prompt: Arc::new(ScriptedPrompt::new(Vec::new())),
+            windows: Arc::new(ListedWindows::new(Vec::new())),
+            lookup: MapLookup::new(),
+            catalog: MapCatalog::default(),
+            monitors: vec![DESKTOP],
+            capturer: Arc::new(SolidCapturer::new(DESKTOP, [0, 0, 0])),
+            cursor: None,
+            broken_input: false,
+            variables_dir: None,
+        }
+    }
+
+    /// Raise the stop on the `n`th sleep.
+    pub(crate) fn stop_after_sleeps(&self, n: usize) {
+        *self.clock.stop_after.lock() = Some(n);
+    }
+
+    /// Add a program with points and search areas recorded at 1000×800.
+    pub(crate) fn program(
+        &mut self,
+        name: &str,
+        points: &[(&str, i32, i32)],
+        areas: &[TestArea<'_>],
+    ) {
+        let mut coords = Coordinates::default();
+        for (n, x, y) in points {
+            coords.points.insert(
+                EntityName::new(*n),
+                Point {
+                    monitor: MonitorSlot::default(),
+                    x: ScalarValue::Int((*x).into()),
+                    y: ScalarValue::Int((*y).into()),
+                },
+            );
+        }
+        for (n, (l, t, r, b), (rows, cols)) in areas {
+            coords.search_areas.insert(
+                EntityName::new(*n),
+                SearchArea {
+                    monitor: MonitorSlot::default(),
+                    left_x: ScalarValue::Int((*l).into()),
+                    top_y: ScalarValue::Int((*t).into()),
+                    right_x: ScalarValue::Int((*r).into()),
+                    bottom_y: ScalarValue::Int((*b).into()),
+                    rows: GridSize::new(NonZeroU32::new(*rows).expect("rows")),
+                    cols: GridSize::new(NonZeroU32::new(*cols).expect("cols")),
+                },
+            );
+        }
+        let mut program = Program::default();
+        program
+            .coordinates
+            .insert(Resolution::new(nz(1000), nz(800)), coords);
+        self.catalog
+            .programs
+            .insert(EntityName::<kind::Program>::new(name), program);
+    }
+
+    /// The kit, its services the fakes.
+    pub(crate) fn kit(&self) -> RunKit {
+        let input = Arc::new(TimedInput {
+            timeline: Arc::clone(&self.timeline),
+            cursor: Mutex::new(self.cursor),
+            broken: self.broken_input,
+        });
+        let services = RunServices {
+            input: input.clone(),
+            held: input,
+            capturer: Arc::clone(&self.capturer),
+            monitors: Arc::new(FixedMonitors::new(self.monitors.clone())),
+            windows: self.windows.clone(),
+            templates: self.templates.clone(),
+            pixels: self.pixels.clone(),
+            ocr: self.ocr.clone(),
+            waiter: self.waiter.clone(),
+            prompt: self.prompt.clone(),
+            log: Arc::new(self.log.clone()),
+            highlights: Arc::new(self.highlights.clone()),
+            click_fx: Arc::new(SharedClickFx::new()),
+            live_vars: Arc::new(self.vars.clone()),
+            detection: Arc::new(sqyre_ports::SpanCounter::new(|| {}, || {})),
+            clock: self.clock.clone(),
+            stop: StopSignal::of(Arc::clone(&self.stop)),
+            variables_dir: self.variables_dir.clone(),
+            poll_interval: NonZeroU32::new(100).expect("non-zero"),
+        };
+        RunKit::new(
+            self.options.clone(),
+            services,
+            Arc::new(self.lookup.clone()),
+            Arc::new(self.catalog.clone()),
+        )
+    }
+
+    /// Run `actions` as one macro's root, with no delays.
+    pub(crate) fn run(&self, actions: Vec<Action>) -> Result<(), crate::RunError> {
+        self.run_macro(macro_of(actions))
+    }
+
+    pub(crate) fn run_macro(&self, macro_: Macro) -> Result<(), crate::RunError> {
+        let runnable = RunnableMacro::check(&macro_).expect("a valid macro");
+        crate::run(&EntityName::new("Test"), &runnable, &self.kit())
+    }
+
+    /// The live variable `name`'s value, as the run last showed it.
+    pub(crate) fn var(&self, name: &str) -> Option<String> {
+        self.vars
+            .snapshot()
+            .into_iter()
+            .find(|(n, _)| n.as_str().eq_ignore_ascii_case(name))
+            .map(|(_, v)| v)
+    }
+
+    /// Every text line logged for `action`.
+    pub(crate) fn lines(&self, action: &Action) -> Vec<String> {
+        self.log
+            .entries_for(action.id)
+            .iter()
+            .flat_map(LogEntry::lines)
+            .collect()
+    }
+}
+
+pub(crate) fn macro_of(actions: Vec<Action>) -> Macro {
+    let mut m = Macro::new(0, Vec::new());
+    m.meta.global_delay = 0;
+    m.meta.mouse_delay = 0;
+    m.meta.keyboard_delay = 0;
+    if let ActionKind::Loop(root) = &mut m.root.kind {
+        root.subactions = actions;
+    }
+    m
+}
+
+pub(crate) fn action(kind: ActionKind) -> Action {
+    Action::new(kind)
+}
+
+pub(crate) fn nz(n: u32) -> NonZeroU32 {
+    NonZeroU32::new(n).expect("non-zero")
+}
+
+/// A capturer whose first `fails` captures fail; then a solid desktop.
+#[derive(Debug)]
+pub(crate) struct FlakyCapturer {
+    pub(crate) fails: Mutex<usize>,
+    pub(crate) inner: SolidCapturer,
+    pub(crate) asked: Mutex<Vec<(DesktopRect, Freshness)>>,
+    /// The closest looks of the run going on now, as it was paced.
+    pub(crate) pace: Arc<Mutex<Option<Option<Duration>>>>,
+    /// The pace each capture was made at.
+    pub(crate) paced: Mutex<Vec<Option<Option<Duration>>>>,
+}
+
+impl FlakyCapturer {
+    pub(crate) fn new(fails: usize) -> Self {
+        Self {
+            fails: Mutex::new(fails),
+            inner: SolidCapturer::new(DESKTOP, [0, 0, 0]),
+            asked: Mutex::default(),
+            pace: Arc::default(),
+            paced: Mutex::default(),
+        }
+    }
+}
+
+impl ScreenCapturer for FlakyCapturer {
+    fn hold(&self) -> HeldSpan {
+        self.inner.hold()
+    }
+
+    fn pace(&self, closest: Option<Duration>) -> HeldSpan {
+        *self.pace.lock() = Some(closest);
+        let pace = Arc::clone(&self.pace);
+        HeldSpan::new(move || *pace.lock() = None)
+    }
+
+    fn virtual_bounds(&self) -> Result<DesktopRect, CaptureError> {
+        Ok(DESKTOP)
+    }
+
+    fn capture(&self, rect: DesktopRect, freshness: Freshness) -> Result<Capture, CaptureError> {
+        self.asked.lock().push((rect, freshness));
+        self.paced.lock().push(*self.pace.lock());
+        let mut fails = self.fails.lock();
+        if *fails > 0 {
+            *fails -= 1;
+            return Err(CaptureError::Unsupported);
+        }
+        drop(fails);
+        self.inner.capture(rect, freshness)
+    }
+
+    fn set_buttons_in_detection(&self, include: bool) {
+        self.inner.set_buttons_in_detection(include);
+    }
+}
+
+/// The General program's blank search area over the desktop's centre.
+pub(crate) fn with_general(h: &mut Harness) {
+    h.program(
+        sqyre_domain::GENERAL_PROGRAM,
+        &[],
+        &[(
+            sqyre_domain::DEFAULT_SEARCH_AREA,
+            (250, 200, 750, 600),
+            (1, 1),
+        )],
+    );
+}
+
+/// The action error a run failed with.
+pub(crate) fn failed(err: &crate::RunError) -> &crate::ActionError {
+    match err {
+        crate::RunError::Action { source, .. } => source,
+        other => panic!("not an action error: {other:?}"),
     }
 }
