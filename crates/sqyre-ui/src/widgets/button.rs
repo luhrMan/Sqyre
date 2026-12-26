@@ -255,12 +255,12 @@ fn enabled_color(ui: &egui::Ui) -> egui::Color32 {
 /// The hover tip of an icon button: its label while enabled, its
 /// disabled reason (or the label) while disabled.
 fn finish_tip(ui: &mut egui::Ui, response: &egui::Response, label: &str, enabled: bool, tip: &str) {
-    if enabled {
-        crate::surface::tip(ui, response, label);
-        return;
-    }
-    let text = if tip.is_empty() { label } else { tip };
-    crate::surface::tip_disabled(ui, response, text);
+    let text = if enabled || tip.is_empty() {
+        label
+    } else {
+        tip
+    };
+    crate::surface::tip(ui, response, text);
 }
 
 /// What a button row paints in its icon box: a painted spec, or a

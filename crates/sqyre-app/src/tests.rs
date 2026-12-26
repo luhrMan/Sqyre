@@ -982,6 +982,18 @@ fn the_undo_and_redo_tooltips_name_their_steps() {
     assert!(harness.has_label("Redo: added macro Bake"));
 }
 
+/// With no macro selected, Run is disabled and its tooltip says why
+/// (surfaces.md).
+#[test]
+fn the_disabled_run_button_says_why() {
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.hover_label("Run");
+    harness.run();
+    assert!(harness.has_label("Select a runnable macro"));
+}
+
 /// Leaving a page closes its Logs window first, and settings
 /// saving keeps running on other pages (shell.md).
 #[test]

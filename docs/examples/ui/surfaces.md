@@ -43,6 +43,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 ### Accessible names
 
 - A control that shows a glyph instead of words (icon buttons, form field icons, page tabs, drag grips) has an accessible name and a tooltip in the words the glyph replaces. An icon button shows its frame only on hover.
+- A disabled icon button's tooltip says why it is disabled, where there is a reason to give, and otherwise the words its glyph replaces.
 - A row or field Sqyre paints itself names its kind, its label and whether it is selected.
 - A text field with a hint has the hint as its accessible name.
 - A control's tooltip text is the same wherever the control appears.
@@ -126,6 +127,10 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-ui/src/test.rs::self_painted_row_names_its_kind_label_and_selection`
 - the one where two different glyph buttons are hovered in turn → each tooltip says that button's own words, the same words its accessible name carries
   `Test: crates/sqyre-ui/src/test.rs::icon_button_hover_tooltip_says_the_controls_own_words`
+- the one where no macro is selected and the disabled Run is hovered → its tooltip reads "Select a runnable macro"
+  `Test: crates/sqyre-app/src/tests.rs::the_disabled_run_button_says_why`
+- the one where a disabled button is hovered, on its own and in an area that is all disabled → each tooltip says its reason
+  `Test: crates/sqyre-ui/src/test.rs::a_disabled_icon_buttons_tooltip_says_why`
 - the one where a search field is empty, then typed into → its hint shows in the field and stays its accessible name
   `Test: crates/sqyre-ui/src/test.rs::a_hinted_field_is_named_by_its_hint`
 

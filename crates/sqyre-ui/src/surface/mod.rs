@@ -30,9 +30,6 @@ pub(crate) struct Surface<'a> {
     id: Option<egui::Id>,
     title: &'a str,
     anchor: Option<&'a egui::Response>,
-    /// A tooltip for a disabled widget (egui shows those only while
-    /// disabled, never while enabled, and vice versa).
-    disabled_tip: bool,
     /// A window's open state, for the close button and Esc: the
     /// caller owns it (its view state), egui writes it.
     open: Option<&'a mut bool>,
@@ -44,28 +41,14 @@ pub(crate) struct Surface<'a> {
 }
 
 impl<'a> Surface<'a> {
-    /// A hover tip on `anchor`: help, elided text, a view tip.
+    /// A hover tip on `anchor`, enabled or not: help, elided text, a
+    /// view tip, why a control is disabled.
     pub(crate) fn tooltip(anchor: &'a egui::Response) -> Self {
         Self {
             kind: SurfaceKind::Tooltip,
             id: None,
             title: "",
             anchor: Some(anchor),
-            disabled_tip: false,
-            open: None,
-            context: None,
-        }
-    }
-
-    /// The hover tip of a disabled widget: its reason, shown only
-    /// while it is disabled.
-    pub(crate) fn tooltip_disabled(anchor: &'a egui::Response) -> Self {
-        Self {
-            kind: SurfaceKind::Tooltip,
-            id: None,
-            title: "",
-            anchor: Some(anchor),
-            disabled_tip: true,
             open: None,
             context: None,
         }
@@ -80,7 +63,6 @@ impl<'a> Surface<'a> {
             id: Some(id),
             title: "",
             anchor: Some(anchor),
-            disabled_tip: false,
             open: None,
             context: None,
         }
@@ -96,7 +78,6 @@ impl<'a> Surface<'a> {
             id: Some(id),
             title: "",
             anchor: Some(anchor),
-            disabled_tip: false,
             open: Some(open),
             context: None,
         }
@@ -112,7 +93,6 @@ impl<'a> Surface<'a> {
             id: Some(id),
             title: "",
             anchor: None,
-            disabled_tip: false,
             open: None,
             context: Some((anchor, open_now)),
         }
@@ -128,7 +108,6 @@ impl<'a> Surface<'a> {
             id: Some(id),
             title: "",
             anchor: None,
-            disabled_tip: false,
             open: None,
             context: None,
         }
@@ -149,7 +128,6 @@ impl<'a> Surface<'a> {
             id: Some(id),
             title,
             anchor: None,
-            disabled_tip: false,
             open: None,
             context: None,
         }
@@ -163,7 +141,6 @@ impl<'a> Surface<'a> {
             id: Some(id),
             title,
             anchor: None,
-            disabled_tip: false,
             open: Some(open),
             context: None,
         }
@@ -185,19 +162,22 @@ impl<'a> Surface<'a> {
                 let Some(anchor) = self.anchor else {
                     return false;
                 };
-                let shown = anchor.hovered();
                 // The width guard egui's own hover text sets, so a
                 // long tip never widens past the tooltip width.
                 let contents = |ui: &mut egui::Ui| {
                     ui.set_max_width(ui.spacing().tooltip_width);
                     contents(ui);
                 };
-                if self.disabled_tip {
-                    anchor.clone().on_disabled_hover_ui(contents);
-                } else {
+                // egui has one call for each state of the anchor, and
+                // the other one shows nothing. It never calls a
+                // disabled anchor hovered.
+                if anchor.enabled() {
                     anchor.clone().on_hover_ui(contents);
+                    anchor.hovered()
+                } else {
+                    anchor.clone().on_disabled_hover_ui(contents);
+                    anchor.contains_pointer()
                 }
-                shown
             }
             SurfaceKind::Popup => {
                 let Some(id) = self.id else {
@@ -295,17 +275,6 @@ pub(crate) fn tip(ui: &mut egui::Ui, anchor: &egui::Response, text: impl Into<eg
     });
 }
 
-/// [`tip`] on a disabled `anchor`: why it is.
-pub(crate) fn tip_disabled(
-    ui: &mut egui::Ui,
-    anchor: &egui::Response,
-    text: impl Into<egui::WidgetText>,
-) {
-    Surface::tooltip_disabled(anchor).show(ui, |ui| {
-        ui.label(text);
-    });
-}
-
 /// The widest content of a surface that sizes to what it holds: one
 /// form row — the field icon, the widest editor, its icon buttons,
 /// gaps — from theme steps.
@@ -356,15 +325,9 @@ mod tests {
         let response = captured.expect("the label's response");
         let id = captured_id.expect("the persistent id");
         assert_eq!(Surface::tooltip(&response).kind, SurfaceKind::Tooltip);
-        assert_eq!(
-            Surface::tooltip_disabled(&response).kind,
-            SurfaceKind::Tooltip
-        );
         assert_eq!(Surface::menu(id, &response).kind, SurfaceKind::Popup);
         assert_eq!(Surface::prompt(id).kind, SurfaceKind::Prompt);
         assert_eq!(Surface::recorder(id).kind, SurfaceKind::Prompt);
         assert_eq!(Surface::window(id, "Deep").kind, SurfaceKind::Window);
-        assert!(Surface::tooltip_disabled(&response).disabled_tip);
-        assert!(!Surface::tooltip(&response).disabled_tip);
     }
 }

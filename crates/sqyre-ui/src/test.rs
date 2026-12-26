@@ -3693,6 +3693,41 @@ pub(crate) mod tests {
         );
     }
 
+    struct DisabledButtonsRoot;
+
+    impl View for DisabledButtonsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::widgets::icon::{glyph, ActionIconSpec};
+            let stop = ActionIconSpec::Glyph(glyph::STOP);
+            cx.icon_button_enabled(stop.clone(), "Stop here", false, "Nothing runs");
+            cx.ui().add_enabled_ui(false, |ui| {
+                crate::widgets::icon_button_enabled(ui, &stop, "Halt", false, "All is off");
+                crate::widgets::icon_button(ui, &ActionIconSpec::Grid, "Grid icon");
+            });
+        }
+    }
+
+    /// A disabled icon button's tooltip says why it is disabled, inside
+    /// a disabled `Ui` too, where any other button's says its own words
+    /// (surfaces.md).
+    #[test]
+    fn a_disabled_icon_buttons_tooltip_says_why() {
+        let mut harness = Harness::new(TestApp::new(DisabledButtonsRoot));
+        harness.run();
+        assert!(!harness.has_label("Nothing runs"));
+        harness.hover_label("Stop here");
+        harness.run();
+        assert!(harness.has_label("Nothing runs"));
+        harness.hover_label("Halt");
+        harness.run();
+        assert!(harness.has_label("All is off"));
+        assert!(!harness.has_label("Nothing runs"));
+        let grid_before = label_node_count(&harness, "Grid icon");
+        harness.hover_label("Grid icon");
+        harness.run();
+        assert_eq!(label_node_count(&harness, "Grid icon"), grid_before + 1);
+    }
+
     struct SelectedRowRoot {
         farm: sqyre_domain::EntityId<sqyre_domain::kind::Macro>,
         mine: sqyre_domain::EntityId<sqyre_domain::kind::Macro>,
