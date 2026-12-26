@@ -217,7 +217,8 @@ pub fn reset_search_cache_for_testing() {
     clear_search_cache();
 }
 
-/// Serializes tests that share the process-global search cache.
+/// Serializes tests that share the process-global search cache: every test
+/// that searches for an icon takes it, or it adds entries while another counts.
 pub fn with_search_cache_test_lock<R>(f: impl FnOnce() -> R) -> R {
     use parking_lot::Mutex;
     use std::sync::OnceLock;

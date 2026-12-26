@@ -35,36 +35,40 @@ fn input<'a>(region: &'a ImageBuf, template: &'a Path, blur: u32) -> SearchInput
 
 #[test]
 fn a_search_finds_the_icon_where_it_was_cut_with_its_score_and_size() {
-    let dir = tempfile::tempdir().expect("dir");
-    let (frame, icon) = frame_and_icon(dir.path());
-    let out = VisionSearch::new()
-        .search(&input(&frame, &icon, 0))
-        .expect("searches");
-    assert_eq!(out.hits.first().map(|h| (h.x, h.y)), Some((30, 20)));
-    assert!(out.hits[0].score > 0.99);
-    assert_eq!(out.best, Some(out.hits[0].score));
-    assert_eq!(out.template_size, (12, 10));
-    assert_eq!((out.map.width, out.map.height), (53, 39));
+    crate::with_search_cache_test_lock(|| {
+        let dir = tempfile::tempdir().expect("dir");
+        let (frame, icon) = frame_and_icon(dir.path());
+        let out = VisionSearch::new()
+            .search(&input(&frame, &icon, 0))
+            .expect("searches");
+        assert_eq!(out.hits.first().map(|h| (h.x, h.y)), Some((30, 20)));
+        assert!(out.hits[0].score > 0.99);
+        assert_eq!(out.best, Some(out.hits[0].score));
+        assert_eq!(out.template_size, (12, 10));
+        assert_eq!((out.map.width, out.map.height), (53, 39));
+    });
 }
 
 #[test]
 fn one_capture_is_blurred_once_for_every_icon_and_a_new_capture_is_its_own() {
-    let dir = tempfile::tempdir().expect("dir");
-    let (frame, icon) = frame_and_icon(dir.path());
-    let search = VisionSearch::new();
-    let first = search.region(&frame, 3).expect("region");
-    let again = search.region(&frame.clone(), 3).expect("region");
-    assert!(Arc::ptr_eq(&first, &again), "a clone shares its pixels");
-    let other_blur = search.region(&frame, 5).expect("region");
-    assert!(!Arc::ptr_eq(&first, &other_blur));
-    let equal_copy =
-        ImageBuf::new(frame.width(), frame.height(), frame.rgb().to_vec()).expect("copy");
-    let copy = search.region(&equal_copy, 5).expect("region");
-    assert!(
-        !Arc::ptr_eq(&other_blur, &copy),
-        "a new capture is never taken for an old one"
-    );
-    assert!(search.search(&input(&frame, &icon, 3)).is_ok());
+    crate::with_search_cache_test_lock(|| {
+        let dir = tempfile::tempdir().expect("dir");
+        let (frame, icon) = frame_and_icon(dir.path());
+        let search = VisionSearch::new();
+        let first = search.region(&frame, 3).expect("region");
+        let again = search.region(&frame.clone(), 3).expect("region");
+        assert!(Arc::ptr_eq(&first, &again), "a clone shares its pixels");
+        let other_blur = search.region(&frame, 5).expect("region");
+        assert!(!Arc::ptr_eq(&first, &other_blur));
+        let equal_copy =
+            ImageBuf::new(frame.width(), frame.height(), frame.rgb().to_vec()).expect("copy");
+        let copy = search.region(&equal_copy, 5).expect("region");
+        assert!(
+            !Arc::ptr_eq(&other_blur, &copy),
+            "a new capture is never taken for an old one"
+        );
+        assert!(search.search(&input(&frame, &icon, 3)).is_ok());
+    });
 }
 
 #[test]
