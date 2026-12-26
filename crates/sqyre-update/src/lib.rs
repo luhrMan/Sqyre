@@ -13,7 +13,7 @@ pub mod sign;
 mod version;
 
 pub use sign::{embedded_verifying_key, SignError};
-pub use version::strip_v;
+pub use version::{parse_release_version, strip_v, VersionParts};
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use thiserror::Error;
-use version::{is_dev_build, parse_release_version, version_newer};
+use version::{is_dev_build, version_newer};
 
 const USER_AGENT: &str = "Sqyre-Updater";
 /// Lowercase process/app-id name used for staged update payloads.

@@ -36,6 +36,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `sqyre-android` | JNI boundary for the Kotlin shell |
 | `sqyre-probe` | Desktop session probe |
 | `sqyre-app` | Root value, dispatcher, services; Run/Stop macros |
+| `sqyre-dev` | Developer commands behind the Makefile (`diff-quality`, `coverage-floors`, `clean-sweep`, `agent-review`) and CI (`release-plan`); never shipped |
 
 ## Develop
 

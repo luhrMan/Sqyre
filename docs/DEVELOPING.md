@@ -65,6 +65,8 @@ Build caches (all gitignored):
 
 ## Make targets
 
+`diff-quality`, `agent-review`, `clean-sweep` and `coverage-floors` are commands of `crates/sqyre-dev`; `cargo run -p sqyre-dev` lists them with their arguments.
+
 | Target | Output |
 |--------|--------|
 | `all` / `sqyre` | `bin/sqyre` (debug) — **default** |
@@ -81,8 +83,8 @@ Build caches (all gitignored):
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
-| `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `varref`, `path_confine`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
-| `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/`; keeps the current and previous copy of each, what they were built against, and all dependencies, whatever their age. `scripts/clean-sweep.sh --dry-run target` lists what would go |
+| `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
+| `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/`; keeps the current and previous copy of each, what they were built against, and all dependencies, whatever their age. `cargo run -p sqyre-dev -- clean-sweep --dry-run target` lists what would go |
 | `run` | `cargo run -p sqyre-app` |
 | `docs-media` | Render the audit scenes to `target/audit/` |
 | `appimage` | `bin/Sqyre-*.AppImage` |
@@ -113,7 +115,7 @@ The root `Cargo.toml` holds the one version, `MAJOR.MINOR.PATCH`; every crate, p
 | MINOR | By hand, in the commit that adds the feature, once per release | A new feature users can see |
 | PATCH | By CI | Every other release: the next number no tag has |
 
-Raising a part sets the ones after it to 0. The `gate` job works out the release's number (`next_release_version` in [`scripts/lib/version.sh`](../scripts/lib/version.sh)) and passes it to the builds as `RELEASE_VERSION`. A build without `RELEASE_VERSION` calls itself `3.0.0-dev` and never updates itself.
+Raising a part sets the ones after it to 0. The `gate` job works out the release's number (`cargo run -p sqyre-dev -- release-plan`) and passes it to the builds as `RELEASE_VERSION`. A build without `RELEASE_VERSION` calls itself `3.0.0-dev` and never updates itself.
 
 Releases before 3.0 were tagged with their date (`v2026.11.26`). Those tags are not versions: CI and the updater ignore them, and copies that old cannot update to 3.0 by themselves.
 
@@ -236,7 +238,7 @@ Headless CI uses Null* backends / stub hotkeys where hooks are unavailable.
 
 `make coverage` instruments the full workspace (nextest when available), runs tests once, and writes HTML + LCOV + JSON under `target/coverage/` with **no** percentage gate. Requires `cargo-llvm-cov` and `llvm-tools-preview` (preinstalled in the dev container). CI uses this instead of a separate `make test` so the suite is not compiled twice. Normal local `make test` does **not** need these tools.
 
-`make coverage-floors` fails when line coverage drops below the floors in [`scripts/coverage-floors.json`](../scripts/coverage-floors.json):
+`make coverage-floors` fails when line coverage drops below the floors in [`scripts/coverage-floors.json`](../scripts/coverage-floors.json). It leaves out code only tests compile, found by following each crate's `mod` declarations and `#[cfg(test)]` items, not by file name.
 
 The file lists whole crates (paths like `/sqyre-domain/`) and single modules, including the OS-neutral modules of `sqyre-capture`, `sqyre-input`, `sqyre-vision` and `sqyre-overlay`. OS-specific code is **not** gated. By default floors run a smaller instrumented pass over the crates it lists. After `make coverage`, pass `COVERAGE_REPORT_LCOV=target/coverage/lcov.info` to reuse that report (no second instrumented build) — CI does this. Set `COVERAGE_FLOORS=1` when running `make coverage` to run the floor check automatically after the report.
 

@@ -7,7 +7,7 @@ default-members = [
 ]
 
 [workspace.package]
-# The one version (scripts/lib/version.sh). CI picks PATCH; AGENTS.md says when to
+# The one version. CI picks PATCH; AGENTS.md says when to
 # raise the rest.
 version = "3.0.0"
 edition = "2021"

@@ -4898,6 +4898,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sqyre-dev"
+version = "3.0.0"
+dependencies = [
+ "proc-macro2",
+ "regex",
+ "serde",
+ "serde_json",
+ "sqyre-update",
+ "syn 3.0.10",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "sqyre-domain"
 version = "3.0.0"
 dependencies = [

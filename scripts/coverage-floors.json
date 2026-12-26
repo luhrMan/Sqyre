@@ -3,62 +3,62 @@
     {
       "name": "host_press",
       "path": "host_press.rs",
-      "floor": 90.0,
-      "note": "overlay press policy (OS-neutral)"
+      "floor": 98.0,
+      "note": "overlay press policy (OS-neutral); measured-2pp 2026-12-25"
     },
     {
       "name": "hub_dismiss",
       "path": "hub_dismiss.rs",
-      "floor": 85.0,
-      "note": "overlay hub dismiss policy (OS-neutral)"
+      "floor": 98.0,
+      "note": "overlay hub dismiss policy (OS-neutral); measured-2pp 2026-12-25"
     },
     {
       "name": "menu_hit",
       "path": "menu_hit.rs",
-      "floor": 90.0,
-      "note": "overlay menu row hit-test (OS-neutral)"
+      "floor": 98.0,
+      "note": "overlay menu row hit-test (OS-neutral); measured-2pp 2026-12-25"
     },
     {
       "name": "search_cache",
       "path": "search_cache.rs",
-      "floor": 56.7,
-      "note": "vision search cache (OS-neutral); measured−2pp 2026-11-20"
+      "floor": 75.6,
+      "note": "vision search cache (OS-neutral); measured-2pp 2026-12-25"
     },
     {
       "name": "held",
       "path": "held.rs",
-      "floor": 92.8,
-      "note": "input HeldInputs / release sink (OS-neutral headless); measured−2pp 2026-11-20"
+      "floor": 98.0,
+      "note": "input HeldInputs / release sink (OS-neutral headless); measured-2pp 2026-12-25"
     },
     {
       "name": "sqyre-domain",
       "path": "/sqyre-domain/",
-      "floor": 83.0,
-      "note": "whole crate (pure domain logic; workspace)"
+      "floor": 90.7,
+      "note": "whole crate (pure domain logic; workspace); measured-2pp 2026-12-25"
     },
     {
       "name": "next-varref",
       "path": "sqyre-domain/src/varref.rs",
-      "floor": 93.0,
-      "note": "domain variable-ref grammar (workspace)"
+      "floor": 97.2,
+      "note": "domain variable-ref grammar (workspace); measured-2pp 2026-12-25"
     },
     {
       "name": "sqyre-serialize",
       "path": "/sqyre-serialize/",
-      "floor": 93.0,
-      "note": "whole crate (YAML codecs; workspace)"
+      "floor": 95.1,
+      "note": "whole crate (YAML codecs; workspace); measured-2pp 2026-12-25"
     },
     {
       "name": "sqyre-validate",
       "path": "/sqyre-validate/",
-      "floor": 84.0,
-      "note": "whole crate (name/action validation; workspace)"
+      "floor": 87.0,
+      "note": "whole crate (name/action validation; workspace); measured-2pp 2026-12-25"
     },
     {
       "name": "sqyre-persist",
       "path": "/sqyre-persist/",
-      "floor": 77.0,
-      "note": "whole crate (library door, history, files, settings)"
+      "floor": 88.0,
+      "note": "whole crate (library door, history, files, settings); measured-2pp 2026-12-25"
     },
     {
       "name": "next-names",
@@ -69,8 +69,8 @@
     {
       "name": "next-coord-ref",
       "path": "sqyre-domain/src/coord_ref.rs",
-      "floor": 97.0,
-      "note": "CoordRef<K>: parse, wire text and following renames"
+      "floor": 98.0,
+      "note": "CoordRef<K>: parse, wire text and following renames; measured-2pp 2026-12-25"
     },
     {
       "name": "next-library-handle",
@@ -81,32 +81,32 @@
     {
       "name": "next-history",
       "path": "sqyre-persist/src/history.rs",
-      "floor": 92.0,
-      "note": "undo/redo steps; measured-2pp 2026-12-12"
+      "floor": 94.8,
+      "note": "undo/redo steps; measured-2pp 2026-12-25"
     },
     {
       "name": "next-library-files",
       "path": "sqyre-persist/src/files.rs",
-      "floor": 75.5,
-      "note": "entity paths, all-or-nothing file steps, trash and prune; measured-2pp 2026-12-12"
+      "floor": 78.6,
+      "note": "entity paths, all-or-nothing file steps, trash and prune; measured-2pp 2026-12-25"
     },
     {
       "name": "next-library",
       "path": "sqyre-persist/src/library.rs",
-      "floor": 92.8,
-      "note": "Library: load, lookups, variant scan and each macro as checked; measured-2pp 2026-12-12"
+      "floor": 95.1,
+      "note": "Library: load, lookups, variant scan and each macro as checked; measured-2pp 2026-12-25"
     },
     {
       "name": "sqyre-ports",
       "path": "/sqyre-ports/",
-      "floor": 95.5,
-      "note": "whole crate (ports values, errors, shared logs and fakes; workspace); measured-2pp 2026-12-12"
+      "floor": 96.6,
+      "note": "whole crate (ports values, errors, shared logs and fakes; workspace); measured-2pp 2026-12-25"
     },
     {
       "name": "diag",
       "path": "sqyre-ports/src/diag.rs",
-      "floor": 82.5,
-      "note": "ports diag façade only (OS-neutral); not app diag.rs / mem_diag.rs"
+      "floor": 94.8,
+      "note": "ports diag façade only (OS-neutral); not app diag.rs / mem_diag.rs; measured-2pp 2026-12-25"
     },
     {
       "name": "next-window-binding",
@@ -135,14 +135,14 @@
     {
       "name": "sqyre-executor",
       "path": "/sqyre-executor/",
-      "floor": 90.7,
-      "note": "whole crate (runs a RunnableMacro over ports; workspace); measured-2pp 2026-12-12"
+      "floor": 92.0,
+      "note": "whole crate (runs a RunnableMacro over ports; workspace); measured-2pp 2026-12-25"
     },
     {
       "name": "next-run",
       "path": "sqyre-executor/src/run.rs",
-      "floor": 92.6,
-      "note": "run: the Run Macro stack, dispatch, delays and flow; measured-2pp 2026-12-12"
+      "floor": 94.0,
+      "note": "run: the Run Macro stack, dispatch, delays and flow; measured-2pp 2026-12-25"
     },
     {
       "name": "next-run-kit",
@@ -153,8 +153,8 @@
     {
       "name": "vision-search",
       "path": "sqyre-vision/src/search.rs",
-      "floor": 88.7,
-      "note": "search: the one template search (blur, scale, cache, match, peaks); measured−2pp 2026-12-12"
+      "floor": 89.4,
+      "note": "search: the one template search (blur, scale, cache, match, peaks); measured-2pp 2026-12-25"
     },
     {
       "name": "next-adapters-search",
@@ -165,20 +165,20 @@
     {
       "name": "next-adapters-probe",
       "path": "sqyre-probe/src/settings.rs",
-      "floor": 23.0,
-      "note": "Permissions probe rows and portal actions over the kept probe; the live probe itself runs only from the Settings page; measured−2pp 2026-12-14"
+      "floor": 71.1,
+      "note": "Permissions probe rows and portal actions over the kept probe; the live probe itself runs only from the Settings page; measured-2pp 2026-12-25"
     },
     {
       "name": "sqyre-theme",
       "path": "/sqyre-theme/",
-      "floor": 85.4,
-      "note": "whole crate (look as data, egui-free); measured−2pp 2026-12-13"
+      "floor": 92.1,
+      "note": "whole crate (look as data, egui-free); measured-2pp 2026-12-25"
     },
     {
       "name": "sqyre-ui",
       "path": "/sqyre-ui/",
-      "floor": 52.7,
-      "note": "whole crate (renderer; shell/live paths stay lightly covered until the pages complete); measured−2pp 2026-12-13"
+      "floor": 89.0,
+      "note": "whole crate (renderer; shell/live paths stay lightly covered until the pages complete); measured-2pp 2026-12-25"
     },
     {
       "name": "next-ui-palette",
@@ -189,14 +189,14 @@
     {
       "name": "sqyre-app",
       "path": "/sqyre-app/",
-      "floor": 58.6,
-      "note": "whole crate (slice app: root value, dispatcher, catalog, seeding); measured−2pp 2026-12-13"
+      "floor": 87.3,
+      "note": "whole crate (slice app: root value, dispatcher, catalog, seeding); measured-2pp 2026-12-25"
     },
     {
       "name": "next-settings",
       "path": "sqyre-persist/src/settings/",
-      "floor": 83.0,
-      "note": "settings types, retained choices, load/save; measured−2pp 2026-12-14"
+      "floor": 91.9,
+      "note": "settings types, retained choices, load/save; measured-2pp 2026-12-25"
     },
     {
       "name": "next-adapters-shell",
@@ -207,8 +207,8 @@
     {
       "name": "next-app-android",
       "path": "sqyre-app/src/android/mod.rs",
-      "floor": 84.3,
-      "note": "ShellEvents slots and the overlay-run launch; measured−2pp 2026-12-14"
+      "floor": 87.3,
+      "note": "ShellEvents slots and the overlay-run launch; measured-2pp 2026-12-25"
     },
     {
       "name": "next-app-android-kit",
@@ -219,8 +219,8 @@
     {
       "name": "next-theme-app-icon",
       "path": "sqyre-theme/src/app_icon.rs",
-      "floor": 92.6,
-      "note": "app icon raster for the window, overlay faces and tray; measured-2pp 2026-12-14"
+      "floor": 95.7,
+      "note": "app icon raster for the window, overlay faces and tray; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-button-visibility",
@@ -249,26 +249,26 @@
     {
       "name": "next-overlay-focus-gate",
       "path": "sqyre-overlay/src/focus_gate.rs",
-      "floor": 83.9,
-      "note": "focus slot, grace timers and program-focus policy; measured-2pp 2026-12-14"
+      "floor": 93.6,
+      "note": "focus slot, grace timers and program-focus policy; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-gate-poll",
       "path": "sqyre-overlay/src/gate_poll.rs",
-      "floor": 60.7,
-      "note": "visibility gate scheduling + ports poller (simplified, Decision 4); worker thread live-only; measured-2pp 2026-12-14 (commit 5)"
+      "floor": 77.4,
+      "note": "visibility gate scheduling + ports poller (simplified, Decision 4); worker thread live-only; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-host-common",
       "path": "sqyre-overlay/src/host_common.rs",
-      "floor": 93.5,
-      "note": "spec DTOs, queues and spec-delta classification; measured-2pp 2026-12-14"
+      "floor": 93.8,
+      "note": "spec DTOs, queues and spec-delta classification; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-host-core",
       "path": "sqyre-overlay/src/host_core.rs",
-      "floor": 85.9,
-      "note": "shared host core over the FakeHost suites; measured-2pp 2026-12-14"
+      "floor": 88.5,
+      "note": "shared host core over the FakeHost suites; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-host-press",
@@ -291,8 +291,8 @@
     {
       "name": "next-overlay-hub-layout",
       "path": "sqyre-overlay/src/hub_layout.rs",
-      "floor": 86.8,
-      "note": "hub face and satellite placement; measured-2pp 2026-12-14"
+      "floor": 89.6,
+      "note": "hub face and satellite placement; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-os-popup",
@@ -303,8 +303,8 @@
     {
       "name": "next-ports-outline-geometry",
       "path": "sqyre-ports/src/outline_geometry.rs",
-      "floor": 95.2,
-      "note": "selection outline and point marker geometry; measured-2pp 2026-12-14"
+      "floor": 98.0,
+      "note": "selection outline and point marker geometry; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-pending-wake",
@@ -321,8 +321,8 @@
     {
       "name": "next-overlay-raster",
       "path": "sqyre-overlay/src/raster.rs",
-      "floor": 88.9,
-      "note": "CPU face/tip/menu raster; measured-2pp 2026-12-14"
+      "floor": 89.8,
+      "note": "CPU face/tip/menu raster; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-fps-diag",
@@ -345,8 +345,8 @@
     {
       "name": "next-overlay-wayland",
       "path": "sqyre-overlay/src/linux/wayland/mod.rs",
-      "floor": 23.8,
-      "note": "layer-shell surface paint helpers; measured-2pp 2026-12-14 (commit 2)"
+      "floor": 27.7,
+      "note": "layer-shell surface paint helpers; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-wayland-host-loop",
@@ -387,8 +387,8 @@
     {
       "name": "next-overlay-x11-paint",
       "path": "sqyre-overlay/src/linux/x11/paint.rs",
-      "floor": 9.2,
-      "note": "X11 face/tip paint (shape rects run headless); measured-2pp 2026-12-14 (commit 2)"
+      "floor": 11.3,
+      "note": "X11 face/tip paint (shape rects run headless); measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-x11-passthrough",
@@ -411,38 +411,38 @@
     {
       "name": "next-overlay-macro-overlay",
       "path": "sqyre-overlay/src/macro_overlay.rs",
-      "floor": 56.6,
-      "note": "façade sync, drains, spec building over fakes; host and poller threads live-only; measured-2pp 2026-12-14 (commit 3)"
+      "floor": 73.2,
+      "note": "façade sync, drains, spec building over fakes; host and poller threads live-only; measured-2pp 2026-12-25"
     },
     {
       "name": "next-adapters-host",
       "path": "sqyre-overlay/src/host.rs",
-      "floor": 56.3,
-      "note": "overlay host primitives over platform crates (omit hook, button polls, cursors, monitors); measured-2pp 2026-12-14 (commit 2)"
+      "floor": 98.0,
+      "note": "overlay host primitives over platform crates (omit hook, button polls, cursors, monitors); measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-marks",
       "path": "sqyre-overlay/src/marks.rs",
-      "floor": 79.1,
-      "note": "selection outline + point markers over a recording surface; pool windows live-only; measured-2pp 2026-12-14 (commit 6)"
+      "floor": 86.7,
+      "note": "selection outline + point markers over a recording surface; pool windows live-only; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-click-fx",
       "path": "sqyre-overlay/src/click_fx.rs",
-      "floor": 23.6,
-      "note": "click-flash coalesce/expire machine; worker thread live-only; measured-2pp 2026-12-14 (commit 6)"
+      "floor": 23.8,
+      "note": "click-flash coalesce/expire machine; worker thread live-only; measured-2pp 2026-12-25"
     },
     {
       "name": "next-overlay-recording",
       "path": "sqyre-overlay/src/recording.rs",
-      "floor": 40.0,
-      "note": "recording grab/cover policy over fake grab/cover seams; OS windows live-only; measured-2pp 2026-12-14 (commit 6)"
+      "floor": 68.1,
+      "note": "recording grab/cover policy over fake grab/cover seams; OS windows live-only; measured-2pp 2026-12-25"
     },
     {
       "name": "next-adapters-marks",
       "path": "sqyre-overlay/src/kept_marks.rs",
-      "floor": 7.5,
-      "note": "marks pool + selection grab + input cover over kept capture; windows live-only, grab mapping tested; measured-2pp 2026-12-14 (commit 6)"
+      "floor": 23.0,
+      "note": "marks pool + selection grab + input cover over kept capture; windows live-only, grab mapping tested; measured-2pp 2026-12-25"
     }
   ]
 }

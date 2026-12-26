@@ -261,15 +261,15 @@ machete:
 
 # Delete superseded builds of our own crates; the current and previous copies stay.
 clean-sweep:
-	@./scripts/clean-sweep.sh "$(TARGET_DIR)"
+	@$(CARGO) run -q -p sqyre-dev -- clean-sweep "$(TARGET_DIR)"
 
+# DIFF_BASE overrides the base; CI sets it.
 diff-quality:
-	./scripts/diff-quality-test.sh
-	./scripts/diff-quality.sh
+	$(CARGO) run -q -p sqyre-dev -- diff-quality "$(DIFF_BASE)"
 
 # Local only. Not part of check or CI.
 agent-review:
-	./scripts/agent-review.sh
+	$(CARGO) run -q -p sqyre-dev -- agent-review "$(AGENT_REVIEW_BASE)"
 
 check: diff-quality check-fmt clippy deny machete check-no-test-support
 	@$(MAKE) --no-print-directory clean-sweep
@@ -305,7 +305,7 @@ endif
 # Optional floors for pure crates/modules only (not OS crates). Requires cargo-llvm-cov.
 # Set COVERAGE_REPORT_LCOV to a prior `llvm-cov report --lcov` file to skip re-instrumenting.
 coverage-floors:
-	./scripts/check-coverage-floors.sh
+	$(CARGO) run -q -p sqyre-dev -- coverage-floors $(if $(COVERAGE_REPORT_LCOV),--report "$(COVERAGE_REPORT_LCOV)")
 
 run:
 	$(CARGO) run -p sqyre-app --bin sqyre $(CARGO_FLAGS)

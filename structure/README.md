@@ -40,6 +40,7 @@ app (root value, view state, intent dispatcher, builds the platform services; no
 | `sqyre-update` | Release check and self-replace |
 | `sqyre-probe` | Desktop session probe |
 | `sqyre-android` | JNI boundary |
+| `sqyre-dev` | Developer commands behind the Makefile and CI; nothing depends on it and it never ships |
 
 Data lives in `~/.sqyre`, with the pointer file under `~/.config/sqyre/`.
 

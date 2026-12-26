@@ -3,7 +3,7 @@
 # Releases: Linux binary + AppImage + Flatpak, Windows .exe (MinGW cross),
 # signed Android APK (arm64).
 # Release tag / artifact names: vMAJOR.MINOR.PATCH — MAJOR.MINOR from Cargo.toml, the next
-# free PATCH from the tags (scripts/lib/version.sh).
+# free PATCH from the tags (`sqyre-dev release-plan`).
 #
 # `gate` always runs first and emits `ci` (push/PR, or release artifacts will be
 # built), `should_release` (build them), `publish` (and release them), `version`,
@@ -101,11 +101,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
-      should_release: ${{ steps.decide.outputs.should_release }}
-      publish: ${{ steps.decide.outputs.publish }}
-      ci: ${{ steps.decide.outputs.ci }}
-      version: ${{ steps.decide.outputs.version }}
-      sha: ${{ steps.decide.outputs.sha }}
+      should_release: ${{ steps.plan.outputs.should_release }}
+      publish: ${{ steps.plan.outputs.publish }}
+      # Run the quality-gate/image jobs: every push/PR, plus release runs.
+      ci: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || steps.plan.outputs.should_release == 'true' }}
+      version: ${{ steps.plan.outputs.version }}
+      sha: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -113,63 +114,34 @@ jobs:
           fetch-depth: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '0' || '1' }}
           ref: ${{ github.sha }}
 
+      # Push/PR runs release nothing, so they skip the toolchain and the build.
+      - name: Install Rust toolchain
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: dtolnay/rust-toolchain@1.100.0
+
       - name: Decide whether to release
-        id: decide
+        id: plan
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         env:
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish }}
+          DRY_RUN_FLAG: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish && '--dry-run' || '' }}
+        run: |
+          set -euo pipefail
+          cargo run --locked -p sqyre-dev -- release-plan ${DRY_RUN_FLAG:+"$DRY_RUN_FLAG"} | tee -a "$GITHUB_OUTPUT"
+
+      - name: Write release notes
+        if: steps.plan.outputs.should_release == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
           set -euo pipefail
           export REPO_ROOT="$PWD"
           . scripts/lib/version.sh
-          SHOULD_RELEASE=false
-          PUBLISH=false
-          VERSION=""
-          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            LATEST_TAG="$(latest_release_tag)"
-            if [ -z "$LATEST_TAG" ]; then
-              echo "No prior release tag; releasing HEAD."
-              SHOULD_RELEASE=true
-            else
-              # Match push paths-ignore: ignore docs-only / markdown-only changes.
-              RELEASABLE="$(git diff --name-only "${LATEST_TAG}..HEAD" \
-                | grep -Ev '(^docs/|\.md$)' || true)"
-              if [ -n "$RELEASABLE" ]; then
-                echo "Releasable changes since ${LATEST_TAG}:"
-                echo "$RELEASABLE"
-                SHOULD_RELEASE=true
-              else
-                echo "No releasable changes since ${LATEST_TAG}; skipping release."
-              fi
-            fi
-            if [ "$DRY_RUN" = true ]; then
-              echo "Dry run: building release artifacts without publishing."
-              SHOULD_RELEASE=true
-            else
-              PUBLISH="$SHOULD_RELEASE"
-            fi
-            if [ "$SHOULD_RELEASE" = true ]; then
-              VERSION="$(next_release_version)"
-              echo "Next version: ${VERSION}"
-              mkdir -p release-notes
-              changelog_section "$VERSION" > release-notes/notes.md
-              cp CHANGELOG.md release-notes/
-            fi
-          fi
-          # `ci`: run the quality-gate/image jobs — every push/PR, plus release runs.
-          CI=false
-          if [ "${{ github.event_name }}" = "push" ] || [ "${{ github.event_name }}" = "pull_request" ] || [ "$SHOULD_RELEASE" = true ]; then
-            CI=true
-          fi
-          {
-            echo "should_release=${SHOULD_RELEASE}"
-            echo "publish=${PUBLISH}"
-            echo "ci=${CI}"
-            echo "version=${VERSION}"
-            echo "sha=${{ github.sha }}"
-          } >> "$GITHUB_OUTPUT"
+          mkdir -p release-notes
+          changelog_section "$VERSION" > release-notes/notes.md
+          cp CHANGELOG.md release-notes/
 
       - name: Upload release notes
-        if: steps.decide.outputs.should_release == 'true'
+        if: steps.plan.outputs.should_release == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: release-notes
@@ -180,7 +152,7 @@ jobs:
       # Fail before any build job spins up: releases can't sign update
       # manifests without the configured public key in the tree.
       - name: Verify update public key is configured
-        if: steps.decide.outputs.should_release == 'true'
+        if: steps.plan.outputs.should_release == 'true'
         run: |
           set -euo pipefail
           PUBKEY_FILE="crates/sqyre-update/update_pubkey.hex"

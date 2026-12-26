@@ -50,6 +50,8 @@ const CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("sqyre-bridges", &["sqyre-ports", "sqyre-domain"]),
+    // Developer commands: no crate depends on it, and it ships nowhere.
+    ("sqyre-dev", &[]),
     ("sqyre-domain", &["sqyre-fields-derive"]),
     (
         "sqyre-executor",
@@ -102,6 +104,7 @@ fn core_crate_roots() -> Vec<PathBuf> {
     [
         "sqyre-app",
         "sqyre-bridges",
+        "sqyre-dev",
         "sqyre-domain",
         "sqyre-executor",
         "sqyre-fields-derive",
@@ -132,6 +135,7 @@ fn is_core_crate(name: &str) -> bool {
         name,
         "sqyre-app"
             | "sqyre-bridges"
+            | "sqyre-dev"
             | "sqyre-domain"
             | "sqyre-executor"
             | "sqyre-fields-derive"
@@ -344,7 +348,8 @@ fn platform_crate_edges_follow_the_layers() {
     // The app builds services from the platform crates, and the overlay
     // hosts reach capture and android directly. Platform crates
     // that speak the rewritten domain and ports may name those crates.
-    const PLATFORM_DEPENDENTS: &[&str] = &["sqyre-app", "sqyre-overlay"];
+    // sqyre-dev numbers releases by the updater's own version rule.
+    const PLATFORM_DEPENDENTS: &[&str] = &["sqyre-app", "sqyre-dev", "sqyre-overlay"];
 
     for package in core_packages() {
         let source = package_name(&package);
@@ -352,7 +357,7 @@ fn platform_crate_edges_follow_the_layers() {
         for dep in package_dependencies(&package) {
             assert!(
                 !PLATFORM_CRATES.contains(&dep.as_str()) || PLATFORM_DEPENDENTS.contains(&source),
-                "`{source}` depends on platform crate `{dep}`; only the app and overlay may"
+                "`{source}` depends on platform crate `{dep}`; only the app, overlay and sqyre-dev may"
             );
         }
     }
