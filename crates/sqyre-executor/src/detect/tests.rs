@@ -616,7 +616,6 @@ fn blocks_of_one_item_that_share_a_cell_are_one_find() {
     game.expect("the program")
         .items
         .insert(EntityName::new("Gem"), wide);
-    h.log.set_verbose(true);
     h.run(vec![start_count(), a.clone()]).expect("runs");
     assert_eq!(h.var("Count").as_deref(), Some("1"));
     assert_eq!(h.var("X").as_deref(), Some("23"), "the first block found");
@@ -645,7 +644,6 @@ fn items_searched_at_once_are_logged_and_found_in_their_order() {
         std::thread::sleep(std::time::Duration::from_millis(30 - at));
         hit(0, 0, (4, 4))
     }));
-    h.log.set_verbose(true);
     h.run(vec![start_count(), a.clone()]).expect("runs");
     let lines = h.lines(&a);
     let logged = lines.iter().filter_map(|line| {

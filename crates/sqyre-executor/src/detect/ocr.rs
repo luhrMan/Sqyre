@@ -35,11 +35,9 @@ impl Searcher for Reader {
             region: &capture.image,
             prepare: self.ocr,
         };
-        let read = ocr.recognize(&input, runner.kit.services.log.images_enabled())?;
+        let read = ocr.recognize(&input)?;
         let text = read.text();
-        if runner.verbose() {
-            runner.log(self.action, format!("Read {text:?}"));
-        }
+        runner.log(self.action, format!("Read {text:?}"));
         for step in &read.steps {
             if let Some(image) = super::log_image(
                 step.label.into(),

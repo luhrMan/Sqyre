@@ -119,10 +119,6 @@ impl<'k> Runner<'k> {
             .log(action, LogEntry::Text(text.into()));
     }
 
-    pub(crate) fn verbose(&self) -> bool {
-        self.kit.services.log.verbose_enabled()
-    }
-
     /// Sleep `ms` milliseconds; `true` when the run was stopped first.
     pub(crate) fn sleep_ms(&self, ms: u64) -> bool {
         if ms == 0 {
@@ -322,14 +318,10 @@ impl<'k> Runner<'k> {
             ActionKind::SetVariable(set) => {
                 for a in &set.assignments {
                     let value = sqyre_domain::resolve_set_variable_value(&a.value, &frame.vars)?;
-                    if self.verbose() {
-                        self.log(
-                            id,
-                            format!("Set {} = {}", a.variable_name, value.as_display()),
-                        );
-                    } else {
-                        self.log(id, format!("Set {}", a.variable_name));
-                    }
+                    self.log(
+                        id,
+                        format!("Set {} = {}", a.variable_name, value.as_display()),
+                    );
                     frame.vars.set(a.variable_name.clone(), value);
                 }
                 Ok(Flow::Next)

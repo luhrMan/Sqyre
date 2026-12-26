@@ -13,6 +13,7 @@ use crate::{
 };
 use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JString};
 use jni::refs::Global;
+use jni::signature::MethodSignature;
 use jni::strings::JNIStr;
 use jni::sys::{jboolean, jint};
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JValue, JavaVM, Outcome};
@@ -104,67 +105,54 @@ pub fn dispatch(gesture: Gesture) -> Result<(), AndroidError> {
     status::check(code)
 }
 
-/// Append `text` to the focused editable field in the foreground app.
-pub fn append_text(text: &str) -> Result<(), AndroidError> {
+/// Call a `SqyreBridge` method that takes `texts` and returns a status code.
+fn call_code(
+    method: &'static JNIStr,
+    sig: MethodSignature<'static, 'static>,
+    texts: &[&str],
+) -> Result<(), AndroidError> {
     let code = with_bridge(|env, class| {
-        let text = env.new_string(text)?;
-        env.call_static_method(
-            class,
-            jni_str!("appendText"),
-            jni_sig!("(Ljava/lang/String;)I"),
-            &[(&text).into()],
-        )?
-        .i()
+        let texts = texts
+            .iter()
+            .map(|text| env.new_string(text))
+            .collect::<Result<Vec<_>, _>>()?;
+        let args: Vec<JValue> = texts.iter().map(Into::into).collect();
+        env.call_static_method(class, method, sig, &args)?.i()
     })?;
     status::check(code)
 }
 
+/// Append `text` to the focused editable field in the foreground app.
+pub fn append_text(text: &str) -> Result<(), AndroidError> {
+    call_code(
+        jni_str!("appendText"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[text],
+    )
+}
+
 pub fn set_clipboard(text: &str) -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        let text = env.new_string(text)?;
-        env.call_static_method(
-            class,
-            jni_str!("setClipboard"),
-            jni_sig!("(Ljava/lang/String;)I"),
-            &[(&text).into()],
-        )?
-        .i()
-    })?;
-    status::check(code)
+    call_code(
+        jni_str!("setClipboard"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[text],
+    )
 }
 
 /// Launch `package`; a non-empty `label` must equal the app label.
 pub fn launch(package: &str, label: &str) -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        let package = env.new_string(package)?;
-        let label = env.new_string(label)?;
-        env.call_static_method(
-            class,
-            jni_str!("launch"),
-            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)I"),
-            &[(&package).into(), (&label).into()],
-        )?
-        .i()
-    })?;
-    status::check(code)
+    let sig = jni_sig!("(Ljava/lang/String;Ljava/lang/String;)I");
+    call_code(jni_str!("launch"), sig, &[package, label])
 }
 
 /// Bring Sqyre's activity back in front of the app that covers it.
 pub fn show_shell() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("showShell"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    status::check(code)
+    call_code(jni_str!("showShell"), jni_sig!("()I"), &[])
 }
 
 /// Send Sqyre's task to the back so the app used before it comes to the front.
 pub fn show_previous() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("showPrevious"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    status::check(code)
+    call_code(jni_str!("showPrevious"), jni_sig!("()I"), &[])
 }
 
 /// Call a no-arg `SqyreBridge` method that returns a `String`.
@@ -268,11 +256,7 @@ fn wait_shot_gap(min: std::time::Duration) {
 }
 
 fn take_screenshot_once() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("takeScreenshot"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    let result = status::check(code);
+    let result = call_code(jni_str!("takeScreenshot"), jni_sig!("()I"), &[]);
     if result.is_ok() {
         *LAST_SHOT.lock() = Some(Instant::now());
     }
@@ -329,17 +313,11 @@ pub fn notifications_enabled() -> Result<bool, AndroidError> {
 /// Android stores a bound program as its package name. The Files app cannot
 /// show another app's install directory, so the program-form folder uses this.
 pub fn open_app_info(package: &str) -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        let package = env.new_string(package)?;
-        env.call_static_method(
-            class,
-            jni_str!("openAppInfo"),
-            jni_sig!("(Ljava/lang/String;)I"),
-            &[(&package).into()],
-        )?
-        .i()
-    })?;
-    status::check(code)
+    call_code(
+        jni_str!("openAppInfo"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[package],
+    )
 }
 
 pub fn open_notification_settings() -> Result<(), AndroidError> {
@@ -396,25 +374,15 @@ pub fn upsert_overlay(
 }
 
 pub fn remove_overlay(id: &str) -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        let id = env.new_string(id)?;
-        env.call_static_method(
-            class,
-            jni_str!("removeOverlay"),
-            jni_sig!("(Ljava/lang/String;)I"),
-            &[(&id).into()],
-        )?
-        .i()
-    })?;
-    status::check(code)
+    call_code(
+        jni_str!("removeOverlay"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[id],
+    )
 }
 
 pub fn clear_overlays() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("clearOverlays"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    status::check(code)
+    call_code(jni_str!("clearOverlays"), jni_sig!("()I"), &[])
 }
 
 /// Real display size in pixels (same space as projection frames and gestures).

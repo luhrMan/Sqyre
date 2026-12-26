@@ -26,39 +26,6 @@ pub use template::{
 
 pub use sqyre_domain::{MatchMap, MatchMethod};
 
-/// Full path used by image search when the search image is already blurred and the
-/// template is not: blur template with `blur`, run matching, extract peaks.
-pub fn find_template_matches(
-    search_blurred: &ImageBuf,
-    template: &ImageBuf,
-    mask: Option<&[u8]>,
-    threshold: f32,
-    blur: i32,
-    close_matches_distance: i32,
-    method: MatchMethod,
-) -> Result<Vec<Point>, MatchError> {
-    let kernel = search_blur_kernel(blur);
-    if kernel <= 0 {
-        return find_template_matches_preblurred(
-            search_blurred,
-            template,
-            mask,
-            threshold,
-            close_matches_distance,
-            method,
-        );
-    }
-    let template_blurred = blur_image_owned(template.clone(), kernel)?;
-    find_template_matches_preblurred(
-        search_blurred,
-        &template_blurred,
-        mask,
-        threshold,
-        close_matches_distance,
-        method,
-    )
-}
-
 /// Match when both search and template are already blurred (cached-template path).
 pub fn find_template_matches_preblurred(
     search_blurred: &ImageBuf,
@@ -121,18 +88,14 @@ mod tests {
 
     #[test]
     fn find_template_matches_exact_peak() {
-        // blur=0 means no blur (kernel 0); pattern must still be found unblurred.
         let tmpl = patterned_imagebuf(10, 10);
         let mut search = ImageBuf::new(50, 50, 3, 30);
         search.stamp(&tmpl, 15, 18);
-        let kernel = search_blur_kernel(0);
-        let search_blurred = blur_image_owned(search, kernel).unwrap();
-        let hits = find_template_matches(
-            &search_blurred,
+        let hits = find_template_matches_preblurred(
+            &search,
             &tmpl,
             None,
             0.7,
-            0,
             DEFAULT_CLOSE_MATCHES_DISTANCE,
             MatchMethod::CcoeffNormed,
         )

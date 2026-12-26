@@ -9,14 +9,12 @@ use crate::DesktopRect;
 use parking_lot::Mutex;
 use sqyre_domain::{kind, EntityId};
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// Which action an entry belongs to.
 pub type ActionId = EntityId<kind::Action>;
 
-/// The most entries kept for one action; the Logs setting picks a value up to
-/// this, and the oldest go first.
+/// The most entries kept for one action; the oldest go first.
 pub const MAX_ENTRIES_PER_ACTION: usize = 50_000;
 
 /// A labelled region of a [`LogImage`], such as one OCR word's box.
@@ -152,61 +150,18 @@ pub trait ActionLogger: Send + Sync {
     fn begin_run(&self);
 
     fn log(&self, action: ActionId, entry: LogEntry);
-
-    /// When false, images are not kept, so a caller skips building them.
-    fn images_enabled(&self) -> bool;
-
-    /// When false, a caller skips diagnostics whose cost is in computing them
-    /// (frame checksums, full OCR text, variable values).
-    fn verbose_enabled(&self) -> bool;
 }
 
 /// The run log the shell shows: entries per action, shared between the run
 /// thread and the UI.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct SharedActionLog {
     entries: Arc<Mutex<HashMap<ActionId, Vec<LogEntry>>>>,
-    images: Arc<AtomicBool>,
-    verbose: Arc<AtomicBool>,
-    max_entries: Arc<AtomicUsize>,
-}
-
-impl Default for SharedActionLog {
-    fn default() -> Self {
-        Self {
-            entries: Arc::default(),
-            images: Arc::new(AtomicBool::new(true)),
-            verbose: Arc::new(AtomicBool::new(true)),
-            max_entries: Arc::new(AtomicUsize::new(MAX_ENTRIES_PER_ACTION)),
-        }
-    }
 }
 
 impl SharedActionLog {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    pub fn set_images(&self, enabled: bool) {
-        self.images.store(enabled, Ordering::SeqCst);
-    }
-
-    pub fn set_verbose(&self, enabled: bool) {
-        self.verbose.store(enabled, Ordering::SeqCst);
-    }
-
-    /// The most entries kept per action, from 1 to
-    /// [`MAX_ENTRIES_PER_ACTION`]. Lowering it drops the oldest now.
-    pub fn set_max_entries(&self, max: usize) {
-        let max = max.clamp(1, MAX_ENTRIES_PER_ACTION);
-        if self.max_entries.swap(max, Ordering::SeqCst) == max {
-            return;
-        }
-        for entries in self.entries.lock().values_mut() {
-            if entries.len() > max {
-                entries.drain(..entries.len() - max);
-            }
-        }
     }
 
     pub fn clear(&self) {
@@ -265,21 +220,12 @@ impl ActionLogger for SharedActionLog {
     }
 
     fn log(&self, action: ActionId, entry: LogEntry) {
-        let cap = self.max_entries.load(Ordering::SeqCst);
         let mut map = self.entries.lock();
         let entries = map.entry(action).or_default();
         entries.push(entry);
-        if entries.len() > cap {
-            entries.drain(..entries.len() - cap);
+        if entries.len() > MAX_ENTRIES_PER_ACTION {
+            entries.drain(..entries.len() - MAX_ENTRIES_PER_ACTION);
         }
-    }
-
-    fn images_enabled(&self) -> bool {
-        self.images.load(Ordering::SeqCst)
-    }
-
-    fn verbose_enabled(&self) -> bool {
-        self.verbose.load(Ordering::SeqCst)
     }
 }
 

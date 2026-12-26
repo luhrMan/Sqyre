@@ -699,10 +699,6 @@ impl<'a> ShowCx<'a> {
         self.path.child(segment)
     }
 
-    pub const fn place_now(&self) -> Place {
-        self.place
-    }
-
     pub(crate) fn ui(&mut self) -> &mut egui::Ui {
         self.ui
     }

@@ -3,6 +3,7 @@
 use crate::{timed, CapStatus, Capability, CapabilityResult, ProbeOptions};
 use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
+use std::fmt::Display;
 
 pub(crate) fn probe_outline_grab(
     caps: &mut BTreeMap<Capability, CapabilityResult>,
@@ -21,40 +22,11 @@ pub(crate) fn probe_outline_grab(
     }
     caps.insert(
         Capability::OutlineOpen,
-        timed(|| match sqyre_capture::OsMarkSurface::open(4) {
-            Ok(o) => {
-                cap_log("OUTLINE", "ok", "backend=x11");
-                drop(o);
-                CapabilityResult {
-                    status: CapStatus::Ok,
-                    backend: Some("x11".into()),
-                    ..CapabilityResult::default()
-                }
-            }
-            Err(e) => {
-                cap_log("OUTLINE", "fail", &format!("error={e}"));
-                CapabilityResult::fail(e.to_string())
-            }
-        }),
+        opened("OUTLINE", || sqyre_capture::OsMarkSurface::open(4)),
     );
-
     caps.insert(
         Capability::GrabOpen,
-        timed(|| match sqyre_capture::SelectionGrab::open() {
-            Ok(g) => {
-                cap_log("GRAB", "ok", "backend=x11");
-                drop(g);
-                CapabilityResult {
-                    status: CapStatus::Ok,
-                    backend: Some("x11".into()),
-                    ..CapabilityResult::default()
-                }
-            }
-            Err(e) => {
-                cap_log("GRAB", "fail", &format!("error={e}"));
-                CapabilityResult::fail(e.to_string())
-            }
-        }),
+        opened("GRAB", sqyre_capture::SelectionGrab::open),
     );
 
     #[cfg(target_os = "linux")]
@@ -81,6 +53,24 @@ pub(crate) fn probe_outline_grab(
             },
         );
     }
+}
+
+/// Opens and drops one X11 window, logged as `what`.
+fn opened<T, E: Display>(what: &str, open: impl FnOnce() -> Result<T, E>) -> CapabilityResult {
+    timed(|| match open() {
+        Ok(_) => {
+            cap_log(what, "ok", "backend=x11");
+            CapabilityResult {
+                status: CapStatus::Ok,
+                backend: Some("x11".into()),
+                ..CapabilityResult::default()
+            }
+        }
+        Err(e) => {
+            cap_log(what, "fail", &format!("error={e}"));
+            CapabilityResult::fail(e.to_string())
+        }
+    })
 }
 
 #[cfg(test)]

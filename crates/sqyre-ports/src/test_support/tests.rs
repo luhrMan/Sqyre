@@ -129,14 +129,10 @@ fn scripted_searches_answer_in_order_then_find_nothing() {
         },
     };
     assert!(matches!(
-        ocr.recognize(&input, false),
+        ocr.recognize(&input),
         Err(OcrError::Backend { op: "read", .. })
     ));
-    assert!(ocr
-        .recognize(&input, false)
-        .expect("no text")
-        .words
-        .is_empty());
+    assert!(ocr.recognize(&input).expect("no text").words.is_empty());
     let words = [
         crate::OcrWord {
             text: "Start".into(),

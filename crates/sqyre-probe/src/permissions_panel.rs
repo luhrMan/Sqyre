@@ -86,14 +86,6 @@ pub struct PermissionItem {
     pub tooltip: Option<String>,
 }
 
-impl PermissionItem {
-    /// Portal ScreenCast / Remote Desktop grants that Settings can forget.
-    pub fn portal_grant_revocable(&self) -> bool {
-        self.status == PermStatus::Granted
-            && matches!(self.id, "screen_recording" | "automation_input")
-    }
-}
-
 /// Build all permission rows for the current probe report.
 pub fn build_permission_items(
     session: &SessionReport,
@@ -450,32 +442,6 @@ mod tests {
             .expect("screen recording row");
         assert_eq!(row.status, PermStatus::Needed);
         assert!(!row.setup_steps.is_empty());
-        assert!(!row.portal_grant_revocable());
-    }
-
-    #[test]
-    fn portal_grants_are_revocable_when_granted() {
-        let mut caps = BTreeMap::new();
-        caps.insert(Capability::CaptureOpen, ok_cap());
-        caps.insert(Capability::PortalScreencast, ok_cap());
-        caps.insert(Capability::InputOpen, ok_cap());
-        caps.insert(Capability::HotkeysStart, ok_cap());
-        let items = build_permission_items(&session_wayland(), &caps);
-        let screen = items
-            .iter()
-            .find(|i| i.id == "screen_recording")
-            .expect("screen recording row");
-        assert!(screen.portal_grant_revocable());
-        let automation = items
-            .iter()
-            .find(|i| i.id == "automation_input")
-            .expect("automation row");
-        assert!(automation.portal_grant_revocable());
-        let hotkeys = items
-            .iter()
-            .find(|i| i.id == "global_hotkeys")
-            .expect("hotkeys row");
-        assert!(!hotkeys.portal_grant_revocable());
     }
 
     #[test]
@@ -510,7 +476,6 @@ mod tests {
             .find(|i| i.id == "screen_recording")
             .expect("screen recording row");
         assert_eq!(row.status, PermStatus::Granted);
-        assert!(row.portal_grant_revocable());
     }
 
     #[test]

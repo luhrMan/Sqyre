@@ -139,13 +139,11 @@ impl Items {
                 name: target.label.clone(),
                 item: Some(item(variant)),
             }));
-            if kit.services.log.verbose_enabled() {
-                let best = out.best.map_or("none".into(), |b| format!("{b:.3}"));
-                lines.push(Line::Each(format!(
-                    "{} {variant}: {found} found, best {best} vs {:.3}",
-                    target.label, self.threshold
-                )));
-            }
+            let best = out.best.map_or("none".into(), |b| format!("{b:.3}"));
+            lines.push(Line::Each(format!(
+                "{} {variant}: {found} found, best {best} vs {:.3}",
+                target.label, self.threshold
+            )));
             if found > 0 && kit.options.variant_exit_early {
                 break;
             }

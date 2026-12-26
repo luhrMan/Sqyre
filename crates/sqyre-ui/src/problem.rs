@@ -149,13 +149,6 @@ impl Problems {
         self.report(Problem::warning(scope, message));
     }
 
-    /// Drop the warnings at `scope` (dismissed); errors stay.
-    pub fn dismiss_warnings_at(&mut self, scope: &Path) {
-        self.items
-            .retain(|p| p.scope != *scope || p.severity == Severity::Error);
-        self.generation += 1;
-    }
-
     /// Drop every warning, wherever it sits (the status line's
     /// dismiss); errors stay while their cause holds.
     pub fn dismiss_warnings(&mut self) {
@@ -186,27 +179,6 @@ impl Problems {
     pub fn at<'a>(&'a self, path: &'a Path) -> impl Iterator<Item = &'a Problem> + 'a {
         self.items.iter().filter(move |p| &p.scope == path)
     }
-
-    /// Problems reported at `path` or any ancestor of it.
-    pub fn at_or_above(&self, path: &Path) -> Vec<&Problem> {
-        let mut scopes = Vec::new();
-        let mut at = Some(path.clone());
-        while let Some(p) = at {
-            scopes.push(p.clone());
-            at = p.parent();
-        }
-        self.items
-            .iter()
-            .filter(|p| scopes.contains(&p.scope))
-            .collect()
-    }
-
-    /// The most severe problem at or above `path`, if any.
-    pub fn worst_at_or_above(&self, path: &Path) -> Option<&Problem> {
-        self.at_or_above(path)
-            .into_iter()
-            .max_by_key(|p| (p.severity == Severity::Error, p.since))
-    }
 }
 
 #[cfg(test)]
@@ -226,17 +198,13 @@ mod tests {
     }
 
     #[test]
-    fn problems_roll_up_to_ancestors_and_dismiss_warnings_only() {
+    fn dismissing_warnings_keeps_the_errors() {
         let mut problems = Problems::new();
         let root = Path::named("macros");
         let child = root.child(crate::path::Segment::Field("blur"));
         problems.error(child.clone(), "bad blur");
         problems.warning(root.clone(), "careful");
-        assert_eq!(
-            problems.worst_at_or_above(&child).unwrap().severity,
-            Severity::Error
-        );
-        problems.dismiss_warnings_at(&root);
+        problems.dismiss_warnings();
         assert_eq!(problems.at(&root).count(), 0);
         assert_eq!(problems.at(&child).count(), 1);
     }

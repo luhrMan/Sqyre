@@ -39,15 +39,15 @@ impl VisionOcr {
 }
 
 impl Ocr for VisionOcr {
-    fn recognize(&self, input: &OcrInput<'_>, keep_steps: bool) -> Result<OcrOutput, OcrError> {
+    fn recognize(&self, input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
         let region = match_image(input.region);
         let (prepared, scale, steps) =
-            preprocess_for_ocr_with_steps(&region, options(input.prepare), keep_steps).map_err(
-                |e| OcrError::Backend {
+            preprocess_for_ocr_with_steps(&region, options(input.prepare), true).map_err(|e| {
+                OcrError::Backend {
                     op: "prepare the image",
                     source: cause(e),
-                },
-            )?;
+                }
+            })?;
         let read = self
             .engine()?
             .recognize(&prepared)

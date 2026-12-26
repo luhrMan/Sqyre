@@ -50,18 +50,9 @@ impl ImageViewState {
         self.zoom > 1.01
     }
 
-    pub fn needs_reset_button(&self) -> bool {
-        self.zoom != IMAGE_ZOOM_DEFAULT || self.pan != egui::Vec2::ZERO
-    }
-
     /// Whether a pan drag is in flight (hover probes pause then).
     pub(crate) fn is_pan_dragging(&self) -> bool {
         self.pan_drag.is_some()
-    }
-
-    /// Whether to show the zoom percentage (hidden at the default).
-    pub fn shows_zoom_label(&self) -> bool {
-        (self.zoom - IMAGE_ZOOM_DEFAULT).abs() > 0.005
     }
 }
 
@@ -664,8 +655,6 @@ mod tests {
         let state = ImageViewState::default();
         assert_eq!(state.zoom, IMAGE_ZOOM_DEFAULT);
         assert!(!state.is_zoomed());
-        assert!(!state.needs_reset_button());
-        assert!(!state.shows_zoom_label());
     }
 
     #[test]

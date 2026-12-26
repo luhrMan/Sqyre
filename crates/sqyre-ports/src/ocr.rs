@@ -98,8 +98,8 @@ pub enum OcrError {
 
 /// Reads text from captured regions.
 pub trait Ocr: Send + Sync {
-    /// `keep_steps` keeps each preparation step's image for the run log.
-    fn recognize(&self, input: &OcrInput<'_>, keep_steps: bool) -> Result<OcrOutput, OcrError>;
+    /// The words of `input`, with each preparation step's image for the run log.
+    fn recognize(&self, input: &OcrInput<'_>) -> Result<OcrOutput, OcrError>;
 
     /// Where `target` was read among `words`, by the target's match mode.
     fn find(&self, words: &[OcrWord], target: &OcrTarget<'_>) -> Result<OcrFinds, OcrError>;

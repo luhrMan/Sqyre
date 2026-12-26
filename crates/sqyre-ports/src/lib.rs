@@ -60,7 +60,7 @@ pub use ocr::{
 };
 pub use run_log::{
     ActionId, ActionLogger, FindContext, ImageAnnotation, ItemCard, LogEntry, LogFind, LogImage,
-    SharedActionLog, MAX_ENTRIES_PER_ACTION,
+    SharedActionLog,
 };
 pub use runtime_vars::{LiveVariable, RuntimeVars, SharedRuntimeVars};
 pub use search::{

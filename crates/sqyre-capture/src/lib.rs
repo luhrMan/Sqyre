@@ -103,6 +103,8 @@ pub use linux::x11::selection_cover::SelectionCover;
 
 #[cfg(target_os = "windows")]
 pub use win::grab::SelectionGrab;
+#[cfg(target_os = "windows")]
+pub use win::top_down_bgra;
 
 /// Claim the desktop app id for this process before any portal call: move into
 /// an `app-<id>-<pid>.scope` unit so xdg-desktop-portal can derive the id, and

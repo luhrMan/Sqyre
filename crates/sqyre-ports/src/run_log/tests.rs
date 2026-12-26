@@ -63,30 +63,20 @@ fn entries_read_as_lines() {
 fn the_log_keeps_each_action_apart_and_drops_the_oldest() {
     let log = SharedActionLog::new();
     let (a, b) = (ActionId::new(), ActionId::new());
-    for n in 0..4 {
+    let last = MAX_ENTRIES_PER_ACTION + 1;
+    for n in 0..=last {
         log.log(a, LogEntry::Text(format!("a{n}")));
     }
     log.log(b, LogEntry::Text("b".into()));
-    log.set_max_entries(2);
-    assert_eq!(
-        log.entries_for(a),
-        [LogEntry::Text("a2".into()), LogEntry::Text("a3".into())]
-    );
-    log.log(a, LogEntry::Text("a4".into()));
-    assert_eq!(log.entries_for(a).len(), 2);
+    let kept = log.entries_for(a);
+    assert_eq!(kept.len(), MAX_ENTRIES_PER_ACTION);
+    assert_eq!(kept[0], LogEntry::Text("a2".into()));
+    assert_eq!(kept.last(), Some(&LogEntry::Text(format!("a{last}"))));
     log.clear_for(a);
     assert!(log.entries_for(a).is_empty());
     assert_eq!(log.entries_for(b).len(), 1);
     log.clear();
     assert!(log.entries_for(b).is_empty());
-    log.set_max_entries(0);
-    log.log(a, LogEntry::Text("one".into()));
-    log.log(a, LogEntry::Text("two".into()));
-    assert_eq!(
-        log.entries_for(a),
-        [LogEntry::Text("two".into())],
-        "at least one is kept"
-    );
 }
 
 #[test]
@@ -124,13 +114,4 @@ fn shared_image_bytes_count_once() {
         3 * 8,
         "the OCR image is shown and found on once"
     );
-}
-
-#[test]
-fn images_and_verbose_lines_follow_their_settings() {
-    let log = SharedActionLog::new();
-    assert!(log.images_enabled() && log.verbose_enabled());
-    log.set_images(false);
-    log.set_verbose(false);
-    assert!(!log.images_enabled() && !log.verbose_enabled());
 }

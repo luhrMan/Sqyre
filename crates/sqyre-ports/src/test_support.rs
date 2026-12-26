@@ -438,7 +438,7 @@ impl ScriptedOcr {
 }
 
 impl Ocr for ScriptedOcr {
-    fn recognize(&self, _input: &OcrInput<'_>, _keep_steps: bool) -> Result<OcrOutput, OcrError> {
+    fn recognize(&self, _input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
         self.0.next().unwrap_or_else(|| {
             Ok(OcrOutput {
                 words: Vec::new(),
