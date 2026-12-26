@@ -1,6 +1,7 @@
-//! What a mask keeps of an image: the one rule every search reads.
+//! What a mask keeps of an image: the one rule every search and the mask
+//! editor's preview read.
 
-use crate::{Item, Mask, MaskShape, Percent, Program, ScalarValue};
+use crate::{Bounded, Item, Mask, MaskShape, Percent, Program};
 
 impl Program {
     /// The mask `item` names, when this program has it.
@@ -15,9 +16,9 @@ impl Mask {
     /// is; the radius is a share of the image's shorter side.
     pub fn keeps(&self, width: usize, height: usize) -> impl Fn(usize, usize) -> bool {
         let (w, h) = (width as f32, height as f32);
-        let (center_x, center_y) = (share(&self.center_x) * w, share(&self.center_y) * h);
-        let (half_w, half_h) = (share(&self.base) * w / 2.0, share(&self.height) * h / 2.0);
-        let radius = share(&self.radius) * w.min(h);
+        let (center_x, center_y) = (share(self.center_x) * w, share(self.center_y) * h);
+        let (half_w, half_h) = (share(self.base) * w / 2.0, share(self.height) * h / 2.0);
+        let radius = share(self.radius) * w.min(h);
         let (shape, inverse) = (self.shape, self.inverse);
         move |x, y| {
             let dx = x as f32 + 0.5 - center_x;
@@ -31,26 +32,15 @@ impl Mask {
     }
 }
 
-/// `value` as a share of one, held within the image; one half for a value
-/// that is no number, as the mask editor's preview draws it.
-fn share(value: &Percent<ScalarValue>) -> f32 {
-    let percent = match &value.0 {
-        ScalarValue::Int(n) => Some(*n as f32),
-        ScalarValue::Float(f) => Some(*f as f32),
-        ScalarValue::String(s) => s.trim().parse().ok(),
-        ScalarValue::Bool(_) | ScalarValue::Null => None,
-    };
-    percent.unwrap_or(50.0).clamp(0.0, 100.0) / 100.0
+/// `value` as a share of one, held within the image.
+fn share(value: Percent<i32>) -> f32 {
+    Bounded::MASK_PERCENT.clamp(value.0) as f32 / 100.0
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::EntityName;
-
-    fn percent(n: i64) -> Percent<ScalarValue> {
-        Percent(ScalarValue::Int(n))
-    }
 
     /// What `mask` keeps of a `width` by `height` image, a row per line.
     fn drawn(mask: &Mask, width: usize, height: usize) -> Vec<String> {
@@ -64,9 +54,9 @@ mod tests {
     #[test]
     fn a_mask_leaves_out_its_shape_or_inverse_keeps_only_it() {
         let rectangle = Mask {
-            center_x: percent(25),
-            base: percent(50),
-            height: percent(50),
+            center_x: Percent(25),
+            base: Percent(50),
+            height: Percent(50),
             ..Mask::default()
         };
         assert_eq!(
@@ -84,7 +74,7 @@ mod tests {
         // Half of the shorter side: the circle is as tall as the image.
         let circle = Mask {
             shape: MaskShape::Circle,
-            radius: percent(50),
+            radius: Percent(50),
             inverse: true,
             ..Mask::default()
         };
@@ -104,9 +94,9 @@ mod tests {
                     ..Mask::default()
                 };
                 let mask = Mask {
-                    base: percent(0),
-                    height: percent(0),
-                    radius: percent(0),
+                    base: Percent(0),
+                    height: Percent(0),
+                    radius: Percent(0),
                     ..mask
                 };
                 assert_eq!(drawn(&mask, 5, 5), [all; 5], "{shape:?} {inverse}");
@@ -115,15 +105,10 @@ mod tests {
     }
 
     #[test]
-    fn a_percentage_is_held_within_the_image_and_half_when_no_number() {
-        let text = |s: &str| Percent(ScalarValue::String(s.into()));
-        assert_eq!(share(&percent(150)), 1.0);
-        assert_eq!(share(&percent(-5)), 0.0);
-        assert_eq!(share(&Percent(ScalarValue::Float(12.5))), 0.125);
-        assert_eq!(share(&text(" 25 ")), 0.25);
-        for none in [text("{x}"), text(""), Percent(ScalarValue::Null)] {
-            assert_eq!(share(&none), 0.5, "{none:?}");
-        }
+    fn a_percentage_is_held_within_the_image() {
+        assert_eq!(share(Percent(150)), 1.0);
+        assert_eq!(share(Percent(-5)), 0.0);
+        assert_eq!(share(Percent(25)), 0.25);
     }
 
     #[test]

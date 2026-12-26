@@ -1,7 +1,7 @@
 use super::*;
 use crate::{flip_image_buf, rgba_to_rgb_buf, with_search_cache_test_lock};
 use image::{Rgba, RgbaImage};
-use sqyre_domain::{MaskShape, Percent, ScalarValue};
+use sqyre_domain::{MaskShape, Percent};
 
 fn region() -> RgbaImage {
     RgbaImage::from_fn(96, 64, |x, y| {
@@ -35,7 +35,7 @@ fn fixture() -> Fixture {
 fn circle(inverse: bool) -> Mask {
     Mask {
         shape: MaskShape::Circle,
-        radius: Percent(ScalarValue::Int(40)),
+        radius: Percent(40),
         inverse,
         ..Mask::default()
     }
@@ -102,11 +102,11 @@ fn a_masked_search_compares_only_what_the_mask_keeps() {
         // Off centre, so a mask that is not mirrored with its icon misses.
         let shapes = [MaskShape::Circle, MaskShape::Rectangle].map(|shape| Mask {
             shape,
-            center_x: Percent(ScalarValue::Int(30)),
-            center_y: Percent(ScalarValue::Int(35)),
-            base: Percent(ScalarValue::Int(50)),
-            height: Percent(ScalarValue::Int(60)),
-            radius: Percent(ScalarValue::Int(30)),
+            center_x: Percent(30),
+            center_y: Percent(35),
+            base: Percent(50),
+            height: Percent(60),
+            radius: Percent(30),
             inverse: false,
         });
         for shape in shapes {
@@ -163,8 +163,8 @@ fn a_mask_that_leaves_nothing_is_an_error_and_one_that_leaves_all_is_none() {
             })
         };
         let empty = |inverse| Mask {
-            base: Percent(ScalarValue::Int(0)),
-            height: Percent(ScalarValue::Int(0)),
+            base: Percent(0),
+            height: Percent(0),
             inverse,
             ..Mask::default()
         };

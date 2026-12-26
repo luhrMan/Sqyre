@@ -5,143 +5,56 @@
 //! item image, from the mask being edited, so geometry edits show
 //! immediately.
 
-use sqyre_domain::{Mask, MaskShape, Percent, ScalarValue};
-use sqyre_theme::{Color, Theme};
+use sqyre_domain::Mask;
+use sqyre_theme::Theme;
 
 use super::image_view::ImageViewState;
 use crate::shell::to_egui_color;
 use crate::view::{Rest, ShowCx, View};
 
-/// Shape geometry of a mask, in percents (today's
-/// `MaskShapeParams`): centre and size as percentages of the
-/// image, radius as a percent of the shorter side.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct MaskShapeParams {
-    pub(crate) circle: bool,
-    pub(crate) inverse: bool,
-    pub(crate) center_x: f32,
-    pub(crate) center_y: f32,
-    pub(crate) base: f32,
-    pub(crate) height: f32,
-    pub(crate) radius: f32,
-}
-
-impl MaskShapeParams {
-    /// The geometry `mask` previews with: literal percents as
-    /// written, expressions and garbage at today's 50 defaults.
-    pub(crate) fn from_mask(mask: &Mask) -> Self {
-        Self {
-            circle: matches!(mask.shape, MaskShape::Circle),
-            inverse: mask.inverse,
-            center_x: percent_of(&mask.center_x, 50.0),
-            center_y: percent_of(&mask.center_y, 50.0),
-            base: percent_of(&mask.base, 50.0),
-            height: percent_of(&mask.height, 50.0),
-            radius: percent_of(&mask.radius, 50.0),
-        }
-    }
-}
-
-/// Parse a mask percent field; `{var}` / empty / garbage → `default`.
-fn mask_percent_str(s: &str, default: f32) -> f32 {
-    let t = s.trim();
-    if t.is_empty() || t.contains('$') || t.contains('{') {
-        return default;
-    }
-    t.parse::<f32>().unwrap_or(default).clamp(0.0, 100.0)
-}
-
-fn percent_of(value: &Percent<ScalarValue>, default: f32) -> f32 {
-    match &value.0 {
-        ScalarValue::Int(n) => (*n as f32).clamp(0.0, 100.0),
-        ScalarValue::Float(f) => (*f as f32).clamp(0.0, 100.0),
-        ScalarValue::String(s) => mask_percent_str(s, default),
-        ScalarValue::Bool(_) | ScalarValue::Null => default,
-    }
-}
-
-/// Whether pixel `(x, y)` in a `w`×`h` image is kept by `params`.
-pub(crate) fn shape_keeps_pixel(
-    x: usize,
-    y: usize,
-    w: usize,
-    h: usize,
-    p: &MaskShapeParams,
-) -> bool {
-    let w = w.max(1) as f32;
-    let h = h.max(1) as f32;
-    let cx = p.center_x / 100.0 * w;
-    let cy = p.center_y / 100.0 * h;
-    let inside = if p.circle {
-        let r = p.radius / 100.0 * w.min(h);
-        let dx = (x as f32 + 0.5) - cx;
-        let dy = (y as f32 + 0.5) - cy;
-        dx * dx + dy * dy <= r * r
-    } else {
-        let half_w = p.base / 100.0 * w * 0.5;
-        let half_h = p.height / 100.0 * h * 0.5;
-        let px = x as f32 + 0.5;
-        let py = y as f32 + 0.5;
-        (px - cx).abs() <= half_w && (py - cy).abs() <= half_h
-    };
-    if p.inverse {
-        inside
-    } else {
-        !inside
-    }
-}
-
-/// RGBA bytes: transparent kept, `scrim` where excluded.
-pub(crate) fn build_shape_scrim_rgba(
-    w: usize,
-    h: usize,
-    p: &MaskShapeParams,
-    scrim: egui::Color32,
-) -> Vec<u8> {
-    let mut out = vec![0u8; w * h * 4];
-    let [sr, sg, sb, sa] = scrim.to_srgba_unmultiplied();
-    for y in 0..h {
-        for x in 0..w {
-            let i = (y * w + x) * 4;
-            if !shape_keeps_pixel(x, y, w, h, p) {
-                out[i] = sr;
-                out[i + 1] = sg;
-                out[i + 2] = sb;
-                out[i + 3] = sa;
-            }
-        }
-    }
-    out
-}
-
 /// The preview scrim cache: view state owned by the showing view, with
-/// the size and shape the scrim was built from.
+/// the mask its scrim was built from.
 #[derive(Default)]
 pub struct MaskScrimState {
-    cached: Option<((u32, MaskShapeParams), egui::TextureHandle)>,
+    cached: Option<(Mask, egui::TextureHandle)>,
 }
 
-/// Ensure `state` holds the scrim texture of `shape`.
-pub(crate) fn ensure_mask_scrim(
-    ctx: &egui::Context,
-    state: &mut MaskScrimState,
-    size: u32,
-    shape: &MaskShapeParams,
-    scrim: Color,
-) -> egui::TextureHandle {
-    let size = size.max(8);
-    let built_from = (size, *shape);
-    if let Some((cached, tex)) = &state.cached {
-        if *cached == built_from {
-            return tex.clone();
+impl MaskScrimState {
+    /// The scrim of `mask` over an image of `size`, built again only when
+    /// either differs from the last one.
+    fn texture(
+        &mut self,
+        ctx: &egui::Context,
+        mask: &Mask,
+        size: [usize; 2],
+        scrim: egui::Color32,
+    ) -> egui::TextureHandle {
+        if let Some((of, texture)) = &self.cached {
+            if of == mask && texture.resolution() == size {
+                return texture.clone();
+            }
         }
+        let image = scrim_image(mask, size, scrim);
+        let texture = ctx.load_texture("mask_scrim_overlay", image, egui::TextureOptions::NEAREST);
+        self.cached = Some((mask.clone(), texture.clone()));
+        texture
     }
-    let s = size as usize;
-    let rgba = build_shape_scrim_rgba(s, s, shape, to_egui_color(scrim));
-    let image = egui::ColorImage::from_rgba_unmultiplied([s, s], &rgba);
-    let tex = ctx.load_texture("mask_scrim_overlay", image, egui::TextureOptions::NEAREST);
-    state.cached = Some((built_from, tex.clone()));
-    tex
+}
+
+/// Clear where `mask` keeps an image of `size`, `scrim` where it does not:
+/// pixel for pixel what a search leaves out of it.
+fn scrim_image(mask: &Mask, [width, height]: [usize; 2], scrim: egui::Color32) -> egui::ColorImage {
+    let keeps = mask.keeps(width, height);
+    let pixels = (0..width * height)
+        .map(|at| {
+            if keeps(at % width, at / width) {
+                egui::Color32::TRANSPARENT
+            } else {
+                scrim
+            }
+        })
+        .collect();
+    egui::ColorImage::new([width, height], pixels)
 }
 
 /// The mask editor (data-editor-forms.md, Masks): the shape fields,
@@ -164,15 +77,17 @@ impl View for MaskEditor<'_> {
         let (ui, Rest { textures, .. }) = cx.split();
         let available = ui.available_width();
         let box_size = super::image_view::preview_size(available);
-        let params = MaskShapeParams::from_mask(self.mask);
         let image = textures.bytes(ui.ctx(), "image-view", preview);
-        let scrim_color = theme.palette().scrim;
-        let scrim = ensure_mask_scrim(ui.ctx(), self.scrim_state, 128, &params, scrim_color);
+        let scrim = image.as_ref().map(|image| {
+            let color = to_egui_color(theme.palette().scrim);
+            self.scrim_state
+                .texture(ui.ctx(), self.mask, image.resolution(), color)
+        });
         super::image_view::zoomable_image(
             ui,
             textures,
             self.zoom,
-            [image.as_ref(), Some(&scrim)],
+            [image.as_ref(), scrim.as_ref()],
             box_size,
             "Mask preview",
             theme,
@@ -183,79 +98,29 @@ impl View for MaskEditor<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sqyre_domain::{MaskShape, Percent};
 
-    fn rect_params(inverse: bool) -> MaskShapeParams {
-        MaskShapeParams {
-            circle: false,
-            inverse,
-            center_x: 50.0,
-            center_y: 50.0,
-            base: 50.0,
-            height: 50.0,
-            radius: 0.0,
-        }
-    }
-
-    fn circle_params(inverse: bool) -> MaskShapeParams {
-        MaskShapeParams {
-            circle: true,
-            inverse,
-            center_x: 50.0,
-            center_y: 50.0,
-            base: 0.0,
-            height: 0.0,
-            radius: 25.0,
-        }
-    }
-
-    fn scrim() -> egui::Color32 {
-        to_egui_color(Theme::brand().palette().scrim)
-    }
-
+    /// An icon that is not square is covered as a search covers it: the
+    /// circle stays round.
     #[test]
-    fn mask_percent_defaults_on_var_or_garbage() {
-        assert_eq!(mask_percent_str("50", 10.0), 50.0);
-        assert_eq!(mask_percent_str("{x}", 50.0), 50.0);
-        assert_eq!(mask_percent_str("", 40.0), 40.0);
-        assert_eq!(mask_percent_str("nope", 33.0), 33.0);
-        assert_eq!(mask_percent_str("150", 0.0), 100.0);
-    }
-
-    #[test]
-    fn inverse_rect_keeps_center_excludes_corner() {
-        let p = rect_params(true);
-        assert!(shape_keeps_pixel(16, 16, 32, 32, &p));
-        assert!(!shape_keeps_pixel(0, 0, 32, 32, &p));
-        let rgba = build_shape_scrim_rgba(32, 32, &p, scrim());
-        let c = (16 * 32 + 16) * 4;
-        assert_eq!(&rgba[c..c + 4], &[0, 0, 0, 0]);
-        assert_eq!(&rgba[0..4], &scrim().to_srgba_unmultiplied());
-    }
-
-    #[test]
-    fn non_inverse_rect_scrims_center() {
-        let p = rect_params(false);
-        assert!(!shape_keeps_pixel(16, 16, 32, 32, &p));
-        assert!(shape_keeps_pixel(0, 0, 32, 32, &p));
-    }
-
-    #[test]
-    fn inverse_circle_keeps_center() {
-        let p = circle_params(true);
-        assert!(shape_keeps_pixel(16, 16, 32, 32, &p));
-        assert!(!shape_keeps_pixel(0, 0, 32, 32, &p));
-    }
-
-    #[test]
-    fn params_from_mask_read_literals_and_default_expressions() {
-        let mask = Mask {
-            center_x: Percent(ScalarValue::Float(25.0)),
-            base: Percent(ScalarValue::String("{w}".to_string())),
-            ..Default::default()
+    fn the_preview_covers_the_pixels_a_search_leaves_out() {
+        let scrim = egui::Color32::from_black_alpha(99);
+        let mut mask = Mask {
+            shape: MaskShape::Circle,
+            radius: Percent(50),
+            inverse: true,
+            ..Mask::default()
         };
-        let params = MaskShapeParams::from_mask(&mask);
-        assert_eq!(params.center_x, 25.0);
-        assert_eq!(params.base, 50.0, "an expression previews at the default");
-        assert!(!params.circle);
+        let drawn = |mask: &Mask| -> Vec<String> {
+            let image = scrim_image(mask, [8, 4], scrim);
+            let mark = |pixel: &egui::Color32| if *pixel == scrim { '.' } else { '#' };
+            let rows = image.pixels().chunks(8);
+            rows.map(|row| row.iter().map(mark).collect()).collect()
+        };
+        let round = ["...##...", "..####..", "..####..", "...##..."];
+        assert_eq!(drawn(&mask), round);
+        mask.inverse = false;
+        assert_ne!(drawn(&mask), round);
+        assert_eq!(drawn(&mask)[0], "###..###");
     }
 }

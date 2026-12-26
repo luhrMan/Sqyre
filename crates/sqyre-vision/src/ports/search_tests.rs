@@ -145,7 +145,7 @@ fn cells_searched_at_once_find_what_one_after_another_does() {
         let (frame, icon) = frame_and_icon(dir.path());
         let mask = sqyre_domain::Mask {
             shape: sqyre_domain::MaskShape::Circle,
-            radius: Percent(sqyre_domain::ScalarValue::Int(20)),
+            radius: Percent(20),
             ..Default::default()
         };
         let cells: Vec<sqyre_ports::DesktopRect> = (0..64)

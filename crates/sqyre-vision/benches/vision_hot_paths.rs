@@ -4,7 +4,7 @@
 //! Run: `cargo bench -p sqyre-vision` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use sqyre_domain::{Mask, MaskShape, Percent, PlaneFlip, ScalarValue};
+use sqyre_domain::{Mask, MaskShape, Percent, PlaneFlip};
 use sqyre_match::MatchMethod;
 use sqyre_match::{cluster_points, ImageBuf};
 use sqyre_vision::{
@@ -103,7 +103,7 @@ fn bench_search(c: &mut Criterion) {
     let method = MatchMethod::CcoeffNormed;
     let circle = Mask {
         shape: MaskShape::Circle,
-        radius: Percent(ScalarValue::Int(40)),
+        radius: Percent(40),
         inverse: true,
         ..Mask::default()
     };

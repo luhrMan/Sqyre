@@ -111,6 +111,8 @@ impl Bounded {
     pub const OPACITY: Self = Self::new("opacity", 0.0, 255.0);
     /// How often an overlay button looks for its items, in milliseconds.
     pub const GATE_INTERVAL: Self = Self::new("interval (ms)", 100.0, 60_000.0);
+    /// Where a mask's shape stands and how large it is, in percent of the icon.
+    pub const MASK_PERCENT: Self = Self::new("mask percent", 0.0, 100.0);
 
     /// Every field range.
     pub const ALL: &'static [Self] = &[
@@ -130,6 +132,7 @@ impl Bounded {
         Self::MACRO_DELAY,
         Self::OPACITY,
         Self::GATE_INTERVAL,
+        Self::MASK_PERCENT,
         Self::LOOP_LIMIT,
         Self::RUN_MACRO_DEPTH,
         Self::CLOSE_MATCH_DISTANCE,

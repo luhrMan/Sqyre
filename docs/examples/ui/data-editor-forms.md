@@ -62,6 +62,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 ### Masks
 
 - A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md)): hidden, not checked, kept.
+- A mask's centre and size are whole numbers from 0 to 100, in percent of the icon; they take no variables.
+- The preview covers exactly the pixels of the icon that a search leaves out, so a circle is round over an icon that is not square.
 - A mask has no image, only its shape. What a search does with it is in [search-detection.md](../runtime/search-detection.md).
 
 ### Overlay buttons
@@ -213,6 +215,10 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - the one where a circle mask and a rectangle mask are edited → the circle's base and height and the rectangle's radius are left unused, hidden and unchecked, their values kept
   `Test: crates/sqyre-domain/src/program.rs::a_mask_leaves_unused_what_its_shape_has_not`
+- the one where a mask's form is listed → its centre, width, height and radius each take a number from 0 to 100
+  `Test: crates/sqyre-domain/src/program.rs::a_masks_geometry_is_whole_percentages`
+- the one where a circle mask covers half the shorter side of an 8 by 4 icon → the preview is clear in a round circle and covered around it; not inverse, the other way about
+  `Test: crates/sqyre-ui/src/widgets/mask.rs::the_preview_covers_the_pixels_a_search_leaves_out`
 - the one where a rectangle mask is edited → its shape fields show, over a preview of the icon it covers
   `Test: crates/sqyre-ui/src/test.rs::mask_editor_shows_geometry_and_preview`
 

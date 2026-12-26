@@ -474,7 +474,7 @@ crate::wire_default! {
 
 crate::wire_default! {
     /// A mask's centre: the middle of the image.
-    pub(crate) MaskCenter: Percent<ScalarValue> = Percent(ScalarValue::Int(50))
+    pub(crate) MaskCenter: Percent<i32> = Percent(50)
 }
 
 /// A program: the window it is, and its entities.
@@ -734,8 +734,8 @@ pub struct Mask {
         default = "MaskCenter::value",
         skip_serializing_if = "MaskCenter::is"
     )]
-    #[field(label = "Centre x", kind = NumberExpr, section = "Geometry")]
-    pub center_x: Percent<ScalarValue>,
+    #[field(label = "Centre x", kind = Bounded(Bounded::MASK_PERCENT), section = "Geometry")]
+    pub center_x: Percent<i32>,
     /// The centre's distance from the image's top edge, in percent of its
     /// height.
     #[serde(
@@ -743,20 +743,20 @@ pub struct Mask {
         default = "MaskCenter::value",
         skip_serializing_if = "MaskCenter::is"
     )]
-    #[field(label = "Centre y", kind = NumberExpr)]
-    pub center_y: Percent<ScalarValue>,
+    #[field(label = "Centre y", kind = Bounded(Bounded::MASK_PERCENT))]
+    pub center_y: Percent<i32>,
     /// The rectangle's width, in percent of the image's width.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(label = "Width", kind = NumberExpr)]
-    pub base: Percent<ScalarValue>,
+    #[field(label = "Width", kind = Bounded(Bounded::MASK_PERCENT))]
+    pub base: Percent<i32>,
     /// The rectangle's height, in percent of the image's height.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(kind = NumberExpr)]
-    pub height: Percent<ScalarValue>,
+    #[field(kind = Bounded(Bounded::MASK_PERCENT))]
+    pub height: Percent<i32>,
     /// The circle's radius, in percent of the image's shorter side.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(kind = NumberExpr)]
-    pub radius: Percent<ScalarValue>,
+    #[field(kind = Bounded(Bounded::MASK_PERCENT))]
+    pub radius: Percent<i32>,
     /// Keep only the shape, leaving out the rest of the image.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub inverse: bool,
@@ -902,6 +902,7 @@ mod atlas_target {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Bounded, FieldSpec};
 
     fn names(e: &Entities<kind::Item, i32>) -> Vec<&str> {
         e.iter().map(|(n, _)| n.as_str()).collect()
@@ -1073,6 +1074,17 @@ mod tests {
         };
         let walked: Vec<_> = atlas.enabled_members().cloned().collect();
         assert_eq!(walked, [AtlasTarget::Point(EntityName::new("Close"))]);
+    }
+
+    #[test]
+    fn a_masks_geometry_is_whole_percentages() {
+        let bounded = |field: &&FieldSpec| field.kind == FieldKind::Bounded(Bounded::MASK_PERCENT);
+        let keys: Vec<_> = Mask::FIELDS.iter().filter(bounded).map(|f| f.key).collect();
+        assert_eq!(keys, ["centerx", "centery", "base", "height", "radius"]);
+        assert!(serde_yaml::from_str::<Mask>("base: 30").is_ok());
+        for text in ["base: 12.5", "base: '{x}'"] {
+            assert!(serde_yaml::from_str::<Mask>(text).is_err(), "{text}");
+        }
     }
 
     #[test]

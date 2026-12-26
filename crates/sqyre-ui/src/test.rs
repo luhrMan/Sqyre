@@ -1775,21 +1775,21 @@ pub(crate) mod tests {
     #[test]
     fn a_problem_mark_fits_in_its_fields_columns() {
         let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
-        let mut app = form_app(sqyre_domain::Mask::default());
+        let mut app = form_app(sqyre_domain::SearchArea::default());
         app.cx = FrameCx::new(problems.clone());
         let mut harness = Harness::new(app);
         harness.run_steps(3);
         let pairs = |harness: &Harness<_>| {
-            ["Centre x", "Centre y"].map(|label| field_pair_frame(harness, label).expect(label))
+            ["Left", "Top"].map(|label| field_pair_frame(harness, label).expect(label))
         };
         let [clean, next] = pairs(&harness);
-        let field = Path::root().child(crate::path::Segment::Field("centerx"));
-        problems.lock().error(field, "bad x");
+        let field = Path::root().child(crate::path::Segment::Field("leftx"));
+        problems.lock().error(field, "bad left");
         harness.run_steps(3);
         let [marked, after] = pairs(&harness);
         assert_eq!(after, next, "its neighbour stays");
         assert!(marked.width() < clean.width(), "{marked:?} vs {clean:?}");
-        let mark = harness.label_rects("Error: bad x")[0];
+        let mark = harness.label_rects("Error: bad left")[0];
         assert!(
             mark[0] >= marked.right() && mark[2] <= next.left(),
             "the mark stands between them: {mark:?}"

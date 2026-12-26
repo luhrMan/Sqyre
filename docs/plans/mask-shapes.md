@@ -1,9 +1,8 @@
 # Plan: a mask is its shape, not an image
 
-Status: approved 2026-12-25. Steps 2, 3 and 4 are built, with the rule of
-step 1 in `sqyre-domain` (`mask.rs`). Left of step 1: the preview reading that
-rule, and the percentages as whole numbers. Until then a percentage that is no
-number counts as 50 in a search, as the preview draws it.
+Status: approved 2026-12-25. Every step is built, checked against the code
+2026-12-26. Only the checks by hand under "Checks" are owed; when they pass,
+remove this plan.
 
 ## Goal
 

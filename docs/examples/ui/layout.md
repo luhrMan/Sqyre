@@ -95,7 +95,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::a_wider_panel_puts_more_small_fields_on_a_row`
 - the one where a long expression is typed in a search area's Left → its box stays in its columns and scrolls, and no other field moves
   `Test: crates/sqyre-ui/src/test.rs::typing_in_a_small_field_moves_no_other`
-- the one where a mask's Centre x gains an error → its pair narrows, the mark stands between it and Centre y, and Centre y stays where it was
+- the one where a search area's Left gains an error → its pair narrows, the mark stands between it and Top, and Top stays where it was
   `Test: crates/sqyre-ui/src/test.rs::a_problem_mark_fits_in_its_fields_columns`
 - the one where Image Search's Tolerance gains an error → its pair keeps its width, and Blur moves one column over to make room for the mark
   `Test: crates/sqyre-ui/src/test.rs::a_marked_number_keeps_its_width_and_takes_a_column_more`
