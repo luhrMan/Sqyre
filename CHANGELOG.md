@@ -29,6 +29,9 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Selecting something whose details show on the right opens the right panel if it is closed.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
 - Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.
+- An Image Search shows its items as icons, grouped by tag: green for tags it includes, red for tags it excludes. Click an item to drop it.
+- Tag filters are green or red. Click one to switch between including and excluding, right-click to remove it, and pick from your items' tags as you type.
+- Variables show as colored chips in text boxes, tooltips, Prompt questions and the Variables view, in a warning color when the macro does not know them.
 - In the Data Editor, each program shows how many items, points or other things it has on the open tab.
 - In the Data Editor, lines part the tab buttons at the bottom left: programs, what a program holds, and the tools. Turn the mouse wheel over the buttons, or swipe, when they do not all fit.
 - The Data Editor leaves out programs with nothing on the open tab. To list them all, turn on Show empty program headers in Settings.

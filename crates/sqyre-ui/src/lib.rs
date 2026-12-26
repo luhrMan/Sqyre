@@ -43,7 +43,7 @@ pub use shell::{run, RunError, ShellOptions};
 pub use view::{
     App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, PaletteOutcome, PaletteRowView,
     ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel,
-    TargetLook, TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
+    TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, MonitorLook, MonitorPicture, PointEditor, PointGeometry,

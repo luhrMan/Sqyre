@@ -194,6 +194,26 @@ impl<'a> Pen<'a> {
         self.0.add(egui::Shape::closed_line(points, stroke));
     }
 
+    /// Hold a place under what is painted next, for
+    /// [`Self::fill_behind`].
+    pub(crate) fn hold_place(&self) -> egui::layers::ShapeIdx {
+        self.0.add(egui::Shape::Noop)
+    }
+
+    /// Fill `rects` in the place `held`, under what was painted since.
+    pub(crate) fn fill_behind(
+        &self,
+        held: egui::layers::ShapeIdx,
+        rects: Vec<(egui::Rect, egui::Color32)>,
+        radius: Points,
+    ) {
+        let filled = |(rect, fill)| egui::Shape::rect_filled(rect, radius.get(), fill);
+        self.0.set(
+            held,
+            egui::Shape::Vec(rects.into_iter().map(filled).collect()),
+        );
+    }
+
     /// Lay out one line of text for [`Self::galley`].
     pub(crate) fn layout_no_wrap(
         &self,

@@ -500,8 +500,7 @@ impl SqyreApp {
         self.core.offer_library();
         settings::show_panels(&mut self.core);
         // The followed selection's variables, and the item icons.
-        self.macros
-            .sync_fields(&mut self.core, self.settings.open_default());
+        self.sync_fields();
         // The armed tags pick the hotkeys.
         hotkey_tags::bind_hotkeys(&mut self.core);
         // The icons are on its rows, and the followed selection decides what
@@ -1173,8 +1172,7 @@ impl App for SqyreApp {
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
         self.macros.warn_unknown_variables(&mut self.core);
-        self.macros
-            .sync_fields(&mut self.core, self.settings.open_default());
+        self.sync_fields();
         // Hide the window while a capture is armed
         // (`recording-input.md`): off on Android, whose one
         // window is the pick's surface.

@@ -7,7 +7,9 @@ mod tests;
 
 mod targets;
 
-use sqyre_domain::{kind, Action, EntityId, InsertSlot, Macro, NameKey, TreeNodeRef};
+pub(crate) use targets::target_groups;
+
+use sqyre_domain::{kind, Action, ActionKind, EntityId, InsertSlot, Macro, NameKey, TreeNodeRef};
 use sqyre_persist::{InTree, Library, Op};
 use sqyre_ui::{Command, Path, Problem, ProblemMark, Problems, Segment, TreeMove, TreeRow};
 use sqyre_validate::{ValidateError, WarningSeg};
@@ -575,8 +577,8 @@ impl Actions {
     }
 
     /// Give the open form's fields what they offer and show of the library:
-    /// the macro's variable names and the looks of an Image Search's
-    /// targets. `default` is the action default being edited, when one is.
+    /// the macro's variable names and an Image Search's items in their
+    /// groups. `default` is the action default being edited, when one is.
     /// Runs at commits and intent batches, never per frame.
     pub(super) fn sync_fields(
         &self,
@@ -589,11 +591,13 @@ impl Actions {
         // From the form where one shows, else the saved action.
         let form = self.form_on_show(default);
         let saved = || root_in(library, macro_)?.find_by_id(self.open.selected?);
-        let looks = form
-            .and_then(|action| targets::looks(action, &core.library))
-            .or_else(|| targets::looks(saved()?, &core.library));
+        let groups = |action: &Action| match &action.kind {
+            ActionKind::ImageSearch(search) => Some(target_groups(search, &core.library)),
+            _ => None,
+        };
+        let groups = form.and_then(groups).or_else(|| groups(saved()?));
         core.cx.set_variable_names(names.unwrap_or_default());
-        core.cx.set_target_looks(looks.unwrap_or_default());
+        core.cx.set_target_groups(groups.unwrap_or_default());
     }
 
     /// The tree's rows, its selected actions, and the form beside it.

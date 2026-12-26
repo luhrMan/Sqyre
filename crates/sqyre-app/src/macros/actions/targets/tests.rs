@@ -2,7 +2,7 @@
 
 use sqyre_domain::{kind, Action, ActionKind, EntityName, Item, ItemRef, MacroMeta, TagName};
 use sqyre_persist::{InProgram, Op};
-use sqyre_ui::{App, Command, Intent, Path, TargetLook, TreeNode};
+use sqyre_ui::{App, Command, Intent, Path, TreeNode};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, commit_program, first_macro, fixture_app,
@@ -66,14 +66,37 @@ fn image_search_targets_tint_by_filter_inclusion() {
         .state_mut()
         .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     harness.run_steps(2);
+    let shown = |groups: &[sqyre_ui::TargetGroup]| -> Vec<(String, TargetTint)> {
+        let lines = groups.iter().flat_map(|group| {
+            let cells = group.cells.iter();
+            std::iter::once((group.title.clone(), group.tint))
+                .chain(cells.map(|(_, cell)| (cell.name.clone(), cell.tint)))
+        });
+        lines.collect()
+    };
+    let want = [
+        ("holy", TargetTint::Exclude),
+        ("Sword", TargetTint::Exclude),
+        ("rare", TargetTint::Include),
+        ("Gem", TargetTint::Include),
+        ("Items", TargetTint::None),
+        ("Gem", TargetTint::Include),
+        ("Sword", TargetTint::Exclude),
+    ]
+    .map(|(name, tint)| (name.to_string(), tint));
     assert_eq!(
-        harness.state().core.cx.target_looks(),
-        [TargetLook {
-            tint: TargetTint::Exclude,
-            saved_icon: None,
-        }],
-        "the picked Sword tints excluded by its filter"
+        shown(&harness.state().core.cx.target_groups()),
+        want,
+        "the form's groups"
     );
+    if crate::env::audit_requested() {
+        let kept =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("image-search-targets.png"))
+            .expect("scene renders");
+    }
     {
         let state = harness.state();
         let row = state
@@ -84,28 +107,9 @@ fn image_search_targets_tint_by_filter_inclusion() {
             .iter()
             .find(|row| row.node == TreeNode::Action(action_id))
             .expect("image search row");
-        let shown: Vec<(&str, TargetTint)> = row
-            .targets_tip
-            .iter()
-            .flat_map(|group| {
-                let cells = group.cells.iter();
-                std::iter::once((group.title.as_str(), group.tint))
-                    .chain(cells.map(|cell| (cell.name.as_str(), cell.tint)))
-            })
-            .collect();
-        let gem = ("Gem", TargetTint::Include);
-        let sword = ("Sword", TargetTint::Exclude);
         assert_eq!(
-            shown,
-            [
-                ("holy", TargetTint::Exclude),
-                sword,
-                ("rare", TargetTint::Include),
-                gem,
-                ("Items", TargetTint::None),
-                gem,
-                sword,
-            ],
+            shown(&row.targets_tip),
+            want,
             "a grid per filter, then the set it will search"
         );
     }

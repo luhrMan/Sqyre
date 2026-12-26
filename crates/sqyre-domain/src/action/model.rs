@@ -577,19 +577,15 @@ pub struct ImageSearch {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     #[field(summary = tree)]
     pub name: String,
+    /// Tags of items to search for too: every item with all the included
+    /// tags and none of the excluded ones, found when the search runs.
+    #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Tags", summary = tree, section = "Targets")]
+    pub target_tags: Vec<TagFilter>,
     /// The items searched for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[field(
-        label = "Items",
-        summary = tree,
-        section = "Targets"
-    )]
+    #[field(label = "Items", summary = tree)]
     pub targets: Vec<crate::ItemRef>,
-    /// Catalog item tags: every item with any of these tags is searched
-    /// too, resolved at run time.
-    #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
-    #[field(label = "Tags", summary = tree)]
-    pub target_tags: Vec<TagFilter>,
     /// How closely the screen must match an item to count.
     #[serde(default)]
     #[field(kind = Bounded(Bounded::MATCH_TOLERANCE), summary = tip, section = "Matching")]

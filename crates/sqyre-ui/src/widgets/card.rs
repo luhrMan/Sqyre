@@ -3,13 +3,29 @@
 //! accent-selected hairline, `Radius::Sm` (today's `section.rs`
 //! card frame, on theme steps).
 
-use sqyre_theme::{Line, Radius, Theme};
+use sqyre_theme::{Color, Line, Radius, Theme};
 
 use crate::shell::to_egui_color;
 
 /// Framed card for grouped fields, as wide as they are (`layout.md`).
 pub(crate) fn card(ui: &mut egui::Ui, theme: &Theme, contents: impl FnOnce(&mut egui::Ui)) {
     card_frame(ui, theme).show(ui, contents);
+}
+
+/// A [`card`] in the colour of what it groups: `fill` inside a line of
+/// `line`.
+pub(crate) fn tinted_card(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    fill: Color,
+    line: Color,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    let stroke = egui::Stroke::new(Line::Hairline.width(), to_egui_color(line));
+    card_frame(ui, theme)
+        .fill(to_egui_color(fill))
+        .stroke(stroke)
+        .show(ui, contents);
 }
 
 fn card_frame(ui: &egui::Ui, theme: &Theme) -> egui::Frame {

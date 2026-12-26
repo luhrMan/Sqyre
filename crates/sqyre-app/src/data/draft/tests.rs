@@ -1,6 +1,8 @@
 //! Tests of the Data Editor draft: the open program or entity, its save, and what a
 
-use sqyre_domain::{kind, Atlas, EntityName, Mask, NameKey, Point, Resolution, TagName};
+use sqyre_domain::{
+    kind, Atlas, EntityId, EntityName, Mask, NameKey, OverlayButton, Point, Resolution, TagName,
+};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::{App, Command, Intent, Path};
 
@@ -14,6 +16,7 @@ use crate::test_support::{
 };
 use crate::view::data::{program_path, DataSelection, DataTab};
 use crate::view::PageKind;
+use crate::SqyreApp;
 
 #[test]
 fn data_editor_point_new_edit_and_save_in_its_bucket() {
@@ -401,6 +404,61 @@ fn text(draft: &DataDraft) -> String {
     .expect("encode")
 }
 
+/// Make an overlay button of `game` for the macro Farm.
+fn commit_farm_button(
+    app: &mut SqyreApp,
+    game: EntityId<kind::Program>,
+) -> EntityId<kind::OverlayButton> {
+    let library = app.core.library.handle.library();
+    let into = InProgram {
+        program: library.target::<kind::Program>(game).expect("Game"),
+        at: (),
+        name: EntityName::new("Farm"),
+    };
+    let button = Op::create::<OverlayButton>(into, OverlayButton::default());
+    assert!(app.core.commit(vec![button], &Path::root()));
+    app.refresh_derived();
+    let library = app.core.library.handle.library();
+    let (_, program) = library.programs().by_id(game).expect("Game");
+    let farm = program.overlay_buttons.id(&NameKey::of("Farm"));
+    farm.expect("Farm's button")
+}
+
+/// An overlay button's items show as an Image Search's do, and the form
+/// shows its own, not those of the action selected on the Macros page
+/// (`fields.md`).
+#[test]
+fn an_overlay_buttons_items_are_icons() {
+    use sqyre_domain::{ItemRef, ShowWhenFound};
+    use sqyre_ui::ViewCx as _;
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    commit_item(&mut app, game, "Gem");
+    tagged_macro(&mut app, "Farm", &[]);
+    let farm = commit_farm_button(&mut app, game);
+    app.apply(vec![Intent::Select(PageKind::Data.path())]);
+    let path = DataSelection::OverlayButton(farm).path(game);
+    app.apply(vec![Intent::Select(path)]);
+    app.sync_forms();
+    app.sync_fields();
+    assert!(app.core.cx.target_groups().is_empty());
+    edit_data(&mut app, |draft| match draft {
+        DataDraft::OverlayButton(open) => {
+            open.draft.value.show_when_found = Some(ShowWhenFound {
+                targets: vec![ItemRef::parse("Game~Gem")],
+                ..ShowWhenFound::default()
+            });
+        }
+        _ => panic!("the button's form is open"),
+    });
+    app.sync_fields();
+    let groups = app.core.cx.target_groups();
+    let [items] = &*groups else {
+        panic!("one group, got {groups:?}");
+    };
+    assert_eq!(items.cells[0].1.name, "Gem");
+}
+
 /// Every kind the Data Editor edits keeps its edits over a save that
 /// did not land.
 #[test]
@@ -410,26 +468,10 @@ fn a_refused_save_keeps_every_data_editor_edit() {
     let item = commit_item(&mut app, game, "Gem");
     let mask = commit_mask(&mut app, game, "Rim", Mask::default());
     tagged_macro(&mut app, "Farm", &[]);
-    let target = app
-        .core
-        .library
-        .handle
-        .library()
-        .target::<kind::Program>(game);
-    let button = Op::create::<sqyre_domain::OverlayButton>(
-        InProgram {
-            program: target.expect("Game"),
-            at: (),
-            name: EntityName::new("Farm"),
-        },
-        sqyre_domain::OverlayButton::default(),
-    );
-    assert!(app.core.commit(vec![button], &Path::root()));
-    app.refresh_derived();
+    let farm = commit_farm_button(&mut app, game);
     let library = app.core.library.handle.library().clone();
     let (_, program) = library.programs().by_id(game).expect("Game");
     let atlas = program.atlases.id(&NameKey::of("Grid")).expect("Grid");
-    let farm = program.overlay_buttons.id(&NameKey::of("Farm"));
 
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     let paths = [
@@ -439,7 +481,7 @@ fn a_refused_save_keeps_every_data_editor_edit() {
         DataSelection::SearchArea(area).path(game),
         DataSelection::Mask(mask).path(game),
         DataSelection::Atlas(atlas).path(game),
-        DataSelection::OverlayButton(farm.expect("Farm's button")).path(game),
+        DataSelection::OverlayButton(farm).path(game),
     ];
     for path in paths {
         app.apply(vec![Intent::Select(path.clone())]);

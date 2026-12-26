@@ -13,7 +13,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A checkbox's check and a group's open/closed arrow are one mark size, 12 pt in the 18 pt icon square, at every spacing density.
 - Two surfaces that show the same kind of thing use the same step. A new kind of thing is a new named step.
 - A number that is not a size or a space (a zoom, a rate, a hold time) has its own unit, so it can never be used as one.
-- Pills are one look: summary pills, tag chips, `+N` markers and label chips share one radius and padding; a variable chip inside a pill is the one smaller pill. A pill is filled with the accent colour, solid, with text that reads on it; a variable chip inside has its own darker fill, one for a known variable and the warning's for an unknown one.
+- Pills are one look: summary pills, tag chips, `+N` markers and label chips share one radius and padding; a variable chip inside a pill is the one smaller pill. A pill is filled with the accent colour, or a tag filter's with its green or red, solid, with text that reads on it; a variable chip inside has its own darker fill, one for a known variable and the warning's for an unknown one.
 
 ### Buttons and button areas
 
@@ -46,7 +46,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A section's count shows as a weak `(n)` after its title, its help is a tooltip on the title, and its actions sit at the right end of the title row.
 - A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach.
-- A framed group is one card; nothing frames a group any other way.
+- A framed group is one card; nothing frames a group any other way. A card may take the colour of what it groups (a tag filter's items).
 - A preview image has a hairline border around what shows of it, so its edges are plain at every zoom. This holds wherever one shows: a form, a tool, a place's screen, a log, an icon grid or a tooltip. An icon beside a name has none.
 - A preview of an icon or a mask in a form or a tooltip is no larger than a cell of the item grid, on its longer side; a smaller one is enlarged to that. A picture of the screen (a search area, a log, a tool) is shown larger, and so is the mask editor.
 - While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.

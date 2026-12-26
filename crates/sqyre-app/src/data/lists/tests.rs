@@ -2,8 +2,11 @@
 
 use std::path::PathBuf;
 
-use sqyre_domain::{ActionKind, EntityKind, ItemRef, NameKey, ProgramEntityKind};
-use sqyre_persist::{DataDir, Retained};
+use sqyre_domain::{
+    kind, ActionKind, EntityKind, EntityName, Item, ItemRef, NameKey, ProgramEntityKind, TagFilter,
+    TagName,
+};
+use sqyre_persist::{DataDir, InProgram, Op, Retained};
 use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{
@@ -98,10 +101,17 @@ fn an_items_own_icon_leads_its_option_jump_and_target_row() {
         }
         other => panic!("expected Image Search, got {other:?}"),
     });
-    app.macros.sync_fields(&mut app.core, None);
-    let looks = app.core.cx.target_looks();
-    assert_eq!(looks[0].saved_icon.as_deref(), original);
-    assert_eq!(looks[1].saved_icon.as_deref(), Some(&b"gold"[..]));
+    app.sync_fields();
+    let groups = app.core.cx.target_groups();
+    let icons = groups[0].cells.iter().map(|(_, cell)| cell.variants.len());
+    assert_eq!(
+        icons.collect::<Vec<_>>(),
+        [2, 1],
+        "both icons, then the one"
+    );
+    let gold = &groups[0].cells[1].1;
+    assert_eq!(gold.name, "Bag~Gold");
+    assert_eq!(&*gold.variants[0], b"gold");
 }
 
 /// An items field's picker (`fields.md`): a click on a cell picks its
@@ -131,6 +141,87 @@ fn the_items_picker_is_a_grid_that_toggles_and_stays_open() {
         let picked: Vec<_> = picked.iter().map(|wire| ItemRef::parse(wire)).collect();
         assert_eq!(search.targets, picked, "after {cell}");
     }
+}
+
+/// An Image Search's form shows its items only as icons, and what has no
+/// item as a chip; a click drops either, and an item a tag brings in stays
+/// (`fields.md`).
+#[test]
+fn a_click_on_a_target_drops_it_and_a_variable_is_a_chip() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    commit_item(&mut app, game, "Bag");
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    edit_action(&mut app, |action| match &mut action.kind {
+        ActionKind::ImageSearch(search) => {
+            search.targets = ["Game~Bag", "{loot}", "Game~Gone"]
+                .map(ItemRef::parse)
+                .to_vec();
+        }
+        other => panic!("expected Image Search, got {other:?}"),
+    });
+    app.sync_fields();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let mut left = vec!["Game~Bag", "{loot}", "Game~Gone"];
+    for target in ["Bag", "{loot}", "Game~Gone"] {
+        harness.click_label(target);
+        harness.run_steps(2);
+        left.remove(0);
+        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
+            panic!("expected Image Search");
+        };
+        let wires: Vec<_> = search.targets.iter().map(ItemRef::to_wire).collect();
+        assert_eq!(wires, left, "after a click on {target}");
+    }
+    for key in "{loot}".chars() {
+        harness.type_into_text_box("Items by name", &key.to_string());
+        harness.run_steps(2);
+    }
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    assert!(harness.has_label("{loot}"), "a typed variable is a chip");
+}
+
+/// Typing a tag filter offers the tags items have; picking one adds it
+/// with the sign that was typed (`fields.md`).
+#[test]
+fn a_tag_filter_offers_the_items_tags() {
+    use sqyre_ui::ViewCx as _;
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    for (name, tag) in [("Bag", "rare"), ("Rope", "Rare"), ("Sword", "holy")] {
+        let library = app.core.library.handle.library();
+        let into = InProgram {
+            program: library.target::<kind::Program>(game).expect("Game"),
+            at: (),
+            name: EntityName::<kind::Item>::new(name),
+        };
+        let item = Item {
+            tags: vec![TagName::new(tag)],
+            ..Item::default()
+        };
+        assert!(app
+            .core
+            .commit(vec![Op::create::<Item>(into, item)], &Path::root()));
+    }
+    app.refresh_derived();
+    assert_eq!(app.core.cx.item_tags(), ["holy", "Rare"]);
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    for key in "-ra".chars() {
+        harness.type_into_text_box("Tags", &key.to_string());
+        harness.run_steps(2);
+    }
+    harness.click_label("Rare");
+    harness.run_steps(2);
+    let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
+        panic!("expected Image Search");
+    };
+    assert_eq!(search.target_tags, [TagFilter::new("-rare")]);
 }
 
 /// The item grid (`lists.md`): a cell per item, whether or not

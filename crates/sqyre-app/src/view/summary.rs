@@ -183,7 +183,12 @@ fn summary_params(action: &Action) -> (Vec<String>, Vec<(String, String)>) {
         .variable_bindings()
         .into_iter()
         .filter(|binding| binding.role == sqyre_domain::BindingRole::Value)
-        .map(|binding| (binding.name.as_str().to_string(), binding.pill_label()))
+        .map(|binding| {
+            (
+                format!("{{{}}}", binding.name.as_str()),
+                binding.pill_label(),
+            )
+        })
         .collect();
     let pills = params
         .iter()
@@ -420,7 +425,9 @@ fn format_float(value: f64) -> String {
 fn field_summary_text(spec: &FieldSpec, value: FieldRef<'_>) -> String {
     match value {
         FieldRef::Text(text) | FieldRef::Name(text) | FieldRef::Ref(text, _) => text.to_string(),
-        FieldRef::Output(text, _) => text.to_string(),
+        // Named as a reference, which shows as a chip (`fields.md`).
+        FieldRef::Output(text, _) if !text.trim().is_empty() => format!("{{{text}}}"),
+        FieldRef::Output(..) => String::new(),
         FieldRef::Bool(true) | FieldRef::OptionalBool(Some(true)) => spec.label.to_string(),
         FieldRef::Bool(false)
         | FieldRef::OptionalBool(Some(false))

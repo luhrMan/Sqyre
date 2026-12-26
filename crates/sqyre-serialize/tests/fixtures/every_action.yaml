@@ -42,11 +42,11 @@ root:
       - f2
   - type: imagesearch
     name: img
+    targettags:
+    - loot
     targets:
     - Prog~Item A
     - Prog~Item B
-    targettags:
-    - loot
     tolerance: 0.8
     blur: 3
     matchscalepercent: 50

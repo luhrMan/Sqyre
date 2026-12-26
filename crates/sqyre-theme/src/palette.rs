@@ -346,7 +346,13 @@ mod tests {
     #[test]
     fn pills_and_their_chips_read() {
         let p = Palette::brand();
-        for fill in [p.accent, p.var_ref, p.action_pastels.warning] {
+        for fill in [
+            p.accent,
+            p.var_ref,
+            p.action_pastels.warning,
+            p.run_start.text_fill(),
+            p.run_stop.text_fill(),
+        ] {
             let text = fill.readable_on();
             assert!(fill.contrast_ratio(&text) >= 4.5, "{fill:?} under {text:?}");
         }

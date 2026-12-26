@@ -102,6 +102,17 @@ impl Color {
         self.at_peak(255)
     }
 
+    /// This hue as a fill behind [`TEXT_STRONG`]: no brighter than lets
+    /// the text read (4.5 to 1).
+    pub fn text_fill(&self) -> Self {
+        let top = self.r.max(self.g).max(self.b);
+        (0..=top)
+            .rev()
+            .map(|peak| self.at_peak(peak))
+            .find(|fill| fill.contrast_ratio(&TEXT_STRONG) >= 4.5)
+            .unwrap_or(*self)
+    }
+
     /// Relative luminance (WCAG), alpha ignored.
     pub fn luminance(&self) -> f32 {
         fn linear(v: u8) -> f32 {

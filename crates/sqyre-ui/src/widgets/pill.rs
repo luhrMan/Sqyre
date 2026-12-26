@@ -99,6 +99,53 @@ impl<'a> Pill<'a> {
     }
 }
 
+/// The fill of a `{variable}` chip: its own for a `known` variable, the
+/// warning's for an unknown one (`layout.md`).
+pub(crate) fn chip_fill(theme: &Theme, known: bool) -> Color {
+    let palette = theme.palette();
+    if known {
+        palette.var_ref
+    } else {
+        palette.action_pastels.warning
+    }
+}
+
+/// `runs` as a wrapping line of text, its references as chips
+/// (`fields.md`).
+pub(crate) fn chip_line(ui: &mut egui::Ui, theme: &Theme, runs: &[PillRun]) {
+    if let [PillRun::Text(text)] = runs {
+        ui.label(text);
+        return;
+    }
+    crate::layout::centred_wrapped_row(ui, |ui| {
+        for run in runs {
+            match run {
+                PillRun::Text(text) => {
+                    ui.label(text);
+                }
+                PillRun::Reference { name, known } => {
+                    Pill::new(name, chip_fill(theme, *known)).show(ui, theme);
+                }
+            }
+        }
+    });
+}
+
+/// A pill that is a button, `name` its accessible name.
+pub(crate) fn pressable_pill(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    text: &str,
+    fill: Color,
+    name: &str,
+) -> egui::Response {
+    let pill = Pill::new(text, fill)
+        .show(ui, theme)
+        .interact(egui::Sense::click());
+    super::labeled(&pill, egui::Role::Button, true, name);
+    pill
+}
+
 /// One pill for each entry of `value`, removing it when clicked.
 /// Returns whether one was removed.
 pub(crate) fn removable_pills<T>(
@@ -111,16 +158,83 @@ pub(crate) fn removable_pills<T>(
     for (index, entry) in value.iter().enumerate() {
         let text = format!("{}  \u{d7}", spell(entry));
         let remove = format!("Remove {}", spell(entry));
-        let pill = Pill::new(&text, theme.palette().accent)
-            .show(ui, theme)
-            .interact(egui::Sense::click());
+        let pill = pressable_pill(ui, theme, &text, theme.palette().accent, &remove);
         crate::surface::tip(ui, &pill, &remove);
-        super::labeled(&pill, egui::Role::Button, true, &remove);
         if pill.clicked() {
             removed = Some(index);
         }
     }
     removed.map(|index| value.remove(index)).is_some()
+}
+
+/// What a tag filter's menu does.
+#[derive(Clone, Copy)]
+enum FilterPick {
+    Flip,
+    Remove,
+}
+
+/// One pill for each tag filter of `value`, green for an included tag
+/// and red for an excluded one (`fields.md`). A click turns one into the
+/// other; its menu does too, or removes it. Returns whether any changed.
+pub(crate) fn filter_pills(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    value: &mut Vec<sqyre_domain::TagFilter>,
+) -> bool {
+    use super::icon::glyph;
+    use super::list::{menu_pick, row_menu_open, MenuItem};
+    let mut picked = None;
+    for (index, filter) in value.iter().enumerate() {
+        let tint = crate::TargetTint::of(filter);
+        let Some(colors) = tint.colors(theme) else {
+            continue;
+        };
+        let (does, flips, icon) = if filter.is_include() {
+            ("Includes", "Exclude", glyph::MINUS)
+        } else {
+            ("Excludes", "Include", glyph::PLUS)
+        };
+        let tag = filter.tag().as_str();
+        let text = format!("{}{tag}", tint.sign());
+        let name = format!("{does} {tag}");
+        let pill = pressable_pill(ui, theme, &text, colors.line.text_fill(), &name);
+        crate::surface::tip(ui, &pill, &name);
+        if pill.clicked() {
+            picked = Some((index, FilterPick::Flip));
+        }
+        let (open, anchor) =
+            row_menu_open(ui, pill.rect, pill.secondary_clicked(), pill.has_focus());
+        let items = [
+            MenuItem {
+                command: FilterPick::Flip,
+                label: flips,
+                icon: super::icon::ActionIconSpec::Glyph(icon),
+                kind: super::ButtonKind::Neutral,
+            },
+            MenuItem {
+                command: FilterPick::Remove,
+                label: "Remove",
+                icon: super::icon::ActionIconSpec::Glyph(glyph::TRASH),
+                kind: super::ButtonKind::Danger,
+            },
+        ];
+        let id = ui.make_persistent_id(("tag-filter", tag));
+        if let Some(pick) = menu_pick(ui, theme, id, anchor, open, &items) {
+            picked = Some((index, pick));
+        }
+    }
+    match picked {
+        Some((index, FilterPick::Flip)) => {
+            let filter = &value[index];
+            value[index] = sqyre_domain::TagFilter::of(!filter.is_include(), filter.tag());
+        }
+        Some((index, FilterPick::Remove)) => {
+            value.remove(index);
+        }
+        None => {}
+    }
+    picked.is_some()
 }
 
 #[cfg(test)]

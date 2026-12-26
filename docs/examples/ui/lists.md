@@ -16,7 +16,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - An item with several icon variants shows each in turn, one a second, wherever its icon shows in a grid; the cell never changes size.
 - A row may have a row menu of its commands ([shell.md](shell.md)); a destructive one asks first ([surfaces.md](surfaces.md)).
 - **Disable.** Wherever a row can be disabled (list rows, atlas members, actions), Disable keeps it in place, shows it disabled, and skips it wherever it would be used; its menu entry becomes **Enable**, which puts it back.
-- A row may be tinted by what it is (Image Search targets: included items in the run-start tint, excluded in the run-stop tint).
+- A cell may be outlined by what it is (Image Search items: included ones in the run-start colour, excluded ones in the run-stop colour).
 
 ### Order
 

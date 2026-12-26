@@ -37,7 +37,7 @@ use crate::view::macros::{
 };
 use crate::view::overlays::KeyRecordView;
 use actions::Actions;
-pub(crate) use actions::RowChange;
+pub(crate) use actions::{target_groups, RowChange};
 use builders::Builders;
 pub(crate) use builders::{YamlName, YamlSave};
 use key_record::{KeyField, KeyForm, KeyRecorder};

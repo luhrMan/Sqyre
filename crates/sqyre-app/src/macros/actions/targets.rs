@@ -6,11 +6,11 @@ mod tests;
 
 use std::sync::Arc;
 
-use sqyre_domain::{Action, ActionKind, ItemRef, Macro, NameKey};
+use sqyre_domain::{Action, ActionKind, ImageSearch, ItemRef, Macro, NameKey, PROGRAM_DELIMITER};
 use sqyre_persist::Library;
-use sqyre_ui::{Segment, TargetCell, TargetGroup, TargetLook, TargetTint, TreeNode, TreeRow};
+use sqyre_ui::{Segment, TargetCell, TargetGroup, TargetTint, TreeNode, TreeRow};
 
-use crate::catalog::{item_icon, variant_icon, EntityImages};
+use crate::catalog::variant_icon;
 use crate::core::LibraryData;
 use crate::view;
 
@@ -57,59 +57,67 @@ fn catalog_item_refs(library: &sqyre_persist::Library) -> Vec<sqyre_domain::Cata
         .collect()
 }
 
-/// One Image Search's tooltip grids (`action-tree.md`): each
-/// tag filter's items, then the set it will search, all in
-/// search order.
-fn image_search_targets(
-    search: &sqyre_domain::ImageSearch,
-    library: &sqyre_persist::Library,
-    icons: &EntityImages,
-) -> Arc<[TargetGroup]> {
+/// The items an Image Search looks for, in groups (`action-tree.md`):
+/// each tag filter's items, then the set it will search, all in search
+/// order.
+pub(crate) fn target_groups(search: &ImageSearch, data: &LibraryData) -> Arc<[TargetGroup]> {
+    let library = data.handle.library();
+    let icons = &data.images;
     let catalog = catalog_item_refs(library);
     let item_of = |target: &sqyre_domain::ItemTarget| {
         let items = &library.program(target.item.program.key())?.items;
         let id = items.id(target.item.name.key())?;
         items.by_id(id).map(|(_, item)| (id, item))
     };
-    let cell = |target: ItemRef| {
+    let cell = |target: &ItemRef| {
         let ItemRef::Item(target) = target else {
             return None;
         };
-        let found = item_of(&target);
-        let variants = found.and_then(|(id, _)| match &target.variant {
+        let (id, item) = item_of(target)?;
+        let name = target.item.name.as_str();
+        let (name, variants) = match &target.variant {
             // A target naming one variant searches only that one.
-            Some(only) => Some(Arc::from([variant_icon(library, icons, id, only)?])),
-            None => icons.get(&Segment::Item(id)).cloned(),
-        });
-        Some(TargetCell {
-            name: target.item.name.as_str().to_string(),
-            tint: tint_for_tags(
-                found.map_or(&[], |(_, item)| item.tags.as_slice()),
-                &search.target_tags,
+            Some(only) => (
+                format!("{name}{PROGRAM_DELIMITER}{}", only.as_str()),
+                variant_icon(library, icons, id, only).map(|icon| Arc::from([icon])),
             ),
+            None => (name.to_string(), icons.get(&Segment::Item(id)).cloned()),
+        };
+        Some(TargetCell {
+            name,
+            tint: tint_for_tags(&item.tags, &search.target_tags),
             variants: variants.unwrap_or_default(),
         })
     };
-    let cells = |targets: Vec<ItemRef>| -> Vec<TargetCell> {
+    let group = |title: &str, tint, targets: Vec<ItemRef>| {
         let infos: Vec<sqyre_domain::ItemSortInfo> = targets
             .into_iter()
             .map(|target| {
                 let item = match &target {
                     ItemRef::Item(found) => item_of(found).map(|(_, item)| item),
-                    _ => None,
+                    ItemRef::Var(_) | ItemRef::Malformed(_) => None,
                 };
                 sqyre_domain::ItemSortInfo::new(target, item)
             })
             .collect();
-        sqyre_domain::ordered_item_targets(
+        let mut group = TargetGroup {
+            title: title.to_string(),
+            tint,
+            cells: Vec::new(),
+            others: Vec::new(),
+        };
+        for target in sqyre_domain::ordered_item_targets(
             &infos,
             search.sort_by,
             search.sort_then,
             &search.tag_priority,
-        )
-        .into_iter()
-        .filter_map(cell)
-        .collect()
+        ) {
+            match cell(&target) {
+                Some(cell) => group.cells.push((target, cell)),
+                None => group.others.push(target),
+            }
+        }
+        group
     };
     let filters = search.target_tags.iter().filter(|f| !f.is_blank());
     let mut groups: Vec<TargetGroup> = filters
@@ -119,64 +127,17 @@ fn image_search_targets(
                     && (!filter.is_include()
                         || sqyre_domain::item_matches_tag_filters(&item.tags, &search.target_tags))
             });
-            TargetGroup {
-                title: filter.tag().as_str().to_string(),
-                tint: if filter.is_include() {
-                    TargetTint::Include
-                } else {
-                    TargetTint::Exclude
-                },
-                cells: cells(
-                    members
-                        .map(|item| ItemRef::Item(item.target.clone()))
-                        .collect(),
-                ),
-            }
+            let members = members.map(|item| ItemRef::Item(item.target.clone()));
+            let tint = TargetTint::of(filter);
+            group(filter.tag().as_str(), tint, members.collect())
         })
         .collect();
-    let searched = cells(sqyre_domain::expand_image_search_targets(
-        &search.targets,
-        &search.target_tags,
-        &catalog,
-    ));
+    let searched =
+        sqyre_domain::expand_image_search_targets(&search.targets, &search.target_tags, &catalog);
     if !searched.is_empty() {
-        groups.push(TargetGroup {
-            title: "Items".to_string(),
-            tint: TargetTint::None,
-            cells: searched,
-        });
+        groups.push(group("Items", TargetTint::None, searched));
     }
     groups.into()
-}
-
-/// The looks of an Image Search's picked targets, aligned by index for the
-/// form's rows (`action-tree.md`). `None` for another action.
-pub(super) fn looks(action: &Action, data: &LibraryData) -> Option<Vec<TargetLook>> {
-    let ActionKind::ImageSearch(search) = &action.kind else {
-        return None;
-    };
-    let library = data.handle.library();
-    let look = |target: &ItemRef| match target {
-        ItemRef::Item(found) => {
-            let program = found.item.program.key();
-            let items = library.program(program).map(|program| &program.items);
-            let id = items.and_then(|items| items.id(found.item.name.key()));
-            let item = id.and_then(|id| items?.by_id(id));
-            let icon = id.and_then(|id| match &found.variant {
-                Some(only) => variant_icon(library, &data.images, id, only),
-                None => item_icon(library, &data.images, id),
-            });
-            TargetLook {
-                tint: tint_for_tags(
-                    item.map_or(&[], |(_, item)| item.tags.as_slice()),
-                    &search.target_tags,
-                ),
-                saved_icon: icon.or_else(|| data.program_icons.get(program).cloned()),
-            }
-        }
-        ItemRef::Var(_) | ItemRef::Malformed(_) => TargetLook::default(),
-    };
-    Some(search.targets.iter().map(look).collect())
 }
 
 /// The rows of the tree of `macro_` (`action-tree.md`), each Image Search's
@@ -194,7 +155,7 @@ pub(super) fn tree_rows(macro_: &Macro, data: &LibraryData) -> Vec<TreeRow> {
             continue;
         };
         if let ActionKind::ImageSearch(search) = &action.kind {
-            row.targets_tip = image_search_targets(search, library, &data.images);
+            row.targets_tip = target_groups(search, data);
         }
         row.program_icon = action_program_icon(action, library, &data.program_icons);
     }

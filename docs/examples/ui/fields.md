@@ -9,15 +9,16 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Editing
 
 - A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
-- A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item reference with the item's own icon, or the named variant's ([lists.md](lists.md)).
+- A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item option in a picker with the item's own icon ([lists.md](lists.md)).
 - A number shows its value with its unit, to type or drag, then the brand S split into its two strokes in the accent colour: the upper increases the value and the lower decreases it. Typing, dragging and stepping stay in the field's range; a stored value outside it shows as it is until edited.
 - A field that holds tags is an entry box followed by one pill for each tag ([layout.md](layout.md)), wrapping when the row is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
+- A tag filter field is the same, but its pills say what they do: green with a `+` for a tag it includes, red with a `−` for one it excludes. Clicking a pill turns one into the other; its menu (right-click or Shift+F10) does too, or removes it. A tag is filtered on once: typing it again with the other sign changes its pill. While a tag is typed, the tags items have are offered below the box.
 
 ### Alignment
 
 - Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark stands after the pair ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
 - A keys field leads its row with that field's icon, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
-- An items field leads its stack with that field's icon, then stacks each item as its own pair with that item's remove, then the field's add picker; each pair shares one vertical centre with its remove ([layout.md](layout.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
+- An items field leads with that field's icon, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them its items show only as icons, in cells of the item grid ([lists.md](lists.md)); a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
 
 ### Checks
 
@@ -46,14 +47,18 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A reference to a variable the macro does not know is a warning, shown on the field and in its tooltip; it never stops a save.
 - A point, search-area or cells field holds a reference ([entities.md](entities.md#references)) or exactly one `{variable}` whose value is read as a reference when the macro runs; a variable inside other text (`Game~{name}`) is not accepted.
 - Variable names compare as names do ([entities.md](entities.md#names)): `{count}`, `{COUNT}` and `{ Count }` are one variable, and a name Sqyre sets while running is reserved in any case.
-- Pills that show a value holding references draw each reference as a chip, with the unknown-variable warning colour where it applies.
+- A variable shows as a chip wherever a value holds one, with the unknown-variable warning colour where it applies: in a pill, a tooltip, the text box it is typed in, an items field, a Prompt's question and the runtime and built-in lists of the Variables view. A variable an action writes to is a chip in its pills and tooltip too. The YAML and AI builders show plain text.
 
 ## Examples
 
 - the one where an Image Search's Blur is stepped → the S's upper stroke stands right above its lower one, the upper adds 1 and the lower takes it back
   `Test: crates/sqyre-ui/src/test.rs::a_number_entry_steps_by_the_split_s`
-- the one where "+Big Farm" is typed into a tags field twice, each ended by a comma, then "-raid night" and the field is left → it shows two pills, and clicking the first leaves only "-raid night"; macro and item tags, tag priority and tag filters all do so
+- the one where "+Big Farm" is typed into a tags field twice, each ended by a comma, then "-raid night" and the field is left → it shows two pills, and clicking the first leaves only "-raid night"; macro and item tags and tag priority all do so
   `Test: crates/sqyre-ui/src/test.rs::every_tags_field_takes_several_tags_as_pills`
+- the one where "+Big Farm", "-holy" and "-big farm" are typed as tag filters → there is one pill for each tag, both excluding; a click on holy includes it, and big farm's menu removes it
+  `Test: crates/sqyre-ui/src/test.rs::a_tag_filters_pill_flips_and_its_menu_removes_it`
+- the one where "-ra" is typed as a tag filter and items are tagged "rare" and "Rare" → "Rare" is offered once, and picking it excludes it
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::a_tag_filter_offers_the_items_tags`
 - the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
   `Test: crates/sqyre-app/src/data/draft/tests.rs::enter_adds_each_of_a_programs_tags`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
@@ -127,7 +132,11 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/view/summary/tests.rs::an_empty_list_reads_not_set_or_is_left_out`
 - the one where an Image Search's Items picker is open over Bag and Rope, and Bag, Rope and Bag again are clicked → the grid stays open throughout, and only Rope is picked
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_is_a_grid_that_toggles_and_stays_open`
-- the one where Bag has Gold and Original icons → Bag's option, palette jump and Image Search row lead with Original, and a row naming `Game~Bag~Gold` leads with Gold
+- the one where an Image Search holds Bag, `{loot}` and an item that is gone → Bag is an icon and the others are chips, a click on each drops it, and typing `{loot}` adds it again
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::a_click_on_a_target_drops_it_and_a_variable_is_a_chip`
+- the one where an overlay button shows while Gem is on screen → its form shows Gem's icon, and none of the selected action's items
+  `Test: crates/sqyre-app/src/data/draft/tests.rs::an_overlay_buttons_items_are_icons`
+- the one where Bag has Gold and Original icons → Bag's option and palette jump lead with Original, and in an Image Search's items Bag shows both and `Game~Bag~Gold` only Gold
   `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
 - the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too
   `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
@@ -136,6 +145,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
 - the one where a field ends in a dollar brace or a double brace → no suggestion opens
   `Test: crates/sqyre-ui/src/widgets/combo.rs::unfinished_tokens_open_and_close_by_the_rules`
+- the one where a text box holds "{SCORE} + {gone}" and score is known → each reference has a chip, gone's in the warning colour
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::an_editors_references_have_chips`
 - the one where a Set row's pill reads "{score} + {missing}" with score declared → score chips as a known reference and missing in the warning colour, the pill's own text unchanged
   `Test: crates/sqyre-ui/src/widgets/pill.rs::pill_runs_split_references_and_mark_the_unknown`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_pills_with_variable_references_paint_as_chips`

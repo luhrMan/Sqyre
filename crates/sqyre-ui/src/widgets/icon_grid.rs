@@ -5,7 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqyre_theme::{Line, Radius, Size, Theme};
+use sqyre_domain::ItemRef;
+use sqyre_theme::{Color, Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
 use super::image_view::ImageKind;
@@ -17,7 +18,7 @@ use crate::{RefOption, TargetTint};
 /// variants in name order, or another's one image.
 pub type ItemVariants = Arc<[Arc<[u8]>]>;
 
-/// One cell of an Image Search tooltip grid.
+/// One item as a cell of an icon grid.
 #[derive(Clone, Debug)]
 pub struct TargetCell {
     pub name: String,
@@ -25,13 +26,53 @@ pub struct TargetCell {
     pub variants: ItemVariants,
 }
 
-/// One titled grid of an Image Search tooltip (`action-tree.md`):
+/// One titled grid of an Image Search's items (`action-tree.md`):
 /// a tag filter's items, or the whole set it will search.
 #[derive(Clone, Debug)]
 pub struct TargetGroup {
     pub title: String,
     pub tint: TargetTint,
-    pub cells: Vec<TargetCell>,
+    pub cells: Vec<(ItemRef, TargetCell)>,
+    /// The references that no item answers, a `{variable}` among them:
+    /// they have no icon.
+    pub others: Vec<ItemRef>,
+}
+
+impl TargetTint {
+    /// How `filter` tints the items with its tag.
+    pub fn of(filter: &sqyre_domain::TagFilter) -> Self {
+        if filter.is_include() {
+            Self::Include
+        } else {
+            Self::Exclude
+        }
+    }
+
+    /// The sign before a tag tinted so.
+    pub(crate) fn sign(self) -> &'static str {
+        match self {
+            Self::Include => "+",
+            Self::Exclude => "\u{2212}",
+            Self::None => "",
+        }
+    }
+
+    /// The colours of what is tinted so (`action-tree.md`).
+    pub(crate) fn colors(self, theme: &Theme) -> Option<TintColors> {
+        let palette = theme.palette();
+        let (line, wash) = match self {
+            Self::Include => (palette.run_start, palette.run_start_tint),
+            Self::Exclude => (palette.run_stop, palette.run_stop_tint),
+            Self::None => return None,
+        };
+        Some(TintColors { line, wash })
+    }
+}
+
+/// A tint's own colour, and its wash behind a group.
+pub(crate) struct TintColors {
+    pub line: Color,
+    pub wash: Color,
 }
 
 /// The grid rows one tooltip group shows before it says how many
@@ -83,8 +124,8 @@ pub(crate) fn paint_cell(
     }
     let visuals = ui.style().interact_selectable(response, selected);
     let pen = Pen::new(ui.painter());
-    let stroke = match tint_color(theme, *tint) {
-        Some(color) => pen.stroke(Points::from(Line::Mark), color),
+    let stroke = match tint.colors(theme) {
+        Some(tint) => pen.stroke(Points::from(Line::Mark), to_egui_color(tint.line)),
         None => visuals.bg_stroke,
     };
     pen.rect(
@@ -213,53 +254,98 @@ pub(crate) fn tip_cell_side(ui: &egui::Ui, count: usize) -> f32 {
         .clamp(Size::TipCell.points(), Size::GridCell.points())
 }
 
-/// One tooltip group: its tinted title and count, then its cells
-/// `side` wide.
+/// One group: its tinted title and count, its cells `side` wide, then a
+/// chip for each of its others; a tag's in a card of its tint. In a form,
+/// `picked` are the field's own items: the one clicked is returned.
 pub(crate) fn target_group(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
     group: &TargetGroup,
     side: f32,
-) {
-    let sign = match group.tint {
-        TargetTint::Include => "+",
-        TargetTint::Exclude => "−",
-        TargetTint::None => "",
+    known: &sqyre_domain::KnownVariableNames,
+    picked: Option<&[ItemRef]>,
+) -> Option<ItemRef> {
+    let mut clicked = None;
+    let mut contents = |ui: &mut egui::Ui| {
+        clicked = group_contents(ui, textures, theme, group, side, known, picked);
     };
+    match group.tint.colors(theme) {
+        Some(tint) => super::card::tinted_card(ui, theme, tint.wash, tint.line, contents),
+        None => contents(ui),
+    }
+    clicked
+}
+
+fn group_contents(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    group: &TargetGroup,
+    side: f32,
+    known: &sqyre_domain::KnownVariableNames,
+    picked: Option<&[ItemRef]>,
+) -> Option<ItemRef> {
+    let mut clicked = None;
     let total = group.cells.len();
-    let title = egui::RichText::new(format!("{sign}{} ({total})", group.title));
-    ui.label(match tint_color(theme, group.tint) {
-        Some(color) => title.color(color),
+    let count = total + group.others.len();
+    let title = egui::RichText::new(format!("{}{} ({count})", group.tint.sign(), group.title));
+    ui.label(match group.tint.colors(theme) {
+        Some(tint) => title.color(to_egui_color(tint.line)),
         None => title,
     });
-    let cols = columns(
-        ui.spacing().tooltip_width,
-        side,
-        ui.spacing().item_spacing.x,
-    );
-    let shown = total.min(cols * TIP_ROWS);
+    // A tooltip has its own width and cannot scroll; a form has both.
+    let (width, rows) = match picked {
+        None => (ui.spacing().tooltip_width, TIP_ROWS),
+        Some(_) => (ui.available_width(), usize::MAX),
+    };
+    let cols = columns(width, side, ui.spacing().item_spacing.x);
+    let shown = total.min(cols.saturating_mul(rows));
     for row in group.cells[..shown].chunks(cols) {
         crate::layout::centred_row(ui, |ui| {
-            for cell in row {
-                let (_, response) =
-                    ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::hover());
+            for (target, cell) in row {
+                let own = picked.is_some_and(|picked| picked.contains(target));
+                let sense = if own {
+                    egui::Sense::click()
+                } else {
+                    egui::Sense::hover()
+                };
+                let (_, response) = ui.allocate_exact_size(egui::Vec2::splat(side), sense);
                 paint_cell(ui, textures, theme, &response, cell, false);
+                if picked.is_some() {
+                    let (name, icon) = (Some(cell.name.as_str()), ImageKind::Icon);
+                    image_tip(ui, textures, theme, &response, name, &cell.variants, icon);
+                }
+                if response.clicked() {
+                    clicked = Some(target.clone());
+                }
             }
         });
     }
     if shown < total {
         ui.label(format!("+{} more", total - shown));
     }
-}
-
-/// The outline and title colour of `tint` (`action-tree.md`).
-fn tint_color(theme: &Theme, tint: TargetTint) -> Option<egui::Color32> {
-    match tint {
-        TargetTint::Include => Some(to_egui_color(theme.palette().run_start)),
-        TargetTint::Exclude => Some(to_egui_color(theme.palette().run_stop)),
-        TargetTint::None => None,
+    if !group.others.is_empty() {
+        crate::layout::centred_wrapped_row(ui, |ui| {
+            for target in &group.others {
+                let wire = target.to_wire();
+                let (text, known) = match target {
+                    ItemRef::Var(name) => (
+                        name.as_str(),
+                        sqyre_domain::is_known_variable(known, name.key()),
+                    ),
+                    ItemRef::Item(_) | ItemRef::Malformed(_) => (wire.as_str(), false),
+                };
+                let fill = super::pill::chip_fill(theme, known);
+                if picked.is_none() {
+                    super::pill::Pill::new(text, fill).show(ui, theme);
+                } else if super::pill::pressable_pill(ui, theme, text, fill, &wire).clicked() {
+                    clicked = Some(target.clone());
+                }
+            }
+        });
     }
+    clicked
 }
 
 #[cfg(test)]

@@ -160,11 +160,6 @@ struct Rows {
     success_color: egui::Color32,
     /// The pill fill (the palette's accent).
     pill_fill: Color,
-    /// A known variable reference's chip fill (`fields.md`).
-    var_ref: Color,
-    /// An unknown variable reference's chip fill: the warning that
-    /// reads on the pill's own fill.
-    warning: Color,
     /// The selected macro's known variable names: a pill
     /// reference chips known or unknown against them.
     known: sqyre_domain::KnownVariableNames,
@@ -213,8 +208,6 @@ impl Rows {
         let targets_tip = row.targets_tip.clone();
         let program_tex = self.program_icons.get(&row.node).copied();
         let pill_fill = self.pill_fill;
-        let var_ref = self.var_ref;
-        let warning = self.warning;
         let known = self.known.clone();
         move |ui: &mut egui::Ui, textures: &mut TextureStore, theme: &Theme| {
             let label = label.clone();
@@ -250,7 +243,7 @@ impl Rows {
                                 super::pill::PillRun::Text(text) => (text.clone(), None),
                                 super::pill::PillRun::Reference { name, known } => (
                                     name.clone(),
-                                    Some(chip_colors(if *known { var_ref } else { warning })),
+                                    Some(chip_colors(super::pill::chip_fill(theme, *known))),
                                 ),
                             };
                             let fg = chip.map_or(pill_fg, |(_, fg)| fg);
@@ -384,13 +377,16 @@ impl Rows {
             if !on_mark && (!tip.is_empty() || !targets_tip.is_empty()) {
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     for (label, value) in &tip {
-                        ui.label(format!("{label}: {value}"));
+                        let line = format!("{label}: {value}");
+                        super::pill::chip_line(ui, theme, &super::pill::pill_runs(&line, &known));
                     }
                     // One cell size for every grid, by the longest.
                     let longest = targets_tip.iter().map(|group| group.cells.len()).max();
                     let side = super::icon_grid::tip_cell_side(ui, longest.unwrap_or(0));
                     for group in targets_tip.iter() {
-                        super::icon_grid::target_group(ui, textures, theme, group, side);
+                        super::icon_grid::target_group(
+                            ui, textures, theme, group, side, &known, None,
+                        );
                     }
                 });
             }
@@ -978,8 +974,6 @@ pub(crate) fn tree_view(
         text_color: ui.visuals().text_color(),
         success_color: to_egui_color(palette.success),
         pill_fill: palette.accent,
-        var_ref: palette.var_ref,
-        warning: palette.action_pastels.warning,
         known: known.clone(),
         selected: selected.first().copied(),
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),

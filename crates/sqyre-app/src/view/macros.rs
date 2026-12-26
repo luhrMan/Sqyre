@@ -641,11 +641,11 @@ impl View for VariablesCenterView<'_> {
             cx.text("No runtime variables");
         }
         for (name, value) in self.runtime {
-            cx.text(&format!("{name} = {value}"));
+            cx.variable_line("", name, &format!("= {value}"));
         }
         cx.text("Built-ins");
         for (name, description) in self.builtins {
-            cx.text(&format!("{name} — {description}"));
+            cx.variable_line("", name, &format!("— {description}"));
         }
     }
 }

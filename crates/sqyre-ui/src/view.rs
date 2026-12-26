@@ -32,7 +32,7 @@ pub trait View {
 
 /// What one frame's rendering may ask: what
 /// problems sit at a path, and which references a picker may offer.
-/// How a tag filter tints one Image Search target row
+/// How a tag filter tints an item, or the group of its items
 /// (`action-tree.md`): included by a `+` filter, excluded by a
 /// `-` filter, or neither (a picked item a filter does not
 /// mention).
@@ -42,14 +42,6 @@ pub enum TargetTint {
     None,
     Include,
     Exclude,
-}
-
-/// How one picked Image Search target's form row looks: its tint
-/// (`action-tree.md`) and its saved icon (`fields.md`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct TargetLook {
-    pub tint: TargetTint,
-    pub saved_icon: Option<std::sync::Arc<[u8]>>,
 }
 
 /// Which side panel a `panel_open` question asks about
@@ -158,10 +150,16 @@ pub trait ViewCx: Send + Sync {
         None
     }
 
-    /// How the selected Image Search action's picked targets look,
-    /// aligned by index with its targets list. Default: plain.
-    fn target_looks(&self) -> Vec<TargetLook> {
-        Vec::new()
+    /// The items of the open form's items field, as they are grouped
+    /// (`fields.md`). Default: none.
+    fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {
+        std::sync::Arc::default()
+    }
+
+    /// Every tag an item has, for a tag filter's completion. Default:
+    /// none.
+    fn item_tags(&self) -> &[String] {
+        &[]
     }
 
     /// The recorded geometry of the search area `coord` names, when
@@ -334,9 +332,8 @@ pub struct FrameCx {
     form_scope: Option<(Path, Path)>,
     /// The selected macro's known variable spellings, for completion.
     variables: Vec<String>,
-    /// The selected Image Search action's picked targets' looks, aligned
-    /// by index.
-    looks: Vec<TargetLook>,
+    /// The items of the open form's items field, as they are grouped.
+    target_groups: std::sync::Arc<[crate::TargetGroup]>,
     /// The app's looks at monitors, for the canvases drawn over them.
     monitor_looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
     /// The connected monitors, for the fields that name one.
@@ -354,6 +351,8 @@ pub struct LibraryCx {
     pub options: RefOptions,
     /// The recorded points and search areas, for the canvases.
     pub geometries: crate::widgets::coord::CoordGeometries,
+    /// Every tag an item has, in name order.
+    pub item_tags: Vec<String>,
     /// Every bound program's saved process icon by name key.
     pub program_icons: std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>,
 }
@@ -392,7 +391,7 @@ impl FrameCx {
             panels: (true, true),
             form_scope: None,
             variables: Vec::new(),
-            looks: Vec::new(),
+            target_groups: std::sync::Arc::default(),
             monitor_looks: Vec::new(),
             monitors: Vec::new(),
             window: parking_lot::Mutex::default(),
@@ -441,10 +440,10 @@ impl FrameCx {
         self.monitors = monitors;
     }
 
-    /// Set the selected Image Search action's picked targets'
-    /// looks, aligned by index (the app's derived data).
-    pub fn set_target_looks(&mut self, looks: Vec<TargetLook>) {
-        self.looks = looks;
+    /// Set the items of the open form's items field, as they are
+    /// grouped (the app's derived data).
+    pub fn set_target_groups(&mut self, groups: std::sync::Arc<[crate::TargetGroup]>) {
+        self.target_groups = groups;
     }
 
     /// Set whether the window hides for an armed capture.
@@ -572,8 +571,12 @@ impl ViewCx for FrameCx {
         self.window.lock().focus_layer
     }
 
-    fn target_looks(&self) -> Vec<TargetLook> {
-        self.looks.clone()
+    fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {
+        self.target_groups.clone()
+    }
+
+    fn item_tags(&self) -> &[String] {
+        &self.library.item_tags
     }
 
     fn area_geometry(
@@ -1104,10 +1107,28 @@ impl<'a> ShowCx<'a> {
         self.cx.variable_names()
     }
 
-    /// The selected Image Search action's picked targets'
-    /// looks, aligned by index (`action-tree.md`).
-    pub fn target_looks(&self) -> Vec<TargetLook> {
-        self.cx.target_looks()
+    /// The selected macro's known variables, for chips (`fields.md`):
+    /// derived by the app, read here.
+    pub(crate) fn known_variables(&self) -> sqyre_domain::KnownVariableNames {
+        let names = self.variable_names().into_iter();
+        sqyre_domain::known_variable_set(names.map(sqyre_domain::EntityName::new))
+    }
+
+    /// A line that names the variable `name`, as a chip between
+    /// `before` and `after` (`fields.md`).
+    pub fn variable_line(&mut self, before: &str, name: &str, after: &str) {
+        use widgets::pill::PillRun;
+        let text = |text: &str| (!text.is_empty()).then(|| PillRun::Text(text.to_string()));
+        let chip = PillRun::Reference {
+            name: name.to_string(),
+            known: true,
+        };
+        let runs: Vec<PillRun> = text(before)
+            .into_iter()
+            .chain([chip])
+            .chain(text(after))
+            .collect();
+        widgets::pill::chip_line(self.ui, self.theme, &runs);
     }
 
     /// A multi-line builder editor with `@` completion
@@ -2106,13 +2127,7 @@ impl<'a> ShowCx<'a> {
         run: &sqyre_ports::HighlightSnapshot,
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();
-        // The selected macro's known variables, for pill chips
-        // (`fields.md`): derived by the app, read here.
-        let known = sqyre_domain::known_variable_set(
-            self.variable_names()
-                .into_iter()
-                .map(sqyre_domain::EntityName::<sqyre_domain::kind::Variable>::new),
-        );
+        let known = self.known_variables();
         let (ui, rest) = self.split();
         ui.push_id(path.clone(), |ui| {
             let tree = widgets::tree::TreeShown {

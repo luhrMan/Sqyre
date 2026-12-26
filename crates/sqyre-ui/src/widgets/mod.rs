@@ -38,14 +38,14 @@ pub(crate) use checkbox::checkbox;
 pub use combo::Choice;
 pub(crate) use combo::{
     at_completion_menu, combo, grid_picker, picker, picker_frameless, picker_slot,
-    var_completion_menu,
+    tag_completion_menu, var_completion_menu, Completion,
 };
 pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{
     list_entry, multiline, multiline_view, multiline_with_at_completion,
     singleline_bounded_frameless, singleline_bounded_frameless_entry,
-    singleline_bounded_frameless_tinted, singleline_bounded_frameless_with_var_completion,
-    singleline_frameless_hinted_response, singleline_response,
+    singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
+    singleline_response, Offers, Variables,
 };
 
 /// The width a bare icon-only button takes (its box and the gap

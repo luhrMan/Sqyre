@@ -60,7 +60,7 @@ fn variables_view_marks_and_gates_a_number_start() {
         "declared row shows"
     );
     assert!(
-        harness.has_label_contains("count = 41"),
+        harness.has_label("count") && harness.has_label("= 41"),
         "runtime row shows"
     );
     assert!(
@@ -144,9 +144,9 @@ fn runtime_variables_keep_their_snapshot_order() {
     harness.run_steps(2);
     harness.click_label("Variables");
     harness.run_steps(2);
-    let zeta = harness.rects_containing("zeta =");
-    let alpha = harness.rects_containing("alpha =");
-    let mid = harness.rects_containing("mid =");
+    let zeta = harness.rects_containing("zeta");
+    let alpha = harness.rects_containing("alpha");
+    let mid = harness.rects_containing("mid");
     assert_eq!(zeta.len(), 1, "zeta row renders");
     assert_eq!(alpha.len(), 1, "alpha row renders");
     assert_eq!(mid.len(), 1, "mid row renders");
@@ -236,11 +236,13 @@ fn builtin_rows_read_name_dash_description() {
     harness.click_label("Variables");
     harness.run_steps(2);
     assert!(
-        harness.has_label("StackMax — Max stack depth for the matched image (Image Search)"),
+        harness.has_label("StackMax")
+            && harness.has_label("— Max stack depth for the matched image (Image Search)"),
         "the built-in row reads name, dash, description"
     );
     assert!(
-        harness.has_label("monitor1Width — Display width in pixels (set at macro start)"),
+        harness.has_label("monitor1Width")
+            && harness.has_label("— Display width in pixels (set at macro start)"),
         "monitor built-ins read the same way"
     );
 }

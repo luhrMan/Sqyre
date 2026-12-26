@@ -172,7 +172,7 @@ pub(crate) fn grid_picker<'o>(
     selected: impl Fn(&RefOption) -> bool,
 ) -> Option<&'o RefOption> {
     let mut picked = None;
-    picker_menu(ui, label, "", true, |ui| {
+    picker_menu(ui, label, "Pick\u{2026}", true, |ui| {
         ui.set_max_width(ui.spacing().tooltip_width);
         picked = super::icon_grid::option_grid(ui, textures, theme, options, selected);
     });
@@ -265,16 +265,55 @@ fn token_suggestions(known: &[String], query: &str) -> Vec<String> {
         .collect()
 }
 
+/// The tag typed into a tag filter, after its sign: its byte index and
+/// the text. A tag that is already one of `known` needs no completing.
+fn unfinished_tag(value: &str, known: &[String]) -> Option<(usize, String)> {
+    let tag = value
+        .trim_start()
+        .trim_start_matches(['+', '-'])
+        .trim_start();
+    let is = |name: &String| sqyre_domain::TagName::new(name) == sqyre_domain::TagName::new(tag);
+    if tag.is_empty() || known.iter().any(is) {
+        return None;
+    }
+    Some((value.len() - tag.len(), tag.to_string()))
+}
+
+/// Completion of a tag filter under its entry box (`fields.md`): the
+/// known tags matching what is typed after the sign. See
+/// [`var_completion_menu`].
+pub(crate) fn tag_completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    known: &[String],
+) -> Completion {
+    let token = unfinished_tag(value, known);
+    completion_menu(ui, anchor, value, token, known, "tag-completion", |tag| {
+        tag.to_string()
+    })
+}
+
+/// What a completion menu did this frame.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Completion {
+    /// A name was picked, which changed the value.
+    pub picked: bool,
+    /// The pointer is on the menu, so a press there leaves the editor
+    /// only to pick.
+    pub hovered: bool,
+}
+
 /// `{variable}` completion under an editor (`fields.md`): while
 /// the value ends in an unfinished `{…`, its matching known
 /// names hang below the editor as a menu; picking one replaces
-/// just that token. Returns whether the value changed.
+/// just that token.
 pub(crate) fn var_completion_menu(
     ui: &mut egui::Ui,
     anchor: &egui::Response,
     value: &mut String,
     known: &[String],
-) -> bool {
+) -> Completion {
     completion_menu(
         ui,
         anchor,
@@ -290,13 +329,13 @@ pub(crate) fn var_completion_menu(
 /// and YAML builders complete `@` the same way): while the value
 /// ends in an unfinished `@…`, its matching known names hang
 /// below the editor; picking one replaces just that token with
-/// `@name`. Returns whether the value changed.
+/// `@name`.
 pub(crate) fn at_completion_menu(
     ui: &mut egui::Ui,
     anchor: &egui::Response,
     value: &mut String,
     known: &[String],
-) -> bool {
+) -> Completion {
     completion_menu(
         ui,
         anchor,
@@ -320,13 +359,13 @@ fn completion_menu(
     known: &[String],
     id_tag: &str,
     wrap: impl Fn(&str) -> String,
-) -> bool {
+) -> Completion {
     let Some((start, query)) = token else {
-        return false;
+        return Completion::default();
     };
     let suggestions = token_suggestions(known, &query);
     if suggestions.is_empty() {
-        return false;
+        return Completion::default();
     }
     let id = ui.make_persistent_id((id_tag, anchor.id));
     // ↑/↓ move the highlighted suggestion, wrapping (lists.md);
@@ -348,9 +387,11 @@ fn completion_menu(
         picked = Some(suggestions[selected].clone());
         surface::close_popups(ui.ctx());
     }
+    let mut hovered = false;
     surface::Surface::context_menu(id, egui::PopupAnchor::ParentRect(anchor.rect), true).show(
         ui,
         |ui| {
+            hovered = ui.ui_contains_pointer();
             for (index, name) in suggestions.iter().enumerate() {
                 let row = ui.add(egui::Button::new(name.clone()).selected(index == selected));
                 if row.clicked() {
@@ -361,11 +402,17 @@ fn completion_menu(
         },
     );
     let Some(name) = picked else {
-        return false;
+        return Completion {
+            picked: false,
+            hovered,
+        };
     };
     let prefix = value[..start].to_string();
     *value = format!("{}{}", prefix, wrap(&name));
-    true
+    Completion {
+        picked: true,
+        hovered,
+    }
 }
 
 #[cfg(test)]
@@ -393,6 +440,14 @@ mod tests {
             None,
             "a closed token opens nothing"
         );
+        let tags = ["Rare".to_string()];
+        assert_eq!(unfinished_tag("-ra", &tags), Some((1, "ra".to_string())));
+        assert_eq!(
+            unfinished_tag("+rare", &tags),
+            None,
+            "a whole tag is finished"
+        );
+        assert_eq!(unfinished_tag("-", &tags), None, "no tag is typed yet");
         assert_eq!(
             unfinished_at_token("ask @sco"),
             Some((4, "sco".to_string())),

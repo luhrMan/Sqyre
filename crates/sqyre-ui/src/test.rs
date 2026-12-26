@@ -3812,7 +3812,7 @@ pub(crate) mod tests {
     /// them, and shows each as a pill that removes it (`fields.md`).
     #[test]
     fn every_tags_field_takes_several_tags_as_pills() {
-        use sqyre_domain::{ImageSearch, Item, ItemSortBy, MacroMeta, TagFilter, TagName};
+        use sqyre_domain::{ImageSearch, Item, ItemSortBy, MacroMeta, TagName};
 
         let tags = |tags: &[TagName]| -> Vec<String> {
             tags.iter().map(|tag| tag.as_str().to_string()).collect()
@@ -3840,14 +3840,34 @@ pub(crate) mod tests {
             want,
             "tag priority"
         );
-        assert_eq!(
-            typed_tags(ImageSearch::default(), "Tags", |search| {
-                let filters = search.target_tags.iter();
-                filters.map(TagFilter::as_str).map(String::from).collect()
-            }),
-            want,
-            "tag filters"
-        );
+    }
+
+    /// A tag filter's pill includes or excludes its tag: a click turns
+    /// one into the other, its menu can remove it, and a tag typed again
+    /// with the other sign changes its pill (`fields.md`).
+    #[test]
+    fn a_tag_filters_pill_flips_and_its_menu_removes_it() {
+        let search = sqyre_domain::ImageSearch::default();
+        let mut harness = Harness::with_size(form_app(search), [900.0, 1600.0]);
+        harness.run_steps(3);
+        let filters = |harness: &Harness<_>| -> Vec<String> {
+            let app: &TestApp<FormRoot<sqyre_domain::ImageSearch>> = harness.state();
+            let filters = app.value.target_tags.iter();
+            filters.map(|filter| filter.as_str().to_string()).collect()
+        };
+        for key in "+Big Farm,-holy,-big farm,".chars() {
+            harness.type_into_text_box("Tags", &key.to_string());
+            harness.run_steps(2);
+        }
+        assert_eq!(filters(&harness), ["-big farm", "-holy"], "one pill a tag");
+        harness.click_label("Excludes holy");
+        harness.run_steps(2);
+        assert_eq!(filters(&harness), ["-big farm", "+holy"], "a click flips");
+        harness.secondary_click_label("Excludes big farm");
+        harness.run_steps(2);
+        harness.click_label("Remove");
+        harness.run_steps(2);
+        assert_eq!(filters(&harness), ["+holy"], "the menu removes");
     }
 
     /// A keys field's pairs, add picker and record share one
@@ -4085,15 +4105,6 @@ pub(crate) mod tests {
                 share_a_centre(icon, rects[0]),
                 "{field}'s icon left its first pair: {icon:?} vs {rects:?}"
             );
-            if field == "Items" {
-                for pair in rects.windows(2) {
-                    assert!(
-                        pair[1][1] > pair[0][3] - 1.0,
-                        "Items pairs did not stack: {rects:?}"
-                    );
-                }
-                continue;
-            }
             for pair in rects.windows(2) {
                 let same_centre = share_a_centre(pair[0], pair[1]);
                 let wrapped = pair[1][1] >= pair[0][3] - 1.0;

@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, EntityId, EntityKind, EntityName, Kind, NameKey, ProgramEntityKind, Resolution,
-    PROGRAM_DELIMITER,
+    kind, shared_spelling, EntityId, EntityKind, EntityName, Kind, NameKey, ProgramEntityKind,
+    Resolution, TagKey, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{DataDir, Library};
 use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
@@ -277,6 +277,19 @@ pub fn build_ref_options(
         (EntityKind::Of(ProgramEntityKind::Mask), masks),
         (EntityKind::Of(ProgramEntityKind::Atlas), atlases),
     ])
+}
+
+/// Every tag an item of `library` has, in name order, each once
+/// (`entities.md`).
+pub fn item_tags(library: &Library) -> Vec<String> {
+    let programs = library.programs().iter();
+    let items = programs.flat_map(|(_, program)| program.items.iter());
+    let mut tags: BTreeMap<TagKey, &str> = BTreeMap::new();
+    for tag in items.flat_map(|(_, item)| &item.tags) {
+        let shown = tags.entry(tag.key().clone()).or_insert(tag.as_str());
+        *shown = shared_spelling(shown, tag.as_str());
+    }
+    tags.into_values().map(str::to_string).collect()
 }
 
 /// One reference option with its saved icon stamped, when it has

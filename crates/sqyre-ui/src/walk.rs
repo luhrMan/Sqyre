@@ -19,7 +19,6 @@ use crate::intent::Intent;
 use crate::layout::{FieldColumns, FieldSpan};
 use crate::path::Segment;
 use crate::problem::ProblemMark;
-use crate::shell::to_egui_color;
 use crate::view::{RefOption, ShowCx};
 use crate::widgets::coord::{area_preview, AreaCanvas, AreaGeometry, RecordedOn};
 use crate::widgets::icon::{glyph, ActionIconSpec};
@@ -418,27 +417,8 @@ fn generic_edit(
     })
 }
 
-/// A list shown as pills (`fields.md`): its entry box in the
-/// field's pair, then its pills, wrapping.
-fn pill_list_edit<T: PartialEq>(
-    cx: &mut ShowCx<'_>,
-    label: &str,
-    help: &str,
-    problem: Option<&ProblemMark>,
-    value: &mut Vec<T>,
-    parse: impl Fn(&str) -> Option<T>,
-    spell: impl Fn(&T) -> &str,
-) -> bool {
-    cx.horizontal_wrapped(|row| {
-        let theme = row.theme();
-        let added = form_pair(row, label, help, problem, |row| {
-            widgets::list_entry(row.ui(), label, value, parse)
-        });
-        widgets::pill::removable_pills(row.ui(), theme, value, spell) || added
-    })
-}
-
-/// A field that holds tags.
+/// A field that holds tags: its entry box in the field's pair, then
+/// one pill for each, wrapping (`fields.md`).
 pub(crate) fn tags_edit(
     cx: &mut ShowCx<'_>,
     label: &str,
@@ -447,10 +427,21 @@ pub(crate) fn tags_edit(
     value: &mut Vec<TagName>,
 ) -> bool {
     let parse = |part: &str| Some(TagName::new(part)).filter(|tag| !tag.key().is_empty());
-    pill_list_edit(cx, label, help, problem, value, parse, TagName::as_str)
+    cx.horizontal_wrapped(|row| {
+        let theme = row.theme();
+        let added = form_pair(row, label, help, problem, |row| {
+            let offers = widgets::Offers::Nothing;
+            widgets::list_entry(row.ui(), label, TAG_HINT, value, offers, parse, TagName::eq)
+        });
+        widgets::pill::removable_pills(row.ui(), theme, value, TagName::as_str) || added
+    })
 }
 
-/// A field that holds `+tag` / `-tag` filters.
+/// What an empty entry box of a field that holds tags says.
+const TAG_HINT: &str = "Add tag\u{2026}";
+
+/// A field that holds `+tag` / `-tag` filters: like [`tags_edit`], its
+/// pills in the colour of what they do. A tag is filtered on once.
 fn tag_filters_edit(
     cx: &mut ShowCx<'_>,
     spec: &'static FieldSpec,
@@ -458,8 +449,16 @@ fn tag_filters_edit(
     value: &mut Vec<TagFilter>,
 ) -> bool {
     let parse = |part: &str| Some(TagFilter::new(part)).filter(|filter| !filter.is_blank());
-    let spell = TagFilter::as_str;
-    pill_list_edit(cx, spec.label, spec.help, problem, value, parse, spell)
+    let same = |held: &TagFilter, new: &TagFilter| held.tag() == new.tag();
+    cx.horizontal_wrapped(|row| {
+        let theme = row.theme();
+        let added = form_pair(row, spec.label, spec.help, problem, |row| {
+            let (ui, rest) = row.split();
+            let offers = widgets::Offers::Tags(rest.cx.item_tags());
+            widgets::list_entry(ui, spec.label, TAG_HINT, value, offers, parse, same)
+        });
+        widgets::pill::filter_pills(row.ui(), theme, value) || added
+    })
 }
 
 /// One form field's bordered pair: the field icon, the pair's
@@ -785,13 +784,17 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
 /// `text` in one line, offering variables after a `{` and leaving
 /// `reserve` for what follows it.
 fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reserve: f32) -> bool {
-    let known = cx.variable_names();
+    let names = cx.variable_names();
+    let variables = widgets::Variables {
+        names: &names,
+        theme: cx.theme(),
+    };
     widgets::singleline_bounded_frameless_with_var_completion(
         cx.ui(),
         spec.label,
         text,
         reserve,
-        &known,
+        variables,
     )
 }
 
@@ -857,8 +860,11 @@ fn coord_edit(
         if let Some(program) = &program {
             paint_program_icon(ui, rest.textures, rest.cx, program);
         }
-        let reserve = widgets::bare_icon_width(ui) * 2.0;
-        changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
+    }
+    let reserve = widgets::bare_icon_width(cx.ui()) * 2.0;
+    changed = variable_text(cx, spec, &mut text, reserve);
+    {
+        let (ui, rest) = cx.split();
         slot = widgets::picker_slot(ui, rest.textures, rest.theme, spec.label, &options);
     }
     pick_button(cx, "Pick", spec);
@@ -874,87 +880,64 @@ fn coord_edit(
     changed
 }
 
+/// A field that holds items: its picker and the entry box for what is
+/// typed instead, then the items as icons, in the groups the app made of
+/// them. A click on an item of the field's own drops it (`fields.md`).
 fn item_refs_edit(
     cx: &mut ShowCx<'_>,
     spec: &'static FieldSpec,
     value: &mut Vec<sqyre_domain::ItemRef>,
 ) -> bool {
+    use sqyre_domain::ItemRef;
     let mut changed = false;
-    let mut remove_at = None;
-    let looks = cx.target_looks();
-    let include_tint = to_egui_color(cx.theme().palette().run_start);
-    let exclude_tint = to_egui_color(cx.theme().palette().run_stop);
+    let groups = cx.split().1.cx.target_groups();
+    let names = cx.variable_names();
+    let known = cx.known_variables();
+    let theme = cx.theme();
     cx.vertical(|cx| {
-        for (index, item) in value.iter_mut().enumerate() {
-            let row_label = format!("{} {}", spec.label, index + 1);
-            let mut text = item.to_wire();
-            // Each picked row tinted by whether a filter includes
-            // or excludes its item (`action-tree.md`).
-            let look = looks.get(index).cloned().unwrap_or_default();
-            let tint = match look.tint {
-                crate::TargetTint::Include => Some(include_tint),
-                crate::TargetTint::Exclude => Some(exclude_tint),
-                crate::TargetTint::None => None,
-            };
-            {
-                let (ui, rest) = cx.split();
-                widgets::pair_frame(ui, rest.theme, |ui| {
-                    crate::layout::centred_row(ui, |ui| {
-                        // An item reference leads its editor with
-                        // the item's saved icon (`fields.md`).
-                        if let Some(bytes) = &look.saved_icon {
-                            paint_saved_icon(ui, rest.textures, bytes);
-                        }
-                        let reserve = widgets::bare_icon_width(ui);
-                        let edited = match tint {
-                            Some(color) => widgets::singleline_bounded_frameless_tinted(
-                                ui, &row_label, &mut text, reserve, color,
-                            ),
-                            None => widgets::singleline_bounded_frameless(
-                                ui, &row_label, &mut text, reserve,
-                            ),
-                        };
-                        if edited {
-                            *item = sqyre_domain::ItemRef::parse(&text);
-                            changed = true;
-                        }
-                        if widgets::icon_button_kind(
-                            ui,
-                            &ActionIconSpec::Glyph(glyph::TRASH),
-                            &format!("Remove {row_label}"),
-                            widgets::ButtonKind::Danger,
-                            rest.theme,
-                            true,
-                            "",
-                        ) {
-                            remove_at = Some(index);
-                        }
-                    });
+        cx.horizontal_wrapped(|cx| {
+            let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+            let (ui, rest) = cx.split();
+            let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
+            let holds = |option: &RefOption| value.contains(&item_of(option));
+            let picked =
+                widgets::grid_picker(ui, rest.textures, theme, spec.label, &options, holds);
+            if let Some(item) = picked.map(item_of) {
+                if value.contains(&item) {
+                    value.retain(|held| *held != item);
+                } else {
+                    value.push(item);
+                }
+                changed = true;
+            }
+            let label = format!("{} by name", spec.label);
+            let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
+            changed |= widgets::pair_frame(ui, theme, |ui| {
+                let offers = widgets::Offers::Variables(widgets::Variables {
+                    names: &names,
+                    theme,
                 });
-            }
-        }
-        if let Some(index) = remove_at {
-            value.remove(index);
-            changed = true;
-        }
-        let options = cx.ref_options(sqyre_domain::EntityKind::Of(ProgramEntityKind::Item));
+                let hint = "Add {variable}\u{2026}";
+                widgets::list_entry(ui, &label, hint, value, offers, parse, ItemRef::eq)
+            })
+            .inner;
+        });
         let (ui, rest) = cx.split();
-        let item_of = |option: &RefOption| sqyre_domain::ItemRef::parse(&option.wire);
-        let picked = widgets::grid_picker(
-            ui,
-            rest.textures,
-            rest.theme,
-            spec.label,
-            &options,
-            |option| value.contains(&item_of(option)),
-        );
-        if let Some(item) = picked.map(item_of) {
-            if value.contains(&item) {
+        let side = sqyre_theme::Size::GridCell.points();
+        for group in groups.iter() {
+            let clicked = widgets::icon_grid::target_group(
+                ui,
+                rest.textures,
+                theme,
+                group,
+                side,
+                &known,
+                Some(value),
+            );
+            if let Some(item) = clicked {
                 value.retain(|held| *held != item);
-            } else {
-                value.push(item);
+                changed = true;
             }
-            changed = true;
         }
     });
     changed

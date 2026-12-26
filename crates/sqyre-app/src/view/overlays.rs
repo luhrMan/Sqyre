@@ -281,7 +281,7 @@ impl RunPromptView<'_> {
             };
             cx.scroll_vertical(|cx| {
                 cx.text(&label);
-                cx.text(&format!("→ {{{}}}", question.variable));
+                cx.variable_line("→", &question.variable, "");
                 let answer = &mut self.answers[index];
                 match question.kind {
                     PromptQuestionKind::Text => {

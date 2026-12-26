@@ -2,9 +2,13 @@
 //! name, so headless queries find the field exactly as a screen
 //! reader does.
 
-use sqyre_theme::{Line, Size};
+use sqyre_domain::{varref, NameKey};
+use sqyre_theme::{Color, Line, Radius, Size, Theme};
 
+use super::drawn::{Pen, Points};
+use super::pill::chip_fill;
 use super::temp::{set_temp_state, temp_state};
+use crate::shell::to_egui_color;
 
 /// How wide a one-line editor stands (`layout.md`).
 #[derive(Clone, Copy)]
@@ -67,76 +71,94 @@ pub(crate) fn singleline_bounded_frameless_entry(
     }
 }
 
-/// [`singleline_bounded_frameless`] with `{variable}`
-/// completion, for a colour field inside its pair.
+/// The variables an editor knows, whose references it shows as chips
+/// (`fields.md`).
+#[derive(Clone, Copy)]
+pub(crate) struct Variables<'a> {
+    pub names: &'a [String],
+    pub theme: &'a Theme,
+}
+
+/// [`singleline_bounded_frameless`] whose `{variable}` references are
+/// chips, offering the known ones after a `{`.
 pub(crate) fn singleline_bounded_frameless_with_var_completion(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
     reserve: f32,
-    known: &[String],
+    variables: Variables<'_>,
 ) -> bool {
-    let response = singleline_sized(ui, label, value, Width::Hug(reserve), None, None, false);
-    let completed = super::var_completion_menu(ui, &response, value, known);
-    response.changed() || completed
+    let width = Width::Hug(reserve);
+    let response = singleline_sized(ui, label, value, width, None, Some(variables), false);
+    let completion = super::var_completion_menu(ui, &response, value, variables.names);
+    response.changed() || completion.picked
 }
 
-/// [`singleline_bounded_frameless`] with its text tinted (an
-/// Image Search target row's include/exclude tint inside its
-/// pair).
-pub(crate) fn singleline_bounded_frameless_tinted(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    reserve: f32,
-    text_color: egui::Color32,
-) -> bool {
-    singleline_sized(
-        ui,
-        label,
-        value,
-        Width::Hug(reserve),
-        None,
-        Some(text_color),
-        false,
-    )
-    .changed()
+/// What the entry box of a list offers while an entry is typed.
+#[derive(Clone, Copy)]
+pub(crate) enum Offers<'a> {
+    Nothing,
+    /// Known tags, after a filter's sign.
+    Tags(&'a [String]),
+    /// The known variables, after a `{`. A comma is part of the entry.
+    Variables(Variables<'a>),
 }
 
 /// The entry box of a list shown as pills (`fields.md`): Enter, a
 /// comma or leaving the box adds what was typed to `value`; `parse`
-/// reads one trimmed entry (`None` for a blank one). Returns whether
-/// one was added.
+/// reads one trimmed entry (`None` for a blank one). An entry takes the
+/// place of one that is the `same`. Returns whether `value` changed.
 pub(crate) fn list_entry<T: PartialEq>(
     ui: &mut egui::Ui,
     label: &str,
+    hint: &str,
     value: &mut Vec<T>,
+    offers: Offers<'_>,
     parse: impl Fn(&str) -> Option<T>,
+    same: impl Fn(&T, &T) -> bool,
 ) -> bool {
-    let before = value.len();
     let id = ui.next_auto_id().with("list-entry");
     let mut text: String = temp_state(ui.ctx(), id);
-    let hint = Some("Add tag\u{2026}");
-    let response = singleline_sized(ui, label, &mut text, Width::Hug(0.0), hint, None, false);
-    let left = response.lost_focus();
-    let unfinished = if response.has_focus() {
-        text.rsplit(',').next().unwrap_or_default().to_string()
-    } else {
-        String::new()
+    let (variables, commas) = match offers {
+        Offers::Variables(variables) => (Some(variables), false),
+        Offers::Nothing | Offers::Tags(_) => (None, true),
     };
-    if left || text.contains(',') {
-        let finished = &text[..text.len() - unfinished.len()];
-        for entry in finished.split(',').filter_map(|part| parse(part.trim())) {
-            if !value.contains(&entry) {
-                value.push(entry);
-            }
+    let width = Width::Hug(0.0);
+    let response = singleline_sized(ui, label, &mut text, width, Some(hint), variables, false);
+    let completion = match offers {
+        Offers::Nothing => super::Completion::default(),
+        Offers::Tags(known) => super::tag_completion_menu(ui, &response, &mut text, known),
+        Offers::Variables(known) => {
+            super::var_completion_menu(ui, &response, &mut text, known.names)
         }
+    };
+    let whole = completion.picked || !(response.has_focus() || completion.hovered);
+    let unfinished = match text.rfind(',').filter(|_| commas) {
+        _ if whole => String::new(),
+        Some(comma) => text[comma + 1..].to_string(),
+        None => text.clone(),
+    };
+    let finished = &text[..text.len() - unfinished.len()];
+    let parts: Vec<&str> = if commas {
+        finished.split(',').collect()
+    } else {
+        vec![finished]
+    };
+    let mut changed = false;
+    for entry in parts.into_iter().filter_map(|part| parse(part.trim())) {
+        match value.iter().position(|held| same(held, &entry)) {
+            Some(at) if value[at] == entry => continue,
+            Some(at) => value[at] = entry,
+            None => value.push(entry),
+        }
+        changed = true;
     }
-    if left && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+    if completion.picked || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
+    {
         response.request_focus();
     }
     set_temp_state(ui.ctx(), id, unfinished);
-    value.len() != before
+    changed
 }
 
 /// A frameless single-line editor returning its response, for a
@@ -189,6 +211,54 @@ fn editor_width(ui: &egui::Ui, width: Width, value: &str, hint: Option<&str>) ->
         .min(room)
 }
 
+/// The fill of the chip a run of an editor's text is, if it is one.
+fn run_fill(run: &varref::Segment, variables: &Variables<'_>) -> Option<Color> {
+    let name = NameKey::of(&run.name);
+    let known = || variables.names.iter().any(|held| NameKey::of(held) == name);
+    run.is_ref.then(|| chip_fill(variables.theme, known()))
+}
+
+/// An editor's `text` on one line, each reference in its chip's colour.
+fn chip_job(ui: &egui::Ui, text: &str, variables: Option<&Variables<'_>>) -> egui::text::LayoutJob {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let plain = ui.visuals().widgets.inactive.text_color();
+    let plain = ui.visuals().override_text_color.unwrap_or(plain);
+    let mut job = egui::text::LayoutJob {
+        break_on_newline: false,
+        ..Default::default()
+    };
+    for run in varref::segments(text) {
+        let fill = variables.and_then(|variables| run_fill(&run, variables));
+        let color = fill.map_or(plain, |fill| to_egui_color(fill.readable_on()));
+        job.append(
+            &run.text,
+            0.0,
+            egui::TextFormat::simple(font.clone(), color),
+        );
+    }
+    job
+}
+
+/// Where the chips of the references in `galley`, painted at `at`, lie.
+fn chip_rects(
+    galley: &egui::Galley,
+    at: egui::Pos2,
+    variables: &Variables<'_>,
+) -> Vec<(egui::Rect, egui::Color32)> {
+    let mut end = 0;
+    let mut rects = Vec::new();
+    for run in varref::segments(galley.text()) {
+        let start = end;
+        end += run.text.chars().count();
+        if let Some(fill) = run_fill(&run, variables) {
+            let edge = |index: usize| galley.pos_from_cursor(egui::text::CCursor::new(index));
+            let rect = edge(start).union(edge(end)).translate(at.to_vec2());
+            rects.push((rect, to_egui_color(fill)));
+        }
+    }
+    rects
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
@@ -199,7 +269,7 @@ fn singleline_sized(
     value: &mut String,
     width: Width,
     hint: Option<&str>,
-    text_color: Option<egui::Color32>,
+    variables: Option<Variables<'_>>,
     framed: bool,
 ) -> egui::Response {
     let desired = editor_width(ui, width, value, hint);
@@ -214,10 +284,23 @@ fn singleline_sized(
     if let Some(hint) = hint {
         edit = edit.hint_text(hint);
     }
-    if let Some(color) = text_color {
-        edit = edit.text_color(color);
+    let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, _: f32| {
+        let job = chip_job(ui, text.as_str(), variables.as_ref());
+        ui.ctx().fonts_mut(|fonts| fonts.layout_job(job))
+    };
+    let chips = variables.is_some();
+    if chips {
+        edit = edit.layouter(&mut layouter);
     }
-    let response = ui.add(edit);
+    // The chips lie under the text, whose place the editor decides.
+    let held = chips.then(|| Pen::new(ui.painter()).hold_place());
+    let output = edit.show(ui);
+    if let (Some(held), Some(variables)) = (held, &variables) {
+        let clipped = ui.painter().with_clip_rect(output.text_clip_rect);
+        let rects = chip_rects(&output.galley, output.galley_pos, variables);
+        Pen::new(&clipped).fill_behind(held, rects, Points::from(Radius::Xs));
+    }
+    let response = output.response.response;
     super::labeled(&response, egui::Role::TextInput, true, label);
     response
 }
@@ -261,8 +344,8 @@ pub(crate) fn multiline_with_at_completion(
     known: &[String],
 ) -> bool {
     let response = multiline_response(ui, label, value, rows);
-    let completed = super::at_completion_menu(ui, &response, value, known);
-    response.changed() || completed
+    let completion = super::at_completion_menu(ui, &response, value, known);
+    response.changed() || completion.picked
 }
 
 /// Show `value` read-only over about `rows` lines, monospace.
@@ -283,6 +366,33 @@ pub(crate) fn multiline_view(ui: &mut egui::Ui, label: &str, value: &str, rows: 
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// Each reference typed in an editor has a chip behind it, in the
+    /// colour of a known or an unknown variable (`fields.md`).
+    #[test]
+    fn an_editors_references_have_chips() {
+        let theme = Theme::brand();
+        let names = ["score".to_string()];
+        let variables = Variables {
+            names: &names,
+            theme: &theme,
+        };
+        let mut rects = Vec::new();
+        egui::Context::default()
+            .run_ui(egui::RawInput::default(), |ui| {
+                let job = chip_job(ui, "{SCORE} + {gone}", Some(&variables));
+                let galley = ui.ctx().fonts_mut(|fonts| fonts.layout_job(job));
+                rects = chip_rects(&galley, egui::Pos2::ZERO, &variables);
+            })
+            .drop_without_applying_deltas();
+        let [(score, known), (gone, unknown)] = rects.as_slice() else {
+            panic!("a chip for each reference, got {rects:?}");
+        };
+        assert_eq!(*known, to_egui_color(chip_fill(&theme, true)));
+        assert_eq!(*unknown, to_egui_color(chip_fill(&theme, false)));
+        assert!(score.is_positive() && score.right() < gone.left());
+    }
 
     #[expect(
         clippy::disallowed_methods,

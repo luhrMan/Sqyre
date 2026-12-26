@@ -58,6 +58,15 @@ impl SqyreApp {
         }
     }
 
+    /// Give the open form's fields what they offer and show of the library.
+    pub(crate) fn sync_fields(&mut self) {
+        self.macros
+            .sync_fields(&mut self.core, self.settings.open_default());
+        if self.page == PageKind::Data {
+            self.data.sync_fields(&mut self.core);
+        }
+    }
+
     /// Whether the YAML Builder is the middle view.
     pub(crate) fn yaml_shown(&self) -> bool {
         self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::YamlBuilder)

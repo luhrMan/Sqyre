@@ -14,7 +14,7 @@ mod page_view;
 pub(crate) mod tools;
 mod window_picker;
 
-use sqyre_domain::{kind, Coordinates, EntityId, EntityName, Resolution};
+use sqyre_domain::{kind, Coordinates, EntityId, EntityName, ImageSearch, Resolution};
 use sqyre_persist::{Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
@@ -26,6 +26,7 @@ use crate::core::{Core, LibraryData, Platform};
 use crate::draft_slot::OpenDraft;
 use crate::forms::Showing;
 use crate::gate::Gate;
+use crate::macros::target_groups;
 use crate::request::Request;
 use crate::view::data::{program_path, running_program_path, DataSelection, DataTab};
 use atlas::AtlasLists;
@@ -507,6 +508,22 @@ impl DataPage {
             }
             DataTarget::Variant(_, _, id) => self.selection.variant = Some(id),
         }
+    }
+
+    /// Give the overlay button form's items field its items as icons.
+    pub(crate) fn sync_fields(&self, core: &mut Core) {
+        let gate = match self.form.draft() {
+            Some(DataDraft::OverlayButton(open)) => open.draft.value.show_when_found.as_ref(),
+            Some(_) | None => None,
+        };
+        let groups = gate.map(|gate| {
+            let search = ImageSearch {
+                targets: gate.targets.clone(),
+                ..ImageSearch::default()
+            };
+            target_groups(&search, &core.library)
+        });
+        core.cx.set_target_groups(groups.unwrap_or_default());
     }
 
     /// Select the overlay button of the macro `named`, which a commit just
