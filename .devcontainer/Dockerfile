@@ -3,9 +3,10 @@
 # Multi-stage:
 #   base    — everything needed for Linux builds/tests/packaging except the
 #             Android toolchain. This is the slim CI image (sqyre-linux-build)
-#             pulled by the test/build-linux/build-appimage jobs,
-#             and the Desktop devcontainer (.devcontainer/desktop, build.target
-#             base). Day-to-day work uses this stage so image builds skip the SDK.
+#             pulled by the test/build-linux/build-appimage jobs.
+#   desktop — base + Xvfb, for the X11 test `make test` runs. This is the
+#             Desktop devcontainer (.devcontainer/desktop, build.target desktop).
+#             Day-to-day work uses this stage so image builds skip the SDK.
 #   android — base + JDK/SDK/NDK/Gradle/cargo-ndk + emulator/scrcpy. This is the
 #             Android devcontainer (.devcontainer/android, build.target android)
 #             and the CI image for check-android/build-android (sqyre-android-build).
@@ -94,6 +95,15 @@ WORKDIR /workspace
 ENV CARGO_HOME=/home/${USERNAME}/.cargo \
     RUSTUP_HOME=/usr/local/rustup \
     PATH="/usr/local/cargo/bin:${PATH}"
+
+# Virtual X server for `make x11-test`. Not in base: CI does not run that test.
+FROM base AS desktop
+
+ARG USERNAME=vscode
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends xvfb xauth \
+    && rm -rf /var/lib/apt/lists/*
+USER ${USERNAME}
 
 # Android APK (`make android` / `make android-check`): JDK 17, SDK, NDK, Gradle,
 # cargo-ndk, plus the x86_64 emulator and scrcpy for `make android-emulator`.

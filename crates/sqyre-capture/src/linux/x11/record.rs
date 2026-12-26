@@ -338,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "requires an X server that applies XTest input (X11 session or Xvfb)"]
+    #[ignore = "requires an X server that applies XTest input; `make x11-test` runs it under Xvfb"]
     fn watch_sees_xtest_input_and_stops() {
         use std::sync::mpsc;
         use std::sync::Arc;

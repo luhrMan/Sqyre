@@ -2,7 +2,7 @@
 
 ## Dev container (recommended)
 
-Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `base` stage: Rust 1.100.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), **flatpak** + **flatpak-builder**, and the **Docker CLI** (host daemon via socket) so `make windows`, AppImage Docker fallbacks, and Flatpak Docker fallbacks work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is that image plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build. Native Flatpak builds still need host user namespaces / `bwrap`; otherwise use the privileged Flatpak builder image via Docker.
+Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `desktop` stage: Rust 1.100.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), Xvfb, **flatpak** + **flatpak-builder**, and the **Docker CLI** (host daemon via socket) so `make windows`, AppImage Docker fallbacks, and Flatpak Docker fallbacks work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is the `base` stage (the same without Xvfb) plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build. Native Flatpak builds still need host user namespaces / `bwrap`; otherwise use the privileged Flatpak builder image via Docker.
 
 Nested `docker run -v` mounts use the host path via `LOCAL_WORKSPACE_FOLDER` (`${localWorkspaceFolder}`). Rebuild the container after pulling that change so the env var is set.
 
@@ -79,7 +79,8 @@ Build caches (all gitignored):
 | `diff-quality` | Diff-scoped checks: lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation. The rules on the tree itself (crate layers, `test-support` only in dev-dependencies, compat shims, platform checks in `cfg!`, platform capture imports, crate `clippy.toml` files that drop a root ban) are tests in `crates/sqyre-app/tests/architecture.rs`, so `make test` runs them |
 | `agent-review` | Local read-only review of commits since the merge-base with `origin/main` (`AGENT_REVIEW_BASE` overrides the base). Prints a per-commit verdict and exits non-zero on a Block finding. Not part of `check` or CI |
 | `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete`, then `clean-sweep` (CI quality gates) |
-| `test` | `cargo nextest run --workspace` (falls back to `cargo test`) |
+| `test` | `cargo nextest run --workspace` (falls back to `cargo test`), then `x11-test` where `xvfb-run` is installed, then `doctest` |
+| `x11-test` | The X11 input recording test, ignored elsewhere, on a virtual X server (Desktop devcontainer; not CI) |
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
@@ -169,7 +170,7 @@ CI caches (shared where possible):
 | Flatpak runtimes + builder state | `build-flatpak` | Weekly-epoch key on the manifest — bounded staleness instead of a multi-GB re-save every release |
 | OCR models / AppImage runtime / Gradle / rustup toolchains | Across runs | Keyed on the inputs that pin their versions |
 
-Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>`, `…-android-build:<dockerfile-hash>`, and `…-windows-cross:<scripts-hash>` (also `:latest`). `.devcontainer/Dockerfile` is multi-stage. The Desktop devcontainer and most CI jobs build `--target base`; the Android devcontainer and the Android CI jobs build `--target android`. `docker build` without `--target` still produces the `android` image because that stage is last.
+Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>`, `…-android-build:<dockerfile-hash>`, and `…-windows-cross:<scripts-hash>` (also `:latest`). `.devcontainer/Dockerfile` is multi-stage. Most CI jobs build `--target base`; the Desktop devcontainer builds `--target desktop`; the Android devcontainer and the Android CI jobs build `--target android`. `docker build` without `--target` still produces the `android` image because that stage is last.
 
 ---
 
@@ -177,8 +178,8 @@ Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>
 
 | Resource | Purpose |
 |----------|---------|
-| [.devcontainer/Dockerfile](../.devcontainer/Dockerfile) | Multi-stage: `base` = Rust + AppImage/Flatpak tools; `android` = base + SDK/NDK/Gradle/emulator/scrcpy |
-| [.devcontainer/desktop/devcontainer.json](../.devcontainer/desktop/devcontainer.json) | Desktop devcontainer (`base`) + Docker-outside-of-Docker for `make windows` / packaging fallbacks |
+| [.devcontainer/Dockerfile](../.devcontainer/Dockerfile) | Multi-stage: `base` = Rust + AppImage/Flatpak tools; `desktop` = base + Xvfb; `android` = base + SDK/NDK/Gradle/emulator/scrcpy |
+| [.devcontainer/desktop/devcontainer.json](../.devcontainer/desktop/devcontainer.json) | Desktop devcontainer (`desktop` stage) + Docker-outside-of-Docker for `make windows` / packaging fallbacks |
 | [.devcontainer/android/devcontainer.json](../.devcontainer/android/devcontainer.json) | Android devcontainer (`android` stage) for `make android` / the emulator |
 | [scripts/windows/Dockerfile](../scripts/windows/Dockerfile) | MinGW cross image for `make windows` on Linux |
 | [crates/sqyre-ui/assets/](../crates/sqyre-ui/assets/) | Brand SVGs (embedded by sqyre-ui) |

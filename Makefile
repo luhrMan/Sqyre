@@ -1,7 +1,7 @@
 # Sqyre build helpers. Default output: ./bin
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
-.PHONY: all sqyre probe overlay-hold-check release release-bundle dev windows test doctest smoke bench \
+.PHONY: all sqyre probe overlay-hold-check release release-bundle dev windows test x11-test doctest smoke bench \
 	coverage coverage-floors check check-fmt diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-image android-emulator android-emulator-headless android-emulator-stop help
 
@@ -93,7 +93,8 @@ help:
 	@echo "  dev          - Linux: fast release-bundle prototype -> $(BIN)/sqyre-dev/ (no LTO / no check gate)"
 	@echo "  windows      - fmt + check, then Windows release -> $(BIN)/sqyre.exe"
 	@echo "                 (Docker MinGW cross on Linux; native on Windows)"
-	@echo "  test         - cargo nextest (fallback: cargo test) + doctest"
+	@echo "  test         - cargo nextest (fallback: cargo test) + x11-test (needs xvfb-run) + doctest"
+	@echo "  x11-test     - X11 input recording test under Xvfb (Desktop devcontainer)"
 	@echo "  doctest      - cargo test --doc (nextest skips doctests)"
 	@echo "  smoke        - debug build then ./bin/sqyre --version"
 	@echo "  bench        - criterion benches (match, vision, serialize; not run in CI)"
@@ -194,7 +195,18 @@ test:
 		echo "  Install: cargo install cargo-nextest --locked"; \
 		$(CARGO) test --workspace $(CARGO_FLAGS); \
 	fi
+	@if command -v xvfb-run >/dev/null 2>&1; then \
+		$(MAKE) x11-test; \
+	else \
+		echo "xvfb-run not found; x11-test not run (rebuild the Desktop devcontainer)"; \
+	fi
 	$(MAKE) doctest
+
+# The ignored test that needs only an X server, on a virtual one. `--workspace`
+# keeps the features, and so the build, of `test`. Not run in CI.
+x11-test:
+	xvfb-run -a $(CARGO) nextest run --workspace --run-ignored only \
+		-E 'package(sqyre-capture) & test(/::watch_sees_xtest_input_and_stops$$/)' $(CARGO_FLAGS)
 
 # nextest skips doctests; run them separately.
 doctest:
