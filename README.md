@@ -55,11 +55,11 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 
 | Category | Actions |
 |----------|---------|
-| **Mouse & keyboard** | Move, click, key, type |
+| **Mouse & keyboard** | Move, press (key or mouse button), scroll, type |
 | **Detection** | Image search (PureCV; multi-variant icons), OCR (ocrs), find pixel — optional wait-until-found |
 | **Variables** | Set (values + expressions), save to file or clipboard |
-| **Control flow** | Loop, while, break/continue, for each row, if |
-| **Wait** | Wait, Pause |
+| **Control flow** | Loop (by count, while a condition holds, or both), break/continue, for each row, for each cell, if |
+| **Wait** | Wait (for a time or until a key), prompt |
 | **Miscellaneous** | Focus window, run macro, navigate select/key |
 
 ### Also in the app
@@ -154,9 +154,9 @@ Override cargo args with `CARGO_FLAGS=...`. Manual host setup (Rust ≥ 1.100.0,
 | `~/.sqyre/` | Default data dir (all platforms; under the user home) |
 | `db.yaml` | Macro database |
 | `settings.yaml` | User preferences |
-| `~/.config/sqyre/data_dir` | Optional pointer if you relocate the data directory (Linux) |
+| `~/.config/sqyre/data_dir` | Only if you moved the data dir: a text file whose first line is its full path (Windows: `%APPDATA%\sqyre\data_dir`) |
 
-Relocate the data dir from **Settings** (or set `sqyre_dir` in `settings.yaml`). The XDG pointer keeps the next launch pointed at the new location.
+Sqyre has no setting for moving the data dir. To move it, quit Sqyre, move the folder, and write its new full path into the `data_dir` file above. Delete that file to go back to `~/.sqyre/`. On Linux the file is under `$XDG_CONFIG_HOME` when that is set.
 
 ### Settings highlights
 
@@ -164,20 +164,20 @@ Most options are edited under **Settings** in the app. Notable areas:
 
 | Area | Purpose |
 |------|---------|
-| Appearance | UI scale, font size, action colors, compact program headers |
-| Recording | Hide app while recording |
-| Safety | Release held inputs when a macro ends; While iteration budget; nested Run Macro depth |
-| Backups | Scheduled zip backups + retention |
-| Updates | Check GitHub Releases on startup |
-| Hotkeys | Tag filters; optional “tags while focused Program” |
-| Permissions (Linux) | Portal ScreenCast / input grants on Wayland |
+| General | Panic key, loop limit, nested Run Macro depth, release held inputs when a macro ends, hotkey tags while a program is focused, diagnostic logging |
+| Action defaults | What new actions of each type start with |
+| Appearance | UI scale, font size, action colors, compact program headers, hide the app during recording |
+| Overlay | How overlay buttons behave, and what new ones look like |
+| Sound | Sound cues and volume |
+| Permissions | What Sqyre may see, control and listen to; portal grants on Wayland |
+| Data | Scheduled zip backups and how many to keep, restore, update checks, start on login |
 
 ### Environment variables
 
 | Variable | Purpose |
 |----------|---------|
 | `SQYRE_OCR_MODELS` | Directory containing `text-detection.onnx` + `text-recognition.onnx` |
-| `SQYRE_DIAG=1` | Write diagnostic timeline to `diag.log` under the data dir |
+| `SQYRE_DIAG=1` | Write diagnostic timeline to `logs/diag.log` in the data dir |
 | `RELEASE_VERSION` | Stamp release builds for auto-update (maintainers) |
 
 The ocrs ONNX models are embedded into the binary at compile time (`include_bytes!` from `assets/ocr-models/`); `SQYRE_OCR_MODELS` overrides them with a directory containing both files — useful for testing different weights without a rebuild.
@@ -191,14 +191,14 @@ The ocrs ONNX models are embedded into the binary at compile time (`include_byte
 1. Launch `./bin/sqyre` (or your release binary).
 2. Create a macro — the root is always a **loop**.
 3. Add child actions from the picker or **Ctrl+K**.
-4. Configure each node in its pinned in-tree editor (coordinates, keys, templates, OCR regions, variables), picking reusable points, search areas, and images from entity pickers.
+4. Select an action to edit it in the right panel (coordinates, keys, templates, OCR regions, variables), picking reusable points, search areas, and images from entity pickers.
 5. Run from the toolbar, a **hotkey**, an **overlay button**, or after **recording** a sequence.
 
 ### Control flow
 
 - **Image search**, **OCR**, **find pixel**, and **if** run child steps only when their condition matches.
-- **Loop** / **while** / **for each row** repeat children; **break** / **continue** control those loops.
-- **Esc** stops a running macro; **Esc+Ctrl+Alt+Shift** is the failsafe exit.
+- **Loop** / **for each row** / **for each cell** repeat children; **break** / **continue** control those loops.
+- **Esc** stops a running macro (change the key in **Settings → General**); **Esc+Ctrl+Alt+Shift** is the failsafe, which stops it whatever that key is.
 
 ### Typical workflows
 
@@ -235,9 +235,9 @@ Sqyre drives mouse, keyboard, and screen capture on your machine. Treat macros a
 
 **Built-in safeguards**
 
-- **Failsafe** — Esc stops a run; Esc+Ctrl+Alt+Shift exits
+- **Failsafe** — Esc stops a run, or the panic key you chose; Esc+Ctrl+Alt+Shift always does
 - **Held-input release** — optionally release keys/buttons still held when a macro ends
-- **Loop budgets** — configurable While iteration cap and nested Run Macro depth
+- **Loop budgets** — configurable limit on loop passes and on nested Run Macro depth
 - **Path confinement** — file save / load actions resolve under the data directory (no arbitrary path escape via `..` / symlinks)
 - **Updates** — release checksums are Ed25519-signed; the client verifies `SHA256SUMS.sig` before trusting hashes (fail-closed if the public key is unconfigured)
 - **Linux portals** — Wayland capture/input use desktop portals; grant or revoke from **Settings → Permissions**
