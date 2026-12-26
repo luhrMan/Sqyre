@@ -808,11 +808,10 @@ impl<'a> ShowCx<'a> {
         };
         let was_open = side.is_none_or(|side| self.cx.panel_open(side));
         let mut open = was_open;
-        let right_open = self.cx.panel_open(SidePanel::Right);
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
         rest.place = place;
-        layout::show_place(ui, place, &path, &mut open, right_open, |ui| {
+        layout::show_place(ui, place, &path, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| {
                 let mut child = rest.at(ui, path.clone());
                 view.show(&mut child);

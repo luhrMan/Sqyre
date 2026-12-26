@@ -74,10 +74,6 @@ pub enum Size {
     ScrollMin,
     /// Soft floor for editor panes needing more than a short scroll strip.
     EditorMin,
-    /// The narrowest a side panel is dragged; past it, it closes.
-    SidePanelMin,
-    /// The width the side panels leave the centre panel.
-    CenterPanelMin,
 }
 
 impl Size {
@@ -94,8 +90,6 @@ impl Size {
             Self::GridCell => 64.0,
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,
-            Self::SidePanelMin => 96.0,
-            Self::CenterPanelMin => 320.0,
         }
     }
 }
@@ -159,8 +153,6 @@ const _: () = assert!(Size::Icon.points() < Size::FieldColumn.points());
 const _: () = assert!(Size::FieldColumn.points() < Size::BrandIcon.points());
 const _: () = assert!(Size::BrandIcon.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
-const _: () = assert!(Size::EditorMin.points() < Size::SidePanelMin.points());
-const _: () = assert!(Size::SidePanelMin.points() < Size::CenterPanelMin.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
 const _: () = assert!(Line::Mark.width() < Line::Focus.width());
 const _: () = assert!(Radius::Xs.points() < Radius::Sm.points());
@@ -191,8 +183,6 @@ mod tests {
             Size::BrandIcon,
             Size::ScrollMin,
             Size::EditorMin,
-            Size::SidePanelMin,
-            Size::CenterPanelMin,
         ];
         assert!(sizes.windows(2).all(|w| w[0].points() < w[1].points()));
     }
