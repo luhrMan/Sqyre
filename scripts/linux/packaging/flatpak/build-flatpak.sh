@@ -85,13 +85,6 @@ ensure_ocr_models() {
   fi
 }
 
-ensure_icon() {
-  ICON="$REPO_ROOT/crates/sqyre-app/assets/icons/sqyre.png"
-  if [ ! -f "$ICON" ]; then
-    "$SCRIPT_DIR/../generate-app-icon.sh" 256
-  fi
-}
-
 ensure_runtimes() {
   if ! flatpak remotes --user 2>/dev/null | grep -q flathub; then
     flatpak remote-add --user --if-not-exists flathub \
@@ -134,7 +127,6 @@ appstream_release() {
 
 run_native() {
   ensure_ocr_models
-  ensure_icon
   "$SCRIPT_DIR/generate-cargo-sources.sh"
   ensure_writable_packaging_dirs
   ensure_runtimes
@@ -197,7 +189,6 @@ run_docker() {
   IMAGE="${SQYRE_FLATPAK_IMAGE:-ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08}"
 
   ensure_ocr_models
-  ensure_icon
 
   # Persist flatpak user data across Docker runs. HOME=/tmp forced a full
   # Platform/Sdk/extension reinstall on every build (~GB + minutes).

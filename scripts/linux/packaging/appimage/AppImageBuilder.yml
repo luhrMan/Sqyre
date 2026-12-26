@@ -43,7 +43,6 @@ script:
       echo "ERROR: missing $TARGET_DIR/dist/sqyre (cargo build or SQYRE_APPIMAGE_SKIP_BUILD input)" >&2
       exit 1
     fi
-    "$SOURCE_DIR/../generate-app-icon.sh" 256
     ICON="$ROOT/crates/sqyre-app/assets/icons/sqyre.png"
     install -Dm00755 "$TARGET_DIR/dist/sqyre" "$TARGET_APPDIR/usr/bin/sqyre"
     # Strip only the AppDir copy — leave cargo target/ symbols for local debugging.

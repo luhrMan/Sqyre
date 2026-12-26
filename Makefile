@@ -2,7 +2,7 @@
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
 .PHONY: all sqyre probe overlay-hold-check release release-bundle dev windows test doctest smoke bench \
-	coverage coverage-floors check check-fmt check-no-test-support diff-quality agent-review fmt clippy deny machete \
+	coverage coverage-floors check check-fmt diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-image android-emulator android-emulator-headless android-emulator-stop help
 
 ROOT := $(abspath .)
@@ -105,7 +105,7 @@ help:
 	@echo "  machete      - cargo machete (unused path/crate deps)"
 	@echo "  diff-quality - diff-scoped floor, budget and citation checks"
 	@echo "  agent-review - local read-only review of commits since main (fails on Block)"
-	@echo "  check        - diff-quality + check-fmt + clippy + deny + machete + test-support"
+	@echo "  check        - diff-quality + check-fmt + clippy + deny + machete"
 	@echo "  release-gate - fmt then check (used by release/packaging targets)"
 	@echo "  coverage     - llvm-cov nextest → HTML + lcov + summary.json (install: cargo-llvm-cov)"
 	@echo "  coverage-floors - line-coverage gates for pure crates (see scripts/coverage-floors.json)"
@@ -234,9 +234,6 @@ android-emulator-stop:
 check-fmt:
 	$(CARGO) fmt --all -- --check
 
-check-no-test-support:
-	./scripts/check-no-test-support.sh
-
 fmt:
 	$(CARGO) fmt --all
 
@@ -271,7 +268,7 @@ diff-quality:
 agent-review:
 	$(CARGO) run -q -p sqyre-dev -- agent-review "$(AGENT_REVIEW_BASE)"
 
-check: diff-quality check-fmt clippy deny machete check-no-test-support
+check: diff-quality check-fmt clippy deny machete
 	@$(MAKE) --no-print-directory clean-sweep
 
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.

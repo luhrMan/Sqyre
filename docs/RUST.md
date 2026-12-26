@@ -9,7 +9,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `Cargo.toml` | Workspace manifest |
 | `crates/*` | Library + app crates |
 | `crates/sqyre-ui/assets/` | Brand SVGs (app shield, steppers) embedded by `sqyre-ui` |
-| `crates/sqyre-app/assets/icons/` | Packaging icons (`sqyre.png`, `sqyre.ico`) rasterized from the brand SVG |
+| `crates/sqyre-app/assets/icons/` | Packaging icons (`sqyre.png`, `sqyre.ico`) rasterized from the brand SVG. A test checks the PNG and draws it again: `cargo test -p sqyre-app --test packaging_icon -- --ignored` |
 | `assets/ocr-models/` | ocrs ONNX models, embedded at compile time (`make ocr-models`) |
 
 ## Crates

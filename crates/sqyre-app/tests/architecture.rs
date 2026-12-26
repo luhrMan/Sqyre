@@ -173,26 +173,35 @@ fn package_dependencies(package: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn core_packages() -> Vec<Value> {
+/// What a cargo command prints about the workspace.
+fn cargo(args: &[&str]) -> String {
     let output = std::process::Command::new(option_env!("CARGO").unwrap_or("cargo"))
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--offline",
-        ])
+        .args(args)
         .current_dir(workspace_root())
         .output()
-        .expect("cargo metadata");
-
+        .expect("cargo runs");
     assert!(
         output.status.success(),
-        "cargo metadata failed: {}",
+        "cargo {} failed: {}",
+        args.join(" "),
         String::from_utf8_lossy(&output.stderr)
     );
+    String::from_utf8(output.stdout).expect("cargo prints UTF-8")
+}
 
-    let metadata: Value = serde_json::from_slice(&output.stdout).expect("cargo metadata JSON");
+fn cargo_metadata() -> Value {
+    let metadata = cargo(&[
+        "metadata",
+        "--format-version",
+        "1",
+        "--no-deps",
+        "--offline",
+    ]);
+    serde_json::from_str(&metadata).expect("cargo metadata JSON")
+}
+
+fn core_packages() -> Vec<Value> {
+    let metadata = cargo_metadata();
     let workspace_members: BTreeSet<String> = metadata
         .get("workspace_members")
         .and_then(Value::as_array)
@@ -231,21 +240,7 @@ fn core_packages() -> Vec<Value> {
 }
 
 fn platform_packages() -> Vec<Value> {
-    let output = std::process::Command::new(option_env!("CARGO").unwrap_or("cargo"))
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            "--no-deps",
-            "--offline",
-        ])
-        .current_dir(workspace_root())
-        .output()
-        .expect("cargo metadata");
-
-    assert!(output.status.success(), "cargo metadata failed");
-
-    let metadata: Value = serde_json::from_slice(&output.stdout).expect("cargo metadata JSON");
+    let metadata = cargo_metadata();
     let workspace_members: BTreeSet<String> = metadata
         .get("workspace_members")
         .and_then(Value::as_array)
@@ -478,6 +473,24 @@ fn core_crates_have_no_features_except_test_support() {
             );
         }
     }
+}
+
+/// `test-support` lends one crate's fakes to another crate's tests, so only
+/// dev-dependencies may turn it on.
+#[test]
+fn no_shipped_dependency_turns_on_test_support() {
+    // `normal` leaves out dev-dependencies; `features` prints each feature an
+    // edge turns on, and not the ones a crate only declares.
+    let tree = cargo(&["tree", "--workspace", "-e", "normal,features"]);
+    assert!(
+        tree.contains("sqyre-ports feature \"default\""),
+        "cargo tree prints features another way now:\n{tree}"
+    );
+    let on: Vec<&str> = tree
+        .lines()
+        .filter(|line| line.contains("test-support"))
+        .collect();
+    assert!(on.is_empty(), "{}", on.join("\n"));
 }
 
 #[test]

@@ -135,14 +135,7 @@ modules:
           -j"$FLATPAK_BUILDER_N_JOBS"
       - install -Dm755 target/dist/sqyre ${FLATPAK_DEST}/bin/sqyre
       - install -Dm755 target/dist/sqyre-probe ${FLATPAK_DEST}/bin/sqyre-probe
-      - |
-        set -euo pipefail
-        ICON="crates/sqyre-app/assets/icons/sqyre.png"
-        if [ ! -f "$ICON" ]; then
-          echo "ERROR: missing $ICON (run scripts/linux/packaging/generate-app-icon.sh 256)" >&2
-          exit 1
-        fi
-        install -Dm644 "$ICON" "${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png"
+      - install -Dm644 crates/sqyre-app/assets/icons/sqyre.png ${FLATPAK_DEST}/share/icons/hicolor/256x256/apps/${FLATPAK_ID}.png
       - |
         set -euo pipefail
         install -d "${FLATPAK_DEST}/share/applications"
