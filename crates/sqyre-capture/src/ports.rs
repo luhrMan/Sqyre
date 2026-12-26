@@ -25,7 +25,6 @@ fn capture_error(op: &'static str, e: crate::CaptureError, area: DesktopRect) ->
         Kept::EmptyRect | Kept::EmptySearchArea { .. } => CaptureError::EmptyArea { area },
         Kept::OutsideVirtualDesktop => CaptureError::OutsideDesktop { area },
         Kept::UnsupportedPlatform => CaptureError::Unsupported,
-        Kept::NoSavedScreen => CaptureError::NoSavedScreen,
         Kept::NotReady(n) => CaptureError::NotReady(match n {
             KeptNotReady::AwaitingPortalPermission | KeptNotReady::AwaitingProjection => {
                 NotReady::AwaitingPermission

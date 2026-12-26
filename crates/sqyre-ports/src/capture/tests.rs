@@ -13,7 +13,6 @@ fn only_not_ready_is_retryable() {
         assert!(CaptureError::from(r).is_retryable(), "{r:?}");
     }
     assert!(!CaptureError::Unsupported.is_retryable());
-    assert!(!CaptureError::NoSavedScreen.is_retryable());
 }
 
 #[test]

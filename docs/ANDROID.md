@@ -24,9 +24,8 @@ A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, exe
 | Pause continue-key, macro hotkeys, failsafe chord | The process cannot hear global keys. Stop and Continue are actions on the screen-recording notification (Continue ends a single-key Pause; multi-key Pause waits are `Unsupported`), plus the in-app Stop button |
 | Overlay buttons | Accessibility-overlay windows (`TYPE_ACCESSIBILITY_OVERLAY`), one per button. A tap runs the macro while Sqyre is in the background. Program focus and image-search gates still apply. The tray is desktop-only |
 | Selection grab, ScreenCap, MatchCheck | Crop or sample the projection frame (phase 5 for the selection UI) |
-| Coordinate previews, desktop outline | Sqyre covers the screen, so previews crop the *backdrop*: the last frame seen while Sqyre was in the background (`MainActivity` reports `onStart`/`onStop` through `nativeOnShellVisible`). There is no on-screen outline; the tooltip preview shows the location. When no backdrop has been saved, the preview shows an app dropdown instead of an error; picking one opens that app, takes a still, and returns |
-| Point and search-area recording | Sqyre cannot see touches in other apps, so recording shows a still of another app (`screen_pick.rs`). The still is the backdrop. When none is saved, Sqyre shows an app dropdown and screenshots the one the user picks (`SqyreBridge.launch`, then `showShell`). Retake still sends Sqyre to the back (`SqyreBridge.showPrevious`); if no app comes forward, the same dropdown is shown. For a point, a tap places it, a drag nudges it, and a loupe magnifies it; for a search area, a drag draws it from corner to corner. Sqyre is never hidden for recording on Android |
-| Color and macro recording | Not yet (phase 5) |
+| Coordinate previews, desktop outline | None: a phone shows one app at a time, so they would only see Sqyre |
+| Point, search-area, color and macro recording | Not yet (phase 5). Sqyre cannot see touches in other apps |
 | Data dir, zip backups, import / export | App-private storage: `internal_data_path()` is the home for `~/.sqyre` and `~/.config/sqyre`. Image and zip picks use the Storage Access Framework; the chosen document is copied into the app cache first. Folder picks are not offered |
 | Self-update | Desktop-only. A new version is a new APK |
 | Settings → Permissions | Screen recording, the accessibility service and notifications, each with a button that opens the matching prompt or system settings. Accessibility and notifications are rechecked when the page opens and when Sqyre returns to the front (`nativeOnShellVisible`); screen recording state is read live |
@@ -121,7 +120,7 @@ Exit: a macro moves, taps, swipes, long-presses, scrolls, and types into another
 ### 5. Launch, overlay, record
 
 Done: Focus Window launches a package, the window picker lists launchable apps, Continue is on the notification, image/zip picks use the Storage Access Framework, and overlay buttons are accessibility-overlay windows. Still to do:
-- color and macro recording. The accessibility service cannot see another app's touch points (point and search-area recording already use the backdrop still).
+- point, search-area, color and macro recording. The accessibility service cannot see another app's touch points.
 
 Exit: an overlay button runs a macro, Stop on the notification halts it, and Pause ends on Continue. That exit is implemented; it still has to be proven on a device.
 

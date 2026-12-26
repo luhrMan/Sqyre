@@ -150,11 +150,6 @@ pub fn show_shell() -> Result<(), AndroidError> {
     call_code(jni_str!("showShell"), jni_sig!("()I"), &[])
 }
 
-/// Send Sqyre's task to the back so the app used before it comes to the front.
-pub fn show_previous() -> Result<(), AndroidError> {
-    call_code(jni_str!("showPrevious"), jni_sig!("()I"), &[])
-}
-
 /// Call a no-arg `SqyreBridge` method that returns a `String`.
 fn call_text(method: &'static JNIStr) -> Result<String, AndroidError> {
     with_bridge(|env, class| {

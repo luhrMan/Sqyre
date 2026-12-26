@@ -35,9 +35,6 @@ pub enum CaptureError {
     /// This platform or build has no screen capture.
     #[error("screen capture is not supported here")]
     Unsupported,
-    /// Android: no frame of another app has been seen since Sqyre opened.
-    #[error("no screen saved yet: open the app you automate, then come back to Sqyre")]
-    NoSavedScreen,
     /// The capture backend failed; `op` names the step.
     #[error("screen capture failed: {op}")]
     Backend {

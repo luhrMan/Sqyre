@@ -77,7 +77,7 @@ object SqyreBridge {
 
     @JvmStatic external fun nativeOnProjectionStopped()
 
-    /** [MainActivity] started or stopped; frames seen while hidden become the editor backdrop. */
+    /** [MainActivity] started or stopped. */
     @JvmStatic external fun nativeOnShellVisible(visible: Boolean)
 
     @JvmStatic external fun nativeOnStopRequested()
@@ -156,14 +156,6 @@ object SqyreBridge {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
         // The bound accessibility service may start activities from the background.
         (SqyreAccessibilityService.instance ?: ctx).startActivity(intent)
-        OK
-    }
-
-    /** Send Sqyre's task to the back so the app used before it comes to the front. */
-    @JvmStatic
-    fun showPrevious(): Int = guarded("showPrevious") {
-        val act = activity.get() ?: return@guarded REJECTED
-        act.runOnUiThread { act.moveTaskToBack(true) }
         OK
     }
 

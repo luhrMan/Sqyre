@@ -74,12 +74,6 @@ impl OsCapturer {
         Ok((to_rgb(&frame, rect)?, rect, generation))
     }
 
-    /// Crop the backdrop (last screen seen while Sqyre was hidden) for editor previews.
-    pub fn capture_backdrop_rect_ref(&self, rect: DesktopRect) -> Result<RgbaImage, CaptureError> {
-        let (_, frame) = frames().backdrop().ok_or(CaptureError::NoSavedScreen)?;
-        to_rgba(&frame, rect)
-    }
-
     /// Frames are already deduplicated by the store, so every capture is "quiet".
     pub fn capture_rect_rgb_quiet_ref(
         &self,
