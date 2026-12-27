@@ -68,6 +68,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The close match distance can be set back to 0, the matcher's own distance.
 - An action color in Settings that cannot be read is marked.
 - Point at a button that is grayed out to read why.
+- On Android, Sqyre keeps clear of the status bar, the navigation bar and the camera cutout.
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
 - Choosing another macro or changing a setting no longer waits for the disk.
 - An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.

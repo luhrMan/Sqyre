@@ -1247,6 +1247,20 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
     };
     let options = sqyre_ui::ShellOptions {
         app_id: "com.sqyre.app",
+        covered_edges: Some(|| {
+            let sqyre_android::Insets {
+                left,
+                top,
+                right,
+                bottom,
+            } = sqyre_android::insets().get();
+            sqyre_ui::CoveredEdges {
+                left,
+                top,
+                right,
+                bottom,
+            }
+        }),
         ..sqyre_ui::ShellOptions::default()
     };
     if let Err(error) = sqyre_ui::run_android(options, app, android_app) {
