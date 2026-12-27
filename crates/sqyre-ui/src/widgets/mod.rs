@@ -188,6 +188,12 @@ pub(crate) fn pair_width(ui: &egui::Ui, editor: f32, buttons: usize) -> f32 {
     icon + editor + bare_icon_width(ui) * buttons as f32 + (gap + line) * 2.0
 }
 
+/// The narrowest a form field's pair around a text box gets.
+pub(crate) fn least_pair_width(ui: &egui::Ui) -> f32 {
+    let editor = sqyre_theme::Size::EditorMin.points();
+    pair_width(ui, editor, FORM_PAIR_BUTTONS)
+}
+
 /// How wide a checkbox with no words is.
 pub(crate) fn toggle_width(ui: &egui::Ui) -> f32 {
     ui.spacing().icon_width + ui.spacing().button_padding.x * 2.0

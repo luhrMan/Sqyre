@@ -120,19 +120,33 @@ impl FieldColumns {
         }
     }
 
+    /// How wide `columns` of them are, with the gaps between.
+    fn width_of(&self, columns: usize) -> f32 {
+        self.step * columns as f32 - self.gap
+    }
+
     /// Show a field in its place: on the next columns that hold it, or
     /// on a row of its own. The fields of one entry of a rows block
-    /// follow each other along that entry's line instead.
+    /// follow each other along that entry's line instead, and one that
+    /// has no room left there starts the next line.
     pub(crate) fn place<R>(
         &mut self,
         ui: &mut egui::Ui,
         span: FieldSpan,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
+        let mut place = ui.available_rect_before_wrap();
         if ui.layout().is_horizontal() {
+            let least = match span {
+                FieldSpan::Columns(columns) => self.width_of(columns),
+                FieldSpan::Row => crate::widgets::least_pair_width(ui),
+            };
+            if self.next > 0 && place.width() < least {
+                ui.end_row();
+            }
+            self.next += 1;
             return add(ui);
         }
-        let mut place = ui.available_rect_before_wrap();
         let taken = match span {
             FieldSpan::Columns(columns) => columns,
             FieldSpan::Row => self.count,
@@ -147,8 +161,7 @@ impl FieldColumns {
         self.next += taken;
         let mut info = egui::UiStackInfo::default();
         if let FieldSpan::Columns(_) = span {
-            let columns = self.step * taken as f32 - self.gap;
-            place.set_width(columns.min(place.width()));
+            place.set_width(self.width_of(taken).min(place.width()));
             info = info.with_tag(FILLED);
         }
         let builder = egui::UiBuilder::new()
@@ -298,10 +311,12 @@ fn side_panel(
         side(salt).size_range(window * 0.15..=window * 0.4)
     };
     panel.show_collapsible(ui, open, |ui| {
-        // egui remembers a panel at its content's width, so content
-        // narrower than the panel would shrink it.
+        // egui remembers a panel at its content's width. The contents get
+        // a `Ui` of their own that the panel does not measure, so only
+        // the user sets its width (`layout.md`).
         ui.take_available_width();
-        contents(ui);
+        let room = ui.available_rect_before_wrap();
+        contents(&mut ui.new_child(egui::UiBuilder::new().max_rect(room)));
     });
     if let Some(state) = beside_the_middle.filter(|_| one_panel) {
         ui.data_mut(|data| data.insert_persisted(id, state));
@@ -424,8 +439,14 @@ mod tests {
     }
 
     /// The widths of the left, centre and right panels after `frames`
-    /// of a `window` points wide window, each with its own events.
-    fn panel_widths(ctx: &egui::Context, window: f32, frames: Vec<Vec<egui::Event>>) -> [f32; 3] {
+    /// of a `window` points wide window, each with its own events. The
+    /// side panels hold something `content` points wide.
+    fn panel_widths(
+        ctx: &egui::Context,
+        window: f32,
+        content: f32,
+        frames: Vec<Vec<egui::Event>>,
+    ) -> [f32; 3] {
         let mut widths = [0.0; 3];
         for events in frames {
             let input = egui::RawInput {
@@ -442,6 +463,9 @@ mod tests {
                     show_place(ui, place, &Path::root(), &mut true, |ui| {
                         // A panel clips its contents to its own rect.
                         widths[slot] = ui.clip_rect().width();
+                        if place != Place::Center {
+                            ui.allocate_space(egui::vec2(content, 10.0));
+                        }
                     });
                 }
             })
@@ -474,7 +498,7 @@ mod tests {
     #[test]
     fn side_panels_keep_to_their_share_of_the_window() {
         let shares = |ctx: &egui::Context, window: f32, frames| {
-            panel_widths(ctx, window, frames).map(|width| (width / window * 100.0).round())
+            panel_widths(ctx, window, 0.0, frames).map(|width| (width / window * 100.0).round())
         };
         let ctx = egui::Context::default();
         let settle = || vec![vec![]; 3];
@@ -485,6 +509,15 @@ mod tests {
         );
         assert_eq!(shares(&ctx, 2000.0, drag(1700.0, 10.0)), [40.0, 20.0, 40.0]);
         assert_eq!(shares(&ctx, 500.0, settle()), [40.0, 20.0, 40.0]);
+    }
+
+    /// What a side panel holds never sets its width (`layout.md`).
+    #[test]
+    fn contents_too_wide_for_a_side_panel_leave_its_width_alone() {
+        let ctx = egui::Context::default();
+        let widths = [10.0, 10.0, 3000.0, 3000.0, 3000.0, 10.0]
+            .map(|content| panel_widths(&ctx, 2000.0, content, vec![vec![]]));
+        assert!(widths.iter().all(|width| *width == widths[0]), "{widths:?}");
     }
 
     #[test]

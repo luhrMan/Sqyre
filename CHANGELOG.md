@@ -29,6 +29,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.
 - Short fields in a form (numbers, checkboxes, choices, colors) stand side by side in columns, as many as the panel has room for.
 - The side panels can no longer be widened until they cover the middle of the window.
+- A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.
 - Selecting something whose details show on the right opens the right panel if it is closed.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
 - Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.

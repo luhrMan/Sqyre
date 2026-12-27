@@ -407,7 +407,7 @@ fn generic_edit(
                     widgets::problem_mark::problem_mark(lead.ui(), theme, problem);
                 }
             });
-            edit_value(row, spec, field)
+            row.vertical(|cx| edit_value(cx, spec, field))
         }),
         FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, problem, value),
         FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, problem, value),
@@ -907,52 +907,49 @@ fn item_refs_edit(
     let names = cx.variable_names();
     let known = cx.known_variables();
     let theme = cx.theme();
-    cx.vertical(|cx| {
-        cx.horizontal_wrapped(|cx| {
-            let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
-            let (ui, rest) = cx.split();
-            let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
-            let holds = |option: &RefOption| value.contains(&item_of(option));
-            let picked =
-                widgets::grid_picker(ui, rest.textures, theme, spec.label, &options, holds);
-            if let Some(item) = picked.map(item_of) {
-                if value.contains(&item) {
-                    value.retain(|held| *held != item);
-                } else {
-                    value.push(item);
-                }
-                changed = true;
-            }
-            let label = format!("{} by name", spec.label);
-            let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
-            changed |= widgets::pair_frame(ui, theme, |ui| {
-                let offers = widgets::Offers::Variables(widgets::Variables {
-                    names: &names,
-                    theme,
-                });
-                let hint = "Add {variable}\u{2026}";
-                widgets::list_entry(ui, &label, hint, value, offers, parse, ItemRef::eq)
-            })
-            .inner;
-        });
+    cx.horizontal_wrapped(|cx| {
+        let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
         let (ui, rest) = cx.split();
-        let side = sqyre_theme::Size::GridCell.points();
-        for group in groups.iter() {
-            let clicked = widgets::icon_grid::target_group(
-                ui,
-                rest.textures,
-                theme,
-                group,
-                side,
-                &known,
-                Some(value),
-            );
-            if let Some(item) = clicked {
+        let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
+        let holds = |option: &RefOption| value.contains(&item_of(option));
+        let picked = widgets::grid_picker(ui, rest.textures, theme, spec.label, &options, holds);
+        if let Some(item) = picked.map(item_of) {
+            if value.contains(&item) {
                 value.retain(|held| *held != item);
-                changed = true;
+            } else {
+                value.push(item);
             }
+            changed = true;
         }
+        let label = format!("{} by name", spec.label);
+        let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
+        changed |= widgets::pair_frame(ui, theme, |ui| {
+            let offers = widgets::Offers::Variables(widgets::Variables {
+                names: &names,
+                theme,
+            });
+            let hint = "Add {variable}\u{2026}";
+            widgets::list_entry(ui, &label, hint, value, offers, parse, ItemRef::eq)
+        })
+        .inner;
     });
+    let (ui, rest) = cx.split();
+    let side = sqyre_theme::Size::GridCell.points();
+    for group in groups.iter() {
+        let clicked = widgets::icon_grid::target_group(
+            ui,
+            rest.textures,
+            theme,
+            group,
+            side,
+            &known,
+            Some(value),
+        );
+        if let Some(item) = clicked {
+            value.retain(|held| *held != item);
+            changed = true;
+        }
+    }
     changed
 }
 
@@ -1015,9 +1012,9 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
     let mut remove_at = None;
     for index in 0..value.len() {
         scoped(cx, Segment::Index(index), |cx| {
-            if cx.horizontal(|row| {
+            cx.horizontal(|row| {
                 let theme = row.theme();
-                widgets::icon_button_kind(
+                if widgets::icon_button_kind(
                     row.ui(),
                     &ActionIconSpec::Glyph(glyph::TRASH),
                     &format!("Remove {} {}", spec.label, index + 1),
@@ -1025,11 +1022,12 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
                     theme,
                     true,
                     "",
-                )
-            }) {
-                remove_at = Some(index);
-            }
-            show_form_dyn(cx, value.row_mut(index));
+                ) {
+                    remove_at = Some(index);
+                }
+                // The fields wrap beside the button, not under it.
+                row.horizontal_wrapped(|cx| show_form_dyn(cx, value.row_mut(index)));
+            });
         });
     }
     if let Some(index) = remove_at {

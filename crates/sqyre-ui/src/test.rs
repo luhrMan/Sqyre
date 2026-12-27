@@ -1838,18 +1838,26 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// The pairs of the fields `label` names, in the form's order.
+    fn field_pair_frames<A: App>(harness: &Harness<A>, label: &str) -> Vec<egui::Rect> {
+        let role = egui::accesskit::Role::Label;
+        let icons = harness.inner.query_all_by_role_and_label(role, label);
+        let frames = pair_frames(harness);
+        icons
+            .filter_map(|icon| {
+                let centre = icon.rect().center();
+                frames.iter().copied().find(|frame| frame.contains(centre))
+            })
+            .collect()
+    }
+
     /// The pair of the field `label` names, for a label the form
     /// shows once.
     fn field_pair_frame<A: App>(harness: &Harness<A>, label: &str) -> Option<egui::Rect> {
-        let mut icons = harness
-            .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::Label, label);
-        let centre = icons.next()?.rect().center();
-        if icons.next().is_some() {
-            return None;
+        match field_pair_frames(harness, label)[..] {
+            [pair] => Some(pair),
+            _ => None,
         }
-        let frames = pair_frames(harness);
-        frames.into_iter().find(|frame| frame.contains(centre))
     }
 
     /// From one form column's left edge to the next one's.
@@ -1918,6 +1926,83 @@ pub(crate) mod tests {
             }
         }
         assert!(checked > 200, "the forms' pairs were found: {checked}");
+    }
+
+    /// A Prompt's questions stand one below the other, and a question's
+    /// fields wrap where the panel has no room for them (`layout.md`).
+    #[test]
+    fn the_entries_of_a_rows_block_wrap_inside_the_panel() {
+        use sqyre_domain::{ActionKind, Prompt, PromptQuestion};
+
+        for (width, lines) in [(260.0, 3), (400.0, 2), (1200.0, 1)] {
+            let questions = vec![PromptQuestion::default(); 3];
+            let prompt = ActionKind::Prompt(Prompt {
+                questions,
+                ..Prompt::default()
+            });
+            let mut harness = Harness::with_size(form_app(prompt), [width, 2000.0]);
+            harness.run_steps(3);
+            let fields =
+                ["Label", "Variable", "Ask for"].map(|label| field_pair_frames(&harness, label));
+            for pairs in &fields {
+                assert_eq!(pairs.len(), 3, "each question's pair is in the panel");
+            }
+            let mut last = f32::NEG_INFINITY;
+            for question in 0..3 {
+                let mut tops = Vec::new();
+                for pairs in &fields {
+                    let pair = pairs[question];
+                    assert!(pair.right() <= width, "at {width}: {pair:?} leaves it");
+                    tops.push(pair.top());
+                }
+                assert!(tops[0] > last, "at {width}: questions share a line");
+                assert!(tops.is_sorted(), "at {width}: out of order: {tops:?}");
+                last = tops[2];
+                tops.dedup();
+                assert_eq!(tops.len(), lines, "lines at {width}: {tops:?}");
+            }
+            audit_shot(&mut harness, &format!("form-prompt-{width}"));
+        }
+    }
+
+    /// Content no layout can make fit scrolls sideways in its panel's
+    /// scroll area (`layout.md`); content that fits does not.
+    #[test]
+    fn only_content_too_wide_for_its_panel_scrolls_sideways() {
+        let ctx = egui::Context::default();
+        for (content, scrolls) in [(100.0, false), (900.0, true)] {
+            let mut left = 0.0;
+            for frame in 0..6 {
+                let mut events = vec![egui::Event::PointerMoved(egui::pos2(50.0, 50.0))];
+                if frame > 1 {
+                    events.push(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(-60.0, 0.0),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Unknown,
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                }
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(300.0, 200.0),
+                    )),
+                    events,
+                    ..Default::default()
+                };
+                ctx.run_ui(input, |ui| {
+                    ui.push_id(scrolls, |ui| {
+                        crate::widgets::list::scroll_vertical(ui, |ui| {
+                            left = ui.allocate_space(egui::vec2(content, 20.0)).1.left();
+                        });
+                    });
+                })
+                .textures_delta
+                .clear();
+            }
+            assert_eq!(left < 0.0, scrolls, "{content} wide: left edge at {left}");
+        }
     }
 
     /// A section's small fields fill the columns the panel has room

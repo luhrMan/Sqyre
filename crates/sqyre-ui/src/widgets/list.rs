@@ -49,13 +49,14 @@ pub(crate) fn scroll_at_edge<R>(
 }
 
 /// A vertical scroll area with no shrinking: the panel owns the
-/// height, the list owns the overflow.
+/// height, the list owns the overflow. Contents are laid out to the
+/// panel's width, and what cannot get that narrow scrolls sideways.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
 pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+    let area = egui::ScrollArea::both().auto_shrink([false, false]);
     scroll_at_edge(ui, area, |ui, area| area.show(ui, add)).inner
 }
 
