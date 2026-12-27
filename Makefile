@@ -186,12 +186,12 @@ test-windows: ## clippy, the tests and a launch for Windows, under Wine (Desktop
 	wineserver -w
 	WGPU_BACKEND=vulkan xvfb-run -a wine $(WINDOWS_BIN)/sqyre-dev.exe windows-smoke $(WINDOWS_BIN)/sqyre.exe $(WINDOWS_BIN)/sqyre-probe.exe
 
-# The ignored test that needs only an X server, on a virtual one. `--workspace`
+# The ignored tests that need only an X server, on a virtual one. `--workspace`
 # keeps the features, and so the build, of `test`. Not run in CI.
 .PHONY: x11-test
-x11-test: ## X11 input recording test under Xvfb (Desktop devcontainer)
+x11-test: ## X11 input recording and connection tests under Xvfb (Desktop devcontainer)
 	xvfb-run -a $(CARGO) nextest run --workspace --run-ignored only \
-		-E 'package(sqyre-capture) & test(/::watch_sees_xtest_input_and_stops$$/)' $(CARGO_FLAGS)
+		-E 'package(sqyre-capture) & test(/::(watch_sees_xtest_input_and_stops|connections_using_extensions_close_together)$$/)' $(CARGO_FLAGS)
 
 # nextest skips doctests; run them separately.
 .PHONY: doctest

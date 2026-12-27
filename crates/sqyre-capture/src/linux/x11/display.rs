@@ -7,11 +7,23 @@
 //! quit).
 
 use crate::error::CaptureError;
+use parking_lot::Mutex;
 use std::ptr::{self, NonNull};
 use x11::xlib::{
     Button1Mask, Button3Mask, Display, Window, XCloseDisplay, XDefaultRootWindow, XDefaultScreen,
     XOpenDisplay, XQueryPointer,
 };
+use x11::xtest::XTestQueryExtension;
+
+/// A connection that stays open for the life of the process, so that closing
+/// the others is safe on any thread.
+///
+/// libXext keeps one process-wide record of the connections that use an
+/// extension. Closing the last of them frees the record without a lock, so two
+/// connections closing together can both free it. While this one is in the
+/// record, no close is the last. A lock around `XCloseDisplay` would instead
+/// make every open and close wait for a slow one.
+static KEEP_EXTENSION_RECORD: Mutex<Option<XDisplay>> = Mutex::new(None);
 
 /// `XQueryPointer` on the root: position, Button1/3, and the child under the pointer.
 #[derive(Debug, Clone, Copy)]
@@ -38,6 +50,18 @@ unsafe impl Send for XDisplay {}
 impl XDisplay {
     /// Connect to the default display and register it as Sqyre-owned.
     pub fn open() -> Result<Self, CaptureError> {
+        {
+            let mut keep = KEEP_EXTENSION_RECORD.lock();
+            if keep.is_none() {
+                let display = Self::connect()?;
+                display.join_extension_record();
+                *keep = Some(display);
+            }
+        }
+        Self::connect()
+    }
+
+    fn connect() -> Result<Self, CaptureError> {
         // SAFETY: a null name selects `$DISPLAY`; the result is null-checked.
         let raw = unsafe { XOpenDisplay(ptr::null()) };
         let Some(ptr) = NonNull::new(raw) else {
@@ -53,6 +77,25 @@ impl XDisplay {
             ptr,
             close_off_thread: false,
         })
+    }
+
+    /// Add this connection to libXext's record, which happens on a connection's
+    /// first use of an extension the server has.
+    fn join_extension_record(&self) {
+        let (mut event, mut error, mut major, mut minor) = (0, 0, 0, 0);
+        // SAFETY: `self.ptr` is a live connection; the out-params are stack locals.
+        let has_xtest = unsafe {
+            XTestQueryExtension(
+                self.as_ptr(),
+                &mut event,
+                &mut error,
+                &mut major,
+                &mut minor,
+            )
+        };
+        if has_xtest == 0 {
+            sqyre_ports::diag::note("x11: no XTEST extension; closing connections may race");
+        }
     }
 
     /// Close on a helper thread when dropped. `XCloseDisplay` can block for
@@ -157,5 +200,27 @@ mod tests {
         assert!(super::super::secondary::owns(raw.cast()));
         drop(display);
         assert!(!super::super::secondary::owns(raw.cast()));
+    }
+
+    #[test]
+    #[ignore = "requires an X server; `make x11-test` runs it under Xvfb"]
+    fn connections_using_extensions_close_together() {
+        use std::sync::Barrier;
+
+        const CLOSERS: usize = 4;
+        for _ in 0..500 {
+            let together = Barrier::new(CLOSERS);
+            std::thread::scope(|scope| {
+                for _ in 0..CLOSERS {
+                    let display = XDisplay::open().expect("open display");
+                    display.join_extension_record();
+                    let together = &together;
+                    scope.spawn(move || {
+                        together.wait();
+                        drop(display);
+                    });
+                }
+            });
+        }
     }
 }
