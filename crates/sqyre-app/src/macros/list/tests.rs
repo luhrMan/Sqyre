@@ -286,6 +286,36 @@ fn an_outside_selection_scrolls_into_view() {
     );
 }
 
+/// A finger drawn along the macro list scrolls it and selects nothing
+/// (lists.md); a tap selects.
+#[test]
+fn a_finger_scrolls_the_macro_list() {
+    let (mut app, _dir) = fixture_app();
+    for index in 0..40 {
+        tagged_macro(&mut app, &format!("M{index:02}"), &[]);
+    }
+    let mut harness = sqyre_ui::test::Harness::on_phone(app);
+    let selected = harness.state().macros.selection.loaded;
+    let top = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        harness.rects_containing("M15").first().expect("M15")[1]
+    };
+    let before = top(&harness);
+    harness.finger_down([200.0, 700.0], 1);
+    for y in [600.0, 500.0, 400.0] {
+        harness.finger_moves([200.0, y]);
+    }
+    harness.finger_lifts([200.0, 400.0]);
+    let moved = before - top(&harness);
+    assert!((250.0..=300.0).contains(&moved), "by {moved}");
+    assert_eq!(harness.state().macros.selection.loaded, selected);
+
+    let y = top(&harness) + 5.0;
+    harness.finger_down([100.0, y], 1);
+    harness.finger_lifts([100.0, y]);
+    let tapped = macro_named(harness.state(), "M15");
+    assert_eq!(harness.state().macros.selection.loaded, Some(tapped));
+}
+
 /// The grouped macro list's search row carries the
 /// expand/collapse-all toggle (lists.md): absent with no
 /// groups, reading Collapse all while every group is open and

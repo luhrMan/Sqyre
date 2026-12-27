@@ -642,7 +642,7 @@ where
         // level's in one colour.
         let origin = ui.cursor().min;
         let shown = visible_rows(rows, &|row| open_of(&state, row));
-        let (_response, actions) = TreeView::new(id)
+        let (response, actions) = TreeView::new(id)
             .allow_multi_selection(config.multi_select)
             .allow_drag_and_drop(config.allow_drag_and_drop)
             .indent_hint_style(IndentHintStyle::None)
@@ -660,6 +660,14 @@ where
                 build_level(builder, &level, &mut pos, 0);
             });
         paint_guides(ui, origin, stride, &guides(rows, &shown, main));
+        // The view takes a finger's drag for a click where it starts; it
+        // scrolls instead, as over any other list.
+        let finger_drags = response.dragged() && ui.input(|i| i.any_touches());
+        if finger_drags && !config.allow_drag_and_drop {
+            let animation = egui::style::ScrollAnimation::none();
+            ui.scroll_with_delta_animation(response.drag_delta(), animation);
+            return Vec::new();
+        }
         actions
     });
     for action in &output.inner {
