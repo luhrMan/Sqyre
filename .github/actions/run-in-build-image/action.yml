@@ -64,6 +64,9 @@ runs:
           -e ACTIONS_RUNTIME_TOKEN
           -e SCCACHE_DIR=/workspace/.cache/sccache
           -e SCCACHE_CACHE_SIZE=2G
+          # Off by default as the C library is not in the key. The linker is, and
+          # both come from the image.
+          -e SCCACHE_CACHE_PROC_MACROS=1
           -e CARGO_INCREMENTAL=0
         )
         # sccache aborts hard on SCCACHE_GHA_ENABLED without a cache URL — only

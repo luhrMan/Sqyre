@@ -27,7 +27,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
     && rustup component list --installed
 
 # Host-mounted SCCACHE_DIR reuses rustc outputs across clean target/ trees and CI runners.
-ARG SCCACHE_VERSION=0.19.0
+ARG SCCACHE_VERSION=0.23.0
 RUN set -eux \
  && curl -fsSL "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
     | tar -xz -C /usr/local/bin --strip-components=1 \

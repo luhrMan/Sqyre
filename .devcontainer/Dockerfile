@@ -63,7 +63,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
     && cargo machete --version
 
 # Host-mounted SCCACHE_DIR reuses rustc outputs across clean target/ trees and CI runners.
-ARG SCCACHE_VERSION=0.19.0
+ARG SCCACHE_VERSION=0.23.0
 RUN set -eux \
  && curl -fsSL "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
     | tar -xz -C /usr/local/bin --strip-components=1 \
@@ -129,7 +129,7 @@ ARG ANDROID_PLATFORM=35
 # AGP 9.5 defaults to build-tools 36 and NDK r28c.
 ARG ANDROID_BUILD_TOOLS=36.0.0
 ARG ANDROID_NDK_VERSION=28.2.13676358
-ARG GRADLE_VERSION=9.9.2
+ARG GRADLE_VERSION=9.9.4
 ENV ANDROID_HOME=/opt/android-sdk \
     ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK_VERSION} \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
@@ -174,8 +174,8 @@ RUN set -eux \
 ENV PATH="/opt/android-sdk/emulator:${PATH}"
 
 # scrcpy is the emulator's window (`make android-emulator`); the emulator runs -no-window.
-ARG SCRCPY_VERSION=5.0
-ARG SCRCPY_SHA256=f052ad9eb981879e8c5f066c5ef122b39b6c9853b383d6497219030e6549baed
+ARG SCRCPY_VERSION=5.2
+ARG SCRCPY_SHA256=b5a13b73dd82d39dd2816b68e28c2f1ef8944d116b29b21b7f0ffd4cda174a9d
 RUN set -eux \
  && curl -fsSL -o /tmp/scrcpy.tar.gz \
       "https://github.com/Genymobile/scrcpy/releases/download/v${SCRCPY_VERSION}/scrcpy-linux-x86_64-v${SCRCPY_VERSION}.tar.gz" \
