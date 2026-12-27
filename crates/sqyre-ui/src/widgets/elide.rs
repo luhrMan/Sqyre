@@ -5,11 +5,15 @@
 
 use super::drawn::Measured;
 
-/// `text` as it should display within `max_width` at body size:
+/// `text` as it should display within `max_width` in `font`:
 /// itself when it fits, otherwise its longest fitting prefix
 /// plus an ellipsis.
-pub(crate) fn elided_shown(ui: &egui::Ui, text: &str, max_width: f32) -> String {
-    let font = egui::TextStyle::Body.resolve(ui.style());
+pub(crate) fn elided_shown(
+    ui: &egui::Ui,
+    text: &str,
+    font: &egui::FontId,
+    max_width: f32,
+) -> String {
     let width = |shown: &str| {
         Measured::text(ui, shown, font.clone(), egui::Color32::WHITE)
             .width()
@@ -44,7 +48,8 @@ mod tests {
         let ctx = egui::Context::default();
         let mut shown = String::new();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            shown = elided_shown(ui, text, window);
+            let font = egui::TextStyle::Body.resolve(ui.style());
+            shown = elided_shown(ui, text, &font, window);
         })
         .drop_without_applying_deltas();
         shown

@@ -595,15 +595,20 @@ impl<A: App> Harness<A> {
     /// Whether `text` was drawn: what a control shows that is not its
     /// accessible name, as a drop-down's chosen value.
     pub fn draws_text(&self, text: &str) -> bool {
-        fn draws(shape: &egui::Shape, text: &str) -> bool {
+        self.draws_text_where(|drawn| drawn == text)
+    }
+
+    /// Whether some drawn text passes `test`.
+    pub fn draws_text_where(&self, test: impl Fn(&str) -> bool) -> bool {
+        fn draws(shape: &egui::Shape, test: &dyn Fn(&str) -> bool) -> bool {
             match shape {
-                egui::Shape::Text(drawn) => drawn.galley.text() == text,
-                egui::Shape::Vec(shapes) => shapes.iter().any(|shape| draws(shape, text)),
+                egui::Shape::Text(drawn) => test(drawn.galley.text()),
+                egui::Shape::Vec(shapes) => shapes.iter().any(|shape| draws(shape, test)),
                 _ => false,
             }
         }
         let shapes = &self.inner.output().shapes;
-        shapes.iter().any(|clipped| draws(&clipped.shape, text))
+        shapes.iter().any(|clipped| draws(&clipped.shape, &test))
     }
 
     /// `[x0, y0, x1, y1]` of the node labelled `label`, if present.
@@ -896,6 +901,31 @@ pub(crate) mod tests {
             harness.has_label("Wait"),
             "the row without one stands beside it"
         );
+    }
+
+    /// A row's pills stand in for its name, which stays its accessible
+    /// name; a pill too long for the row is cut short.
+    #[test]
+    fn a_tree_row_shows_its_pills_in_place_of_its_name() {
+        let mut app = tree_app();
+        let long = "wheat ".repeat(200);
+        let rows = &mut app.view.rows;
+        rows[0].pills = vec!["3".into(), "Barley".into()];
+        let mut third = rows[1].clone();
+        third.node = crate::widgets::tree::TreeNode::Action(sqyre_domain::EntityId::new());
+        third.label = "Type".into();
+        third.pills = vec![long.clone(), "after".into()];
+        rows.push(third);
+        let mut harness = Harness::new(app);
+        harness.run();
+        assert!(harness.draws_text("3") && harness.draws_text("Barley"));
+        assert!(!harness.draws_text("Loop"), "the pills replace the name");
+        assert!(harness.has_label("Loop"), "which stays accessible");
+        assert!(harness.draws_text("Wait"), "no pills: the name shows");
+        assert!(!harness.draws_text("Type"));
+        assert!(!harness.draws_text(&long), "the long pill is cut");
+        assert!(harness.draws_text_where(|text| text.starts_with("wheat") && text.ends_with('…')));
+        assert!(!harness.draws_text("after"), "and ends the row");
     }
 
     #[test]

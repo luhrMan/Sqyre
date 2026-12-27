@@ -26,7 +26,14 @@ fn push_action(
     ancestor_disabled: bool,
 ) {
     let disabled = action.flags.disabled || ancestor_disabled;
-    let (pills, tip) = summary_params(action);
+    let (pills, fields) = summary_params(action);
+    // The row shows its pills in place of its name, so the tip names
+    // the action's type (`action-tree.md`).
+    let type_line = (
+        "Action".to_string(),
+        action.action_type().label().to_string(),
+    );
+    let tip = std::iter::once(type_line).chain(fields).collect();
     rows.push(TreeRow {
         node: TreeNode::Action(action.id),
         label: action.display_name(),

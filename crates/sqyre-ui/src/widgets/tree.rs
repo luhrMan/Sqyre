@@ -18,6 +18,7 @@ use sqyre_theme::{ActionPastels, Color, Line, Radius, Theme};
 use super::button::ButtonKind;
 use super::drawn::{Pen, Points};
 use super::list::MenuItem;
+use super::pill::PillRun;
 use super::texture::TextureStore;
 use crate::path::Path;
 use crate::shell::to_egui_color;
@@ -53,6 +54,8 @@ impl TreeNode {
 #[derive(Clone, Debug)]
 pub struct TreeRow {
     pub node: TreeNode,
+    /// The action's whole name: the row's accessible name, and its
+    /// shown text only while it has no pills (`action-tree.md`).
     pub label: String,
     pub icon: ActionIconSpec,
     /// The action's category: its row paints the pastel type badge
@@ -82,8 +85,8 @@ pub struct TreeRow {
     /// (`action-tree.md`).
     pub targets_tip: std::sync::Arc<[crate::TargetGroup]>,
     /// The saved process icon of the first program this action
-    /// references, when the app stamped one: painted between
-    /// the label and its pills (`lists.md`, `action-tree.md`).
+    /// references, when the app stamped one: painted before
+    /// its pills (`lists.md`, `action-tree.md`).
     pub program_icon: Option<std::sync::Arc<[u8]>>,
 }
 
@@ -149,6 +152,96 @@ struct PreparedPill {
     runs: Vec<PreparedRun>,
     size: egui::Vec2,
     band_pad_y: f32,
+    /// Its text was cut short to fit.
+    cut: bool,
+}
+
+impl PreparedPill {
+    /// Lay `runs` out on a `fill` pill at most `room` wide, cutting the
+    /// text short where it does not fit (`surfaces.md`). Each reference
+    /// is a smaller pill nested in the outer one, in the warning colour
+    /// while its variable is unknown (`fields.md`).
+    fn new(
+        ui: &egui::Ui,
+        theme: &Theme,
+        font: &egui::FontId,
+        runs: &[PillRun],
+        fill: Color,
+        room: f32,
+    ) -> Self {
+        let gap = ui.spacing().item_spacing.x;
+        let pen = Pen::new(ui.painter());
+        let has_ref = runs
+            .iter()
+            .any(|run| matches!(run, PillRun::Reference { .. }));
+        let band_pad_y = if has_ref { gap } else { 0.0 };
+        let mut size = egui::vec2(gap * 2.0, 0.0);
+        let mut prepared = Vec::new();
+        let mut cut = false;
+        for run in runs {
+            let (text, chip) = match run {
+                PillRun::Text(text) => (text, None),
+                PillRun::Reference { name, known } => {
+                    let fill = super::pill::chip_fill(theme, *known);
+                    let colors = (to_egui_color(fill), to_egui_color(fill.readable_on()));
+                    (name, Some(colors))
+                }
+            };
+            let chip_pad = chip.map_or(0.0, |_| gap * 2.0);
+            let shown = super::elide::elided_shown(ui, text, font, room - size.x - chip_pad);
+            cut = shown != *text;
+            let fg = chip.map_or(to_egui_color(fill.readable_on()), |(_, fg)| fg);
+            let galley = pen.layout_no_wrap(shown, font.clone(), fg);
+            let width = galley.size().x + chip_pad;
+            size.x += width;
+            size.y = size.y.max(galley.size().y);
+            prepared.push(PreparedRun {
+                galley,
+                width,
+                chip,
+            });
+            if cut {
+                break;
+            }
+        }
+        size.y += (band_pad_y + gap) * 2.0;
+        Self {
+            runs: prepared,
+            size,
+            band_pad_y,
+            cut,
+        }
+    }
+
+    /// Paint the pill at `rect`, its text struck through when `struck`.
+    fn paint(&self, ui: &egui::Ui, rect: egui::Rect, fill: Color, struck: bool) {
+        let gap = ui.spacing().item_spacing.x;
+        let fg = to_egui_color(fill.readable_on());
+        let pen = Pen::new(ui.painter());
+        pen.rect_filled(rect, Points::from(Radius::Md), to_egui_color(fill));
+        let band = rect.shrink(gap);
+        let mut x = band.min.x;
+        for run in &self.runs {
+            let mut text_pos = egui::pos2(x, band.min.y + self.band_pad_y);
+            if let Some((chip_fill, _)) = run.chip {
+                let chip = egui::Rect::from_min_size(
+                    egui::pos2(x, band.min.y),
+                    egui::vec2(run.width, band.height()),
+                );
+                pen.rect_filled(chip, Points::from(Radius::Xs), chip_fill);
+                text_pos.x += gap;
+            }
+            let run_fg = run.chip.map_or(fg, |(_, fg)| fg);
+            let text = egui::Rect::from_min_size(text_pos, run.galley.size());
+            pen.galley(text_pos, run.galley.clone(), run_fg);
+            if struck {
+                let stroke =
+                    egui::Stroke::new(ui.visuals().widgets.inactive.fg_stroke.width, run_fg);
+                pen.segment([text.left_center(), text.right_center()], stroke);
+            }
+            x += run.width;
+        }
+    }
 }
 
 struct Rows {
@@ -216,63 +309,8 @@ impl Rows {
         move |ui: &mut egui::Ui, textures: &mut TextureStore, theme: &Theme| {
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
-            // Pills are measured first so the label elides to what
-            // room they leave (`fields.md` pills and tips).
             let font = egui::TextStyle::Small.resolve(ui.style());
-            let pill_fg = to_egui_color(pill_fill.readable_on());
-            // Each pill split into plain runs and variable-reference
-            // chips (`fields.md`): a chip is a smaller pill nested
-            // in the outer one, warning-coloured while its variable
-            // is unknown. A pill with no reference paints exactly
-            // as before (one plain run, no band pad).
-            let pill_fill_egui = to_egui_color(pill_fill);
-            let chip_colors =
-                |fill: Color| (to_egui_color(fill), to_egui_color(fill.readable_on()));
             let gap = ui.spacing().item_spacing.x;
-            let prepared: Vec<PreparedPill> = {
-                let pen = Pen::new(ui.painter());
-                pills
-                    .iter()
-                    .map(|pill| {
-                        let runs = super::pill::pill_runs(pill, &known);
-                        let has_ref = runs
-                            .iter()
-                            .any(|run| matches!(run, super::pill::PillRun::Reference { .. }));
-                        let band_pad_y = if has_ref { gap } else { 0.0 };
-                        let mut text_w = 0.0f32;
-                        let mut text_h = 0.0f32;
-                        let mut painted = Vec::new();
-                        for run in &runs {
-                            let (text, chip) = match run {
-                                super::pill::PillRun::Text(text) => (text.clone(), None),
-                                super::pill::PillRun::Reference { name, known } => (
-                                    name.clone(),
-                                    Some(chip_colors(super::pill::chip_fill(theme, *known))),
-                                ),
-                            };
-                            let fg = chip.map_or(pill_fg, |(_, fg)| fg);
-                            let galley = pen.layout_no_wrap(text, font.clone(), fg);
-                            text_h = text_h.max(galley.size().y);
-                            let run_w = galley.size().x + chip.map_or(0.0, |_| gap * 2.0);
-                            text_w += run_w;
-                            painted.push(PreparedRun {
-                                galley,
-                                width: run_w,
-                                chip,
-                            });
-                        }
-                        let size =
-                            egui::vec2(text_w + gap * 2.0, text_h + band_pad_y * 2.0 + gap * 2.0);
-                        PreparedPill {
-                            runs: painted,
-                            size,
-                            band_pad_y,
-                        }
-                    })
-                    .collect()
-            };
-            let pills_width: f32 = prepared.iter().map(|pill| pill.size.x).sum();
-            let gaps = gap * prepared.len() as f32;
             let mark_w = super::problem_mark::problem_mark_width(ui, problem.as_ref());
             // An action is moved by the grip at its row's right end, and an
             // Else only with its action (`action-tree.md`).
@@ -293,68 +331,58 @@ impl Rows {
                         icon::action_icon(ui, &icon, side, text);
                     }
                 }
-                // A long row label is cut short in its row, with
-                // its whole text as its accessible name and on
-                // hover (`surfaces.md`).
-                let icon_w = if program_tex.is_some() {
-                    side.get() + ui.spacing().item_spacing.x
-                } else {
-                    0.0
-                };
-                let label_max =
-                    (ui.available_width() - pills_width - gaps - icon_w - mark_w - grip_w).max(0.0);
-                let shown = super::elide::elided_shown(ui, &label, label_max);
-                let mut name = egui::RichText::new(&shown);
-                if disabled {
-                    name = name.strikethrough();
-                }
-                // Not selectable: selecting its text would keep the
-                // row's own clicks and drags from the tree.
-                let response = ui.add(egui::Label::new(name).selectable(false));
-                super::labeled(&response, egui::Role::Label, true, &label);
-                if shown != label {
-                    crate::surface::tip(ui, &response, &label);
-                }
-                // The referenced program's icon stands between
-                // the label and its pills (`action-tree.md`).
+                // The referenced program's icon leads the pills
+                // (`action-tree.md`).
                 if let Some(tex) = program_tex {
                     icon::texture_icon(ui, tex);
                 }
-                for pill in &prepared {
-                    if ui.available_width() < pill.size.x + mark_w + grip_w {
-                        break;
+                if pills.is_empty() {
+                    // A long name is cut short in its row, with its
+                    // whole text as its accessible name and on hover
+                    // (`surfaces.md`).
+                    let room = (ui.available_width() - mark_w - grip_w).max(0.0);
+                    let body = egui::TextStyle::Body.resolve(ui.style());
+                    let shown = super::elide::elided_shown(ui, &label, &body, room);
+                    let mut name = egui::RichText::new(&shown);
+                    if disabled {
+                        name = name.strikethrough();
                     }
-                    let (pill_rect, _pill_response) =
-                        ui.allocate_exact_size(pill.size, egui::Sense::hover());
-                    let pen = Pen::new(ui.painter());
-                    pen.rect_filled(pill_rect, Points::from(Radius::Md), pill_fill_egui);
-                    let mut x = pill_rect.min.x + gap;
-                    let band_y = pill_rect.min.y + gap;
-                    let band_h = pill_rect.height() - gap * 2.0;
-                    for run in &pill.runs {
-                        match run.chip {
-                            Some((fill, fg)) => {
-                                let chip_rect = egui::Rect::from_min_size(
-                                    egui::pos2(x, band_y),
-                                    egui::vec2(run.width, band_h),
-                                );
-                                pen.rect_filled(chip_rect, Points::from(Radius::Xs), fill);
-                                pen.galley(
-                                    egui::pos2(x + gap, band_y + pill.band_pad_y),
-                                    run.galley.clone(),
-                                    fg,
-                                );
-                            }
-                            None => {
-                                pen.galley(
-                                    egui::pos2(x, band_y + pill.band_pad_y),
-                                    run.galley.clone(),
-                                    pill_fg,
-                                );
-                            }
+                    // Not selectable: selecting its text would keep the
+                    // row's own clicks and drags from the tree.
+                    let response = ui.add(egui::Label::new(name).selectable(false));
+                    super::labeled(&response, egui::Role::Label, true, &label);
+                    if shown != label {
+                        crate::surface::tip(ui, &response, &label);
+                    }
+                } else {
+                    let mut pills_rect = egui::Rect::NOTHING;
+                    for pill in &pills {
+                        // The pill that does not fit is cut short, and those
+                        // after it are left to the tooltip (`action-tree.md`).
+                        let room = ui.available_width() - mark_w - grip_w;
+                        let runs = super::pill::pill_runs(pill, &known);
+                        let prepared = PreparedPill::new(ui, theme, &font, &runs, pill_fill, room);
+                        if prepared.size.x > room {
+                            break;
                         }
-                        x += run.width;
+                        let (rect, _) = ui.allocate_exact_size(prepared.size, egui::Sense::hover());
+                        prepared.paint(ui, rect, pill_fill, disabled);
+                        pills_rect = pills_rect.union(rect);
+                        if prepared.cut {
+                            break;
+                        }
                     }
+                    // The pills stand for the action's name, which stays the
+                    // row's accessible name.
+                    if !pills_rect.is_positive() {
+                        pills_rect = ui.min_rect();
+                    }
+                    let name = ui.interact(
+                        pills_rect,
+                        ui.make_persistent_id(("tree-row-name", node)),
+                        egui::Sense::hover(),
+                    );
+                    super::labeled(&name, egui::Role::Label, true, &label);
                 }
                 if let Some(problem) = &problem {
                     let mark = super::problem_mark::problem_mark(ui, theme, problem);

@@ -83,12 +83,12 @@ pub(crate) fn list_row_icon_response(
     // A long row label is cut short in the panel, with its whole
     // text as its accessible name and on hover (`surfaces.md`).
     let tail = count.map_or_else(String::new, |count| format!(" ({count})"));
+    let font = egui::TextStyle::Body.resolve(ui.style());
     if !tail.is_empty() {
-        let font = egui::TextStyle::Body.resolve(ui.style());
-        let tail = super::drawn::Measured::text(ui, &tail, font, egui::Color32::WHITE);
+        let tail = super::drawn::Measured::text(ui, &tail, font.clone(), egui::Color32::WHITE);
         room -= tail.width().get();
     }
-    let shown = super::elide::elided_shown(ui, label, room.max(0.0)) + &tail;
+    let shown = super::elide::elided_shown(ui, label, &font, room.max(0.0)) + &tail;
     let label = format!("{label}{tail}");
     let text = egui::RichText::new(&shown);
     let response = ui.add(match icon {

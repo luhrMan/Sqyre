@@ -13,6 +13,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Every action has a grip at its row's right end. Dragging the grip, with the mouse or a finger, moves the action, or every selected one when it is among them; a drag from anywhere else in the tree scrolls it ([layout.md](layout.md)) and changes nothing. An Else has no grip: it moves with its action.
 - An action's guide ([lists.md](lists.md)) is in its type badge's colour, and an Else's is in its action's.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
+- An action's row is its icon and its pills, with no other text; the tooltip's first line names the action's type. An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
@@ -25,7 +26,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### Else and Disable
 
-- A disabled action's row is dimmed and its name struck through.
+- A disabled action's row is dimmed and its text struck through.
 - Else is a branch that starts disabled. If, Image Search, OCR and Find Pixel have one; other actions do not. Its Enable reads **Add else**, and while disabled it is hidden rather than shown disabled. Its menu offers Disable but not Delete; its actions stay until its action is deleted, and a saved action whose Else already has actions stays enabled.
 
 ### Where actions go
@@ -143,6 +144,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### Summaries
 
+- the one where a row has pills, another has none, and a third's one pill is longer than the row → the first shows only its pills, the second its name, and the third its pill cut short with "…"
+  `Test: crates/sqyre-ui/src/test.rs::a_tree_row_shows_its_pills_in_place_of_its_name`
 - the one where a condition holds two clauses, all or any → its row tip is one line joining the clauses with & or |
   `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
 
