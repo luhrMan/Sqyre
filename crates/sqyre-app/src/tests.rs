@@ -328,6 +328,37 @@ fn side_panels_close_and_their_open_state_is_saved() {
     );
 }
 
+/// A phone held upright shows one panel at a time, the one opened last,
+/// and the middle once something is selected for it (`layout.md`).
+#[test]
+fn a_phone_held_upright_shows_one_panel_at_a_time() {
+    let (app, _dir, _macro_id, action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::on_phone(app);
+    let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let ui = &harness.state().core.settings.value.ui;
+        (ui.left_panel_open, ui.right_panel_open)
+    };
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (true, false), "the list, to begin with");
+    let [_, _, right, _] = harness.label_rect("New macros").expect("New macros");
+    assert!(right <= 411.0, "the list's buttons are in the window");
+
+    harness.click_label("Variables");
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (false, false), "a view shows itself");
+    harness
+        .state_mut()
+        .apply(vec![Intent::Select(Path::action(action_id))]);
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (false, true), "an action shows its form");
+    harness.click_label("Show left panel");
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (true, false), "the list in its place");
+    harness.click_label("Show right panel");
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (false, true), "and the form in its place");
+}
+
 /// Selecting a row opens a closed right panel when the panel has something
 /// to show for it, the row already selected included (shell.md).
 #[test]

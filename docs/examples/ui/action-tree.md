@@ -2,7 +2,7 @@
 
 ## Story
 
-A macro's actions are one tree: select an action to edit it in the right panel, hover it to read its fields, right-click it to add an Else branch or disable it, and drag it to move it.
+A macro's actions are one tree: select an action to edit it in the right panel, hover it to read its fields, right-click it to add an Else branch or disable it, and drag it by its grip to move it.
 
 ## Rules
 
@@ -10,6 +10,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)).
 - The tree shows a macro's actions, not the root that holds them: the root is no row, and cannot be selected, dragged or disabled.
+- Every action has a grip at its row's right end. Dragging the grip, with the mouse or a finger, moves the action, or every selected one when it is among them; a drag from anywhere else in the tree scrolls it ([layout.md](layout.md)) and changes nothing. An Else has no grip: it moves with its action.
 - An action's guide ([lists.md](lists.md)) is in its type badge's colour, and an Else's is in its action's.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
@@ -104,6 +105,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-executor/src/run/tests.rs::every_launch_gives_the_same_error_for_a_macro_that_cannot_run`
 - the one where Second is dropped before Find at the head of the tree → the rows swap and the saved tree swaps with them, and one Undo puts the drag back
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::dragging_an_action_before_another_moves_it`
+- the one where a long tree is dragged by a row, then an action by its grip, with a finger and with the mouse → the first scrolls the tree with every action in its place and the same one selected, and the second moves that action while the tree stays
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_action_moves_by_its_grip_and_the_tree_scrolls_under_any_other_drag`
 
 ### Else
 

@@ -168,6 +168,13 @@ impl<'a> Surface<'a> {
                     ui.set_max_width(ui.spacing().tooltip_width);
                     contents(ui);
                 };
+                // Over a row's menu its tip would cover what is picked.
+                let under_menu =
+                    anchor.layer_id.order == egui::Order::Background && menu_over_page(ui.ctx());
+                if anchor.contains_pointer() && finger_rests(ui.ctx()) && !under_menu {
+                    egui::Tooltip::for_widget(anchor).show(contents);
+                    return true;
+                }
                 // egui has one call for each state of the anchor, and
                 // the other one shows nothing. It never calls a
                 // disabled anchor hovered.
@@ -213,6 +220,7 @@ impl<'a> Surface<'a> {
                             // form that has grown since.
                             ui.set_max_height(height);
                             egui::ScrollArea::vertical()
+                                .scroll_source(egui::scroll_area::ScrollSource::ALL)
                                 .max_height(height)
                                 .show(ui, contents)
                         })
@@ -229,6 +237,7 @@ impl<'a> Surface<'a> {
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show(|ui| {
                         egui::ScrollArea::vertical()
+                            .scroll_source(egui::scroll_area::ScrollSource::ALL)
                             .max_height(height)
                             .show(ui, contents)
                     })
@@ -286,6 +295,18 @@ fn content_cap(ui: &egui::Ui) -> f32 {
 /// for the next opener).
 pub(crate) fn close_popups(ctx: &egui::Context) {
     egui::Popup::close_all(ctx);
+}
+
+/// Whether a finger has stayed where it was put down for longer than a
+/// tap: the touch screen's hover and right click (`surfaces.md`).
+pub(crate) fn finger_rests(ctx: &egui::Context) -> bool {
+    let still = ctx.options(|options| options.input_options.max_click_dist);
+    ctx.input(|i| {
+        let moved = i.pointer.total_drag_delta();
+        i.any_touches()
+            && i.pointer.is_decidedly_dragging()
+            && moved.is_some_and(|moved| moved.length() <= still)
+    })
 }
 
 /// Where the pass a page menu last showed in is kept.

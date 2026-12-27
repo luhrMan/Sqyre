@@ -56,9 +56,15 @@ pub fn insets() -> &'static InsetStore {
     &INSETS
 }
 
+/// Keep the insets the shell reported and tell the registered handler.
+pub fn report_insets(insets: Insets) {
+    INSETS.set(insets);
+    INSETS_HANDLER.fire();
+}
+
 pub type ShellHandler = Arc<dyn Fn() + Send + Sync>;
 
-/// One notification action's callback, replaced when the app reloads.
+/// The callback for one thing the shell tells of, replaced when the app reloads.
 struct HandlerSlot(Mutex<Option<ShellHandler>>);
 
 impl HandlerSlot {
@@ -81,6 +87,13 @@ impl HandlerSlot {
 
 static STOP_HANDLER: HandlerSlot = HandlerSlot::new();
 static CONTINUE_HANDLER: HandlerSlot = HandlerSlot::new();
+static INSETS_HANDLER: HandlerSlot = HandlerSlot::new();
+
+/// Called when the system covers more or less of the window's edges, as
+/// when the keyboard opens or closes.
+pub fn set_insets_handler(handler: ShellHandler) {
+    INSETS_HANDLER.set(handler);
+}
 
 /// Called when the user taps Stop on the screen-recording notification.
 pub fn set_stop_handler(handler: ShellHandler) {
@@ -129,6 +142,16 @@ mod tests {
         slot.fire();
         assert_eq!(first_hits.load(Ordering::SeqCst), 1);
         assert_eq!(second_hits.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn the_insets_handler_reads_what_was_just_reported() {
+        let seen = Arc::new(Mutex::new(Insets::default()));
+        let slot = Arc::clone(&seen);
+        set_insets_handler(Arc::new(move || *slot.lock() = insets().get()));
+        let keyboard = Insets::from_px(0, 128, 0, 883);
+        report_insets(keyboard);
+        assert_eq!(*seen.lock(), keyboard);
     }
 
     #[test]

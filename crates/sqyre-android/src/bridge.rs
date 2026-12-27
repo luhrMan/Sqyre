@@ -8,8 +8,8 @@ use crate::frame::FrameLayout;
 use crate::pointer::Gesture;
 use crate::screenshot::{shot_delay, MIN_GAP};
 use crate::{
-    frames, insets, parse_app_line, parse_app_list, picks, request_continue, request_stop, status,
-    AndroidError, AppIcon, Insets, LaunchableApp,
+    frames, parse_app_line, parse_app_list, picks, report_insets, request_continue, request_stop,
+    status, AndroidError, AppIcon, Insets, LaunchableApp,
 };
 use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JString};
 use jni::refs::Global;
@@ -585,7 +585,7 @@ pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnInsets(
     bottom: jint,
 ) {
     guard("nativeOnInsets", || {
-        insets().set(Insets::from_px(left, top, right, bottom));
+        report_insets(Insets::from_px(left, top, right, bottom));
         Ok(())
     });
 }

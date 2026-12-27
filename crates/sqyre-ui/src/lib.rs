@@ -39,7 +39,7 @@ pub use problem::{Problem, ProblemMark, Problems, Severity};
 pub use repaint::Repaint;
 #[cfg(target_os = "android")]
 pub use shell::run_android;
-pub use shell::{run, RunError, ShellOptions};
+pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
     App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, PaletteOutcome, PaletteRowView,
     ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel,

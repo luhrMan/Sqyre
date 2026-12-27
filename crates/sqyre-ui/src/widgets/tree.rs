@@ -6,6 +6,7 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
+use egui::scroll_area::ScrollSource;
 use egui_ltreeview::{
     Action as TreeAction, Activate, DirPosition, IndentHintStyle, NodeBuilder, TreeView,
     TreeViewBuilder, TreeViewState,
@@ -167,6 +168,8 @@ struct Rows {
     selected: Option<EntityId<kind::Action>>,
     /// A context-menu pick made inside a row's `label_ui`.
     menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
+    /// Whether the pointer is on a row's grip, made in its `label_ui`.
+    on_grip: std::rc::Rc<Cell<bool>>,
     /// Rows' stamped program icons resolved to textures for this
     /// frame, by node.
     program_icons: HashMap<TreeNode, egui::TextureId>,
@@ -203,6 +206,7 @@ impl Rows {
         let menu_items = menu_items(row);
         let is_selected = self.selected == Some(node.owner());
         let menu_pick = self.menu_pick.clone();
+        let over_grip = self.on_grip.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
         let targets_tip = row.targets_tip.clone();
@@ -270,6 +274,12 @@ impl Rows {
             let pills_width: f32 = prepared.iter().map(|pill| pill.size.x).sum();
             let gaps = gap * prepared.len() as f32;
             let mark_w = super::problem_mark::problem_mark_width(ui, problem.as_ref());
+            // An action is moved by the grip at its row's right end, and an
+            // Else only with its action (`action-tree.md`).
+            let grip_w = match node {
+                TreeNode::Action(_) => side.get() + gap,
+                TreeNode::Else(_) => 0.0,
+            };
             let mut on_mark = false;
             crate::layout::centred_row(ui, |ui| {
                 if disabled {
@@ -292,7 +302,7 @@ impl Rows {
                     0.0
                 };
                 let label_max =
-                    (ui.available_width() - pills_width - gaps - icon_w - mark_w).max(0.0);
+                    (ui.available_width() - pills_width - gaps - icon_w - mark_w - grip_w).max(0.0);
                 let shown = super::elide::elided_shown(ui, &label, label_max);
                 let mut name = egui::RichText::new(&shown);
                 if disabled {
@@ -311,7 +321,7 @@ impl Rows {
                     icon::texture_icon(ui, tex);
                 }
                 for pill in &prepared {
-                    if ui.available_width() < pill.size.x + mark_w {
+                    if ui.available_width() < pill.size.x + mark_w + grip_w {
                         break;
                     }
                     let (pill_rect, _pill_response) =
@@ -351,6 +361,26 @@ impl Rows {
                     on_mark = mark.contains_pointer();
                 }
             });
+            let mut on_grip = false;
+            if grip_w > 0.0 {
+                let square = egui::vec2(side.get(), rect.height());
+                let square = egui::Align2::RIGHT_CENTER.align_size_within_rect(square, rect);
+                // Sensed as the press beside a button is (`layout.md`).
+                let reach = egui::vec2(ui.style().interaction.interact_radius, 0.0);
+                let grip = ui
+                    .interact(
+                        square.expand2(reach),
+                        ui.make_persistent_id(("tree-row-grip", node)),
+                        egui::Sense::hover(),
+                    )
+                    .on_hover_cursor(egui::CursorIcon::Grab);
+                let dots = ActionIconSpec::Glyph(glyph::DOTS_SIX_VERTICAL);
+                icon::paint(ui.painter(), square, &dots, ui.visuals().weak_text_color());
+                super::labeled(&grip, egui::Role::Label, true, "Drag to move");
+                crate::surface::tip(ui, &grip, "Drag to move");
+                on_grip = grip.contains_pointer();
+                over_grip.set(over_grip.get() || on_grip);
+            }
             // The row's context menu (`action-tree.md`): a
             // secondary click in the row, or Shift+F10 on the
             // selected row (the list rows' chord, `lists.md`).
@@ -361,10 +391,14 @@ impl Rows {
             );
             // Read, not sensed: a click area over the row would keep
             // its left clicks from the tree.
-            let secondary = sense.contains_pointer() && ui.input(|i| i.pointer.secondary_clicked());
+            let menu_id = ui.make_persistent_id(("tree-row-menu", node));
+            let held = !on_grip
+                && !egui::Popup::is_id_open(ui.ctx(), menu_id)
+                && crate::surface::finger_rests(ui.ctx());
+            let secondary =
+                sense.contains_pointer() && (held || ui.input(|i| i.pointer.secondary_clicked()));
             let (open_now, anchor) =
                 super::list::row_menu_open(ui, rect, secondary, is_selected && tree_focused);
-            let menu_id = ui.make_persistent_id(("tree-row-menu", node));
             if let Some(pick) =
                 super::list::menu_pick(ui, theme, menu_id, anchor, open_now, &menu_items)
             {
@@ -373,8 +407,9 @@ impl Rows {
             // Hovering the row shows its fields in a tooltip
             // (`fields.md` pills and tips), anchored on the row;
             // an Image Search row's item grids follow
-            // (`action-tree.md`). The problem mark has its own tip.
-            if !on_mark && (!tip.is_empty() || !targets_tip.is_empty()) {
+            // (`action-tree.md`). The problem mark and the grip have
+            // their own tips.
+            if !on_mark && !on_grip && (!tip.is_empty() || !targets_tip.is_empty()) {
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     for (label, value) in &tip {
                         let line = format!("{label}: {value}");
@@ -607,6 +642,7 @@ where
     // state), moved only as far as showing it needs.
     let stride = config.row_height + ui.spacing().item_spacing.y;
     let mut area = egui::ScrollArea::vertical()
+        .scroll_source(ScrollSource::ALL)
         .id_salt(id)
         .auto_shrink([false, false]);
     if let Some(target) = &reveal {
@@ -639,7 +675,7 @@ where
         // level's in one colour.
         let origin = ui.cursor().min;
         let shown = visible_rows(rows, &|row| open_of(&state, row));
-        let (_response, actions) = TreeView::new(id)
+        let (response, actions) = TreeView::new(id)
             .allow_multi_selection(config.multi_select)
             .allow_drag_and_drop(config.allow_drag_and_drop)
             .indent_hint_style(IndentHintStyle::None)
@@ -657,9 +693,18 @@ where
                 build_level(builder, &level, &mut pos, 0);
             });
         paint_guides(ui, origin, stride, &guides(rows, &shown, main));
-        actions
+        // The view takes the drag that begins on it, for a click when it
+        // moves no row; that one scrolls instead, as over any other list.
+        let scrolls = response.drag_started() && !config.allow_drag_and_drop;
+        (scrolls, if scrolls { Vec::new() } else { actions })
     });
-    for action in &output.inner {
+    let (scrolls, actions) = output.inner;
+    if scrolls {
+        ui.ctx().set_dragged_id(output.id.with("area"));
+        // The view has selected the row the drag began on.
+        state.set_selected(selected.to_vec());
+    }
+    for action in &actions {
         match action {
             TreeAction::SetSelected(nodes)
             | TreeAction::Activate(Activate {
@@ -977,6 +1022,7 @@ pub(crate) fn tree_view(
         known: known.clone(),
         selected: selected.first().copied(),
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
+        on_grip: std::rc::Rc::new(Cell::new(false)),
         program_icons,
     };
     let shell_rows: Vec<ShellRow<TreeNode>> = rows
@@ -1006,6 +1052,8 @@ pub(crate) fn tree_view(
         .running
         .and_then(|id| shown_holder(rows, &shown, id))
         .map(|index| rows[index].node);
+    // Only a drag that began on a grip moves a row.
+    let grip_held = ui.make_persistent_id((path, "grip-held"));
     let selected_nodes: Vec<TreeNode> = selected.iter().copied().map(TreeNode::Action).collect();
     let shell = tree_shell(
         ui,
@@ -1016,7 +1064,7 @@ pub(crate) fn tree_view(
             follow: running.as_ref(),
         },
         ShellConfig {
-            allow_drag_and_drop: true,
+            allow_drag_and_drop: super::temp::temp_state(ui.ctx(), grip_held),
             multi_select: true,
             row_height,
         },
@@ -1030,6 +1078,9 @@ pub(crate) fn tree_view(
             label(ui, textures, theme);
         },
     );
+    if ui.input(|i| i.pointer.any_pressed()) {
+        super::temp::set_temp_state(ui.ctx(), grip_held, view.on_grip.get());
+    }
     let mut outcome = TreeOutcome::default();
     for node in shell.selected {
         if !outcome.selected.contains(&node.owner()) {

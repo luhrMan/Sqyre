@@ -111,6 +111,73 @@ impl<A: App> Harness<A> {
         Self { inner }
     }
 
+    /// `app` on a phone held upright.
+    pub fn on_phone(app: A) -> Self {
+        let mut harness = Self::with_size(app, [411.0, 914.0]);
+        harness.inner.ctx.set_os(egui::os::OperatingSystem::Android);
+        // Drawn once already, as on a desktop.
+        harness.inner.state_mut().shell = Shell::default();
+        harness.run_steps(4);
+        harness
+    }
+
+    /// Put a finger down at `pos` and hold it there for `steps` frames of
+    /// a quarter second: more than three are longer than a tap.
+    pub fn finger_down(&mut self, pos: [f32; 2], steps: usize) {
+        self.touch(egui::TouchPhase::Start, pos, steps);
+    }
+
+    /// Lift the finger at `pos`.
+    pub fn finger_lifts(&mut self, pos: [f32; 2]) {
+        self.touch(egui::TouchPhase::End, pos, 3);
+    }
+
+    /// Drag from `from` to `to` with a finger, or with the left mouse
+    /// button, and rest there before letting go, so nothing slides on.
+    pub fn drag(&mut self, finger: bool, from: [f32; 2], to: [f32; 2]) {
+        let (from, to) = (egui::Pos2::from(from), egui::Pos2::from(to));
+        self.press(finger, egui::TouchPhase::Start, from.into(), 1);
+        for part in [0.05, 0.25, 0.5, 0.75, 1.0] {
+            let pos = from.lerp(to, part);
+            self.press(finger, egui::TouchPhase::Move, pos.into(), 1);
+        }
+        self.run_steps(2);
+        self.press(finger, egui::TouchPhase::End, to.into(), 3);
+    }
+
+    fn touch(&mut self, phase: egui::TouchPhase, pos: [f32; 2], steps: usize) {
+        self.press(true, phase, pos, steps);
+    }
+
+    /// The events egui's window layer makes of a touch, or of the left
+    /// mouse button.
+    fn press(&mut self, finger: bool, phase: egui::TouchPhase, pos: [f32; 2], steps: usize) {
+        let pos = egui::Pos2::from(pos);
+        let events = &mut self.inner.input_mut().events;
+        if finger {
+            events.push(egui::Event::Touch {
+                device_id: egui::TouchDeviceId(0),
+                id: egui::TouchId(0),
+                phase,
+                pos,
+                force: None,
+            });
+        }
+        events.push(egui::Event::PointerMoved(pos));
+        if phase != egui::TouchPhase::Move {
+            events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: phase == egui::TouchPhase::Start,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        if finger && phase == egui::TouchPhase::End {
+            events.push(egui::Event::PointerGone);
+        }
+        self.run_steps(steps);
+    }
+
     /// Run until the app settles (requests no more repaints).
     pub fn run(&mut self) {
         self.inner.run();
@@ -2250,6 +2317,50 @@ pub(crate) mod tests {
         harness.click_label("Decrease Blur");
         harness.run_steps(2);
         assert_eq!(blur(&harness), before);
+    }
+
+    /// The centre of a node labelled `label`.
+    fn centre<A: App>(harness: &Harness<A>, label: &str) -> [f32; 2] {
+        let [left, top, right, bottom] = harness.label_rect(label).expect(label);
+        [(left + right) / 2.0, (top + bottom) / 2.0]
+    }
+
+    /// A finger cannot hover (`surfaces.md`): holding it on a button shows
+    /// the button's name until it lifts, and does not press the button.
+    #[test]
+    fn holding_a_finger_on_a_button_shows_its_name() {
+        let mut harness = Harness::on_phone(counter_app());
+        let button = centre(&harness, "Stop here");
+        harness.finger_down(button, 1);
+        assert_eq!(harness.label_rects("Stop here").len(), 1, "not at once");
+        harness.finger_lifts(button);
+        assert_eq!(harness.state().clicks, 1, "a tap presses it");
+
+        harness.finger_down(button, 6);
+        assert!(harness.label_rects("Stop here").len() > 1, "the name shows");
+        harness.finger_lifts(button);
+        assert_eq!(harness.label_rects("Stop here").len(), 1, "then goes");
+        assert_eq!(harness.state().clicks, 1, "holding is no press");
+    }
+
+    /// A press beside a button is the button's within a finger's reach on
+    /// a phone, and only within egui's few points elsewhere (`layout.md`).
+    #[test]
+    fn a_finger_beside_a_button_presses_it() {
+        for (phone, clicks) in [(true, 1), (false, 0)] {
+            let mut harness = if phone {
+                Harness::on_phone(counter_app())
+            } else {
+                Harness::with_size(counter_app(), [411.0, 914.0])
+            };
+            harness.run_steps(2);
+            let [left, _, _, _] = harness.label_rect("Stop here").expect("the button");
+            let [_, y] = centre(&harness, "Stop here");
+            let beside = [left - 8.0, y];
+            harness.finger_down(beside, 1);
+            harness.finger_lifts(beside);
+            assert_eq!(harness.state().clicks, clicks, "phone: {phone}");
+        }
     }
 
     struct MenuRoot {

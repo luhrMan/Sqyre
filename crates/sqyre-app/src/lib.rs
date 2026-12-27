@@ -1245,8 +1245,25 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
             return;
         }
     };
+    // An idle window draws nothing until it is woken.
+    let jobs = app.core.platform.jobs.clone();
+    sqyre_android::set_insets_handler(std::sync::Arc::new(move || jobs.wake()));
     let options = sqyre_ui::ShellOptions {
         app_id: "com.sqyre.app",
+        covered_edges: Some(|| {
+            let sqyre_android::Insets {
+                left,
+                top,
+                right,
+                bottom,
+            } = sqyre_android::insets().get();
+            sqyre_ui::CoveredEdges {
+                left,
+                top,
+                right,
+                bottom,
+            }
+        }),
         ..sqyre_ui::ShellOptions::default()
     };
     if let Err(error) = sqyre_ui::run_android(options, app, android_app) {

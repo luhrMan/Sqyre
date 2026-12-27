@@ -16,6 +16,32 @@ pub struct ShellOptions {
     pub size: [f32; 2],
     /// Told the main window's X11 id, when it has one.
     pub on_x11_window: Option<fn(u64)>,
+    /// Asked each frame which edges of the window the system draws
+    /// over, where it draws over any.
+    pub covered_edges: Option<fn() -> CoveredEdges>,
+}
+
+/// How far the system's own bars, the on-screen keyboard and the
+/// display's cutouts reach into the window from each edge, in physical
+/// pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CoveredEdges {
+    pub left: u16,
+    pub top: u16,
+    pub right: u16,
+    pub bottom: u16,
+}
+
+impl CoveredEdges {
+    fn safe_area(self, pixels_per_point: f32) -> egui::SafeAreaInsets {
+        let points = |pixels| f32::from(pixels) / pixels_per_point;
+        egui::SafeAreaInsets(egui::epaint::MarginF32 {
+            left: points(self.left),
+            right: points(self.right),
+            top: points(self.top),
+            bottom: points(self.bottom),
+        })
+    }
 }
 
 impl Default for ShellOptions {
@@ -25,6 +51,7 @@ impl Default for ShellOptions {
             app_id: "com.sqyre.app",
             size: [960.0, 640.0],
             on_x11_window: None,
+            covered_edges: None,
         }
     }
 }
@@ -157,7 +184,13 @@ pub(crate) fn install(ctx: &egui::Context, theme: &Theme) {
     ctx.set_visuals_of(egui::Theme::Dark, build_visuals(theme));
     ctx.set_fonts(build_fonts(theme.mono_ui()));
     ctx.set_zoom_factor(theme.zoom());
-    ctx.set_global_style(build_style(theme));
+    let mut style = build_style(theme);
+    if ctx.os() == egui::os::OperatingSystem::Android {
+        // A finger is less exact than a pointer: a press between two
+        // buttons is the nearer one's (`layout.md`).
+        style.interaction.interact_radius = Size::IconMark.points();
+    }
+    ctx.set_global_style(style);
 }
 
 /// What the shell remembers between frames.
@@ -219,15 +252,16 @@ impl Shell {
             }
             self.follow_window(ui.ctx(), cx);
             if !self.window_hidden {
-                let mut show_cx = ShowCx::new(
-                    ui,
-                    Path::root(),
-                    cx,
-                    &mut intents,
-                    &theme,
-                    &mut self.textures,
-                );
-                root.show(&mut show_cx);
+                crate::layout::clear_of_covered_edges(ui, |ui| {
+                    root.show(&mut ShowCx::new(
+                        ui,
+                        Path::root(),
+                        cx,
+                        &mut intents,
+                        &theme,
+                        &mut self.textures,
+                    ));
+                });
                 crate::window_frame::show(ui.ctx(), &theme);
             }
         }
@@ -285,6 +319,7 @@ impl Shell {
 struct ShellApp<A: App> {
     app: A,
     shell: Shell,
+    covered_edges: Option<fn() -> CoveredEdges>,
 }
 
 /// On drop, not in eframe's `on_exit`, whose arguments differ with the
@@ -296,6 +331,15 @@ impl<A: App> Drop for ShellApp<A> {
 }
 
 impl<A: App + 'static> eframe::App for ShellApp<A> {
+    /// egui is told of covered edges by its own window layer only on iOS.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(covered_edges) = self.covered_edges {
+            let native = raw_input.viewport().native_pixels_per_point.unwrap_or(1.0);
+            let safe_area = covered_edges().safe_area(native * ctx.zoom_factor());
+            raw_input.safe_area_insets = Some(safe_area);
+        }
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.shell.poll(ctx, &mut self.app);
     }
@@ -337,6 +381,7 @@ pub fn run_android<A: App + 'static>(
             Ok(Box::new(ShellApp {
                 app,
                 shell: Shell::default(),
+                covered_edges: options.covered_edges,
             }))
         }),
     )?;
@@ -428,6 +473,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
             Ok(Box::new(ShellApp {
                 app,
                 shell: Shell::default(),
+                covered_edges: options.covered_edges,
             }))
         }),
     )?;
@@ -649,6 +695,372 @@ mod tests {
                 egui::ViewportCommand::Focus
             ])
         );
+    }
+
+    /// A page's toolbar and three panels, each with a line of text.
+    struct PanelsRoot;
+
+    impl View for PanelsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::intent::Place;
+            use crate::path::Segment;
+            for (place, name) in [
+                (Place::Toolbar, "toolbar"),
+                (Place::Left, "left"),
+                (Place::Right, "right"),
+                (Place::Center, "center"),
+            ] {
+                cx.place(place, Segment::Named(name), &mut TextLine(name));
+            }
+        }
+    }
+
+    struct TextLine(&'static str);
+
+    impl View for TextLine {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.text(self.0);
+        }
+    }
+
+    const WINDOW: egui::Rect = egui::Rect {
+        min: egui::Pos2::ZERO,
+        max: egui::pos2(800.0, 600.0),
+    };
+
+    /// What a page paints in a [`WINDOW`] with those covered edges, at
+    /// two and a half pixels per point: the screen's two, zoomed.
+    fn painted(covered_edges: Option<fn() -> CoveredEdges>) -> Vec<egui::epaint::ClippedShape> {
+        use eframe::App as _;
+
+        let mut app = TestApp::new(PanelsRoot);
+        app.theme = Theme::brand().with_zoom(1.25);
+        let mut shell_app = ShellApp {
+            app,
+            shell: Shell::default(),
+            covered_edges,
+        };
+        let ctx = egui::Context::default();
+        let mut shapes = Vec::new();
+        for _ in 0..4 {
+            let mut input = egui::RawInput {
+                screen_rect: Some(WINDOW),
+                ..Default::default()
+            };
+            let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+            root.native_pixels_per_point = Some(2.0);
+            shell_app.raw_input_hook(&ctx, &mut input);
+            let output = ctx.run_ui(input, |ui| {
+                let ShellApp { app, shell, .. } = &mut shell_app;
+                shell.show(ui, app);
+            });
+            shapes.clone_from(&output.shapes);
+            output.drop_without_applying_deltas();
+        }
+        shapes.retain(|clipped| clipped.shape != egui::Shape::Noop);
+        shapes
+    }
+
+    /// Android draws its bars over the window: the page keeps clear of
+    /// them, and its background reaches under them (`layout.md`).
+    #[test]
+    fn a_page_keeps_clear_of_the_edges_the_system_covers() {
+        let shapes = painted(Some(|| CoveredEdges {
+            left: 50,
+            top: 100,
+            right: 25,
+            bottom: 75,
+        }));
+        let [background, page @ ..] = shapes.as_slice() else {
+            panic!("nothing painted");
+        };
+        let fill = build_visuals(&Theme::brand()).panel_fill;
+        assert_eq!(
+            background.shape,
+            egui::Shape::rect_filled(WINDOW, egui::CornerRadius::ZERO, fill)
+        );
+        assert_eq!(background.clip_rect, WINDOW);
+
+        let clear = egui::Rect::from_min_max(egui::pos2(20.0, 40.0), egui::pos2(790.0, 570.0));
+        let shown = page.iter().fold(egui::Rect::NOTHING, |shown, clipped| {
+            let bounds = clipped.shape.visual_bounding_rect();
+            shown.union(bounds.intersect(clipped.clip_rect))
+        });
+        // A panel's line stands half on either side of its edge.
+        assert!(
+            shown.contains_rect(clear) && clear.expand(1.0).contains_rect(shown),
+            "the page fills what is clear: {shown:?}"
+        );
+    }
+
+    /// More rows than [`WINDOW`] shows, and among them the editors.
+    struct EditorsRoot {
+        name: String,
+        count: i64,
+        notes: String,
+    }
+
+    impl View for EditorsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::intent::Place;
+            use crate::path::Segment;
+            cx.place(Place::Center, Segment::Named("form"), &mut EditorRows(self));
+        }
+    }
+
+    const COUNT: sqyre_domain::FieldId<sqyre_domain::WaitTilFoundConfig> =
+        sqyre_domain::WaitTilFoundConfig::MAX_ITERATIONS;
+
+    struct EditorRows<'a>(&'a mut EditorsRoot);
+
+    impl View for EditorRows<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.scroll_vertical(|cx| {
+                let filler = |cx: &mut ShowCx<'_>| (0..16).for_each(|_| cx.text("row"));
+                filler(cx);
+                cx.text_edit("Name", "", &mut self.0.name, 0, |_, _| {});
+                crate::widgets::number(cx, &COUNT, &mut self.0.count, None);
+                cx.multiline_edit("Notes", &mut self.0.notes, 3);
+            });
+        }
+    }
+
+    /// One frame of `shell_app` in a window of `size` with those covered
+    /// edges.
+    fn covered_frame<V: View + 'static>(
+        shell_app: &mut ShellApp<TestApp<V>>,
+        ctx: &egui::Context,
+        size: [f32; 2],
+        covered_edges: fn() -> CoveredEdges,
+        events: Vec<egui::Event>,
+    ) -> egui::PlatformOutput {
+        use eframe::App as _;
+
+        shell_app.covered_edges = Some(covered_edges);
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+            events,
+            ..Default::default()
+        };
+        shell_app.raw_input_hook(ctx, &mut input);
+        let output = ctx.run_ui(input, |ui| {
+            let ShellApp { app, shell, .. } = shell_app;
+            shell.show(ui, app);
+        });
+        let platform = output.platform_output.clone();
+        output.drop_without_applying_deltas();
+        platform
+    }
+
+    /// Android's keyboard opens after the tap that focuses an editor.
+    /// The editor scrolls clear of it, keeps the focus, and is reported
+    /// all the while (`layout.md`).
+    #[test]
+    fn an_editor_stays_in_view_when_the_keyboard_covers_it() {
+        // Upright, the page gives way to the keyboard; wide, it slides up.
+        for size in [[560.0, 600.0], [800.0, 600.0]] {
+            editors_stay_in_view(size);
+        }
+    }
+
+    fn editors_stay_in_view(size: [f32; 2]) {
+        let mut shell_app = ShellApp {
+            app: TestApp::new(EditorsRoot {
+                name: "name".to_string(),
+                count: 7,
+                notes: "line\n".repeat(8),
+            }),
+            shell: Shell::default(),
+            covered_edges: Some(CoveredEdges::default),
+        };
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut frame = |covered, events: Vec<egui::Event>| {
+            covered_frame(&mut shell_app, &ctx, size, covered, events)
+        };
+        let keyboard: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 400,
+            ..CoveredEdges::default()
+        };
+        // Leaves less room than the notes are tall.
+        let tall_keyboard: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 550,
+            ..CoveredEdges::default()
+        };
+        let editors = ["Name", COUNT.label, "Notes"];
+        let keyboards = [keyboard, tall_keyboard];
+        for (label, keyboard) in keyboards.iter().flat_map(|k| editors.map(|e| (e, *k))) {
+            let clear = egui::Rect::from_min_max(
+                WINDOW.min,
+                egui::pos2(size[0], size[1] - f32::from(keyboard().bottom)),
+            );
+            let mut shown = egui::PlatformOutput::default();
+            for _ in 0..4 {
+                shown = frame(CoveredEdges::default, Vec::new());
+            }
+            let nodes = shown.accesskit_update.expect("a tree").nodes;
+            let bounds = nodes
+                .iter()
+                .filter(|(_, node)| {
+                    use egui::accesskit::Role;
+                    let editor = [Role::TextInput, Role::MultilineTextInput, Role::SpinButton];
+                    node.label() == Some(label) && editor.contains(&node.role())
+                })
+                .find_map(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("no editor {label}"));
+            let at = egui::pos2(
+                (bounds.x0 + bounds.x1) as f32 / 2.0,
+                (bounds.y0 + bounds.y1) as f32 / 2.0,
+            );
+            assert!(at.y > clear.bottom(), "{label} is where the keyboard opens");
+            for pressed in [true, false] {
+                let press = egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame(
+                    CoveredEdges::default,
+                    vec![egui::Event::PointerMoved(at), press],
+                );
+            }
+            let before = frame(CoveredEdges::default, Vec::new()).ime;
+            let typed_in = ctx.memory(|memory| memory.focused());
+            assert!(typed_in.is_some(), "{label} is typed in");
+
+            // As long as the scroll takes. A frame that reports no editor
+            // closes the keyboard.
+            let mut settled = |covered| {
+                let shown: Option<Vec<_>> =
+                    (0..60).map(|_| frame(covered, Vec::new()).ime).collect();
+                let shown = shown.unwrap_or_else(|| panic!("{label} keeps the keyboard open"));
+                assert_eq!(ctx.memory(|memory| memory.focused()), typed_in);
+                shown.last().copied()
+            };
+            let above = settled(keyboard).expect("frames");
+            let seen = if above.rect.height() > clear.height() {
+                above.cursor_rect
+            } else {
+                above.rect
+            };
+            assert!(clear.contains_rect(seen), "{label} is covered: {above:?}");
+            assert_eq!(settled(CoveredEdges::default), before, "{label} is back");
+            ctx.memory_mut(|memory| memory.stop_text_input());
+        }
+    }
+
+    /// The editors under a toolbar and over a foot.
+    struct TypingRoot(EditorsRoot);
+
+    impl View for TypingRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::intent::Place;
+            use crate::path::Segment;
+            let toolbar = &mut TextLine("toolbar");
+            cx.place(Place::Toolbar, Segment::Named("toolbar"), toolbar);
+            cx.place(Place::Center, Segment::Named("form"), &mut Typing(self));
+        }
+    }
+
+    struct Typing<'a>(&'a mut TypingRoot);
+
+    impl View for Typing<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::path::Segment;
+            cx.panel_foot(Segment::Field("foot"), |cx| cx.text("foot"));
+            EditorRows(&mut self.0 .0).show(cx);
+        }
+    }
+
+    /// A phone held sideways has no room for the page above its keyboard,
+    /// so the page slides up to what is typed in, and only then
+    /// (`layout.md`).
+    #[test]
+    fn the_page_slides_up_to_what_is_typed_in_when_the_keyboard_leaves_no_room() {
+        let keyboard: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 250,
+            ..CoveredEdges::default()
+        };
+        let bar: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 48,
+            ..CoveredEdges::default()
+        };
+        for (size, covered, slides) in [
+            ([800.0, 400.0], keyboard, true),
+            ([800.0, 400.0], bar, false),
+            ([560.0, 600.0], keyboard, false),
+        ] {
+            let mut shell_app = ShellApp {
+                app: TestApp::new(TypingRoot(EditorsRoot {
+                    name: "name".to_string(),
+                    count: 7,
+                    notes: String::new(),
+                })),
+                shell: Shell::default(),
+                covered_edges: None,
+            };
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            // The toolbar's top and the editor, a second after `events`.
+            let mut after = |covered, events: Vec<egui::Event>| {
+                covered_frame(&mut shell_app, &ctx, size, covered, events);
+                let settled =
+                    (0..60).map(|_| covered_frame(&mut shell_app, &ctx, size, covered, vec![]));
+                let shown = settled.last().expect("frames");
+                let nodes = shown.accesskit_update.expect("a tree").nodes;
+                let top = |text| {
+                    nodes
+                        .iter()
+                        .find(|(_, node)| node.value().or(node.label()) == Some(text))
+                        .and_then(|(_, node)| node.bounds())
+                        .unwrap_or_else(|| panic!("no {text}"))
+                        .y0 as f32
+                };
+                assert!(top("foot") > top("toolbar"), "both bars show");
+                (top("toolbar"), shown.ime.map(|editor| editor.rect))
+            };
+            let key = |key| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            let before = after(CoveredEdges::default, vec![key(egui::Key::Tab)]);
+            let clear = size[1] - f32::from(covered().bottom);
+            let (toolbar, editor) = after(covered, Vec::new());
+            let editor = editor.expect("still typed in");
+            assert!(editor.bottom() <= clear, "{size:?}: {editor:?}");
+            assert_eq!(toolbar < before.0, slides, "{size:?}: at {toolbar}");
+            if slides {
+                // A finger scrolls the form, and the page does not follow.
+                let at = egui::pos2(400.0, 100.0);
+                let press = |pressed| egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                let to = at + egui::vec2(0.0, -60.0);
+                after(covered, vec![egui::Event::PointerMoved(at), press(true)]);
+                let (rests, moved) = after(covered, vec![egui::Event::PointerMoved(to)]);
+                assert_eq!(rests, toolbar);
+                assert_ne!(moved, Some(editor), "the form scrolled");
+                after(covered, vec![press(false), egui::Event::PointerGone]);
+                // Typing shows the editor again.
+                let (_, shown) = after(covered, vec![key(egui::Key::End)]);
+                assert!(shown.expect("still typed in").bottom() <= clear);
+            }
+            let (back, _) = after(CoveredEdges::default, Vec::new());
+            assert_eq!(back, before.0, "the toolbar is back");
+        }
+    }
+
+    #[test]
+    fn a_window_with_no_covered_edges_is_painted_as_before() {
+        assert_eq!(painted(Some(CoveredEdges::default)), painted(None));
+        assert!(!painted(None).is_empty());
     }
 
     #[test]

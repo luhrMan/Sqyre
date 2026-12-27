@@ -65,6 +65,7 @@ pub(crate) fn number<N: Numeric>(
                 .suffix(suffix),
         );
         super::labeled(&entry, egui::Role::SpinButton, true, spec.label);
+        super::text_edit::keep_in_view(ui, &entry);
         let accent = crate::shell::to_egui_color(theme.palette().accent);
         let delta = split_s(ui, textures, spec.label, entry.rect.height(), accent);
         if delta != 0.0 {

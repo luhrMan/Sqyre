@@ -10,11 +10,12 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 | Kind | Opened by | Closes on |
 |------|-----------|-----------|
-| Tooltip | hovering help, elided text, or an action (its view tip) | the pointer leaving |
-| Popup | a choice, a suggestion list, a row menu (right-click or Shift+F10 on a focused row), a button of the action tree's bottom toolbar ([shell.md](shell.md)) | a pick, Esc, its button, a press outside it and its children; one that holds a form stays through picks made in it |
+| Tooltip | hovering help, elided text, or an action (its view tip), or holding a finger on it | the pointer leaving, or the finger lifting |
+| Popup | a choice, a suggestion list, a row menu (right-click, a held finger, or Shift+F10 on a focused row), a button of the action tree's bottom toolbar ([shell.md](shell.md)) | a pick, Esc, its button, a press outside it and its children; one that holds a form stays through picks made in it |
 | Prompt | a command that asks first, a recorder | its buttons |
 | Window | a node deeper than the right panel | Esc, ✕ |
 
+- A finger is held once it has rested on one place for longer than a tap, 0.8 seconds. Holding it on a button shows the button's tip and does not press the button.
 - A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
 - A reference field's picker and an action's form are not surfaces: they show in the page's panels ([shell.md](shell.md)).
 - Opening a popup, prompt or window closes every other one that is open, except the one it was opened from inside of. This holds for what opens by itself too: a run's Prompt and the hotkey chooser close a waiting question, which cancels it. A tooltip opens nothing and closes nothing.
@@ -81,6 +82,10 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-ui/src/widgets/list.rs::a_cut_row_stays_one_line_inside_its_width`
 - the one where a tooltip's anchor is hovered, clicked, then left → the tip shows on hover, clicking does not pin it, and it is gone once the pointer leaves
   `Test: crates/sqyre-ui/src/test.rs::tooltip_surface_shows_on_hover`
+- the one where a finger taps a button, then is held on it, then lifts → the tap presses it and shows no tip, holding shows its name, and lifting takes the name away without a press
+  `Test: crates/sqyre-ui/src/test.rs::holding_a_finger_on_a_button_shows_its_name`
+- the one where a finger is held on an action in the tree, then lifts → the action's menu opens and stays open
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::holding_a_finger_on_an_action_opens_its_menu`
 
 ### Keys
 

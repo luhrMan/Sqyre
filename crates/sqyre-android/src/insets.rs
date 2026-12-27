@@ -1,8 +1,8 @@
-//! System bar and display cutout insets reported by the shell.
+//! System bar, display cutout and on-screen keyboard insets reported by the shell.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// Edges of the window covered by system bars or cutouts, in physical pixels.
+/// Edges of the window covered by system bars, cutouts or the keyboard, in physical pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Insets {
     pub left: u16,

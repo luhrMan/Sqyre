@@ -53,6 +53,7 @@ pub mod glyph {
     use egui_phosphor::regular;
 
     pub const ARCHIVE: &str = regular::ARCHIVE;
+    pub const DOTS_SIX_VERTICAL: &str = regular::DOTS_SIX_VERTICAL;
     pub const DOWNLOAD_SIMPLE: &str = regular::DOWNLOAD_SIMPLE;
     pub const TRAY_ARROW_DOWN: &str = regular::TRAY_ARROW_DOWN;
     pub const UPLOAD_SIMPLE: &str = regular::UPLOAD_SIMPLE;

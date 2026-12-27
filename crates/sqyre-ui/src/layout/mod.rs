@@ -10,6 +10,8 @@
 use crate::intent::Place;
 use crate::path::{Path, Segment};
 use crate::surface;
+use crate::widgets::drawn::{Pen, Points};
+use crate::widgets::temp::{set_temp_state, temp_state};
 
 /// A left-to-right row whose children share one vertical centre
 /// (`layout.md`). Tree, list and form rows, pairs and their helpers
@@ -157,6 +159,80 @@ impl FieldColumns {
     }
 }
 
+/// How far the page is slid up while a keyboard covers most of a window
+/// wider than tall.
+#[derive(Clone, Copy, Default)]
+struct Slid {
+    by: f32,
+    /// How much of the window was covered.
+    covered: f32,
+    /// Touched since the last key, so it stays where it is.
+    rests: bool,
+}
+
+/// Show the window's `contents` clear of the edges the system draws
+/// over, with the panels' background reaching under them
+/// (`layout.md`). Where nothing is covered they have the whole window,
+/// in the same scope: a widget's id, and so the keyboard's focus, holds
+/// when an edge is first covered. A keyboard that leaves the page too
+/// little height covers its bottom instead, and what is typed in slides
+/// up above it with the page.
+pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
+    let window = ui.ctx().viewport_rect();
+    let clear = ui.ctx().content_rect();
+    let above = egui::Rect::everything_above(clear.top()).intersect(window);
+    if clear != window {
+        Pen::new(ui.painter()).rect_filled(window, Points::measured(0.0), ui.visuals().panel_fill);
+    }
+    let covered = window.bottom() - clear.bottom();
+    let key = egui::Id::unique("page-slid");
+    // The system's own bars cover far less than a quarter.
+    if window.width() <= window.height() || covered <= window.height() / 4.0 {
+        set_temp_state(ui.ctx(), key, Slid::default());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(clear), contents);
+        return;
+    }
+    let last: Slid = temp_state(ui.ctx(), key);
+    let page = clear.with_max_y(window.bottom());
+    let page = page.translate(egui::vec2(0.0, -last.by));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(page), contents);
+    Pen::new(ui.painter()).rect_filled(above, Points::measured(0.0), ui.visuals().panel_fill);
+    let (typed, touched) = ui.input(|i| {
+        let typed = |event: &egui::Event| {
+            use egui::Event::{Ime, Key, Text};
+            matches!(event, Ime(_) | Key { .. } | Text(_))
+        };
+        (i.events.iter().any(typed), i.pointer.any_pressed())
+    });
+    let mut now = Slid {
+        covered,
+        rests: !typed && covered == last.covered && (touched || last.rests),
+        ..last
+    };
+    if let Some(editor) = ui.output(|output| output.ime).filter(|_| !now.rests) {
+        let gap = ui.spacing().interact_size.y;
+        // In one too tall for the room, the cursor is what is typed at.
+        let too_tall = editor.rect.height() + gap > clear.height();
+        let shown = if too_tall {
+            editor.cursor_rect
+        } else {
+            editor.rect
+        };
+        now.by = (last.by + shown.bottom() + gap - clear.bottom()).clamp(0.0, covered);
+    }
+    if now.by != last.by {
+        ui.ctx().request_repaint();
+    }
+    set_temp_state(ui.ctx(), key, now);
+}
+
+/// Whether the page shows one panel at a time (`layout.md`): on a phone
+/// held upright, whose width three panels cannot share.
+pub(crate) fn one_panel(ctx: &egui::Context) -> bool {
+    let window = ctx.viewport_rect();
+    ctx.os() == egui::os::OperatingSystem::Android && window.height() > window.width()
+}
+
 /// Show `contents` in the container `place` picks. Only a side panel
 /// reads `open`, and egui clears it when the panel's edge is double
 /// clicked or dragged shut.
@@ -175,18 +251,8 @@ pub(crate) fn show_place(
         Place::Toolbar => {
             egui::Panel::top(ui.make_persistent_id("sqyre-toolbar")).show(ui, contents);
         }
-        Place::Left => side_panel(
-            ui,
-            egui::Panel::left(ui.make_persistent_id("sqyre-left")),
-            open,
-            contents,
-        ),
-        Place::Right => side_panel(
-            ui,
-            egui::Panel::right(ui.make_persistent_id("sqyre-right")),
-            open,
-            contents,
-        ),
+        Place::Left => side_panel(ui, "sqyre-left", egui::Panel::left, open, contents),
+        Place::Right => side_panel(ui, "sqyre-right", egui::Panel::right, open, contents),
         Place::Center => {
             // The side panels' frame, so the three panels' heads and
             // feet stand on the same lines (`layout.md`).
@@ -202,9 +268,14 @@ pub(crate) fn show_place(
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "renderer-owned panel placement (layout is a permitted site)"
+)]
 fn side_panel(
     ui: &mut egui::Ui,
-    panel: egui::Panel,
+    name: &str,
+    side: fn(egui::Id) -> egui::Panel,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
@@ -216,13 +287,25 @@ fn side_panel(
     // foot via [`foot`], so navigation and form actions stay
     // visible (`layout.md`).
     let window = ui.max_rect().width();
-    let panel = panel.size_range(window * 0.15..=window * 0.4);
+    let salt = ui.make_persistent_id(name);
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(salt));
+    // An upright phone's width is not one the user chose.
+    let beside_the_middle = egui::PanelState::load(ui.ctx(), id);
+    let one_panel = one_panel(ui.ctx());
+    let panel = if one_panel {
+        side(salt).exact_size(window).resizable(false)
+    } else {
+        side(salt).size_range(window * 0.15..=window * 0.4)
+    };
     panel.show_collapsible(ui, open, |ui| {
         // egui remembers a panel at its content's width, so content
         // narrower than the panel would shrink it.
         ui.take_available_width();
         contents(ui);
     });
+    if let Some(state) = beside_the_middle.filter(|_| one_panel) {
+        ui.data_mut(|data| data.insert_persisted(id, state));
+    }
 }
 
 /// A pinned foot strip at the bottom of the panel `ui` sits in
