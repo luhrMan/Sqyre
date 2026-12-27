@@ -72,7 +72,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Point at a button that is grayed out to read why.
 - On Android, Sqyre keeps clear of the status bar, the navigation bar and the camera cutout.
 - On Android, the page moves up when the keyboard opens, so you can see the field you are typing in.
-- On an Android phone held sideways, the toolbar and the bottom buttons make room while you type, and come back when the keyboard closes.
+- On an Android phone held sideways, the page slides up to show the field you are typing in, and back when the keyboard closes.
 - On an Android phone held upright, the lists and forms each fill the screen, one at a time, so none of their buttons are cut off.
 - On Android, hold a finger on a button to read what it does, or on an action to open its menu.
 - On Android, small buttons are easier to press: a tap beside one counts.

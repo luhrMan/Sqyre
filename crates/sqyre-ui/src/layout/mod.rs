@@ -11,6 +11,7 @@ use crate::intent::Place;
 use crate::path::{Path, Segment};
 use crate::surface;
 use crate::widgets::drawn::{Pen, Points};
+use crate::widgets::temp::{set_temp_state, temp_state};
 
 /// A left-to-right row whose children share one vertical centre
 /// (`layout.md`). Tree, list and form rows, pairs and their helpers
@@ -158,35 +159,71 @@ impl FieldColumns {
     }
 }
 
+/// How far the page is slid up while a keyboard covers most of a window
+/// wider than tall.
+#[derive(Clone, Copy, Default)]
+struct Slid {
+    by: f32,
+    /// How much of the window was covered.
+    covered: f32,
+    /// Touched since the last key, so it stays where it is.
+    rests: bool,
+}
+
 /// Show the window's `contents` clear of the edges the system draws
 /// over, with the panels' background reaching under them
 /// (`layout.md`). Where nothing is covered they have the whole window,
 /// in the same scope: a widget's id, and so the keyboard's focus, holds
-/// when an edge is first covered.
+/// when an edge is first covered. A keyboard that leaves the page too
+/// little height covers its bottom instead, and what is typed in slides
+/// up above it with the page.
 pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
     let window = ui.ctx().viewport_rect();
     let clear = ui.ctx().content_rect();
+    let above = egui::Rect::everything_above(clear.top()).intersect(window);
     if clear != window {
         Pen::new(ui.painter()).rect_filled(window, Points::measured(0.0), ui.visuals().panel_fill);
     }
-    ui.scope_builder(egui::UiBuilder::new().max_rect(clear), contents);
-}
-
-/// Whether an on-screen keyboard covers a window wider than tall, where
-/// the toolbar and the feet would leave the field typed in no room
-/// (`layout.md`). The system's own bars cover far less than a quarter.
-fn typing_sideways(ctx: &egui::Context) -> bool {
-    let window = ctx.viewport_rect();
-    let covered = window.bottom() - ctx.content_rect().bottom();
-    window.width() > window.height() && covered > window.height() / 4.0
-}
-
-/// Whether the keyboard types into the page's panels, not into a surface
-/// over them.
-fn typing_in_page(ctx: &egui::Context) -> bool {
-    ctx.memory(|memory| memory.focused())
-        .and_then(|typed_in| ctx.read_response(typed_in))
-        .is_some_and(|editor| editor.layer_id.order == egui::Order::Background)
+    let covered = window.bottom() - clear.bottom();
+    let key = egui::Id::unique("page-slid");
+    // The system's own bars cover far less than a quarter.
+    if window.width() <= window.height() || covered <= window.height() / 4.0 {
+        set_temp_state(ui.ctx(), key, Slid::default());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(clear), contents);
+        return;
+    }
+    let last: Slid = temp_state(ui.ctx(), key);
+    let page = clear.with_max_y(window.bottom());
+    let page = page.translate(egui::vec2(0.0, -last.by));
+    ui.scope_builder(egui::UiBuilder::new().max_rect(page), contents);
+    Pen::new(ui.painter()).rect_filled(above, Points::measured(0.0), ui.visuals().panel_fill);
+    let (typed, touched) = ui.input(|i| {
+        let typed = |event: &egui::Event| {
+            use egui::Event::{Ime, Key, Text};
+            matches!(event, Ime(_) | Key { .. } | Text(_))
+        };
+        (i.events.iter().any(typed), i.pointer.any_pressed())
+    });
+    let mut now = Slid {
+        covered,
+        rests: !typed && covered == last.covered && (touched || last.rests),
+        ..last
+    };
+    if let Some(editor) = ui.output(|output| output.ime).filter(|_| !now.rests) {
+        let gap = ui.spacing().interact_size.y;
+        // In one too tall for the room, the cursor is what is typed at.
+        let too_tall = editor.rect.height() + gap > clear.height();
+        let shown = if too_tall {
+            editor.cursor_rect
+        } else {
+            editor.rect
+        };
+        now.by = (last.by + shown.bottom() + gap - clear.bottom()).clamp(0.0, covered);
+    }
+    if now.by != last.by {
+        ui.ctx().request_repaint();
+    }
+    set_temp_state(ui.ctx(), key, now);
 }
 
 /// Whether the page shows one panel at a time (`layout.md`): on a phone
@@ -212,9 +249,7 @@ pub(crate) fn show_place(
 ) {
     match place {
         Place::Toolbar => {
-            let mut shown = !typing_sideways(ui.ctx());
-            egui::Panel::top(ui.make_persistent_id("sqyre-toolbar"))
-                .show_collapsible(ui, &mut shown, contents);
+            egui::Panel::top(ui.make_persistent_id("sqyre-toolbar")).show(ui, contents);
         }
         Place::Left => side_panel(ui, "sqyre-left", egui::Panel::left, open, contents),
         Place::Right => side_panel(ui, "sqyre-right", egui::Panel::right, open, contents),
@@ -278,9 +313,7 @@ fn side_panel(
 /// so shown before the panel's scrolling content it stays
 /// visible while that content scrolls above it. Its buttons start
 /// at the panel's content edge, and its separator crosses the
-/// panel's padding to both of the panel's edges. It makes room for the
-/// keyboard of a phone held sideways, but not under a popup that hangs
-/// from one of its buttons.
+/// panel's padding to both of the panel's edges.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
@@ -291,15 +324,12 @@ pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut 
     let mut frame = egui::Frame::side_top_panel(ui.style());
     frame.inner_margin.left = 0;
     frame.inner_margin.right = 0;
-    let mut shown = !(typing_sideways(ui.ctx()) && typing_in_page(ui.ctx()));
-    let Some(strip) = egui::Panel::bottom(*id)
+    let strip = egui::Panel::bottom(*id)
         .frame(frame)
         .show_separator_line(false)
-        .show_collapsible(ui, &mut shown, contents)
-    else {
-        return;
-    };
-    let strip = strip.response.rect;
+        .show(ui, contents)
+        .response
+        .rect;
     let padding = ui
         .stack()
         .iter()

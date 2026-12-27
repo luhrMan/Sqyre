@@ -825,13 +825,45 @@ mod tests {
         }
     }
 
+    /// One frame of `shell_app` in a window of `size` with those covered
+    /// edges.
+    fn covered_frame<V: View + 'static>(
+        shell_app: &mut ShellApp<TestApp<V>>,
+        ctx: &egui::Context,
+        size: [f32; 2],
+        covered_edges: fn() -> CoveredEdges,
+        events: Vec<egui::Event>,
+    ) -> egui::PlatformOutput {
+        use eframe::App as _;
+
+        shell_app.covered_edges = Some(covered_edges);
+        let mut input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+            events,
+            ..Default::default()
+        };
+        shell_app.raw_input_hook(ctx, &mut input);
+        let output = ctx.run_ui(input, |ui| {
+            let ShellApp { app, shell, .. } = shell_app;
+            shell.show(ui, app);
+        });
+        let platform = output.platform_output.clone();
+        output.drop_without_applying_deltas();
+        platform
+    }
+
     /// Android's keyboard opens after the tap that focuses an editor.
     /// The editor scrolls clear of it, keeps the focus, and is reported
     /// all the while (`layout.md`).
     #[test]
     fn an_editor_stays_in_view_when_the_keyboard_covers_it() {
-        use eframe::App as _;
+        // Upright, the page gives way to the keyboard; wide, it slides up.
+        for size in [[560.0, 600.0], [800.0, 600.0]] {
+            editors_stay_in_view(size);
+        }
+    }
 
+    fn editors_stay_in_view(size: [f32; 2]) {
         let mut shell_app = ShellApp {
             app: TestApp::new(EditorsRoot {
                 name: "name".to_string(),
@@ -843,21 +875,8 @@ mod tests {
         };
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
-        let mut frame = |covered_edges: fn() -> CoveredEdges, events: Vec<egui::Event>| {
-            shell_app.covered_edges = Some(covered_edges);
-            let mut input = egui::RawInput {
-                screen_rect: Some(WINDOW),
-                events,
-                ..Default::default()
-            };
-            shell_app.raw_input_hook(&ctx, &mut input);
-            let output = ctx.run_ui(input, |ui| {
-                let ShellApp { app, shell, .. } = &mut shell_app;
-                shell.show(ui, app);
-            });
-            let platform = output.platform_output.clone();
-            output.drop_without_applying_deltas();
-            platform
+        let mut frame = |covered, events: Vec<egui::Event>| {
+            covered_frame(&mut shell_app, &ctx, size, covered, events)
         };
         let keyboard: fn() -> CoveredEdges = || CoveredEdges {
             bottom: 400,
@@ -873,7 +892,7 @@ mod tests {
         for (label, keyboard) in keyboards.iter().flat_map(|k| editors.map(|e| (e, *k))) {
             let clear = egui::Rect::from_min_max(
                 WINDOW.min,
-                egui::pos2(800.0, 600.0 - f32::from(keyboard().bottom)),
+                egui::pos2(size[0], size[1] - f32::from(keyboard().bottom)),
             );
             let mut shown = egui::PlatformOutput::default();
             for _ in 0..4 {
@@ -931,8 +950,8 @@ mod tests {
         }
     }
 
-    /// A page with a toolbar, and a foot under the editor.
-    struct TypingRoot(String);
+    /// The editors under a toolbar and over a foot.
+    struct TypingRoot(EditorsRoot);
 
     impl View for TypingRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
@@ -950,79 +969,91 @@ mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             use crate::path::Segment;
             cx.panel_foot(Segment::Field("foot"), |cx| cx.text("foot"));
-            cx.text_edit("Name", "", &mut self.0 .0, 0, |_, _| {});
+            EditorRows(&mut self.0 .0).show(cx);
         }
     }
 
-    /// A phone held sideways has room for the field or for the bars, not
-    /// for both (`layout.md`).
+    /// A phone held sideways has no room for the page above its keyboard,
+    /// so the page slides up to what is typed in, and only then
+    /// (`layout.md`).
     #[test]
-    fn the_toolbar_and_the_feet_make_room_for_a_keyboard_in_a_wide_window() {
-        use eframe::App as _;
-
+    fn the_page_slides_up_to_what_is_typed_in_when_the_keyboard_leaves_no_room() {
         let keyboard: fn() -> CoveredEdges = || CoveredEdges {
-            bottom: 300,
+            bottom: 250,
             ..CoveredEdges::default()
         };
         let bar: fn() -> CoveredEdges = || CoveredEdges {
             bottom: 48,
             ..CoveredEdges::default()
         };
-        let both = ["foot", "toolbar"].as_slice();
-        for (size, covered, shown) in [
-            ([800.0, 500.0], keyboard, [].as_slice()),
-            ([800.0, 500.0], bar, both),
-            ([500.0, 800.0], keyboard, both),
+        for (size, covered, slides) in [
+            ([800.0, 400.0], keyboard, true),
+            ([800.0, 400.0], bar, false),
+            ([560.0, 600.0], keyboard, false),
         ] {
             let mut shell_app = ShellApp {
-                app: TestApp::new(TypingRoot("name".to_string())),
+                app: TestApp::new(TypingRoot(EditorsRoot {
+                    name: "name".to_string(),
+                    count: 7,
+                    notes: String::new(),
+                })),
                 shell: Shell::default(),
                 covered_edges: None,
             };
             let ctx = egui::Context::default();
             ctx.enable_accesskit();
-            // The bars left after a second.
-            let mut bars = |covered_edges: fn() -> CoveredEdges, mut events: Vec<egui::Event>| {
-                shell_app.covered_edges = Some(covered_edges);
-                let mut nodes = Vec::new();
-                for _ in 0..60 {
-                    let mut input = egui::RawInput {
-                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
-                        events: std::mem::take(&mut events),
-                        ..Default::default()
-                    };
-                    shell_app.raw_input_hook(&ctx, &mut input);
-                    let output = ctx.run_ui(input, |ui| {
-                        let ShellApp { app, shell, .. } = &mut shell_app;
-                        shell.show(ui, app);
-                    });
-                    let tree = output.platform_output.accesskit_update.clone();
-                    nodes = tree.expect("a tree").nodes;
-                    output.drop_without_applying_deltas();
-                }
-                let mut bars: Vec<String> = nodes
-                    .iter()
-                    .filter_map(|(_, node)| node.value().or(node.label()))
-                    .filter(|text| both.contains(text))
-                    .map(str::to_string)
-                    .collect();
-                bars.sort();
-                bars.dedup();
-                bars
+            // The toolbar's top and the editor, a second after `events`.
+            let mut after = |covered, events: Vec<egui::Event>| {
+                covered_frame(&mut shell_app, &ctx, size, covered, events);
+                let settled =
+                    (0..60).map(|_| covered_frame(&mut shell_app, &ctx, size, covered, vec![]));
+                let shown = settled.last().expect("frames");
+                let nodes = shown.accesskit_update.expect("a tree").nodes;
+                let top = |text| {
+                    nodes
+                        .iter()
+                        .find(|(_, node)| node.value().or(node.label()) == Some(text))
+                        .and_then(|(_, node)| node.bounds())
+                        .unwrap_or_else(|| panic!("no {text}"))
+                        .y0 as f32
+                };
+                assert!(top("foot") > top("toolbar"), "both bars show");
+                (top("toolbar"), shown.ime.map(|editor| editor.rect))
             };
-            let tab = egui::Event::Key {
-                key: egui::Key::Tab,
+            let key = |key| egui::Event::Key {
+                key,
                 physical_key: None,
                 pressed: true,
                 repeat: false,
                 modifiers: egui::Modifiers::NONE,
             };
-            assert_eq!(bars(CoveredEdges::default, vec![tab]), both);
-            let typed_in = ctx.memory(|memory| memory.focused());
-            assert!(typed_in.is_some(), "the editor is typed in");
-            assert_eq!(bars(covered, Vec::new()), shown, "in {size:?}");
-            assert_eq!(ctx.memory(|memory| memory.focused()), typed_in);
-            assert_eq!(bars(CoveredEdges::default, Vec::new()), both, "back");
+            let before = after(CoveredEdges::default, vec![key(egui::Key::Tab)]);
+            let clear = size[1] - f32::from(covered().bottom);
+            let (toolbar, editor) = after(covered, Vec::new());
+            let editor = editor.expect("still typed in");
+            assert!(editor.bottom() <= clear, "{size:?}: {editor:?}");
+            assert_eq!(toolbar < before.0, slides, "{size:?}: at {toolbar}");
+            if slides {
+                // A finger scrolls the form, and the page does not follow.
+                let at = egui::pos2(400.0, 100.0);
+                let press = |pressed| egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                let to = at + egui::vec2(0.0, -60.0);
+                after(covered, vec![egui::Event::PointerMoved(at), press(true)]);
+                let (rests, moved) = after(covered, vec![egui::Event::PointerMoved(to)]);
+                assert_eq!(rests, toolbar);
+                assert_ne!(moved, Some(editor), "the form scrolled");
+                after(covered, vec![press(false), egui::Event::PointerGone]);
+                // Typing shows the editor again.
+                let (_, shown) = after(covered, vec![key(egui::Key::End)]);
+                assert!(shown.expect("still typed in").bottom() <= clear);
+            }
+            let (back, _) = after(CoveredEdges::default, Vec::new());
+            assert_eq!(back, before.0, "the toolbar is back");
         }
     }
 
