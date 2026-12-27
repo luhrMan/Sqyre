@@ -11,6 +11,7 @@
 
 use crate::marks::{PoolSurface, SelectionOutline};
 use sqyre_ports::diag::{cap_log, event_log, mark_site, note};
+use sqyre_ports::outline_geometry::MarkFill;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
@@ -145,7 +146,7 @@ impl ClickFxHost {
 fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>) {
     mark_site("clickfx:worker:open");
     let open_start = Instant::now();
-    let mut outline = match PoolSurface::open(4).map(SelectionOutline::over) {
+    let mut outline = match PoolSurface::open(4, MarkFill::Solid).map(SelectionOutline::over) {
         Ok(o) => o,
         Err(e) => {
             note(&format!("clickfx: outline open failed: {e}"));

@@ -19,9 +19,10 @@
 #[cfg(target_os = "linux")]
 use crate::kept_marks::CoverOpenError;
 use crate::kept_marks::GrabSample;
-use crate::marks::{PointMarkerOverlay, PoolSurface, SelectionOutline};
+use crate::marks::{MarkSurface as _, PointMarkerOverlay, PoolSurface, SelectionOutline};
 use sqyre_bridges::{Recording, ScreenClick};
 use sqyre_ports::diag::{event_log, mark_site, note};
+use sqyre_ports::outline_geometry::{MarkFill, MARKER_CAP};
 #[cfg(target_os = "linux")]
 use sqyre_ports::CursorSource;
 use sqyre_ports::{CaptureError, CaptureSession, DesktopRect, MonitorLayout};
@@ -52,6 +53,8 @@ pub struct RecordingSync<'a> {
     pub pinned_find: Option<DesktopRect>,
     /// Recorded points to mark (desktop pixels).
     pub recorded_points: &'a [(i32, i32)],
+    /// Rectangles to fill, see-through (desktop pixels).
+    pub filled: &'a [DesktopRect],
 }
 
 /// The mouse-owning grab, as the policy drives it.
@@ -66,7 +69,7 @@ trait GrabLike: Send {
 type GrabFactory = Arc<dyn Fn() -> Result<Box<dyn GrabLike>, CaptureError> + Send + Sync>;
 
 /// Opens one marks pool surface (production: the adapters' pool).
-type PoolFactory = Arc<dyn Fn(usize) -> Result<PoolSurface, CaptureError> + Send + Sync>;
+type PoolFactory = Arc<dyn Fn(usize, MarkFill) -> Result<PoolSurface, CaptureError> + Send + Sync>;
 
 /// The refusal a factory gives when there is no desktop host to open on.
 fn no_host(op: &'static str) -> CaptureError {
@@ -156,6 +159,8 @@ pub struct RecordingOverlay {
     monitor_rects: Vec<DesktopRect>,
     markers: Option<PointMarkerOverlay<PoolSurface>>,
     markers_failed: bool,
+    fills: Option<PoolSurface>,
+    fills_failed: bool,
     #[cfg(target_os = "linux")]
     cover: Option<Box<dyn CoverLike>>,
     #[cfg(target_os = "linux")]
@@ -211,7 +216,7 @@ impl RecordingOverlay {
                     "open the input cover",
                 )))
             }),
-            Arc::new(|_| Err(no_host("open the marks"))),
+            Arc::new(|_, _| Err(no_host("open the marks"))),
             #[cfg(target_os = "linux")]
             false,
         )
@@ -250,6 +255,8 @@ impl RecordingOverlay {
             monitor_rects: Vec::new(),
             markers: None,
             markers_failed: false,
+            fills: None,
+            fills_failed: false,
             #[cfg(target_os = "linux")]
             cover: None,
             #[cfg(target_os = "linux")]
@@ -262,7 +269,7 @@ impl RecordingOverlay {
 
     /// Call every frame while the app runs: arm/poll the grab or cover,
     /// paint the rubber-band (selection, preview, or pinned find),
-    /// mark recorded points, sample the macro pointer, and keep the
+    /// mark recorded points, fill picked cells, sample the macro pointer, and keep the
     /// wake poller nudging while anything records.
     pub fn sync(&mut self, input: RecordingSync<'_>) {
         let screen_click = input.screen_click;
@@ -303,6 +310,7 @@ impl RecordingOverlay {
             }
         }
         self.sync_point_markers(input.recorded_points);
+        self.sync_fills(input.filled);
 
         if recording {
             self.ensure_wake_poller(screen_click.clone(), input.recording.cloned());
@@ -532,17 +540,15 @@ impl RecordingOverlay {
     }
 
     fn ensure_outline(&mut self) {
-        if self.outline.is_some() || self.outline_failed {
-            return;
-        }
-        mark_site("outline:open");
-        match (self.pool_factory)(4).map(SelectionOutline::over) {
-            Ok(o) => self.outline = Some(o),
-            Err(e) => {
-                self.outline_failed = true;
-                note(&format!("overlay-recording: outline unavailable: {e}"));
-            }
-        }
+        open_once(
+            &mut self.outline,
+            &mut self.outline_failed,
+            "outline",
+            || {
+                mark_site("outline:open");
+                (self.pool_factory)(4, MarkFill::Solid).map(SelectionOutline::over)
+            },
+        );
     }
 
     fn apply_outline(&mut self, rect: Option<DesktopRect>) {
@@ -569,20 +575,26 @@ impl RecordingOverlay {
             }
             return;
         }
-        if self.markers.is_none() && !self.markers_failed {
-            match (self.pool_factory)(0).map(PointMarkerOverlay::over) {
-                Ok(overlay) => self.markers = Some(overlay),
-                Err(e) => {
-                    self.markers_failed = true;
-                    note(&format!(
-                        "overlay-recording: point markers unavailable: {e}"
-                    ));
-                    return;
-                }
-            }
-        }
+        let open = || (self.pool_factory)(0, MarkFill::Solid).map(PointMarkerOverlay::over);
+        open_once(
+            &mut self.markers,
+            &mut self.markers_failed,
+            "point markers",
+            open,
+        );
         if let Some(markers) = self.markers.as_mut() {
             markers.set_points(points);
+        }
+    }
+
+    /// Fill `rects`, up to the marker limit. Empty hides them.
+    fn sync_fills(&mut self, rects: &[DesktopRect]) {
+        if !rects.is_empty() {
+            let open = || (self.pool_factory)(0, MarkFill::Wash);
+            open_once(&mut self.fills, &mut self.fills_failed, "fills", open);
+        }
+        if let Some(fills) = self.fills.as_mut() {
+            fills.set_rects(&rects[..rects.len().min(MARKER_CAP)]);
         }
     }
 
@@ -637,6 +649,26 @@ impl Drop for RecordingOverlay {
         #[cfg(target_os = "linux")]
         self.close_cover();
         mark_site("recording_overlay:drop:done");
+    }
+}
+
+/// Open `slot` when it is first needed. One that cannot open is noted as
+/// `what` and not tried again.
+fn open_once<T>(
+    slot: &mut Option<T>,
+    failed: &mut bool,
+    what: &str,
+    open: impl FnOnce() -> Result<T, CaptureError>,
+) {
+    if slot.is_some() || *failed {
+        return;
+    }
+    match open() {
+        Ok(opened) => *slot = Some(opened),
+        Err(e) => {
+            *failed = true;
+            note(&format!("overlay-recording: {what} unavailable: {e}"));
+        }
     }
 }
 
@@ -742,6 +774,7 @@ mod tests {
             preview: None,
             pinned_find: None,
             recorded_points: &[],
+            filled: &[],
         }
     }
 

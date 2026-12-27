@@ -1,5 +1,5 @@
-//! The Windows [`MarkSurface`]: topmost, click-through popups painted with the
-//! stroke color by their class brush.
+//! The Windows [`Marks`]: topmost, click-through popups painted with the
+//! stroke color by their class brush, layered when see-through.
 
 use std::sync::OnceLock;
 
@@ -9,76 +9,55 @@ use windows::Win32::Graphics::Gdi::{
     CreateSolidBrush, DeleteObject, InvalidateRect, UpdateWindow, HGDIOBJ,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, SetWindowPos, CS_HREDRAW, CS_VREDRAW,
-    HTTRANSPARENT, HWND_TOPMOST, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, WM_NCHITTEST, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, SetLayeredWindowAttributes, SetWindowPos,
+    CS_HREDRAW, CS_VREDRAW, HTTRANSPARENT, HWND_TOPMOST, LWA_ALPHA, SWP_HIDEWINDOW, SWP_NOACTIVATE,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, WM_NCHITTEST, WNDCLASSW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
 };
 
 use super::register_class;
-use crate::marks::MarkSurface;
-use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
+use crate::marks::{alpha, Marks, STROKE_B, STROKE_G, STROKE_R};
 use crate::CaptureError;
+use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::DesktopRect;
 
 const CLASS_NAME: windows::core::PCWSTR = w!("SqyreMark");
 
-pub struct OsMarkSurface {
+struct WinMarks {
+    fill: MarkFill,
     windows: Vec<HWND>,
-    /// Where each window is, `None` while hidden.
-    placed: Vec<Option<DesktopRect>>,
-    shown: usize,
 }
 
 // SAFETY: HWNDs are opaque handles, never dereferenced; Win32 calls on them from
 // a non-owning thread either work (SetWindowPos) or fail (DestroyWindow) rather
 // than cause UB, and the wndproc holds no state. Callers keep this on one thread.
-unsafe impl Send for OsMarkSurface {}
+unsafe impl Send for WinMarks {}
 
-impl OsMarkSurface {
-    /// Register the class and create `count` hidden windows up front.
-    pub fn open(count: usize) -> Result<Self, CaptureError> {
-        ensure_class()?;
-        let mut surface = Self {
-            windows: Vec::new(),
-            placed: Vec::new(),
-            shown: 0,
-        };
-        surface.grow(count)?;
-        Ok(surface)
-    }
-
-    fn grow(&mut self, count: usize) -> Result<(), CaptureError> {
-        while self.windows.len() < count {
-            self.windows.push(create_mark()?);
-            self.placed.push(None);
-        }
-        Ok(())
-    }
+/// Register the class; no windows yet.
+pub(crate) fn open(fill: MarkFill) -> Result<Box<dyn Marks>, CaptureError> {
+    ensure_class()?;
+    Ok(Box::new(WinMarks {
+        fill,
+        windows: Vec::new(),
+    }))
 }
 
-impl MarkSurface for OsMarkSurface {
-    fn set_rects(&mut self, rects: &[DesktopRect]) {
-        if rects.is_empty() && self.shown == 0 {
-            return;
-        }
-        let _ = self.grow(rects.len());
-        let count = rects.len().min(self.windows.len());
-        // SAFETY: every HWND in `self.windows` was created by `create_mark`
-        // and lives until Drop.
-        unsafe {
-            for (i, rect) in rects.iter().take(count).enumerate() {
-                if self.placed[i] != Some(*rect) {
-                    show_at(self.windows[i], *rect);
-                    self.placed[i] = Some(*rect);
-                }
-            }
-            for i in count..self.shown {
-                hide(self.windows[i]);
-                self.placed[i] = None;
-            }
-        }
-        self.shown = count;
+impl Marks for WinMarks {
+    fn add(&mut self) -> Result<(), CaptureError> {
+        self.windows.push(create_mark(self.fill)?);
+        Ok(())
+    }
+
+    fn place(&mut self, index: usize, rect: DesktopRect) -> Result<(), CaptureError> {
+        // SAFETY: `create_mark` made the HWND, which lives until Drop.
+        unsafe { show_at(self.windows[index], rect) };
+        Ok(())
+    }
+
+    fn park(&mut self, index: usize) -> Result<(), CaptureError> {
+        // SAFETY: `create_mark` made the HWND, which lives until Drop.
+        unsafe { hide(self.windows[index]) };
+        Ok(())
     }
 
     fn backend(&self) -> &'static str {
@@ -86,7 +65,7 @@ impl MarkSurface for OsMarkSurface {
     }
 }
 
-impl Drop for OsMarkSurface {
+impl Drop for WinMarks {
     fn drop(&mut self) {
         // SAFETY: destroys HWNDs this surface created.
         unsafe {
@@ -131,12 +110,16 @@ fn ensure_class() -> Result<(), CaptureError> {
         .clone()
 }
 
-fn create_mark() -> Result<HWND, CaptureError> {
+fn create_mark(fill: MarkFill) -> Result<HWND, CaptureError> {
     // SAFETY: the class is registered; creates an unowned, hidden popup HWND.
     unsafe {
         let module = super::module()?;
+        let mut style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT;
+        if fill == MarkFill::Wash {
+            style |= WS_EX_LAYERED;
+        }
         let hwnd = CreateWindowExW(
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+            style,
             CLASS_NAME,
             w!(""),
             WS_POPUP,
@@ -157,6 +140,16 @@ fn create_mark() -> Result<HWND, CaptureError> {
             return Err(CaptureError::Message(
                 "CreateWindowExW returned null HWND".into(),
             ));
+        }
+        if fill == MarkFill::Wash {
+            // A layered window is not drawn until its opacity is set.
+            SetLayeredWindowAttributes(hwnd, COLORREF(0), alpha(fill), LWA_ALPHA).map_err(|e| {
+                let _ = DestroyWindow(hwnd);
+                CaptureError::Win32 {
+                    api: "SetLayeredWindowAttributes",
+                    detail: e.to_string(),
+                }
+            })?;
         }
         Ok(hwnd)
     }

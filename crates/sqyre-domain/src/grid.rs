@@ -197,6 +197,29 @@ impl CellSelection {
         self.cells.len() as i64 == rows * cols
     }
 
+    /// The selected cells as few filled blocks, by their corner cells
+    /// `(from, to)`: runs along a row, joined with the same run above.
+    pub fn blocks(&self) -> Vec<((i32, i32), (i32, i32))> {
+        let mut runs: Vec<((i32, i32), (i32, i32))> = Vec::new();
+        for (row, col) in self.iter() {
+            match runs.last_mut() {
+                Some((_, to)) if *to == (row, col - 1) => to.1 = col,
+                _ => runs.push(((row, col), (row, col))),
+            }
+        }
+        let mut blocks: Vec<((i32, i32), (i32, i32))> = Vec::new();
+        for (from, to) in runs {
+            let above = blocks
+                .iter_mut()
+                .find(|(first, last)| first.1 == from.1 && *last == (from.0 - 1, to.1));
+            match above {
+                Some((_, last)) => last.0 = to.0,
+                None => blocks.push((from, to)),
+            }
+        }
+        blocks
+    }
+
     /// Wire suffix without the leading `@`. Empty when the set is empty.
     pub fn encode_suffix(&self) -> String {
         let Some((r1, c1, r2, c2)) = self.bounding_range() else {
@@ -367,6 +390,23 @@ mod tests {
         assert_eq!(placed.len(), 2);
         assert_eq!((placed[0].r1, placed[0].c1), (1, 1));
         assert_eq!((placed[1].r1, placed[1].c1), (2, 2));
+    }
+
+    #[test]
+    fn blocks_cover_each_selected_cell_once() {
+        let mut cells = CellSelection::from_range(1, 1, 3, 4);
+        assert_eq!(cells.blocks(), [((1, 1), (3, 4))]);
+        cells.remove(2, 2);
+        assert_eq!(
+            cells.blocks(),
+            [
+                ((1, 1), (1, 4)),
+                ((2, 1), (2, 1)),
+                ((2, 3), (2, 4)),
+                ((3, 1), (3, 4))
+            ]
+        );
+        assert!(CellSelection::default().blocks().is_empty());
     }
 
     #[test]

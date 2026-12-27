@@ -1,12 +1,11 @@
-//! The Wayland [`MarkSurface`]: click-through wlr-layer-shell overlay surfaces
-//! filled with the stroke color, one per rectangle.
+//! The Wayland [`Marks`]: click-through wlr-layer-shell overlay surfaces
+//! filled with the stroke color, solid or see-through, one per rectangle.
 
 use super::layer_surface::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
-use crate::marks::MarkSurface;
-use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
+use crate::marks::{alpha, premultiplied_stroke, Marks};
 use crate::CaptureError;
-use sqyre_ports::diag::cap_log;
 use sqyre_ports::diag::event_log;
+use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::DesktopRect;
 use wayland_client::protocol::wl_surface;
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
@@ -15,24 +14,22 @@ struct LayerMark {
     surface: wl_surface::WlSurface,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
     output_name: u32,
-    /// Where it is, `None` while parked.
-    placed: Option<DesktopRect>,
 }
 
-pub struct LayerMarkSurface {
+pub struct LayerMarks {
     conn: LayerShellConn,
+    fill: MarkFill,
     marks: Vec<LayerMark>,
-    shown: usize,
     monitor_rects: Vec<DesktopRect>,
 }
 
 // SAFETY: `conn` and the surface proxies are owned exclusively by this value;
 // only `&mut self` methods and `Drop` touch them.
-unsafe impl Send for LayerMarkSurface {}
+unsafe impl Send for LayerMarks {}
 
-impl LayerMarkSurface {
-    /// Connect and create `count` parked surfaces up front.
-    pub fn open(count: usize) -> Result<Self, CaptureError> {
+impl LayerMarks {
+    /// Connect, with no surfaces yet.
+    pub fn open(fill: MarkFill) -> Result<Self, CaptureError> {
         let conn = LayerShellConn::connect()?;
         let outputs = conn.outputs();
         if outputs.is_empty() {
@@ -43,23 +40,12 @@ impl LayerMarkSurface {
             .iter()
             .map(|o| output_desktop_rect(o.x, o.y, o.width, o.height, o.scale, cosmic))
             .collect();
-        let mut surface = Self {
+        Ok(Self {
             conn,
+            fill,
             marks: Vec::new(),
-            shown: 0,
             monitor_rects,
-        };
-        surface.grow(count)?;
-        surface.conn.flush();
-        event_log(
-            "SQYRE_OUTLINE",
-            &[
-                ("input", "passthrough"),
-                ("backend", "wayland-layer-shell"),
-                ("outputs", &surface.monitor_rects.len().to_string()),
-            ],
-        );
-        Ok(surface)
+        })
     }
 
     /// The first output, where parked surfaces wait.
@@ -70,54 +56,49 @@ impl LayerMarkSurface {
             .next()
             .ok_or_else(|| CaptureError::Message("no wl_output for marks".into()))
     }
+}
 
-    /// Create parked surfaces until there are `count`.
-    fn grow(&mut self, count: usize) -> Result<(), CaptureError> {
-        while self.marks.len() < count {
-            let primary = self.primary()?;
-            let (surface, layer) = new_layer(&mut self.conn, &primary)?;
-            let mut mark = LayerMark {
-                surface,
-                layer,
-                output_name: primary.name,
-                placed: Some(DesktopRect::default()),
-            };
-            place(&mut self.conn, &mut mark, None)?;
-            self.marks.push(mark);
-        }
+impl Marks for LayerMarks {
+    fn add(&mut self) -> Result<(), CaptureError> {
+        let primary = self.primary()?;
+        let (surface, layer) = new_layer(&mut self.conn, &primary)?;
+        let mut mark = LayerMark {
+            surface,
+            layer,
+            output_name: primary.name,
+        };
+        place(&mut self.conn, &mut mark, None, self.fill)?;
+        self.marks.push(mark);
         Ok(())
     }
 
-    /// The outputs, cached at open.
-    pub fn virtual_rects(&self) -> Vec<DesktopRect> {
-        self.monitor_rects.clone()
+    fn place(&mut self, index: usize, rect: DesktopRect) -> Result<(), CaptureError> {
+        let mark = &mut self.marks[index];
+        place(&mut self.conn, mark, Some(rect), self.fill)
     }
-}
 
-impl MarkSurface for LayerMarkSurface {
-    fn set_rects(&mut self, rects: &[DesktopRect]) {
-        if rects.is_empty() && self.shown == 0 {
-            return;
-        }
-        if let Err(e) = self.grow(rects.len()) {
-            cap_log("OUTLINE", "layer", &format!("grow: {e}"));
-        }
-        let count = rects.len().min(self.marks.len());
-        for (mark, rect) in self.marks.iter_mut().zip(rects) {
-            if mark.placed != Some(*rect) {
-                if let Err(e) = place(&mut self.conn, mark, Some(*rect)) {
-                    cap_log("OUTLINE", "layer", &format!("place: {e}"));
-                }
-            }
-        }
-        for mark in left_over(&mut self.marks, count, self.shown) {
-            if let Err(e) = place(&mut self.conn, mark, None) {
-                cap_log("OUTLINE", "layer", &format!("park: {e}"));
-            }
-        }
+    fn park(&mut self, index: usize) -> Result<(), CaptureError> {
+        place(&mut self.conn, &mut self.marks[index], None, self.fill)
+    }
+
+    fn send(&mut self, _raise: usize) {
         let _ = self.conn.roundtrip();
         self.conn.flush();
-        self.shown = count;
+    }
+
+    fn log_open(&self) {
+        event_log(
+            "SQYRE_OUTLINE",
+            &[
+                ("input", "passthrough"),
+                ("backend", "wayland-layer-shell"),
+                ("outputs", &self.monitor_rects.len().to_string()),
+            ],
+        );
+    }
+
+    fn virtual_rects(&self) -> Vec<DesktopRect> {
+        self.monitor_rects.clone()
     }
 
     fn backend(&self) -> &'static str {
@@ -125,7 +106,7 @@ impl MarkSurface for LayerMarkSurface {
     }
 }
 
-impl Drop for LayerMarkSurface {
+impl Drop for LayerMarks {
     fn drop(&mut self) {
         for mark in &self.marks {
             mark.layer.destroy();
@@ -133,12 +114,6 @@ impl Drop for LayerMarkSurface {
         }
         self.conn.flush();
     }
-}
-
-/// The marks to park: those of the `shown` first ones that the `count`
-/// rectangles do not use. None when there are more rectangles than before.
-fn left_over<T>(marks: &mut [T], count: usize, shown: usize) -> impl Iterator<Item = &mut T> {
-    marks.iter_mut().take(shown).skip(count)
 }
 
 /// A click-through overlay layer surface on `output`.
@@ -168,6 +143,7 @@ fn place(
     conn: &mut LayerShellConn,
     mark: &mut LayerMark,
     rect: Option<DesktopRect>,
+    fill: MarkFill,
 ) -> Result<(), CaptureError> {
     let (geom, at) = match rect {
         Some(rect) => {
@@ -206,8 +182,7 @@ fn place(
     if !conn.configure(&mark.surface, &mark.layer, 8) {
         return Err(CaptureError::Message("mark configure timed out".into()));
     }
-    paint(conn, &mark.surface, &geom, lw, lh)?;
-    mark.placed = rect;
+    paint(conn, &mark.surface, &geom, (lw, lh), fill)?;
     Ok(())
 }
 
@@ -215,13 +190,13 @@ fn paint(
     conn: &mut LayerShellConn,
     surface: &wl_surface::WlSurface,
     geom: &OutputGeom,
-    logical_w: u32,
-    logical_h: u32,
+    (logical_w, logical_h): (u32, u32),
+    fill: MarkFill,
 ) -> Result<(), CaptureError> {
     let scale = geom.scale.max(1);
     let buf_w = (logical_w as i32).saturating_mul(scale).max(1);
     let buf_h = (logical_h as i32).saturating_mul(scale).max(1);
-    let pixels = solid_argb(buf_w as usize, buf_h as usize);
+    let pixels = filled_argb(buf_w as usize, buf_h as usize, alpha(fill));
     let shm = conn
         .state
         .globals
@@ -239,34 +214,29 @@ fn paint(
     Ok(())
 }
 
-fn solid_argb(w: usize, h: usize) -> Vec<u8> {
+/// `w`×`h` pixels of the stroke color at `alpha`, premultiplied as
+/// `wl_shm` wants them.
+fn filled_argb(w: usize, h: usize, alpha: u8) -> Vec<u8> {
+    let [r, g, b] = premultiplied_stroke(alpha);
     let mut out = vec![0u8; w.saturating_mul(h).saturating_mul(4)];
     for px in out.as_chunks_mut::<4>().0 {
         // wl_shm Argb8888 LE: B, G, R, A
-        px[0] = STROKE_B;
-        px[1] = STROKE_G;
-        px[2] = STROKE_R;
-        px[3] = 255;
+        *px = [b, g, r, alpha];
     }
     out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::left_over;
+    use super::*;
 
+    /// A see-through color must not be brighter than its opacity.
     #[test]
-    fn only_marks_no_longer_used_are_parked() {
-        for (count, shown, parked) in [
-            (1, 0, vec![]),
-            (4, 1, vec![]),
-            (2, 2, vec![]),
-            (1, 3, vec![1, 2]),
-            (0, 4, vec![0, 1, 2, 3]),
-        ] {
-            let mut marks = [0, 1, 2, 3];
-            let left: Vec<i32> = left_over(&mut marks, count, shown).map(|m| *m).collect();
-            assert_eq!(left, parked, "{count} marks after {shown}");
-        }
+    fn a_wash_is_premultiplied() {
+        assert_eq!(
+            filled_argb(1, 1, alpha(MarkFill::Solid)),
+            [0, 200, 255, 255]
+        );
+        assert_eq!(filled_argb(1, 1, alpha(MarkFill::Wash)), [0, 70, 90, 90]);
     }
 }

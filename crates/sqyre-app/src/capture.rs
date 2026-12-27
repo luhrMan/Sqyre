@@ -51,9 +51,9 @@ impl SqyreApp {
         self.run.answered_area(self.macros.picked_question()?)
     }
 
-    /// What a cells pick outlines on the desktop, and what it marks.
+    /// What a cells pick outlines on the desktop, and what it fills.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn cell_pick_marks(&self) -> Option<(DesktopRect, Vec<(i32, i32)>)> {
+    pub(crate) fn cell_pick_marks(&self) -> Option<(DesktopRect, Vec<DesktopRect>)> {
         let default = self.settings.open_default();
         let answered = self.answered_area();
         self.macros.cell_pick_marks(&self.core, default, answered)

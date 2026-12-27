@@ -3,6 +3,7 @@
 use super::paint::{circle_inset, rounded_rect_xrectangles};
 use super::visibility::{allow_map_raised, MAP_RAISED_SKIP_COUNT};
 use super::*;
+use x11::xlib::True;
 
 #[test]
 fn button_crossing_deferred_during_click_through() {

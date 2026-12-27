@@ -5,6 +5,15 @@
 
 use crate::DesktopRect;
 
+/// How a pool of marks is painted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkFill {
+    /// Opaque.
+    Solid,
+    /// See-through, over what it marks.
+    Wash,
+}
+
 /// Thickness (px) of each outline edge window.
 pub const EDGE_PX: i32 = 2;
 

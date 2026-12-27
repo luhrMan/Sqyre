@@ -1,7 +1,7 @@
 //! Marks on the desktop: the selection outline and recorded-point
 //! markers, as policy over a [`MarkSurface`] pool.
 //!
-//! Both are solid gold rectangles and only decide which rectangles to
+//! Both are gold rectangles and only decide which rectangles to
 //! show; the platform windows stay capture's (`MarkPool`, wrapped
 //! here as [`PoolSurface`]). Copied from `sqyre-capture`'s `marks.rs`
 //! at `f40e66e1`, over the ports crate's outline geometry and
@@ -14,7 +14,7 @@ use sqyre_ports::outline_geometry::{
 use sqyre_ports::DesktopRect;
 use std::time::Instant;
 
-/// A pool of solid-color, click-through, topmost rectangles.
+/// A pool of gold, click-through, topmost rectangles.
 pub trait MarkSurface {
     /// Show exactly `rects`, growing the pool as needed and hiding the rest.
     /// Cheap when nothing is shown and `rects` is empty, so callers may clear
@@ -124,8 +124,11 @@ pub struct PoolSurface(pub crate::kept_marks::MarkPool);
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 impl PoolSurface {
     /// Open the session pool with `count` rectangles created up front.
-    pub fn open(count: usize) -> Result<Self, sqyre_ports::CaptureError> {
-        crate::kept_marks::MarkPool::open(count).map(Self)
+    pub fn open(
+        count: usize,
+        fill: sqyre_ports::outline_geometry::MarkFill,
+    ) -> Result<Self, sqyre_ports::CaptureError> {
+        crate::kept_marks::MarkPool::open(count, fill).map(Self)
     }
 }
 

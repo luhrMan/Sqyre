@@ -75,8 +75,8 @@ impl Editing<'_> {
 pub(crate) struct Marks {
     /// The place shown in the window.
     pub(crate) place: Option<DesktopRect>,
-    /// The centres of the cells picked so far, while picking cells.
-    pub(crate) picked: Option<Vec<(i32, i32)>>,
+    /// The cells picked so far, while picking cells.
+    pub(crate) picked: Vec<DesktopRect>,
     /// The Logs window's find.
     pub(crate) find: Option<DesktopRect>,
 }
@@ -194,25 +194,23 @@ impl OverlaySync {
         }
     }
 
-    /// Outline `marks`, and what a recording has captured so far.
+    /// Draw `marks`, and what a recording has captured so far.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn mark(&mut self, core: &Core, marks: Marks) {
         let bridges = &core.platform.bridges;
-        let recorded = || {
-            let events = bridges.recording.events();
-            let moves = events.iter().filter_map(|event| match event {
-                sqyre_bridges::RecordEvent::Move { x, y, .. } => Some((*x, *y)),
-                _ => None,
-            });
-            moves.collect::<Vec<(i32, i32)>>()
-        };
-        let points = marks.picked.unwrap_or_else(recorded);
+        let events = bridges.recording.events();
+        let moves = events.iter().filter_map(|event| match event {
+            sqyre_bridges::RecordEvent::Move { x, y, .. } => Some((*x, *y)),
+            _ => None,
+        });
+        let points: Vec<(i32, i32)> = moves.collect();
         self.outlines.sync(sqyre_overlay::recording::RecordingSync {
             screen_click: &bridges.screen_click,
             recording: Some(&bridges.recording),
             preview: marks.place,
             pinned_find: marks.find,
             recorded_points: &points,
+            filled: &marks.picked,
         });
     }
 

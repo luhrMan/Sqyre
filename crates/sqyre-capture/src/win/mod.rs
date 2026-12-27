@@ -65,7 +65,10 @@ pub fn top_down_bgra(width: i32, height: i32) -> BITMAPINFO {
 #[cfg(test)]
 #[test]
 fn backends_open_or_fail_without_panicking() {
+    use sqyre_ports::outline_geometry::MarkFill;
     let _ = capture::OsCapturer::open();
     let _ = grab::SelectionGrab::open();
-    let _ = marks::OsMarkSurface::open(4);
+    for fill in [MarkFill::Solid, MarkFill::Wash] {
+        let _ = crate::OsMarkSurface::open(4, fill);
+    }
 }

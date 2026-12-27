@@ -20,7 +20,11 @@ pub mod window;
 #[cfg(test)]
 #[test]
 fn backends_open_or_fail_without_panicking() {
+    use crate::marks::Marks as _;
+    use sqyre_ports::outline_geometry::MarkFill;
     let _ = capture::X11Capturer::open();
     let _ = grab::X11SelectionGrab::open();
-    let _ = marks::X11MarkSurface::open(4);
+    for fill in [MarkFill::Solid, MarkFill::Wash] {
+        let _ = marks::X11Marks::open(fill).and_then(|mut marks| marks.add());
+    }
 }

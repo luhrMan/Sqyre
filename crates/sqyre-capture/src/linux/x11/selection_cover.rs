@@ -9,8 +9,7 @@
 
 use crate::linux::x11::display::XDisplay;
 use crate::linux::x11::grab::apply_x_event;
-use crate::linux::x11::window::{alloc_stroke_pixel, pack_pixel, OverlayWindow};
-use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
+use crate::linux::x11::window::{alloc_stroke_pixel, argb_stroke_pixel, OverlayWindow};
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
 use sqyre_ports::outline_geometry::{edge_placements, outline_should_clear};
@@ -264,7 +263,7 @@ unsafe fn map_input_overlay(
                     .backing_store()
                     .events(events)
                     .create(display, "ARGB selection cover")?;
-            let gold = alloc_argb_stroke_pixel(vinfo.visual);
+            let gold = argb_stroke_pixel(vinfo.visual, 255);
             (created, vinfo.visual, vinfo.depth, gold)
         } else {
             let created = OverlayWindow::default_visual(bounds.x, bounds.y, width, height)
@@ -367,27 +366,6 @@ unsafe fn set_window_opacity(display: *mut Display, window: Window, opacity: f32
             (&raw const value).cast::<u8>(),
             1,
         );
-    }
-}
-
-unsafe fn alloc_argb_stroke_pixel(visual: *mut x11::xlib::Visual) -> c_ulong {
-    // SAFETY: caller guarantees `visual` is null or points to a live Xlib `Visual`;
-    // it is null-checked before the mask fields are read.
-    unsafe {
-        let (rm, gm, bm) = if visual.is_null() {
-            (0x00FF_0000, 0x0000_FF00, 0x0000_00FF)
-        } else {
-            (
-                (*visual).red_mask,
-                (*visual).green_mask,
-                (*visual).blue_mask,
-            )
-        };
-        let rgb = pack_pixel(STROKE_R, STROKE_G, STROKE_B, rm, gm, bm);
-        // Common 32-bit TrueColor: alpha in the remaining high bits.
-        let used = rm | gm | bm;
-        let alpha_mask = (!used) & 0xFFFF_FFFF;
-        u64::from(rgb | alpha_mask as u32)
     }
 }
 

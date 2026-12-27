@@ -214,13 +214,17 @@ fn cells_picked_on_screen_go_into_the_field_until_esc() {
 }
 
 /// The outline goes around the block under the drag, else the whole
-/// area, and a marker stands on each picked cell (`desktop-marks.md`).
+/// area, and the picked cells are filled, a run of them as one block (`desktop-marks.md`).
 #[test]
-fn a_cells_pick_outlines_the_block_and_marks_the_picked() {
-    let (harness, _dir) = cells_pick("Game~Grid@1,2-1,2");
+fn a_cells_pick_outlines_the_block_and_fills_the_picked() {
+    // Cell 9,9 is not in the 3×4 grid.
+    let (harness, _dir) = cells_pick("Game~Grid@1,2+1,3+3,4+9,9");
     let app = harness.state();
     let click = &app.core.platform.bridges.screen_click;
-    let picked = vec![(130, 110)];
+    let picked = vec![
+        DesktopRect::from_corners(120, 100, 160, 120),
+        DesktopRect::from_corners(160, 140, 180, 160),
+    ];
     let whole = DesktopRect::from_corners(100, 100, 180, 160);
     assert_eq!(app.cell_pick_marks(), Some((whole, picked.clone())));
     click.left_press_at(125, 105);

@@ -2,6 +2,7 @@
 
 use crate::{timed, Capability, CapabilityResult, ProbeOptions};
 use sqyre_ports::diag::cap_log;
+use sqyre_ports::outline_geometry::MarkFill;
 use std::collections::BTreeMap;
 use std::fmt::Display;
 
@@ -22,7 +23,9 @@ pub(crate) fn probe_outline_grab(
     }
     caps.insert(
         Capability::OutlineOpen,
-        opened("OUTLINE", || sqyre_capture::OsMarkSurface::open(4)),
+        opened("OUTLINE", || {
+            sqyre_capture::OsMarkSurface::open(4, MarkFill::Solid)
+        }),
     );
     caps.insert(
         Capability::GrabOpen,

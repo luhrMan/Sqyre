@@ -6,13 +6,15 @@
 //! sent without being set).
 
 use crate::error::CaptureError;
-use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
+use crate::linux::session::LinuxSessionInfo;
+use crate::marks::{premultiplied_stroke, STROKE_B, STROKE_G, STROKE_R};
 use std::os::raw::{c_int, c_long, c_uint, c_ulong};
 use x11::xlib::{
     AllocNone, CWBackPixel, CWBackingStore, CWBorderPixel, CWColormap, CWEventMask,
-    CWOverrideRedirect, Colormap, Display, InputOnly, InputOutput, True, Visual, WhenMapped,
-    Window, XAllocColor, XColor, XCreateColormap, XCreateWindow, XDefaultColormap, XDefaultDepth,
-    XDefaultRootWindow, XDefaultScreen, XDefaultVisual, XFreeColormap, XSetWindowAttributes,
+    CWOverrideRedirect, Colormap, Display, InputOnly, InputOutput, True, TrueColor, Visual,
+    WhenMapped, Window, XAllocColor, XColor, XCreateColormap, XCreateWindow, XDefaultColormap,
+    XDefaultDepth, XDefaultRootWindow, XDefaultScreen, XDefaultVisual, XFreeColormap,
+    XGetSelectionOwner, XInternAtom, XMatchVisualInfo, XSetWindowAttributes, XVisualInfo,
 };
 
 /// Which kind of window, and with what visual.
@@ -208,6 +210,55 @@ pub(crate) unsafe fn alloc_stroke_pixel(
     }
 }
 
+/// The 32-bit visual whose alpha is blended with what is under a window;
+/// `None` without a compositor, where such a window would hide it.
+///
+/// `_NET_WM_CM_S<n>` ownership is only an X11-compositor signal: a Wayland
+/// compositor composites XWayland windows without necessarily claiming it, so
+/// the selection alone false-negatives on e.g. COSMIC.
+///
+/// # Safety
+/// `display` is a live Xlib connection.
+pub unsafe fn blending_visual(display: *mut Display) -> Option<XVisualInfo> {
+    // SAFETY: the caller's contract; the atom name is nul-terminated and a
+    // zeroed `XVisualInfo` is a valid out-param.
+    unsafe {
+        let screen = XDefaultScreen(display);
+        let composited = LinuxSessionInfo::detect().has_wayland || {
+            let name = std::ffi::CString::new(format!("_NET_WM_CM_S{screen}")).unwrap_or_default();
+            let atom = XInternAtom(display, name.as_ptr(), True);
+            atom != 0 && XGetSelectionOwner(display, atom) != 0
+        };
+        let mut found: XVisualInfo = std::mem::zeroed();
+        let matched =
+            composited && XMatchVisualInfo(display, screen, 32, TrueColor, &mut found) != 0;
+        (matched && !found.visual.is_null()).then_some(found)
+    }
+}
+
+/// The stroke color at `alpha` as a premultiplied pixel of a 32-bit `visual`.
+///
+/// # Safety
+/// `visual` is null or a live `Visual`.
+pub(crate) unsafe fn argb_stroke_pixel(visual: *mut Visual, alpha: u8) -> c_ulong {
+    let (rm, gm, bm) = if visual.is_null() {
+        (0x00FF_0000, 0x0000_FF00, 0x0000_00FF)
+    } else {
+        // SAFETY: the caller's contract; null was checked.
+        unsafe {
+            (
+                (*visual).red_mask,
+                (*visual).green_mask,
+                (*visual).blue_mask,
+            )
+        }
+    };
+    let [r, g, b] = premultiplied_stroke(alpha);
+    // Common 32-bit TrueColor: alpha in the remaining high bits.
+    let alpha_mask = !(rm | gm | bm) & 0xFFFF_FFFF;
+    u64::from(pack_pixel(r, g, b, rm, gm, bm) | place_channel(alpha, alpha_mask))
+}
+
 /// `r`, `g`, `b` placed at a visual's channel masks.
 pub(crate) fn pack_pixel(
     r: u8,
@@ -237,6 +288,14 @@ mod tests {
         let p = pack_pixel(0xab, 0xcd, 0xef, 0x00FF_0000, 0x0000_FF00, 0x0000_00FF);
         assert_eq!(p, 0x00AB_CDEF);
         assert_eq!(p.to_le_bytes(), [0xEF, 0xCD, 0xAB, 0x00]);
+    }
+
+    #[test]
+    fn an_argb_stroke_is_premultiplied() {
+        // SAFETY: a null visual is allowed.
+        let pixel = |alpha| unsafe { argb_stroke_pixel(std::ptr::null_mut(), alpha) };
+        assert_eq!(pixel(255), 0xFFFF_C800);
+        assert_eq!(pixel(90), 0x5A5A_4600);
     }
 
     #[test]

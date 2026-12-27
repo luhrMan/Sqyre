@@ -93,7 +93,7 @@ pub use win::focus::OsWindowFocuser;
 #[cfg(target_os = "linux")]
 pub use linux::{linux_input, LinuxInput, PortalRemoteInput, X11Input};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-pub use marks::{MarkSurface, OsMarkSurface};
+pub use marks::OsMarkSurface;
 
 #[cfg(target_os = "linux")]
 pub use linux::grab::SelectionGrab;

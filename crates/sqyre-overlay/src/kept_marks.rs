@@ -6,6 +6,8 @@
 //! *policy* (which rectangles to show, when the grab owns input);
 //! these types only draw rectangles and own the pointer grab.
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::{CaptureError, DesktopRect};
 
 fn backend_error(op: &'static str, e: sqyre_capture::CaptureError) -> CaptureError {
@@ -81,7 +83,7 @@ impl SelectionGrab {
     }
 }
 
-/// A pool of solid, click-through, topmost rectangles (one surface per
+/// A pool of gold, click-through, topmost rectangles (one surface per
 /// session on capture), over its `OsMarkSurface`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub struct MarkPool {
@@ -91,21 +93,19 @@ pub struct MarkPool {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 impl MarkPool {
     /// Open the session surface with `count` rectangles created up front.
-    pub fn open(count: usize) -> Result<Self, CaptureError> {
-        sqyre_capture::OsMarkSurface::open(count)
+    pub fn open(count: usize, fill: MarkFill) -> Result<Self, CaptureError> {
+        sqyre_capture::OsMarkSurface::open(count, fill)
             .map(|inner| Self { inner })
             .map_err(|e| backend_error("open marks surface", e))
     }
 
     /// Show exactly `rects`, growing the pool as needed.
     pub fn set_rects(&mut self, rects: &[DesktopRect]) {
-        use sqyre_capture::MarkSurface as _;
         self.inner.set_rects(rects);
     }
 
     /// The backend's name, for logs.
     pub fn backend(&self) -> &'static str {
-        use sqyre_capture::MarkSurface as _;
         self.inner.backend()
     }
 

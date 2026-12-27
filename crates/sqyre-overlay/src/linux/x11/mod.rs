@@ -57,14 +57,13 @@ use x11::xlib::{
     Below, ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask, CWSibling, CWStackMode,
     CurrentTime, Display, EnterNotify, EnterWindowMask, Expose, ExposureMask, False, GrabModeAsync,
     LSBFirst, LeaveNotify, LeaveWindowMask, MotionNotify, PointerMotionMask, StructureNotifyMask,
-    Success, True, TrueColor, Window, XAllocColor, XColor, XConfigureWindow, XConnectionNumber,
-    XCreateFontCursor, XCreateGC, XCreateImage, XDefaultColormap, XDefaultDepth,
-    XDefaultRootWindow, XDefaultScreen, XDefaultVisual, XDefineCursor, XDestroyImage,
-    XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XFree, XFreeColormap,
-    XFreeCursor, XFreeGC, XGetSelectionOwner, XGetWindowProperty, XGrabPointer, XInternAtom,
-    XMapRaised, XMapWindow, XMatchVisualInfo, XMoveResizeWindow, XNextEvent, XPending, XPutImage,
+    Success, Window, XAllocColor, XColor, XConfigureWindow, XConnectionNumber, XCreateFontCursor,
+    XCreateGC, XCreateImage, XDefaultColormap, XDefaultDepth, XDefaultRootWindow, XDefaultScreen,
+    XDefaultVisual, XDefineCursor, XDestroyImage, XDestroyWindow, XDisplayHeight, XDisplayWidth,
+    XEvent, XFlush, XFree, XFreeColormap, XFreeCursor, XFreeGC, XGetWindowProperty, XGrabPointer,
+    XInternAtom, XMapRaised, XMapWindow, XMoveResizeWindow, XNextEvent, XPending, XPutImage,
     XRectangle, XSelectInput, XStoreName, XSync, XUndefineCursor, XUngrabPointer, XUnmapWindow,
-    XVisualInfo, XWindowChanges, ZPixmap, XA_WINDOW,
+    XWindowChanges, ZPixmap, XA_WINDOW,
 };
 
 mod events;

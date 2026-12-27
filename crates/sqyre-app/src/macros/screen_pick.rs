@@ -8,7 +8,7 @@ use sqyre_bridges::{ClickTarget, Picked};
 use sqyre_domain::{kind, Action, AreaTarget, CoordRef, EntityId, Rgb};
 use sqyre_ui::{Path, Segment};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use {crate::placement::centre, sqyre_ports::DesktopRect};
+use {sqyre_domain::CellSelection, sqyre_ports::DesktopRect};
 
 use super::temporary;
 use crate::core::Core;
@@ -179,14 +179,14 @@ impl ScreenPicker {
 
     /// What a cells pick draws on the desktop (`desktop-marks.md`): the
     /// block under the drag, else the whole area, to outline, and the
-    /// centre of every picked cell, to mark.
+    /// picked cells, as few blocks, to fill.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(super) fn cell_marks(
         &self,
         core: &Core,
         form: Option<&Action>,
         answered: Option<AreaRef>,
-    ) -> Option<(DesktopRect, Vec<(i32, i32)>)> {
+    ) -> Option<(DesktopRect, Vec<DesktopRect>)> {
         let draft = core.platform.bridges.screen_click.draft()?;
         if draft.target != ClickTarget::Cells {
             return None;
@@ -196,11 +196,16 @@ impl ScreenPicker {
             .first
             .and_then(|press| grid.block(press, draft.pointer))
             .and_then(|(from, to)| grid.rect(from, to));
-        let picked = target.cells.unwrap_or_default();
-        let centres = picked
-            .iter()
-            .filter_map(|cell| grid.rect(cell, cell).map(centre));
-        Some((block.unwrap_or(grid.whole()), centres.collect()))
+        // A reference may keep cells its grid no longer has.
+        let mut picked = CellSelection::default();
+        for (row, col) in target.cells.unwrap_or_default().iter() {
+            if grid.rect((row, col), (row, col)).is_some() {
+                picked.insert(row, col);
+            }
+        }
+        let blocks = picked.blocks().into_iter();
+        let fills = blocks.filter_map(|(from, to)| grid.rect(from, to));
+        Some((block.unwrap_or(grid.whole()), fills.collect()))
     }
 
     /// End a pick the run's Prompt asked for: the Prompt is gone.

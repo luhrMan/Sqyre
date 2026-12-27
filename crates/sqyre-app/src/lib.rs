@@ -590,7 +590,7 @@ impl SqyreApp {
             let (picking, picked) = self.cell_pick_marks().unzip();
             let marks = overlay::Marks {
                 place: picking.or_else(|| self.previewed_place()),
-                picked,
+                picked: picked.unwrap_or_default(),
                 find: self.logs.outlined_find(&self.core.platform),
             };
             self.overlay.mark(&self.core, marks);

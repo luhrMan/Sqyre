@@ -5,6 +5,7 @@ use super::visibility::{
     apply_gate_visibility, apply_running_busy, raise_all_hits, sync_press_stops,
 };
 use super::*;
+use crate::host::blending_visual;
 use crate::host_core::{apply_hub_fan_cmd, tick_hub_fan, HostCore};
 
 pub(super) fn host_loop(
@@ -40,37 +41,16 @@ pub(super) fn host_loop(
     // SAFETY: same live host-thread `display`; freed in destroy_all before close.
     let arrow_cursor = unsafe { XCreateFontCursor(display, XC_LEFT_PTR) };
 
-    // `_NET_WM_CM_S<n>` ownership is only an X11-compositor signal: on Wayland
-    // sessions the Wayland compositor composites XWayland windows without
-    // necessarily claiming the X selection, so checking the selection alone
-    // false-negatives on e.g. COSMIC and sends hit covers down the InputOnly
-    // path that swallows presses over native Wayland windows.
-    // SAFETY: `display` is the host-thread open Display; `cm` is nul-terminated.
-    let composited = crate::host::has_wayland()
-        || unsafe {
-            let cm = std::ffi::CString::new(format!("_NET_WM_CM_S{screen}")).unwrap_or_default();
-            let atom = XInternAtom(display, cm.as_ptr(), True);
-            atom != 0 && XGetSelectionOwner(display, atom) != 0
-        };
-
-    // SAFETY: `display` is the host-thread open Display; zeroed XVisualInfo is a
-    // valid out-param for XMatchVisualInfo.
+    // SAFETY: `display` is the host-thread open Display, and a visual it
+    // names lives as long as it.
     let argb = unsafe {
-        let mut vinfo: XVisualInfo = std::mem::zeroed();
-        if composited
-            && XMatchVisualInfo(display, screen, 32, TrueColor, &mut vinfo) != 0
-            && !vinfo.visual.is_null()
-        {
-            Some(ArgbVisual {
-                visual: vinfo.visual,
-                depth: vinfo.depth,
-                red_mask: (*vinfo.visual).red_mask,
-                green_mask: (*vinfo.visual).green_mask,
-                blue_mask: (*vinfo.visual).blue_mask,
-            })
-        } else {
-            None
-        }
+        blending_visual(display).map(|found| ArgbVisual {
+            visual: found.visual,
+            depth: found.depth,
+            red_mask: (*found.visual).red_mask,
+            green_mask: (*found.visual).green_mask,
+            blue_mask: (*found.visual).blue_mask,
+        })
     };
 
     // Wayland compositors confine an X11 game pointer to the surface under the

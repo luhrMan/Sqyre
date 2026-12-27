@@ -513,7 +513,7 @@ impl MacroPage {
         self.screen_picker.question()
     }
 
-    /// What a cells pick outlines on the desktop, and what it marks.
+    /// What a cells pick outlines on the desktop, and what it fills.
     /// `answered` is the area the question picked for has now.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn cell_pick_marks(
@@ -521,7 +521,7 @@ impl MacroPage {
         core: &Core,
         default: Option<&Action>,
         answered: Option<CoordRef<kind::SearchArea>>,
-    ) -> Option<(DesktopRect, Vec<(i32, i32)>)> {
+    ) -> Option<(DesktopRect, Vec<DesktopRect>)> {
         let form = self.actions.form_on_show(default);
         self.screen_picker.cell_marks(core, form, answered)
     }

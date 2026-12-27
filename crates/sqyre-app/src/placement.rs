@@ -147,7 +147,7 @@ pub(crate) fn nearest_point(
 }
 
 /// The middle of `rect`.
-pub(crate) fn centre(rect: DesktopRect) -> (i32, i32) {
+fn centre(rect: DesktopRect) -> (i32, i32) {
     ((rect.x + rect.right()) / 2, (rect.y + rect.bottom()) / 2)
 }
 
