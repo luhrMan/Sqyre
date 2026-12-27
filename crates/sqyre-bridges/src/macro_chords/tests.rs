@@ -85,7 +85,6 @@ fn a_suspend_holds_every_chord_until_the_last_resume() {
     chords.resume();
     assert!(!chords.is_suspended());
     assert_eq!(names(chords.on_pressed_keys(&set(&[Key::F1]))), ["Farm"]);
-    assert_eq!(chords.between_fires(|| 7), 7);
 }
 
 #[test]

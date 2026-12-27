@@ -108,16 +108,6 @@ impl Monitor {
         Some(Resolution::new(width, height))
     }
 
-    /// The monitor holding `(x, y)`, else the first; `None` when there are
-    /// none.
-    pub fn containing(monitors: &[Self], x: i32, y: i32) -> Option<Self> {
-        monitors
-            .iter()
-            .find(|m| m.rect.contains(x, y))
-            .or_else(|| monitors.first())
-            .copied()
-    }
-
     /// The monitor in `slot`; `None` when it is not connected.
     pub fn in_slot(monitors: &[Self], slot: MonitorSlot) -> Option<Self> {
         monitors.iter().find(|m| m.slot == slot).copied()

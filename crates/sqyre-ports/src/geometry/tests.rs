@@ -47,19 +47,11 @@ fn intersection_and_union() {
 }
 
 #[test]
-fn a_monitor_is_found_by_point_else_the_first() {
-    let left = Monitor {
-        slot: slot(1),
-        rect: DesktopRect::new(0, 0, 1920, 1080),
-    };
+fn a_monitor_has_a_resolution_unless_it_has_no_pixels() {
     let right = Monitor {
         slot: slot(2),
         rect: DesktopRect::new(1920, 0, 2560, 1440),
     };
-    let both = [left, right];
-    assert_eq!(Monitor::containing(&both, 2000, 10), Some(right));
-    assert_eq!(Monitor::containing(&both, -50, -50), Some(left));
-    assert_eq!(Monitor::containing(&[], 0, 0), None);
     assert_eq!(
         right.resolution().map(|r| r.to_string()).as_deref(),
         Some("2560x1440")

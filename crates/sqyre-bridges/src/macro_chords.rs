@@ -129,13 +129,6 @@ impl MacroChords {
         self.0.lock().desktop_owned = macros;
     }
 
-    /// Run `f` while no chord evaluation is firing, so the macros of a
-    /// shared chord are seen all or none. `f` must not call back in.
-    pub fn between_fires<R>(&self, f: impl FnOnce() -> R) -> R {
-        let _state = self.0.lock();
-        f()
-    }
-
     /// Counted: while any suspend is open, no chord fires (a recorder or a
     /// chord field has the keys).
     pub fn suspend(&self) {
