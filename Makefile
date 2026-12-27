@@ -175,6 +175,7 @@ test: ## cargo nextest (fallback: cargo test) + x11-test (needs xvfb-run) + doct
 # is made first: tests starting together would race to make it.
 # The launch has a display, so it waits for the Wine that ran without one to end. It draws
 # with Vulkan: Wine cannot compile DirectX 12's shaders.
+# `--tests` gives the launched binaries the features, and so the build, of the tests.
 WINDOWS_TARGET = --target x86_64-pc-windows-gnu
 WINDOWS_BIN = $(TARGET_DIR)/x86_64-pc-windows-gnu/debug
 .PHONY: test-windows
@@ -182,7 +183,7 @@ test-windows: ## clippy, the tests and a launch for Windows, under Wine (Desktop
 	$(CARGO) clippy --workspace --all-targets $(WINDOWS_TARGET) $(CARGO_FLAGS) -- -D warnings
 	wineboot --init
 	$(CARGO) nextest run --workspace --profile wine $(WINDOWS_TARGET) $(CARGO_FLAGS)
-	$(CARGO) build --workspace --bins $(WINDOWS_TARGET) $(CARGO_FLAGS)
+	$(CARGO) build --workspace --bins --tests $(WINDOWS_TARGET) $(CARGO_FLAGS)
 	wineserver -w
 	WGPU_BACKEND=vulkan xvfb-run -a wine $(WINDOWS_BIN)/sqyre-dev.exe windows-smoke $(WINDOWS_BIN)/sqyre.exe $(WINDOWS_BIN)/sqyre-probe.exe
 
@@ -259,9 +260,9 @@ machete: ## cargo machete (unused path/crate deps)
 	$(call require-cargo-tool,machete)
 	$(CARGO) machete
 
-# Delete superseded builds of our own crates; the current and previous copies stay.
+# Delete superseded builds of our own crates; the copy built last stays.
 .PHONY: clean-sweep
-clean-sweep: ## delete superseded sqyre-* builds, keeping the current and previous; ends every check
+clean-sweep: ## delete superseded sqyre-* builds, keeping the newest; ends every check
 	@$(DEV) clean-sweep "$(TARGET_DIR)"
 
 # DIFF_BASE overrides the base; CI sets it.

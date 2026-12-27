@@ -3,9 +3,9 @@
 //! Cargo rebuilds an edited crate in place, but starts another copy of every
 //! `sqyre-*` crate whenever a dependency's version or features change, and never
 //! deletes the old one. Of each unit (same crate, target, features, profile and
-//! flags) this keeps the current copy, the one before it, and whatever those
-//! were built against. How old a copy is does not matter, only that two newer
-//! ones replaced it. A deleted copy's incremental cache goes with it.
+//! flags) this keeps the copy compiled last and whatever that was built against.
+//! How old a copy is does not matter, only that a newer one replaced it. A
+//! deleted copy's incremental cache goes with it.
 //! Dependencies are left alone.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -143,28 +143,27 @@ fn gap(a: SystemTime, b: SystemTime) -> Duration {
         .unwrap_or_else(|earlier| earlier.duration())
 }
 
-/// The two copies of each unit of ours that were compiled last, and everything
-/// they were built against.
+/// The copy of each unit of ours that was compiled last, and everything it was
+/// built against.
 fn kept(builds: &HashMap<PathBuf, Build>) -> HashSet<&PathBuf> {
-    let mut copies: HashMap<_, Vec<(SystemTime, &PathBuf)>> = HashMap::new();
-    let mut by_hash: HashMap<(&Path, u64), Vec<&PathBuf>> = HashMap::new();
+    let mut newest: HashMap<_, (SystemTime, &PathBuf)> = HashMap::new();
+    // Across the whole target directory: a build for another target runs macros and
+    // build scripts from the host's.
+    let mut by_hash: HashMap<u64, Vec<&PathBuf>> = HashMap::new();
     for (path, build) in builds {
         for print in &build.fingerprints {
             if let Some(hash) = print.hash {
-                by_hash.entry((up(path, 2), hash)).or_default().push(path);
+                by_hash.entry(hash).or_default().push(path);
             }
             if is_ours(path) {
                 let unit = (up(path, 1), &print.identity);
                 let started = build.started.unwrap_or(print.written);
-                copies.entry(unit).or_default().push((started, path));
+                let copy = newest.entry(unit).or_insert((started, path));
+                *copy = (*copy).max((started, path));
             }
         }
     }
-    let mut queue: Vec<&PathBuf> = Vec::new();
-    for copies in copies.values_mut() {
-        copies.sort_unstable_by(|a, b| b.cmp(a));
-        queue.extend(copies.iter().take(2).map(|(_, path)| *path));
-    }
+    let mut queue: Vec<&PathBuf> = newest.into_values().map(|(_, path)| path).collect();
     let mut kept = HashSet::new();
     while let Some(path) = queue.pop() {
         if kept.insert(path) {
@@ -173,7 +172,7 @@ fn kept(builds: &HashMap<PathBuf, Build>) -> HashSet<&PathBuf> {
                 .iter()
                 .flat_map(|print| &print.deps);
             for dep in deps {
-                queue.extend(by_hash.get(&(up(path, 2), *dep)).into_iter().flatten());
+                queue.extend(by_hash.get(dep).into_iter().flatten());
             }
         }
     }
@@ -402,14 +401,14 @@ mod tests {
     }
 
     #[test]
-    fn the_current_and_previous_copy_of_a_unit_stay() {
+    fn only_the_copy_of_a_unit_compiled_last_stays() {
         let target = Target::new();
-        for (hash, minute) in [(1, 10), (2, 30), (3, 20), (4, 0)] {
+        for (hash, minute) in [(1, 10), (2, 30), (3, 20)] {
             target.build("sqyre-a", hash, minute, "[]", &[]);
         }
         assert_eq!(
             target.superseded(),
-            [build_dir("sqyre-a", 1), build_dir("sqyre-a", 4)]
+            [build_dir("sqyre-a", 1), build_dir("sqyre-a", 3)]
         );
     }
 
@@ -418,7 +417,6 @@ mod tests {
         let target = Target::new();
         target.build("sqyre-a", 1, 0, "[]", &[]);
         target.build("sqyre-a", 2, 10, "[x]", &[]);
-        target.build("sqyre-a", 3, 20, "[x]", &[]);
         assert_eq!(target.superseded(), [""; 0]);
     }
 
@@ -428,11 +426,21 @@ mod tests {
         // Its hash needs all 64 bits, and reads differently from the other end.
         let old = 0xf123_4567_89ab_cd01;
         target.build("sqyre-a", old, 0, "[]", &[]);
+        target.build("sqyre-a", 2, 5, "[]", &[]);
+        target.build("sqyre-a", 3, 10, "[]", &[]);
+        target.build("sqyre-b", 4, 20, "[]", &[old]);
+        assert_eq!(target.superseded(), [build_dir("sqyre-a", 2)]);
+    }
+
+    #[test]
+    fn what_a_build_for_another_target_uses_stays() {
+        let target = Target::new();
+        target.build("sqyre-b", 3, 30, "[]", &[1]);
+        let root = target.0.path();
+        std::fs::rename(root.join("debug"), root.join("other")).expect("rename");
+        target.build("sqyre-a", 1, 0, "[]", &[]);
         target.build("sqyre-a", 2, 10, "[]", &[]);
-        target.build("sqyre-a", 3, 20, "[]", &[]);
-        target.build("sqyre-a", 4, 5, "[]", &[]);
-        target.build("sqyre-b", 5, 30, "[]", &[old]);
-        assert_eq!(target.superseded(), [build_dir("sqyre-a", 4)]);
+        assert_eq!(target.superseded(), [""; 0]);
     }
 
     #[test]
@@ -447,9 +455,7 @@ mod tests {
     #[test]
     fn a_build_that_cannot_be_read_is_left_alone() {
         let target = Target::new();
-        for hash in 1..=2 {
-            target.build("sqyre-a", hash, 10 + hash, "[]", &[]);
-        }
+        target.build("sqyre-a", 1, 10, "[]", &[]);
         target.write(
             "build/sqyre-a/0000000000000009/fingerprint/lib-sqyre_a.json",
             "{\"rustc\":1,",
@@ -462,7 +468,7 @@ mod tests {
     #[test]
     fn a_dropped_copys_cache_goes_with_it() {
         let target = Target::new();
-        for (hash, minute, id) in [(1, 0, "old"), (2, 10, "mid"), (3, 20, "new")] {
+        for (hash, minute, id) in [(1, 0, "old"), (2, 10, "new")] {
             target.build("sqyre-a", hash, minute, "[]", &[]);
             target.cache("sqyre_a", id, minute);
         }
@@ -478,7 +484,7 @@ mod tests {
     #[test]
     fn a_sweep_deletes_and_a_dry_run_does_not() {
         let target = Target::new();
-        for hash in 1..=3 {
+        for hash in 1..=2 {
             target.build("sqyre-a", hash, hash, "[]", &[]);
         }
         let old = target.0.path().join("debug").join(build_dir("sqyre-a", 1));

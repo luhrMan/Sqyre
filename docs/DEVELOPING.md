@@ -29,7 +29,7 @@ make test-windows # clippy, the tests and a launch for Windows, under Wine (Desk
 make bench      # criterion: match, vision (no OCR), serialize (not in CI)
 make coverage   # llvm-cov HTML + lcov under target/coverage/
 make coverage-floors  # line-% gates for pure crates (needs cargo-llvm-cov)
-make clean-sweep # delete superseded sqyre-* builds, keeping the current and previous (ends every make check)
+make clean-sweep # delete superseded sqyre-* builds, keeping the newest (ends every make check)
 make docs-media # render the audit scenes to target/audit
 make appimage   # fmt + check, then bin/*.AppImage (Linux)
 make flatpak    # fmt + check, then bin/com.sqyre.app.flatpak (Linux; needs Docker)
@@ -85,7 +85,7 @@ The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) an
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
 | `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
-| `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/`; keeps the current and previous copy of each, what they were built against, and all dependencies, whatever their age. `cargo run -p sqyre-dev -- clean-sweep --dry-run target` lists what would go |
+| `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/`; keeps the newest copy of each, what it was built against, and all dependencies, whatever their age. `cargo run -p sqyre-dev -- clean-sweep --dry-run target` lists what would go |
 | `run` | `cargo run -p sqyre-app` |
 | `docs-media` | Render the audit scenes to `target/audit/` |
 | `appimage` | `bin/Sqyre-*.AppImage` |
