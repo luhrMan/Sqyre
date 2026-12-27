@@ -110,8 +110,8 @@ pub enum FieldKind {
     Output(BindingRole),
     Key,
     Keys,
-    /// Tags ([`TagName`]s).
-    Tags,
+    /// Tags ([`TagName`]s) of what is of this kind.
+    Tags(EntityKind),
     /// Image Search tag filters ([`TagFilter`]s).
     TagFilters,
     /// Rows, each with these fields.
@@ -169,7 +169,7 @@ impl FieldKind {
             | Self::Output(_)
             | Self::Key
             | Self::Keys
-            | Self::Tags
+            | Self::Tags(_)
             | Self::TagFilters
             | Self::Rows(_)
             | Self::Keyed(..)
@@ -204,7 +204,7 @@ impl FieldKind {
             | Self::Output(_)
             | Self::Key
             | Self::Keys
-            | Self::Tags
+            | Self::Tags(_)
             | Self::TagFilters
             | Self::Action
             | Self::Actions => None,
@@ -438,7 +438,8 @@ field_types! {
     Option<Count> => FieldKind::Count, Count(v => v.as_ref()), Count(v => v);
     Vec<ItemRef> => FieldKind::Refs(EntityKind::Of(ProgramEntityKind::Item)),
         ItemRefs(v => v), ItemRefs(v => v);
-    Vec<TagName> => FieldKind::Tags, Tags(v => v), Tags(v => v);
+    Vec<TagName> => FieldKind::Tags(EntityKind::Of(ProgramEntityKind::Item)),
+        Tags(v => v), Tags(v => v);
     Vec<TagFilter> => FieldKind::TagFilters, TagFilters(v => v), TagFilters(v => v);
     Key => FieldKind::Key, Key(v => *v), Key(v => v);
     Option<Key> => FieldKind::Key, OptionalKey(v => *v), OptionalKey(v => v);

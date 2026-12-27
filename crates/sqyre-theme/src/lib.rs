@@ -19,7 +19,7 @@ pub use blink::Blink;
 pub use color::{Color, Tint, TEXT_ON_LIGHT, TEXT_STRONG};
 pub use overlay::OverlayMetrics;
 pub use palette::{ActionPastels, ChipColors, OverlayChrome, Palette, BRAND_CREAM, BRAND_GOLD};
-pub use scale::{Density, Line, Radius, Size, Space};
+pub use scale::{Density, Line, Radius, Size, Space, SURFACE_INSET};
 pub use text::{GlyphFont, TextRole, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
 
 /// The default UI font size in points (today's persisted default).

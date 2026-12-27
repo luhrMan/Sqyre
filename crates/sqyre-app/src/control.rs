@@ -31,6 +31,8 @@ pub(crate) enum Control {
     Panel(SidePanel),
     /// A change from a tree row's menu.
     Row(RowChange),
+    /// Where the paste that was just asked for goes.
+    PasteHere,
     SaveKeys,
     CancelKeys,
     /// A key field's Record button.
@@ -101,6 +103,7 @@ impl Control {
             "intro-done" => Self::FinishIntro,
             "left-panel-toggle" => Self::Panel(SidePanel::Left),
             "right-panel-toggle" => Self::Panel(SidePanel::Right),
+            "paste-here" => Self::PasteHere,
             "key-record-save" => Self::SaveKeys,
             "key-record-cancel" => Self::CancelKeys,
             "record" => Self::RecordKeys,

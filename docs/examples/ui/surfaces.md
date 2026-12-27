@@ -17,17 +17,18 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 - A finger is held once it has rested on one place for longer than a tap, 0.8 seconds. Holding it on a button shows the button's tip and does not press the button.
 - A tooltip never pins: clicking what it describes selects that thing, and its form shows where the page puts it.
-- A reference field's picker and an action's form are not surfaces: they show in the page's panels ([shell.md](shell.md)).
+- An action's form is not a surface: it shows in the page's right panel ([shell.md](shell.md)). Every field's picker is a popup from the field's button.
+- Every surface keeps clear of the window's edges, by a twentieth of the window's width at its left and right and a twentieth of its height at its top and bottom, wherever what it hangs from stands and wherever it is dragged. One that would be larger than what is left scrolls.
 - Opening a popup, prompt or window closes every other one that is open, except the one it was opened from inside of. This holds for what opens by itself too: a run's Prompt and the hotkey chooser close a waiting question, which cancels it. A tooltip opens nothing and closes nothing.
 - When another page shows, whatever asked for it (a tab, the palette, the overlay hub, an overlay button's menu), every surface of the page it leaves closes first, and coming back does not reopen them. Loading the library again closes them too.
 
 ### Keys
 
 - Only the top surface handles Esc, Enter and its own keys. A recorder is the top surface while it is open, so every key, Esc included, is its to record ([recording-input.md](recording-input.md)).
-- Esc goes back one step: it clears a typed query, then closes the top surface, then, on a page with nothing open, returns to the macro page.
+- Esc goes back one step: it clears a typed query, then closes the top surface (a picker closes at once, whatever is typed in its search), then, on a page with nothing open, returns to the macro page.
 - Closing a prompt or window any way but its confirm is Cancel: nothing it was editing is kept. A form's popup is no prompt: closing it asks about what it did not save ([fields.md](fields.md#saving)).
 - A shell shortcut (zoom, clipboard, undo, Add Action, Delete on a selection) acts only when no text field holds focus and no prompt, popup or recorder is open. The palette toggle (Ctrl/Cmd+K) is the exception to the focus half of that gate: it also acts while a text field holds focus, so the palette closes from its own search field; a prompt, the chooser or a recorder still blocks it. A shortcut that changes the macro also waits while a macro runs ([shell.md](shell.md)).
-- A surface whose job is type-to-filter (a picker, the palette, a searchable choice) focuses its search when it appears; one that stays open while its content is replaced (the next run prompt, Add Action after a pick) focuses it again.
+- A surface whose job is type-to-filter (a picker, the palette, a searchable choice) focuses its search when it appears; one that stays open while its content is replaced (the next run prompt) focuses it again.
 - `/` focuses the search of a page whose search takes shortcuts, unless another field there has focus.
 - A Save or confirm button takes Enter only while it is enabled, its surface is on top, and no widget in it holds the keyboard. The YAML builder's Save is click-only.
 
@@ -53,7 +54,11 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 
 ### Kinds
 
-- the one where a reference field's picker shows as the field's selected part → it sits in the right panel, panel-safely and unclipped, never as a surface over the page
+- the one where a tooltip, choice, form, row menu, prompt or window hangs from a corner or the middle of a large and a small window, holding a line or far too many → each stays a twentieth of the window clear of every edge
+  `Test: crates/sqyre-ui/src/test.rs::every_surface_stays_clear_of_the_windows_edges`
+- the one where a window is dragged past the bottom right corner, then past the top left → it stops a twentieth short of the edges
+  `Test: crates/sqyre-ui/src/test.rs::a_dragged_window_stays_clear_of_the_edges`
+- the one where an action's form shows → it sits in the right panel, panel-safely and unclipped, never as a surface over the page
   `Test: crates/sqyre-ui/src/test.rs::derived_places_show_panel_safely_in_any_declaration_order`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::form_rows_fit_the_window`
 - the one where a tree popup, Logs, the palette, the chooser, a key recorder, a delete confirm, a finished recording's prompt, a taken-name prompt or a run's Prompt is open and any other of them opens → only the new one is open, and the one it closed is cancelled

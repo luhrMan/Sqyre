@@ -60,17 +60,21 @@ pub(crate) fn icon_button_enabled(
     icon_button_tinted(ui, icon, label, enabled_color(ui), enabled, tip)
 }
 
-/// A neutral icon-only button whose hover tip is `tip`, enabled or not;
+/// An icon-only button tinted by what it does, whose hover tip is `tip`,
+/// enabled or not;
 /// `label` stays its accessible name.
 pub(crate) fn icon_button_tipped(
     ui: &mut egui::Ui,
     icon: &ActionIconSpec,
     label: &str,
+    kind: ButtonKind,
+    theme: &Theme,
     enabled: bool,
     tip: &str,
 ) -> bool {
     let icon = RowIcon::Spec(icon.clone());
-    let response = icon_row(ui, icon, label, enabled, false, enabled_color(ui));
+    let color = kind.color(ui, theme);
+    let response = icon_row(ui, icon, label, enabled, false, color);
     finish_tip(ui, &response, tip, enabled, "");
     response.clicked()
 }
@@ -351,13 +355,26 @@ fn button_chrome(
     selected: bool,
 ) -> (egui::Response, egui::Rect) {
     let icon_size = egui::Vec2::splat(icon.points());
-    let desired = icon_size + padding * 2.0;
+    let response = button_box(ui, icon_size + padding * 2.0, enabled, selected);
+    let icon_rect = egui::Rect::from_center_size(response.rect.center(), icon_size);
+    (response, icon_rect)
+}
+
+/// Allocate a box of `size` that senses a click, with a button's fill,
+/// frame and focus ring: bare until it is hovered, pressed, focused or
+/// `selected`.
+pub(super) fn button_box(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    enabled: bool,
+    selected: bool,
+) -> egui::Response {
     let sense = if enabled {
         egui::Sense::click()
     } else {
         egui::Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(desired, sense);
+    let (rect, response) = ui.allocate_exact_size(size, sense);
     let visuals = &ui.style().visuals;
     let hovered = response.hovered();
     let down = response.is_pointer_button_down_on();
@@ -398,8 +415,7 @@ fn button_chrome(
             egui::StrokeKind::Outside,
         );
     }
-    let icon_rect = egui::Rect::from_center_size(rect.center(), icon_size);
-    (response, icon_rect)
+    response
 }
 
 /// Raster size for the brand textures (displayed at [`Size::BrandIcon`]).
@@ -434,21 +450,22 @@ pub(super) fn brand_texture(
 
 /// The brand button at the toolbar's left end: the Sqyre shield,
 /// larger than any other button's icon. It opens the command palette — its hover tip
-/// says so, its accessible name is the app's name. While a macro
-/// runs, the S inside the shield becomes the trace spinner,
-/// repainting at the spinner's pace.
+/// says so, its accessible name is the app's name. While the macro
+/// named `running` runs, it stops that run, as its name and tip say, and
+/// the S inside the shield becomes the trace spinner, repainting at the
+/// spinner's pace.
 pub(crate) fn brand_button(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
-    running: bool,
+    running: Option<&str>,
 ) -> bool {
     let padding = ui.spacing().button_padding;
     let (response, icon_rect) = button_chrome(ui, Size::BrandIcon, padding, true, false);
-    let tex = brand_texture(ui, textures, running);
+    let tex = brand_texture(ui, textures, running.is_some());
     let uv = super::image_view::full_uv();
     Pen::new(ui.painter()).image(tex.id(), icon_rect, uv, egui::Color32::WHITE);
-    if running {
+    if running.is_some() {
         // The S's region in the shield SVG's shared `0 0 128 128`
         // viewBox (`40.5 20.25 46.75 84`), as fractions of the
         // icon box: the spinner paints into the knocked-out S.
@@ -468,8 +485,13 @@ pub(crate) fn brand_button(
         super::spinner::paint_trace_spinner(ui, textures, s_rect, accent);
         crate::Repaint::At(super::spinner::SPINNER_TICK).apply(ui.ctx());
     }
-    super::labeled(&response, egui::Role::Button, true, "Sqyre");
-    crate::surface::tip(ui, &response, "Command palette (Ctrl+K)");
+    let stop = running.map(|name| format!("Stop {name}"));
+    let (label, tip) = match &stop {
+        Some(stop) => (stop.as_str(), stop.as_str()),
+        None => ("Sqyre", "Command palette (Ctrl+K)"),
+    };
+    super::labeled(&response, egui::Role::Button, true, label);
+    crate::surface::tip(ui, &response, tip);
     response.clicked()
 }
 
@@ -535,7 +557,7 @@ mod tests {
                 let icon = RowIcon::from(glyph::TRASH);
                 let button = icon_response(ui, icon, "x").rect.size();
                 let brand = ui
-                    .scope(|ui| brand_button(ui, &mut textures, &theme, false))
+                    .scope(|ui| brand_button(ui, &mut textures, &theme, None))
                     .response
                     .rect
                     .size();

@@ -3,13 +3,13 @@
 //! the places the walk's pickers and canvases show. The snapshot is replaced wholesale after
 //! each commit; a running macro keeps the snapshot it launched with.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
     kind, shared_spelling, EntityId, EntityKind, EntityName, NameKey, ProgramEntityKind,
-    Resolution, TagKey, PROGRAM_DELIMITER,
+    Resolution, TagKey, TagName, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{DataDir, Library};
 use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
@@ -268,13 +268,32 @@ pub fn build_ref_options(
     ])
 }
 
-/// Every tag an item of `library` has, in name order, each once
-/// (`entities.md`).
+/// Every tag an item of `library` has.
 pub fn item_tags(library: &Library) -> Vec<String> {
     let programs = library.programs().iter();
     let items = programs.flat_map(|(_, program)| program.items.iter());
+    each_once(items.flat_map(|(_, item)| &item.tags))
+}
+
+/// Every tag a macro of `library` has.
+pub fn macro_tags(library: &Library) -> Vec<String> {
+    let macros = library.macros().iter();
+    each_once(macros.flat_map(|(_, macro_)| &macro_.meta.tags))
+}
+
+/// `names` in their order, each once, for a search to suggest.
+pub(crate) fn suggestions<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    names
+        .filter(|name| seen.insert(NameKey::of(name)))
+        .map(str::to_string)
+        .collect()
+}
+
+/// `all` in name order, each once (`entities.md`).
+fn each_once<'a>(all: impl Iterator<Item = &'a TagName>) -> Vec<String> {
     let mut tags: BTreeMap<TagKey, &str> = BTreeMap::new();
-    for tag in items.flat_map(|(_, item)| &item.tags) {
+    for tag in all {
         let shown = tags.entry(tag.key().clone()).or_insert(tag.as_str());
         *shown = shared_spelling(shown, tag.as_str());
     }

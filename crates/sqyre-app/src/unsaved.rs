@@ -41,6 +41,7 @@ impl Edits {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Place {
     page: PageKind,
+    left_panel: bool,
     right_panel: bool,
     macros: macros::Place,
     data: data::Place,
@@ -77,6 +78,7 @@ impl SqyreApp {
     pub(crate) fn place(&self) -> Place {
         Place {
             page: self.page,
+            left_panel: self.core.settings.value.ui.left_panel_open,
             right_panel: self.core.settings.value.ui.right_panel_open,
             macros: self.macros.place(),
             data: self.data.place(),
@@ -85,7 +87,9 @@ impl SqyreApp {
 
     fn go_to(&mut self, place: Place) {
         self.page = place.page;
-        self.core.settings.value.ui.right_panel_open = place.right_panel;
+        let panels = &mut self.core.settings.value.ui;
+        panels.left_panel_open = place.left_panel;
+        panels.right_panel_open = place.right_panel;
         self.macros.go_to(place.macros);
         self.data.go_to(place.data);
         // The rows of both lists, the tree and the panels follow.
@@ -193,6 +197,13 @@ impl SqyreApp {
         self.ask_first(lost, then)
     }
 
+    /// Do `then` once the question that waits, if one does, is answered,
+    /// in place of what it was asked for. Whether one waits.
+    pub(crate) fn after_question(&mut self, then: Then) -> bool {
+        let waits = self.leaving.as_mut();
+        waits.map(|leaving| leaving.then = then).is_some()
+    }
+
     /// Quit, asking first while anything is unsaved.
     pub(crate) fn quit(&mut self) {
         if self.ask_first(self.unsaved(|_| true), Then::Quit) {
@@ -284,7 +295,8 @@ impl SqyreApp {
     /// Keep the name fields on what is selected.
     pub(crate) fn sync_names(&mut self) {
         let library = self.core.library.handle.library();
-        self.macros.sync_name(library);
+        let showing = self.showing(PageKind::Macros);
+        self.macros.sync_name(library, showing);
         let showing = self.showing(PageKind::Data);
         self.data
             .sync_names(self.core.library.handle.library(), showing);

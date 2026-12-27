@@ -118,19 +118,15 @@ fn hiding_an_actions_form_asks_about_its_edits() {
     );
 }
 
-/// The Builders stand in the middle, beside the form; a field's picker is
-/// the field's own.
+/// The Builders stand in the middle, beside the form.
 #[test]
 fn what_leaves_the_form_on_show_keeps_its_edits() {
     let (mut app, _dir, _farm, action) = app_with_macro();
     app.sync_forms();
     blur_action(&mut app);
-    let segments = ACTION_FIELD.iter().copied();
-    let field = segments.fold(Path::root(), |path, segment| path.child(segment));
     for intent in [
         Intent::Select(MacroCenterKind::YamlBuilder.path()),
         Intent::Select(MacroCenterKind::Tree.path()),
-        Intent::Open(field),
         Intent::Select(Path::action(action)),
     ] {
         app.apply(vec![intent.clone()]);
@@ -142,12 +138,6 @@ fn what_leaves_the_form_on_show_keeps_its_edits() {
     }
     assert_eq!(blur(&app), 42);
 }
-
-const ACTION_FIELD: [Segment; 3] = [
-    Segment::Named("page"),
-    Segment::Named("form"),
-    Segment::Field("searcharea"),
-];
 
 /// With no form to show it in, the row menu's Disable saves at once.
 #[test]

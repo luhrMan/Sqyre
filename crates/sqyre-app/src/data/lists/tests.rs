@@ -11,8 +11,9 @@ use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_atlas_game, commit_bound_program, commit_item, commit_program,
-    commit_variant, data_view, edit_action, edit_data, fixture_app, form_action, open_data_editor,
-    problems_at, program_named, refuse_saves, saved_settings, search_palette, select_program,
+    commit_variant, data_view, edit_action, edit_data, fixture_app, form_action, macros_view,
+    open_data_editor, problems_at, program_named, refuse_saves, saved_settings, search_palette,
+    select_program, settings_view,
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
@@ -207,7 +208,8 @@ fn a_tag_filter_offers_the_items_tags() {
             .commit(vec![Op::create::<Item>(into, item)], &Path::root()));
     }
     app.refresh_derived();
-    assert_eq!(app.core.cx.item_tags(), ["holy", "Rare"]);
+    let items = EntityKind::Of(ProgramEntityKind::Item);
+    assert_eq!(app.core.cx.known_tags(items), ["holy", "Rare"]);
     app.apply(vec![Intent::Select(Path::action(action_id))]);
     app.sync_forms();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -631,7 +633,7 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
         })
     };
     assert!(marked(&harness), "the refused save marks the row");
-    harness.type_into_text_box("Search points", "clo");
+    harness.type_into_text_box("Search points", "close");
     harness.run_steps(3);
     assert_eq!(
         problems_at(harness.state(), &path).len(),
@@ -639,4 +641,74 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
         "the problem is still there"
     );
     assert!(marked(&harness), "and its row is still marked");
+}
+
+/// Typing an item's name into an items field's box offers the items it does
+/// not hold (`fields.md`).
+#[test]
+fn an_items_box_suggests_the_items_by_name() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    commit_item(&mut app, game, "Bag");
+    commit_item(&mut app, game, "Rope");
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.type_into_text_box("Items by name", "ro");
+    harness.run_steps(3);
+    assert!(!harness.has_label("Game~Bag"));
+    harness.click_label("Game~Rope");
+    harness.run_steps(3);
+    let held = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
+            panic!("expected Image Search");
+        };
+        search.targets.clone()
+    };
+    assert_eq!(held(&mut harness), [ItemRef::parse("Game~Rope")]);
+    harness.type_into_text_box("Items by name", "ro");
+    harness.run_steps(3);
+    assert!(!harness.has_label("Game~Rope"), "it is held already");
+}
+
+/// What each page's search suggests comes from its whole list, however it
+/// is filtered (`lists.md`).
+#[test]
+fn each_search_suggests_the_names_of_its_whole_list() {
+    use sqyre_ports::ActionLogger as _;
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let (game, ..) = commit_atlas_game(&mut app);
+    select_program(&mut app, game);
+    app.apply(vec![Intent::Select(DataTab::Points.path())]);
+
+    let list = macros_view(&mut app).list;
+    *list.query = "zzz".into();
+    app.macros.rebuild_list(&app.core.library);
+    assert_eq!(macros_view(&mut app).list.names, ["Farm"]);
+
+    let page = data_view(&mut app);
+    *page.lists.programs.query = "zzz".into();
+    *page.lists.query = "zzz".into();
+    app.data.rebuild_programs(&app.core);
+    app.data.rebuild_entities(&app.core);
+    let page = data_view(&mut app);
+    assert_eq!(page.lists.programs.names, ["Game", "General", "temporary"]);
+    assert!(page.lists.entities.is_empty(), "filtered out");
+    assert_eq!(page.lists.names, ["Close"]);
+
+    let settings = settings_view(&mut app).names;
+    for name in ["Appearance", "Panic key", "Image Search", "Density"] {
+        assert!(settings.iter().any(|held| held == name), "{name}");
+    }
+
+    for _ in 0..2 {
+        let entry = sqyre_ports::LogEntry::Text("Found it".into());
+        app.core.platform.shared.log.log(action_id, entry);
+    }
+    app.logs.open(action_id);
+    app.logs.sync(&app.core);
+    *app.logs.view().expect("open").1.query = "zzz".into();
+    app.logs.sync(&app.core);
+    assert_eq!(app.logs.view().expect("open").1.names, ["Found it"]);
 }

@@ -184,6 +184,7 @@ pub(crate) fn filter_pills(
 ) -> bool {
     use super::icon::glyph;
     use super::list::{menu_pick, row_menu_open, MenuItem};
+    use super::ButtonKind;
     let mut picked = None;
     for (index, filter) in value.iter().enumerate() {
         let tint = crate::TargetTint::of(filter);
@@ -206,21 +207,16 @@ pub(crate) fn filter_pills(
         let (open, anchor) =
             row_menu_open(ui, pill.rect, pill.secondary_clicked(), pill.has_focus());
         let items = [
-            MenuItem {
-                command: FilterPick::Flip,
-                label: flips,
-                icon: super::icon::ActionIconSpec::Glyph(icon),
-                kind: super::ButtonKind::Neutral,
-            },
-            MenuItem {
-                command: FilterPick::Remove,
-                label: "Remove",
-                icon: super::icon::ActionIconSpec::Glyph(glyph::TRASH),
-                kind: super::ButtonKind::Danger,
-            },
+            MenuItem::new(Ok(FilterPick::Flip), flips, icon, ButtonKind::Neutral),
+            MenuItem::new(
+                Ok(FilterPick::Remove),
+                "Remove",
+                glyph::TRASH,
+                ButtonKind::Danger,
+            ),
         ];
         let id = ui.make_persistent_id(("tag-filter", tag));
-        if let Some(pick) = menu_pick(ui, theme, id, anchor, open, &items) {
+        if let Some(pick) = menu_pick(ui, theme, id, anchor, open, items.chunks(1)) {
             picked = Some((index, pick));
         }
     }

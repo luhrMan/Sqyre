@@ -10,10 +10,12 @@ use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, TreeNode};
 
 use super::root_in;
 use crate::macros::MacroEdits;
+use crate::settings::action_defaults::new_action;
 use crate::test_support::{
     app_with_macro, assert_refused_save_keeps_edits, first_macro, fixture_app, insert_action,
-    macros_view, ref_picker_open, tagged_macro,
+    macros_view, tagged_macro,
 };
+use crate::view::macros::TreePopup;
 use crate::{env, view, SqyreApp};
 
 #[test]
@@ -492,12 +494,11 @@ fn tree_pills_with_variable_references_paint_as_chips() {
     );
 }
 
-/// A reference field's picker button opens the picker in
-/// the right panel in place of the form; picking an option
-/// writes it into the draft and closes back to the form
-/// (shell.md).
+/// A reference field's picker button opens a searchable popup over
+/// the form; Enter picks the option found into the draft and
+/// closes it (`lists.md`).
 #[test]
-fn reference_picker_shows_in_the_right_panel_and_picks() {
+fn a_macro_is_picked_from_a_searchable_popup() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -522,36 +523,19 @@ fn reference_picker_shows_in_the_right_panel_and_picks() {
             other => panic!("expected Run Macro, got {other:?}"),
         }
     }
-    assert!(
-        !harness.label_rects("Save action").is_empty(),
-        "the form shows before the picker opens"
-    );
     harness.click_button_label("Macro");
+    harness.run_steps(3);
+    assert!(harness.has_label("Save action"), "the form stays");
+    // Its list row first, the picker's row second.
+    assert_eq!(harness.label_rects("Farm").len(), 2);
+    assert!(harness.label_is_focused("Search Macro"));
+    harness.type_into_label("Search Macro", "brn");
     harness.run_steps(2);
-    assert!(
-        ref_picker_open(harness.state_mut()),
-        "the picker opened for the field"
-    );
-    assert!(
-        harness.label_rects("Save action").is_empty(),
-        "the form left the right panel for the picker"
-    );
-    // "Barn" nodes: its list row first, the picker row second.
-    assert_eq!(
-        harness.label_rects("Barn").len(),
-        2,
-        "the picker row stands beside the list row"
-    );
-    harness.click_nth_label("Barn", 1);
+    assert_eq!(harness.label_rects("Farm").len(), 1, "filtered out");
+    assert_eq!(harness.label_rects("Barn").len(), 2);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
-    assert!(
-        !ref_picker_open(harness.state_mut()),
-        "picking closed the picker"
-    );
-    assert!(
-        !harness.label_rects("Save action").is_empty(),
-        "the form is back after the pick"
-    );
+    assert!(!harness.has_label("Search Macro"), "picking closed it");
     {
         let state = harness.state();
         let draft = state.macros.actions.open.draft.get().expect("draft");
@@ -1057,6 +1041,34 @@ fn alt_arrow_moves_the_selected_action() {
     assert!(labels[2].contains("Find"), "moved down: {labels:?}");
 }
 
+/// Typing and Enter in Add action add the type found (`action-tree.md`).
+#[test]
+fn add_action_is_searched_and_added_from_by_keyboard() {
+    for (name, size) in [("normal", [1200.0, 800.0]), ("small", [640.0, 420.0])] {
+        let (app, _dir, _, _) = app_with_macro();
+        let mut harness = sqyre_ui::test::Harness::with_size(app, size);
+        harness.run_steps(2);
+        harness.click_button_label("Add action");
+        harness.run_steps(4);
+        assert!(harness.label_is_focused("Search action types"));
+        if env::audit_requested() {
+            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+            std::fs::create_dir_all(&kept).expect("audit dir");
+            harness
+                .screenshot(&kept.join(format!("add-action-{name}.png")))
+                .expect("page renders to a screenshot");
+        }
+        harness.type_into_label("Search action types", "scr");
+        harness.run_steps(2);
+        harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+        harness.run_steps(3);
+        let state = harness.state();
+        assert_eq!(state.macros.popup, None, "the pick closed it");
+        let added = crate::test_support::form_action(state);
+        assert_eq!(added.action_type(), ActionType::Scroll);
+    }
+}
+
 /// The input family through the Add Action picker: insert a Mouse
 /// Move after the selection, point it, and save it as one commit.
 #[test]
@@ -1407,7 +1419,6 @@ fn form_rows_fit_the_window() {
         "Save action",
         "Disabled",
         "Add else",
-        "Macro name",
     ] {
         let rects = harness.label_rects(label);
         assert!(!rects.is_empty(), "{label} renders");
@@ -1505,7 +1516,7 @@ fn app_with_actions(names: &[&str]) -> (SqyreApp, tempfile::TempDir, Vec<EntityI
         app.macros.select_rows(Vec::new());
         let macro_ = app.macros.selected().expect("the macro");
         let actions = &mut app.macros.actions;
-        assert!(actions.insert(&mut app.core, macro_, Vec::new(), vec![action]));
+        assert!(actions.insert(&mut app.core, macro_, &[], Vec::new(), vec![action]));
         app.refresh_derived();
     }
     let ids: Vec<_> = app.macros.actions.open.rows[1..]
@@ -1972,4 +1983,223 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
     harness.click_label("Farm");
     harness.run_steps(2);
     assert!(marked(&mut harness), "Farm's action has its mark again");
+}
+
+/// Where the tree's space under its last row is, in a window 1400 wide.
+fn under_the_rows(harness: &sqyre_ui::test::Harness<SqyreApp>) -> [f32; 2] {
+    let foot = harness.label_rect("Add action").expect("the toolbar");
+    [700.0, foot[1] - 60.0]
+}
+
+/// Pick Paste in the open menu, with `text` on the clipboard.
+fn pick_paste(harness: &mut sqyre_ui::test::Harness<SqyreApp>, text: &str) {
+    harness.click_button_label("Paste");
+    harness.run_steps(1);
+    harness.press_clipboard(sqyre_ui::ClipboardPress::Paste(text.to_string()));
+    harness.run_steps(2);
+}
+
+/// Copy, Cut and Paste stand side by side in every menu of the tree, in
+/// that order: Cut, Paste, Copy (`action-tree.md`).
+fn assert_clipboard_row(harness: &sqyre_ui::test::Harness<SqyreApp>) {
+    let rects = ["Cut", "Paste", "Copy"].map(|label| harness.label_rect(label).expect(label));
+    for pair in rects.windows(2) {
+        assert!(pair[0][2] <= pair[1][0], "in order: {rects:?}");
+        assert!((pair[0][1] - pair[1][1]).abs() < 1.0, "one row: {rects:?}");
+    }
+}
+
+/// The space under the rows has a menu of its own, whose Paste and Add
+/// action go to the macro's end whatever is selected (`action-tree.md`).
+#[test]
+fn the_space_under_the_rows_pastes_and_adds_at_the_end() {
+    let (mut app, _dir, ids) = app_with_actions(&["Find", "B", "C"]);
+    app.apply(vec![Intent::Select(Path::action(ids[0]))]);
+    let macro_ = app.macros.selected().expect("the macro");
+    let library = app.core.library.handle.library();
+    let b = root_in(library, Some(macro_)).and_then(|root| root.find_by_id(ids[1]));
+    let text = sqyre_serialize::encode_actions(&[b.expect("B")]).expect("encode");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    let at = under_the_rows(&harness);
+    harness.secondary_click_at(at);
+    harness.run_steps(3);
+    let paste = harness.label_rect("Paste").expect("the menu");
+    let near = |a: f32, b: f32| (a - b).abs() < 120.0;
+    assert!(
+        near(paste[0], at[0]) && near(paste[1], at[1]),
+        "at the pointer"
+    );
+    assert!(!harness.has_label("Delete"), "no row's menu");
+    assert_clipboard_row(&harness);
+    assert!(!harness.has_label("Edit"));
+    pick_paste(&mut harness, &text);
+    // Find is a branch and was selected: a paste by the keys goes into it.
+    assert_eq!(names(harness.state()), ["Find", "B", "C", "B"]);
+    assert!(!harness.has_label("Cut"), "the pick closed the menu");
+
+    harness
+        .state_mut()
+        .apply(vec![Intent::Select(Path::action(ids[0]))]);
+    harness.run_steps(2);
+    harness.secondary_click_at(under_the_rows(&harness));
+    harness.run_steps(2);
+    let add = harness.label_rects("Add action").into_iter();
+    let add = add.min_by(|a, b| a[1].total_cmp(&b[1])).expect("the item");
+    harness.click_at([(add[0] + add[2]) / 2.0, (add[1] + add[3]) / 2.0]);
+    harness.run_steps(3);
+    assert_eq!(
+        harness.state().macros.popup,
+        Some(TreePopup::AddActionAtEnd)
+    );
+    harness.click_button_label("Wait");
+    harness.run_steps(2);
+    let all = names(harness.state());
+    assert_eq!(all.len(), 5, "at the macro's end: {all:?}");
+    assert!(all[4].starts_with("Wait"), "{all:?}");
+    assert_eq!(harness.state().macros.popup, None);
+}
+
+/// A tree whose rows fill the panel, scrolled to its end, still has space
+/// under them for the menu, and an action drops after the last one there. A
+/// tree with room under its rows does not scroll (`action-tree.md`).
+#[test]
+fn a_full_tree_ends_in_space_for_the_menu() {
+    let (mut app, _dir, _) = app_with_actions(&["Find"]);
+    app.macros.select_rows(Vec::new());
+    for _ in 0..40 {
+        insert_action(&mut app, ActionType::Wait);
+    }
+    insert_action(&mut app, ActionType::Scroll);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(3);
+    let to_the_end = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        harness.drag(false, [700.0, 700.0], [700.0, 200.0]);
+        harness.run_steps(20);
+    };
+    to_the_end(&mut harness);
+    let last = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let grips = harness.label_rects("Drag to move").into_iter();
+        grips.max_by(|a, b| a[1].total_cmp(&b[1])).expect("a grip")
+    };
+    let row = last(&harness);
+    let foot = harness.label_rect("Record").expect("the toolbar")[1];
+    let height = row[3] - row[1];
+    assert!(foot - row[3] >= height, "a row's height: {row:?} {foot}");
+    assert!(foot - row[3] < height * 3.0, "and no more: {row:?} {foot}");
+    harness.secondary_click_at([700.0, row[3] + height / 2.0]);
+    harness.run_steps(3);
+    assert_clipboard_row(&harness);
+    assert!(!harness.has_label("Edit"), "no row's menu");
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(2);
+
+    // The row before the last goes after it.
+    let x = (row[0] + row[2]) / 2.0;
+    let before = [x, row[1] - height / 2.0];
+    harness.drag(false, before, [x, row[3] - 1.0]);
+    harness.run_steps(2);
+    let all = names(harness.state());
+    let scroll = all.iter().position(|name| name.starts_with("Scroll"));
+    assert_eq!(scroll, Some(all.len() - 2), "{all:?}");
+
+    let (app, _dir, _) = app_with_actions(&["Find", "B", "C"]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(3);
+    let still = last(&harness);
+    to_the_end(&mut harness);
+    assert_eq!(last(&harness), still, "nothing to scroll");
+}
+
+/// A paste that does not come leaves the next one to the selection.
+#[test]
+fn a_menus_paste_with_nothing_on_the_clipboard_is_forgotten() {
+    let (mut app, _dir, ids) = app_with_actions(&["Find", "B", "C"]);
+    let library = app.core.library.handle.library();
+    let macro_ = app.macros.selected();
+    let c = root_in(library, macro_).and_then(|root| root.find_by_id(ids[2]));
+    let text = sqyre_serialize::encode_actions(&[c.expect("C")]).expect("encode");
+    app.apply(vec![Intent::Select(Path::action(ids[0]))]);
+    let end = Path::macro_(macro_.expect("the macro"));
+    app.apply(vec![Intent::Edited(
+        end.child(Segment::Field("paste-here")),
+    )]);
+    app.poll();
+    app.poll();
+    app.apply(vec![Intent::Paste(text)]);
+    assert_eq!(names(&app), ["Find", "B", "C"], "into Find, the selected");
+}
+
+/// A macro with no actions still has the menu, whose Cut and Copy have
+/// nothing to act on (`action-tree.md`).
+#[test]
+fn an_empty_macro_has_the_menu_too() {
+    let (mut app, _dir, ids) = app_with_actions(&["Find"]);
+    let library = app.core.library.handle.library();
+    let find = root_in(library, app.macros.selected()).and_then(|root| root.find_by_id(ids[0]));
+    let text = sqyre_serialize::encode_actions(&[find.expect("Find")]).expect("encode");
+    let delete = Op::delete(library.target::<kind::Action>(ids[0]).expect("Find"));
+    assert!(app.core.commit(vec![delete], &Path::root()));
+    app.refresh_derived();
+    assert!(names(&app).is_empty());
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    let undos = harness.label_rects("Undo").len();
+    harness.secondary_click_at([700.0, 200.0]);
+    harness.run_steps(2);
+    assert_clipboard_row(&harness);
+    assert_eq!(
+        harness.label_rects("Undo").len(),
+        undos + 1,
+        "a step to undo"
+    );
+    assert_eq!(harness.label_rects("Redo").len(), 1, "none to redo");
+    for label in ["Cut", "Copy"] {
+        harness.hover_label(label);
+        harness.run();
+        assert!(harness.has_label("No action is selected"), "{label}");
+    }
+    pick_paste(&mut harness, &text);
+    assert_eq!(names(harness.state()), ["Find"]);
+}
+
+/// While a macro runs, the menus change nothing and say why.
+#[test]
+fn the_trees_menus_are_off_while_a_macro_runs() {
+    let (mut app, _dir, _) = app_with_actions(&["Find"]);
+    let job = app.core.platform.jobs.spawn(|| {
+        std::thread::sleep(std::time::Duration::from_secs(30));
+    });
+    app.run
+        .started(sqyre_domain::EntityName::new("Farm"), None, job);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    harness.secondary_click_at(under_the_rows(&harness));
+    harness.run_steps(2);
+    assert_eq!(harness.label_rects("Undo").len(), 1, "only the toolbar's");
+    harness.hover_label("Paste");
+    harness.run_steps(60);
+    assert!(harness.has_label("A macro is running, or the library is read-only"));
+}
+
+/// A row's Paste goes where a new action would with that row selected,
+/// selected or not (`action-tree.md`).
+#[test]
+fn a_rows_paste_goes_by_that_row() {
+    let (mut app, _dir, ids) = app_with_actions(&["Find", "B", "C", "D"]);
+    let wait = new_action(&app.core, ActionType::Wait);
+    let text = sqyre_serialize::encode_actions(&[&wait]).expect("encode");
+    app.apply(vec![Intent::Select(Path::action(ids[3]))]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    harness.secondary_click_largest_label_containing(": B");
+    harness.run_steps(2);
+    assert_clipboard_row(&harness);
+    pick_paste(&mut harness, &text);
+    let app = harness.state();
+    assert_eq!(names(app), ["Find", "B", "C", "D"], "not in B's own list");
+    let root = root_in(app.core.library.handle.library(), app.macros.selected()).expect("macro");
+    let b = root.find_by_id(ids[1]).expect("B");
+    assert_eq!(b.children().len(), 1, "into B, a branch");
+    assert_eq!(app.macros.actions.selected(), Some(b.children()[0].id));
 }

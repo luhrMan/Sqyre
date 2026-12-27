@@ -8,18 +8,18 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 ### Panels
 
-- A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, a field's picker, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
-- A reference field's picker is the field's selected part: it shows in the right panel, and picking or closing it shows what the right panel showed before.
+- A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - The left and right panels are resizable, except on an Android screen held upright, which shows one panel at a time ([layout.md](layout.md)), and each closes and opens by its toolbar toggle or a double click on its edge, sliding either way. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
-- The toolbar is two rows with no line between them. The first holds the page tabs (icon buttons in the order Macros, Data Editor, Settings); the second the page's commands, with the left panel's toggle at its left end and the right panel's at its right end.
-- The status line stands in the space the second row's buttons leave. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)).
-- The first row opens with the Sqyre shield at its left end: it opens the command palette, and while a macro runs the shield's S animates as the loading spinner.
+- The toolbar is two rows with no line between them. The first holds the page tabs (icon buttons in the order Macros, Data Editor, Settings); the second has the left panel's toggle at its left end and, at its right end, Undo, Redo and the right panel's toggle, side by side in that order.
+- The status line stands in the space between them, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)).
+- The first row opens with the Sqyre shield at its left end: it opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
 
 ### Pages
 
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
 - **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's pinned foot ([layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
-- However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML save, the palette), all of it shows at once: its name, action tree and variables. Nothing of the macro selected before it stays.
+- However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML save, the palette), all of it shows at once: its row in the list, action tree and variables. Nothing of the macro selected before it stays.
+- The action tree's bottom toolbar reads, from its left end, Run, a line, Add action and Record, and at its right end Delays, Hotkey and Tags. Run is Stop while any macro runs. No other button runs a macro. In a middle too narrow for them all, the row scrolls sideways.
 - **Macro settings:** a macro's delays, its hotkey and its tags are each a popup ([surfaces.md](surfaces.md)) from its own button on the action tree's bottom toolbar, beside Add action's popup and Record; one is open at a time. Each ends in the Save of the macro's settings, and closing one asks about what it did not save ([fields.md](fields.md#saving)).
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons, and the tools Screen Cap and Match Check) at its pinned foot, with a separator after Programs and one before the tools, on one row that scrolls sideways, by the mouse wheel too, when the panel is too narrow for it, and scrolls to a tab when it opens; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form. On every other tab a program's row shows how many entities that tab lists for it, whatever the tab's search. With the setting for empty programs off, as it is to begin with, a tab leaves out the programs that have nothing on it, except the selected one and any a search finds.
@@ -109,10 +109,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::selecting_a_row_opens_the_right_panel_when_it_fills_it`
 - the one where each side panel's edge is double clicked → both panels close, their toggles offer to show them, and the saved settings have both closed
   `Test: crates/sqyre-app/src/tests.rs::a_double_click_on_a_side_panels_edge_closes_it`
-- the one where the newest problem's text is longer than the window → it is cut short between the commands and the right panel's toggle, which stays at the row's right end
+- the one where the newest problem's text is longer than the window → it is cut short between the left panel's toggle and Undo, and Undo, Redo and the right panel's toggle stay side by side at the row's right end
   `Test: crates/sqyre-app/src/tests.rs::each_panel_toggle_stands_at_its_panels_end_of_the_command_row`
-- the one where a Run Macro's Macro picker button is clicked → the picker takes the right panel in place of the form, and picking Barn writes it into the field and shows the form again
-  `Test: crates/sqyre-app/src/macros/actions/tests.rs::reference_picker_shows_in_the_right_panel_and_picks`
 - the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
   `Test: crates/sqyre-app/src/tests.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
@@ -137,7 +135,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_reply_in_a_code_block_imports_like_a_bare_one`
 - the one where the reply is prose, is cut short, has no name, or holds an unknown action or key → nothing is imported, the problem says what is wrong, and the reply is still there
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_bad_reply_says_what_is_wrong_and_stays`
-- the one where Ash is selected with an action and a variable selected, and another macro is then picked in the list, made by New or Duplicate, imported from AI, or repaired by saving its YAML → each time the new macro's name, action tree and variables show at once, with no action, variable or popup of Ash left
+- the one where Ash is selected with an action and a variable selected, and another macro is then picked in the list, made by New or Duplicate, imported from AI, or repaired by saving its YAML → each time the new macro's row, action tree and variables show at once, with no action, variable or popup of Ash left
   `Test: crates/sqyre-app/src/macros/list/tests.rs::every_way_to_select_a_macro_shows_it_at_once`
 - the one where Farm's variable count is selected, Bad, which does not load, is picked, and the Variables view is opened → no variable is listed and no form shows
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::picking_a_macro_that_does_not_load_leaves_the_variable_of_the_last_one`
@@ -162,6 +160,10 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
+- the one where Farm runs while macro Mine is selected, on each page in turn → the shield is named Stop Farm, Ctrl/Cmd+K opens the palette, and a click on the shield stops Farm and opens nothing
+  `Test: crates/sqyre-app/src/run/tests.rs::the_shield_stops_the_macro_that_runs_from_every_page`
+- the one where the action tree shows in a wide window, then in a very narrow one → its toolbar has Run, Add action and Record at the left and Delays, Hotkey and Tags at the right, with no Paste, and stays one row with no button on another
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
 - the one where a search-area pick is armed on Macros and the Settings tab is clicked → the pick stays armed, its two clicks finish it while Settings shows, and nothing changes, as the asking form is gone ([fields.md](fields.md#saving))

@@ -30,6 +30,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - A list that can grow past a screenful has one search row at its top: one bordered search field — magnifier inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (sort, expand or collapse all, refresh) after it. The row is always there.
 - A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and lists its matches A–Z.
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
+- Typing in a list's search opens suggestions under it: the names in the whole list that match, each once. Picking one puts the whole name in the search. Nothing is suggested while the search is empty, holds a whole name, or does not have the keyboard, nor in the palette or a picker, which are searches themselves. The settings search suggests the names of sections, settings and action types, a log's search its lines.
+- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight, which starts at the current value and otherwise at the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. A menu of commands has no search.
 - An empty list says what it would hold ("No macros yet"); a filter that matches nothing says so ("No match for …").
 
 ### Groups
@@ -46,7 +48,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - Dragging a list with the mouse or a finger scrolls it ([layout.md](layout.md)) and selects nothing; a click or a tap selects.
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
-- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
+- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, through every section of a grid that has them, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag, item and search suggestions, pickers) wraps the same way.
+- A double click on a macro's row, or Rename in its menu, turns the row into a text field with the whole name selected. While it stands it has the keyboard: the arrows, Delete and the clipboard's keys act on its text, not on the list or the action tree. Enter saves the name, Esc and its Cancel button put the row back, and so does leaving it with nothing typed. A macro listed in several groups has the field in the first. Where the macro cannot be renamed no field opens. A double click on a group's header opens and closes it as two clicks do.
 
 ## Examples
 
@@ -70,7 +73,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-persist/src/history/tests.rs::a_commit_checks_only_the_macros_it_changed`
 - the one where an action of Farm has a problem, and Barn then Farm is selected while the settings cannot be saved → the action's row is marked again
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved`
-- the one where saving point Close fails, and the points are then searched for "clo" → its row is still marked
+- the one where saving point Close fails, and the points are then searched for "close" → its row is still marked
   `Test: crates/sqyre-app/src/data/lists/tests.rs::searching_a_list_keeps_the_problem_marks_of_its_rows`
 - the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_saved_program_icon_reaches_the_program_list_row`
@@ -109,6 +112,22 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`
 - the one where no macros exist, then a filter matches none of them → the list says "No macros yet", then 'No match for "farm"'
   `Test: crates/sqyre-app/src/tests.rs::empty_and_no_match_states_say_so`
+- the one where "f" is typed in the search of a list with Barn, Farm and Field → Farm and Field are suggested; ↓ and Enter put Field in the search and the suggestions go; a click picks one too, and Esc clears the search
+  `Test: crates/sqyre-ui/src/test.rs::a_search_suggests_the_lists_names`
+- the one where a suggestion is pressed and held for half a second before it is let go → the suggestions stay until then, and it is picked
+  `Test: crates/sqyre-ui/src/test.rs::a_suggestion_held_down_is_picked_when_let_go`
+- the one where twenty names are suggested for "f" and the suggestions' scrollbar is clicked → nothing is picked, they stay, and the search keeps the keyboard
+  `Test: crates/sqyre-ui/src/test.rs::a_click_beside_the_suggestions_keeps_the_keyboard_in_the_box`
+- the one where the macros, programs, a program's points, the settings and a log are searched → each suggests its own names, whatever it is filtered to
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::each_search_suggests_the_names_of_its_whole_list`
+- the one where any picker is opened, "f" typed, and ↓ and Enter pressed → its search has the keyboard, only Farm and Field stay, and the highlighted one is picked; the picker closes, a grid stays until Esc, and opened again it finds everything
+  `Test: crates/sqyre-ui/src/test.rs::every_picker_is_searched_and_picked_from_by_keyboard`
+- the one where a picker whose field holds Barn is opened and ↓, Enter pressed → Farm, the next, is picked
+  `Test: crates/sqyre-ui/src/test.rs::a_picker_starts_at_its_value`
+- the one where a macro's Hotkey trigger is picked by typing "rel" → Release
+  `Test: crates/sqyre-ui/src/test.rs::a_fields_choices_are_searched_too`
+- the one where a Run Macro's Macro picker is opened, "brn" typed and Enter pressed → a popup over the form lists the macros, Barn alone is left, and it is written into the field
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_macro_is_picked_from_a_searchable_popup`
 - the one where a search row holds a query → its Clear button empties the query
   `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
 - the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group
@@ -140,6 +159,16 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Selection and keys
 
+- the one where Barn's row is double-clicked, "Silo" typed and Enter pressed → Barn is selected, its row is a field with the keyboard on the same line, and the row then reads Silo; a double click on a group's header opens no field
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_double_click_renames_a_macro_in_its_row`
+- the one where Rename is picked in Barn's menu and a name typed, then Esc or Cancel rename pressed → Barn keeps its name and nothing is asked
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_rename_from_the_menu_is_cancelled_by_esc_and_by_its_button`
+- the one where the arrows, Delete, Cut and Paste are pressed in the field with an action selected → the selections stay, the action is not cut or deleted, and the text is pasted into the name
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::the_keys_of_a_row_being_renamed_are_its_own`
+- the one where a macro runs and Rename is asked for → no field opens
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_running_macro_keeps_rows_from_being_renamed`
+- the one where Farm is tagged Alpha and Beta and renamed → one field shows
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_macro_in_two_groups_has_one_name_field`
 - the one where a long macro list is dragged up with a finger, then with the mouse, and a row is tapped → the list follows with the selection unchanged, and the tap selects its row
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_drag_scrolls_the_macro_list`
 - the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
@@ -150,6 +179,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/settings/tests.rs::arrows_start_at_the_ends_when_the_search_hides_the_section`
 - the one where seven items stand three to a grid row and ↓, ↑, → and ← are pressed → ↓ and ↑ stay in the column and wrap within it, → from the last item reaches the first, and ← goes back
   `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_and_wrap`
+- the one where a grid's sections hold four, one and three items, three to a row, and ↓ is pressed → it goes on in the same column of the next section, past a row too short for it, and ↑ comes back
+  `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_across_sections`
 - the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window
   `Test: crates/sqyre-app/src/macros/list/tests.rs::an_outside_selection_scrolls_into_view`
 - the one where the palette stands on its last row and ↓ is pressed, then ↑ → the selection wraps to the first row and back to the last

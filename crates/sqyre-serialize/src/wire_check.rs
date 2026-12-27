@@ -248,7 +248,7 @@ impl Checker {
                 "a whole number from 1",
             ),
             FieldKind::Coord(_) => self.expect(v.is_string() || v.is_null(), path, "a reference"),
-            FieldKind::Tags | FieldKind::TagFilters | FieldKind::Refs(_) | FieldKind::Keys => {
+            FieldKind::Tags(_) | FieldKind::TagFilters | FieldKind::Refs(_) | FieldKind::Keys => {
                 for (i, item) in self.items(v, path) {
                     self.expect(item.is_string(), &format!("{path}/{i}"), "a string");
                 }

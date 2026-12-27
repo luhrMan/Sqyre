@@ -10,7 +10,6 @@ use sqyre_ui::{Path, Segment};
 
 use crate::core::Core;
 use crate::forms::ACTION_FORM;
-use crate::view::macros::RefPickerView;
 use crate::view::settings::{has_default_fields, DefaultFormView, DefaultRow, SettingsSection};
 
 /// Where the form's problems are reported.
@@ -177,18 +176,10 @@ impl ActionDefaults {
             .collect()
     }
 
-    /// The open default's form, or `picker` for one of its fields, beside
-    /// the section's `rows`.
-    pub(super) fn view(
-        &mut self,
-        rows: &[DefaultRow],
-        picker: Option<RefPickerView>,
-    ) -> Option<DefaultFormView<'_>> {
-        if let Some(picker) = picker {
-            return Some(DefaultFormView::RefPicker(picker));
-        }
+    /// The open default's form, beside the section's `rows`.
+    pub(super) fn view(&mut self, rows: &[DefaultRow]) -> Option<DefaultFormView<'_>> {
         let changed = rows.iter().any(|row| row.selected && row.changed);
-        let open = self.form.as_mut()?;
-        Some(DefaultFormView::of(open, changed))
+        let action = self.form.as_mut()?;
+        Some(DefaultFormView { action, changed })
     }
 }

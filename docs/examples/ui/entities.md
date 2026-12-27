@@ -31,9 +31,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A reference names the entity whose name is the same name, however the reference spells it, and follows that entity's rename and delete.
 - Tags are names too, one per `/` segment: "Farm/Wheat" and "farm / wheat" are one tag, in macro and item tags, Image Search tag filters and priorities, and hotkey tag filters. A tag whose first segment is a program follows its rename and delete in any case. Where one tag is spelled several ways, it shows the spelling that sorts first, capitals before lower case: "Farm" over "farm".
 - New takes the name typed in the form, or "New ‹Kind›" when it is blank, and adds a counter ("New Item 2") while that name is taken or reserved. A macro imported from the AI or YAML Macro Builder is new the same way.
-- Every rename of a kind is the same rename, wherever it starts: a macro renamed in its name field or by saving its YAML under a new name gets the same name checks, and its references and overlay buttons follow.
+- New in the macro list makes the macro as "New Macro", with a counter while that is taken, selects it and opens its row for its name to be typed: Enter saves it, as an undo step of its own, and Esc keeps the name it got. A search or a closed group that would hide the row gives way. Duplicate, an import and a recording open no name.
+- Every rename of a kind is the same rename, wherever it starts: a macro renamed in its list row or by saving its YAML under a new name gets the same name checks, and its references and overlay buttons follow.
 - Enter in a name field renames; there is no Rename button beside it. Leaving the field renames nothing and keeps what was typed, which New may take; going elsewhere asks about it ([fields.md](fields.md#saving)). The field icon's tooltip says that Enter renames, or that renaming is unavailable, and then Enter does nothing.
-- An icon variant is renamed from its row menu (Rename), which opens its name field in the row, and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
+- A macro is renamed in its row of the macro list, by a double click or Rename in its row menu ([lists.md](lists.md#selection-and-keys)), which selects it. An icon variant is renamed from its row menu (Rename), which opens its name field in the row, and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([shell.md](shell.md)).
 - Macros and programs are saved in `db.yaml` under their names only, as their keys, each name once: a macro entry that also writes `name:` inside does not load, and an entry whose name is another spelling of one written before it does not load, so the name stays the first one's.
 - Entries that do not load are told apart by their spelling. Deleting, repairing or renaming onto one touches that entry alone; while another entry holds the same name, its references, overlay buttons and files stay. A rename to the very spelling of one asks as for any taken name, and its YAML is not saved back under a name another macro holds.
@@ -126,7 +127,11 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-persist/src/library/tests.rs::a_macro_that_does_not_load_holds_its_name`
 - the one where a variant's row menu Rename is picked, the new name typed and Enter pressed → the variant is renamed and its file follows; Enter in the item's own name field then renames the item
   `Test: crates/sqyre-app/src/data/entities/tests.rs::data_editor_variant_renames_from_its_row_menu`
-- the one where a new name is typed in a macro's name field, then Enter is pressed → typing renames nothing, Enter renames the macro, and it stays selected
+- the one where New is pressed and "Silo" typed, then New again and "Silo" typed and Esc pressed → the macros are Silo and New Macro, and undoing takes back the second macro, the name, then the first macro
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_new_macro_is_named_in_its_row`
+- the one where New is pressed with the list searched for "Farm", with its group closed, then searched for "new" → the search is cleared, the group opens, and the last search stays, as it matches
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_new_macros_row_shows_whatever_hides_it`
+- the one where a new name is typed in a macro's row, then Enter is pressed → typing renames nothing, Enter renames the macro, and it stays selected
   `Test: crates/sqyre-app/src/confirms/tests.rs::rename_keeps_selection`
 - the one where a macro, a program, an item and an icon variant are each renamed to their own name in capitals → each is saved with the new spelling
   `Test: crates/sqyre-app/src/confirms/tests.rs::a_name_typed_in_other_capitals_is_saved_with_them`

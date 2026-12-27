@@ -103,6 +103,16 @@ pub(crate) fn placed_point(
     placed(recorded, point.monitor, at, ctx)
 }
 
+/// Where a spot that is not saved yet is on the desktop, as [`placed_point`].
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn placed_spot(spot: &sqyre_ui::PointGeometry, ctx: &PlaceCtx) -> Option<(i32, i32)> {
+    let recorded = Coordinates {
+        scale: spot.on.scale,
+        ..Coordinates::default()
+    };
+    placed(&recorded, spot.on.monitor, spot.point, ctx)
+}
+
 /// Where a search area of `recorded` is on the desktop, as [`area_rect`].
 pub(crate) fn placed_area(
     recorded: &Coordinates,

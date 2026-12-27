@@ -1,14 +1,22 @@
 //! Tests of recordings and their review.
 
-use sqyre_domain::{kind, EntityName, NameKey};
+use std::sync::Arc;
+
+use sqyre_domain::{kind, EntityName, MonitorSlot, NameKey};
 use sqyre_persist::{InProgram, Op};
-use sqyre_ui::{App, Command, Intent, Path};
+use sqyre_ports::outline_geometry::marker_rect;
+use sqyre_ports::test_support::{FixedMonitors, SolidCapturer};
+use sqyre_ports::DesktopRect;
+use sqyre_ui::test::Harness;
+use sqyre_ui::{App, Command, Intent, Path, ViewCx as _};
 
 use super::{temporary, Review};
 use crate::test_support::{
-    app_with_macro, commit_program, fixture_app, macros_view, refuse_saves, tagged_macro,
+    app_with_macro, commit_program, fixture_app, macros_view, record_clicks, refuse_saves,
+    tagged_macro,
 };
 use crate::view::overlays::recorded_path;
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// With the setting on (its default), arming a screen pick
@@ -16,9 +24,8 @@ use crate::SqyreApp;
 /// again; with it off the window stays (`recording-input.md`).
 #[test]
 fn hide_during_recording_follows_the_setting_and_the_arm() {
-    use sqyre_ui::ViewCx as _;
     let (app, _dir, _macro_id, action_id) = app_with_macro();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness
         .state_mut()
@@ -107,17 +114,33 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
 
 /// Farm with one click recorded and Esc pressed, a frame later.
 fn click_recorded() -> (SqyreApp, tempfile::TempDir) {
-    use sqyre_domain::MouseButton;
     let (mut app, dir) = fixture_app();
     tagged_macro(&mut app, "Farm", &[]);
-    let recording = app.core.platform.bridges.recording.clone();
-    recording.arm();
-    recording.pointer_at(100, 100);
-    recording.on_button(MouseButton::Left, true);
-    recording.on_button(MouseButton::Left, false);
-    assert!(recording.on_escape(), "esc finished it");
-    app.poll();
+    record_clicks(&mut app, &[(100, 100)]);
     (app, dir)
+}
+
+/// A new program Game with a point at each x, 100 down.
+fn game_with_points(app: &mut SqyreApp, points: &[(&str, i64)]) {
+    let game = commit_program(app, "Game");
+    let side = |length| std::num::NonZeroU32::new(length).expect("not zero");
+    for (name, x) in points {
+        let library = app.core.library.handle.library();
+        let place = InProgram {
+            program: library.target(game).expect("Game"),
+            at: sqyre_domain::Resolution::new(side(1920), side(1080)),
+            name: EntityName::<kind::Point>::new(*name),
+        };
+        let point = sqyre_domain::Point {
+            x: sqyre_domain::ScalarValue::Int(*x),
+            y: sqyre_domain::ScalarValue::Int(100),
+            ..Default::default()
+        };
+        assert!(app
+            .core
+            .commit(vec![Op::create(place, point)], &Path::root()));
+    }
+    app.refresh_derived();
 }
 
 fn tree_labels(app: &mut SqyreApp) -> Vec<String> {
@@ -241,30 +264,7 @@ fn a_recorded_move_can_go_to_a_saved_point_nearby() {
         (pending.started, pending.events.clone())
     };
     let mut app = app;
-    let game = commit_program(&mut app, "Game");
-    let side = |length| std::num::NonZeroU32::new(length).expect("not zero");
-    for (name, x) in [("Far", 90), ("Door", 103), ("Elsewhere", 400)] {
-        let place = InProgram {
-            program: app
-                .core
-                .library
-                .handle
-                .library()
-                .target(game)
-                .expect("Game"),
-            at: sqyre_domain::Resolution::new(side(1920), side(1080)),
-            name: EntityName::<kind::Point>::new(name),
-        };
-        let point = sqyre_domain::Point {
-            x: sqyre_domain::ScalarValue::Int(x),
-            y: sqyre_domain::ScalarValue::Int(100),
-            ..Default::default()
-        };
-        assert!(app
-            .core
-            .commit(vec![Op::create(place, point)], &Path::root()));
-    }
-    app.refresh_derived();
+    game_with_points(&mut app, &[("Far", 90), ("Door", 103), ("Elsewhere", 400)]);
     app.ask_recorded(events.0, events.1.clone());
     let near = review(&mut app).points[0]
         .near
@@ -359,7 +359,7 @@ fn a_recording_whose_save_fails_can_be_added_again() {
 #[test]
 fn the_recording_prompt_shows_and_adds() {
     let (app, _dir) = click_recorded();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     assert!(harness.has_label_contains("Add 2 recorded actions?"));
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
@@ -371,4 +371,127 @@ fn the_recording_prompt_shows_and_adds() {
     harness.run_steps(2);
     assert_eq!(tree_labels(harness.state_mut()).len(), 3);
     assert!(!harness.has_label_contains("recorded actions?"));
+}
+
+/// Point at the widget `label` names in the prompt: what is outlined on the
+/// desktop then, and whether its tooltip says `at`.
+fn pointed_at(
+    harness: &mut Harness<SqyreApp>,
+    label: &str,
+    at: &str,
+) -> (Option<DesktopRect>, bool) {
+    // Away first, so that nothing is left of another row's.
+    harness.hover_label("Cancel");
+    harness.run_steps(4);
+    assert_eq!(harness.state().previewed_place(), None, "the pointer left");
+    assert!(!harness.has_label(at), "no tooltip before {label}");
+    harness.hover_label(label);
+    harness.run_steps(4);
+    (harness.state().previewed_place(), harness.has_label(at))
+}
+
+/// Each row of the prompt that names a place pictures and outlines it, on
+/// whichever monitor it is, before any of it is saved.
+#[test]
+fn a_recordings_places_are_pictured_and_outlined_before_they_are_saved() {
+    let (mut app, _dir) = fixture_app();
+    app.core.settings.value.ui.preview_desktop_outline = true;
+    let monitors = vec![
+        DesktopRect::new(0, 0, 1920, 1080),
+        DesktopRect::new(1920, 0, 2560, 1440),
+    ];
+    let all = DesktopRect::new(0, 0, 4480, 1440);
+    app.core.platform.adapters.monitors = Arc::new(FixedMonitors::new(monitors));
+    app.core.platform.adapters.capturer = Arc::new(SolidCapturer::new(all, [40, 60, 80]));
+    tagged_macro(&mut app, "Farm", &[]);
+    game_with_points(&mut app, &[("Door", 103)]);
+    record_clicks(&mut app, &[(100, 100), (2120, 300)]);
+    let second = MonitorSlot::new(std::num::NonZeroU32::new(2).expect("from 1"));
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+
+    let label = |harness: &mut Harness<SqyreApp>, index: usize| {
+        let action = &review(harness.state_mut()).actions[index];
+        format!("{}. {}", index + 1, action.label)
+    };
+    let door = "Use Door in Game (3 px away)";
+    let first_move = label(&mut harness, 0);
+    let press = label(&mut harness, 1);
+    let shown = |x, y| (Some(marker_rect(x, y)), true);
+    assert_eq!(
+        pointed_at(&mut harness, &press, "100, 100"),
+        (None, false),
+        "a Press names no place"
+    );
+    for row in [&*first_move, "Point 1"] {
+        let at = pointed_at(&mut harness, row, "100, 100");
+        assert_eq!(at, shown(100, 100), "{row}");
+    }
+    assert_eq!(pointed_at(&mut harness, door, "103, 100"), shown(103, 100));
+    if crate::env::audit_requested() {
+        let kept =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("recorded-point-tooltip.png"))
+            .expect("the prompt renders to a screenshot");
+    }
+
+    let looked_at = |harness: &Harness<SqyreApp>| {
+        let cx = &harness.state().core.cx;
+        cx.monitor_look(second).is_some()
+    };
+    assert!(!looked_at(&harness), "nothing on it was pointed at");
+    assert_eq!(
+        pointed_at(&mut harness, "Point 2", "200, 300"),
+        shown(2120, 300),
+        "on the second monitor"
+    );
+    assert!(looked_at(&harness), "its own monitor's screen");
+
+    // Another name is still the same place, and Door is where the Move goes
+    // once it is chosen.
+    let review = review(harness.state_mut());
+    review.points[0].name = "Chest".into();
+    review.points[0].near.as_mut().expect("Door").used = true;
+    assert_eq!(
+        pointed_at(&mut harness, "Point 1", "100, 100"),
+        shown(100, 100)
+    );
+    assert_eq!(
+        pointed_at(&mut harness, &first_move, "103, 100"),
+        shown(103, 100)
+    );
+    for page in [PageKind::Data, PageKind::Settings] {
+        harness.state_mut().page = page;
+        let at = pointed_at(&mut harness, "Point 1", "100, 100");
+        assert_eq!(at, shown(100, 100), "over {page:?}");
+    }
+    let state = harness.state_mut();
+    state.core.settings.value.ui.preview_desktop_outline = false;
+    assert_eq!(state.previewed_place(), None, "the setting is off");
+    state.core.settings.value.ui.preview_desktop_outline = true;
+
+    harness.click_label("Cancel");
+    harness.run_steps(2);
+    assert_eq!(harness.state().previewed_place(), None);
+    assert!(temporary_points(harness.state()).is_empty(), "none is kept");
+}
+
+/// The name's box is part of the row, and typing in it changes no place.
+#[test]
+fn a_recorded_point_is_previewed_from_its_name_box() {
+    let (mut app, _dir) = click_recorded();
+    app.core.settings.value.ui.preview_desktop_outline = true;
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.type_into_text_box("Point name", "Chest");
+    harness.run_steps(2);
+    assert!(review(harness.state_mut()).points[0].name.contains("Chest"));
+    // The field's icon and its box share the field's name.
+    harness.hover_largest_label_containing("Point name");
+    harness.run_steps(4);
+    let place = harness.state().previewed_place();
+    assert_eq!(place, Some(marker_rect(100, 100)));
+    assert!(harness.has_label("100, 100"), "and pictured");
 }

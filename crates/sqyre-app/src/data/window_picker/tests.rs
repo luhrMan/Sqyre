@@ -137,15 +137,9 @@ fn window_picker_filter_matches_case_folding_subsequence() {
         !harness.has_label_contains("Zeta Fish"),
         "the row it does not match goes"
     );
-    let picker = harness
-        .state()
-        .data
-        .running
-        .picker
-        .as_ref()
-        .expect("picker still open");
-    assert_eq!(picker.rows.len(), 1);
-    assert_eq!(picker.rows[0].window, 0);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    assert_eq!(program_binding(harness.state()).1, "Farm Game");
 }
 
 #[test]

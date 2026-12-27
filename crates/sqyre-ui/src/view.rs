@@ -156,9 +156,10 @@ pub trait ViewCx: Send + Sync {
         std::sync::Arc::default()
     }
 
-    /// Every tag an item has, for a tag filter's completion. Default:
-    /// none.
-    fn item_tags(&self) -> &[String] {
+    /// Every tag that something of `kind` has, for the completion of a
+    /// field that holds such tags. Default: none.
+    fn known_tags(&self, kind: EntityKind) -> &[String] {
+        let _ = kind;
         &[]
     }
 
@@ -207,7 +208,7 @@ pub trait ViewCx: Send + Sync {
 /// saved icon of the item it names, or else of the program it names
 /// or reaches into, when the app stamped one (pickers paint it
 /// beside the label).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RefOption {
     pub label: String,
     pub wire: String,
@@ -274,28 +275,27 @@ pub struct WindowPickerRow {
     pub label: String,
     pub window: usize,
     pub current: bool,
+    /// What a search finds it by: its title, its process name and path.
+    pub words: [String; 3],
     /// The window's OS icon, when it carried one: painted beside
     /// its label like a program's saved icon beside its name.
     pub icon: Option<sqyre_ports::ProcessIcon>,
 }
 
-/// The window picker's content while it shows: the filter query
-/// (focused when `fresh`, as every type-to-filter surface is,
-/// `surfaces.md`), the already-filtered rows in own order, and
-/// the list job's state (loading spinner, or its error).
+/// The window picker's content while it shows: the windows in
+/// their own order, and the list job's state (loading spinner, or
+/// its error).
 pub struct WindowPickerView<'a> {
-    pub query: &'a mut String,
     pub rows: &'a [WindowPickerRow],
     pub loading: bool,
     pub error: Option<&'a str>,
-    pub fresh: bool,
 }
 
 /// What the running-program row did this frame
 /// (`data-editor-forms.md`): the leading icon asked to open the
 /// picker, Clear emptied the binding, the folder asked to reveal
-/// the path, or the picker took a pick, closed (Esc or a press
-/// outside), or changed its filter query.
+/// the path, or the picker took a pick or closed (Esc or a press
+/// outside).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunningProgramOutcome {
     pub pick_clicked: bool,
@@ -303,7 +303,54 @@ pub struct RunningProgramOutcome {
     pub reveal_clicked: bool,
     pub picked: Option<usize>,
     pub picker_closed: bool,
-    pub query_changed: bool,
+}
+
+/// The window picker's contents: the window picked, by its index.
+fn window_options(
+    ui: &mut egui::Ui,
+    textures: &mut widgets::texture::TextureStore,
+    theme: &Theme,
+    id: egui::Id,
+    picker: &WindowPickerView<'_>,
+) -> Option<usize> {
+    let waiting = picker.loading || picker.error.is_some();
+    let of = widgets::Searched {
+        id,
+        list: "windows",
+        empty: (!waiting).then_some("No windows yet"),
+        columns: 1,
+    };
+    let find = |query: &str| -> Vec<&WindowPickerRow> {
+        let found = |row: &&WindowPickerRow| {
+            let mut words = row.words.iter();
+            words.any(|word| crate::name_matches(query, word))
+        };
+        picker.rows.iter().filter(found).collect()
+    };
+    let current = |row: &&WindowPickerRow| row.current;
+    let picked = widgets::searched_rows(ui, theme, &of, find, current, |ui, row, current| {
+        let icon = row.icon.as_ref().and_then(|icon| {
+            let (width, height) = (icon.width, icon.height);
+            textures.rgba(ui.ctx(), "process-icon", width, height, &icon.rgba)
+        });
+        let icon = icon.map(|icon| icon.id());
+        widgets::list::list_row_icon_response(ui, &row.label, current, icon, None)
+    });
+    if picker.loading {
+        crate::layout::centred_row(ui, |ui| {
+            widgets::spinner::spinner(
+                ui,
+                textures,
+                widgets::drawn::Points::from(sqyre_theme::Size::Icon),
+                crate::shell::to_egui_color(theme.palette().accent),
+            );
+            ui.label("Loading windows…");
+        });
+    }
+    if let Some(error) = picker.error {
+        ui.label(error);
+    }
+    picked.map(|row| row.window)
 }
 
 /// Reference options by kind, precomputed by the app when its source
@@ -362,6 +409,8 @@ pub struct LibraryCx {
     pub geometries: crate::widgets::coord::CoordGeometries,
     /// Every tag an item has, in name order.
     pub item_tags: Vec<String>,
+    /// Every tag a macro has, in name order.
+    pub macro_tags: Vec<String>,
     /// Every bound program's saved process icon by name key.
     pub program_icons: std::collections::HashMap<NameKey, std::sync::Arc<[u8]>>,
 }
@@ -584,8 +633,16 @@ impl ViewCx for FrameCx {
         self.target_groups.clone()
     }
 
-    fn item_tags(&self) -> &[String] {
-        &self.library.item_tags
+    fn known_tags(&self, kind: EntityKind) -> &[String] {
+        match kind {
+            EntityKind::Macro => &self.library.macro_tags,
+            EntityKind::Of(sqyre_domain::ProgramEntityKind::Item) => &self.library.item_tags,
+            EntityKind::Program
+            | EntityKind::Action
+            | EntityKind::Variable
+            | EntityKind::Variant
+            | EntityKind::Of(_) => &[],
+        }
     }
 
     fn area_geometry(
@@ -876,6 +933,19 @@ impl<'a> ShowCx<'a> {
         widgets::place_tip::place_tip(ui, &mut rest, &label, place);
     }
 
+    /// The row `contents` show, naming `place`: wherever the pointer is on
+    /// it, the place is outlined on the desktop and pictured in a tooltip,
+    /// unless a control there has its own.
+    pub fn place_row(&mut self, place: &crate::PlaceRef, contents: impl FnOnce(&mut ShowCx<'_>)) {
+        let path = self.path.clone();
+        let (ui, mut rest) = self.split();
+        let row = ui.scope(|ui| contents(&mut rest.at(ui, path))).response;
+        widgets::place_tip::place_tip(ui, &mut rest, &row, Some(place));
+        if row.container_contains_pointer() {
+            rest.intents.push(Intent::Preview(place.clone()));
+        }
+    }
+
     /// Text painted with no accessible node of its own, beside
     /// the button that already names the row (a group header's
     /// caret): the header is heard once, from its button.
@@ -917,9 +987,10 @@ impl<'a> ShowCx<'a> {
 
     /// The brand button at the toolbar's left end: the Sqyre
     /// shield, opening the command palette (its accessible name
-    /// is the app's). While `running` a macro runs, the shield's
-    /// S animates as the trace spinner. `true` when clicked.
-    pub fn brand_button(&mut self, running: bool) -> bool {
+    /// is the app's). While the macro named `running` runs, it is the
+    /// button that stops it, and the shield's S animates as the trace
+    /// spinner. `true` when clicked.
+    pub fn brand_button(&mut self, running: Option<&str>) -> bool {
         widgets::brand_button(self.ui, self.textures, self.theme, running)
     }
 
@@ -972,7 +1043,7 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button_enabled(self.ui, &icon, label, enabled, tip)
     }
 
-    /// An icon-only button named `label` whose hover tip, enabled or not,
+    /// A neutral icon-only button named `label` whose hover tip, enabled or not,
     /// is `tip`: for one that says more than its name.
     pub fn icon_button_tipped(
         &mut self,
@@ -981,7 +1052,8 @@ impl<'a> ShowCx<'a> {
         enabled: bool,
         tip: &str,
     ) -> bool {
-        widgets::icon_button_tipped(self.ui, &icon, label, enabled, tip)
+        let kind = widgets::ButtonKind::Neutral;
+        widgets::icon_button_tipped(self.ui, &icon, label, kind, self.theme, enabled, tip)
     }
 
     /// Run, with a halo behind it while it can be pressed and `glow`.
@@ -1046,6 +1118,15 @@ impl<'a> ShowCx<'a> {
     /// groups, `layout.md`): one theme step, never a raw number.
     pub fn space(&mut self, step: sqyre_theme::Space) {
         self.ui.add_space(self.theme.space(step));
+    }
+
+    /// Space that pushes the next `buttons` icon buttons to the row's right
+    /// end; none in a row with no room to spare.
+    pub fn space_before_last(&mut self, buttons: usize) {
+        let gap = self.ui.spacing().item_spacing.x;
+        let taken = widgets::bare_icon_width(self.ui) * buttons as f32 - gap;
+        let spare = self.ui.available_width() - taken;
+        self.ui.add_space(spare.max(0.0));
     }
 
     /// The line between two groups of buttons in a row (`layout.md`).
@@ -1115,10 +1196,16 @@ impl<'a> ShowCx<'a> {
         widgets::checkbox(self.ui, label, value, "")
     }
 
-    /// A tags field led by its icon, named by `label` (`fields.md`).
-    /// Returns whether the tags changed (callers emit `Edited`).
-    pub fn tags_edit(&mut self, label: &str, tags: &mut Vec<sqyre_domain::TagName>) -> bool {
-        crate::walk::tags_edit(self, label, "", None, tags)
+    /// A field of the tags of `kind`, led by its icon and named by `label`
+    /// (`fields.md`). Returns whether the tags changed (callers emit
+    /// `Edited`).
+    pub fn tags_edit(
+        &mut self,
+        label: &str,
+        kind: EntityKind,
+        tags: &mut Vec<sqyre_domain::TagName>,
+    ) -> bool {
+        crate::walk::tags_edit(self, label, "", None, kind, tags)
     }
 
     /// A bare one-line text entry for the answer to a question the
@@ -1232,11 +1319,7 @@ impl<'a> ShowCx<'a> {
     /// decodes, with its images in the tooltip.
     pub fn option_row_outcome(&mut self, option: &RefOption, selected: bool) -> RowOutcome {
         let (ui, mut rest) = self.split();
-        let icon = option.saved_icon.as_deref();
-        let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        let response =
-            widgets::list::list_row_icon_response(ui, &option.label, selected, tex, None);
-        widgets::place_tip::option_tip(ui, &mut rest, &response, option);
+        let response = widgets::option_row(ui, &mut rest, option, selected);
         RowOutcome::of(&response, None)
     }
 
@@ -1248,7 +1331,24 @@ impl<'a> ShowCx<'a> {
         selected: impl Fn(&RefOption) -> bool,
     ) -> Option<&'o RefOption> {
         let (ui, rest) = self.split();
-        widgets::icon_grid::option_grid(ui, rest.textures, rest.theme, options, selected)
+        let cells = options.iter();
+        let picked = widgets::icon_grid::option_grid(
+            ui,
+            rest.textures,
+            rest.theme,
+            cells,
+            selected,
+            |_, _, _| {},
+        );
+        picked.map(|index| &options[index])
+    }
+
+    /// Every action type in its category's section, under a search, for a
+    /// popup (`action-tree.md`). Returns the type picked; closing the
+    /// popup is the caller's.
+    pub fn action_type_picker(&mut self) -> Option<sqyre_domain::ActionType> {
+        let id = self.ui.make_persistent_id((&self.path, "action-types"));
+        widgets::action_types::action_type_picker(self.ui, self.theme, id)
     }
 
     /// A section's title row (`layout.md`): bold body-size title,
@@ -1281,10 +1381,12 @@ impl<'a> ShowCx<'a> {
     /// Emits `Edited` at the search path when the query or sort
     /// changes and `Run(new)` on `New`. The expand/collapse click
     /// is reported in the outcome for the caller (the group's
-    /// owner) to act on, as a group header's toggle is.
+    /// owner) to act on, as a group header's toggle is. What is typed
+    /// is completed from `names`, those of the whole list.
     pub fn search_row(
         &mut self,
         list: &str,
+        names: &[String],
         new: Option<Command>,
         query: &mut String,
         sort: Option<&mut SortDir>,
@@ -1293,7 +1395,7 @@ impl<'a> ShowCx<'a> {
         let outcome = widgets::list::search_row(
             self.ui,
             self.theme,
-            list,
+            (list, names),
             query,
             sort,
             new.is_some(),
@@ -1433,7 +1535,7 @@ impl<'a> ShowCx<'a> {
             widgets::list::row_menu_items(EntityKind::Of(sqyre_domain::ProgramEntityKind::Item));
         let (ui, rest) = self.split();
         let side = sqyre_theme::Size::GridCell.points();
-        let cols = icon_grid::columns(ui.available_width(), side, ui.spacing().item_spacing.x);
+        let cols = icon_grid::cell_columns(ui);
         let mut picked = None;
         let mut focused = false;
         let rows = widgets::list::virtual_list(
@@ -1488,27 +1590,22 @@ impl<'a> ShowCx<'a> {
         if picked.is_some() || !focused {
             return picked;
         }
-        let pressed = |key| ui.input_mut(|i| take_key(&mut i.events, key));
-        let step =
-            i32::from(pressed(egui::Key::ArrowRight)) - i32::from(pressed(egui::Key::ArrowLeft));
-        match (selected, rows, step) {
-            (_, None, 0) => None,
-            (None, _, _) => Some(0),
-            (Some(_), None, step) => widgets::list::stepped(selected, step, len),
-            (Some(current), Some(rows), _) => Some(icon_grid::row_step(current, len, cols, rows)),
-        }
+        icon_grid::arrow_step(ui, selected, rows, [len], len, cols)
     }
 
     /// A grouped tree list (`lists.md`: the one tree view, shared
     /// with the action tree): rows in pre-order, groups as
     /// non-selectable dirs whose openness the caller syncs, leaves
     /// as the one list's selectable rows. A leaf's row-menu pick
-    /// emits `Run(row path, command)`; the outcome reports the
-    /// selected leaf and the groups toggled this frame.
+    /// emits `Run(row path, command)`, as a double click does with
+    /// Rename; the outcome reports the selected leaf and the groups
+    /// toggled this frame, and what the leaf shown as a name field by
+    /// `rename` did.
     pub fn grouped_rows<Id>(
         &mut self,
         rows: &[widgets::list::GroupedListRow<Id>],
         selected: Option<Id>,
+        rename: Option<widgets::list::RowRename<'_, Id>>,
     ) -> widgets::list::GroupedListOutcome<Id>
     where
         Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
@@ -1544,6 +1641,11 @@ impl<'a> ShowCx<'a> {
         let switched = Rc::new(RefCell::new(None));
         let menu_pick = Rc::new(RefCell::new(None));
         let focused = Rc::new(Cell::new(false));
+        let renamed = Rc::new(Cell::new(None));
+        let rename_shown = ui.make_persistent_id((&path, "rename-shown"));
+        if rename.is_none() {
+            widgets::temp::set_temp_state(ui.ctx(), rename_shown, None::<egui::Id>);
+        }
         let painter = widgets::list::GroupedRows {
             switched: switched.clone(),
             rows,
@@ -1554,6 +1656,9 @@ impl<'a> ShowCx<'a> {
             toggled: toggled.clone(),
             menu_pick: menu_pick.clone(),
             focused: focused.clone(),
+            rename: RefCell::new(rename),
+            rename_shown,
+            renamed: renamed.clone(),
         };
         let shell = ui
             .push_id(path.clone(), |ui| {
@@ -1568,6 +1673,7 @@ impl<'a> ShowCx<'a> {
                     widgets::tree::ShellConfig {
                         allow_drag_and_drop: false,
                         multi_select: false,
+                        space_below: false,
                         row_height,
                     },
                     &focused,
@@ -1586,6 +1692,7 @@ impl<'a> ShowCx<'a> {
             selected: clicked_selected.or(shell.selected.into_iter().next()),
             toggled: all_toggled,
             switched: pressed_switch,
+            renamed: renamed.get(),
         }
     }
 
@@ -1916,7 +2023,7 @@ impl<'a> ShowCx<'a> {
         process_path: &str,
         window_title: &str,
         icon: Option<ProcessIconView<'_>>,
-        picker: Option<&mut WindowPickerView<'_>>,
+        picker: Option<&WindowPickerView<'_>>,
     ) -> RunningProgramOutcome {
         let problem = crate::ProblemMark::of(&self.cx.problems_at(row_path));
         let path = process_path.trim();
@@ -1942,7 +2049,6 @@ impl<'a> ShowCx<'a> {
             }
             None => None,
         };
-        let accent = crate::shell::to_egui_color(rest.theme.palette().accent);
         let mut outcome = RunningProgramOutcome::default();
         let anchor = crate::layout::centred_row(ui, |ui| {
             let icon = match tex {
@@ -1988,78 +2094,12 @@ impl<'a> ShowCx<'a> {
         if let Some(picker) = picker {
             // Esc closes the picker (taken here, before the popup
             // and any other surface sees it).
-            if ui.input_mut(|i| take_key(&mut i.events, egui::Key::Escape)) {
-                outcome.picker_closed = true;
-            } else {
-                let id = ui.make_persistent_id(row_path);
-                let mut picked = None;
-                let mut query_changed = false;
-                let shown = crate::surface::Surface::context_menu(
-                    id,
-                    egui::PopupAnchor::ParentRect(anchor.rect),
-                    true,
-                )
-                .show(ui, |ui| {
-                    let (response, cleared) =
-                        widgets::list::search_field(ui, rest.theme, "Search windows", picker.query);
-                    if picker.fresh {
-                        response.request_focus();
-                    }
-                    query_changed = response.changed() || cleared;
-                    if picker.loading {
-                        crate::layout::centred_row(ui, |ui| {
-                            widgets::spinner::spinner(
-                                ui,
-                                rest.textures,
-                                widgets::drawn::Points::from(sqyre_theme::Size::Icon),
-                                accent,
-                            );
-                            ui.label("Loading windows…");
-                        });
-                    }
-                    if let Some(error) = picker.error {
-                        ui.label(error);
-                    }
-                    if picker.rows.is_empty() && !picker.loading && picker.error.is_none() {
-                        ui.label(widgets::list::empty_text(picker.query, "No windows yet"));
-                    }
-                    for row in picker.rows {
-                        let tex = row
-                            .icon
-                            .as_ref()
-                            .and_then(|icon| {
-                                rest.textures.rgba(
-                                    ui.ctx(),
-                                    "process-icon",
-                                    icon.width,
-                                    icon.height,
-                                    &icon.rgba,
-                                )
-                            })
-                            .map(|tex| tex.id());
-                        let response = widgets::list::list_row_icon_response(
-                            ui,
-                            &row.label,
-                            row.current,
-                            tex,
-                            None,
-                        );
-                        if response.clicked() {
-                            picked = Some(row.window);
-                            crate::surface::close_popups(ui.ctx());
-                        }
-                    }
-                });
-                if let Some(window) = picked {
-                    outcome.picked = Some(window);
-                }
-                if query_changed {
-                    outcome.query_changed = true;
-                }
-                if !shown {
-                    outcome.picker_closed = true;
-                }
-            }
+            let mut open = !ui.input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
+            let id = ui.make_persistent_id(row_path);
+            crate::surface::Surface::form(id, &anchor, &mut open).show(ui, |ui| {
+                outcome.picked = window_options(ui, rest.textures, rest.theme, id, picker);
+            });
+            outcome.picker_closed = !open;
         }
         outcome
     }
@@ -2154,11 +2194,14 @@ impl<'a> ShowCx<'a> {
 
     /// The action tree over `rows` (app-cached, in pre-order),
     /// scrolled in its own area and keyed by this node's path.
+    /// `commands` is what its menus may do to the macro shown; none
+    /// while there is no macro.
     pub fn tree_view(
         &mut self,
         rows: &[widgets::tree::TreeRow],
         selected: &[widgets::tree::TreeNode],
         run: &sqyre_ports::HighlightSnapshot,
+        commands: Option<&widgets::tree::TreeCommands>,
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();
         let known = self.known_variables();
@@ -2169,6 +2212,7 @@ impl<'a> ShowCx<'a> {
                 selected,
                 known: &known,
                 run,
+                commands,
             };
             widgets::tree_view(ui, &mut rest, &path, tree)
         })
@@ -2302,7 +2346,7 @@ pub(crate) fn take_key(events: &mut Vec<egui::Event>, key: egui::Key) -> bool {
 
 /// One palette row, as the app derived it (lists.md: A–Z, no
 /// ranking): its label, its hint, its leading icon.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PaletteRowView {
     pub label: String,
     pub hint: String,

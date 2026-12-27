@@ -2,7 +2,7 @@
 //! name, so headless queries find the field exactly as a screen
 //! reader does.
 
-use sqyre_domain::{varref, NameKey};
+use sqyre_domain::{varref, NameKey, TagName};
 use sqyre_theme::{Color, Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
@@ -90,8 +90,8 @@ pub(crate) fn singleline_bounded_frameless_with_var_completion(
 ) -> egui::Response {
     let width = Width::Hug(reserve);
     let mut response = singleline_sized(ui, label, value, width, None, Some(variables), false);
-    let completion = super::var_completion_menu(ui, &response, value, variables.names);
-    if completion.picked {
+    let picked = super::var_completion_menu(ui, &response, value, variables.names);
+    if picked {
         response.mark_changed();
     }
     response
@@ -100,11 +100,13 @@ pub(crate) fn singleline_bounded_frameless_with_var_completion(
 /// What the entry box of a list offers while an entry is typed.
 #[derive(Clone, Copy)]
 pub(crate) enum Offers<'a> {
-    Nothing,
-    /// Known tags, after a filter's sign.
+    /// Known tags the list does not hold yet.
     Tags(&'a [String]),
-    /// The known variables, after a `{`. A comma is part of the entry.
-    Variables(Variables<'a>),
+    /// Known tags, after a filter's sign.
+    TagFilters(&'a [String]),
+    /// The known variables after a `{`, else the known items the list does
+    /// not hold yet. A comma is part of the entry.
+    Items(Variables<'a>, &'a [String]),
 }
 
 /// The entry box of a list shown as pills (`fields.md`): Enter, a
@@ -123,19 +125,31 @@ pub(crate) fn list_entry<T: PartialEq>(
     let id = ui.next_auto_id().with("list-entry");
     let mut text: String = temp_state(ui.ctx(), id);
     let (variables, commas) = match offers {
-        Offers::Variables(variables) => (Some(variables), false),
-        Offers::Nothing | Offers::Tags(_) => (None, true),
+        Offers::Items(variables, _) => (Some(variables), false),
+        Offers::Tags(_) | Offers::TagFilters(_) => (None, true),
     };
     let width = Width::Hug(0.0);
     let response = singleline_sized(ui, label, &mut text, width, Some(hint), variables, false);
-    let completion = match offers {
-        Offers::Nothing => super::Completion::default(),
-        Offers::Tags(known) => super::tag_completion_menu(ui, &response, &mut text, known),
-        Offers::Variables(known) => {
-            super::var_completion_menu(ui, &response, &mut text, known.names)
+    let missing = |name: &str| {
+        let new = parse(name);
+        !new.is_some_and(|new| value.iter().any(|held| same(held, &new)))
+    };
+    let tag = |name: &str| TagName::new(name);
+    let picked = match offers {
+        Offers::Tags(known) => {
+            super::name_completion_menu(ui, &response, &mut text, 0, known, tag, missing)
+        }
+        Offers::TagFilters(known) => {
+            let start = super::filter_tag_start(&text);
+            super::name_completion_menu(ui, &response, &mut text, start, known, tag, |_| true)
+        }
+        Offers::Items(variables, items) => {
+            let key = NameKey::of;
+            super::name_completion_menu(ui, &response, &mut text, 0, items, key, missing)
+                || super::var_completion_menu(ui, &response, &mut text, variables.names)
         }
     };
-    let whole = completion.picked || !(response.has_focus() || completion.hovered);
+    let whole = picked || !response.has_focus();
     let unfinished = match text.rfind(',').filter(|_| commas) {
         _ if whole => String::new(),
         Some(comma) => text[comma + 1..].to_string(),
@@ -156,8 +170,7 @@ pub(crate) fn list_entry<T: PartialEq>(
         }
         changed = true;
     }
-    if completion.picked || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)))
-    {
+    if picked || (response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
         response.request_focus();
     }
     set_temp_state(ui.ctx(), id, unfinished);
@@ -183,6 +196,15 @@ pub(crate) fn singleline_frameless_hinted_response(
         None,
         false,
     )
+}
+
+/// Select all of `value`, the text of the one-line `editor`.
+pub(crate) fn select_all(ctx: &egui::Context, editor: &egui::Response, value: &str) {
+    use egui::text::CCursorRange;
+    let mut state = egui::TextEdit::load_state(ctx, editor.id).unwrap_or_default();
+    let all = CCursorRange::select_all_str(value);
+    state.cursor.set_char_range(Some(all));
+    state.store(ctx, editor.id);
 }
 
 /// The width `width` gives a one-line editor holding `value`.
@@ -399,8 +421,8 @@ pub(crate) fn multiline_with_at_completion(
     known: &[String],
 ) -> bool {
     let response = multiline_response(ui, label, value, rows);
-    let completion = super::at_completion_menu(ui, &response, value, known);
-    response.changed() || completion.picked
+    let picked = super::at_completion_menu(ui, &response, value, known);
+    response.changed() || picked
 }
 
 /// Show `value` read-only over about `rows` lines, monospace.

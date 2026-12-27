@@ -9,7 +9,6 @@ mod list;
 mod meta;
 pub(crate) mod page_view;
 pub(crate) mod recording;
-mod ref_picker;
 pub(crate) mod screen_pick;
 mod temporary;
 mod variables;
@@ -33,8 +32,8 @@ use crate::forms::Showing;
 use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
 use crate::view::macros::{
-    ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, RefPickerView, TreePopup,
-    VariableFormView, VariablesCenterView, YamlBuilderView,
+    ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, TreePopup, VariableFormView,
+    VariablesCenterView, YamlBuilderView,
 };
 use crate::view::overlays::KeyRecordView;
 use actions::Actions;
@@ -45,7 +44,6 @@ use key_record::{KeyField, KeyForm, KeyRecorder};
 use list::MacroList;
 use meta::Meta;
 use recording::{Recorded, Review};
-use ref_picker::RefPicker;
 use screen_pick::{Answer, ScreenPicker};
 use variables::Variables;
 
@@ -59,7 +57,6 @@ pub(crate) struct MacroPage {
     center: MacroCenterKind,
     /// The open popup of the tree's toolbar.
     popup: Option<TreePopup>,
-    ref_picker: RefPicker,
     key_recorder: KeyRecorder,
     screen_picker: ScreenPicker,
     recorded: Recorded,
@@ -150,8 +147,6 @@ pub(crate) struct Shown<'a> {
     pub(crate) rows: &'a [TreeRow],
     pub(crate) selected_rows: Vec<TreeNode>,
     pub(crate) action_form: ActionFormView<'a>,
-    /// The name field over the selected macro's tree.
-    pub(crate) name: &'a mut String,
     pub(crate) popup: &'a mut Option<TreePopup>,
     /// The macro's settings, which the popups edit.
     pub(crate) meta: Option<&'a mut Draft<MacroMeta>>,
@@ -171,7 +166,6 @@ impl MacroPage {
             selection: Selection::default(),
             center: MacroCenterKind::Tree,
             popup: None,
-            ref_picker: RefPicker::default(),
             key_recorder: KeyRecorder::default(),
             screen_picker: ScreenPicker::default(),
             recorded: Recorded::default(),
@@ -187,7 +181,6 @@ impl MacroPage {
     pub(crate) fn reload(&mut self, report: &Report) {
         self.selection = Selection::default();
         self.popup = None;
-        self.ref_picker.close();
         self.list.reload();
         self.actions.reload(report);
         self.meta.reload(report);
@@ -325,10 +318,15 @@ impl MacroPage {
     }
 
     /// Make a new macro and select it.
-    pub(crate) fn new_macro(&mut self, core: &mut Core) {
-        if let Some(id) = list::new_macro(core) {
-            self.select_macro(core, id);
-        }
+    pub(crate) fn new_macro(&mut self, core: &mut Core) -> Option<MacroId> {
+        let id = list::new_macro(core)?;
+        self.select_macro(core, id);
+        Some(id)
+    }
+
+    /// Show the list row of macro `id`, whatever hides it.
+    pub(crate) fn reveal(&mut self, data: &LibraryData, id: MacroId) {
+        self.list.reveal(data, id);
     }
 
     /// Copy the macro at `path` and select the copy.
@@ -344,9 +342,25 @@ impl MacroPage {
         self.list.renaming(library, id)
     }
 
-    /// Keep the name field on the selected macro.
-    pub(crate) fn sync_name(&mut self, library: &Library) {
-        self.list.sync_name(library, self.selection.loaded);
+    /// The macro whose list row is a name field.
+    pub(crate) fn renamed(&self) -> Option<MacroId> {
+        self.list.renamed()
+    }
+
+    /// Make the list row of macro `id` a field with its name.
+    pub(crate) fn open_name(&mut self, library: &Library, id: MacroId) {
+        self.list.open_name(library, id);
+    }
+
+    /// Close the name field, dropping what was typed.
+    pub(crate) fn close_name(&mut self) {
+        self.list.close_name();
+    }
+
+    /// Keep the name field on the selected macro's row, while that shows.
+    pub(crate) fn sync_name(&mut self, library: &Library, showing: Showing) {
+        let shown = self.selection.loaded.filter(|_| list_shown(showing));
+        self.list.sync_name(library, shown);
     }
 
     pub(crate) fn select_variable(&mut self, id: EntityId<kind::Variable>) {
@@ -393,50 +407,6 @@ impl MacroPage {
 
     pub(crate) fn uncover_popup(&mut self, popup: Option<TreePopup>) {
         self.popup = popup;
-    }
-
-    /// Open the picker of the reference field at `path`, in the form on
-    /// show: that of `default`, the action default being edited, else the
-    /// selected action's.
-    pub(crate) fn open_ref_picker(&mut self, default: Option<&Action>, path: &Path) {
-        let form = self.actions.form_on_show(default);
-        self.ref_picker.open(form, path);
-    }
-
-    pub(crate) fn close_ref_picker(&mut self) {
-        self.ref_picker.close();
-    }
-
-    /// Close the picker of the field at `path`, if it is the one open.
-    pub(crate) fn close_ref_picker_at(&mut self, path: &Path) {
-        self.ref_picker.close_at(path);
-    }
-
-    /// Whether `path` is in the open picker.
-    pub(crate) fn in_ref_picker(&self, path: &Path) -> bool {
-        self.ref_picker.holds(path)
-    }
-
-    /// What the pick at `path` in the open picker writes into the form on
-    /// show.
-    pub(crate) fn picked_ref(
-        &self,
-        core: &Core,
-        default: Option<&Action>,
-        path: &Path,
-    ) -> Option<FieldEdit> {
-        let form = self.actions.form_on_show(default);
-        self.ref_picker.picked(core, form, path)
-    }
-
-    /// The picker that stands in for the form on show, when one is open.
-    pub(crate) fn ref_picker(
-        &mut self,
-        core: &Core,
-        default: Option<&Action>,
-    ) -> Option<RefPickerView> {
-        let form = self.actions.form_on_show(default);
-        self.ref_picker.view(core, form)
     }
 
     /// The key field with the Record button at `path`: one of the macro's
@@ -571,10 +541,12 @@ impl MacroPage {
         let Some(macro_) = self.selection.loaded else {
             return;
         };
+        let by = self.actions.selection();
         let landed = match self.recorded.chosen(core) {
-            Some(Ok(chosen)) => self
-                .actions
-                .insert(core, macro_, chosen.points, chosen.actions),
+            Some(Ok(chosen)) => {
+                self.actions
+                    .insert(core, macro_, &by, chosen.points, chosen.actions)
+            }
             Some(Err(problem)) => {
                 core.report.error(Path::macro_(macro_), problem);
                 false
@@ -679,11 +651,17 @@ impl MacroPage {
         self.actions.select(rows);
     }
 
-    /// Add `action` at the selected place, picked in the toolbar's popup.
-    pub(crate) fn insert_action(&mut self, core: &mut Core, action: Action) {
-        let macro_ = self.selection.loaded;
-        let landed = macro_
-            .is_some_and(|macro_| self.actions.insert(core, macro_, Vec::new(), vec![action]));
+    /// Add `action`, picked in the toolbar's popup or the palette: at the
+    /// macro's end when `path` is of the macro, else at the selected place.
+    pub(crate) fn insert_action(&mut self, core: &mut Core, path: &Path, action: Action) {
+        let by = match path.macro_id() {
+            Some(_) => Vec::new(),
+            None => self.actions.selection(),
+        };
+        let landed = self
+            .selection
+            .loaded
+            .is_some_and(|id| self.actions.insert(core, id, &by, Vec::new(), vec![action]));
         if landed {
             self.popup = None;
         }
@@ -694,6 +672,17 @@ impl MacroPage {
         if let Some(macro_) = self.selection.loaded.filter(|_| gate.may_change()) {
             self.actions.paste(core, macro_, text);
         }
+    }
+
+    /// Put the paste that was just asked for where a new action goes while
+    /// `row` alone is selected, or at the macro's end for none.
+    pub(crate) fn paste_at(&mut self, row: Option<TreeNode>) {
+        self.actions.paste_at(row);
+    }
+
+    /// Forget where a paste goes once it did not come.
+    pub(crate) fn poll_paste(&mut self) {
+        self.actions.poll_paste();
     }
 
     /// Put the actions at `path` on the clipboard. Whether they are there.
@@ -836,7 +825,7 @@ impl MacroPage {
             MacroEdits::Action => {
                 self.action_form_shown(showing) && self.actions.form_is_selected()
             }
-            MacroEdits::Name => showing.page && self.list.renamed() == self.selection.loaded,
+            MacroEdits::Name => list_shown(showing) && self.list.renamed() == self.selection.loaded,
             MacroEdits::Settings => self.meta.form_is_shown(self.selection.loaded, self.popup),
             MacroEdits::Variable => {
                 self.variable_form_shown(showing) && self.variables.form_is_selected()
@@ -875,7 +864,7 @@ impl MacroPage {
     pub(crate) fn drop_edits(&mut self, report: &Report, edits: MacroEdits) {
         match edits {
             MacroEdits::Action => self.actions.close_form(report),
-            MacroEdits::Name => self.list.revert_name(),
+            MacroEdits::Name => self.list.close_name(),
             MacroEdits::Settings => self.meta.close_form(report),
             MacroEdits::Variable => self.variables.close_form(report),
             MacroEdits::Yaml => self.builders.close_yaml(report),
@@ -920,9 +909,14 @@ impl MacroPage {
             self.variables.read_runtime(platform);
         }
         let compact = ui.compact_program_headers;
-        let (list, name) = self
-            .list
-            .view(&self.selection, self.center, hotkey_tags, compact);
+        let may_rename = gate.may_change();
+        let list = self.list.view(
+            &self.selection,
+            self.center,
+            hotkey_tags,
+            compact,
+            may_rename,
+        );
         let (rows, selected_rows, action_form) = self.actions.view();
         let (variables, variable_form) = self.variables.view();
         let (yaml, ai) = self.builders.view(gate);
@@ -932,7 +926,6 @@ impl MacroPage {
             rows,
             selected_rows,
             action_form,
-            name,
             popup: &mut self.popup,
             meta_dirty: self.meta.is_dirty(),
             meta: self.meta.view(),
@@ -944,6 +937,11 @@ impl MacroPage {
             recorded: self.recorded.view(),
         }
     }
+}
+
+/// Whether the list has the left panel.
+fn list_shown(showing: Showing) -> bool {
+    showing.page && showing.left_panel
 }
 
 /// The name of macro `id`, or none when it is not in `library`.

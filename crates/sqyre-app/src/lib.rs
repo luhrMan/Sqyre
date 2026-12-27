@@ -174,8 +174,8 @@ pub struct SqyreApp {
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
     data: DataPage,
-    /// The option under the pointer in an open place picker.
-    hovered_option: Option<(sqyre_domain::EntityKind, String)>,
+    /// The place that what is under the pointer names.
+    hovered_place: Option<sqyre_ui::PlaceRef>,
     hotkey_tags: HotkeyTags,
     palette: Palette,
     logs: LogsWindow,
@@ -292,7 +292,7 @@ impl SqyreApp {
             data,
             hooks: Hooks::default(),
             settings: SettingsPage::default(),
-            hovered_option: None,
+            hovered_place: None,
             hotkey_tags: HotkeyTags::default(),
             palette: Palette::default(),
             logs: LogsWindow::default(),
@@ -542,7 +542,7 @@ impl SqyreApp {
     /// finished and refreshed.
     fn sync_frame(&mut self) {
         // The view says it again while the pointer stays.
-        self.hovered_option = None;
+        self.hovered_place = None;
         self.sync_forms();
         // The drafts that the forms opened or dropped.
         self.core.cx.set_ask_before_close(self.any_unsaved());
@@ -562,6 +562,7 @@ impl SqyreApp {
             tab: self.data.tab(),
             data: self.data.entity(),
             action: self.macros.selected_action(),
+            review: self.macros.asks_about_recording(),
         };
         self.monitor_looks.show(&mut self.core, shown);
     }
@@ -626,7 +627,7 @@ impl SqyreApp {
         hotkey_tags::bind_hotkeys(&mut self.core);
     }
 
-    /// Open what is at `path`: a surface, or a reference field's picker.
+    /// Open the surface at `path`.
     fn open_path(&mut self, path: &Path) {
         match Surface::at(path) {
             Some(Surface::Palette) => {
@@ -648,11 +649,8 @@ impl SqyreApp {
                 | Surface::StaleYaml
                 | Surface::RestorePrompt
                 | Surface::RunPrompt,
-            ) => {}
-            None => {
-                let default = self.settings.open_default();
-                self.macros.open_ref_picker(default, path);
-            }
+            )
+            | None => {}
         }
     }
 
@@ -685,7 +683,7 @@ impl SqyreApp {
             ) => {}
             None if *path == unsaved_path() => self.answer_unsaved(Answer::Cancel),
             None if self.asks_to_delete(path) => self.close_surface(Surface::DeletePrompt),
-            None => self.macros.close_ref_picker_at(path),
+            None => {}
         }
     }
 
@@ -874,6 +872,7 @@ impl SqyreApp {
                 self.macros
                     .change_row(&mut self.core, path, change, showing);
             }
+            (Control::PasteHere, _) => self.macros.paste_at(TreeNode::at(path)),
             (Control::SaveKeys, _) => self.save_key_record(),
             (Control::CancelKeys, _) => self.macros.cancel_key_record(&self.core),
             (Control::RecordKeys, _) => self.open_key_record(path),
@@ -881,7 +880,6 @@ impl SqyreApp {
                 let default = self.settings.open_default();
                 self.macros.pick_on_screen(&self.core, default, path);
             }
-            (Control::OnPage, _) if self.macros.in_ref_picker(path) => self.pick_reference(path),
             (Control::OnPage, PageKind::Macros) => {
                 self.macros.edited(&self.core, path);
             }
@@ -960,7 +958,7 @@ impl SqyreApp {
             Intent::Confirm(path) => self.confirm_path(&path),
             Intent::Run(path, command) => self.run_command(&path, command),
             Intent::Edited(path) => self.edited(&path),
-            Intent::Preview(kind, wire) => self.hovered_option = Some((kind, wire)),
+            Intent::Preview(place) => self.hovered_place = Some(place),
             Intent::Look(monitor) => {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);
@@ -1015,9 +1013,11 @@ impl SqyreApp {
                 // A pick in Add action names its type in the path.
                 if let Some(picked) = type_named_in(path.segments()) {
                     let action = new_action(&self.core, picked);
-                    self.macros.insert_action(&mut self.core, action);
-                } else {
-                    self.macros.new_macro(&mut self.core);
+                    self.macros.insert_action(&mut self.core, path, action);
+                } else if let Some(id) = self.macros.new_macro(&mut self.core) {
+                    self.refresh_if_changed();
+                    self.macros.reveal(&self.core.library, id);
+                    self.rename_macro(id);
                 }
             }
             Command::DismissWarnings => self.core.report.problems.lock().dismiss_warnings(),
@@ -1037,6 +1037,7 @@ impl App for SqyreApp {
         // Here, not in `apply`: keys and picks arrive from the hook
         // and the grab, in frames that raise no intent.
         self.macros.poll_key_record(&self.core);
+        self.macros.poll_paste();
         self.poll_screen_pick();
         self.refresh_if_changed();
         if let Some((started, events)) = self.core.platform.bridges.recording.take_finished() {
@@ -1071,7 +1072,6 @@ impl App for SqyreApp {
         let choice = self.choice_prompt();
         let suspended = self.prompt_waiting() || self.leaving.is_some();
         let run_highlight = self.run_highlight();
-        let ref_picker = self.ref_picker();
         let recording = self.core.platform.bridges.recording.status();
         let library = self.core.library.handle.library();
         let selected = self.macros.describe_selected(library, &gate);
@@ -1100,18 +1100,16 @@ impl App for SqyreApp {
             &gate,
         );
         let ui = &self.core.settings.value.ui;
+        let undo = if gate.running {
+            sqyre_persist::UndoState::default()
+        } else {
+            gate.undo.clone()
+        };
         let toolbar = ToolbarView {
             pages: PageKind::LANDED,
             current: self.page,
-            selected_macro: selected.path.clone(),
             running_macro: run.running_macro,
-            can_run: selected.can_run,
-            run_glow: ui.run_button_glow,
-            undo: if gate.running {
-                sqyre_persist::UndoState::default()
-            } else {
-                gate.undo.clone()
-            },
+            undo: undo.clone(),
             left_open: ui.left_panel_open,
             right_open: ui.right_panel_open,
             status,
@@ -1137,16 +1135,17 @@ impl App for SqyreApp {
             PageKind::Macros => PageView::Macros(Box::new(macros.into_page(Around {
                 selected,
                 run: run_highlight,
+                run_glow: ui.run_button_glow,
+                gate: &gate,
+                undo,
                 confirm_delete: asking.map(PendingDelete::question),
                 recording_events: recording.map(|status| status.events),
-                ref_picker,
             }))),
             PageKind::Data => PageView::Data(data.expect("made above for this page")),
             PageKind::Settings => PageView::Settings(Box::new(self.settings.view(
                 &mut self.core.settings,
                 data_tools,
                 update,
-                ref_picker,
             ))),
         };
         Frame {

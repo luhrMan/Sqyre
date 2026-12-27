@@ -6,17 +6,19 @@ use sqyre_domain::{kind, AreaTarget, CellSelection, CoordRef, PointTarget, Progr
 
 use super::coord::{
     close_up, look_at, marker_shows, paint_area, paint_close_up, paint_point, size_of, AreaDrawn,
-    Edges, MonitorLook, RecordedOn,
+    Edges, MonitorLook, PointGeometry, RecordedOn,
 };
 use super::image_view::{allocate_fitted, saved_image_row, ImageKind};
 use crate::view::{Rest, ViewCx};
 
-/// A reference to a point or a search area, for the picture in the
-/// tooltip of what names it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A place on a monitor, for the picture in the tooltip of what names it
+/// and its outline on the desktop.
+#[derive(Clone, Debug, PartialEq)]
 pub enum PlaceRef {
     Point(CoordRef<kind::Point>),
     Area(CoordRef<kind::SearchArea>),
+    /// A point that is not saved, in the pixels of its monitor now.
+    Spot(PointGeometry),
 }
 
 impl PlaceRef {
@@ -44,13 +46,8 @@ impl PlaceRef {
                 };
                 Self::Area(CoordRef::Entity(target)).recorded(cx)
             }
-            Self::Point(point) => {
-                let geometry = cx.point_geometry(point)?;
-                Some(Recorded {
-                    on: geometry.on,
-                    mark: Mark::Point(geometry.point),
-                })
-            }
+            Self::Point(point) => Some(cx.point_geometry(point)?.into()),
+            Self::Spot(spot) => Some((*spot).into()),
             Self::Area(area) => {
                 let geometry = cx.area_geometry(area)?;
                 let cells = match area {
@@ -74,6 +71,15 @@ impl PlaceRef {
 struct Recorded {
     on: RecordedOn,
     mark: Mark,
+}
+
+impl From<PointGeometry> for Recorded {
+    fn from(PointGeometry { on, point }: PointGeometry) -> Self {
+        Self {
+            on,
+            mark: Mark::Point(point),
+        }
+    }
 }
 
 enum Mark {
@@ -188,21 +194,22 @@ impl PlacePictures {
     /// Show them under each other, together no higher than one screen
     /// picture.
     pub(crate) fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>) {
-        let max = ImageKind::Screen.hover_share(self.0.len());
+        let max = ImageKind::Screen.hover_share(ui, self.0.len());
         for pictured in &self.0 {
             pictured.show(ui, rest, max);
         }
     }
 }
 
-/// The tooltip of what names `place`: its picture. Whether there is one.
+/// The tooltip of what names `place`, a widget or a row of them: its
+/// picture. Whether there is one.
 pub(crate) fn place_tip(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     anchor: &egui::Response,
     place: Option<&PlaceRef>,
 ) -> bool {
-    let Some(place) = place.filter(|_| anchor.contains_pointer()) else {
+    let Some(place) = place.filter(|_| anchor.container_contains_pointer()) else {
         return false;
     };
     let pictures = PlacePictures::of(ui.ctx(), rest, std::slice::from_ref(place));

@@ -85,13 +85,50 @@ pub(crate) fn columns(width: f32, cell: f32, gap: f32) -> usize {
     (((width + gap) / (cell + gap) + 0.01).floor() as usize).max(1)
 }
 
+/// How many item cells stand on a row of a grid as wide as `ui`.
+pub(crate) fn cell_columns(ui: &egui::Ui) -> usize {
+    let side = sqyre_theme::Size::GridCell.points();
+    columns(ui.available_width(), side, ui.spacing().item_spacing.x)
+}
+
+/// The cell an arrow key pressed now goes to from `current` in a grid of
+/// `len`, `cols` to a row (`lists.md`): ↑ / ↓, taken as `rows`, as
+/// [`row_step`]; ← / → the one before or after, wrapping at the ends. From
+/// none, the first.
+pub(crate) fn arrow_step(
+    ui: &egui::Ui,
+    current: Option<usize>,
+    rows: Option<i32>,
+    sections: impl IntoIterator<Item = usize>,
+    len: usize,
+    cols: usize,
+) -> Option<usize> {
+    let pressed = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));
+    let step = i32::from(pressed(egui::Key::ArrowRight)) - i32::from(pressed(egui::Key::ArrowLeft));
+    match (current, rows, step) {
+        (_, None, 0) => None,
+        (None, _, _) => Some(0),
+        (Some(_), None, step) => super::list::stepped(current, step, len),
+        (Some(current), Some(rows), _) => Some(row_step(current, sections, cols, rows)),
+    }
+}
+
 /// The cell ↑ / ↓ (`rows` of ∓1) reaches from `current`: the same
-/// column, wrapping within it.
-pub(crate) fn row_step(current: usize, len: usize, cols: usize, rows: i32) -> usize {
-    let column = current % cols;
-    let column_len = (len - column).div_ceil(cols);
-    let row = (current / cols) as i32 + rows;
-    column + row.rem_euclid(column_len as i32) as usize * cols
+/// column, wrapping within it. `sections` are how many cells each section
+/// holds, each starting a row of its own; a grid with none is one section.
+fn row_step(
+    current: usize,
+    sections: impl IntoIterator<Item = usize>,
+    cols: usize,
+    rows: i32,
+) -> usize {
+    let columns = sections.into_iter().flat_map(|len| 0..len);
+    let columns: Vec<usize> = columns.map(|place| place % cols).collect();
+    let same = |index: &usize| columns.get(*index) == columns.get(current);
+    let column: Vec<usize> = (0..columns.len()).filter(same).collect();
+    let row = column.iter().position(|index| *index == current);
+    let next = row.and_then(|row| super::list::stepped(Some(row), rows, column.len()));
+    next.map_or(current, |row| column[row])
 }
 
 /// Which of `count` variants of `name` shows at `seconds`: each in
@@ -194,25 +231,26 @@ pub(crate) fn image_tip(
         if let Some(name) = name {
             ui.label(name);
         }
-        let max = kind.hover_share(shown.len());
+        let max = kind.hover_share(ui, shown.len());
         for tex in &shown {
             super::image_view::saved_image_row(ui, textures, theme, tex, max);
         }
     });
 }
 
-/// A picker's `options` as a grid of cells, those `selected` lit: the
-/// option clicked.
+/// `options` as a grid of cells, those `selected` lit: the index of the
+/// one clicked. `shown` is told of each cell.
 pub(crate) fn option_grid<'o>(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
-    options: &'o [RefOption],
+    options: impl Iterator<Item = &'o RefOption>,
     selected: impl Fn(&RefOption) -> bool,
-) -> Option<&'o RefOption> {
+    mut shown: impl FnMut(&egui::Ui, usize, &egui::Response),
+) -> Option<usize> {
     let mut picked = None;
     crate::layout::centred_wrapped_row(ui, |ui| {
-        for option in options {
+        for (index, option) in options.enumerate() {
             let side = egui::Vec2::splat(Size::GridCell.points());
             let (_, response) = ui.allocate_exact_size(side, egui::Sense::click());
             let cell = TargetCell {
@@ -230,8 +268,9 @@ pub(crate) fn option_grid<'o>(
                 &cell.variants,
                 option.image_kind,
             );
+            shown(ui, index, &response);
             if response.clicked() {
-                picked = Some(option);
+                picked = Some(index);
             }
         }
     });
@@ -364,13 +403,23 @@ mod tests {
     #[test]
     fn grid_keys_stay_in_the_column_and_wrap() {
         // 0 1 2 / 3 4 5 / 6
-        assert_eq!(row_step(1, 7, 3, 1), 4);
-        assert_eq!(row_step(4, 7, 3, 1), 1, "the short column wraps early");
-        assert_eq!(row_step(0, 7, 3, -1), 6);
-        assert_eq!(row_step(6, 7, 3, 1), 0);
-        assert_eq!(row_step(1, 2, 3, 1), 1, "one row has nowhere to go");
+        assert_eq!(row_step(1, [7], 3, 1), 4);
+        assert_eq!(row_step(4, [7], 3, 1), 1, "the short column wraps early");
+        assert_eq!(row_step(0, [7], 3, -1), 6);
+        assert_eq!(row_step(6, [7], 3, 1), 0);
+        assert_eq!(row_step(1, [2], 3, 1), 1, "one row has nowhere to go");
         assert_eq!(stepped(Some(6), 1, 7), Some(0));
         assert_eq!(stepped(Some(0), -1, 7), Some(6));
+    }
+
+    #[test]
+    fn grid_keys_stay_in_the_column_across_sections() {
+        // 0 1 2 / 3 | 4 | 5 6 7
+        let step = |current, rows| row_step(current, [4, 1, 3], 3, rows);
+        assert_eq!([step(0, 1), step(3, 1), step(4, 1)], [3, 4, 5]);
+        assert_eq!(step(1, 1), 6, "past the rows too short for the column");
+        assert_eq!(step(6, -1), 1, "and back");
+        assert_eq!([step(5, 1), step(0, -1)], [0, 5], "around the ends");
     }
 
     #[test]

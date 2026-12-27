@@ -52,6 +52,17 @@ struct Open {
     /// The problems generation the marks of `rows` are from, once they
     /// have any.
     marked: Option<u64>,
+    /// Where a paste asked for in one of the tree's menus goes, till it
+    /// comes.
+    paste_at: Option<PasteAt>,
+}
+
+/// Where a paste goes that did not come yet: the clipboard's text comes a
+/// frame after it was asked for, or never when there is none.
+struct PasteAt {
+    row: Option<TreeNode>,
+    /// The frame it comes in began.
+    due: bool,
 }
 
 /// What is selected in the tree, to come back to.
@@ -270,7 +281,7 @@ impl Actions {
 
     /// Every selected row, the form's first. The list counts only while it
     /// holds the form's row: whatever else selects a row selects it alone.
-    fn selection(&self) -> Vec<TreeNode> {
+    pub(super) fn selection(&self) -> Vec<TreeNode> {
         let Some(form) = self.open.selected else {
             return Vec::new();
         };
@@ -537,8 +548,27 @@ impl Actions {
         }
     }
 
-    /// Add the actions `text` holds at the selected place of `macro_`.
+    /// Put the next paste where a new action goes while `row` alone is
+    /// selected, or at the macro's end for none.
+    pub(super) fn paste_at(&mut self, row: Option<TreeNode>) {
+        self.open.paste_at = Some(PasteAt { row, due: false });
+    }
+
+    /// Forget where a paste goes once the frame it was due in is over.
+    pub(super) fn poll_paste(&mut self) {
+        self.open.paste_at.take_if(|at| at.due);
+        if let Some(at) = &mut self.open.paste_at {
+            at.due = true;
+        }
+    }
+
+    /// Add the actions `text` holds to `macro_`, where the menu that asked
+    /// for them says, else at the selected place.
     pub(super) fn paste(&mut self, core: &mut Core, macro_: MacroId, text: &str) {
+        let by = match self.open.paste_at.take() {
+            Some(at) => at.row.into_iter().collect(),
+            None => self.selection(),
+        };
         let scope = Path::macro_(macro_);
         let refused = match sqyre_serialize::decode_actions(text) {
             Ok(actions) if !actions.is_empty() => {
@@ -547,7 +577,7 @@ impl Actions {
                 match checked.find_map(|action| validate(action, into).err()) {
                     Some(error) => format!("Could not paste: {error}"),
                     None => {
-                        if self.insert(core, macro_, Vec::new(), actions) {
+                        if self.insert(core, macro_, &by, Vec::new(), actions) {
                             core.report.forget(&scope);
                         }
                         return;
@@ -559,12 +589,11 @@ impl Actions {
         core.report.error(scope, refused);
     }
 
-    /// Where new actions go: into the selected branch or Else, after the
-    /// last selected action in its list, or at the macro's end when nothing
-    /// is selected.
-    fn insert_place(&self, root: &Action) -> (TreeNodeRef, InsertSlot) {
-        let selected = outermost(root, &self.selection());
-        match selected[..] {
+    /// Where new actions go by the rows `by`, the form's first: into the one
+    /// branch or Else, after the last action in its list, or at the macro's
+    /// end when there is none.
+    fn insert_place(root: &Action, by: &[TreeNode]) -> (TreeNodeRef, InsertSlot) {
+        match outermost(root, by)[..] {
             [branch] if branch.is_branch() => (TreeNodeRef::Action(branch.id), InsertSlot::Last),
             [.., last] => (
                 root.containing_list(last.id)
@@ -572,7 +601,7 @@ impl Actions {
                 InsertSlot::After(last.id),
             ),
             [] => {
-                let row = self.open.selected;
+                let row = by.first().copied();
                 let branch = row.filter(|row| matches!(row, TreeNode::Else(_)));
                 let list = branch.map_or(TreeNodeRef::Action(root.id), TreeNode::list);
                 (list, InsertSlot::Last)
@@ -580,19 +609,20 @@ impl Actions {
         }
     }
 
-    /// Add `actions` to `macro_` at the selected place, in order, and select
-    /// them. One commit, `first` done before them in it. Whether it landed.
+    /// Add `actions` to `macro_` at the place the rows `by` say, in order,
+    /// and select them. One commit, `first` done before them in it. Whether it landed.
     pub(super) fn insert(
         &mut self,
         core: &mut Core,
         macro_: MacroId,
+        by: &[TreeNode],
         first: Vec<Op>,
         mut actions: Vec<Action>,
     ) -> bool {
         let Some(root) = root_in(core.library.handle.library(), Some(macro_)) else {
             return false;
         };
-        let (parent, slot) = self.insert_place(root);
+        let (parent, slot) = Self::insert_place(root, by);
         let before = action_ids(root);
         // Each lands right after the same action, so the last goes first.
         if matches!(slot, InsertSlot::After(_)) {

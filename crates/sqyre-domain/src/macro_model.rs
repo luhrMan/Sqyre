@@ -73,7 +73,7 @@ pub struct MacroMeta {
     pub hotkey_trigger: HotkeyTrigger,
     /// Tags that group the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[field(section = "Grouping")]
+    #[field(section = "Grouping", kind = Tags(crate::EntityKind::Macro))]
     pub tags: Vec<TagName>,
 }
 

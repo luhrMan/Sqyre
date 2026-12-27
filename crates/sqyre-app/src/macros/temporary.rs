@@ -12,16 +12,17 @@ use sqyre_domain::{
 };
 use sqyre_persist::{InProgram, Library, OfProgram, Op};
 use sqyre_ports::{DesktopRect, Monitor};
-use sqyre_ui::Path;
+use sqyre_ui::{Path, PointGeometry, RecordedOn};
 
 use crate::core::{Core, LibraryData};
+use crate::placement::PlaceCtx;
 use crate::{recorder, seed};
 
-/// Absolute desktop pixels to the monitor-relative point the
-/// catalog stores, on the monitor holding it (else the nearest,
+/// Absolute desktop pixels to the monitor and the place on it that the
+/// catalog stores: on the monitor holding it (else the nearest,
 /// clamped inside): the one conversion recorder points and
 /// screen picks share.
-fn monitor_relative(monitors: &[Monitor], x: i32, y: i32) -> (MonitorSlot, i32, i32) {
+fn monitor_relative(monitors: &[Monitor], x: i32, y: i32) -> (Monitor, i32, i32) {
     let primary = [Monitor {
         slot: MonitorSlot::FIRST,
         rect: DesktopRect::new(0, 0, 1920, 1080),
@@ -38,7 +39,7 @@ fn monitor_relative(monitors: &[Monitor], x: i32, y: i32) -> (MonitorSlot, i32, 
         let px = x.clamp(rect.x, rect.x + rect.w.max(1) - 1);
         let py = y.clamp(rect.y, rect.y + rect.h.max(1) - 1);
         let off = x.abs_diff(px).saturating_add(y.abs_diff(py));
-        (off, (monitor.slot, px - rect.x, py - rect.y))
+        (off, (*monitor, px - rect.x, py - rect.y))
     });
     let nearest = nearest.min_by_key(|(off, _)| *off);
     nearest.expect("a monitor is known").1
@@ -48,9 +49,22 @@ fn monitor_relative(monitors: &[Monitor], x: i32, y: i32) -> (MonitorSlot, i32, 
 pub(super) fn monitor_point(monitors: &[Monitor], x: i32, y: i32) -> Point {
     let (monitor, x, y) = monitor_relative(monitors, x, y);
     Point {
-        monitor,
+        monitor: monitor.slot,
         x: ScalarValue::Int(i64::from(x)),
         y: ScalarValue::Int(i64::from(y)),
+    }
+}
+
+/// The place [`monitor_point`] would save, for its picture before it is.
+pub(super) fn spot(ctx: &PlaceCtx, x: i32, y: i32) -> PointGeometry {
+    let (monitor, x, y) = monitor_relative(&ctx.monitors, x, y);
+    PointGeometry {
+        on: RecordedOn {
+            monitor: monitor.slot,
+            monitor_size: (monitor.rect.w.unsigned_abs(), monitor.rect.h.unsigned_abs()),
+            scale: ctx.live_scale,
+        },
+        point: (x, y),
     }
 }
 
@@ -74,7 +88,7 @@ pub(super) fn create_area(core: &mut Core, rect: DesktopRect) -> Option<String> 
     let monitors = core.platform.adapters.monitors.monitors();
     let (monitor, x, y) = monitor_relative(&monitors, rect.x, rect.y);
     let area = SearchArea {
-        monitor,
+        monitor: monitor.slot,
         left_x: ScalarValue::Int(i64::from(x)),
         top_y: ScalarValue::Int(i64::from(y)),
         right_x: ScalarValue::Int(i64::from(x + rect.w)),

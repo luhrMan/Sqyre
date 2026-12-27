@@ -1,8 +1,10 @@
 //! Intents the walk emits and commands they dispatch.
 
 use crate::path::Path;
-use sqyre_domain::{EntityKind, MonitorSlot};
+use sqyre_domain::MonitorSlot;
 
+use crate::widgets::icon::glyph;
+use crate::widgets::place_tip::PlaceRef;
 use crate::widgets::tree::{TreeMove, TreeNode};
 
 /// Where a node's view sits in the shell (I15 depth → place). A view
@@ -46,8 +48,40 @@ pub enum Command {
     DismissWarnings,
 }
 
+/// A step through the library's changes, as a button or a menu shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HistoryStep {
+    Undo,
+    Redo,
+}
+
+impl HistoryStep {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Undo => glyph::ARROW_COUNTER_CLOCKWISE,
+            Self::Redo => glyph::ARROW_CLOCKWISE,
+        }
+    }
+
+    /// What takes the step.
+    pub fn intent(self) -> Intent {
+        let command = match self {
+            Self::Undo => Command::Undo,
+            Self::Redo => Command::Redo,
+        };
+        Intent::Run(Path::root(), command)
+    }
+}
+
 /// What a frame asks the app to do, applied after the frame.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
     Select(Path),
     Open(Path),
@@ -61,9 +95,9 @@ pub enum Intent {
     SelectRows(Vec<TreeNode>),
     /// Add the actions this clipboard text holds.
     Paste(String),
-    /// The pointer is on this option, by its wire text, in an open menu
-    /// of places. Said each frame while it is.
-    Preview(EntityKind, String),
+    /// The pointer is on what names this place: outline it on the
+    /// desktop. Said each frame while it is.
+    Preview(PlaceRef),
     /// Look at this monitor: a canvas has no picture of it to draw over,
     /// or a new one was asked for.
     Look(MonitorSlot),

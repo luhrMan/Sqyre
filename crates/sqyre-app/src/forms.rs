@@ -6,7 +6,7 @@ mod tests;
 use sqyre_domain::Action;
 use sqyre_ui::{Path, Segment};
 
-use crate::view::macros::{MacroCenterKind, RefPickerView};
+use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -19,6 +19,7 @@ pub(crate) const ACTION_FORM: &[Segment] = &[Segment::Named("page"), Segment::Na
 pub(crate) struct Showing {
     /// It is the page on show.
     pub(crate) page: bool,
+    pub(crate) left_panel: bool,
     pub(crate) right_panel: bool,
     /// A question about unsaved edits covers the toolbar's popup.
     pub(crate) asking: bool,
@@ -75,6 +76,7 @@ impl SqyreApp {
     pub(crate) fn showing(&self, page: PageKind) -> Showing {
         Showing {
             page: self.page == page,
+            left_panel: self.core.settings.value.ui.left_panel_open,
             right_panel: self.core.settings.value.ui.right_panel_open,
             asking: self.leaving.is_some(),
         }
@@ -86,25 +88,6 @@ impl SqyreApp {
             self.settings.edit_default(&mut self.core, change);
         } else {
             self.macros.edit_action(change);
-        }
-    }
-
-    /// The open reference picker, where the form it stands in for would be:
-    /// an action's or an action default's.
-    pub(crate) fn ref_picker(&mut self) -> Option<RefPickerView> {
-        if self.page == PageKind::Macros && self.macros.shows(MacroCenterKind::Variables) {
-            return None;
-        }
-        let default = self.settings.open_default();
-        self.macros.ref_picker(&self.core, default)
-    }
-
-    /// Write what was picked at `path`, in the open reference picker, into
-    /// the form it stands in for.
-    pub(crate) fn pick_reference(&mut self, path: &Path) {
-        let default = self.settings.open_default();
-        if let Some(edit) = self.macros.picked_ref(&self.core, default, path) {
-            self.edit_form_action(|action| edit.write(action));
         }
     }
 }

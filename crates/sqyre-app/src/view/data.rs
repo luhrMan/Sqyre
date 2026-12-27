@@ -8,13 +8,14 @@ use sqyre_persist::Draft;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, HeatmapStampMap, ImageKind, ImageView, ImageViewState, Intent,
     MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, ProcessIconView,
-    RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
+    RefOption, RowRenameEvent, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View,
+    WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
 use crate::name_edit::NameEdit;
 
-use super::{draft_form, CHANGE_BLOCKED};
+use super::{draft_form, follow_rename, CHANGE_BLOCKED};
 
 /// One Data Editor tab (`shell.md`): Programs, one tab per
 /// program-entity kind, then the two tools.
@@ -189,8 +190,7 @@ pub fn running_program_path(id: EntityId<kind::Program>) -> Path {
 }
 
 /// The window picker's path: its `Open`/`Close` and its picks
-/// (`window-pick` with a library-window `Index`) and search
-/// (`window-search`).
+/// (`window-pick` with a library-window `Index`).
 pub fn window_picker_path(id: EntityId<kind::Program>) -> Path {
     program_path(id).child(Segment::Field("window-picker"))
 }
@@ -316,6 +316,8 @@ pub struct ProgramListView<'a> {
     pub selected: Option<EntityId<kind::Program>>,
     /// The broken program selected by name, if any.
     pub selected_broken: Option<&'a str>,
+    /// Every program's name, for the search to suggest.
+    pub names: &'a [String],
     pub query: &'a mut String,
     pub sort: &'a mut SortDir,
     /// The editor tab showing now (the left panel foot's tabs).
@@ -329,6 +331,7 @@ impl View for ProgramListView<'_> {
         self.show_tabs(cx);
         cx.search_row(
             "programs",
+            self.names,
             Some(Command::New),
             self.query,
             Some(self.sort),
@@ -424,6 +427,8 @@ pub struct DataCenterView<'a> {
     pub selected_path: Option<Path>,
     /// The entity row under the pointer.
     pub hovered: &'a mut Option<Path>,
+    /// The names of all the tab lists, for the search to suggest.
+    pub names: &'a [String],
     /// The centre list's search row state (entity tabs only).
     pub query: &'a mut String,
     pub sort: Option<&'a mut SortDir>,
@@ -467,6 +472,7 @@ impl View for DataCenterView<'_> {
         }
         cx.search_row(
             self.tab.list_name(),
+            self.names,
             (!self.tab.is_tool()).then_some(Command::New),
             self.query,
             self.sort.as_deref_mut(),
@@ -553,9 +559,8 @@ impl DataCenterView<'_> {
     }
 }
 
-/// The name row every named entity's form leads with: the name as
-/// text, and Rename beside it — the one place a rename is typed,
-/// mirrored from the macro page's centre. Renaming is an op, not a
+/// The name row every form of the Data Editor leads with: the name as
+/// text, which Enter renames (`entities.md`). Renaming is an op, not a
 /// field edit (the name is the entity's key, not a field).
 pub struct NameRowView<'a> {
     pub text: &'a mut String,
@@ -623,7 +628,7 @@ impl View for ProgramFormView<'_> {
                     &draft.value.process_path,
                     &draft.value.window_title,
                     self.icon,
-                    self.picker.as_mut(),
+                    self.picker.as_ref(),
                 );
                 if outcome.pick_clicked {
                     cx.intent(Intent::Open(picker_path.clone()));
@@ -638,11 +643,6 @@ impl View for ProgramFormView<'_> {
                         row_path.child(Segment::Field("running-reveal")),
                     ));
                 }
-                if outcome.query_changed {
-                    cx.intent(Intent::Edited(
-                        picker_path.child(Segment::Field("window-search")),
-                    ));
-                }
                 if let Some(window) = outcome.picked {
                     let path = picker_path
                         .child(Segment::Field("window-pick"))
@@ -652,7 +652,7 @@ impl View for ProgramFormView<'_> {
                 if outcome.picker_closed {
                     cx.intent(Intent::Close(picker_path));
                 }
-                if cx.tags_edit("Tags", &mut draft.value.tags) {
+                if cx.tags_edit("Tags", EntityKind::Macro, &mut draft.value.tags) {
                     cx.intent(Intent::Edited(cx.child_path(Segment::Field("tags"))));
                 }
             }
@@ -902,7 +902,7 @@ impl View for ItemFormView<'_> {
             }
             for row in self.variants {
                 if self.renaming.of() == Some(row.id) {
-                    let mut cancelled = false;
+                    let mut did = Vec::new();
                     let help = super::rename_help(self.variant_rename_enabled);
                     cx.text_edit(
                         "Variant name",
@@ -911,19 +911,21 @@ impl View for ItemFormView<'_> {
                         1,
                         |cx, entry| {
                             if entry.changed {
-                                let path = cx.child_path(Segment::Field("variant-name"));
-                                cx.intent(Intent::Edited(path));
+                                did.push(RowRenameEvent::Changed);
                             }
-                            if entry.submitted && self.variant_rename_enabled {
-                                cx.intent(Intent::Run(row.path.clone(), Command::Rename));
+                            if entry.submitted {
+                                did.push(RowRenameEvent::Submitted);
                             }
                             if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel rename") {
-                                cancelled = true;
+                                did.push(RowRenameEvent::Cancelled);
                             }
                         },
                     );
-                    if cancelled {
-                        self.renaming.close();
+                    let edited = cx.child_path(Segment::Field("variant-name"));
+                    let enabled = self.variant_rename_enabled;
+                    for did in did {
+                        let edited = edited.clone();
+                        follow_rename(cx, self.renaming, did, &row.path, edited, enabled);
                     }
                 } else {
                     let outcome = cx.menu_row(

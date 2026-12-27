@@ -1,11 +1,12 @@
-//! The point or search area the window shows, outlined where it is on
+//! The place the window shows or names, outlined where it is on
 //! the desktop (`desktop-marks.md`).
 
-use sqyre_domain::{kind, CoordRef, EntityKind, ProgramEntityKind};
+use sqyre_domain::CoordRef;
 use sqyre_ports::outline_geometry::marker_rect;
 use sqyre_ports::DesktopRect;
+use sqyre_ui::PlaceRef;
 
-use crate::placement::{area_rect, point_place, PlaceCtx};
+use crate::placement::{area_rect, placed_spot, point_place, PlaceCtx};
 use crate::view::PageKind;
 use crate::SqyreApp;
 
@@ -23,36 +24,27 @@ impl SqyreApp {
         {
             return None;
         }
-        match self.page {
-            PageKind::Data => {
-                let option = self.previewed_option();
-                option.or_else(|| self.data.outlined_place(&self.core))
-            }
-            PageKind::Macros => self.previewed_option(),
-            PageKind::Settings => None,
-        }
+        // A prompt names places over any page.
+        self.hovered_outline().or_else(|| match self.page {
+            PageKind::Data => self.data.outlined_place(&self.core),
+            PageKind::Macros | PageKind::Settings => None,
+        })
     }
 
-    /// The place under the pointer in an open picker.
-    fn previewed_option(&self) -> Option<DesktopRect> {
-        let (kind, wire) = self.hovered_option.as_ref()?;
+    /// The place that what is under the pointer names.
+    fn hovered_outline(&self) -> Option<DesktopRect> {
+        let place = self.hovered_place.as_ref()?;
         let library = self.core.library.handle.library();
-        match kind {
-            EntityKind::Of(ProgramEntityKind::Point) => {
-                let CoordRef::Entity(target) = CoordRef::<kind::Point>::parse(wire) else {
-                    return None;
-                };
-                let (x, y) = point_place(library, &target, &PlaceCtx::now(&self.core))?;
-                Some(marker_rect(x, y))
+        let ctx = PlaceCtx::now(&self.core);
+        let (x, y) = match place {
+            PlaceRef::Point(CoordRef::Entity(target)) => point_place(library, target, &ctx)?,
+            PlaceRef::Area(CoordRef::Entity(target)) => {
+                return area_rect(library, &target.area, &ctx);
             }
-            EntityKind::Of(ProgramEntityKind::SearchArea) => {
-                let CoordRef::Entity(target) = CoordRef::<kind::SearchArea>::parse(wire) else {
-                    return None;
-                };
-                area_rect(library, &target.area, &PlaceCtx::now(&self.core))
-            }
-            _ => None,
-        }
+            PlaceRef::Spot(spot) => placed_spot(spot, &ctx)?,
+            PlaceRef::Point(_) | PlaceRef::Area(_) => return None,
+        };
+        Some(marker_rect(x, y))
     }
 }
 

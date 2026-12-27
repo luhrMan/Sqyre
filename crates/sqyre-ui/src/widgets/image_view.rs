@@ -205,11 +205,16 @@ impl ImageKind {
         }
     }
 
-    /// The largest each of `count` gets in one tooltip, together no higher
-    /// than one screen picture.
-    pub(super) fn hover_share(self, count: usize) -> egui::Vec2 {
+    /// The largest each of `count` gets in the tooltip `ui`, together no
+    /// higher than one screen picture, or than a small window has room for
+    /// above a line of text.
+    pub(super) fn hover_share(self, ui: &egui::Ui, count: usize) -> egui::Vec2 {
+        let room = ui.available_height() - ui.spacing().interact_size.y;
+        let high = HOVER_BOX
+            .y
+            .min(room.max(sqyre_theme::Size::GridCell.points()));
         let mut max = self.hover_box();
-        max.y = max.y.min(HOVER_BOX.y / count as f32);
+        max.y = max.y.min(high / count as f32);
         max
     }
 }
@@ -580,7 +585,8 @@ pub(crate) fn paint_hover_image(
     ) else {
         return egui::Rect::NOTHING;
     };
-    let rect = paint_hover_texture(ui, textures, theme, &tex, HOVER_BOX);
+    let max = ImageKind::Screen.hover_share(ui, 1);
+    let rect = paint_hover_texture(ui, textures, theme, &tex, max);
     let pen = Pen::new(ui.painter());
     stroke_marks(&pen, theme, tex.resolution_vec2(), rect, rect, rest, hot);
     rect

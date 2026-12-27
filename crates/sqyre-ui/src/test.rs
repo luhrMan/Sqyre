@@ -29,6 +29,7 @@ pub enum TestKey {
     Delete,
     ArrowUp,
     ArrowDown,
+    ArrowRight,
     Equals,
     Minus,
     Num0,
@@ -46,6 +47,7 @@ impl TestKey {
             TestKey::Delete => egui::Key::Delete,
             TestKey::ArrowUp => egui::Key::ArrowUp,
             TestKey::ArrowDown => egui::Key::ArrowDown,
+            TestKey::ArrowRight => egui::Key::ArrowRight,
             TestKey::Equals => egui::Key::Equals,
             TestKey::Minus => egui::Key::Minus,
             TestKey::Num0 => egui::Key::Num0,
@@ -345,15 +347,31 @@ impl<A: App> Harness<A> {
     /// Double click at `pos` with the pointer: a panel's edge takes
     /// presses, not AccessKit clicks.
     pub fn double_click_at(&mut self, pos: [f32; 2]) {
+        self.clicks_at(pos, egui::PointerButton::Primary, 2);
+    }
+
+    /// Click at `pos`, on whatever is there.
+    pub fn click_at(&mut self, pos: [f32; 2]) {
+        self.clicks_at(pos, egui::PointerButton::Primary, 1);
+    }
+
+    /// Right-click at `pos`, on whatever is there.
+    pub fn secondary_click_at(&mut self, pos: [f32; 2]) {
+        self.clicks_at(pos, egui::PointerButton::Secondary, 1);
+    }
+
+    /// Move the pointer to `pos` in one frame, and click `times` in the
+    /// next.
+    fn clicks_at(&mut self, pos: [f32; 2], button: egui::PointerButton, times: usize) {
         let pos = egui::Pos2::from(pos);
         let events = &mut self.inner.input_mut().events;
         events.push(egui::Event::PointerMoved(pos));
         self.run_steps(1);
-        for pressed in [true, false, true, false] {
+        for pressed in [true, false].repeat(times) {
             let events = &mut self.inner.input_mut().events;
             events.push(egui::Event::PointerButton {
                 pos,
-                button: egui::PointerButton::Primary,
+                button,
                 pressed,
                 modifiers: egui::Modifiers::NONE,
             });
@@ -517,6 +535,12 @@ impl<A: App> Harness<A> {
             egui::Key::ArrowUp
         };
         self.inner.key_press_modifiers(egui::Modifiers::ALT, key);
+    }
+
+    /// Type `text` into what has the keyboard.
+    pub fn type_text(&mut self, text: &str) {
+        let events = &mut self.inner.input_mut().events;
+        events.push(egui::Event::Text(text.to_string()));
     }
 
     /// Focus the node labelled `label` and type `text` into it.
@@ -852,7 +876,7 @@ pub(crate) mod tests {
 
     impl View for TreeRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let _ = cx.tree_view(&self.rows, &[], &Default::default());
+            let _ = cx.tree_view(&self.rows, &[], &Default::default(), None);
         }
     }
 
@@ -1431,6 +1455,566 @@ pub(crate) mod tests {
                 ),
             }
         }
+    }
+
+    /// A kind of surface, over the page.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Over {
+        Tip,
+        /// The tip of a widget that has one already.
+        SecondTip,
+        Menu,
+        Form,
+        /// Where the pointer is.
+        RowMenu,
+        /// Under the row, as by the keyboard.
+        RowMenuByKey,
+        Prompt,
+        Window,
+    }
+
+    /// `lines` in a surface of one kind, hanging from a button at `at`.
+    struct OverRoot {
+        kind: Over,
+        at: egui::Rect,
+        lines: usize,
+    }
+
+    impl View for OverRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::surface::Surface;
+            let lines = self.lines;
+            let contents = |ui: &mut egui::Ui| {
+                for _ in 0..lines {
+                    ui.label("A line that says a thing or two");
+                }
+            };
+            let id = egui::Id::unique("over");
+            if self.kind == Over::Window {
+                let mut lines = OverLines(lines);
+                cx.window_surface(&Path::named("over"), "Over", &mut true, &mut lines);
+                return;
+            }
+            let ui = cx.ui();
+            let anchor = ui.interact(self.at, id.with("anchor"), egui::Sense::click());
+            let row = egui::PopupAnchor::ParentRect(anchor.rect);
+            let shown = match self.kind {
+                Over::Tip => Surface::tooltip(&anchor).show(ui, contents),
+                Over::SecondTip => {
+                    crate::surface::tip(ui, &anchor, "First");
+                    Surface::tooltip(&anchor).show(ui, contents)
+                }
+                Over::Menu => Surface::menu(id, &anchor).show(ui, |ui| {
+                    crate::surface::scroll_to_fit(ui, contents);
+                }),
+                Over::Form => Surface::form(id, &anchor, &mut true).show(ui, contents),
+                Over::RowMenu => {
+                    let opened = anchor.secondary_clicked();
+                    let at = if opened {
+                        egui::PopupAnchor::PointerFixed
+                    } else {
+                        row
+                    };
+                    Surface::context_menu(id, at, opened).show(ui, contents)
+                }
+                Over::RowMenuByKey => Surface::context_menu(id, row, true).show(ui, contents),
+                Over::Prompt => Surface::prompt(id).show(ui, contents),
+                Over::Window => false,
+            };
+            let _ = shown;
+        }
+    }
+
+    struct OverLines(usize);
+
+    impl View for OverLines {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.scroll_vertical(|cx| (0..self.0).for_each(|_| cx.text("A line")));
+        }
+    }
+
+    impl<A: App> Harness<A> {
+        /// Where the surfaces over the page stand.
+        fn surfaces(&self) -> Vec<egui::Rect> {
+            self.inner.ctx.memory(|memory| {
+                let layers = memory.layer_ids();
+                let over = layers.filter(|layer| {
+                    layer.order != egui::Order::Background && memory.areas().is_visible(layer)
+                });
+                let rects = over.filter_map(|layer| memory.area_rect(layer.id));
+                rects.filter(|rect| rect.area() > 0.0).collect()
+            })
+        }
+
+        /// A press of `button` at `pos` with the pointer.
+        fn press_at(&mut self, pos: egui::Pos2, button: egui::PointerButton) {
+            self.hold_at(pos, button, 1);
+        }
+
+        /// The same, held down for `frames`.
+        fn hold_at(&mut self, pos: egui::Pos2, button: egui::PointerButton, frames: usize) {
+            let events = &mut self.inner.input_mut().events;
+            events.push(egui::Event::PointerMoved(pos));
+            self.run_steps(1);
+            for pressed in [true, false] {
+                let press = egui::Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                self.inner.input_mut().events.push(press);
+                self.run_steps(if pressed { frames } else { 1 });
+            }
+        }
+    }
+
+    /// Whichever surface it is, whatever it holds and wherever it hangs,
+    /// it leaves a twentieth of the window clear at each edge
+    /// (`surfaces.md`).
+    #[test]
+    fn every_surface_stays_clear_of_the_windows_edges() {
+        for size in [egui::vec2(960.0, 640.0), egui::vec2(420.0, 300.0)] {
+            let window = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+            let area = window.shrink2(size * 0.05).expand(0.5);
+            let small = egui::vec2(24.0, 16.0);
+            let spots = [
+                egui::Align2::LEFT_TOP,
+                egui::Align2::RIGHT_TOP,
+                egui::Align2::LEFT_BOTTOM,
+                egui::Align2::RIGHT_BOTTOM,
+                egui::Align2::CENTER_CENTER,
+            ];
+            for kind in [
+                Over::Tip,
+                Over::SecondTip,
+                Over::Menu,
+                Over::Form,
+                Over::RowMenu,
+                Over::RowMenuByKey,
+                Over::Prompt,
+                Over::Window,
+            ] {
+                for (spot, lines) in spots.iter().flat_map(|spot| [(spot, 1), (spot, 60)]) {
+                    let tall = lines > 1;
+                    // No tip of the app's is taller than a window.
+                    let lines = match kind {
+                        Over::Tip | Over::SecondTip if tall => 6,
+                        _ => lines,
+                    };
+                    let at = spot.align_size_within_rect(small, window);
+                    let root = OverRoot { kind, at, lines };
+                    let mut harness = Harness::with_size(TestApp::new(root), size.into());
+                    harness.run_steps(2);
+                    let button = match kind {
+                        Over::RowMenu => egui::PointerButton::Secondary,
+                        _ => egui::PointerButton::Primary,
+                    };
+                    let hovers = matches!(kind, Over::Tip | Over::SecondTip);
+                    if hovers {
+                        let moved = egui::Event::PointerMoved(at.center());
+                        harness.inner.input_mut().events.push(moved);
+                    } else if matches!(kind, Over::Menu | Over::RowMenu) {
+                        harness.press_at(at.center(), button);
+                    }
+                    harness.run_steps(6);
+                    let surfaces = harness.surfaces();
+                    let what = format!("{kind:?} of {lines} at {at:?} in {size:?}");
+                    let count = if kind == Over::SecondTip { 2 } else { 1 };
+                    assert_eq!(surfaces.len(), count, "{what}: {surfaces:?}");
+                    for rect in &surfaces {
+                        assert!(area.contains_rect(*rect), "{what}: {rect:?}");
+                    }
+                    if hovers && spot == &egui::Align2::RIGHT_BOTTOM && !tall {
+                        audit_shot(&mut harness, &format!("edge-{kind:?}-{}", size.x));
+                    }
+                }
+            }
+        }
+    }
+
+    /// A window dragged past the edge stops short of it.
+    #[test]
+    fn a_dragged_window_stays_clear_of_the_edges() {
+        let kind = Over::Window;
+        let at = egui::Rect::ZERO;
+        let mut harness = Harness::new(TestApp::new(OverRoot { kind, at, lines: 1 }));
+        harness.run_steps(4);
+        let title = harness.surfaces()[0].center_top() + egui::vec2(0.0, 12.0);
+        for to in [[950.0, 630.0], [2.0, 2.0]] {
+            let from = harness.surfaces()[0].center_top() + egui::vec2(0.0, 12.0);
+            harness.drag(false, from.into(), to);
+            harness.run_steps(4);
+            let rect = harness.surfaces()[0];
+            let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(960.0, 640.0));
+            let area = window.shrink2(window.size() * 0.05).expand(0.5);
+            assert!(area.contains_rect(rect), "{rect:?} dragged to {to:?}");
+        }
+        assert_ne!(
+            harness.surfaces()[0].center_top() + egui::vec2(0.0, 12.0),
+            title,
+            "it was dragged"
+        );
+    }
+
+    /// Every picker, over the same options.
+    struct PickersRoot {
+        slot: String,
+        framed: String,
+        bare: String,
+        several: Vec<String>,
+        hovered: Option<crate::PlaceRef>,
+    }
+
+    impl PickersRoot {
+        const NAMES: [&'static str; 3] = ["Barn", "Farm", "Field"];
+
+        fn place(wire: &str) -> Option<crate::PlaceRef> {
+            crate::PlaceRef::parse(sqyre_domain::ProgramEntityKind::Point, wire)
+        }
+    }
+
+    impl View for PickersRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::{widgets, RefOption};
+            let options: Vec<RefOption> = Self::NAMES
+                .iter()
+                .map(|name| {
+                    let wire = name.to_lowercase();
+                    RefOption::new(*name, wire.clone()).with_place(Self::place(&wire))
+                })
+                .collect();
+            let (ui, mut rest) = cx.split();
+            let slot = widgets::picker_slot(ui, &mut rest, "Slot", &self.slot, &options);
+            self.hovered = slot.hovered;
+            if let Some(wire) = slot.picked {
+                self.slot = wire;
+            }
+            if let Some(wire) = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options) {
+                self.framed = wire;
+            }
+            let bare = widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options);
+            if let Some(wire) = bare {
+                self.bare = wire;
+            }
+            let held = |option: &RefOption| self.several.contains(&option.wire);
+            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, held);
+            if let Some(option) = picked {
+                self.several.push(option.wire.clone());
+            }
+        }
+    }
+
+    fn pickers() -> Harness<TestApp<PickersRoot>> {
+        let mut harness = Harness::new(TestApp::new(PickersRoot {
+            slot: String::new(),
+            framed: "barn".into(),
+            bare: String::new(),
+            several: Vec::new(),
+            hovered: None,
+        }));
+        harness.run_steps(3);
+        harness
+    }
+
+    /// Every picker opens on its search, which has the keyboard, filters
+    /// as it is typed in and picks with Enter (`lists.md`).
+    #[test]
+    fn every_picker_is_searched_and_picked_from_by_keyboard() {
+        for picker in ["Slot", "Framed", "Bare", "Several"] {
+            let mut harness = pickers();
+            harness.click_label(picker);
+            harness.run_steps(3);
+            let search = format!("Search {picker}");
+            assert!(harness.label_is_focused(&search), "{picker}: focused");
+            for name in PickersRoot::NAMES {
+                assert!(harness.has_label(name), "{picker}: {name}");
+            }
+            audit_shot(&mut harness, &format!("picker-{picker}"));
+            harness.type_into_label(&search, "f");
+            harness.run_steps(2);
+            assert!(!harness.has_label("Barn"), "{picker}: filtered");
+            harness.press_test_key(TestKey::ArrowDown);
+            harness.run_steps(2);
+            harness.press_test_key(TestKey::Enter);
+            harness.run_steps(3);
+            let root = harness.state();
+            let picked = [&root.slot, &root.framed, &root.bare]
+                .into_iter()
+                .chain(&root.several);
+            // The grid has both on one row, so there is none below.
+            let stays = picker == "Several";
+            let at = if stays { "farm" } else { "field" };
+            assert!(picked.into_iter().any(|wire| wire == at), "{picker}");
+            assert_eq!(harness.has_label(&search), stays, "{picker}: closes");
+            harness.press_test_key(TestKey::Escape);
+            harness.run_steps(2);
+            assert!(!harness.has_label(&search), "{picker}: Esc closes it");
+
+            harness.click_label(picker);
+            harness.run_steps(3);
+            assert!(harness.has_label("Barn"), "{picker}: opens unfiltered");
+            harness.type_into_label(&search, "zzz");
+            harness.run_steps(2);
+            assert!(harness.has_label_contains("No match for"), "{picker}");
+        }
+    }
+
+    /// With nothing typed Enter picks the value it has, and the arrows
+    /// step from there.
+    #[test]
+    fn a_picker_starts_at_its_value() {
+        let mut harness = pickers();
+        harness.click_label("Framed");
+        harness.run_steps(3);
+        harness.press_test_key(TestKey::ArrowDown);
+        harness.run_steps(2);
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(2);
+        assert_eq!(harness.state().framed, "farm");
+    }
+
+    /// The popup that adds an action, open until a type is picked.
+    struct ActionTypesRoot {
+        open: bool,
+        picked: Option<sqyre_domain::ActionType>,
+    }
+
+    impl View for ActionTypesRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let picked = &mut self.picked;
+            cx.popup_button(
+                &Path::named("types"),
+                crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::PLUS),
+                "Add",
+                crate::widgets::ButtonKind::Create,
+                &mut self.open,
+                |cx| *picked = cx.action_type_picker().or(*picked),
+            );
+            self.open &= picked.is_none();
+        }
+    }
+
+    fn action_types(size: [f32; 2]) -> Harness<TestApp<ActionTypesRoot>> {
+        let root = ActionTypesRoot {
+            open: true,
+            picked: None,
+        };
+        let mut harness = Harness::with_size(TestApp::new(root), size);
+        harness.run_steps(4);
+        harness
+    }
+
+    /// Each category heads a section, in their order, and every action type
+    /// stands once, in its own (`action-tree.md`). They stay in columns
+    /// inside the popup however small the window.
+    #[test]
+    fn action_types_stand_once_each_under_their_category() {
+        use sqyre_domain::{action_type_table, ActionCategory};
+        for size in [[960.0, 1200.0], [360.0, 320.0]] {
+            let harness = action_types(size);
+            // The section of Wait and its action type share their name.
+            let mut heads = Vec::new();
+            for category in ActionCategory::ALL {
+                let rects = harness.label_rects(category.label()).into_iter();
+                let first = rects.min_by(|a, b| a[1].total_cmp(&b[1]));
+                heads.push(first.expect("a heading")[1]);
+            }
+            assert!(heads.is_sorted(), "in order: {heads:?}");
+            let popup = harness.surfaces()[0];
+            let mut lefts = std::collections::BTreeSet::new();
+            for meta in action_type_table() {
+                let role = egui::accesskit::Role::Button;
+                let nodes = harness.inner.query_all_by_role_and_label(role, meta.label);
+                let rects: Vec<egui::Rect> = nodes.map(|node| node.rect()).collect();
+                let [rect] = rects[..] else {
+                    panic!("{} stands once: {rects:?}", meta.label);
+                };
+                let place = ActionCategory::ALL.iter().position(|c| *c == meta.category);
+                let place = place.expect("a category");
+                assert!(rect.top() > heads[place], "{} is in it", meta.label);
+                if let Some(next) = heads.get(place + 1) {
+                    assert!(rect.bottom() < *next, "{} is in it", meta.label);
+                }
+                let across = popup.x_range();
+                assert!(across.contains(rect.left()) && across.contains(rect.right()));
+                lefts.insert(rect.left().round() as i32);
+            }
+            assert!(lefts.len() <= 2, "in columns: {lefts:?}");
+        }
+    }
+
+    /// Only the sections that hold a match show, and Enter picks the first.
+    #[test]
+    fn a_search_of_the_action_types_hides_the_sections_with_no_match() {
+        let mut harness = action_types([960.0, 1200.0]);
+        let search = "Search action types";
+        assert!(harness.label_is_focused(search));
+        audit_shot(&mut harness, "action-types");
+        harness.type_into_label(search, "loo");
+        harness.run_steps(3);
+        assert!(harness.has_label("Control flow") && harness.has_label("Loop"));
+        for gone in ["Mouse & Keyboard", "Detection", "Variables", "Wait", "If"] {
+            assert!(!harness.has_label(gone), "{gone}");
+        }
+        audit_shot(&mut harness, "action-types-searched");
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        let picked = harness.state().picked;
+        assert_eq!(picked, Some(sqyre_domain::ActionType::Loop));
+        assert!(!harness.has_label(search), "the pick closed it");
+
+        let mut harness = action_types([360.0, 320.0]);
+        audit_shot(&mut harness, "action-types-small");
+        harness.type_into_label(search, "zzz");
+        harness.run_steps(3);
+        assert!(harness.has_label_contains("No match for"));
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(3);
+        assert!(!harness.has_label(search), "Esc closes it");
+        assert_eq!(harness.state().picked, None);
+    }
+
+    /// The arrows go from section to section in their column, whatever is
+    /// typed keeping the keyboard, and Enter picks what they reached.
+    #[test]
+    fn the_arrows_cross_the_sections_of_the_action_types() {
+        use sqyre_domain::ActionType::{FindPixel, ImageSearch, Move, NavigateSelect, Ocr};
+        use TestKey::{ArrowDown, ArrowRight, ArrowUp};
+        // Mouse & Keyboard has two rows of two, Detection one and a half.
+        let cases: [(&[TestKey], _); 5] = [
+            (&[], Move),
+            (&[ArrowDown, ArrowDown], ImageSearch),
+            (&[ArrowRight, ArrowDown, ArrowDown], Ocr),
+            (&[ArrowDown, ArrowDown, ArrowRight, ArrowRight], FindPixel),
+            (&[ArrowUp], NavigateSelect),
+        ];
+        for (keys, reached) in cases {
+            let mut harness = action_types([960.0, 640.0]);
+            for key in keys {
+                harness.press_test_key(*key);
+                harness.run_steps(2);
+            }
+            harness.press_test_key(TestKey::Enter);
+            harness.run_steps(2);
+            assert_eq!(harness.state().picked, Some(reached));
+        }
+    }
+
+    /// A field with fixed choices has the same picker, by their labels.
+    #[test]
+    fn a_fields_choices_are_searched_too() {
+        let mut harness = Harness::new(form_app(sqyre_domain::MacroMeta::default()));
+        harness.run_steps(2);
+        harness.click_nth_label("Hotkey trigger", 1);
+        harness.run_steps(3);
+        assert!(harness.label_is_focused("Search Hotkey trigger"));
+        harness.type_into_label("Search Hotkey trigger", "rel");
+        harness.run_steps(2);
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(2);
+        let trigger = harness.state().value.hotkey_trigger;
+        assert_eq!(trigger, sqyre_domain::HotkeyTrigger::Release);
+    }
+
+    #[test]
+    fn a_picker_tells_the_option_under_the_pointer() {
+        let mut harness = pickers();
+        harness.click_label("Slot");
+        harness.run_steps(3);
+        harness.hover_label("Field");
+        harness.run_steps(2);
+        assert_eq!(harness.state().hovered, PickersRoot::place("field"));
+    }
+
+    /// A search whose list holds `names`.
+    struct NamesRoot {
+        names: Vec<String>,
+        query: String,
+    }
+
+    impl View for NamesRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.search_row("things", &self.names, None, &mut self.query, None, None);
+        }
+    }
+
+    /// What is typed in a list's search is completed from the list's names,
+    /// until it is one of them (`lists.md`).
+    #[test]
+    fn a_search_suggests_the_lists_names() {
+        let names = ["Barn", "Farm", "Field"].map(String::from).to_vec();
+        let query = String::new();
+        let mut harness = Harness::new(TestApp::new(NamesRoot { names, query }));
+        harness.run_steps(2);
+        harness.focus_label("Search things");
+        assert!(!harness.has_label("Farm"), "nothing typed");
+        harness.type_into_label("Search things", "f");
+        harness.run_steps(3);
+        assert!(harness.has_label("Farm") && harness.has_label("Field"));
+        assert!(!harness.has_label("Barn"));
+        audit_shot(&mut harness, "search-suggestions");
+        harness.press_test_key(TestKey::ArrowDown);
+        harness.run_steps(2);
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert_eq!(harness.state().query, "Field");
+        assert!(harness.state().intents.len() >= 2, "it reports the pick");
+        assert!(!harness.has_label("Farm"), "it is a whole name now");
+        assert!(harness.label_is_focused("Search things"));
+
+        harness.state_mut().query = "f".into();
+        harness.run_steps(3);
+        harness.click_label("Farm");
+        harness.run_steps(3);
+        assert_eq!(harness.state().query, "Farm");
+        harness.state_mut().query = "f".into();
+        harness.run_steps(2);
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(3);
+        assert_eq!(harness.state().query, "", "Esc clears, as ever");
+    }
+
+    /// The suggestions stay through a press on one, however many frames it
+    /// lasts (`lists.md`).
+    #[test]
+    fn a_suggestion_held_down_is_picked_when_let_go() {
+        let names = ["Barn", "Farm", "Field"].map(String::from).to_vec();
+        let query = String::new();
+        let mut harness = Harness::new(TestApp::new(NamesRoot { names, query }));
+        harness.run_steps(2);
+        harness.focus_label("Search things");
+        harness.type_into_label("Search things", "f");
+        harness.run_steps(3);
+        let [left, top, right, bottom] = harness.label_rects("Farm")[0];
+        let pos = egui::pos2(f32::midpoint(left, right), f32::midpoint(top, bottom));
+        harness.hold_at(pos, egui::PointerButton::Primary, 3);
+        harness.run_steps(2);
+        assert_eq!(harness.state().query, "Farm");
+        assert!(!harness.has_label("Farm"), "the suggestions go");
+    }
+
+    /// A click on the suggestions that picks none, as on their scrollbar,
+    /// leaves the box the keyboard, so nothing half typed is taken as
+    /// finished (`lists.md`).
+    #[test]
+    fn a_click_beside_the_suggestions_keeps_the_keyboard_in_the_box() {
+        let names = (0..20).map(|n| format!("Farm {n}")).collect();
+        let query = String::new();
+        let mut harness = Harness::new(TestApp::new(NamesRoot { names, query }));
+        harness.run_steps(2);
+        harness.focus_label("Search things");
+        harness.type_into_label("Search things", "f");
+        harness.run_steps(3);
+        let bars = harness
+            .inner
+            .query_all_by_role(egui::accesskit::Role::ScrollBar);
+        let bar = bars.last().expect("the suggestions scroll").rect();
+        harness.click_at(bar.center().into());
+        harness.run_steps(3);
+        assert!(harness.label_is_focused("Search things"));
+        assert!(harness.has_label_contains("Farm 1"), "they still show");
+        assert_eq!(harness.state().query, "f");
     }
 
     /// Every scrollbar stands on its container's edge, with the
@@ -2183,6 +2767,7 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.search_row(
                 "things",
+                &[],
                 Some(Command::New),
                 &mut self.query,
                 Some(&mut self.sort),
@@ -3197,7 +3782,7 @@ pub(crate) mod tests {
             }
             cx.place_text("Member", self.options[0].place.as_ref());
             cx.form(&mut self.action);
-            cx.tree_view(&self.rows, &[], &Default::default());
+            cx.tree_view(&self.rows, &[], &Default::default(), None);
         }
     }
 
@@ -3973,7 +4558,14 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.text_edit("Name", "", &mut self.name, 0, |_, _| {});
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
-            cx.search_row("things", None, &mut self.query, Some(&mut self.sort), None);
+            cx.search_row(
+                "things",
+                &[],
+                None,
+                &mut self.query,
+                Some(&mut self.sort),
+                None,
+            );
         }
     }
 

@@ -24,6 +24,20 @@ pub(crate) fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
     (app, dir)
 }
 
+/// Record a click at each of the places, and press Esc.
+pub(crate) fn record_clicks(app: &mut SqyreApp, places: &[(i32, i32)]) {
+    use sqyre_domain::MouseButton;
+    let recording = app.core.platform.bridges.recording.clone();
+    recording.arm();
+    for (x, y) in places {
+        recording.pointer_at(*x, *y);
+        recording.on_button(MouseButton::Left, true);
+        recording.on_button(MouseButton::Left, false);
+    }
+    assert!(recording.on_escape(), "esc finished it");
+    app.poll();
+}
+
 /// The settings as the file holds them, once what waits is written.
 pub(crate) fn saved_settings(app: &SqyreApp) -> Settings {
     app.core.settings.file().write_now();
@@ -525,10 +539,22 @@ pub(crate) fn macros_view(app: &mut SqyreApp) -> Shown<'_> {
     )
 }
 
+/// Rename the macro `id` as its row's menu does: the row is a field then.
+pub(crate) fn open_rename(app: &mut SqyreApp, id: EntityId<kind::Macro>) {
+    app.apply(vec![Intent::Run(Path::macro_(id), Command::Rename)]);
+    assert_eq!(app.macros.renamed(), Some(id), "its row is a name field");
+}
+
+/// The name typed in the list row of the macro being renamed.
+pub(crate) fn typed_name(app: &mut SqyreApp) -> &mut String {
+    &mut macros_view(app).list.renaming.text
+}
+
 /// Add an action of `action_type` as the toolbar's picker does.
 pub(crate) fn insert_action(app: &mut SqyreApp, action_type: ActionType) {
     let action = new_action(&app.core, action_type);
-    app.macros.insert_action(&mut app.core, action);
+    app.macros
+        .insert_action(&mut app.core, &Path::root(), action);
 }
 
 /// The selected action as its open form has it.
@@ -543,12 +569,6 @@ pub(crate) fn edit_action(app: &mut SqyreApp, edit: impl FnOnce(&mut Action)) {
         edit(action);
         true
     });
-}
-
-/// Whether a reference field's picker shows in place of its form.
-pub(crate) fn ref_picker_open(app: &mut SqyreApp) -> bool {
-    let default = app.settings.open_default();
-    app.macros.ref_picker(&app.core, default).is_some()
 }
 
 /// Change the selected macro's settings in their form.
@@ -584,7 +604,7 @@ pub(crate) fn settings_view(app: &mut SqyreApp) -> SettingsPageView<'_> {
     let data_tools = app.backup.view(&app.core, &gate);
     let update = app.update.view(&app.core, &gate);
     let store = &mut app.core.settings;
-    app.settings.view(store, data_tools, update, None)
+    app.settings.view(store, data_tools, update)
 }
 
 /// Open the palette and type `query` into its search. What it lists.

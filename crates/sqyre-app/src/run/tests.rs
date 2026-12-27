@@ -585,6 +585,49 @@ fn selecting_another_macro_mid_run_keeps_the_running_mark() {
     );
 }
 
+/// While a macro runs the shield stops it, whichever macro is selected and
+/// whatever page shows, and says so; it opens no palette. Ctrl/Cmd+K still
+/// does (`shell.md`).
+#[test]
+fn the_shield_stops_the_macro_that_runs_from_every_page() {
+    use crate::view::PageKind;
+    for page in PageKind::LANDED {
+        let (mut app, _dir, _, _) = app_with_macro();
+        tagged_macro(&mut app, "Mine", &[]);
+        let mine = crate::test_support::macro_named(&app, "Mine");
+        app.apply(vec![
+            Intent::Select(Path::macro_(mine)),
+            Intent::Select(page.path()),
+        ]);
+        let job = app.core.platform.jobs.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(30));
+        });
+        run_farm(&mut app, job);
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(2);
+        assert!(
+            !harness.has_label("Sqyre"),
+            "{page:?}: it says what it does"
+        );
+        let shield = harness.label_rect("Stop Farm").expect("the shield");
+        assert!(shield[0] < 40.0 && shield[1] < 40.0, "{shield:?}");
+        harness.press_command_test_key(sqyre_ui::test::TestKey::K);
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Search commands"),
+            "{page:?}: the keys open it"
+        );
+        harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+
+        harness.click_at([(shield[0] + shield[2]) / 2.0, (shield[1] + shield[3]) / 2.0]);
+        harness.run_steps(2);
+        assert!(!harness.has_label("Search commands"), "{page:?}");
+        let stop = harness.state().core.platform.bridges.stop.signal();
+        assert!(stop.is_stopped(), "{page:?}: Farm stops");
+    }
+}
+
 /// Hotkey and toolbar launches of a macro that cannot run
 /// give the same error (I4 at the app's layer, page-shell
 /// step 4): one launch function, one `RunKit`.

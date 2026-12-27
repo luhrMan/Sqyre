@@ -8,7 +8,7 @@ use std::sync::Arc;
 use sqyre_domain::ProgramMeta;
 use sqyre_persist::{Op, PngImage};
 use sqyre_ports::{FocusError, ProcessIcon, WindowBinding, WindowInfo};
-use sqyre_ui::{name_matches, JobId, ProcessIconView, WindowPickerRow, WindowPickerView};
+use sqyre_ui::{JobId, ProcessIconView, WindowPickerRow, WindowPickerView};
 
 use super::ProgramId;
 use crate::core::{Core, LibraryData, Platform};
@@ -29,21 +29,16 @@ pub(super) struct RunningProgram {
 
 /// The window picker open over one program's running-program row
 /// (`data-editor-forms.md`): the focuser's own-order window list,
-/// fetched on a job when it opened, its filter query, and the
-/// already-filtered display rows. A pick writes the window's
+/// fetched on a job when it opened, and their display rows. A pick writes the window's
 /// binding into the program draft (the existing draft path, no
 /// new commit door) and closes it.
 struct WindowPicker {
     program: ProgramId,
-    query: String,
     windows: Vec<WindowInfo>,
     rows: Vec<WindowPickerRow>,
     /// Lists the windows, until it has.
     job: Option<JobId>,
     error: Option<String>,
-    /// It showed a frame: its search takes focus when it appears
-    /// (`surfaces.md`).
-    seen: bool,
 }
 
 /// The running-program row's loaded icon for the draft binding:
@@ -113,12 +108,10 @@ impl RunningProgram {
         let focuser = platform.adapters.windows.clone();
         self.picker = Some(WindowPicker {
             program,
-            query: String::new(),
             windows: Vec::new(),
             rows: Vec::new(),
             job: Some(platform.jobs.spawn(move || focuser.list())),
             error: None,
-            seen: false,
         });
     }
 
@@ -153,7 +146,7 @@ impl RunningProgram {
                         self.window = Some((binding, icon));
                     }
                 }
-                self.filter(edited);
+                self.list(edited);
                 self.sync_icon(&core.library, edited);
                 return;
             }
@@ -166,11 +159,9 @@ impl RunningProgram {
         picker.error = Some(why);
     }
 
-    /// Rebuild the picker's display rows: the focuser's windows
-    /// in their own order (`lists.md`), filtered by the query as
-    /// every list filter matches (case-folding subsequence of
-    /// title, process name or path), the bound window current.
-    pub(super) fn filter(&mut self, edited: Option<&OpenDraft<ProgramMeta>>) {
+    /// Build the picker's display rows: the focuser's windows in
+    /// their own order (`lists.md`), the bound window current.
+    fn list(&mut self, edited: Option<&OpenDraft<ProgramMeta>>) {
         let Some(picker) = &mut self.picker else {
             return;
         };
@@ -178,17 +169,8 @@ impl RunningProgram {
         let binding = binding.filter(|binding| {
             !binding.process_path.trim().is_empty() || !binding.window_title.trim().is_empty()
         });
-        let query = &picker.query;
-        picker.rows = picker
-            .windows
-            .iter()
-            .enumerate()
-            .filter(|(_, window)| {
-                query.trim().is_empty()
-                    || name_matches(query, &window.title)
-                    || name_matches(query, &window.process_name)
-                    || name_matches(query, &window.process_path)
-            })
+        let windows = picker.windows.iter().enumerate();
+        picker.rows = windows
             .map(|(index, window)| WindowPickerRow {
                 label: window.label(),
                 window: index,
@@ -196,6 +178,11 @@ impl RunningProgram {
                 current: binding
                     .as_ref()
                     .is_some_and(|binding| binding.matches(window)),
+                words: [
+                    window.title.clone(),
+                    window.process_name.clone(),
+                    window.process_path.clone(),
+                ],
             })
             .collect();
     }
@@ -271,18 +258,16 @@ impl RunningProgram {
         (open.base().process_path.trim() != path).then(|| Op::set_program_icon(target, None))
     }
 
-    pub(super) fn view(&mut self) -> Shown<'_> {
+    pub(super) fn view(&self) -> Shown<'_> {
         Shown {
             icon: self.icon.as_ref().map(|icon| match icon {
                 ProgramIcon::Window(icon) => ProcessIconView::Rgba(icon),
                 ProgramIcon::Saved(bytes) => ProcessIconView::Bytes(bytes),
             }),
-            picker: self.picker.as_mut().map(|picker| WindowPickerView {
-                query: &mut picker.query,
+            picker: self.picker.as_ref().map(|picker| WindowPickerView {
                 rows: &picker.rows,
                 loading: picker.job.is_some(),
                 error: picker.error.as_deref(),
-                fresh: !std::mem::replace(&mut picker.seen, true),
             }),
         }
     }

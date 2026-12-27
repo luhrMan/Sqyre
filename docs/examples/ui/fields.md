@@ -17,6 +17,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Alignment
 
 - Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark stands after the pair ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
+- An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have, an items field the items by name.
 - A keys field leads its row with that field's icon, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
 - An items field leads with that field's icon, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them its items show only as icons, in cells of the item grid ([lists.md](lists.md)); a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
 
@@ -28,10 +29,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Saving
 
 - A form's Save is available exactly while what it holds differs from what is saved, whichever part differs: an action's Disabled and Else count as its fields do.
-- A form holds unsaved edits only while it shows. Whatever hides it (selecting something else, another page, view or tab, closing its popup or its panel) asks first ([surfaces.md](surfaces.md#prompts)): **Save** saves them and goes on, **Discard** drops them and any problem they had and goes on, **Cancel** stays with them. A save that does not land stays with them too. There is no Revert. A reference field's picker, a recorder or a prompt over the form does not hide it, and neither does hiding Sqyre's window.
+- A form holds unsaved edits only while it shows. Whatever hides it (selecting something else, another page, view or tab, closing its popup or its panel) asks first ([surfaces.md](surfaces.md#prompts)): **Save** saves them and goes on, **Discard** drops them and any problem they had and goes on, **Cancel** stays with them. A save that does not land stays with them too. There is no Revert. A field's picker, a recorder or a prompt over the form does not hide it, and neither does hiding Sqyre's window.
 - The same question comes before anything else that would lose unsaved edits: quitting, by the tray or by closing the window; cutting what is being edited; an Undo or Redo that removes it, where Save saves and undoes nothing; picking another macro for an overlay button; saving a macro's YAML while one of its actions is edited. A delete asks already, and says which unsaved edits go with it.
 - Spaces typed around a name stay in its field as typed; alone they are no edit, and saving drops them.
-- A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A variant's Cancel rename drops the name without asking.
+- A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A name typed in a row, a macro's or a variant's, is dropped without asking by its Cancel rename, and a macro's by Esc too.
 - When something else changes what a form shows (Undo, a rename), a form with no unsaved edits shows the new value; one with edits keeps them and says so.
 - A field is left out of the saved file only while it holds its default; any other value, an emptied one included, is saved as it is and reloads the same.
 - An output variable left empty writes nothing when its action runs.
@@ -59,6 +60,12 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::a_tag_filters_pill_flips_and_its_menu_removes_it`
 - the one where "-ra" is typed as a tag filter and items are tagged "rare" and "Rare" → "Rare" is offered once, and picking it excludes it
   `Test: crates/sqyre-app/src/data/lists/tests.rs::a_tag_filter_offers_the_items_tags`
+- the one where macro Farm has the tag "crops" and macro Barn "crates", and "cr" is typed into Farm's tags → "crates" is suggested and "crops" is not, and picking it adds it
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_macros_tags_suggest_those_of_other_macros`
+- the one where macros have the tags "Farm/Raid" and "Farm / Raids", and "farm / raid" is typed into another's tags → it is the whole tag Farm/Raid, so nothing is suggested and Enter adds it
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_whole_tag_spelled_another_way_is_not_completed`
+- the one where "ro" is typed into an Image Search's items by name → Game~Rope is suggested, and picking it adds it, after which it is suggested no more
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_box_suggests_the_items_by_name`
 - the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
   `Test: crates/sqyre-app/src/data/draft/tests.rs::enter_adds_each_of_a_programs_tags`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
@@ -86,6 +93,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/forms/tests.rs::closing_a_macro_settings_popup_asks_about_its_edits`
 - the one where a macro's, then an item's name is typed without Enter and the page is left → it asks about the name; Save renames, Discard shows the saved name  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_typed_name_is_asked_about`
+- the one where a macro's name is typed in its row and another macro is renamed, or the left panel is hidden → it asks about the name first; with nothing typed, clicking another macro just closes the field
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::an_unfinished_rename_is_asked_about_before_another_macro`
 - the one where a space, then "Two" is typed after macro Farm's name, and a space after item Gem's → both spaces stay as typed; the macro saves as "Farm Two", and leaving Gem asks nothing
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_space_after_a_saved_name_stays_and_is_no_edit`
 - the one where Save is answered but the typed name is taken, or a macro is running → the page stays, with the edit and why it was not saved  
@@ -103,7 +112,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/unsaved/tests.rs::removing_what_is_edited_asks_or_says_so`
 - the one where Delays is edited and a delete's prompt opens over it → the delete is answered first, then the question about Delays shows  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::the_question_waits_for_a_prompt_in_front`
-- the one where an edited action's form stands beside the YAML builder, or its Search area's picker is opened → the edit is still there  
+- the one where an edited action's form stands beside the YAML builder → the edit is still there  
   `Test: crates/sqyre-app/src/forms/tests.rs::what_leaves_the_form_on_show_keeps_its_edits`
 - the one where an action is saved, then Undo is pressed with its form untouched → the form shows the old value and has nothing to save  
   `Test: crates/sqyre-app/src/forms/tests.rs::a_form_without_edits_follows_undo`

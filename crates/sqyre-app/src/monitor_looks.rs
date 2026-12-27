@@ -42,6 +42,8 @@ pub(crate) struct Shown {
     pub(crate) tab: DataTab,
     pub(crate) data: Option<DataSelection>,
     pub(crate) action: Option<EntityId<kind::Action>>,
+    /// Whether the prompt about a recording shows, which names places too.
+    pub(crate) review: bool,
 }
 
 #[derive(Default)]

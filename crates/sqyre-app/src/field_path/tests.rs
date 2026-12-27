@@ -3,8 +3,8 @@
 
 use sqyre_bridges::ClickTarget;
 use sqyre_domain::{
-    kind, ColorSource, CoordRef, Entities, EntityKind, EntityName, FieldKind, FieldMut, FieldRef,
-    FieldSpec, FieldType, Fields, Key, Unused, Visit,
+    kind, ColorSource, CoordRef, Entities, EntityName, FieldKind, FieldMut, FieldRef, FieldSpec,
+    FieldType, Fields, Key, Unused, Visit,
 };
 use sqyre_ui::Segment::{self, Field, Index};
 
@@ -13,8 +13,6 @@ use super::*;
 /// One field of each kind the functions read and write.
 #[derive(Debug, Clone, PartialEq, Fields)]
 struct Leaf {
-    /// A reference.
-    run: EntityName<kind::Macro>,
     /// A key.
     one: Key,
     /// A key that may be unrecorded.
@@ -46,7 +44,6 @@ impl FieldType for Leaf {
 impl Default for Leaf {
     fn default() -> Self {
         Self {
-            run: EntityName::default(),
             one: Key::Up,
             maybe: None,
             chord: Vec::new(),
@@ -60,8 +57,6 @@ impl Default for Leaf {
 
 #[derive(Debug, Clone, PartialEq, Fields)]
 enum Choice {
-    /// A reference.
-    Run(EntityName<kind::Macro>),
     /// A key.
     One(Key),
     /// A point.
@@ -119,9 +114,8 @@ fn below(path: &[Segment], field: &'static str) -> Vec<Segment> {
 }
 
 /// What each reader finds at `path`, as text.
-fn read(fields: &dyn Visit, path: &[Segment]) -> [Option<String>; 3] {
+fn read(fields: &dyn Visit, path: &[Segment]) -> [Option<String>; 2] {
     [
-        ref_field_at(fields, path).map(|found| format!("{found:?}")),
         key_field_at(fields, path).map(|found| format!("{found:?}")),
         coord_target_at(fields, path).map(|found| format!("{found:?}")),
     ]
@@ -129,21 +123,16 @@ fn read(fields: &dyn Visit, path: &[Segment]) -> [Option<String>; 3] {
 
 #[test]
 fn each_reader_finds_its_own_kinds_wherever_they_sit() {
-    let leaf = Leaf {
-        run: "Farm".into(),
-        ..Leaf::default()
-    };
-    let reference = format!("{:?}", (EntityKind::Macro, "Run", "Farm"));
+    let leaf = Leaf::default();
     let target = |target: ClickTarget| Some(format!("{target:?}"));
     let table = [
-        ("run", [Some(reference), None, None]),
-        ("one", [None, Some("true".into()), None]),
-        ("maybe", [None, Some("true".into()), None]),
-        ("chord", [None, Some("false".into()), None]),
-        ("point", [None, None, target(ClickTarget::Point)]),
-        ("area", [None, None, target(ClickTarget::Area)]),
-        ("color", [None, None, target(ClickTarget::Color)]),
-        ("choice", [None, Some("true".into()), None]),
+        ("one", [Some("true".into()), None]),
+        ("maybe", [Some("true".into()), None]),
+        ("chord", [Some("false".into()), None]),
+        ("point", [None, target(ClickTarget::Point)]),
+        ("area", [None, target(ClickTarget::Area)]),
+        ("color", [None, target(ClickTarget::Color)]),
+        ("choice", [Some("true".into()), None]),
     ];
     let holder = holder(&leaf);
     for (field, want) in &table {
@@ -155,15 +144,15 @@ fn each_reader_finds_its_own_kinds_wherever_they_sit() {
             );
         }
         for path in MISSING {
-            let none = [None, None, None];
+            let none = [None, None];
             assert_eq!(read(&holder, &below(path, field)), none, "{path:?} {field}");
         }
     }
-    assert_eq!(read(&holder, &[]), [None, None, None]);
+    assert_eq!(read(&holder, &[]), [None, None]);
 }
 
 #[test]
-fn a_choice_is_read_and_written_as_what_it_holds_but_never_as_a_reference() {
+fn a_choice_is_read_and_written_as_what_it_holds() {
     let path = [Field("choice")];
     let mut leaf = Leaf {
         choice: Choice::Point(CoordRef::Unset),
@@ -174,25 +163,12 @@ fn a_choice_is_read_and_written_as_what_it_holds_but_never_as_a_reference() {
     assert!(!set_key_field(&mut leaf, &path, &[Key::Down]));
     assert!(set_coord_field(&mut leaf, &path, "{spot}"));
     assert_eq!(leaf.choice, Choice::Point(CoordRef::parse("{spot}")));
-
-    leaf.choice = Choice::Run("Farm".into());
-    assert_eq!(ref_field_at(&leaf, &path), None);
-    assert!(!set_ref_field(&mut leaf, &path, "Mine"));
-    assert_eq!(leaf.choice, Choice::Run("Farm".into()));
 }
 
 #[test]
 fn each_writer_writes_the_one_field_the_path_names() {
     type Write = fn(&mut dyn Visit, &[Segment]) -> bool;
-    let table: [(&'static str, Write, Leaf); 7] = [
-        (
-            "run",
-            |fields, path| set_ref_field(fields, path, "Mine"),
-            Leaf {
-                run: "Mine".into(),
-                ..Leaf::default()
-            },
-        ),
+    let table: [(&'static str, Write, Leaf); 6] = [
         (
             "one",
             |fields, path| set_key_field(fields, path, &[Key::Down, Key::Left]),

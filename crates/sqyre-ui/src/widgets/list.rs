@@ -8,7 +8,7 @@ use egui::AtomExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use sqyre_domain::{EntityKind, OpKind};
+use sqyre_domain::{EntityKind, NameKey, OpKind};
 use sqyre_theme::Theme;
 
 use super::button::ButtonKind;
@@ -357,11 +357,12 @@ pub(crate) fn search_field(
 /// collapse all when it is grouped (`any_collapsed`), `New`
 /// when `show_new`. The row is always there, even over an
 /// empty list. The field's hint (`Search {list}`) shows while
-/// it is empty and is its accessible name (`surfaces.md`).
+/// it is empty and is its accessible name (`surfaces.md`). What is
+/// typed is completed from `names`, those of the whole list.
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
     theme: &Theme,
-    list: &str,
+    (list, names): (&str, &[String]),
     query: &mut String,
     sort: Option<&mut SortDir>,
     show_new: bool,
@@ -440,6 +441,10 @@ pub(crate) fn search_row(
             focus_key,
             response.has_focus().then_some(response.id),
         );
+        if super::name_completion_menu(ui, &response, query, 0, names, NameKey::of, |_| true) {
+            outcome.changed = true;
+            response.request_focus();
+        }
         if let Some(sort) = sort {
             let name = sort.name_for(list);
             if super::icon_button(ui, &ActionIconSpec::Glyph(sort.glyph()), &name) {
@@ -482,10 +487,36 @@ pub(crate) fn search_row(
 /// menu has picks of its own).
 #[derive(Clone, Debug)]
 pub(crate) struct MenuItem<P = Command> {
-    pub command: P,
+    /// None while it cannot be picked.
+    pub command: Option<P>,
     pub label: &'static str,
+    /// Its hover tip where that is not its label: what it would do, or
+    /// why it is off. Else empty.
+    pub tip: String,
     pub icon: ActionIconSpec,
     pub kind: ButtonKind,
+}
+
+impl<P> MenuItem<P> {
+    /// An entry that picks `pick`, or is off for the reason it holds.
+    pub(crate) fn new(
+        pick: Result<P, &'static str>,
+        label: &'static str,
+        icon: &'static str,
+        kind: ButtonKind,
+    ) -> Self {
+        let (command, tip) = match pick {
+            Ok(command) => (Some(command), ""),
+            Err(why) => (None, why),
+        };
+        Self {
+            command,
+            label,
+            tip: tip.to_string(),
+            icon: ActionIconSpec::Glyph(icon),
+            kind,
+        }
+    }
 }
 
 /// The row-menu entries `kind` allows, in menu order: `New` lives
@@ -508,12 +539,7 @@ pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
             OpKind::Delete => (Command::Delete, "Delete", glyph::TRASH, ButtonKind::Danger),
             OpKind::New | OpKind::Move => return None,
         };
-        Some(MenuItem {
-            command,
-            label,
-            icon: ActionIconSpec::Glyph(icon),
-            kind,
-        })
+        Some(MenuItem::new(Ok(command), label, icon, kind))
     }
     kind.ops().iter().filter_map(|&op| item(op)).collect()
 }
@@ -581,25 +607,45 @@ fn row_menu(
 ) -> Option<Command> {
     let (open_now, anchor) = row_menu_open(ui, row.rect, row.secondary_clicked(), keyed_focus);
     let id = ui.make_persistent_id(path);
-    menu_pick(ui, theme, id, anchor, open_now, items)
+    menu_pick(ui, theme, id, anchor, open_now, items.chunks(1))
 }
 
 /// The row menu itself, anchored and opened as [`row_menu_open`]
-/// decided: a pick is the chosen command.
+/// decided: a pick is the chosen command. The items of one of its
+/// `lines` stand side by side.
 pub(crate) fn menu_pick<P: Copy>(
     ui: &mut egui::Ui,
     theme: &Theme,
     id: egui::Id,
     anchor: egui::PopupAnchor,
     open_now: bool,
-    items: &[MenuItem<P>],
+    lines: impl IntoIterator<Item = impl AsRef<[MenuItem<P>]>>,
 ) -> Option<P> {
     let mut picked = None;
     surface::Surface::context_menu(id, anchor, open_now).show(ui, |ui| {
-        for item in items {
-            if super::icon_button_kind(ui, &item.icon, item.label, item.kind, theme, true, "") {
-                picked = Some(item.command);
+        let mut show = |ui: &mut egui::Ui, item: &MenuItem<P>| {
+            let tip = if item.tip.is_empty() {
+                item.label
+            } else {
+                &item.tip
+            };
+            let enabled = item.command.is_some();
+            let MenuItem {
+                icon, label, kind, ..
+            } = item;
+            if super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip) {
+                picked = item.command;
                 surface::close_popups(ui.ctx());
+            }
+        };
+        for line in lines {
+            match line.as_ref() {
+                [item] => show(ui, item),
+                items => crate::layout::centred_row(ui, |ui| {
+                    for item in items {
+                        show(ui, item);
+                    }
+                }),
             }
         }
     });
@@ -660,6 +706,84 @@ pub struct GroupedListOutcome<Id> {
     pub toggled: Vec<Id>,
     /// The group whose switch was pressed.
     pub switched: Option<Id>,
+    /// What the row being renamed did.
+    pub renamed: Option<RowRenameEvent>,
+}
+
+/// The leaf that shows a text field in place of its label, to change its
+/// name (`lists.md`).
+pub struct RowRename<'a, Id> {
+    pub id: Id,
+    /// The field's accessible name.
+    pub label: &'a str,
+    /// The field's hover tip.
+    pub help: &'a str,
+    pub value: &'a mut String,
+}
+
+/// What a row's name field did this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowRenameEvent {
+    Changed,
+    /// Enter.
+    Submitted,
+    /// Esc or its Cancel button.
+    Cancelled,
+    /// The keyboard went elsewhere.
+    Left,
+}
+
+/// The name field of a row being renamed (`lists.md`), on the row's own
+/// line. It takes the keyboard with the whole name selected on the frame
+/// it first shows, as `shown_at` tells: where the last one shown is kept.
+fn rename_field(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    shown_at: egui::Id,
+    path: &Path,
+    rename: RowRename<'_, impl Sized>,
+) -> Option<RowRenameEvent> {
+    let RowRename {
+        label, help, value, ..
+    } = rename;
+    // Its own id, whatever rows stand above it.
+    let id = shown_at.with(path);
+    let builder = egui::UiBuilder::new().scope_id(id);
+    let (editor, cancelled) = ui
+        .scope_builder(builder, |ui| {
+            super::pair_frame(ui, theme, |ui| {
+                crate::layout::centred_row(ui, |ui| {
+                    let reserve = super::bare_icon_width(ui);
+                    let editor =
+                        super::singleline_frameless_hinted_response(ui, label, value, reserve);
+                    let cancel = ActionIconSpec::Glyph(glyph::X);
+                    (editor, super::icon_button(ui, &cancel, "Cancel rename"))
+                })
+            })
+            .inner
+        })
+        .inner;
+    crate::surface::tip(ui, &editor, help);
+    let last: Option<egui::Id> = super::temp::temp_state(ui.ctx(), shown_at);
+    if last != Some(id) {
+        super::temp::set_temp_state(ui.ctx(), shown_at, Some(id));
+        editor.request_focus();
+        super::text_edit::select_all(ui.ctx(), &editor, value);
+    }
+    if cancelled {
+        return Some(RowRenameEvent::Cancelled);
+    }
+    if editor.lost_focus() {
+        let pressed = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));
+        return Some(if pressed(egui::Key::Escape) {
+            RowRenameEvent::Cancelled
+        } else if pressed(egui::Key::Enter) {
+            RowRenameEvent::Submitted
+        } else {
+            RowRenameEvent::Left
+        });
+    }
+    editor.changed().then_some(RowRenameEvent::Changed)
 }
 
 /// The grouped list's row painter for the tree shell: group
@@ -680,6 +804,12 @@ pub(crate) struct GroupedRows<'a, Id> {
     pub switched: Rc<RefCell<Option<Id>>>,
     pub menu_pick: Rc<RefCell<Option<(Path, Command)>>>,
     pub focused: Rc<Cell<bool>>,
+    /// The row being renamed, until it is painted: a leaf listed in several
+    /// groups shows its field in the first.
+    pub rename: RefCell<Option<RowRename<'a, Id>>>,
+    /// Where the last name field shown is kept.
+    pub(crate) rename_shown: egui::Id,
+    pub renamed: Rc<Cell<Option<RowRenameEvent>>>,
 }
 
 impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
@@ -736,6 +866,14 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
             }
             return;
         }
+        if let Some(menu) = &row.menu {
+            let rename = self.rename.borrow_mut().take_if(|r| r.id == row.id);
+            if let Some(rename) = rename {
+                let did = rename_field(ui, self.theme, self.rename_shown, &menu.path, rename);
+                self.renamed.set(did);
+                return;
+            }
+        }
         let is_selected = self.selected == Some(&row.id);
         let leaf_icon = self.icons[index].first().copied();
         let response = list_row_icon_response(ui, label, is_selected, leaf_icon, row.count);
@@ -748,9 +886,9 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         if let Some(menu) = &row.menu {
             let keyed_focus = response.has_focus() || tree_focused;
             let items = row_menu_items(menu.kind);
-            if let Some(command) =
-                row_menu(ui, self.theme, &menu.path, &response, keyed_focus, &items)
-            {
+            let picked = row_menu(ui, self.theme, &menu.path, &response, keyed_focus, &items);
+            let renames = response.double_clicked() && menu.kind.ops().contains(&OpKind::Rename);
+            if let Some(command) = picked.or(renames.then_some(Command::Rename)) {
                 *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
             }
         }

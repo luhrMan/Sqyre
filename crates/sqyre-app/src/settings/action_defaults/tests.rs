@@ -5,8 +5,7 @@ use sqyre_ui::{App, Intent, Path, Segment};
 
 use super::form_path;
 use crate::test_support::{
-    app_with_macro, fixture_app, form_action, insert_action, problems_at, ref_picker_open,
-    tagged_macro,
+    app_with_macro, fixture_app, form_action, insert_action, problems_at, tagged_macro,
 };
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
@@ -120,7 +119,7 @@ fn a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank() {
 }
 
 /// The section as it is used: found by an action's name, its form without
-/// the action's own name, and a reference picked in the form's place.
+/// the action's own name, and a reference picked over it.
 #[test]
 fn a_default_is_edited_and_its_reference_picked_in_settings() {
     let (mut app, _dir) = fixture_app();
@@ -149,13 +148,11 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     harness.click_button_label("Macro");
     harness.run_steps(2);
-    assert!(ref_picker_open(harness.state_mut()), "the picker opened");
+    assert!(harness.has_label("Search Macro"), "the picker opened");
+    assert!(harness.has_label("Reset to blank"), "beside the form");
     harness.click_label("Barn");
     harness.run_steps(2);
-    assert!(
-        !ref_picker_open(harness.state_mut()),
-        "and closed on a pick"
-    );
+    assert!(!harness.has_label("Search Macro"), "and closed on a pick");
     assert!(harness.has_label("Run macro (changed)"));
     let form = harness
         .state()

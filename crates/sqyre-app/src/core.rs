@@ -18,7 +18,7 @@ use sqyre_ui::{FrameCx, Jobs, LibraryCx, Path, Problem, Problems};
 
 use crate::catalog::{
     build_coord_geometries, build_ref_options, item_tags, load_entity_images, load_program_icons,
-    EntityImages, LibraryCatalog, LibraryLookup,
+    macro_tags, EntityImages, LibraryCatalog, LibraryLookup,
 };
 use crate::services::{AdapterSet, PromptService, SharedSinks};
 
@@ -147,6 +147,7 @@ impl Core {
         self.cx.set_library(LibraryCx {
             options: build_ref_options(&library, &data.program_icons, &data.images),
             item_tags: item_tags(&library),
+            macro_tags: macro_tags(&library),
             geometries: build_coord_geometries(&library, &data.images, data.primary),
             program_icons: data.program_icons.clone(),
         });

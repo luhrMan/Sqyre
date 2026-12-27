@@ -11,10 +11,11 @@ pub mod summary;
 use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, Intent, Path, ProblemMark, Problems, Segment, Severity, ShowCx,
-    SidePanel, View,
+    glyph, ActionIconSpec, Command, HistoryStep, Intent, Path, ProblemMark, Problems,
+    RowRenameEvent, Segment, Severity, ShowCx, SidePanel, View,
 };
 
+use crate::name_edit::NameEdit;
 use crate::updates::UpdateNotice;
 use crate::view::data::DataPageView;
 use crate::view::macros::MacroPageView;
@@ -89,18 +90,15 @@ impl PageKind {
     }
 }
 
-/// Two rows of buttons: the page tabs, then the commands between the
-/// panel toggles, with the status line in the space they leave.
+/// Two rows of buttons: the page tabs, then the panel toggles with Undo
+/// and Redo beside the right one, and the status line in the space they
+/// leave.
 pub struct ToolbarView<'a> {
     /// Landed pages, in tab order.
     pub pages: &'a [PageKind],
     /// The page showing now.
     pub current: PageKind,
-    pub selected_macro: Option<Path>,
     pub running_macro: Option<String>,
-    pub can_run: bool,
-    /// Run has a halo while it can be pressed (a setting).
-    pub run_glow: bool,
     pub undo: UndoState,
     /// Whether the left panel shows (its toggle's label and the
     /// saved setting move together, `shell.md`).
@@ -128,10 +126,14 @@ impl View for ToolbarView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.window_drag_bar();
         cx.horizontal(|cx| {
-            // The brand shield opens the command palette: the
-            // toolbar's first button, top-left (`shell.md`).
-            if cx.brand_button(self.running_macro.is_some()) {
-                cx.intent(Intent::Open(palette_path()));
+            // The brand shield is the toolbar's first button, top-left: it
+            // opens the command palette, or stops the macro that runs
+            // (`shell.md`).
+            if cx.brand_button(self.running_macro.as_deref()) {
+                cx.intent(match self.running_macro {
+                    Some(_) => Intent::Run(Path::root(), Command::StopRun),
+                    None => Intent::Open(palette_path()),
+                });
             }
             for page in self.pages {
                 if cx.tab_button(page.icon(), page.label(), *page == self.current) {
@@ -142,46 +144,17 @@ impl View for ToolbarView<'_> {
         });
         cx.horizontal(|cx| {
             Self::panel_toggle(cx, SidePanel::Left, self.left_open);
-            cx.space(Space::Lg);
-            if self.running_macro.is_some() {
-                let path = self.selected_macro.clone().unwrap_or_else(Path::root);
-                if cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop") {
-                    cx.intent(Intent::Run(path, Command::StopRun));
-                }
-            } else {
-                let tip = "Select a runnable macro";
-                if cx.run_button(self.can_run, self.run_glow, tip) {
-                    if let Some(path) = &self.selected_macro {
-                        cx.intent(Intent::Run(path.clone(), Command::RunMacro));
+            cx.trailing(|cx| {
+                // From the right end, so these read Undo, Redo, toggle.
+                Self::panel_toggle(cx, SidePanel::Right, self.right_open);
+                for (step, does) in history_steps(&self.undo).into_iter().rev() {
+                    let icon = ActionIconSpec::Glyph(step.icon());
+                    let tip = does.as_deref().unwrap_or(step.label());
+                    if cx.icon_button_tipped(icon, step.label(), does.is_some(), tip) {
+                        cx.intent(step.intent());
                     }
                 }
-            }
-            for (icon, label, step, command) in [
-                (
-                    glyph::ARROW_COUNTER_CLOCKWISE,
-                    "Undo",
-                    &self.undo.undo,
-                    Command::Undo,
-                ),
-                (
-                    glyph::ARROW_CLOCKWISE,
-                    "Redo",
-                    &self.undo.redo,
-                    Command::Redo,
-                ),
-            ] {
-                let tip = match step {
-                    Some(did) => format!("{label}: {did}"),
-                    None => label.to_string(),
-                };
-                let icon = ActionIconSpec::Glyph(icon);
-                if cx.icon_button_tipped(icon, label, step.is_some(), &tip) {
-                    cx.intent(Intent::Run(Path::root(), command));
-                }
-            }
-            cx.space(Space::Lg);
-            cx.trailing(|cx| {
-                Self::panel_toggle(cx, SidePanel::Right, self.right_open);
+                cx.space(Space::Lg);
                 cx.horizontal(|cx| {
                     if let Some(name) = &self.running_macro {
                         cx.text(&format!("Running {name}"));
@@ -191,6 +164,19 @@ impl View for ToolbarView<'_> {
             });
         });
     }
+}
+
+/// Undo, then Redo, each with what its button or menu item says it would
+/// do. None while there is no such step.
+fn history_steps(undo: &UndoState) -> [(HistoryStep, Option<String>); 2] {
+    let steps = [
+        (HistoryStep::Undo, &undo.undo),
+        (HistoryStep::Redo, &undo.redo),
+    ];
+    steps.map(|(step, did)| {
+        let does = did.as_ref().map(|did| format!("{}: {did}", step.label()));
+        (step, does)
+    })
 }
 
 /// The one status line: problem counts, newest first. A new
@@ -328,6 +314,29 @@ fn rename_help(enabled: bool) -> &'static str {
         "Press Enter to rename"
     } else {
         "Renaming is unavailable: a macro is running, the library is read-only, or this name is fixed"
+    }
+}
+
+/// What came of `did` in the field that types a new name for what stands at
+/// `path`: `edited` is what a typed one edits, and Enter renames when
+/// `enabled`.
+fn follow_rename<T: Copy + PartialEq>(
+    cx: &mut ShowCx<'_>,
+    renaming: &mut NameEdit<T>,
+    did: RowRenameEvent,
+    path: &Path,
+    edited: Path,
+    enabled: bool,
+) {
+    match did {
+        RowRenameEvent::Changed => cx.intent(Intent::Edited(edited)),
+        RowRenameEvent::Submitted if enabled => {
+            cx.intent(Intent::Run(path.clone(), Command::Rename));
+        }
+        RowRenameEvent::Cancelled => renaming.close(),
+        // With nothing typed there is nothing to come back to.
+        RowRenameEvent::Left if !renaming.is_dirty() => renaming.close(),
+        RowRenameEvent::Submitted | RowRenameEvent::Left => {}
     }
 }
 

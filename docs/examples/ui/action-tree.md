@@ -2,7 +2,7 @@
 
 ## Story
 
-A macro's actions are one tree: select an action to edit it in the right panel, hover it to read its fields, right-click it to add an Else branch or disable it, and drag it by its grip to move it.
+A macro's actions are one tree: select an action to edit it in the right panel, hover it to read its fields, right-click it to add an Else branch, paste after it or disable it, and drag it by its grip to move it.
 
 ## Rules
 
@@ -23,11 +23,13 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Copy, Cut, Delete and Alt+↑/↓ act on every selected action, with what is inside each; from the row menu of an action outside the selection, on that one. Alt+↑/↓ moves them only when they share a list.
 - Copy puts the actions on the clipboard as YAML text, so they paste into any macro. Cut puts them there too, then deletes them without asking. Paste adds the clipboard's actions where Add action would and selects them; text that holds none is refused with why.
 - A new or pasted action goes inside the selected action when that can hold others, or inside the selected Else, else right after the last selected one, or at the macro's end with none selected.
+- Every menu of the tree has Cut, Paste and Copy side by side. A row's Paste goes where it would with that row alone selected, whether it is or not.
+- The space no row covers, under the last one or in a macro with no actions, has a menu too, by a right click or a held finger. It offers Add action and Paste, which go to the macro's end whatever is selected; Cut and Copy, which act on the selected actions; and Undo and Redo while there is a step to take. What cannot be done now is off, and its tooltip says why. Scrolled to its end, the tree always shows a row's height of that space; a tree with that much room under its rows does not scroll.
 
 ### Else and Disable
 
 - A disabled action's row is dimmed and its text struck through.
-- Else is a branch that starts disabled. If, Image Search, OCR and Find Pixel have one; other actions do not. Its Enable reads **Add else**, and while disabled it is hidden rather than shown disabled. Its menu offers Disable but not Delete; its actions stay until its action is deleted, and a saved action whose Else already has actions stays enabled.
+- Else is a branch that starts disabled. If, Image Search, OCR and Find Pixel have one; other actions do not. Its Enable reads **Add else**, and while disabled it is hidden rather than shown disabled. Its menu offers Disable and Paste but not Delete, and its Cut and Copy are off; its actions stay until its action is deleted, and a saved action whose Else already has actions stays enabled.
 
 - An Else's row is selected as an action's is, by a click or the arrows, with its action's form in the right panel. Copy, Cut, Delete and Alt+↑/↓ do nothing for an Else: they act on the actions selected with it, if any. When a selected Else is hidden, its action is selected instead.
 
@@ -35,6 +37,11 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - A Navigate Key goes only directly inside a Navigate Select, and a Navigate Select holds only Navigate Keys. Adding, pasting or dropping an action where it cannot go is refused, and a loaded action out of place is reported on its row.
 - Run Macro runs the macro it names only if that macro would run on its own; one that won't stops the run with an error naming it, before any of its actions.
+
+### Add action
+
+- Add action's popup is a picker ([lists.md](lists.md#filter)) of every action type, each once: a search over a section for each category, headed by its name, in the order Settings lists their colours. What is typed is matched with the types' names, and a section with no match is hidden.
+- A type is its icon on its category's colour, as its badge in the tree is, with its name beside it; its tooltip says what it does. The types stand in as many columns of one width as the popup has room for, the same in every section.
 
 ### Action types
 
@@ -57,6 +64,16 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### Several actions
 
+- the one where the space under the rows is right-clicked with Find, which holds others, selected → its menu has Cut, Paste and Copy in one row, and what is pasted, or added by its Add action, lands at the macro's end
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::the_space_under_the_rows_pastes_and_adds_at_the_end`
+- the one where a macro has no actions → the same menu opens, with Undo but no Redo, and its Cut and Copy say that no action is selected
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_empty_macro_has_the_menu_too`
+- the one where a macro runs → the menu has no Undo, and its Paste is off and says why
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::the_trees_menus_are_off_while_a_macro_runs`
+- the one where D is selected and Paste is picked in B's menu → the action goes into B, which holds others, and is selected
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_rows_paste_goes_by_that_row`
+- the one where a menu's Paste finds nothing on the clipboard, and a paste by the keys follows → that one goes by the selection
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_menus_paste_with_nothing_on_the_clipboard_is_forgotten`
 - the one where B is clicked and D Ctrl+clicked, then copied, pasted and cut with the keys → both are added after D in order and selected; the cut puts them on the clipboard and takes them out without asking, and one undo brings both back  
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::several_actions_are_copied_pasted_and_cut_with_the_keys`
 - the one where B and C are selected and moved up twice, then deleted → they pass Find together and stop at the top; one prompt names 2 actions  
@@ -65,6 +82,20 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::text_that_is_no_action_is_refused_and_a_misplaced_action_too`
 - the one where a Wait before a Loop is selected and a Move is added, then a Loop Jump → Wait, Move, Loop Jump, Loop  
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_new_action_goes_right_after_the_selected_one`
+
+- the one where a tree longer than the panel is scrolled to its end → a row's height of space stands under its last action, whose right click opens the menu, and an action dropped on the last one's lower edge goes after it; a tree of three actions does not scroll
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_full_tree_ends_in_space_for_the_menu`
+
+### Add action
+
+- the one where the popup opens in a large and a small window → its categories head their sections in order, and every action type stands once, under its own
+  `Test: crates/sqyre-ui/src/test.rs::action_types_stand_once_each_under_their_category`
+- the one where "loo" is typed → only Control flow shows, and Enter picks Loop and closes the popup; "zzz" says that nothing matches
+  `Test: crates/sqyre-ui/src/test.rs::a_search_of_the_action_types_hides_the_sections_with_no_match`
+- the one where ↓ is pressed twice from Mouse Move, with two types to a row → Image Search is reached in the next section, and with → pressed first, OCR beside it; ↑ from Mouse Move wraps to Navigate Select
+  `Test: crates/sqyre-ui/src/test.rs::the_arrows_cross_the_sections_of_the_action_types`
+- the one where Add action is pressed, "scr" typed and Enter pressed → a Scroll is added and selected, and the popup closes
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::add_action_is_searched_and_added_from_by_keyboard`
 
 ### Action types
 

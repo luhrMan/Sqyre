@@ -10,7 +10,7 @@ use sqyre_ui::{Path, ViewCx as _};
 use super::*;
 use crate::data::images::same_place;
 use crate::test_support::{
-    commit_program, fixture_app, open_data_editor, program_named, select_program,
+    commit_program, fixture_app, open_data_editor, program_named, record_clicks, select_program,
 };
 use crate::view::data::program_path;
 use crate::SqyreApp;
@@ -127,6 +127,21 @@ fn a_look_ends_with_the_selection() {
     app.select(&program_path(program_named(app, "General")));
     harness.run_steps(1);
     assert!(look(&harness).is_none(), "nothing is drawn over it now");
+}
+
+/// The screen has changed while it was recorded.
+#[test]
+fn a_look_ends_with_the_prompt_about_a_recording() {
+    let (mut harness, _dir) = with_an_area();
+    let before = next_picture(&mut harness, None);
+    record_clicks(harness.state_mut(), &[(100, 100)]);
+    assert!(harness.state().macros.asks_about_recording());
+    harness.run_steps(1);
+    let kept = look(&harness).and_then(|look| look.picture);
+    assert!(
+        kept.is_none_or(|kept| kept.id != before.id),
+        "not the screen from before"
+    );
 }
 
 /// A look that fails says why, and is not tried again by itself: the

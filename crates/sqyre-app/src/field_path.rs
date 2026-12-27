@@ -1,13 +1,11 @@
 //! Reading and writing one field of an action or a macro's settings by its
-//! walk segments: references, keys and coordinates.
+//! walk segments: keys and coordinates.
 
 #[cfg(test)]
 mod tests;
 
 use sqyre_bridges::ClickTarget;
-use sqyre_domain::{
-    kind, Action, ColorSource, CoordRef, EntityKind, FieldMut, FieldRef, FieldSpec, Key, Visit,
-};
+use sqyre_domain::{kind, Action, ColorSource, CoordRef, FieldMut, FieldRef, Key, Visit};
 use sqyre_ui::Segment;
 
 /// A value picked for one field of an action's form, to write there: the
@@ -19,8 +17,6 @@ pub(crate) struct FieldEdit {
 }
 
 pub(crate) enum FieldValue {
-    /// A reference, as wire text.
-    Ref(String),
     Keys(Vec<Key>),
     /// A point, a search area or a color, as wire text.
     Place(String),
@@ -30,7 +26,6 @@ impl FieldEdit {
     /// Write the value into `action`. Whether it has the field.
     pub(crate) fn write(&self, action: &mut Action) -> bool {
         match &self.value {
-            FieldValue::Ref(wire) => set_ref_field(&mut action.kind, &self.segments, wire),
             FieldValue::Keys(chord) => set_key_field(&mut action.kind, &self.segments, chord),
             FieldValue::Place(wire) => set_coord_field(&mut action.kind, &self.segments, wire),
         }
@@ -43,7 +38,7 @@ impl FieldEdit {
 fn at<T>(
     fields: &dyn Visit,
     segments: &[Segment],
-    leaf: &dyn Fn(&'static FieldSpec, FieldRef<'_>) -> Option<T>,
+    leaf: &dyn Fn(FieldRef<'_>) -> Option<T>,
 ) -> Option<T> {
     let (Segment::Field(key), rest) = segments.split_first()? else {
         return None;
@@ -54,7 +49,7 @@ fn at<T>(
             return;
         }
         found = match (value, rest) {
-            (value, []) => leaf(spec, value),
+            (value, []) => leaf(value),
             (FieldRef::Rows(rows), [Segment::Index(i), rest @ ..]) if *i < rows.len() => {
                 at(rows.row(*i), rest, leaf)
             }
@@ -118,37 +113,11 @@ fn held_mut(value: FieldMut<'_>) -> FieldMut<'_> {
     }
 }
 
-/// The reference field at `segments` (the walk path below its
-/// action: field keys and row indexes) in `fields`: its kind,
-/// its form label and its current wire text, for the picker.
-/// A reference among a field's alternatives is not one.
-pub(crate) fn ref_field_at(
-    fields: &dyn Visit,
-    segments: &[Segment],
-) -> Option<(EntityKind, &'static str, String)> {
-    at(fields, segments, &|spec, value| match value {
-        FieldRef::Ref(name, kind) => Some((kind, spec.label, name.to_string())),
-        _ => None,
-    })
-}
-
-/// Write `wire` into the reference field at `segments` in
-/// `fields`. Returns whether the field was found.
-fn set_ref_field(fields: &mut dyn Visit, segments: &[Segment], wire: &str) -> bool {
-    at_mut(fields, segments, &|value| match value {
-        FieldMut::Ref(mut name, _) => {
-            name.set(wire.to_string());
-            true
-        }
-        _ => false,
-    })
-}
-
 /// Whether the field at `segments` in `fields` is a key field
 /// (`Some(true)` single key, `Some(false)` chord list), for
 /// the recorder's capture mode.
 pub(crate) fn key_field_at(fields: &dyn Visit, segments: &[Segment]) -> Option<bool> {
-    at(fields, segments, &|_, value| match held(value) {
+    at(fields, segments, &|value| match held(value) {
         FieldRef::Key(_) | FieldRef::OptionalKey(_) => Some(true),
         FieldRef::Keys(_) => Some(false),
         _ => None,
@@ -174,7 +143,7 @@ pub(crate) fn set_key_field(fields: &mut dyn Visit, segments: &[Segment], chord:
 /// What a pick at `segments` in `fields` would take: a point,
 /// an area or a color, by its field kind.
 pub(crate) fn coord_target_at(fields: &dyn Visit, segments: &[Segment]) -> Option<ClickTarget> {
-    at(fields, segments, &|_, value| match held(value) {
+    at(fields, segments, &|value| match held(value) {
         FieldRef::Point(_) => Some(ClickTarget::Point),
         FieldRef::Area(_) => Some(ClickTarget::Area),
         FieldRef::Color(_) => Some(ClickTarget::Color),
@@ -187,7 +156,7 @@ pub(crate) fn area_field_at(
     fields: &dyn Visit,
     segments: &[Segment],
 ) -> Option<CoordRef<kind::SearchArea>> {
-    at(fields, segments, &|_, value| match held(value) {
+    at(fields, segments, &|value| match held(value) {
         FieldRef::Area(area) => Some(area.clone()),
         _ => None,
     })

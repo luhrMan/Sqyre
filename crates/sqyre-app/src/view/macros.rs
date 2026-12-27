@@ -2,12 +2,13 @@
 //! Builders, the Variables view, and the forms on the right.
 
 use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta, TagName};
-use sqyre_persist::Draft;
-use sqyre_theme::Space;
+use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent, Path,
-    ProblemMark, RefOption, Segment, ShowCx, TreeNode, TreeRow, View,
+    ProblemMark, RowRename, Segment, ShowCx, TreeCommands, TreeNode, TreeRow, View,
 };
+
+use crate::name_edit::NameEdit;
 
 /// What the macro page's middle shows (`shell.md`): one of the
 /// centre views, switched at the left panel's foot. A kind exists
@@ -95,58 +96,6 @@ pub struct MacroPageView<'a> {
 pub enum RightFormView<'a> {
     Action(ActionFormView<'a>),
     Variable(VariableFormView<'a>),
-    /// A reference field's picker, its selected part (`shell.md`):
-    /// shown in place of the form while it is open; picking or
-    /// closing it shows the form again.
-    RefPicker(RefPickerView),
-}
-
-/// One reference field's picker, in the right panel: its options
-/// as rows (name order, the current value selected), its field
-/// label as the group title. Picking reports the choice by index
-/// under the field's path and closes back to the form; the app
-/// writes the wire text into the draft when it applies that.
-pub struct RefPickerView {
-    pub label: &'static str,
-    pub current: String,
-    pub options: Vec<RefOption>,
-    pub path: Path,
-}
-
-impl View for RefPickerView {
-    fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let path = self.path.clone();
-        cx.panel_foot(Segment::Field("actions"), |cx| {
-            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Close picker") {
-                cx.intent(Intent::Close(path));
-            }
-        });
-        cx.group_heading(self.label);
-        let current = &self.current;
-        let mut picked: Option<usize> = None;
-        let options = &self.options;
-        // Scrolls the current option into view (lists.md); its
-        // arrow step is not applied — a pick here is a click or
-        // Enter on a row, never an arrow (that would pick and
-        // close the picker mid-browse).
-        let _step = cx.virtual_rows(
-            options.len(),
-            options.iter().position(|option| option.wire == *current),
-            |cx, index| {
-                let option = &options[index];
-                let outcome = cx.option_row_outcome(option, option.wire == *current);
-                if outcome.clicked {
-                    picked = Some(index);
-                }
-                outcome.focused
-            },
-        );
-        if let Some(index) = picked {
-            let path = self.path.child(Segment::Index(index));
-            cx.intent(Intent::Edited(path));
-            cx.intent(Intent::Close(self.path.clone()));
-        }
-    }
 }
 
 /// A tag group's hotkey switch (`global-keys.md`, Hotkey tags).
@@ -272,6 +221,8 @@ pub struct MacroListView<'a> {
     pub selected: Option<EntityId<kind::Macro>>,
     /// The broken macro selected by name, if any.
     pub selected_broken: Option<&'a str>,
+    /// Every macro's name, for the search to suggest.
+    pub names: &'a [String],
     pub query: &'a mut String,
     pub sort: &'a mut sqyre_ui::SortDir,
     /// Groups collapsed for this session, by joined segment keys.
@@ -282,6 +233,10 @@ pub struct MacroListView<'a> {
     pub compact_headers: bool,
     /// The centre view showing now (the left panel foot's tabs).
     pub macro_view: MacroCenterKind,
+    /// The macro whose row is a name field, if any, and what is typed.
+    pub renaming: &'a mut NameEdit<EntityId<kind::Macro>>,
+    /// Whether the name typed may be saved now.
+    pub rename_enabled: bool,
 }
 
 impl View for MacroListView<'_> {
@@ -307,6 +262,7 @@ impl View for MacroListView<'_> {
             .any(|row| matches!(row, MacroListRow::Group { .. }));
         let outcome = cx.search_row(
             "macros",
+            self.names,
             Some(Command::New),
             self.query,
             Some(self.sort),
@@ -406,7 +362,19 @@ impl View for MacroListView<'_> {
             (None, Some(name)) => Some(MacroListNode::Broken(name.to_string())),
             (None, None) => None,
         };
-        let outcome = cx.grouped_rows(&grouped, selected_node);
+        let renamed = self.renaming.of();
+        let rename = renamed.map(|id| RowRename {
+            id: MacroListNode::Macro(id),
+            label: "Macro name",
+            help: super::rename_help(self.rename_enabled),
+            value: &mut self.renaming.text,
+        });
+        let outcome = cx.grouped_rows(&grouped, selected_node, rename);
+        if let Some((id, did)) = renamed.zip(outcome.renamed) {
+            let path = Path::macro_(id);
+            let edited = path.clone();
+            super::follow_rename(cx, self.renaming, did, &path, edited, self.rename_enabled);
+        }
         // A group toggled (its closer, or a click on the header):
         // the session collapse flips and the rows it derives from
         // are recomputed (the `group` edit).
@@ -478,9 +446,8 @@ pub fn broken_path() -> Path {
     Path::root().child(Segment::Field("broken"))
 }
 
-/// Centre: the selected macro's name row, then its
-/// action tree — or, for a macro that does not load, why not and
-/// its one command.
+/// Centre: the selected macro's action tree and its toolbar — or, for a
+/// macro that does not load, why not and its one command.
 pub struct MacroCenterView<'a> {
     pub rows: &'a [TreeRow],
     /// The selected rows, the form's first.
@@ -488,9 +455,11 @@ pub struct MacroCenterView<'a> {
     /// What a run of this macro highlights.
     pub run: sqyre_ports::HighlightSnapshot,
     pub macro_path: Path,
-    pub rename_text: &'a mut String,
-    /// Whether Rename may run (the app's enablement table).
-    pub rename_enabled: bool,
+    pub run_button: RunButton,
+    /// Whether the macro may change now.
+    pub may_change: bool,
+    /// What Undo and Redo would do now, for the tree's menu.
+    pub undo: UndoState,
     /// A delete awaiting confirmation: its path and prompt message.
     pub confirm_delete: Option<(Path, String)>,
     /// A selected macro that does not load: its name and load error.
@@ -512,6 +481,35 @@ pub struct MacroCenterView<'a> {
     pub ai: AiBuilderView<'a>,
     /// While recording: how many events were captured so far.
     pub recording_events: Option<usize>,
+}
+
+/// The tree toolbar's Run, which is Stop while a macro runs (`shell.md`).
+#[derive(Clone, Copy, Debug)]
+pub struct RunButton {
+    /// A macro runs, this one or another.
+    pub running: bool,
+    pub can_run: bool,
+    /// Run has a halo while it can be pressed (a setting).
+    pub glow: bool,
+}
+
+impl RunButton {
+    /// The button for the macro at `path`.
+    fn show(self, cx: &mut ShowCx<'_>, path: &Path) {
+        let (pressed, command) = if self.running {
+            let stop = cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop");
+            (stop, Command::StopRun)
+        } else {
+            let tip = "Select a runnable macro";
+            (
+                cx.run_button(self.can_run, self.glow, tip),
+                Command::RunMacro,
+            )
+        };
+        if pressed {
+            cx.intent(Intent::Run(path.clone(), command));
+        }
+    }
 }
 
 /// Centre, AI Macro Builder view: describe the macro, generate a
@@ -678,6 +676,9 @@ impl View for VariableFormView<'_> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreePopup {
     AddAction,
+    /// The same popup, whose pick goes to the macro's end whatever is
+    /// selected: the tree's menu opens it.
+    AddActionAtEnd,
     Delays,
     Hotkey,
     Tags,
@@ -696,6 +697,7 @@ impl TreePopup {
     pub fn path(self) -> Path {
         Path::named(match self {
             TreePopup::AddAction => "add-action",
+            TreePopup::AddActionAtEnd => "add-action-at-end",
             TreePopup::Delays => "delays",
             TreePopup::Hotkey => "hotkey",
             TreePopup::Tags => "tags",
@@ -704,15 +706,21 @@ impl TreePopup {
 
     /// The popup `path` asks to open.
     pub fn from_path(path: &Path) -> Option<Self> {
-        [Self::AddAction, Self::Delays, Self::Hotkey, Self::Tags]
-            .into_iter()
-            .find(|popup| popup.path() == *path)
+        [
+            Self::AddAction,
+            Self::AddActionAtEnd,
+            Self::Delays,
+            Self::Hotkey,
+            Self::Tags,
+        ]
+        .into_iter()
+        .find(|popup| popup.path() == *path)
     }
 
     /// The button's name.
     fn label(self) -> &'static str {
         match self {
-            TreePopup::AddAction => "Add action",
+            TreePopup::AddAction | TreePopup::AddActionAtEnd => "Add action",
             TreePopup::Delays => "Delays",
             TreePopup::Hotkey => "Hotkey",
             TreePopup::Tags => "Tags",
@@ -721,7 +729,7 @@ impl TreePopup {
 
     fn icon(self) -> ActionIconSpec {
         ActionIconSpec::Glyph(match self {
-            TreePopup::AddAction => glyph::PLUS,
+            TreePopup::AddAction | TreePopup::AddActionAtEnd => glyph::PLUS,
             TreePopup::Delays => glyph::TIMER,
             TreePopup::Hotkey => glyph::COMMAND,
             TreePopup::Tags => glyph::TAG,
@@ -730,7 +738,7 @@ impl TreePopup {
 
     fn kind(self) -> sqyre_ui::ButtonKind {
         match self {
-            TreePopup::AddAction => sqyre_ui::ButtonKind::Create,
+            TreePopup::AddAction | TreePopup::AddActionAtEnd => sqyre_ui::ButtonKind::Create,
             TreePopup::Delays | TreePopup::Hotkey | TreePopup::Tags => {
                 sqyre_ui::ButtonKind::Neutral
             }
@@ -795,21 +803,6 @@ impl View for MacroCenterView<'_> {
             return;
         }
         let macro_path = self.macro_path.clone();
-        let help = super::rename_help(self.rename_enabled);
-        cx.text_edit(
-            "Macro name",
-            help,
-            &mut *self.rename_text,
-            0,
-            |cx, entry| {
-                if entry.changed {
-                    cx.intent(Intent::Edited(macro_path.clone()));
-                }
-                if entry.submitted && self.rename_enabled {
-                    cx.intent(Intent::Run(macro_path.clone(), Command::Rename));
-                }
-            },
-        );
         if let Some((path, message)) = &self.confirm_delete {
             cx.delete_prompt(path, message);
         }
@@ -819,44 +812,45 @@ impl View for MacroCenterView<'_> {
         }
         // The tree's own button area (`layout.md`): pinned at
         // the centre's foot, shown before the tree's scroll
-        // area fills the panel, so Add/Record are always
+        // area fills the panel, so its buttons are always
         // visible. Its popups open over the tree.
         if !macro_path.is_root() {
             let popup = &mut *self.popup;
             let meta = &mut self.meta;
             let dirty = self.meta_dirty;
+            let run = self.run_button;
+            let adding = if *popup == Some(TreePopup::AddActionAtEnd) {
+                TreePopup::AddActionAtEnd
+            } else {
+                TreePopup::AddAction
+            };
             let base = match self.selected_rows.first() {
-                Some(row) => row.path(),
-                None => macro_path.clone(),
+                Some(row) if adding == TreePopup::AddAction => row.path(),
+                _ => macro_path.clone(),
             };
             cx.panel_foot(Segment::Field("tree-actions"), |cx| {
-                cx.horizontal(|cx| {
+                // Scrolls sideways where the panel is too narrow.
+                cx.horizontal_scrolled(|cx| {
+                    run.show(cx, &macro_path);
+                    cx.row_separator();
                     let mut picked = false;
                     let add = cx.child_path(Segment::Field("add-action"));
-                    TreePopup::AddAction.show(cx, &add, popup, |cx| {
-                        cx.horizontal_wrapped(|cx| {
-                            for meta in sqyre_domain::action_type_table() {
-                                let icon = ActionIconSpec::for_type(meta.action_type);
-                                if cx.icon_button(icon, meta.label) {
-                                    let path = base.child(Segment::Named(meta.label));
-                                    cx.intent(Intent::Run(path, Command::New));
-                                    picked = true;
-                                }
-                            }
-                        });
+                    adding.show(cx, &add, popup, |cx| {
+                        if let Some(action_type) = cx.action_type_picker() {
+                            let path = base.child(Segment::Named(action_type.label()));
+                            cx.intent(Intent::Run(path, Command::New));
+                            picked = true;
+                        }
                     });
                     if picked {
                         *popup = None;
-                    }
-                    if cx.icon_button(ActionIconSpec::Glyph(glyph::CLIPBOARD), "Paste") {
-                        cx.request_paste();
                     }
                     if cx.record_button("Record", true, "") {
                         let path = cx.child_path(Segment::Field("record-start"));
                         cx.intent(Intent::Edited(path));
                     }
-                    cx.space(Space::Lg);
                     if let Some(draft) = meta {
+                        cx.space_before_last(TreePopup::SETTINGS.len());
                         for (setting, section) in TreePopup::SETTINGS {
                             let id = macro_settings_path().child(Segment::Named(section));
                             setting.show(cx, &id, popup, |cx| {
@@ -869,7 +863,14 @@ impl View for MacroCenterView<'_> {
             });
         }
         let rows = self.rows;
-        let outcome = cx.tree_view(rows, &self.selected_rows, &self.run);
+        let commands = (!macro_path.is_root()).then(|| TreeCommands {
+            blocked: (!self.may_change).then_some(super::CHANGE_BLOCKED),
+            steps: super::history_steps(&self.undo)
+                .into_iter()
+                .filter_map(|(step, does)| Some((step, does?)))
+                .collect(),
+        });
+        let outcome = cx.tree_view(rows, &self.selected_rows, &self.run, commands.as_ref());
         match outcome.selected[..] {
             [] => {}
             // The selected one too: its form may stand behind the
@@ -913,9 +914,22 @@ impl View for MacroCenterView<'_> {
                 sqyre_ui::TreeMenuPick::Delete(id) => {
                     cx.intent(Intent::Run(Path::action(id), Command::Delete));
                 }
+                sqyre_ui::TreeMenuPick::PasteAt(row) => paste_here(cx, &row.path()),
+                sqyre_ui::TreeMenuPick::PasteAtEnd => paste_here(cx, &macro_path),
+                sqyre_ui::TreeMenuPick::AddAtEnd => {
+                    cx.intent(Intent::Open(TreePopup::AddActionAtEnd.path()));
+                }
+                sqyre_ui::TreeMenuPick::Step(step) => cx.intent(step.intent()),
             }
         }
     }
+}
+
+/// Paste where `path` says: by the tree row it is of, or at the end of the
+/// macro.
+fn paste_here(cx: &mut ShowCx<'_>, path: &Path) {
+    cx.intent(Intent::Edited(path.child(Segment::Field("paste-here"))));
+    cx.request_paste();
 }
 
 /// Right: the selected action's form over its draft, with the

@@ -13,7 +13,7 @@ use sqyre_ui::{name_matches, Path, ProblemMark, SortDir};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
-use crate::catalog::place_named;
+use crate::catalog::{place_named, suggestions};
 use crate::core::Core;
 use crate::view::data::{
     program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
@@ -36,7 +36,11 @@ pub(super) struct Lists {
 struct Open {
     /// Filtered and ordered, the programs that do not load last.
     programs: Vec<ProgramListRow>,
+    /// Every program's name, for the search to suggest.
+    program_names: Vec<String>,
     entities: Vec<DataEntityRow>,
+    /// The names of all that the tab could list.
+    entity_names: Vec<String>,
     /// The entity row under the pointer.
     hovered: Option<Path>,
     /// The problems generation the marks of the rows are from, once they
@@ -49,6 +53,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) programs: ProgramListView<'a>,
     pub(crate) entities: &'a [DataEntityRow],
     pub(crate) hovered: &'a mut Option<Path>,
+    pub(crate) names: &'a [String],
     pub(crate) query: &'a mut String,
     pub(crate) sort: Option<&'a mut SortDir>,
 }
@@ -153,6 +158,10 @@ impl Lists {
         let all = searching || core.settings.value.ui.show_empty_program_headers;
         let primary = core.library.primary;
         let programs = library.programs();
+        let names = programs.entries().map(|(_, name, _)| name.as_str());
+        let broken = library.broken_programs().iter();
+        let broken = broken.map(|b| b.name().as_str());
+        self.open.program_names = suggestions(names.chain(broken));
         let mut loaded: Vec<ProgramListRow> = programs
             .entries()
             .filter(|(_, name, _)| !searching || name_matches(&self.program_query, name.as_str()))
@@ -213,6 +222,9 @@ impl Lists {
         let Some((program_name, program)) = library.programs().by_id(program_id) else {
             return;
         };
+        let bucket = active_bucket(program, core.library.primary);
+        let listed = entities_of(program, kind, bucket);
+        self.open.entity_names = suggestions(listed.iter().map(|(_, name)| *name));
         let matches = |name: &str| query.trim().is_empty() || name_matches(query, name);
         let row = |entity: DataSelection, name: &str| DataEntityRow {
             path: entity.path(program_id),
@@ -253,8 +265,7 @@ impl Lists {
             | ProgramEntityKind::Mask
             | ProgramEntityKind::Atlas
             | ProgramEntityKind::OverlayButton => {
-                let bucket = active_bucket(program, core.library.primary);
-                let mut listed = entities_of(program, kind, bucket);
+                let mut listed = listed;
                 listed.retain(|(_, name)| matches(name));
                 if self.entity_sorts[index] == SortDir::Descending {
                     listed.reverse();
@@ -267,6 +278,7 @@ impl Lists {
 
     pub(super) fn clear_entities(&mut self) {
         self.open.entities.clear();
+        self.open.entity_names.clear();
     }
 
     /// Mark every row with the problems at it, when they changed.
@@ -318,12 +330,14 @@ impl Lists {
                 programs: &self.open.programs,
                 selected: selection.program,
                 selected_broken: selection.broken.as_ref().map(EntityName::as_str),
+                names: &self.open.program_names,
                 query: &mut self.program_query,
                 sort: &mut self.program_sort,
                 tab,
             },
             entities: &self.open.entities,
             hovered: &mut self.open.hovered,
+            names: &self.open.entity_names,
             query: &mut self.entity_queries[at],
             sort,
         }

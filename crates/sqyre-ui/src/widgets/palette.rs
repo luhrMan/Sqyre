@@ -7,8 +7,9 @@ use super::drawn::Points;
 use super::icon::{action_icon, texture_icon};
 use crate::view::{PaletteRowView, Rest};
 
-/// Rows painted at once (the rest scroll with the selection).
-const VISIBLE_ROWS: usize = 8;
+/// Rows shown at once, in the palette and in a completion menu (the rest
+/// scroll with the selection).
+pub(super) const VISIBLE_ROWS: usize = 8;
 
 /// Paint the row window around `selected`; returns the clicked
 /// row's index into `rows`, if any.

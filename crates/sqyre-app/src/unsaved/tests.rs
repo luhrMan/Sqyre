@@ -9,8 +9,8 @@ use super::Answer;
 use crate::macros::MacroEdits;
 use crate::test_support::{
     answer, app_with_macro, commit_item, commit_program, data_view, edit_action, edit_data,
-    edit_macro_settings, edit_yaml, fixture_app, insert_action, macros_view, select_program,
-    set_global_delay, tagged_macro,
+    edit_macro_settings, edit_yaml, fixture_app, insert_action, macro_named, macros_view,
+    open_rename, select_program, set_global_delay, tagged_macro, typed_name,
 };
 use crate::view::data::DataSelection;
 use crate::view::macros::{MacroCenterKind, TreePopup};
@@ -57,7 +57,8 @@ fn show_yaml(app: &mut SqyreApp) {
 fn a_typed_name_is_asked_about() {
     let (mut app, _dir, farm, _) = app_with_macro();
     app.sync_forms();
-    *macros_view(&mut app).name = "Barn".to_string();
+    open_rename(&mut app, farm);
+    *typed_name(&mut app) = "Barn".to_string();
     let away = Intent::Select(PageKind::Data.path());
     app.apply(vec![away.clone()]);
     assert_eq!(
@@ -88,12 +89,13 @@ fn a_space_after_a_saved_name_stays_and_is_no_edit() {
     let game = commit_program(&mut app, "Game");
     let gem = commit_item(&mut app, game, "Gem");
     app.sync_forms();
-    macros_view(&mut app).name.push(' ');
+    open_rename(&mut app, farm);
+    typed_name(&mut app).push(' ');
     app.sync_forms();
-    assert_eq!(macros_view(&mut app).name, "Farm ");
-    macros_view(&mut app).name.push_str("Two");
+    assert_eq!(typed_name(&mut app), "Farm ");
+    typed_name(&mut app).push_str("Two");
     app.sync_forms();
-    assert_eq!(macros_view(&mut app).name, "Farm Two");
+    assert_eq!(typed_name(&mut app), "Farm Two");
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     answer(&mut app, Answer::Save);
     let library = app.core.library.handle.library();
@@ -113,10 +115,11 @@ fn a_space_after_a_saved_name_stays_and_is_no_edit() {
 /// A name that is taken asks its own question; the user stays with it.
 #[test]
 fn a_save_that_does_not_land_stays() {
-    let (mut app, _dir, _, _) = app_with_macro();
+    let (mut app, _dir, farm, _) = app_with_macro();
     tagged_macro(&mut app, "Barn", &[]);
     app.sync_forms();
-    *macros_view(&mut app).name = "Barn".to_string();
+    open_rename(&mut app, farm);
+    *typed_name(&mut app) = "Barn".to_string();
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     answer(&mut app, Answer::Save);
     assert_eq!(app.page, PageKind::Macros);
@@ -343,8 +346,8 @@ fn the_yaml_builder_offers_a_blank_macro_to_import() {
     harness.click_label("Import");
     harness.run_steps(2);
     assert_eq!(global_delay(harness.state(), "New Macro"), 7);
-    let name = EntityName::<kind::Macro>::new("New Macro");
-    assert_eq!(macros_view(harness.state_mut()).name, name.as_str());
+    let made = macro_named(harness.state(), "New Macro");
+    assert_eq!(harness.state().macros.selected(), Some(made));
 }
 
 /// An overlay button moved to another macro is a new button, so the edits

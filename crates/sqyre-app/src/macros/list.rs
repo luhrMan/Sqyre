@@ -1,5 +1,5 @@
-//! The macro list: its rows and groups, its search and order, the name
-//! being typed over the selected macro's, and new and duplicated macros.
+//! The macro list: its rows and groups, its search and order, the row
+//! being renamed, and new and duplicated macros.
 
 #[cfg(test)]
 mod tests;
@@ -13,6 +13,7 @@ use sqyre_persist::{Library, ListSort, Op, Retained, Settings, UiSettings};
 use sqyre_ui::{name_matches, Path, Problem, ProblemMark, SortDir};
 
 use super::{saved_problems, MacroId, Selection};
+use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
@@ -32,13 +33,15 @@ pub(super) struct MacroList {
 #[derive(Default)]
 struct Open {
     macros: Vec<Listed>,
+    /// Every macro's name, those that do not load last.
+    names: Vec<String>,
     /// `macros` filtered, grouped by tag path and ordered, with the ones
     /// that do not load.
     rows: Vec<MacroListRow>,
     /// The problems generation the marks of `rows` are from, once they
     /// have any.
     marked: Option<u64>,
-    /// The selected macro's name being typed.
+    /// The selected macro's name being typed, in its row.
     name: NameEdit<MacroId>,
 }
 
@@ -129,6 +132,9 @@ impl MacroList {
             tags: macro_.meta.tags.clone(),
         });
         self.open.macros = listed.collect();
+        let loaded = self.open.macros.iter().map(|listed| listed.name.as_str());
+        let broken = library.broken_macros().iter().map(|b| b.name().as_str());
+        self.open.names = suggestions(loaded.chain(broken));
     }
 
     /// Whether macro `id` can run.
@@ -416,12 +422,50 @@ impl MacroList {
         }
     }
 
-    /// Keep the name field on the selected macro.
-    pub(super) fn sync_name(&mut self, library: &Library, selected: Option<MacroId>) {
-        let found = selected.and_then(|id| Some((id, library.macros().by_id(id)?.0)));
-        match found {
-            Some((id, name)) => self.open.name.follow(id, name.as_str()),
-            None => self.open.name.close(),
+    /// Show the row of macro `id`: a search that hides it is cleared, and
+    /// the groups around it open.
+    pub(super) fn reveal(&mut self, data: &LibraryData, id: MacroId) {
+        let at = |rows: &[MacroListRow]| {
+            let mut rows = rows.iter();
+            rows.position(|row| matches!(row, MacroListRow::Macro { id: of, .. } if *of == id))
+        };
+        if at(&self.open.rows).is_none() {
+            self.query.clear();
+            self.rebuild_rows(data);
+        }
+        let above = at(&self.open.rows).map_or(&[][..], |at| &self.open.rows[..at]);
+        let mut inside = usize::MAX;
+        for row in above.iter().rev() {
+            if let MacroListRow::Group { key, depth, .. } = row {
+                if *depth < inside {
+                    self.collapsed.remove(key);
+                    inside = *depth;
+                }
+            }
+        }
+        self.rebuild_rows(data);
+    }
+
+    /// Make the row of macro `id` a field with its name.
+    pub(super) fn open_name(&mut self, library: &Library, id: MacroId) {
+        if let Some((name, _)) = library.macros().by_id(id) {
+            self.open.name.follow(id, name.as_str());
+        }
+    }
+
+    /// Show the name in its row again, dropping what was typed.
+    pub(super) fn close_name(&mut self) {
+        self.open.name.close();
+    }
+
+    /// Keep the name field on the row of `shown`, the selected macro while
+    /// the list shows, and close it for any other.
+    pub(super) fn sync_name(&mut self, library: &Library, shown: Option<MacroId>) {
+        match self.renamed() {
+            Some(id) if shown == Some(id) && library.macros().by_id(id).is_some() => {
+                self.open_name(library, id);
+            }
+            _ => self.close_name(),
         }
     }
 
@@ -435,11 +479,6 @@ impl MacroList {
         self.open.name.is_dirty()
     }
 
-    /// Take back what was typed as the name.
-    pub(super) fn revert_name(&mut self) {
-        self.open.name.revert();
-    }
-
     /// Renaming macro `id` to what was typed, when that is another name.
     pub(super) fn renaming(&self, library: &Library, id: MacroId) -> Option<PendingRename> {
         let to = EntityName::<kind::Macro>::new(self.open.name.text.trim().to_string());
@@ -447,25 +486,28 @@ impl MacroList {
         (current.as_str() != to.as_str()).then_some(PendingRename::Macro { id, to })
     }
 
-    /// The list, and the text of the name field beside it.
+    /// The list. `may_rename` is whether a name typed may be saved.
     pub(super) fn view<'a>(
         &'a mut self,
         selection: &'a Selection,
         macro_view: MacroCenterKind,
         hotkey_tags: &'a mut Vec<TagName>,
         compact_headers: bool,
-    ) -> (MacroListView<'a>, &'a mut String) {
-        let list = MacroListView {
+        may_rename: bool,
+    ) -> MacroListView<'a> {
+        MacroListView {
             macros: &self.open.rows,
             selected: selection.loaded,
             selected_broken: selection.broken.as_ref().map(EntityName::as_str),
+            names: &self.open.names,
             query: &mut self.query,
             sort: &mut self.sort,
             collapsed: &mut self.collapsed,
             hotkey_tags,
             compact_headers,
             macro_view,
-        };
-        (list, &mut self.open.name.text)
+            renaming: &mut self.open.name,
+            rename_enabled: may_rename,
+        }
     }
 }

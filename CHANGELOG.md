@@ -16,11 +16,15 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Pick a search area's cells right on the screen, in an action or when a Prompt asks: click or drag over them, and press Esc when done. Picked cells are filled in see-through gold.
 - Scroll: turning the mouse wheel is an action of its own.
 - Point at a point or a search area anywhere it is named, in a list, a field or an action, to see where it is on the screen.
+- After recording a macro, point at a recorded move or point, or at the nearby point offered instead, to see where it is, in a close-up and on the desktop.
 - The markers on points and search areas blink, in Sqyre and on the desktop, so they are easier to spot.
 - On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
 - A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
 - Every action that keeps a macro from running, or names an unknown variable, is marked in the action list with the reason, and so are each action it is inside and its macro in the macro list.
+- Right-click the empty space in the action tree, or hold a finger on it, to add an action, paste, undo or redo. What you add or paste there goes to the end of the macro.
 - Undo and Redo say what they did in the toolbar's status line, and their tooltips say what they would do.
+- Search boxes suggest the names in their list as you type.
+- Boxes that add tags or items suggest the ones you already use.
 - What's new: these notes show in Settings, under Data, and with every update before you install it.
 
 ### Changed
@@ -33,6 +37,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.
 - Selecting something whose details show on the right opens the right panel if it is closed.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
+- Every list you pick from opens as a small window with a search box, ready to type in. A Run macro's macro is picked this way too.
+- Tooltips, menus and other popups keep clear of the window's edges.
+- Add action has a search box, ready to type in, and lists every action by name and color, in groups: mouse and keyboard, detection and so on. Pick with the arrow keys and Enter, or a click.
+- Scrolled to its end, a long action tree leaves room under its last action to right-click.
 - Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.
 - An Image Search shows its items as icons, grouped by tag: green for tags it includes, red for tags it excludes. Click an item to drop it.
 - Tag filters are green or red. Click one to switch between including and excluding, right-click to remove it, and pick from your items' tags as you type.
@@ -45,7 +53,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Focus Window waits until its window is really in front before the macro goes on.
 - Pause is now part of Wait, and While is now part of Loop.
 - With no hotkey tag chosen, every macro hotkey works.
-- The toolbar is two rows: pages, then commands with a button at each end for the panel on that side. The side panels slide open and shut, and a double click on a panel's edge closes it.
+- The toolbar is two rows: pages, then a button at each end for the panel on that side, with Undo and Redo beside the right one. The side panels slide open and shut, and a double click on a panel's edge closes it.
+- Run is on the action tree's own toolbar, at its left end; Delays, Hotkey and Tags are at its right end. While a macro runs, clicking the Sqyre shield stops it from any page.
+- Cut, Paste and Copy stand side by side in the right-click menu of an action. Paste there goes by the action you clicked. The Paste button is gone from the toolbar.
+- Rename a macro right in the macro list: double-click it, or right-click it and pick Rename. A new macro is ready to be named the same way.
 - Forms have no Revert button. Leaving a form with unsaved changes, or quitting, asks whether to save or discard them.
 - The YAML builder has a Save button in place of Apply, and always shows the macro as it is saved.
 - Save buttons glow yellow while there is something to save.

@@ -39,7 +39,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - A search area is drawn over the live screen, close up: about a quarter of its size shows on each side, and at least 320 pixels across where the monitor has them. A hairline box marks the area, which is what is searched.
 - A point is drawn over the live screen the same way, with a thin marker on it and 320 pixels of screen across. Clicking or dragging in the preview places it on the pixel under the pointer.
-- Opening a search area or a point, or choosing cells in a run's Prompt, looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. No look starts while a macro runs, unless its Prompt is waiting.
+- Opening a search area or a point, or choosing cells in a run's Prompt, looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. The prompt about a recording looks anew too. No look starts while a macro runs, unless its Prompt is waiting.
 - A look that fails says why, keeps the last picture, and is not tried again until it is asked for. For a monitor that is not connected there is no picture, never another monitor's screen.
 - The area's saved example image, when it has one, is painted inside the box. Once the box is moved or resized the screen shows there instead, since the saved image is of the saved place.
 - A tooltip pictures a point or a search area the same way, without handles, with the point's coordinates or the area's size beside it; an area's chosen cells are filled in. An area with a saved example image, and no cells chosen, shows that image instead and needs no look. Several places of one action stand under each other. A variable, a place that is not there, and one with an expression for a coordinate have no picture.
@@ -183,6 +183,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_place_on_a_missing_monitor_shows_no_screen_and_says_so`
 - the one where Zone is no longer selected → its look is gone, so opening it again looks anew
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_look_ends_with_the_selection`
+- the one where Zone's monitor was looked at and a recording then ends in its prompt → that look is gone, so a place in the prompt looks anew
+  `Test: crates/sqyre-app/src/monitor_looks/tests.rs::a_look_ends_with_the_prompt_about_a_recording`
 - the one where only the box's left edge is changed → it is no longer the saved place, so its saved image is not shown
   `Test: crates/sqyre-app/src/monitor_looks/tests.rs::the_saved_place_is_told_from_a_moved_one`
 

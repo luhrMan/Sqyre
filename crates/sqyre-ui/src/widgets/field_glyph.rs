@@ -91,7 +91,6 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Left" => regular::ARROW_LINE_LEFT,
         "Log image edge" | "Record move min distance" => regular::RULER,
         "Macro" => regular::FLOW_ARROW,
-        "Macro name" => regular::CURSOR_TEXT,
         "Macro sort" | "State" => regular::ARROWS_DOWN_UP,
         "Mask" => regular::CIRCLE_HALF,
         "Match" => regular::CHECK_CIRCLE,

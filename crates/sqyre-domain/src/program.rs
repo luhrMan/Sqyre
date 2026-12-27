@@ -605,6 +605,7 @@ pub struct ProgramMeta {
     /// Macro tags whose hotkeys work while the program is in front, beside
     /// the program's own name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[field(kind = Tags(crate::EntityKind::Macro))]
     pub tags: Vec<TagName>,
 }
 

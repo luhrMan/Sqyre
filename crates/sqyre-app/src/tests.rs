@@ -228,7 +228,6 @@ fn accessible_names_over_the_root_and_macros_page() {
         "Search macros",
         "Sorted macros A to Z",
         "New macros",
-        "Macro name",
         "Blur",
         "Decrease Tolerance",
         "Increase Tolerance",
@@ -254,27 +253,6 @@ fn accessible_names_over_the_root_and_macros_page() {
     assert!(
         harness.has_label_contains("Farm"),
         "macros page still shows"
-    );
-}
-
-/// The macro's name field is one bordered pair, as a form's fields
-/// are (`layout.md`): its icon, then its text box, on one row.
-#[test]
-fn the_macro_name_field_is_a_pair_led_by_its_icon() {
-    let (app, _dir, _, _) = app_with_macro();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    assert!(!harness.has_label("Name:"), "no text label beside the box");
-    let mut name = harness.label_rects("Macro name");
-    name.sort_by(|a, b| a[0].total_cmp(&b[0]));
-    let [icon, editor] = name[..] else {
-        panic!("an icon and a text box: {name:?}");
-    };
-    assert!(icon[2] < editor[0], "icon, text box: {icon:?} {editor:?}");
-    let centre = |r: [f32; 4]| (r[1] + r[3]) / 2.0;
-    assert!(
-        (centre(icon) - centre(editor)).abs() < 1.0,
-        "one vertical centre: {icon:?} vs {editor:?}"
     );
 }
 
@@ -458,16 +436,21 @@ fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let rect = |label: &str| harness.label_rect(label).expect(label);
-    let (left, run, right) = (
-        rect("Hide left panel"),
-        rect("Run"),
-        rect("Hide right panel"),
-    );
+    let (left, right) = (rect("Hide left panel"), rect("Hide right panel"));
     assert!(left[0] < 20.0 && right[2] > 1180.0, "{left:?} {right:?}");
-    assert!((left[1] - run[1]).abs() < 1.0 && (run[1] - right[1]).abs() < 1.0);
-    assert!(rect("Data Editor")[3] <= run[1], "the tabs stand above");
+    assert!((left[1] - right[1]).abs() < 1.0, "{left:?} {right:?}");
+    assert!(rect("Data Editor")[3] <= left[1], "the tabs stand above");
+    // Undo, Redo and the toggle side by side, whatever the status says.
+    let (undo, redo) = (rect("Undo"), rect("Redo"));
+    let width = undo[2] - undo[0];
+    for (before, after) in [(undo, redo), (redo, right)] {
+        assert!((before[1] - after[1]).abs() < 1.0, "{before:?} {after:?}");
+        let gap = after[0] - before[2];
+        assert!((0.0..width).contains(&gap), "{before:?} {after:?}");
+    }
     let status = harness.rects_containing("too long to fit");
-    assert!(status[0][2] <= right[0], "{status:?} before {right:?}");
+    assert!(left[2] <= status[0][0], "{status:?} after {left:?}");
+    assert!(status[0][2] <= undo[0], "{status:?} before {undo:?}");
 }
 
 /// A problem at a deep action marks its tree ancestors and its
@@ -1025,11 +1008,13 @@ fn the_undo_and_redo_tooltips_name_their_steps() {
     assert!(harness.has_label("Redo: added macro Bake"));
 }
 
-/// With no macro selected, Run is disabled and its tooltip says why
+/// With a macro that cannot run, Run is disabled and its tooltip says why
 /// (surfaces.md).
 #[test]
 fn the_disabled_run_button_says_why() {
-    let (app, _dir) = fixture_app();
+    // Its Image Search has nothing to search for.
+    let (app, _dir, _, _) = app_with_macro();
+    assert!(!app.macros.selected_can_run());
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.hover_label("Run");

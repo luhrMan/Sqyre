@@ -8,7 +8,7 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_item, commit_program, commit_variant, data_view, first_macro,
-    fixture_app, macro_named, macros_view, tagged_macro,
+    fixture_app, macro_named, macros_view, open_rename, tagged_macro, typed_name,
 };
 use crate::view::data::{program_path, DataSelection};
 use crate::view::overlays::replace_path;
@@ -18,6 +18,8 @@ use crate::view::PageKind;
 fn rename_keeps_selection() {
     let (app, _dir, macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    open_rename(harness.state_mut(), macro_id);
+    harness.run_steps(2);
     harness.type_into_text_box("Macro name", "2");
     harness.run();
     let name_of = |app: &crate::SqyreApp| {
@@ -199,9 +201,11 @@ fn renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites() {
     {
         let state = harness.state_mut();
         state.macros.select_macro(&state.core, farm_id);
-        *macros_view(state).name = "bake".to_string();
-        state.apply(vec![Intent::Run(Path::macro_(farm_id), Command::Rename)]);
+        open_rename(state, farm_id);
     }
+    harness.run_steps(2);
+    *typed_name(harness.state_mut()) = "bake".to_string();
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     let state = harness.state();
     let pending = state.pending_replace.as_ref().expect("the prompt opens");
@@ -601,7 +605,8 @@ fn a_name_typed_in_other_capitals_is_saved_with_them() {
     // Each kind's name once it was entered, and whether it is still unsaved.
     let mut entered = Vec::new();
     harness.run_steps(2);
-    macros_view(harness.state_mut()).name.clear();
+    open_rename(harness.state_mut(), farm);
+    typed_name(harness.state_mut()).clear();
     enter(&mut harness, "Macro name", "FARM");
     let app = harness.state();
     let macros = app.core.library.handle.library().macros();

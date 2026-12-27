@@ -20,9 +20,9 @@ use crate::layout::{FieldColumns, FieldSpan};
 use crate::path::Segment;
 use crate::problem::ProblemMark;
 use crate::view::{RefOption, ShowCx};
+use crate::widgets;
 use crate::widgets::coord::{area_preview, AreaCanvas, AreaGeometry};
 use crate::widgets::icon::{glyph, ActionIconSpec};
-use crate::widgets::{self, Choice};
 
 impl ShowCx<'_> {
     /// Render a saved value's fields as a form, editing it in place.
@@ -409,7 +409,9 @@ fn generic_edit(
             });
             row.vertical(|cx| edit_value(cx, spec, field))
         }),
-        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, problem, value),
+        FieldMut::Tags(value) => {
+            tags_edit(cx, spec.label, spec.help, problem, tags_of(spec), value)
+        }
         FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, problem, value),
         field => form_pair(cx, spec.label, spec.help, problem, |row| {
             edit_value(row, spec, field)
@@ -417,21 +419,31 @@ fn generic_edit(
     })
 }
 
-/// A field that holds tags: its entry box in the field's pair, then
-/// one pill for each, wrapping (`fields.md`).
+/// What the tags in `spec`'s field are on.
+fn tags_of(spec: &FieldSpec) -> EntityKind {
+    match spec.kind {
+        FieldKind::Tags(kind) => kind,
+        _ => EntityKind::Of(ProgramEntityKind::Item),
+    }
+}
+
+/// A field that holds tags of `kind`: its entry box in the field's pair,
+/// then one pill for each, wrapping (`fields.md`).
 pub(crate) fn tags_edit(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
     problem: Option<&ProblemMark>,
+    kind: EntityKind,
     value: &mut Vec<TagName>,
 ) -> bool {
     let parse = |part: &str| Some(TagName::new(part)).filter(|tag| !tag.key().is_empty());
     cx.horizontal_wrapped(|row| {
         let theme = row.theme();
         let added = form_pair(row, label, help, problem, |row| {
-            let offers = widgets::Offers::Nothing;
-            widgets::list_entry(row.ui(), label, TAG_HINT, value, offers, parse, TagName::eq)
+            let (ui, rest) = row.split();
+            let offers = widgets::Offers::Tags(rest.cx.known_tags(kind));
+            widgets::list_entry(ui, label, TAG_HINT, value, offers, parse, TagName::eq)
         });
         widgets::pill::removable_pills(row.ui(), theme, value, TagName::as_str) || added
     })
@@ -450,11 +462,12 @@ fn tag_filters_edit(
 ) -> bool {
     let parse = |part: &str| Some(TagFilter::new(part)).filter(|filter| !filter.is_blank());
     let same = |held: &TagFilter, new: &TagFilter| held.tag() == new.tag();
+    let items = EntityKind::Of(ProgramEntityKind::Item);
     cx.horizontal_wrapped(|row| {
         let theme = row.theme();
         let added = form_pair(row, spec.label, spec.help, problem, |row| {
             let (ui, rest) = row.split();
-            let offers = widgets::Offers::Tags(rest.cx.item_tags());
+            let offers = widgets::Offers::TagFilters(rest.cx.known_tags(items));
             widgets::list_entry(ui, spec.label, TAG_HINT, value, offers, parse, same)
         });
         widgets::pill::filter_pills(row.ui(), theme, value) || added
@@ -598,39 +611,31 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             changed
         }
         FieldMut::Ref(mut value, kind) => {
-            // The picker is this field's selected part: it shows
-            // in the right panel where its depth puts it
-            // (`shell.md`), opened by the row's picker button;
-            // the text itself stays editable here. Editor and
-            // picker are one bordered pair (`layout.md`).
+            // Its picker hangs from the row's picker button; the text
+            // itself stays editable here. Editor and picker are one
+            // bordered pair (`layout.md`).
             let mut text = value.as_str().to_string();
             // A program reference leads its editor with that
             // program's saved icon when it has one (`fields.md`).
             let program = (kind == EntityKind::Program)
                 .then(|| NameKey::of(text.trim()))
                 .filter(|key| !key.is_empty());
-            let changed;
-            let open;
-            {
-                let (ui, rest) = cx.split();
-                if let Some(program) = &program {
-                    paint_program_icon(ui, rest.textures, rest.cx, program);
-                }
-                let reserve = widgets::bare_icon_width(ui);
-                changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-                open = widgets::icon_button(
-                    ui,
-                    &ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
-                    spec.label,
-                );
+            let options = cx.ref_options(kind);
+            let (ui, mut rest) = cx.split();
+            if let Some(program) = &program {
+                paint_program_icon(ui, rest.textures, rest.cx, program);
             }
-            if open {
-                cx.intent(Intent::Open(cx.path().clone()));
+            let reserve = widgets::bare_icon_width(ui);
+            let changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
+            let slot = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
+            if let Some(place) = slot.hovered {
+                cx.intent(Intent::Preview(place));
             }
-            if changed {
-                value.set(text);
+            let picked = slot.picked.is_some();
+            if changed || picked {
+                value.set(slot.picked.unwrap_or(text));
             }
-            changed
+            changed || picked
         }
         FieldMut::Bool(value) => widgets::checkbox(cx.ui(), "", value, spec.label),
         FieldMut::OptionalBool(value) => cx.horizontal(|row| {
@@ -710,19 +715,17 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             changed
         }
         FieldMut::ItemRefs(value) => item_refs_edit(cx, spec, value),
-        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, None, value),
+        FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, None, tags_of(spec), value),
         FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, None, value),
         FieldMut::Enum(value) => {
-            let choices: Vec<Choice> = value
-                .choices()
-                .iter()
-                .map(|choice| Choice {
-                    wire: choice.wire,
-                    label: choice.label,
-                })
+            let choices = value.choices().iter();
+            let options: Vec<RefOption> = choices
+                .map(|choice| RefOption::new(choice.label, choice.wire))
                 .collect();
-            match widgets::combo(cx.ui(), spec.label, value.label(), &choices) {
-                Some(wire) => value.set_wire(wire),
+            let (ui, mut rest) = cx.split();
+            let label = value.label();
+            match widgets::picker_frameless(ui, &mut rest, spec.label, label, &options) {
+                Some(wire) => value.set_wire(&wire),
                 None => false,
             }
         }
@@ -878,11 +881,11 @@ fn coord_edit(
             let place = crate::PlaceRef::parse(entity, &text);
             widgets::place_tip::place_tip(ui, &mut rest, &editor, place.as_ref());
         }
-        slot = widgets::picker_slot(ui, &mut rest, spec.label, &options);
+        slot = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
     }
     pick_button(cx, "Pick", spec);
-    if let Some(wire) = slot.hovered {
-        cx.intent(Intent::Preview(kind, wire));
+    if let Some(place) = slot.hovered {
+        cx.intent(Intent::Preview(place));
     }
     if let Some(wire) = slot.picked {
         set(&wire);
@@ -909,10 +912,10 @@ fn item_refs_edit(
     let theme = cx.theme();
     cx.horizontal_wrapped(|cx| {
         let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
-        let (ui, rest) = cx.split();
+        let (ui, mut rest) = cx.split();
         let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
         let holds = |option: &RefOption| value.contains(&item_of(option));
-        let picked = widgets::grid_picker(ui, rest.textures, theme, spec.label, &options, holds);
+        let picked = widgets::grid_picker(ui, &mut rest, spec.label, &options, holds);
         if let Some(item) = picked.map(item_of) {
             if value.contains(&item) {
                 value.retain(|held| *held != item);
@@ -924,10 +927,12 @@ fn item_refs_edit(
         let label = format!("{} by name", spec.label);
         let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
         changed |= widgets::pair_frame(ui, theme, |ui| {
-            let offers = widgets::Offers::Variables(widgets::Variables {
+            let variables = widgets::Variables {
                 names: &names,
                 theme,
-            });
+            };
+            let items: Vec<String> = options.iter().map(|option| option.wire.clone()).collect();
+            let offers = widgets::Offers::Items(variables, &items);
             let hint = "Add {variable}\u{2026}";
             widgets::list_entry(ui, &label, hint, value, offers, parse, ItemRef::eq)
         })

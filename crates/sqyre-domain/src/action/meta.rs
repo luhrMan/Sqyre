@@ -3,7 +3,7 @@
 //!
 //! Keyed by [`ActionType`]; the lookups are methods on it. Labels are used by
 //! the executor (action logs) as well as the UI. [`ActionCategory`] drives
-//! both the Add Action picker columns and the Appearance colors.
+//! both the Add Action picker's sections and the Appearance colors.
 //!
 //! # Adding a kind
 //!
@@ -26,7 +26,7 @@ use crate::action::ActionType;
 pub const ACTION_KIND_COUNT: usize = ActionType::ALL.len();
 
 crate::string_enum! {
-    /// An action type's group: its Add Action picker column and its macro
+    /// An action type's group: its Add Action picker section and its macro
     /// tree color (Settings → Appearance). Wire keys name the color
     /// preferences; [`Self::ALL`] is picker and Appearance order.
     #[derive(PartialOrd, Ord, Hash)]
@@ -235,7 +235,7 @@ impl ActionType {
         self.meta().description
     }
 
-    /// Picker column and macro tree color.
+    /// Picker section and macro tree color.
     pub fn category(self) -> ActionCategory {
         self.meta().category
     }

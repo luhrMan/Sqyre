@@ -2,11 +2,13 @@
 
 use std::path::PathBuf;
 
-use sqyre_domain::MacroMeta;
+use sqyre_domain::{MacroMeta, TagName};
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::macros::MacroEdits;
-use crate::test_support::{app_with_macro, assert_refused_save_keeps_edits};
+use crate::test_support::{
+    app_with_macro, assert_refused_save_keeps_edits, fixture_app, tagged_macro,
+};
 use crate::view::macros::TreePopup;
 use crate::{env, SqyreApp};
 
@@ -37,6 +39,47 @@ fn macro_meta_saves_as_one_commit() {
         .expect("macro");
     assert_eq!(macro_.meta.global_delay, 42);
     assert!(!app.macros.meta.open.draft.is_dirty(), "clean after save");
+}
+
+/// The lowest `label`: the toolbar's, whatever the form above it names so.
+fn in_foot(harness: &sqyre_ui::test::Harness<SqyreApp>, label: &str) -> [f32; 4] {
+    let rects = harness.label_rects(label).into_iter();
+    rects.max_by(|a, b| a[1].total_cmp(&b[1])).expect(label)
+}
+
+/// The tree's toolbar reads Run, a line, Add action and Record at its left
+/// end, and Delays, Hotkey and Tags at its right (`shell.md`). In a panel
+/// too narrow for them all it stays one row, whose end scrolls into view.
+#[test]
+fn the_tree_toolbar_has_its_buttons_in_order() {
+    let (app, _dir, _, _) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let order = ["Run", "Add action", "Record", "Delays", "Hotkey", "Tags"];
+    let rects = order.map(|label| in_foot(&harness, label));
+    for pair in rects.windows(2) {
+        assert!(pair[0][2] <= pair[1][0], "in order: {rects:?}");
+        assert!((pair[0][1] - pair[1][1]).abs() < 1.0, "one row: {rects:?}");
+    }
+    let gap = |a: usize, b: usize| rects[b][0] - rects[a][2];
+    assert!(gap(2, 3) > 100.0, "the settings stand apart: {rects:?}");
+    assert!(gap(0, 1) > gap(1, 2), "a line after Run: {rects:?}");
+    let form = harness.label_rect("Save action").expect("the form");
+    let end = form[0] - rects[5][2];
+    assert!(
+        (0.0..40.0).contains(&end),
+        "at the panel's right end: {end}"
+    );
+    assert!(!harness.has_label("Paste"), "Paste is in the tree's menus");
+
+    let (app, _dir, _, _) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [420.0, 800.0]);
+    harness.run_steps(2);
+    let rects = order.map(|label| in_foot(&harness, label));
+    for pair in rects.windows(2) {
+        assert!(pair[0][2] <= pair[1][0], "none on another: {rects:?}");
+        assert!((pair[0][1] - pair[1][1]).abs() < 1.0, "one row: {rects:?}");
+    }
 }
 
 /// Each of the tree toolbar's buttons opens its own popup, one at
@@ -246,4 +289,68 @@ fn a_refused_save_keeps_the_macro_settings_edits() {
             draft.value.tags == [tag.clone()],
         )
     });
+}
+
+/// Typing in a macro's tags offers the tags macros have, but for those it
+/// has already (`fields.md`).
+#[test]
+fn a_macros_tags_suggest_those_of_other_macros() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barn", &["crates"]);
+    tagged_macro(&mut app, "Farm", &["crops"]);
+    app.refresh_derived();
+    let farm = crate::test_support::macro_named(&app, "Farm");
+    app.apply(vec![Intent::Select(Path::macro_(farm))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_button_label("Tags");
+    harness.run_steps(3);
+    let shown = |harness: &sqyre_ui::test::Harness<SqyreApp>, tag| harness.label_rects(tag).len();
+    let before = ["crates", "crops"].map(|tag| shown(&harness, tag));
+    harness.type_into_text_box("Tags", "cr");
+    harness.run_steps(3);
+    let now = ["crates", "crops"].map(|tag| shown(&harness, tag));
+    assert_eq!(now, [before[0] + 1, before[1]]);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(3);
+    let draft = harness
+        .state()
+        .macros
+        .meta
+        .open
+        .draft
+        .get()
+        .expect("settings");
+    let tags = &draft.value.tags;
+    assert_eq!(*tags, ["crops", "crates"].map(TagName::new));
+}
+
+/// Tags compare as tags in the box that adds them: "farm / raid" is
+/// "Farm/Raid", so there is nothing left to suggest (`fields.md`).
+#[test]
+fn a_whole_tag_spelled_another_way_is_not_completed() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barn", &["Farm/Raid", "Farm / Raids"]);
+    tagged_macro(&mut app, "Farm", &[]);
+    app.refresh_derived();
+    let farm = crate::test_support::macro_named(&app, "Farm");
+    app.apply(vec![Intent::Select(Path::macro_(farm))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_button_label("Tags");
+    harness.run_steps(3);
+    let before = harness.label_rects("Farm / Raids").len();
+    harness.type_into_text_box("Tags", "farm / rai");
+    harness.run_steps(3);
+    assert_eq!(harness.label_rects("Farm / Raids").len(), before + 1);
+    harness.type_into_text_box("Tags", "d");
+    harness.run_steps(3);
+    assert_eq!(harness.label_rects("Farm / Raids").len(), before);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(3);
+    let open = &harness.state().macros.meta.open;
+    let draft = open.draft.get().expect("settings");
+    assert_eq!(draft.value.tags, [TagName::new("Farm/Raid")]);
 }

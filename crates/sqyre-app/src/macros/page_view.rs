@@ -1,36 +1,38 @@
 //! The Macros page as it is drawn: its parts put into its three panels.
 
-use sqyre_persist::Library;
+use sqyre_persist::{Library, UndoState};
 use sqyre_ports::HighlightSnapshot;
 use sqyre_ui::{Command, Path};
 
 use super::{MacroPage, Shown};
 use crate::gate::Gate;
 use crate::view::macros::{
-    broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RefPickerView, RightFormView,
+    broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, RunButton,
 };
 
 /// The selected macro, and what can be done to it now.
 pub(crate) struct Selected {
     pub(crate) path: Option<Path>,
-    pub(crate) can_run: bool,
-    rename_enabled: bool,
+    can_run: bool,
     /// One that does not load: its name and why.
     broken: Option<(String, String)>,
     broken_delete_enabled: bool,
 }
 
 /// What the page shows that other parts of the app hold.
-pub(crate) struct Around {
+pub(crate) struct Around<'a> {
     pub(crate) selected: Selected,
     /// What a run highlights in the tree.
     pub(crate) run: HighlightSnapshot,
+    /// Run has a halo while it can be pressed (a setting).
+    pub(crate) run_glow: bool,
+    pub(crate) gate: &'a Gate,
+    /// What Undo and Redo would do now.
+    pub(crate) undo: UndoState,
     /// The path and the question of a delete that waits for an answer.
     pub(crate) confirm_delete: Option<(Path, String)>,
     /// While recording: how many events were captured so far.
     pub(crate) recording_events: Option<usize>,
-    /// The picker of a field, in place of the action's form.
-    pub(crate) ref_picker: Option<RefPickerView>,
 }
 
 impl MacroPage {
@@ -43,7 +45,6 @@ impl MacroPage {
         });
         Selected {
             can_run: self.selected_can_run(),
-            rename_enabled: path.as_ref().is_some_and(|path| may(path, Command::Rename)),
             broken_delete_enabled: broken.is_some()
                 && path.is_none()
                 && may(&broken_path(), Command::Delete),
@@ -54,11 +55,10 @@ impl MacroPage {
 }
 
 impl<'a> Shown<'a> {
-    pub(crate) fn into_page(self, around: Around) -> MacroPageView<'a> {
+    pub(crate) fn into_page(self, around: Around<'_>) -> MacroPageView<'a> {
         let Selected {
             path,
-            can_run: _,
-            rename_enabled,
+            can_run,
             broken,
             broken_delete_enabled,
         } = around.selected;
@@ -69,8 +69,13 @@ impl<'a> Shown<'a> {
                 selected_rows: self.selected_rows,
                 run: around.run,
                 macro_path: path.unwrap_or_default(),
-                rename_text: self.name,
-                rename_enabled,
+                run_button: RunButton {
+                    running: around.gate.running,
+                    can_run,
+                    glow: around.run_glow,
+                },
+                may_change: around.gate.may_change(),
+                undo: around.undo,
                 confirm_delete: around.confirm_delete,
                 broken,
                 broken_delete_enabled,
@@ -85,8 +90,6 @@ impl<'a> Shown<'a> {
             },
             form: if self.center == MacroCenterKind::Variables {
                 RightFormView::Variable(self.variable_form)
-            } else if let Some(picker) = around.ref_picker {
-                RightFormView::RefPicker(picker)
             } else {
                 RightFormView::Action(self.action_form)
             },

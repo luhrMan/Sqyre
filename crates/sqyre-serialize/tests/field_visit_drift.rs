@@ -286,7 +286,7 @@ fn agrees(spec: &FieldSpec, value: FieldRef<'_>, seen: &mut Seen) {
         | (FieldRef::Area(_), FieldKind::Coord(ProgramEntityKind::SearchArea))
         | (FieldRef::Color(_), FieldKind::Color)
         | (FieldRef::Count(_), FieldKind::Count)
-        | (FieldRef::Tags(_), FieldKind::Tags)
+        | (FieldRef::Tags(_), FieldKind::Tags(_))
         | (FieldRef::TagFilters(_), FieldKind::TagFilters)
         | (FieldRef::Key(_) | FieldRef::OptionalKey(_), FieldKind::Key)
         | (FieldRef::Keys(_), FieldKind::Keys)

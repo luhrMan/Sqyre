@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use sqyre_bridges::RecordEvent;
 use sqyre_domain::{kind, Action, ActionKind, CoordRef, EntityRef, NameKey, PointTarget};
 use sqyre_persist::Op;
+use sqyre_ui::PlaceRef;
 
 use super::temporary::{self, monitor_point};
 use crate::core::Core;
@@ -51,18 +52,22 @@ pub struct ReviewedAction {
     pub(crate) label: String,
     /// Whether it is added.
     pub(crate) keep: bool,
+    /// Which of the review's points it moves to, for a Move.
+    pub(crate) point: Option<usize>,
 }
 
 pub struct ReviewedPoint {
     /// The name it was given here.
     offered: String,
     pub(crate) name: String,
+    /// Where it was recorded.
+    pub(crate) place: PlaceRef,
     pub(crate) near: Option<NearPoint>,
 }
 
 /// A saved point close to a recorded one.
 pub struct NearPoint {
-    point: EntityRef<kind::Point>,
+    point: CoordRef<kind::Point>,
     pub(crate) label: String,
     /// Whether the Move goes there and no new point is made.
     pub(crate) used: bool,
@@ -75,11 +80,21 @@ impl ReviewedPoint {
         (!name.is_empty() && name != self.offered).then_some(name)
     }
 
-    fn saved_one(&self) -> Option<&EntityRef<kind::Point>> {
-        self.near
-            .as_ref()
-            .filter(|near| near.used)
-            .map(|near| &near.point)
+    /// The saved point its Move goes to instead, when that is chosen.
+    fn saved_one(&self) -> Option<&NearPoint> {
+        self.near.as_ref().filter(|near| near.used)
+    }
+
+    /// Where its Move goes, as chosen now.
+    pub(crate) fn goes_to(&self) -> PlaceRef {
+        let saved = self.saved_one().map(NearPoint::place);
+        saved.unwrap_or_else(|| self.place.clone())
+    }
+}
+
+impl NearPoint {
+    pub(crate) fn place(&self) -> PlaceRef {
+        PlaceRef::Point(self.point.clone())
     }
 }
 
@@ -99,12 +114,18 @@ impl Recorded {
         let count = actions.len();
         let noun = if count == 1 { "action" } else { "actions" };
         let message = format!("Add {count} recorded {noun}?");
+        // Each Move has a point of its own, in the same order.
+        let mut moved_to = 0..points.len();
         let actions = actions
             .iter()
             .flat_map(build_tree_rows)
-            .map(|row| ReviewedAction {
+            .zip(&actions)
+            .map(|(row, action)| ReviewedAction {
                 label: format!("{} {}", row.label, row.pills.join(" ")),
                 keep: true,
+                point: matches!(action.kind, ActionKind::Move(_))
+                    .then(|| moved_to.next())
+                    .flatten(),
             })
             .collect();
         let review = Review {
@@ -185,7 +206,7 @@ impl Pending {
                     continue;
                 }
                 if let Some(saved) = chosen.saved_one() {
-                    to.point = CoordRef::Entity(PointTarget::Point(saved.clone()));
+                    to.point = saved.point.clone();
                 } else {
                     if let Some(name) = chosen.typed() {
                         point.name = name.to_string();
@@ -228,9 +249,10 @@ fn reviewed_points(core: &Core, points: Vec<recorder::TempPoint>) -> Vec<Reviewe
                         point.name.as_str(),
                         point.program.as_str()
                     ),
-                    point,
+                    point: CoordRef::Entity(PointTarget::Point(point)),
                     used: false,
                 }),
+                place: PlaceRef::Spot(temporary::spot(&ctx, point.x, point.y)),
                 offered: point.name.clone(),
                 name: point.name,
             }

@@ -562,6 +562,8 @@ pub struct LogsWindowView<'a> {
     pub path: Path,
     pub title: String,
     pub rows: &'a [LogDisplayRow],
+    /// Its lines, for the search to suggest.
+    pub names: &'a [String],
     pub query: &'a mut String,
     pub expanded_image: Option<usize>,
     pub zoom_states: &'a mut Vec<ImageViewState>,
@@ -599,7 +601,7 @@ impl LogsWindowView<'_> {
 impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
-            cx.search_row("logs", None, self.query, None, None);
+            cx.search_row("logs", self.names, None, self.query, None, None);
             if cx.icon_button_kind(
                 ActionIconSpec::Glyph(glyph::ERASER),
                 "Clear log",
@@ -748,15 +750,25 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
     cx.scroll_to_fit(|cx| {
         for (index, action) in review.actions.iter_mut().enumerate() {
             let label = format!("{}. {}", index + 1, action.label);
-            cx.checkbox(&label, &mut action.keep);
+            let mut checkbox = |cx: &mut ShowCx<'_>| {
+                cx.checkbox(&label, &mut action.keep);
+            };
+            match action.point.and_then(|point| review.points.get(point)) {
+                Some(point) => cx.place_row(&point.goes_to(), checkbox),
+                None => checkbox(cx),
+            }
         }
         for (index, point) in review.points.iter_mut().enumerate() {
-            cx.horizontal(|cx| {
-                cx.text(&format!("Point {}", index + 1));
-                cx.text_edit("Point name", "", &mut point.name, 0, |_, _| {});
+            cx.place_row(&point.place, |cx| {
+                cx.horizontal(|cx| {
+                    cx.text(&format!("Point {}", index + 1));
+                    cx.text_edit("Point name", "", &mut point.name, 0, |_, _| {});
+                });
             });
             if let Some(near) = &mut point.near {
-                cx.checkbox(&near.label, &mut near.used);
+                cx.place_row(&near.place(), |cx| {
+                    cx.checkbox(&near.label, &mut near.used);
+                });
             }
         }
     });

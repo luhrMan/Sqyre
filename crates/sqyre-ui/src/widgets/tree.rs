@@ -19,6 +19,7 @@ use super::drawn::{Pen, Points};
 use super::list::MenuItem;
 use super::pill::PillRun;
 use super::place_tip::PlacePictures;
+use crate::intent::HistoryStep;
 use crate::path::{Path, Segment};
 use crate::shell::to_egui_color;
 use crate::view::Rest;
@@ -137,9 +138,17 @@ pub struct TreeMove {
     pub slot: InsertSlot,
 }
 
-/// What a tree row's context menu picked (`action-tree.md`:
-/// right-click a row to edit it, add its Else branch, disable, copy,
-/// cut or delete it; an Else folder's menu only disables it).
+/// What the tree's menus may do now to the macro it shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TreeCommands {
+    /// Why the macro may not change now, if it may not.
+    pub blocked: Option<&'static str>,
+    /// The steps there are to take, and what each says it would do.
+    pub steps: Vec<(HistoryStep, String)>,
+}
+
+/// What one of the tree's menus picked (`action-tree.md`): a row's acts
+/// on that row, and the one of the space no row covers on the macro.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TreeMenuPick {
     Edit(EntityId<kind::Action>),
@@ -147,8 +156,16 @@ pub enum TreeMenuPick {
     ToggleDisabled(EntityId<kind::Action>),
     Copy(EntityId<kind::Action>),
     Cut(EntityId<kind::Action>),
+    /// Paste where a new action goes while this row alone is selected.
+    PasteAt(TreeNode),
     Delete(EntityId<kind::Action>),
     HideElse(EntityId<kind::Action>),
+    /// Add an action at the macro's end.
+    AddAtEnd,
+    /// Paste at the macro's end.
+    PasteAtEnd,
+    /// Undo or redo a change of the library.
+    Step(HistoryStep),
 }
 
 /// What one tree frame produced.
@@ -161,7 +178,7 @@ pub struct TreeOutcome {
     /// Alt+Arrow asked to move the selected actions one place: down, or
     /// else up.
     pub nudge: Option<bool>,
-    /// A context-menu pick on one row.
+    /// A context-menu pick, on one row or beside them all.
     pub menu: Option<TreeMenuPick>,
 }
 
@@ -290,6 +307,8 @@ struct Rows {
     selected: Option<TreeNode>,
     /// A context-menu pick made inside a row's `label_ui`.
     menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
+    /// Why the rows' menus may not change the macro now, if they may not.
+    blocked: Option<&'static str>,
     /// Whether the pointer is on a row's grip, made in its `label_ui`.
     on_grip: std::rc::Rc<Cell<bool>>,
     /// Rows' stamped program icons resolved to textures for this
@@ -299,7 +318,7 @@ struct Rows {
 
 /// The pastel fill of `category` (exhaustive: a new category is a
 /// new arm here and a new theme field).
-fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color {
+pub(super) fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color {
     match category {
         ActionCategory::MouseKeyboard => pastels.mouse_keyboard,
         ActionCategory::Detection => pastels.detection,
@@ -325,7 +344,7 @@ impl Rows {
         let disabled = row.disabled;
         let problem = row.problem.clone();
         let node = row.node;
-        let menu_items = menu_items(row);
+        let menu_lines = row_menu_lines(row, self.blocked);
         let is_selected = self.selected == Some(node);
         let menu_pick = self.menu_pick.clone();
         let over_grip = self.on_grip.clone();
@@ -356,7 +375,9 @@ impl Rows {
                 }
                 match category {
                     Some(category) => {
-                        paint_badge(ui, &icon, side, pastel(category, &pastels));
+                        let square = egui::Vec2::splat(side.get());
+                        let (rect, _) = ui.allocate_exact_size(square, egui::Sense::hover());
+                        paint_badge(ui.painter(), rect, &icon, pastel(category, &pastels));
                     }
                     None => {
                         icon::action_icon(ui, &icon, side, text);
@@ -451,16 +472,11 @@ impl Rows {
             // Read, not sensed: a click area over the row would keep
             // its left clicks from the tree.
             let menu_id = ui.make_persistent_id(("tree-row-menu", node));
-            let held = !on_grip
-                && !egui::Popup::is_id_open(ui.ctx(), menu_id)
-                && crate::surface::finger_rests(ui.ctx());
-            let secondary =
-                sense.contains_pointer() && (held || ui.input(|i| i.pointer.secondary_clicked()));
+            let secondary = menu_asked(ui, &sense, menu_id, !on_grip);
             let (open_now, anchor) =
                 super::list::row_menu_open(ui, rect, secondary, is_selected && tree_focused);
-            if let Some(pick) =
-                super::list::menu_pick(ui, theme, menu_id, anchor, open_now, &menu_items)
-            {
+            let picked = super::list::menu_pick(ui, theme, menu_id, anchor, open_now, &menu_lines);
+            if let Some(pick) = picked {
                 *menu_pick.borrow_mut() = Some(pick);
             }
             // Hovering the row shows its fields in a tooltip
@@ -501,49 +517,111 @@ impl Rows {
     }
 }
 
-/// The row menu of `row` (`action-tree.md`).
-fn menu_items(row: &TreeRow) -> Vec<MenuItem<TreeMenuPick>> {
-    let item = |command, label, icon, kind| MenuItem {
-        command,
-        label,
-        icon: ActionIconSpec::Glyph(icon),
-        kind,
-    };
-    let neutral = |command, label, icon| item(command, label, icon, ButtonKind::Neutral);
+/// Whether the pointer asks for the menu of `area`: a secondary click
+/// there, or a finger held on it where `holds`.
+fn menu_asked(ui: &egui::Ui, area: &egui::Response, menu: egui::Id, holds: bool) -> bool {
+    let held =
+        holds && !egui::Popup::is_id_open(ui.ctx(), menu) && crate::surface::finger_rests(ui.ctx());
+    area.contains_pointer() && (held || ui.input(|i| i.pointer.secondary_clicked()))
+}
+
+/// What an item of the tree's menus picks, or why it is off.
+type Pick = Result<TreeMenuPick, &'static str>;
+
+type MenuLines = Vec<Vec<MenuItem<TreeMenuPick>>>;
+
+/// `pick`, unless the macro may not change now.
+fn unless(blocked: Option<&'static str>, pick: TreeMenuPick) -> Pick {
+    blocked.map_or(Ok(pick), Err)
+}
+
+/// The line of Cut, Paste and Copy every menu of the tree has. Cut and
+/// Copy act on `on`, and are off with the reason when there is none.
+fn clipboard_line(
+    on: Result<EntityId<kind::Action>, &'static str>,
+    paste: TreeMenuPick,
+    blocked: Option<&'static str>,
+) -> Vec<MenuItem<TreeMenuPick>> {
+    let neutral = |pick, label, icon| MenuItem::new(pick, label, icon, ButtonKind::Neutral);
+    let cut = on.and_then(|id| unless(blocked, TreeMenuPick::Cut(id)));
+    vec![
+        neutral(cut, "Cut", glyph::SCISSORS),
+        neutral(unless(blocked, paste), "Paste", glyph::CLIPBOARD),
+        neutral(on.map(TreeMenuPick::Copy), "Copy", glyph::COPY),
+    ]
+}
+
+/// The menu of `row` (`action-tree.md`), line by line.
+fn row_menu_lines(row: &TreeRow, blocked: Option<&'static str>) -> MenuLines {
+    let neutral =
+        |pick, label, icon| vec![MenuItem::new(Ok(pick), label, icon, ButtonKind::Neutral)];
+    let paste = TreeMenuPick::PasteAt(row.node);
     let owner = match row.node {
         TreeNode::Action(id) => id,
         TreeNode::Else(id) => {
-            return vec![neutral(TreeMenuPick::HideElse(id), "Disable", glyph::STOP)];
+            return vec![
+                neutral(TreeMenuPick::HideElse(id), "Disable", glyph::STOP),
+                clipboard_line(Err("An Else goes with its action"), paste, blocked),
+            ];
         }
     };
-    let mut items = vec![neutral(TreeMenuPick::Edit(owner), "Edit", glyph::PENCIL)];
+    let mut lines = vec![neutral(TreeMenuPick::Edit(owner), "Edit", glyph::PENCIL)];
     if row.has_else && !row.else_visible {
-        let add = TreeMenuPick::AddElse(owner);
-        items.push(item(add, "Add else", glyph::PLUS, ButtonKind::Create));
+        let add = Ok(TreeMenuPick::AddElse(owner));
+        let add = MenuItem::new(add, "Add else", glyph::PLUS, ButtonKind::Create);
+        lines.push(vec![add]);
     }
     let (label, icon) = if row.disabled {
         ("Enable", glyph::PLAY)
     } else {
         ("Disable", glyph::STOP)
     };
-    let delete = TreeMenuPick::Delete(owner);
-    items.extend([
+    let delete = unless(blocked, TreeMenuPick::Delete(owner));
+    let delete = MenuItem::new(delete, "Delete", glyph::TRASH, ButtonKind::Danger);
+    lines.extend([
         neutral(TreeMenuPick::ToggleDisabled(owner), label, icon),
-        neutral(TreeMenuPick::Copy(owner), "Copy", glyph::COPY),
-        neutral(TreeMenuPick::Cut(owner), "Cut", glyph::SCISSORS),
-        item(delete, "Delete", glyph::TRASH, ButtonKind::Danger),
+        clipboard_line(Ok(owner), paste, blocked),
+        vec![delete],
     ]);
-    items
+    lines
 }
 
-/// The pastel type badge: a rounded category fill with a hairline
-/// stroke, the row's icon centred in the fill's contrast colour
+/// The menu of the space no row covers (`action-tree.md`), line by line.
+/// Cut and Copy act on what is `selected`.
+fn space_menu_lines(commands: &TreeCommands, selected: &[TreeNode]) -> MenuLines {
+    let blocked = commands.blocked;
+    let add = unless(blocked, TreeMenuPick::AddAtEnd);
+    let on = selected.iter().find_map(|node| node.action());
+    let on = on.ok_or("No action is selected");
+    let mut lines = vec![
+        vec![MenuItem::new(
+            add,
+            "Add action",
+            glyph::PLUS,
+            ButtonKind::Create,
+        )],
+        clipboard_line(on, TreeMenuPick::PasteAtEnd, blocked),
+    ];
+    lines.extend(commands.steps.iter().map(|(step, tip)| {
+        let pick = Ok(TreeMenuPick::Step(*step));
+        let mut item = MenuItem::new(pick, step.label(), step.icon(), ButtonKind::Neutral);
+        item.tip.clone_from(tip);
+        vec![item]
+    }));
+    lines
+}
+
+/// The pastel type badge in `rect`: a rounded category fill with a
+/// hairline stroke, the type's icon centred in the fill's contrast colour
 /// (today's tree chrome, on theme steps).
-fn paint_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, side: Points, fill: Color) {
-    let (rect, _response) =
-        ui.allocate_exact_size(egui::vec2(side.get(), side.get()), egui::Sense::hover());
+pub(super) fn paint_badge(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    spec: &ActionIconSpec,
+    fill: Color,
+) {
     let egui_fill = to_egui_color(fill);
-    let pen = Pen::new(ui.painter());
+    let pen = Pen::new(painter);
     pen.rect(
         rect,
         Points::from(Radius::Md),
@@ -552,7 +630,7 @@ fn paint_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, side: Points, fill: Col
         egui::StrokeKind::Outside,
     );
     let fg = to_egui_color(fill.readable_on());
-    icon::paint(ui.painter(), rect.expand(-1.0), spec, fg);
+    icon::paint(painter, rect.expand(-1.0), spec, fg);
 }
 
 /// One row of the shared tree shell (`lists.md`: the one tree view),
@@ -585,6 +663,8 @@ pub(crate) struct ShellOutcome<Id> {
     pub selected: Vec<Id>,
     pub toggled: Vec<Id>,
     pub actions: Vec<TreeAction<Id>>,
+    /// The space under the last row, if any shows.
+    pub(crate) space: Option<egui::Rect>,
 }
 
 /// The rows a shell shows, and which of them matter most.
@@ -603,6 +683,9 @@ pub(crate) struct ShellConfig {
     pub row_height: f32,
     /// Ctrl and Shift with a click or an arrow select several rows.
     pub multi_select: bool,
+    /// Scrolled to its end, the tree shows a row's height of space under
+    /// its last row, for the menu of that space.
+    pub space_below: bool,
 }
 
 /// The shared tree shell over `egui_ltreeview` (composition: Rust
@@ -655,6 +738,7 @@ where
         selected: Vec::new(),
         toggled: Vec::new(),
         actions: Vec::new(),
+        space: None,
     };
     // An outside selection syncs in and scrolls into view once
     // (`lists.md`); a selection the caller already holds does not.
@@ -746,12 +830,21 @@ where
         // level's in one colour.
         let origin = ui.cursor().min;
         let shown = visible_rows(rows, &|row| open_of(&state, row));
+        let height = shown.len() as f32 * stride;
+        // The view fills a panel taller than this, so only one that the
+        // rows fill scrolls for it.
+        let least = if config.space_below {
+            height + stride
+        } else {
+            0.0
+        };
         let (response, actions) = TreeView::new(id)
             .allow_multi_selection(config.multi_select)
             .allow_drag_and_drop(config.allow_drag_and_drop)
             .indent_hint_style(IndentHintStyle::None)
             .override_indent(Some(indent().get()))
             .max_width(width)
+            .min_height(least)
             .show_state(ui, &mut state, |builder| {
                 let mut pos = 0;
                 let level = BuildLevel {
@@ -767,10 +860,14 @@ where
         // The view takes the drag that begins on it, for a click when it
         // moves no row; that one scrolls instead, as over any other list.
         let scrolls = response.drag_started() && !config.allow_drag_and_drop;
-        (scrolls, if scrolls { Vec::new() } else { actions })
+        let end = origin.y + height;
+        (scrolls, if scrolls { Vec::new() } else { actions }, end)
     };
     let output = super::list::scroll_at_edge(ui, area, |ui, area| area.show(ui, show_rows));
-    let (scrolls, actions) = output.inner;
+    let (scrolls, actions, end) = output.inner;
+    let space = output.inner_rect;
+    let space = space.with_min_y(end.max(space.top()));
+    outcome.space = space.is_positive().then_some(space);
     if scrolls {
         ui.ctx().set_dragged_id(output.id.with("area"));
         // The view has selected the row the drag began on.
@@ -1051,6 +1148,8 @@ pub(crate) struct TreeShown<'a> {
     pub known: &'a sqyre_domain::KnownVariableNames,
     /// What a run of this macro highlights.
     pub run: &'a HighlightSnapshot,
+    /// What the menus may do to the macro; none while there is no macro.
+    pub commands: Option<&'a TreeCommands>,
 }
 
 /// Show the action tree in a vertical scroll area. `selected` syncs
@@ -1067,6 +1166,7 @@ pub(crate) fn tree_view(
         selected,
         known,
         run,
+        commands,
     } = tree;
     let icon_side = Points::from(sqyre_theme::Size::Icon);
     let palette = rest.theme.palette();
@@ -1093,6 +1193,7 @@ pub(crate) fn tree_view(
         known: known.clone(),
         selected: selected.first().copied(),
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
+        blocked: commands.and_then(|commands| commands.blocked),
         on_grip: std::rc::Rc::new(Cell::new(false)),
         program_icons,
     };
@@ -1136,6 +1237,7 @@ pub(crate) fn tree_view(
         ShellConfig {
             allow_drag_and_drop: super::temp::temp_state(ui.ctx(), grip_held),
             multi_select: true,
+            space_below: true,
             row_height,
         },
         // These rows take no focus of their own; the tree has it.
@@ -1176,6 +1278,16 @@ pub(crate) fn tree_view(
         }
     }
     outcome.menu = view.menu_pick.borrow_mut().take();
+    if let Some((commands, space)) = commands.zip(shell.space) {
+        let id = ui.make_persistent_id((path, "space-menu"));
+        // Sensed as a row's own is, so a left click stays the tree's.
+        let sense = ui.interact(space, id.with("sense"), egui::Sense::hover());
+        let secondary = menu_asked(ui, &sense, id, true);
+        let (open_now, anchor) = super::list::row_menu_open(ui, space, secondary, false);
+        let lines = space_menu_lines(commands, selected);
+        let picked = super::list::menu_pick(ui, rest.theme, id, anchor, open_now, lines);
+        outcome.menu = outcome.menu.or(picked);
+    }
     // Alt+Arrow moves the selected actions past a sibling, the
     // keyboard twin of a drag drop.
     let move_down = ui.input(|i| {

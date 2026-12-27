@@ -652,7 +652,7 @@ fn unit(f: &Field, p: &TokenStream2) -> TokenStream2 {
 
 /// The kinds a field may give itself with `kind = ..`; every other kind
 /// comes from its type.
-const GIVEN_KINDS: &str = "Bounded(..), Ref(..), Text, NumberExpr, Value";
+const GIVEN_KINDS: &str = "Bounded(..), Ref(..), Tags(..), Text, NumberExpr, Value";
 
 /// How a visit hands out `f`'s value, borrowed and mutably: from its
 /// `output` or `kind` when it gives one, through the trait that kind asks
@@ -704,6 +704,10 @@ fn values(f: &Field, p: &TokenStream2) -> syn::Result<(TokenStream2, TokenStream
         ("Ref", Some(entity)) => (
             quote_spanned!(span=> #p::FieldRef::Ref(#p::AsName::name_ref(#v), #entity)),
             quote_spanned!(span=> #p::FieldMut::Ref(#p::AsName::name_mut(#v), #entity)),
+        ),
+        ("Tags", Some(_)) => (
+            quote_spanned!(span=> #p::FieldType::field_ref(#v)),
+            quote_spanned!(span=> #p::FieldType::field_mut(#v)),
         ),
         ("Text", None) => (
             quote_spanned!(span=> #p::AsText::text_ref(#v)),

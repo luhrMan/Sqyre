@@ -92,6 +92,11 @@ impl Size {
     }
 }
 
+/// The share of the window's width and height that every surface over the
+/// page (a tooltip, popup, menu, prompt or window) leaves clear at each of
+/// its edges.
+pub const SURFACE_INSET: f32 = 0.05;
+
 /// A stroke width.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Line {

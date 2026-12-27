@@ -621,11 +621,6 @@ impl DataPage {
             }
             return;
         }
-        if path.has_field("window-search") {
-            return self
-                .running
-                .filter(self.form.program(self.selection.program));
-        }
         if path.has_field("window-pick") {
             let picked = path.last_index().and_then(|at| self.running.take_pick(at));
             if let Some((program, binding)) = picked {

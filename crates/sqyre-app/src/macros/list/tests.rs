@@ -11,8 +11,8 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, edit_action, first_macro, fixture_app, form_action,
-    insert_action, macro_named, macro_names, macro_rows, macros_view, saved_settings, tagged_macro,
-    ONE_PIXEL_PNG,
+    insert_action, macro_named, macro_names, macro_rows, macros_view, open_rename, pretend_run,
+    saved_settings, tagged_macro, typed_name, ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{env, view, SqyreApp};
@@ -136,7 +136,7 @@ fn macro_list_search_filters_and_sort_reverses() {
     assert_eq!(farm_first.len(), 1, "Farm row renders");
     assert!(barn_first[0][1] < farm_first[0][1], "A-Z: Barn above Farm");
 
-    harness.type_into_label("Search macros", "far");
+    harness.type_into_label("Search macros", "farm");
     harness.run_steps(2);
     assert_eq!(harness.rects_containing("Farm").len(), 1);
     assert!(
@@ -782,7 +782,9 @@ fn every_way_to_select_a_macro_shows_it_at_once() {
         let id = library.macros().id(&NameKey::of(name)).expect("the macro");
         assert_eq!(app.macros.selection.loaded, Some(id), "{way}: selected");
         assert_eq!(app.macros.selection.broken, None, "{way}: no broken macro");
-        assert_eq!(app.macros.list.open.name.text, name, "{way}: its name");
+        // Only New has the name typed next.
+        let renamed = (way == "New" || way == "New over a broken macro").then_some(id);
+        assert_eq!(app.macros.renamed(), renamed, "{way}: its name field");
         let (_, macro_) = library.macros().by_id(id).expect("the macro");
         let nodes = |rows: &[sqyre_ui::TreeRow]| rows.iter().map(|r| r.node).collect::<Vec<_>>();
         let tree = nodes(&view::summary::build_tree_rows(&macro_.root));
@@ -914,4 +916,233 @@ fn a_compact_header_shows_its_icon_and_count_and_keeps_its_name() {
     };
     assert!(width(true, "Game (1)") < width(false, "Game (1)"));
     assert_eq!(width(true, "Longish (1)"), width(false, "Longish (1)"));
+}
+
+/// Farm, tagged, with an action and a second macro, Barn, in a window.
+fn farm_and_barn() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+    let (mut app, dir, _, action) = app_with_macro();
+    tagged_macro(&mut app, "Barn", &[]);
+    app.apply(vec![Intent::Select(Path::action(action))]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    (harness, dir)
+}
+
+fn middle([x0, y0, x1, y1]: [f32; 4]) -> [f32; 2] {
+    [(x0 + x1) / 2.0, (y0 + y1) / 2.0]
+}
+
+/// A double click on a macro's row selects it and makes the row a field
+/// with the whole name selected, so typing replaces it; Enter saves it
+/// (`lists.md`).
+#[test]
+fn a_double_click_renames_a_macro_in_its_row() {
+    let (mut harness, _dir) = farm_and_barn();
+    let barn = macro_named(harness.state(), "Barn");
+    let row = harness.label_rect("Barn").expect("Barn's row");
+    harness.double_click_at(middle(row));
+    harness.run_steps(2);
+    let app = harness.state();
+    assert_eq!(app.macros.selected(), Some(barn), "it selects still");
+    assert_eq!(app.macros.renamed(), Some(barn));
+    assert!(harness.label_is_focused("Macro name"));
+    let field = harness.label_rect("Macro name").expect("the field");
+    let near = |a: f32, b: f32| (a - b).abs() < 3.0;
+    assert!(near(middle(field)[1], middle(row)[1]), "on the row's line");
+    if env::audit_requested() {
+        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        harness
+            .screenshot(&kept.join("macro-row-renamed.png"))
+            .expect("page renders to a screenshot");
+    }
+    harness.type_text("Silo");
+    harness.run_steps(1);
+    assert_eq!(*typed_name(harness.state_mut()), "Silo");
+    assert_eq!(macro_names(harness.state()), ["Barn", "Farm"], "not yet");
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    assert_eq!(macro_names(harness.state()), ["Farm", "Silo"]);
+    assert_eq!(harness.state().macros.renamed(), None, "a row again");
+    assert!(harness.has_label("Silo") && !harness.has_label("Macro name"));
+
+    // A group's header has no name of its own: two clicks toggle it twice.
+    let header = harness.label_rect("Untagged (2)").expect("the header");
+    harness.double_click_at(middle(header));
+    harness.run_steps(2);
+    assert_eq!(harness.state().macros.renamed(), None);
+}
+
+/// Rename in the row's menu does the same, and Esc keeps the old name
+/// without a question. The Cancel button does what Esc does.
+#[test]
+fn a_rename_from_the_menu_is_cancelled_by_esc_and_by_its_button() {
+    let (mut harness, _dir) = farm_and_barn();
+    for cancel in ["Esc", "the button"] {
+        harness.secondary_click_label("Barn");
+        harness.run_steps(2);
+        harness.click_button_label("Rename");
+        harness.run_steps(3);
+        assert!(harness.label_is_focused("Macro name"), "{cancel}");
+        harness.type_text("Silo");
+        harness.run_steps(1);
+        if cancel == "Esc" {
+            harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+        } else {
+            harness.click_button_label("Cancel rename");
+        }
+        harness.run_steps(2);
+        let app = harness.state();
+        assert_eq!(app.macros.renamed(), None, "{cancel}");
+        assert!(app.leaving.is_none(), "{cancel} asks nothing");
+        assert_eq!(macro_names(app), ["Barn", "Farm"], "{cancel}");
+    }
+}
+
+/// Leaving the field with nothing typed closes it; with a name typed the
+/// unsaved-name question stands before another macro (`fields.md`).
+#[test]
+fn an_unfinished_rename_is_asked_about_before_another_macro() {
+    let (mut harness, _dir) = farm_and_barn();
+    let (barn, farm) = (
+        macro_named(harness.state(), "Barn"),
+        macro_named(harness.state(), "Farm"),
+    );
+    open_rename(harness.state_mut(), barn);
+    harness.run_steps(2);
+    harness.click_label("Farm");
+    harness.run_steps(2);
+    let app = harness.state();
+    assert_eq!(
+        (app.macros.renamed(), app.macros.selected()),
+        (None, Some(farm))
+    );
+
+    open_rename(harness.state_mut(), barn);
+    harness.run_steps(2);
+    harness.type_text("Silo");
+    harness.run_steps(1);
+    // Renaming another asks first, then renames that one.
+    let other = Intent::Run(Path::macro_(farm), Command::Rename);
+    harness.state_mut().apply(vec![other]);
+    let app = harness.state_mut();
+    assert!(app.leaving.is_some(), "asked about");
+    assert_eq!(app.macros.selected(), Some(barn), "and stays");
+    app.answer_unsaved(crate::unsaved::Answer::Save);
+    app.refresh_if_changed();
+    app.sync_forms();
+    assert_eq!(macro_names(app), ["Farm", "Silo"]);
+    assert_eq!(app.macros.renamed(), Some(farm));
+
+    // So does hiding the list the field is in.
+    *typed_name(app) = "Field".to_string();
+    app.apply(vec![sqyre_ui::SidePanel::Left.toggle()]);
+    assert!(app.leaving.is_some());
+    assert!(app.core.settings.value.ui.left_panel_open);
+    app.answer_unsaved(crate::unsaved::Answer::Discard);
+    app.sync_forms();
+    assert!(!app.core.settings.value.ui.left_panel_open);
+    assert_eq!(app.macros.renamed(), None);
+}
+
+/// The field has the keyboard: arrows, Delete and the clipboard's keys act
+/// on its text, never on the list or the tree (`lists.md`).
+#[test]
+fn the_keys_of_a_row_being_renamed_are_its_own() {
+    use sqyre_ui::test::TestKey::{ArrowDown, ArrowUp, Delete, Slash};
+    let (mut harness, _dir) = farm_and_barn();
+    let farm = macro_named(harness.state(), "Farm");
+    let action = harness.state().macros.selected_action().expect("selected");
+    open_rename(harness.state_mut(), farm);
+    harness.run_steps(2);
+    for key in [ArrowDown, ArrowUp, Slash] {
+        harness.press_test_key(key);
+        harness.run_steps(2);
+    }
+    let app = harness.state();
+    assert_eq!(app.macros.selected(), Some(farm), "the list stays");
+    assert_eq!(app.macros.selected_action(), Some(action), "and the tree");
+    assert!(harness.label_is_focused("Macro name"));
+    harness.press_clipboard(sqyre_ui::ClipboardPress::Paste("Silo".to_string()));
+    harness.run_steps(2);
+    assert!(typed_name(harness.state_mut()).contains("Silo"));
+    harness.press_test_key(Delete);
+    harness.run_steps(2);
+    harness.press_clipboard(sqyre_ui::ClipboardPress::Cut);
+    harness.run_steps(2);
+    let app = harness.state();
+    assert!(app.pending_delete.is_none(), "nothing to delete");
+    let rows = &app.macros.actions;
+    assert_eq!(rows.selected(), Some(action), "the action is still there");
+}
+
+/// Where a macro may not be renamed no field opens.
+#[test]
+fn a_running_macro_keeps_rows_from_being_renamed() {
+    let (mut app, _dir, farm, _) = app_with_macro();
+    pretend_run(&mut app);
+    app.apply(vec![Intent::Run(Path::macro_(farm), Command::Rename)]);
+    assert_eq!(app.macros.renamed(), None);
+}
+
+/// New names the macro and opens its row to type another: Enter keeps what
+/// was typed, Esc the name it got, and each is a step of its own to undo
+/// (`entities.md`).
+#[test]
+fn a_new_macro_is_named_in_its_row() {
+    use sqyre_ui::test::TestKey::{Enter, Escape};
+    let (mut harness, _dir) = farm_and_barn();
+    for (key, name) in [(Enter, "Silo"), (Escape, "New Macro")] {
+        harness.click_label("New macros");
+        harness.run_steps(3);
+        let made = macro_named(harness.state(), "New Macro");
+        assert_eq!(harness.state().macros.selected(), Some(made));
+        assert!(harness.label_is_focused("Macro name"));
+        harness.type_text("Silo");
+        harness.run_steps(1);
+        harness.press_test_key(key);
+        harness.run_steps(2);
+        assert_eq!(macro_named(harness.state(), name), made);
+        assert_eq!(harness.state().macros.renamed(), None);
+    }
+    let app = harness.state_mut();
+    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+    assert_eq!(macro_names(app), ["Barn", "Farm", "Silo"], "the second New");
+    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+    assert_eq!(macro_names(app), ["Barn", "Farm", "New Macro"], "the name");
+    app.apply(vec![Intent::Run(Path::root(), Command::Undo)]);
+    assert_eq!(macro_names(app), ["Barn", "Farm"], "then the macro");
+}
+
+/// The new macro's row shows whatever hid it: a search that it does not
+/// match is cleared, and its closed group opens. One it matches stays.
+#[test]
+fn a_new_macros_row_shows_whatever_hides_it() {
+    for (query, kept) in [("Farm", ""), ("", ""), ("new", "new")] {
+        let (mut harness, _dir) = farm_and_barn();
+        let app = harness.state_mut();
+        app.macros.list.collapsed.insert(String::new());
+        app.macros.list.query = query.to_string();
+        app.macros.rebuild_list(&app.core.library);
+        harness.run_steps(2);
+        harness.click_label("New macros");
+        harness.run_steps(3);
+        assert!(harness.label_is_focused("Macro name"), "{query:?}");
+        assert_eq!(harness.state().macros.list.query, kept, "{query:?}");
+    }
+}
+
+/// A macro in several groups has one name field, in the first of them.
+#[test]
+fn a_macro_in_two_groups_has_one_name_field() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &["Alpha", "Beta"]);
+    let farm = macro_named(&app, "Farm");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    assert_eq!(harness.label_rects("Farm").len(), 2);
+    open_rename(harness.state_mut(), farm);
+    harness.run_steps(2);
+    assert_eq!(harness.label_rects("Macro name").len(), 1);
+    assert!(harness.label_is_focused("Macro name"));
 }

@@ -156,11 +156,26 @@ impl SqyreApp {
         after.is_some_and(|after| self.ask_before_losing(&after, again))
     }
 
-    /// Rename macro `id` to the name typed.
+    /// Rename macro `id` to the name typed in its list row, or make that
+    /// row a name field. The macro being renamed is the selected one, so
+    /// unsaved edits of another are asked about first.
     pub(crate) fn rename_macro(&mut self, id: EntityId<kind::Macro>) {
-        let library = self.core.library.handle.library();
-        if let Some(pending) = self.macros.renaming(library, id) {
-            self.commit_rename(&pending, &Path::macro_(id));
+        let path = Path::macro_(id);
+        if self.macros.renamed() == Some(id) {
+            let library = self.core.library.handle.library();
+            match self.macros.renaming(library, id) {
+                Some(pending) => {
+                    self.commit_rename(&pending, &path);
+                }
+                None => self.macros.close_name(),
+            }
+            return;
+        }
+        self.macros.select_macro(&self.core, id);
+        self.sync_forms();
+        if !self.after_question(Then::Do(Intent::Run(path, Command::Rename))) {
+            let library = self.core.library.handle.library();
+            self.macros.open_name(library, id);
         }
     }
 
@@ -633,11 +648,12 @@ impl SqyreApp {
         self.reload_library();
     }
 
-    /// What a landed rename leaves behind it: a variant's inline
-    /// editor closes, an overlay button's pick selects the new
+    /// What a landed rename leaves behind it: a macro's or a variant's
+    /// inline editor closes, an overlay button's pick selects the new
     /// button, a YAML apply selects the decoded macro.
     fn after_rename(&mut self, pending: &PendingRename) {
         match pending {
+            PendingRename::Macro { .. } => self.macros.close_name(),
             PendingRename::Variant { .. } => {
                 self.data.variant_renamed();
             }
@@ -661,7 +677,7 @@ impl SqyreApp {
                 }
                 self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }
-            _ => {}
+            PendingRename::Program { .. } | PendingRename::Entity { .. } => {}
         }
     }
 }

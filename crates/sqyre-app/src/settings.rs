@@ -14,7 +14,6 @@ use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
 
 use crate::core::{Core, Platform, SettingsStore};
 use crate::forms::ACTION_FORM;
-use crate::view::macros::RefPickerView;
 use crate::view::settings::{DataToolsView, SettingsPageView, SettingsSection, UpdateView};
 use action_defaults::ActionDefaults;
 use permissions::Permissions;
@@ -24,6 +23,8 @@ use permissions::Permissions;
 pub(crate) struct SettingsPage {
     selected: SettingsSection,
     query: String,
+    /// What there is to find, for the search to suggest.
+    names: Vec<String>,
     /// The sections the query finds.
     sections: Vec<SettingsSection>,
     /// The panic key's row waits for a key.
@@ -39,6 +40,7 @@ impl Default for SettingsPage {
         Self {
             selected: SettingsSection::General,
             query: String::new(),
+            names: crate::catalog::suggestions(SettingsSection::names()),
             sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
             panic_captured: None,
@@ -160,14 +162,12 @@ impl SettingsPage {
     }
 
     /// The page over the settings in `store`, with what the Data section
-    /// shows of the backups and the updates. `ref_picker` stands in for
-    /// the open default's form.
+    /// shows of the backups and the updates.
     pub(crate) fn view<'a>(
         &'a mut self,
         store: &'a mut SettingsStore,
         data_tools: DataToolsView,
         update: UpdateView,
-        ref_picker: Option<RefPickerView>,
     ) -> SettingsPageView<'a> {
         let selected = self.selected;
         let defaults = if selected == SettingsSection::ActionDefaults {
@@ -176,6 +176,7 @@ impl SettingsPage {
             Vec::new()
         };
         SettingsPageView {
+            names: &self.names,
             sections: &self.sections,
             selected,
             query: &mut self.query,
@@ -184,7 +185,7 @@ impl SettingsPage {
             panic_captured: &mut self.panic_captured,
             data_tools,
             update,
-            default_form: self.defaults.view(&defaults, ref_picker),
+            default_form: self.defaults.view(&defaults),
             defaults,
             permissions_missing: self.permissions.any_needed(),
             permissions: (selected == SettingsSection::Permissions)

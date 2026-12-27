@@ -1,5 +1,5 @@
 //! Which area each known edit reaches: by the page, the Macros page's middle
-//! view, an open reference picker, and the path of what was edited.
+//! view, and the path of what was edited.
 
 use std::sync::Arc;
 
@@ -21,8 +21,8 @@ use crate::macros::key_record::{KeyField, KeyForm};
 use crate::macros::MacroEdits;
 use crate::test_support::{
     app_with_macro, commit_atlas_game, commit_item, commit_mask, commit_variant, data_draft,
-    data_view, macro_named, macros_view, pretend_run, ref_picker_open, settings_view, tagged_macro,
-    wait_for, ONE_PIXEL_PNG,
+    data_view, macro_named, macros_view, pretend_run, settings_view, tagged_macro, wait_for,
+    ONE_PIXEL_PNG,
 };
 use crate::unsaved::{Edits, Then};
 use crate::view::data::{running_program_path, window_picker_path, DataSelection};
@@ -39,30 +39,24 @@ use crate::SqyreApp;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum On {
     Tree,
-    /// The tree, with a field's picker in place of the action's form.
-    TreePicker,
     Variables,
     Yaml,
     Ai,
     Data,
     Settings,
-    /// An action default, with a field's picker in place of its form.
-    SettingsPicker,
 }
 
 const EVERYWHERE: &[On] = &[
     On::Tree,
-    On::TreePicker,
     On::Variables,
     On::Yaml,
     On::Ai,
     On::Data,
     On::Settings,
-    On::SettingsPicker,
 ];
-const MACROS: &[On] = &[On::Tree, On::TreePicker, On::Variables, On::Yaml, On::Ai];
+const MACROS: &[On] = &[On::Tree, On::Variables, On::Yaml, On::Ai];
 const DATA: &[On] = &[On::Data];
-const SETTINGS: &[On] = &[On::Settings, On::SettingsPicker];
+const SETTINGS: &[On] = &[On::Settings];
 
 /// What an edit can be seen to have reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -256,9 +250,6 @@ fn stocked_app() -> (SqyreApp, Ids, tempfile::TempDir) {
     (app, ids, dir)
 }
 
-/// The Run Macro form's field that is chosen in a picker.
-const PICKED_IN: Segment = Segment::Field("macroname");
-
 fn go(app: &mut SqyreApp, ids: &Ids, on: On) {
     let mut to = |path: Path| {
         app.select(&path);
@@ -270,10 +261,6 @@ fn go(app: &mut SqyreApp, ids: &Ids, on: On) {
     };
     match on {
         On::Tree => to(MacroCenterKind::Tree.path()),
-        On::TreePicker => {
-            to(MacroCenterKind::Tree.path());
-            to(Path::action(ids.call));
-        }
         On::Variables => {
             to(MacroCenterKind::Variables.path());
             to(crate::view::macros::variable_path(ids.count));
@@ -284,21 +271,12 @@ fn go(app: &mut SqyreApp, ids: &Ids, on: On) {
             to(PageKind::Data.path());
             to(crate::view::data::program_path(ids.game));
         }
-        On::Settings | On::SettingsPicker => {
+        On::Settings => {
             to(PageKind::Settings.path());
             to(SettingsSection::ActionDefaults.path());
-            to(default(if on == On::Settings {
-                ActionType::ImageSearch
-            } else {
-                ActionType::RunMacro
-            }));
+            to(default(ActionType::ImageSearch));
         }
     }
-    let picks = matches!(on, On::TreePicker | On::SettingsPicker);
-    if picks {
-        app.open_path(&form(&[PICKED_IN]));
-    }
-    assert_eq!(ref_picker_open(app), picks, "{on:?}");
 }
 
 /// What can be seen of every area.
@@ -576,7 +554,7 @@ fn edit_hotkey_popup(app: &mut SqyreApp, ids: &Ids) {
 /// Change the open form as its fields do, unmeasured.
 fn change_form(app: &mut SqyreApp, ids: &Ids) {
     stale_form(app, ids);
-    if let Some(DefaultFormView::Fields { action, .. }) = settings_view(app).default_form {
+    if let Some(DefaultFormView { action, .. }) = settings_view(app).default_form {
         if let ActionKind::ImageSearch(search) = &mut action.kind {
             search.tolerance = 0.5;
         }
@@ -664,7 +642,6 @@ fn list_windows(app: &mut SqyreApp, ids: &Ids) {
             let picker = data_view(app).running.picker;
             picker.is_some_and(|picker| picker.rows.len() == 2)
         });
-        *data_view(app).running.picker.expect("open").query = "zeta".into();
     }
 }
 
@@ -701,14 +678,7 @@ const EDITS: &[Edit] = &[
         path: |_| palette_path().child(Segment::Index(0)),
         reaches: &[
             (
-                &[
-                    On::Tree,
-                    On::TreePicker,
-                    On::Variables,
-                    On::Yaml,
-                    On::Ai,
-                    On::Data,
-                ],
+                &[On::Tree, On::Variables, On::Yaml, On::Ai, On::Data],
                 &[Area::Page, Area::Palette],
             ),
             (SETTINGS, &[Area::Palette]),
@@ -855,14 +825,7 @@ const EDITS: &[Edit] = &[
         path: |_| field("update-notes"),
         reaches: &[
             (
-                &[
-                    On::Tree,
-                    On::TreePicker,
-                    On::Variables,
-                    On::Yaml,
-                    On::Ai,
-                    On::Data,
-                ],
+                &[On::Tree, On::Variables, On::Yaml, On::Ai, On::Data],
                 &[Area::Page, Area::SettingsSections],
             ),
             (SETTINGS, &[Area::SettingsSections]),
@@ -910,16 +873,7 @@ const EDITS: &[Edit] = &[
         path: |ids| Path::action(ids.find).child(Segment::Field("toggle-disabled")),
         reaches: &[
             (&[On::Tree, On::Yaml, On::Ai], &[Area::ActionForm]),
-            (
-                &[
-                    On::TreePicker,
-                    On::Variables,
-                    On::Data,
-                    On::Settings,
-                    On::SettingsPicker,
-                ],
-                &[Area::Library],
-            ),
+            (&[On::Variables, On::Data, On::Settings], &[Area::Library]),
         ],
     },
     Edit {
@@ -928,16 +882,7 @@ const EDITS: &[Edit] = &[
         path: |ids| Path::action(ids.find).child(Segment::Field("add-else")),
         reaches: &[
             (&[On::Tree, On::Yaml, On::Ai], &[Area::ActionForm]),
-            (
-                &[
-                    On::TreePicker,
-                    On::Variables,
-                    On::Data,
-                    On::Settings,
-                    On::SettingsPicker,
-                ],
-                &[Area::Library],
-            ),
+            (&[On::Variables, On::Data, On::Settings], &[Area::Library]),
         ],
     },
     Edit {
@@ -946,16 +891,7 @@ const EDITS: &[Edit] = &[
         path: |ids| Path::action(ids.find).child(Segment::Field("hide-else")),
         reaches: &[
             (&[On::Tree, On::Yaml, On::Ai], &[Area::ActionForm]),
-            (
-                &[
-                    On::TreePicker,
-                    On::Variables,
-                    On::Data,
-                    On::Settings,
-                    On::SettingsPicker,
-                ],
-                &[Area::Library],
-            ),
+            (&[On::Variables, On::Data, On::Settings], &[Area::Library]),
         ],
     },
     Edit {
@@ -968,10 +904,7 @@ const EDITS: &[Edit] = &[
         name: "Record in a form",
         before: show_wait,
         path: |_| form(&[Segment::Field("continuekey"), Segment::Field("record")]),
-        reaches: &[(
-            &[On::Tree, On::TreePicker, On::Yaml, On::Ai],
-            &[Area::KeyRecorder],
-        )],
+        reaches: &[(&[On::Tree, On::Yaml, On::Ai], &[Area::KeyRecorder])],
     },
     Edit {
         name: "Pick on screen in a form",
@@ -1003,26 +936,11 @@ const EDITS: &[Edit] = &[
         reaches: &[(EVERYWHERE, &[Area::ScreenPicker])],
     },
     Edit {
-        name: "a pick in a field's picker",
-        before: stale_form,
-        path: |_| form(&[PICKED_IN, Segment::Index(1)]),
-        reaches: &[
-            (
-                &[On::Tree, On::TreePicker, On::Yaml, On::Ai],
-                &[Area::ActionForm],
-            ),
-            (&[On::SettingsPicker], &[Area::ActionDefaults]),
-        ],
-    },
-    Edit {
         name: "a field of a form",
         before: change_form,
         path: |_| form(&[Segment::Field("tolerance")]),
         reaches: &[
-            (
-                &[On::Tree, On::TreePicker, On::Yaml, On::Ai],
-                &[Area::ActionForm],
-            ),
+            (&[On::Tree, On::Yaml, On::Ai], &[Area::ActionForm]),
             (&[On::Settings], &[Area::ActionDefaults]),
         ],
     },
@@ -1254,12 +1172,6 @@ const EDITS: &[Edit] = &[
         reaches: &[(DATA, &[Area::Revealer])],
     },
     Edit {
-        name: "the search in the window picker",
-        before: list_windows,
-        path: |ids| window_picker_path(ids.game).child(Segment::Field("window-search")),
-        reaches: &[(DATA, &[Area::WindowPicker])],
-    },
-    Edit {
         name: "a pick in the window picker",
         before: list_windows,
         path: |ids| {
@@ -1352,11 +1264,6 @@ fn edits_on_the_tree_reach_their_areas() {
 }
 
 #[test]
-fn edits_beside_a_picker_reach_their_areas() {
-    assert_reaches(On::TreePicker);
-}
-
-#[test]
 fn edits_on_the_variables_reach_their_areas() {
     assert_reaches(On::Variables);
 }
@@ -1379,9 +1286,4 @@ fn edits_on_the_data_editor_reach_their_areas() {
 #[test]
 fn edits_on_settings_reach_their_areas() {
     assert_reaches(On::Settings);
-}
-
-#[test]
-fn edits_beside_a_defaults_picker_reach_their_areas() {
-    assert_reaches(On::SettingsPicker);
 }

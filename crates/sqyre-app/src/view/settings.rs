@@ -1,5 +1,7 @@
 //! The Settings page: its sections, the panic key row and permissions.
 
+use std::iter::once;
+
 use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, Visit};
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, Intent, Path, ProblemMark, Segment, ShowCx,
@@ -8,7 +10,6 @@ use sqyre_ui::{
 
 use crate::changelog::VersionNotes;
 use crate::settings::action_defaults::type_labels;
-use crate::view::macros::RefPickerView;
 
 /// One Settings section, in nav order (Permissions between Sound
 /// and Data, from `page-shell`).
@@ -119,6 +120,22 @@ impl SettingsSection {
         }
     }
 
+    /// The names of everything a search can find: the sections, their
+    /// settings and parts, and the types with a default.
+    pub(crate) fn names() -> impl Iterator<Item = &'static str> {
+        fn of(spec: &'static FieldSpec) -> Vec<&'static str> {
+            let inner = spec.kind.inner().unwrap_or(&[]).iter();
+            once(spec.label).chain(inner.flat_map(of)).collect()
+        }
+        let all = Self::ALL.iter().flat_map(|section| {
+            let parts = section.parts().iter();
+            let parts = parts.filter_map(|words| words.first().copied());
+            let settings = section.specs().iter().flat_map(of);
+            once(section.label()).chain(settings).chain(parts)
+        });
+        all.chain(type_labels())
+    }
+
     /// Whether a search for `query` finds the section, or anything in it.
     pub(crate) fn is_found(self, query: &str) -> bool {
         name_matches(query, self.label())
@@ -171,17 +188,17 @@ impl SettingsSection {
 }
 
 /// The everyday words for each part of a section that is no setting's
-/// field.
-const PANIC_KEY_WORDS: &[&str] = &["panic key", "stop"];
+/// field, its name first.
+const PANIC_KEY_WORDS: &[&str] = &["Panic key", "stop"];
 const DATA_TOOLS_WORDS: &[&str] = &[
-    "data folder",
+    "Data folder",
     "reload library",
     "backups folder",
     "back up now",
     "restore from backup",
     "archive",
 ];
-const UPDATE_WORDS: &[&str] = &["updates", "version", "what's new", "changelog"];
+const UPDATE_WORDS: &[&str] = &["Updates", "version", "what's new", "changelog"];
 
 fn part_matches(query: &str, words: &[&str]) -> bool {
     words.iter().any(|word| name_matches(query, word))
@@ -240,6 +257,8 @@ impl SectionSearch<'_> {
 /// 2026-12-14). Hand-written (not derived) so the same settings
 /// group can be borrowed basic-then-advanced in one show.
 pub struct SettingsPageView<'a> {
+    /// What there is to find, for the search to suggest.
+    pub names: &'a [String],
     /// Sections the current search shows.
     pub sections: &'a [SettingsSection],
     pub selected: SettingsSection,
@@ -252,7 +271,7 @@ pub struct SettingsPageView<'a> {
     pub update: UpdateView,
     /// The Action defaults section's types, while it is selected.
     pub defaults: Vec<DefaultRow>,
-    /// The selected type's default, or the picker of one of its fields.
+    /// The selected type's default.
     pub default_form: Option<DefaultFormView<'a>>,
     /// The Permissions section's content (probe rows, not a
     /// settings group), when it is the selected section.
@@ -265,6 +284,7 @@ impl View for SettingsPageView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let selected = self.selected;
         let mut sections_view = SettingsSectionsView {
+            names: self.names,
             sections: self.sections,
             selected,
             query: self.query,
@@ -348,6 +368,7 @@ impl View for SettingsPageView<'_> {
 
 /// Left: the settings search and the section nav.
 pub struct SettingsSectionsView<'a> {
+    pub names: &'a [String],
     pub sections: &'a [SettingsSection],
     pub selected: SettingsSection,
     pub query: &'a mut String,
@@ -357,7 +378,7 @@ pub struct SettingsSectionsView<'a> {
 
 impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.search_row("settings", None, self.query, None, None);
+        cx.search_row("settings", self.names, None, self.query, None, None);
         if self.sections.is_empty() {
             cx.empty_list(self.query, "No settings");
             return;
@@ -497,32 +518,19 @@ pub fn has_default_fields(kind: &ActionKind) -> bool {
 }
 
 /// Right, Action defaults section: the selected type's default.
-pub enum DefaultFormView<'a> {
-    Fields {
-        action: &'a mut Action,
-        /// It is something but blank.
-        changed: bool,
-    },
-    /// The picker of one of its reference fields, in its place.
-    RefPicker(RefPickerView),
-}
-
-impl<'a> DefaultFormView<'a> {
-    pub fn of(action: &'a mut Action, changed: bool) -> Self {
-        Self::Fields { action, changed }
-    }
+pub struct DefaultFormView<'a> {
+    pub action: &'a mut Action,
+    /// It is something but blank.
+    pub changed: bool,
 }
 
 impl View for DefaultFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let (action, changed) = match self {
-            Self::Fields { action, changed } => (action, *changed),
-            Self::RefPicker(picker) => return picker.show(cx),
-        };
+        let Self { action, changed } = self;
         let reset = cx.child_path(Segment::Field("default-reset"));
         cx.panel_foot(Segment::Field("actions"), |cx| {
             let icon = ActionIconSpec::Glyph(glyph::ERASER);
-            if cx.icon_button_enabled(icon, "Reset to blank", changed, "It is blank") {
+            if cx.icon_button_enabled(icon, "Reset to blank", *changed, "It is blank") {
                 cx.intent(Intent::Edited(reset));
             }
         });

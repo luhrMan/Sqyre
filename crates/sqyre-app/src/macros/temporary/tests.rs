@@ -23,8 +23,8 @@ fn a_place_off_every_monitor_goes_to_the_nearest_one() {
         },
     ];
     let placed = |x, y| {
-        let (slot, x, y) = monitor_relative(&monitors, x, y);
-        (slot.get(), x, y)
+        let (monitor, x, y) = monitor_relative(&monitors, x, y);
+        (monitor.slot.get(), x, y)
     };
     assert_eq!(placed(1919, 500), (1, 1919, 500), "held by the first");
     assert_eq!(placed(1920, 500), (2, 0, 500), "held by the second");
