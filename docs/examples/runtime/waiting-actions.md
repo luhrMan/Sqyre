@@ -28,7 +28,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 - Prompt is its own action in the Wait category. It opens one dialog in the main window with a section per question; each section paints that model’s picker (point list, search-area list with the picked area's cell grid ([data-editor-forms.md](../ui/data-editor-forms.md#search-area-cells)), item grid, atlas list grouped by program, or text field).
 - When a run reaches a Prompt, Sqyre's window comes to the front, whether it was hidden in the tray, minimized or behind another.
-- After Confirm, the window that was in front when the Prompt was reached comes back, and the next action waits until it is there, for at most a second. One that does not come back (closed, or the desktop refuses) is logged and the run goes on. Cancel brings nothing back.
+- After Confirm, the window that was in front when the Prompt was reached comes back, and the next action waits until it is there, as after a Focus Window ([window-focus.md](window-focus.md)). One that cannot come back (closed, or the desktop refuses) is logged and the run goes on. Cancel brings nothing back.
 - The dialog is as tall as its questions. Past half the window they scroll together, with Confirm and Cancel in view below them.
 - Confirm is disabled until every question has a non-empty answer.
 - Confirm writes each answer into the named variable, creating it if undeclared (as Set Variable does). Cancel writes nothing.
@@ -102,7 +102,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/sqyre-app/src/surfaces/tests.rs::a_run_prompt_brings_the_window_to_the_front`
 - the one where a Prompt is reached with the game in front, and is confirmed, then cancelled → the game is in front again before the next action; cancelled, Sqyre stays in front
   `Test: crates/sqyre-executor/src/run/tests.rs::an_answered_prompt_returns_to_the_window_before_it`
-- the one where the game's window never comes back, or the desktop refuses → the Prompt's log says so and the run goes on; a stop meanwhile ends the run
+- the one where the game's window is closed meanwhile, or the desktop refuses → the Prompt's log says so and the run goes on; a stop meanwhile ends the run
   `Test: crates/sqyre-executor/src/run/tests.rs::a_window_that_does_not_return_is_logged_and_the_run_goes_on`
 - the one where a Prompt asks four questions, then forty → the dialog keeps its height while it is open, and Confirm stays in the window
   `Test: crates/sqyre-app/src/run/tests.rs::a_prompt_keeps_its_size_and_its_buttons_in_view`

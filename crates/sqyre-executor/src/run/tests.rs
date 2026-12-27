@@ -2,9 +2,9 @@ use crate::test_support::{action, macro_of, ms, nz, with_general, Event, FlakyCa
 use crate::{Launch, RunError};
 use sqyre_domain::{
     Action, ActionKind, Condition, ConditionClause, ConditionOperator, Conditional, Count,
-    EntityName, Key, Loop, LoopJump, LoopJumpMode, MatchMode, Millis, MouseButton, Move, Press,
-    PressInput, PressState, Prompt, PromptQuestion, RunMacro, ScalarValue, Scroll, ScrollDirection,
-    SetVariable, Type, VariableAssignment, Wait, WaitMode,
+    EntityName, FocusWindow, Key, Loop, LoopJump, LoopJumpMode, MatchMode, Millis, MouseButton,
+    Move, Press, PressInput, PressState, Prompt, PromptQuestion, RunMacro, ScalarValue, Scroll,
+    ScrollDirection, SetVariable, Type, VariableAssignment, Wait, WaitMode,
 };
 use sqyre_ports::test_support::{window, Sent};
 use sqyre_ports::{
@@ -484,8 +484,14 @@ fn a_prompt_stopped_or_answered_short_does_not_write() {
     assert_eq!(h.var("After"), None);
 }
 
+/// For a [`Desk`]: every window closes once one is asked to the front.
+const CLOSES: usize = usize::MAX;
+
+/// More looks than a run makes in three seconds.
+const LONG: usize = 200;
+
 /// A desktop where Sqyre comes to the front to ask, and a window asked
-/// to the front gets there `after` that many looks.
+/// to the front gets there `after` that many looks, or [`CLOSES`] first.
 struct Desk {
     front: parking_lot::Mutex<WindowInfo>,
     coming: parking_lot::Mutex<Option<(WindowInfo, usize)>>,
@@ -496,7 +502,13 @@ struct Desk {
 
 impl WindowFocuser for Desk {
     fn list(&self) -> Result<Vec<WindowInfo>, FocusError> {
-        Ok(Vec::new())
+        if self.after == CLOSES && self.coming.lock().is_some() {
+            return Ok(Vec::new());
+        }
+        Ok(vec![
+            window("Game", "game", "/games/game"),
+            window("Sqyre", "sqyre", "/opt/sqyre"),
+        ])
     }
 
     fn active(&self) -> Result<Option<WindowInfo>, FocusError> {
@@ -533,25 +545,70 @@ impl sqyre_ports::RunPrompt for Desk {
 /// Run a Prompt, then set After, with the game in front of `desk`: the
 /// window in front at the end, and what the Prompt logged.
 fn asked_over_a_game(h: &Harness, after: usize, refuses: bool, cancel: bool) -> (String, String) {
+    let answer = if cancel {
+        PromptOutcome::Cancelled
+    } else {
+        PromptOutcome::Answered(vec!["Game~Spot".into()])
+    };
+    on_a_desk(h, after, refuses, answer, &[prompt()])
+}
+
+/// Run `actions`, then set After, with the game in front of a [`Desk`]:
+/// the window in front at the end, and what the last of them logged.
+fn on_a_desk(
+    h: &Harness,
+    after: usize,
+    refuses: bool,
+    answer: PromptOutcome,
+    actions: &[Action],
+) -> (String, String) {
     let desk = Arc::new(Desk {
         front: parking_lot::Mutex::new(window("Game", "game", "/games/game")),
         coming: parking_lot::Mutex::default(),
         after,
         refuses,
-        answer: if cancel {
-            PromptOutcome::Cancelled
-        } else {
-            PromptOutcome::Answered(vec!["Game~Spot".into()])
-        },
+        answer,
     });
     let mut kit = h.kit();
     kit.services.windows = desk.clone();
     kit.services.prompt = desk.clone();
-    let asks = prompt();
-    let actions = checked(vec![asks.clone(), set("After", ScalarValue::Int(1))]);
-    crate::run(&EntityName::new("Test"), &actions, &kit).expect("runs");
+    let mut all = actions.to_vec();
+    all.push(set("After", ScalarValue::Int(1)));
+    crate::run(&EntityName::new("Test"), &checked(all), &kit).expect("runs");
     let front = desk.front.lock().title.clone();
-    (front, h.lines(&asks).join("; "))
+    (front, h.lines(actions.last().expect("one")).join("; "))
+}
+
+/// Focus Window, by name and back to the one before, goes on once its
+/// window is in front, however long that takes, or cannot be any more
+/// (window-focus.md).
+#[test]
+fn a_focused_window_is_in_front_before_the_next_action() {
+    let to = |title: &str, path: &str, previous| {
+        action(ActionKind::FocusWindow(FocusWindow {
+            process_path: path.into(),
+            window_title: title.into(),
+            previous,
+        }))
+    };
+    let there = [to("Sqyre", "/opt/sqyre", false)];
+    let back = [there[0].clone(), to("", "", true)];
+    for (actions, front) in [(&there[..], "Sqyre"), (&back[..], "Game")] {
+        let h = Harness::new();
+        let (now, log) = on_a_desk(&h, LONG, false, PromptOutcome::Stopped, actions);
+        assert_eq!(now, front, "waited for");
+        assert_eq!(log.matches("Waiting for").count(), 1, "{log}");
+        assert!(!log.contains("did not come"), "{log}");
+        assert_eq!(h.var("After").as_deref(), Some("1"));
+    }
+    let h = Harness::new();
+    let (_, log) = on_a_desk(&h, CLOSES, false, PromptOutcome::Stopped, &there);
+    assert!(log.contains("did not come to the front"), "{log}");
+    assert_eq!(h.var("After").as_deref(), Some("1"), "it goes on");
+    let h = Harness::new();
+    h.stop_after_sleeps(2);
+    on_a_desk(&h, LONG, false, PromptOutcome::Stopped, &there);
+    assert_eq!(h.var("After"), None, "a stop ends the wait");
 }
 
 /// The window a Prompt took the front from is there again before the next
@@ -559,7 +616,7 @@ fn asked_over_a_game(h: &Harness, after: usize, refuses: bool, cancel: bool) -> 
 #[test]
 fn an_answered_prompt_returns_to_the_window_before_it() {
     let h = Harness::new();
-    let (front, log) = asked_over_a_game(&h, 3, false, false);
+    let (front, log) = asked_over_a_game(&h, LONG, false, false);
     assert_eq!(front, "Game", "waited for");
     assert!(log.contains("Returned to Game"), "{log}");
     assert_eq!(h.var("After").as_deref(), Some("1"));
@@ -573,7 +630,7 @@ fn an_answered_prompt_returns_to_the_window_before_it() {
 #[test]
 fn a_window_that_does_not_return_is_logged_and_the_run_goes_on() {
     for (after, refuses, says) in [
-        (usize::MAX, false, "did not come to the front"),
+        (CLOSES, false, "did not come to the front"),
         (0, true, "Could not return to Game"),
     ] {
         let h = Harness::new();
@@ -583,7 +640,7 @@ fn a_window_that_does_not_return_is_logged_and_the_run_goes_on() {
     }
     let h = Harness::new();
     h.stop_after_sleeps(2);
-    asked_over_a_game(&h, usize::MAX, false, false);
+    asked_over_a_game(&h, LONG, false, false);
     assert_eq!(h.var("After"), None, "a stop ends the wait");
 }
 
