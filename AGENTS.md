@@ -29,9 +29,10 @@ Work is done when `make fmt && make check && make test` pass. Also, when it appl
 - `Cargo.lock` changed → `make machete`.
 - Windows code (`#[cfg(windows)]`), or code or tests on files and paths → `make test-windows`; the Windows build itself → `make windows`; Android-reached code → `make android-check`; or say it was not compiled.
 - A crate listed in `scripts/coverage-floors.json` → `make coverage-floors`.
+- New function, type, widget, view piece, constant or match over kinds → run the read-only [`reuse-reviewer`](.claude/agents/reuse-reviewer.md) agent on the diff, or follow its file yourself if your tool cannot run agents. Fix each duplicate it finds; put its questions to the user.
 - Build or packaging requirements changed → the devcontainer still builds every Linux-host release target ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Native dependencies).
 
-Report which gates ran and their results.
+Report which gates and reviews ran and their results.
 
 ## Area rules
 
