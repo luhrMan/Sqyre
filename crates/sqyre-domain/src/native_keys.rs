@@ -6,341 +6,147 @@
 
 use crate::Key;
 
-/// Linux evdev key code (`KEY_*` in `linux/input-event-codes.h`).
-pub fn evdev_code(key: Key) -> u32 {
-    match key {
-        Key::Esc => 1,
-        Key::Ctrl => 29,
-        Key::RCtrl => 97,
-        Key::Shift => 42,
-        Key::RShift => 54,
-        Key::Alt => 56,
-        Key::RAlt => 100,
-        Key::Cmd => 125,
-        Key::RCmd => 126,
-        Key::Space => 57,
-        Key::Enter => 28,
-        Key::Tab => 15,
-        Key::Backspace => 14,
-        Key::Delete => 111,
-        Key::Up => 103,
-        Key::Down => 108,
-        Key::Left => 105,
-        Key::Right => 106,
-        Key::Home => 102,
-        Key::End => 107,
-        Key::PageUp => 104,
-        Key::PageDown => 109,
-        Key::Insert => 110,
-        Key::CapsLock => 58,
-        Key::NumLock => 69,
-        Key::ScrollLock => 70,
-        Key::PrintScreen => 99,
-        Key::Pause => 119,
-        Key::F1 => 59,
-        Key::F2 => 60,
-        Key::F3 => 61,
-        Key::F4 => 62,
-        Key::F5 => 63,
-        Key::F6 => 64,
-        Key::F7 => 65,
-        Key::F8 => 66,
-        Key::F9 => 67,
-        Key::F10 => 68,
-        Key::F11 => 87,
-        Key::F12 => 88,
-        Key::A => 30,
-        Key::B => 48,
-        Key::C => 46,
-        Key::D => 32,
-        Key::E => 18,
-        Key::F => 33,
-        Key::G => 34,
-        Key::H => 35,
-        Key::I => 23,
-        Key::J => 36,
-        Key::K => 37,
-        Key::L => 38,
-        Key::M => 50,
-        Key::N => 49,
-        Key::O => 24,
-        Key::P => 25,
-        Key::Q => 16,
-        Key::R => 19,
-        Key::S => 31,
-        Key::T => 20,
-        Key::U => 22,
-        Key::V => 47,
-        Key::W => 17,
-        Key::X => 45,
-        Key::Y => 21,
-        Key::Z => 44,
-        Key::D0 => 11,
-        Key::D1 => 2,
-        Key::D2 => 3,
-        Key::D3 => 4,
-        Key::D4 => 5,
-        Key::D5 => 6,
-        Key::D6 => 7,
-        Key::D7 => 8,
-        Key::D8 => 9,
-        Key::D9 => 10,
-        Key::Minus => 12,
-        Key::Equal => 13,
-        Key::LeftBracket => 26,
-        Key::RightBracket => 27,
-        Key::Semicolon => 39,
-        Key::Quote => 40,
-        Key::Grave => 41,
-        Key::Backslash => 43,
-        Key::IntlBackslash => 86,
-        Key::Comma => 51,
-        Key::Period => 52,
-        Key::Slash => 53,
-        Key::Num0 => 82,
-        Key::Num1 => 79,
-        Key::Num2 => 80,
-        Key::Num3 => 81,
-        Key::Num4 => 75,
-        Key::Num5 => 76,
-        Key::Num6 => 77,
-        Key::Num7 => 71,
-        Key::Num8 => 72,
-        Key::Num9 => 73,
-        Key::NumEnter => 96,
-        Key::NumPlus => 78,
-        Key::NumMinus => 74,
-        Key::NumAsterisk => 55,
-        Key::NumSlash => 98,
-        Key::NumPeriod => 83,
-    }
+/// `Key => evdev code, Windows virtual-key code`, and `extended` for a key
+/// Windows sends and reports with the extended-key bit.
+macro_rules! native_keys {
+    (@extended) => { false };
+    (@extended extended) => { true };
+    ($($key:ident => $evdev:literal, $vk:literal $(, $extended:ident)?;)+) => {
+        /// Linux evdev key code (`KEY_*` in `linux/input-event-codes.h`).
+        pub fn evdev_code(key: Key) -> u32 {
+            match key {
+                $(Key::$key => $evdev,)+
+            }
+        }
+
+        /// Win32 virtual-key code. Pair with [`windows_is_extended`]: numpad Enter shares
+        /// `VK_RETURN` with Enter and is told apart only by the extended bit.
+        pub fn windows_vk(key: Key) -> u16 {
+            match key {
+                $(Key::$key => $vk,)+
+            }
+        }
+
+        /// Whether the key is sent / reported with the Windows extended-key bit
+        /// (`KEYEVENTF_EXTENDEDKEY` / `LLKHF_EXTENDED`).
+        pub fn windows_is_extended(key: Key) -> bool {
+            match key {
+                $(Key::$key => native_keys!(@extended $($extended)?),)+
+            }
+        }
+    };
+}
+
+native_keys! {
+    Esc => 1, 0x1B;
+    Ctrl => 29, 0xA2;
+    RCtrl => 97, 0xA3, extended;
+    Shift => 42, 0xA0;
+    RShift => 54, 0xA1;
+    Alt => 56, 0xA4;
+    RAlt => 100, 0xA5, extended;
+    Cmd => 125, 0x5B, extended;
+    RCmd => 126, 0x5C, extended;
+    Space => 57, 0x20;
+    Enter => 28, 0x0D;
+    Tab => 15, 0x09;
+    Backspace => 14, 0x08;
+    Delete => 111, 0x2E, extended;
+    Up => 103, 0x26, extended;
+    Down => 108, 0x28, extended;
+    Left => 105, 0x25, extended;
+    Right => 106, 0x27, extended;
+    Home => 102, 0x24, extended;
+    End => 107, 0x23, extended;
+    PageUp => 104, 0x21, extended;
+    PageDown => 109, 0x22, extended;
+    Insert => 110, 0x2D, extended;
+    CapsLock => 58, 0x14;
+    NumLock => 69, 0x90, extended;
+    ScrollLock => 70, 0x91;
+    PrintScreen => 99, 0x2C, extended;
+    Pause => 119, 0x13;
+    F1 => 59, 0x70;
+    F2 => 60, 0x71;
+    F3 => 61, 0x72;
+    F4 => 62, 0x73;
+    F5 => 63, 0x74;
+    F6 => 64, 0x75;
+    F7 => 65, 0x76;
+    F8 => 66, 0x77;
+    F9 => 67, 0x78;
+    F10 => 68, 0x79;
+    F11 => 87, 0x7A;
+    F12 => 88, 0x7B;
+    A => 30, 0x41;
+    B => 48, 0x42;
+    C => 46, 0x43;
+    D => 32, 0x44;
+    E => 18, 0x45;
+    F => 33, 0x46;
+    G => 34, 0x47;
+    H => 35, 0x48;
+    I => 23, 0x49;
+    J => 36, 0x4A;
+    K => 37, 0x4B;
+    L => 38, 0x4C;
+    M => 50, 0x4D;
+    N => 49, 0x4E;
+    O => 24, 0x4F;
+    P => 25, 0x50;
+    Q => 16, 0x51;
+    R => 19, 0x52;
+    S => 31, 0x53;
+    T => 20, 0x54;
+    U => 22, 0x55;
+    V => 47, 0x56;
+    W => 17, 0x57;
+    X => 45, 0x58;
+    Y => 21, 0x59;
+    Z => 44, 0x5A;
+    D0 => 11, 0x30;
+    D1 => 2, 0x31;
+    D2 => 3, 0x32;
+    D3 => 4, 0x33;
+    D4 => 5, 0x34;
+    D5 => 6, 0x35;
+    D6 => 7, 0x36;
+    D7 => 8, 0x37;
+    D8 => 9, 0x38;
+    D9 => 10, 0x39;
+    Minus => 12, 0xBD;
+    Equal => 13, 0xBB;
+    LeftBracket => 26, 0xDB;
+    RightBracket => 27, 0xDD;
+    Semicolon => 39, 0xBA;
+    Quote => 40, 0xDE;
+    Grave => 41, 0xC0;
+    Backslash => 43, 0xDC;
+    IntlBackslash => 86, 0xE2;
+    Comma => 51, 0xBC;
+    Period => 52, 0xBE;
+    Slash => 53, 0xBF;
+    Num0 => 82, 0x60;
+    Num1 => 79, 0x61;
+    Num2 => 80, 0x62;
+    Num3 => 81, 0x63;
+    Num4 => 75, 0x64;
+    Num5 => 76, 0x65;
+    Num6 => 77, 0x66;
+    Num7 => 71, 0x67;
+    Num8 => 72, 0x68;
+    Num9 => 73, 0x69;
+    NumEnter => 96, 0x0D, extended;
+    NumPlus => 78, 0x6B;
+    NumMinus => 74, 0x6D;
+    NumAsterisk => 55, 0x6A;
+    NumSlash => 98, 0x6F, extended;
+    NumPeriod => 83, 0x6E;
 }
 
 /// The [`Key`] a Linux evdev key code names; the reverse of [`evdev_code`].
 pub fn key_for_evdev_code(code: u32) -> Option<Key> {
     Key::ALL.iter().copied().find(|&k| evdev_code(k) == code)
-}
-
-/// Win32 virtual-key code. Pair with [`windows_is_extended`]: numpad Enter shares
-/// `VK_RETURN` with Enter and is told apart only by the extended bit.
-pub fn windows_vk(key: Key) -> u16 {
-    match key {
-        Key::Esc => 0x1B,
-        Key::Ctrl => 0xA2,
-        Key::RCtrl => 0xA3,
-        Key::Shift => 0xA0,
-        Key::RShift => 0xA1,
-        Key::Alt => 0xA4,
-        Key::RAlt => 0xA5,
-        Key::Cmd => 0x5B,
-        Key::RCmd => 0x5C,
-        Key::Space => 0x20,
-        Key::Enter => 0x0D,
-        Key::Tab => 0x09,
-        Key::Backspace => 0x08,
-        Key::Delete => 0x2E,
-        Key::Up => 0x26,
-        Key::Down => 0x28,
-        Key::Left => 0x25,
-        Key::Right => 0x27,
-        Key::Home => 0x24,
-        Key::End => 0x23,
-        Key::PageUp => 0x21,
-        Key::PageDown => 0x22,
-        Key::Insert => 0x2D,
-        Key::CapsLock => 0x14,
-        Key::NumLock => 0x90,
-        Key::ScrollLock => 0x91,
-        Key::PrintScreen => 0x2C,
-        Key::Pause => 0x13,
-        Key::F1 => 0x70,
-        Key::F2 => 0x71,
-        Key::F3 => 0x72,
-        Key::F4 => 0x73,
-        Key::F5 => 0x74,
-        Key::F6 => 0x75,
-        Key::F7 => 0x76,
-        Key::F8 => 0x77,
-        Key::F9 => 0x78,
-        Key::F10 => 0x79,
-        Key::F11 => 0x7A,
-        Key::F12 => 0x7B,
-        Key::A => 0x41,
-        Key::B => 0x42,
-        Key::C => 0x43,
-        Key::D => 0x44,
-        Key::E => 0x45,
-        Key::F => 0x46,
-        Key::G => 0x47,
-        Key::H => 0x48,
-        Key::I => 0x49,
-        Key::J => 0x4A,
-        Key::K => 0x4B,
-        Key::L => 0x4C,
-        Key::M => 0x4D,
-        Key::N => 0x4E,
-        Key::O => 0x4F,
-        Key::P => 0x50,
-        Key::Q => 0x51,
-        Key::R => 0x52,
-        Key::S => 0x53,
-        Key::T => 0x54,
-        Key::U => 0x55,
-        Key::V => 0x56,
-        Key::W => 0x57,
-        Key::X => 0x58,
-        Key::Y => 0x59,
-        Key::Z => 0x5A,
-        Key::D0 => 0x30,
-        Key::D1 => 0x31,
-        Key::D2 => 0x32,
-        Key::D3 => 0x33,
-        Key::D4 => 0x34,
-        Key::D5 => 0x35,
-        Key::D6 => 0x36,
-        Key::D7 => 0x37,
-        Key::D8 => 0x38,
-        Key::D9 => 0x39,
-        Key::Minus => 0xBD,
-        Key::Equal => 0xBB,
-        Key::LeftBracket => 0xDB,
-        Key::RightBracket => 0xDD,
-        Key::Semicolon => 0xBA,
-        Key::Quote => 0xDE,
-        Key::Grave => 0xC0,
-        Key::Backslash => 0xDC,
-        Key::IntlBackslash => 0xE2,
-        Key::Comma => 0xBC,
-        Key::Period => 0xBE,
-        Key::Slash => 0xBF,
-        Key::Num0 => 0x60,
-        Key::Num1 => 0x61,
-        Key::Num2 => 0x62,
-        Key::Num3 => 0x63,
-        Key::Num4 => 0x64,
-        Key::Num5 => 0x65,
-        Key::Num6 => 0x66,
-        Key::Num7 => 0x67,
-        Key::Num8 => 0x68,
-        Key::Num9 => 0x69,
-        Key::NumEnter => 0x0D,
-        Key::NumPlus => 0x6B,
-        Key::NumMinus => 0x6D,
-        Key::NumAsterisk => 0x6A,
-        Key::NumSlash => 0x6F,
-        Key::NumPeriod => 0x6E,
-    }
-}
-
-/// Whether the key is sent / reported with the Windows extended-key bit
-/// (`KEYEVENTF_EXTENDEDKEY` / `LLKHF_EXTENDED`).
-pub fn windows_is_extended(key: Key) -> bool {
-    match key {
-        Key::RCtrl
-        | Key::RAlt
-        | Key::Cmd
-        | Key::RCmd
-        | Key::Delete
-        | Key::Up
-        | Key::Down
-        | Key::Left
-        | Key::Right
-        | Key::Home
-        | Key::End
-        | Key::PageUp
-        | Key::PageDown
-        | Key::Insert
-        | Key::NumLock
-        | Key::PrintScreen
-        | Key::NumEnter
-        | Key::NumSlash => true,
-        Key::Esc
-        | Key::Ctrl
-        | Key::Shift
-        | Key::RShift
-        | Key::Alt
-        | Key::Space
-        | Key::Enter
-        | Key::Tab
-        | Key::Backspace
-        | Key::CapsLock
-        | Key::ScrollLock
-        | Key::Pause
-        | Key::F1
-        | Key::F2
-        | Key::F3
-        | Key::F4
-        | Key::F5
-        | Key::F6
-        | Key::F7
-        | Key::F8
-        | Key::F9
-        | Key::F10
-        | Key::F11
-        | Key::F12
-        | Key::A
-        | Key::B
-        | Key::C
-        | Key::D
-        | Key::E
-        | Key::F
-        | Key::G
-        | Key::H
-        | Key::I
-        | Key::J
-        | Key::K
-        | Key::L
-        | Key::M
-        | Key::N
-        | Key::O
-        | Key::P
-        | Key::Q
-        | Key::R
-        | Key::S
-        | Key::T
-        | Key::U
-        | Key::V
-        | Key::W
-        | Key::X
-        | Key::Y
-        | Key::Z
-        | Key::D0
-        | Key::D1
-        | Key::D2
-        | Key::D3
-        | Key::D4
-        | Key::D5
-        | Key::D6
-        | Key::D7
-        | Key::D8
-        | Key::D9
-        | Key::Minus
-        | Key::Equal
-        | Key::LeftBracket
-        | Key::RightBracket
-        | Key::Semicolon
-        | Key::Quote
-        | Key::Grave
-        | Key::Backslash
-        | Key::IntlBackslash
-        | Key::Comma
-        | Key::Period
-        | Key::Slash
-        | Key::Num0
-        | Key::Num1
-        | Key::Num2
-        | Key::Num3
-        | Key::Num4
-        | Key::Num5
-        | Key::Num6
-        | Key::Num7
-        | Key::Num8
-        | Key::Num9
-        | Key::NumPlus
-        | Key::NumMinus
-        | Key::NumAsterisk
-        | Key::NumPeriod => false,
-    }
 }
 
 /// The [`Key`] a Win32 virtual-key code names; the reverse of [`windows_vk`].
