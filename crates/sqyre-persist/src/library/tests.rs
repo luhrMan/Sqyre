@@ -319,33 +319,23 @@ fn variant_files_and_the_process_icon_answer_the_layout() {
     );
 }
 
-/// Two files naming one variant in two spellings: the first in sorted
-/// order is the variant, and the other stays on disk.
+/// Two files naming one variant in two spellings: the first in sorted order
+/// is the variant. Given as names, since a Windows folder cannot hold both.
 #[test]
 fn two_spellings_of_one_variant_load_the_first_in_sorted_order() {
-    let tmp = tempfile::tempdir().unwrap();
-    let data = DataDir::at(tmp.path());
     let text = "macros: {}\nprograms:\n  Game:\n    items:\n      Bag: {}\n";
-    std::fs::write(data.db_file(), text).unwrap();
-    let folder = data.path().join("images/icons/Game");
-    std::fs::create_dir_all(&folder).unwrap();
-    for file in ["Bag~gold.png", "Bag~Gold.png"] {
-        std::fs::write(folder.join(file), file).unwrap();
-    }
+    let mut library = Library::from_yaml(text).unwrap();
+    let items = library.program(&key("game")).unwrap().items.clone();
+    let files = ["Bag~gold.png", "Bag~Gold.png"].map(str::to_owned);
+    add_variants(&mut library.variants, &items, files.to_vec());
 
-    let mut library = Library::load(&data).unwrap();
-    library.scan_variants(&data).unwrap();
-
-    let program = library.program(&key("game")).unwrap();
-    let id = program.items.id(&key("bag")).unwrap();
     let names: Vec<_> = library
-        .variants(id)
+        .variants(items.id(&key("bag")).unwrap())
         .unwrap()
         .iter()
         .map(|(name, ())| name.as_str().to_string())
         .collect();
     assert_eq!(names, ["Gold"]);
-    assert!(folder.join("Bag~gold.png").exists());
 }
 
 #[test]

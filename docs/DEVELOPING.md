@@ -2,7 +2,7 @@
 
 ## Dev container (recommended)
 
-Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `desktop` stage: Rust 1.100.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), Xvfb, and the **Docker CLI** (host daemon via socket) so `make windows`, `make flatpak` and `make android-emulator` work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is the `base` stage (the same without Xvfb) plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build.
+Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `desktop` stage: Rust 1.100.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), Xvfb, MinGW and Wine (`make test-windows`), and the **Docker CLI** (host daemon via socket) so `make windows`, `make flatpak` and `make android-emulator` work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is the `base` stage (the same without Xvfb, MinGW and Wine) plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build.
 
 Nested `docker run -v` mounts use the host path via `LOCAL_WORKSPACE_FOLDER` (`${localWorkspaceFolder}`). Rebuild the container after pulling that change so the env var is set.
 
@@ -25,6 +25,7 @@ make run        # cargo run -p sqyre-app
 make check      # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
 make machete    # unused crate deps
 make test       # cargo nextest (falls back to cargo test)
+make test-windows # clippy and the tests for Windows, under Wine (Desktop devcontainer)
 make bench      # criterion: match, vision (no OCR), serialize (not in CI)
 make coverage   # llvm-cov HTML + lcov under target/coverage/
 make coverage-floors  # line-% gates for pure crates (needs cargo-llvm-cov)
@@ -78,6 +79,7 @@ The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) an
 | `agent-review` | Local read-only review of commits since the merge-base with `origin/main` (`AGENT_REVIEW_BASE` overrides the base). Prints a per-commit verdict and exits non-zero on a Block finding. Not part of `check` or CI |
 | `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete`, then `clean-sweep` (CI quality gates) |
 | `test` | `cargo nextest run --workspace` (falls back to `cargo test`), then `x11-test` where `xvfb-run` is installed, then `doctest` |
+| `test-windows` | Clippy and the workspace's tests built for Windows with MinGW and run under Wine (Desktop devcontainer; not CI, which has a Windows runner). Leaves out the tests that run `git` or `cargo` (`profile.wine` in `.config/nextest.toml`). Wine is not Windows and CI builds with MSVC, so CI can still find more |
 | `x11-test` | The X11 input recording test, ignored elsewhere, on a virtual X server (Desktop devcontainer; not CI) |
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |

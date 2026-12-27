@@ -230,11 +230,18 @@ fn a_case_only_rename_works() {
         required: false,
     }];
     let moved = carry_out(&data, &trash(&data), &steps).unwrap();
-    assert_eq!(moved.len(), 1);
-    assert!(data
-        .path()
-        .join("images/icons/game/Bag~Original.png")
-        .exists());
+    // Windows would find the file under either spelling, so the names are listed.
+    let renamed: Vec<PathBuf> = listing(data.path())
+        .into_keys()
+        .filter(|path| path.starts_with("images/icons/game"))
+        .collect();
+    assert_eq!(
+        renamed,
+        [
+            PathBuf::from("images/icons/game"),
+            PathBuf::from("images/icons/game/Bag~Original.png"),
+        ]
+    );
     reverse_moves(&moved).unwrap();
     assert_eq!(listing(data.path()), before);
 }

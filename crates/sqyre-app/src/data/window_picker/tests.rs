@@ -10,6 +10,7 @@ use crate::data::window_picker::ProgramIcon;
 use crate::data::DataEdits;
 use crate::test_support::{
     commit_bound_program, commit_program, data_view, fixture_app, open_data_editor, select_program,
+    settle,
 };
 use crate::view::data::{running_program_path, ProgramListRow};
 use crate::SqyreApp;
@@ -23,6 +24,16 @@ fn program_binding(app: &SqyreApp) -> (String, String) {
         ),
         other => panic!("program draft open, got {}", other.is_some()),
     }
+}
+
+/// Open the window picker and wait for its list, which a job reads.
+fn pick_window(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    harness.click_label("Pick window");
+    settle(harness, "the window list", |app| {
+        let picker = app.data.running.picker.as_ref();
+        picker.is_some_and(|picker| picker.job.is_none())
+    });
+    harness.run_steps(2);
 }
 
 #[test]
@@ -87,8 +98,7 @@ fn window_picker_keeps_the_window_lists_own_order() {
             window("Alpha Fish", "alpha", "/games/alpha"),
         ]));
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     let state = harness.state();
     let picker = state.data.running.picker.as_ref().expect("picker open");
     let order: Vec<usize> = picker.rows.iter().map(|row| row.window).collect();
@@ -116,8 +126,7 @@ fn window_picker_filter_matches_case_folding_subsequence() {
             window("Zeta Fish", "zeta", "/games/zeta"),
         ]));
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     harness.type_into_label("Search windows", "FRM");
     harness.run_steps(2);
     assert!(
@@ -158,8 +167,7 @@ fn window_picker_pick_sets_the_draft_binding() {
             window("Zeta Fish", "zeta", "/games/zeta"),
         ]));
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     harness.click_largest_label_containing("Farm Game");
     harness.run_steps(2);
     let state = harness.state();
@@ -203,8 +211,7 @@ fn saving_a_picked_binding_saves_the_program_icon() {
     app.core.platform.adapters.windows =
         Arc::new(sqyre_ports::test_support::ListedWindows::new(vec![farm]));
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     harness.click_largest_label_containing("Farm Game");
     harness.run_steps(2);
     harness.click_label("Save program");
@@ -246,8 +253,7 @@ fn saving_a_binding_with_no_icon_drops_the_stale_program_icon() {
         vec![window("Zeta Fish", "zeta", "/games/zeta")],
     ));
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     harness.click_largest_label_containing("Zeta Fish");
     harness.run_steps(2);
     harness.click_label("Save program");
@@ -290,8 +296,7 @@ fn window_picker_rows_carry_the_window_icon() {
             window("Zeta Fish", "zeta", "/games/zeta"),
         ]));
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     let picker = harness
         .state()
         .data
@@ -317,8 +322,7 @@ fn window_picker_escape_closes_without_picking() {
             sqyre_ports::test_support::window("Farm Game", "farm", "/games/farm"),
         ]));
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     harness.type_into_label("Search windows", "farm");
     harness.run_steps(2);
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
@@ -452,8 +456,7 @@ fn window_picker_list_failure_is_reported_at_the_row() {
         sqyre_ports::test_support::ListedWindows::failing(FocusError::Unsupported),
     );
     let mut harness = open_data_editor(app);
-    harness.click_label("Pick window");
-    harness.run_steps(6);
+    pick_window(&mut harness);
     let state = harness.state();
     let picker = state.data.running.picker.as_ref().expect("picker open");
     assert!(

@@ -6,7 +6,9 @@ use crate::db::{self, DbError, EncodeError};
 use crate::error::{at, Result};
 use crate::files;
 use crate::DataDir;
-use sqyre_domain::{kind, Entities, EntityId, EntityKind, EntityName, Macro, NameKey, Program};
+use sqyre_domain::{
+    kind, Entities, EntityId, EntityKind, EntityName, Item, Macro, NameKey, Program,
+};
 use sqyre_validate::{is_safe_fs_entity_name, RunnableMacro, ValidateError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -228,33 +230,44 @@ impl Library {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(e) => return Err(at(&folder)(e)),
             };
-            let mut files: Vec<String> = entries
+            let files = entries
                 .filter_map(|entry| entry.ok())
                 .filter(|entry| entry.path().is_file())
                 .filter_map(|entry| entry.file_name().into_string().ok())
                 .collect();
-            files.sort();
-            for file in files {
-                let Some(stem) = file.strip_suffix(".png") else {
-                    continue;
-                };
-                let Some((item, variant)) = stem.split_once('~') else {
-                    continue;
-                };
-                if !is_safe_fs_entity_name(item) || !is_safe_fs_entity_name(variant) {
-                    continue;
-                }
-                let Some(item_id) = program.items.id(&NameKey::of(item)) else {
-                    continue;
-                };
-                let variants = self.variants.entry(item_id).or_default();
-                if variants.contains(&NameKey::of(variant)) {
-                    continue;
-                }
-                variants.add(EntityName::new(variant), ());
-            }
+            add_variants(&mut self.variants, &program.items, files);
         }
         Ok(())
+    }
+}
+
+/// Adds the variants that `files`, the file names in a program's icon folder,
+/// give its `items`. Of two spellings of one variant, the first in sorted
+/// order is it.
+fn add_variants(
+    variants: &mut BTreeMap<EntityId<kind::Item>, Entities<kind::Variant, ()>>,
+    items: &Entities<kind::Item, Item>,
+    mut files: Vec<String>,
+) {
+    files.sort();
+    for file in files {
+        let Some(stem) = file.strip_suffix(".png") else {
+            continue;
+        };
+        let Some((item, variant)) = stem.split_once('~') else {
+            continue;
+        };
+        if !is_safe_fs_entity_name(item) || !is_safe_fs_entity_name(variant) {
+            continue;
+        }
+        let Some(item_id) = items.id(&NameKey::of(item)) else {
+            continue;
+        };
+        let variants = variants.entry(item_id).or_default();
+        if variants.contains(&NameKey::of(variant)) {
+            continue;
+        }
+        variants.add(EntityName::new(variant), ());
     }
 }
 

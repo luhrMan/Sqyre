@@ -1,7 +1,7 @@
 # Sqyre build helpers. Default output: ./bin
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
 # Windows: Docker MinGW cross from Linux, or native on Windows.
-.PHONY: all sqyre probe overlay-hold-check release release-bundle dev windows test x11-test doctest smoke bench \
+.PHONY: all sqyre probe overlay-hold-check release release-bundle dev windows test test-windows x11-test doctest smoke bench \
 	coverage coverage-floors check check-fmt diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-image android-emulator android-emulator-headless android-emulator-stop help
 
@@ -200,6 +200,14 @@ test:
 		echo "xvfb-run not found; x11-test not run (rebuild the Desktop devcontainer)"; \
 	fi
 	$(MAKE) doctest
+
+# The Windows build's lint and tests, under Wine (Desktop devcontainer). Wine's folder
+# is made first: tests starting together would race to make it.
+WINDOWS_TARGET = --target x86_64-pc-windows-gnu
+test-windows:
+	$(CARGO) clippy --workspace --all-targets $(WINDOWS_TARGET) $(CARGO_FLAGS) -- -D warnings
+	wineboot --init
+	$(CARGO) nextest run --workspace --profile wine $(WINDOWS_TARGET) $(CARGO_FLAGS)
 
 # The ignored test that needs only an X server, on a virtual one. `--workspace`
 # keeps the features, and so the build, of `test`. Not run in CI.

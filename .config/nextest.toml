@@ -3,3 +3,15 @@
 
 [test-groups]
 # (layout_sweep / docs_screenshots / ui_interaction removed; UI rework pending.)
+
+# `make test-windows`. Left out are the tests that run git or cargo, which Wine does
+# not have: they check the sources and the compiler's messages, not Windows. They run
+# in `make test`, and on Windows in CI.
+[profile.wine]
+default-filter = """
+not (
+    binary_id(/^(sqyre-app::architecture|sqyre-executor::run|sqyre-persist::ops)$/)
+    | test(/^derive_(view_)?messages$/)
+    | (package(sqyre-dev) & test(/^(agent_review|diff_quality|git|release_plan)::/))
+)
+"""

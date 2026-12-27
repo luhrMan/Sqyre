@@ -21,7 +21,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
         --default-toolchain "${RUST_VERSION}" \
         --profile minimal \
         --target x86_64-pc-windows-gnu \
-        --component rustfmt,clippy \
+        --component rustfmt,clippy,rust-src \
     && chmod -R a+rwX /usr/local/rustup /usr/local/cargo \
     && rustc --version && rustup target list --installed \
     && rustup component list --installed

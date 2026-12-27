@@ -373,12 +373,11 @@ fn overwriting_a_variants_image_puts_the_old_bytes_in_the_trash_and_undo_restore
     let checked = writer
         .preview(vec![overwrite], &live(&mut filters))
         .unwrap();
-    let goes: Vec<String> = checked
-        .report()
-        .files()
-        .map(|path| path.display().to_string())
-        .collect();
-    assert_eq!(goes, ["images/icons/Game/Bag~Original.png"]);
+    let goes: Vec<_> = checked.report().files().collect();
+    assert_eq!(
+        goes,
+        [std::path::Path::new("images/icons/Game/Bag~Original.png")]
+    );
     checked.commit(live(&mut filters)).unwrap();
     assert_eq!(
         content(&data, "images/icons/Game/Bag~Original.png").as_deref(),
