@@ -6,7 +6,6 @@
 use std::cell::Cell;
 use std::collections::HashMap;
 
-use egui::scroll_area::ScrollSource;
 use egui_ltreeview::{
     Action as TreeAction, Activate, DirPosition, IndentHintStyle, NodeBuilder, TreeView,
     TreeViewBuilder, TreeViewState,
@@ -670,7 +669,6 @@ where
     // state), moved only as far as showing it needs.
     let stride = config.row_height + ui.spacing().item_spacing.y;
     let mut area = egui::ScrollArea::vertical()
-        .scroll_source(ScrollSource::ALL)
         .id_salt(id)
         .auto_shrink([false, false]);
     if let Some(target) = &reveal {
@@ -694,7 +692,7 @@ where
     // The view stores each row's label closure in its builder, so
     // the painter is shared behind a cell and borrowed per row.
     let paint = std::rc::Rc::new(std::cell::RefCell::new(paint));
-    let output = area.show(ui, |ui| {
+    let show_rows = |ui: &mut egui::Ui| {
         // A finite max width (the scroll width) so row labels are
         // laid out — and cut short — against the panel, not an
         // infinite one (`surfaces.md` elision).
@@ -725,7 +723,8 @@ where
         // moves no row; that one scrolls instead, as over any other list.
         let scrolls = response.drag_started() && !config.allow_drag_and_drop;
         (scrolls, if scrolls { Vec::new() } else { actions })
-    });
+    };
+    let output = super::list::scroll_at_edge(ui, area, |ui, area| area.show(ui, show_rows));
     let (scrolls, actions) = output.inner;
     if scrolls {
         ui.ctx().set_dragged_id(output.id.with("area"));

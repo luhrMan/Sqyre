@@ -330,17 +330,29 @@ pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut 
         .show(ui, contents)
         .response
         .rect;
-    let padding = ui
-        .stack()
-        .iter()
-        .find(|level| level.kind() == Some(egui::UiKind::Frame))
-        .map_or(egui::Margin::ZERO, |level| level.frame().inner_margin);
+    let padding = container_padding(ui);
     let stroke = ui.visuals().widgets.noninteractive.bg_stroke;
     ui.painter().hline(
         (strip.left() - padding.leftf())..=(strip.right() + padding.rightf()),
         strip.top() + stroke.width / 2.0,
         stroke,
     );
+}
+
+/// The padding between `ui` and the edges of the panel, popup, prompt or
+/// window it sits in, for what crosses it to stand on the edge itself.
+/// None inside a scroll area, whose own bar stands there.
+pub(crate) fn container_padding(ui: &egui::Ui) -> egui::Margin {
+    ui.stack()
+        .iter()
+        .take_while(|level| level.kind() != Some(egui::UiKind::ScrollArea))
+        .find(|level| level.kind() == Some(egui::UiKind::Frame))
+        // A scroll area keeps its content's margin in a frame of its own.
+        .filter(|level| {
+            let parent = level.parent.as_ref().and_then(|parent| parent.kind());
+            parent != Some(egui::UiKind::ScrollArea)
+        })
+        .map_or(egui::Margin::ZERO, |level| level.frame().inner_margin)
 }
 
 /// A window's title from its path's last named segment.

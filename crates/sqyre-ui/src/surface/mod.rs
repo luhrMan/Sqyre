@@ -219,10 +219,7 @@ impl<'a> Surface<'a> {
                             // The popup's last height would cap a
                             // form that has grown since.
                             ui.set_max_height(height);
-                            egui::ScrollArea::vertical()
-                                .scroll_source(egui::scroll_area::ScrollSource::ALL)
-                                .max_height(height)
-                                .show(ui, contents)
+                            scroll_menu(ui, height, contents);
                         })
                         .is_some();
                     if !covered {
@@ -236,10 +233,7 @@ impl<'a> Surface<'a> {
                     .id(id)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show(|ui| {
-                        egui::ScrollArea::vertical()
-                            .scroll_source(egui::scroll_area::ScrollSource::ALL)
-                            .max_height(height)
-                            .show(ui, contents)
+                        scroll_menu(ui, height, contents);
                     })
                     .is_some();
                 note_menu(ui, shown);
@@ -273,6 +267,16 @@ impl<'a> Surface<'a> {
             }
         }
     }
+}
+
+/// A popup's `contents`, scrolling once taller than `height`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "raw egui containers belong to surface/ (a permitted site)"
+)]
+fn scroll_menu(ui: &mut egui::Ui, height: f32, contents: impl FnOnce(&mut egui::Ui)) {
+    let area = egui::ScrollArea::vertical().max_height(height);
+    crate::widgets::list::scroll_at_edge(ui, area, |ui, area| area.show(ui, contents));
 }
 
 /// A hover tip on `anchor` that only says `text`. egui's own

@@ -48,6 +48,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - On COSMIC, overlay buttons follow every program, not only those that run through X11.
 - Move an action by the grip at its right end. Dragging anywhere else in the action tree scrolls it.
 - Drag any list, form or menu with the mouse or a finger to scroll it.
+- Every scrollbar stands at the very edge of its panel, menu or window.
 - What new actions start with is set in Settings, under Action defaults.
 - Searching Settings shows only the settings that match, not every setting of the sections they are in.
 - Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.

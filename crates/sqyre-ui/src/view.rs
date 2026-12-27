@@ -1411,9 +1411,7 @@ impl<'a> ShowCx<'a> {
             widgets::list::row_menu_items(EntityKind::Of(sqyre_domain::ProgramEntityKind::Item));
         let (ui, rest) = self.split();
         let side = sqyre_theme::Size::GridCell.points();
-        let scroll = &ui.spacing().scroll;
-        let width = ui.available_width() - scroll.bar_width - scroll.bar_inner_margin;
-        let cols = icon_grid::columns(width, side, ui.spacing().item_spacing.x);
+        let cols = icon_grid::columns(ui.available_width(), side, ui.spacing().item_spacing.x);
         let mut picked = None;
         let mut focused = false;
         let rows = widgets::list::virtual_list(

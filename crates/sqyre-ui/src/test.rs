@@ -1385,6 +1385,92 @@ pub(crate) mod tests {
         assert_eq!(harness.state().picked, Some("a"));
     }
 
+    /// A long scrolling text in one kind of container.
+    #[derive(Clone, Copy, Debug)]
+    enum LongIn {
+        Place(crate::intent::Place),
+        Window,
+        Popup,
+    }
+
+    /// Keeps the right edge of the container it was last shown in.
+    struct LongText {
+        clip_right: f32,
+    }
+
+    impl View for LongText {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            self.clip_right = cx.ui().clip_rect().right();
+            cx.scroll_vertical(|cx| (0..80).for_each(|_| cx.text("row")));
+        }
+    }
+
+    struct LongRoot(LongIn, LongText);
+
+    impl View for LongRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let text = &mut self.1;
+            match self.0 {
+                LongIn::Place(place) => {
+                    cx.place(place, crate::path::Segment::Named("long"), text);
+                }
+                LongIn::Window => {
+                    cx.window_surface(&Path::named("long"), "Long", &mut true, text);
+                }
+                LongIn::Popup => cx.popup_button(
+                    &Path::named("long"),
+                    crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::TAG),
+                    "Open long",
+                    crate::widgets::ButtonKind::Neutral,
+                    &mut true,
+                    |cx| (0..80).for_each(|_| cx.text("row")),
+                ),
+            }
+        }
+    }
+
+    /// Every scrollbar stands on its container's edge, with the
+    /// container's padding between it and the content (`layout.md`).
+    #[test]
+    fn a_scrollbar_stands_on_its_containers_edge() {
+        use crate::intent::Place;
+        for long in [
+            LongIn::Place(Place::Left),
+            LongIn::Place(Place::Center),
+            LongIn::Place(Place::Right),
+            LongIn::Window,
+            LongIn::Popup,
+        ] {
+            let mut harness =
+                Harness::new(TestApp::new(LongRoot(long, LongText { clip_right: 0.0 })));
+            harness.run_steps(8);
+            let ctx = &harness.inner.ctx;
+            let bar = harness
+                .inner
+                .query_all_by_role(egui::accesskit::Role::ScrollBar)
+                .next()
+                .unwrap_or_else(|| panic!("{long:?} scrolls"))
+                .rect();
+            let floating = |order| {
+                ctx.memory(|m| {
+                    m.layer_ids()
+                        .filter(|layer| layer.order == order)
+                        .find_map(|layer| m.area_rect(layer.id))
+                        .expect("the surface shows")
+                        .right()
+                })
+            };
+            let edge = match long {
+                LongIn::Place(_) => harness.state().1.clip_right,
+                LongIn::Window => floating(egui::Order::Middle),
+                LongIn::Popup => floating(egui::Order::Foreground),
+            };
+            // At most the container's own border between them.
+            let gap = edge - bar.right();
+            assert!((0.0..=1.5).contains(&gap), "{long:?}: {gap} from the edge");
+        }
+    }
+
     struct SectionPopupRoot {
         meta: sqyre_domain::MacroMeta,
         section: &'static str,

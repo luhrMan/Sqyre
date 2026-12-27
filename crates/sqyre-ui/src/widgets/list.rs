@@ -3,7 +3,7 @@
 //! `New` in the search row, a row's commands in its row menu — the
 //! app hands over state and its kind, never a menu of its own.
 
-use egui::scroll_area::ScrollSource;
+use egui::scroll_area::{ScrollAreaOutput, ScrollSource};
 use egui::AtomExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -19,6 +19,35 @@ use crate::path::Path;
 use crate::surface;
 use crate::view::RowOutcome;
 
+/// Show the vertical scroll `area` with its bar hard against the edge of
+/// the panel, popup, prompt or window `ui` sits in (`layout.md`). Every
+/// vertical scroll area shows through here. The area reaches across the
+/// container's padding and gives it back as its content's margin, so the
+/// content stays where it was and the bar covers none of it at rest.
+pub(crate) fn scroll_at_edge<R>(
+    ui: &mut egui::Ui,
+    area: egui::ScrollArea,
+    show: impl FnOnce(&mut egui::Ui, egui::ScrollArea) -> ScrollAreaOutput<R>,
+) -> ScrollAreaOutput<R> {
+    let padding = crate::layout::container_padding(ui).right;
+    let mut room = ui.available_rect_before_wrap();
+    room.max.x += f32::from(padding);
+    let mut wide = ui.new_child(egui::UiBuilder::new().max_rect(room));
+    let area = area
+        .scroll_source(ScrollSource::ALL)
+        .content_margin(egui::Margin {
+            right: padding,
+            ..egui::Margin::ZERO
+        });
+    let output = show(&mut wide, area);
+    // The container pads its content itself: counting the padding again
+    // would widen one that sizes to what it holds.
+    let mut used = wide.min_rect();
+    used.max.x -= f32::from(padding);
+    ui.advance_cursor_after_rect(used);
+    output
+}
+
 /// A vertical scroll area with no shrinking: the panel owns the
 /// height, the list owns the overflow.
 #[expect(
@@ -26,11 +55,8 @@ use crate::view::RowOutcome;
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
 pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    egui::ScrollArea::vertical()
-        .scroll_source(ScrollSource::ALL)
-        .auto_shrink([false, false])
-        .show(ui, add)
-        .inner
+    let area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+    scroll_at_edge(ui, area, |ui, area| area.show(ui, add)).inner
 }
 
 /// A row's horizontal scroll area, as wide as the panel and as tall
@@ -138,7 +164,6 @@ pub(crate) fn virtual_list(
     // the rows lay out, so the builder carries it this frame (the
     // selected row itself may be rows below the visible window).
     let mut area = egui::ScrollArea::vertical()
-        .scroll_source(ScrollSource::ALL)
         .id_salt(scroll_id)
         .auto_shrink([false, false]);
     if selected != prev_selected {
@@ -151,12 +176,14 @@ pub(crate) fn virtual_list(
         super::temp::set_temp_state(ui.ctx(), scroll_id.with("selected"), selected);
     }
     let mut any_focused = false;
-    let output = area.show_rows(ui, row_height.get(), total_rows, |ui, range| {
-        for index in range {
-            if render_row(ui, index) {
-                any_focused = true;
+    let output = scroll_at_edge(ui, area, |ui, area| {
+        area.show_rows(ui, row_height.get(), total_rows, |ui, range| {
+            for index in range {
+                if render_row(ui, index) {
+                    any_focused = true;
+                }
             }
-        }
+        })
     });
     super::temp::set_temp_state(
         ui.ctx(),
