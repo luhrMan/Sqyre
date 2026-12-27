@@ -171,14 +171,20 @@ test: ## cargo nextest (fallback: cargo test) + x11-test (needs xvfb-run) + doct
 	fi
 	$(MAKE) doctest
 
-# The Windows build's lint and tests, under Wine (Desktop devcontainer). Wine's folder
+# The Windows build's lint, tests and launch, under Wine (Desktop devcontainer). Wine's folder
 # is made first: tests starting together would race to make it.
+# The launch has a display, so it waits for the Wine that ran without one to end. It draws
+# with Vulkan: Wine cannot compile DirectX 12's shaders.
 WINDOWS_TARGET = --target x86_64-pc-windows-gnu
+WINDOWS_BIN = $(TARGET_DIR)/x86_64-pc-windows-gnu/debug
 .PHONY: test-windows
-test-windows: ## clippy and the tests for Windows, under Wine (Desktop devcontainer)
+test-windows: ## clippy, the tests and a launch for Windows, under Wine (Desktop devcontainer)
 	$(CARGO) clippy --workspace --all-targets $(WINDOWS_TARGET) $(CARGO_FLAGS) -- -D warnings
 	wineboot --init
 	$(CARGO) nextest run --workspace --profile wine $(WINDOWS_TARGET) $(CARGO_FLAGS)
+	$(CARGO) build --workspace --bins $(WINDOWS_TARGET) $(CARGO_FLAGS)
+	wineserver -w
+	WGPU_BACKEND=vulkan xvfb-run -a wine $(WINDOWS_BIN)/sqyre-dev.exe windows-smoke $(WINDOWS_BIN)/sqyre.exe $(WINDOWS_BIN)/sqyre-probe.exe
 
 # The ignored test that needs only an X server, on a virtual one. `--workspace`
 # keeps the features, and so the build, of `test`. Not run in CI.

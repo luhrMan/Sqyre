@@ -497,11 +497,11 @@ jobs:
       - name: Test workspace
         run: cargo nextest run --workspace --no-fail-fast
 
-      - name: Build sqyre.exe
-        run: cargo build -p sqyre-app --bin sqyre
+      - name: Build sqyre.exe and the probe
+        run: cargo build --workspace --bins
 
       - name: Launch smoke test
-        run: cargo run --locked -p sqyre-dev -- windows-smoke target/debug/sqyre.exe
+        run: cargo run --locked -p sqyre-dev -- windows-smoke target/debug/sqyre.exe target/debug/sqyre-probe.exe
 
   # Dist binary + AppImage + the update-signer helper in one job: the AppImage
   # packages the same stripped binary (already on disk at target/dist), and

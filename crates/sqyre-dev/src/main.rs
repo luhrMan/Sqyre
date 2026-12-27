@@ -32,7 +32,7 @@ usage: sqyre-dev <command>
   appimage                                  package target/dist/sqyre as an AppImage
   flatpak                                   build and package the Flatpak
   windows                                   build bin/sqyre.exe
-  windows-smoke <exe>                       start a built exe on a Windows desktop
+  windows-smoke <sqyre.exe> <probe.exe>     run built exes on a Windows desktop
   install-desktop                           launcher entry and icon for bin/sqyre
   android | android-check | android-image   the APK, a compile check, the SDK image
   emulator start [--headless] | view | install | screenshot [<file>] | adb <args>... | stop";
@@ -67,7 +67,7 @@ fn main() -> ExitCode {
         ["appimage"] => done(build::appimage::run(&root)),
         ["flatpak"] => done(build::flatpak::run(&root)),
         ["windows"] => done(build::windows::run(&root)),
-        ["windows-smoke", exe] => done(build::smoke::run(Path::new(exe))),
+        ["windows-smoke", exe, probe] => done(build::smoke::run(Path::new(exe), Path::new(probe))),
         ["install-desktop"] => done(build::desktop_entry::install(&root)),
         ["android"] => done(build::android::apk(&root)),
         ["android-check"] => done(build::android::check(&root)),

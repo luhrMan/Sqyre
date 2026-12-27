@@ -25,7 +25,7 @@ make run        # cargo run -p sqyre-app
 make check      # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
 make machete    # unused crate deps
 make test       # cargo nextest (falls back to cargo test)
-make test-windows # clippy and the tests for Windows, under Wine (Desktop devcontainer)
+make test-windows # clippy, the tests and a launch for Windows, under Wine (Desktop devcontainer)
 make bench      # criterion: match, vision (no OCR), serialize (not in CI)
 make coverage   # llvm-cov HTML + lcov under target/coverage/
 make coverage-floors  # line-% gates for pure crates (needs cargo-llvm-cov)
@@ -79,7 +79,7 @@ The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) an
 | `agent-review` | Local read-only review of commits since the merge-base with `origin/main` (`AGENT_REVIEW_BASE` overrides the base). Prints a per-commit verdict and exits non-zero on a Block finding. Not part of `check` or CI |
 | `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete`, then `clean-sweep` (CI quality gates) |
 | `test` | `cargo nextest run --workspace` (falls back to `cargo test`), then `x11-test` where `xvfb-run` is installed, then `doctest` |
-| `test-windows` | Clippy and the workspace's tests built for Windows with MinGW and run under Wine (Desktop devcontainer; not CI, which has a Windows runner). Leaves out the tests that run `git` or `cargo` (`profile.wine` in `.config/nextest.toml`). Wine is not Windows and CI builds with MSVC, so CI can still find more |
+| `test-windows` | Clippy and the workspace's tests built for Windows with MinGW and run under Wine, then the launch smoke test CI also runs: `sqyre-probe`, then the app started twice (Desktop devcontainer; not CI, which has a Windows runner). Leaves out the tests that run `git` or `cargo` (`profile.wine` in `.config/nextest.toml`). Wine is not Windows and CI builds with MSVC, so CI can still find more |
 | `x11-test` | The X11 input recording test, ignored elsewhere, on a virtual X server (Desktop devcontainer; not CI) |
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |

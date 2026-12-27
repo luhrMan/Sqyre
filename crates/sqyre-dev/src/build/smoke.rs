@@ -1,6 +1,6 @@
-//! `windows-smoke`: starts a built sqyre.exe on a real Windows desktop.
+//! `windows-smoke`: runs a built sqyre-probe.exe and sqyre.exe on a Windows desktop.
 //!
-//! It uses the real user profile, so it is for CI and virtual machines only.
+//! It uses the real user profile, so it is for CI, virtual machines and Wine only.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -10,26 +10,31 @@ use std::time::{Duration, Instant};
 
 use super::{create_dir, read, tool, write, BuildError, FileContext};
 
-/// What the app logs once capture, input and hotkeys work.
-const STARTED: [&str; 4] = [
+/// What the probe must find working. The app opens capture and input only when a
+/// macro needs them, so its own log does not show them.
+const REQUIRED: &str = "capture.open,capture.rect,input.open,hotkeys.start";
+/// What the probe logs once they work.
+const PROBED: [&str; 4] = [
     "SQYRE_SESSION type=windows",
     "SQYRE_CAP=ok backend=gdi",
     "SQYRE_INPUT=ok",
     "SQYRE_HOTKEY=ok backend=win32-llhook",
 ];
+/// What the app logs once it listens for hotkeys.
+const STARTED: [&str; 1] = ["hooks: global key watch started"];
 const START_TIMEOUT: Duration = Duration::from_secs(90);
 const EXIT_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long the app must keep running once started.
 const ALIVE: Duration = Duration::from_secs(15);
 
-/// The first-start question holds the capture, input and hotkey checks back.
+/// The first-start question holds the hotkeys back.
 const SETTINGS: &str = "runtime:\n  permissions_intro_done: true\n";
 
 fn failed<T>(why: String) -> Result<T, BuildError> {
     Err(BuildError::Unusable(why))
 }
 
-pub(crate) fn run(exe: &Path) -> Result<(), BuildError> {
+pub(crate) fn run(exe: &Path, probe: &Path) -> Result<(), BuildError> {
     let exe = std::path::absolute(exe).during("find", exe)?;
     let version = tool::text(Command::new(&exe).arg("--version"))?;
     if !version.starts_with(|first: char| first.is_ascii_digit()) {
@@ -51,6 +56,21 @@ pub(crate) fn run(exe: &Path) -> Result<(), BuildError> {
     }
 
     let logs = tempfile::tempdir().during("create a directory in", &std::env::temp_dir())?;
+    // Before the app starts, as both watch the keyboard.
+    let mut probe = App::start(
+        Command::new(probe).args(["--human", "--require", REQUIRED]),
+        logs.path().join("probe.log"),
+    )?;
+    let status = probe.wait_for_exit(EXIT_TIMEOUT)?;
+    let log = probe.log()?;
+    let missing = missing(&log, &PROBED);
+    if !status.success() || !missing.is_empty() {
+        return failed(format!(
+            "the probe: {status}, not logged: {missing:?}\n{log}"
+        ));
+    }
+    println!("{log}");
+
     let mut first = App::start(&mut Command::new(&exe), logs.path().join("first.log"))?;
     first.wait_for(&STARTED, START_TIMEOUT)?;
     first.stays_running(ALIVE)?;
@@ -66,6 +86,12 @@ pub(crate) fn run(exe: &Path) -> Result<(), BuildError> {
     }
     println!("{}\nsmoke: ok", first.log()?);
     Ok(())
+}
+
+/// Which of `lines` the log does not have.
+fn missing<'a>(log: &str, lines: &[&'a str]) -> Vec<&'a str> {
+    let absent = |line: &&str| !log.contains(line);
+    lines.iter().copied().filter(absent).collect()
 }
 
 /// A running app and its log. Dropping it ends the app.
@@ -105,11 +131,7 @@ impl App {
         loop {
             self.stays_running(Duration::from_millis(500))?;
             let log = self.log()?;
-            let missing: Vec<&str> = lines
-                .iter()
-                .copied()
-                .filter(|line| !log.contains(line))
-                .collect();
+            let missing = missing(&log, lines);
             if missing.is_empty() {
                 return Ok(());
             }

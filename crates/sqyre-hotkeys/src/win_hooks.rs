@@ -24,11 +24,12 @@ use std::thread::{self, JoinHandle};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
-    TranslateMessage, UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED,
-    LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_QUIT,
-    WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallNextHookEx, DispatchMessageW, GetMessageW, PeekMessageW, PostThreadMessageW,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, HHOOK, KBDLLHOOKSTRUCT,
+    LLKHF_EXTENDED, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 /// Who the running hooks feed.
@@ -65,6 +66,13 @@ fn spawn_hook_thread(tap: HookTap) -> Result<JoinHandle<()>, HotkeyError> {
         .spawn(move || {
             *CTX.lock() = Some(tap);
 
+            // Windows makes a thread's message queue on its first look for a
+            // message, and refuses WM_QUIT before that: a stop right after the
+            // start would wait for ever.
+            let mut msg = MSG::default();
+            // SAFETY: `msg` outlives the call, which leaves any message queued.
+            let _ = unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE) };
+
             let install = (|| -> Result<(), HotkeyError> {
                 // SAFETY: LL hooks; callback is valid for the lifetime of this thread.
                 let key =
@@ -93,7 +101,6 @@ fn spawn_hook_thread(tap: HookTap) -> Result<JoinHandle<()>, HotkeyError> {
             }
             let _ = ready_tx.send(Ok(()));
 
-            let mut msg = MSG::default();
             let mut failed = None;
             loop {
                 // SAFETY: standard Win32 message pump for the hook thread.
@@ -301,4 +308,17 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
         pressed,
         at: Some((x, y)),
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::OsHooks;
+
+    /// A stop can come before the hook thread waits for messages.
+    #[test]
+    fn hooks_stop_as_soon_as_they_start() {
+        for _ in 0..50 {
+            OsHooks::check().expect("start and stop the hooks");
+        }
+    }
 }
