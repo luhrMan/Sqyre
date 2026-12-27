@@ -62,6 +62,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - A mask's preview covers exactly what a search leaves out, and its centre and size are whole percentages from 0 to 100.
 - An overlay button whose point is on a monitor that is not connected goes to its own saved position.
 - Problem marks stand beside the field or row they are about, red for an error and orange for a warning. Point at one to read what is wrong.
+- Image searches that use Blur blur the picture in about half the time. A match's score can differ very slightly from before.
 
 ### Fixed
 

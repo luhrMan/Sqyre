@@ -99,7 +99,7 @@ opt-level = 3
 opt-level = 3
 
 [workspace.dependencies]
-purecv = { version = "0.12.0", default-features = false, features = ["std", "parallel", "simd"] }
+purecv = { version = "0.13", default-features = false, features = ["std", "parallel", "simd"] }
 pulp = "0.22"
 rayon = "1.12"
 thiserror = "2"

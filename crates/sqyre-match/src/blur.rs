@@ -63,4 +63,13 @@ mod tests {
         let out = blur_image_owned(img.clone(), 0).unwrap();
         assert_eq!(out.data, img.data);
     }
+
+    /// One bright pixel spreads by OpenCV's 5-wide kernel, 1 4 6 4 1 over 16 each way.
+    #[test]
+    fn blur_weighs_pixels_as_opencv_does() {
+        let mut img = ImageBuf::new(9, 9, 1, 0);
+        img.data[4 * 9 + 4] = 255;
+        let out = blur_image_owned(img, 5).unwrap();
+        assert_eq!(out.data[4 * 9 + 2..4 * 9 + 7], [6, 24, 36, 24, 6]);
+    }
 }

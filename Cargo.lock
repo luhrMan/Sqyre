@@ -3912,9 +3912,9 @@ dependencies = [
 
 [[package]]
 name = "purecv"
-version = "0.12.0"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "43af64bef3754236f1f31fd20ea89eacbc75731bbdce365e5d7b25c49275c0f4"
+checksum = "ca25502c9d58145baf55ea05f56bf7bf89dda4ecf86f3aee3337bf712502050e"
 dependencies = [
  "log",
  "num-traits",
