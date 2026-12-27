@@ -33,6 +33,17 @@ Work is done when `make fmt && make check && make test` pass. Also, when it appl
 
 Report which gates ran and their results.
 
+## Area rules
+
+Before changing files in an area, read its rules, unless your tool has already loaded them:
+
+| Files | Rules |
+|-------|-------|
+| `sqyre-ui`, `sqyre-theme`, `sqyre-overlay`, `sqyre-app` | [`ui.md`](.agents/rules/ui.md) |
+| `sqyre-domain`, `sqyre-fields-derive`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist` | [`data.md`](.agents/rules/data.md) |
+| `sqyre-vision`, `sqyre-match`, `detect` in `sqyre-executor` | [`vision.md`](.agents/rules/vision.md) |
+| `sqyre-capture`, `sqyre-input`, `sqyre-hotkeys`, `sqyre-bridges`, `sqyre-ports`, `sqyre-probe`, `sqyre-android`, `android/` | [`platform.md`](.agents/rules/platform.md) |
+
 ## Working rules
 
 - Reuse before writing. Before adding a function, widget, view piece, type, match over kinds or constant, search for one that already does it or nearly does ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Reuse first). Use it, or extend it and move its callers over; never add a second version beside it. Say in your report what you searched for and reused, and why anything new had to be new.
