@@ -71,10 +71,11 @@ ifneq ($(wildcard $(CARGO_HOME)/bin/cargo),)
   CARGO := $(CARGO_HOME)/bin/cargo
 endif
 
-# 16 jobs on hosts with ≥16 CPUs, else 4 (keeps release/LTO peak RAM sane). Env/CLI override wins.
+# Debug builds use every CPU, Cargo's default. Optimized ones get 16 jobs on hosts with
+# ≥16 CPUs, else 4 (keeps release/LTO peak RAM sane). Env/CLI override wins.
 ifeq ($(origin CARGO_BUILD_JOBS),undefined)
   HOST_CPUS := $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo $(NUMBER_OF_PROCESSORS))
-  export CARGO_BUILD_JOBS := $(shell [ "$(HOST_CPUS)" -ge 16 ] 2>/dev/null && echo 16 || echo 4)
+  LIMIT_JOBS := CARGO_BUILD_JOBS=$(shell [ "$(HOST_CPUS)" -ge 16 ] 2>/dev/null && echo 16 || echo 4)
 endif
 
 # OCR models are embedded into the binary via include_bytes! — a compile-time
@@ -102,14 +103,18 @@ $(BIN):
 sqyre probe release dev release-bundle test test-windows x11-test doctest coverage \
 	coverage-floors bench run docs-media appimage clippy: $(OCR_MODELS)
 
+# `--workspace` gives the dependencies the features they have in `test` and `clippy`;
+# `-p` would compile about 200 crates again with others.
+DEBUG_BINS = $(CARGO) build --workspace --bins $(CARGO_FLAGS)
+
 .PHONY: sqyre
 sqyre: $(BIN) ## debug build -> bin/sqyre
-	$(CARGO) build -p sqyre-app --bin sqyre $(CARGO_FLAGS)
+	$(DEBUG_BINS)
 	cp -f $(TARGET_DIR)/debug/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
 .PHONY: probe
 probe: $(BIN) ## debug build of the probe -> bin/sqyre-probe
-	$(CARGO) build -p sqyre-probe $(CARGO_FLAGS)
+	$(DEBUG_BINS)
 	cp -f $(TARGET_DIR)/debug/sqyre-probe$(BIN_EXT) $(BIN)/sqyre-probe$(BIN_EXT)
 
 # Live Mutter/XWayland regression: held Button1 must survive the overlay stall-raise
@@ -132,7 +137,7 @@ endif
 
 .PHONY: release
 release: release-gate $(BIN) ## fmt + check, then release build (thin LTO) -> bin/sqyre
-	$(CARGO) build -p sqyre-app --bin sqyre --release $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --release $(CARGO_FLAGS)
 	cp -f $(TARGET_DIR)/release/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
 # Portable Linux directory with bundled .so deps (needs patchelf).
@@ -140,20 +145,20 @@ release: release-gate $(BIN) ## fmt + check, then release build (thin LTO) -> bi
 .PHONY: release-bundle
 release-bundle: $(BIN) ## Linux: dist profile + OCR embedded -> bin/sqyre-bundle/ (shipping)
 	$(require-linux)
-	$(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
 	$(DEV) bundle dist sqyre-bundle
 
 # Fast prototyping twin of release-bundle: proto profile (release without LTO), separate output dir.
 .PHONY: dev
 dev: $(BIN) ## Linux: fast release-bundle prototype -> bin/sqyre-dev/ (no LTO / no check gate)
 	$(require-linux)
-	$(CARGO) build -p sqyre-app --bin sqyre --profile proto $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --profile proto $(CARGO_FLAGS)
 	$(DEV) bundle proto sqyre-dev
 
 # Windows release binary (no MSI). Docker MinGW cross from Linux; native on Windows.
 .PHONY: windows
 windows: release-gate ## fmt + check, then Windows release -> bin/sqyre.exe (Docker MinGW cross on Linux; native on Windows)
-	$(DEV) windows
+	$(LIMIT_JOBS) $(DEV) windows
 
 .PHONY: test
 test: ## cargo nextest (fallback: cargo test) + x11-test (needs xvfb-run) + doctest
@@ -207,10 +212,10 @@ smoke: sqyre ## debug build then bin/sqyre --version
 # (libtest rejects Criterion CLI flags). Short times are set in the bench sources.
 .PHONY: bench
 bench: ## criterion benches (match, capture, vision, serialize; not run in CI)
-	$(CARGO) bench -p sqyre-match --bench template_match $(CARGO_FLAGS)
-	$(CARGO) bench -p sqyre-capture --bench pixel_swizzle $(CARGO_FLAGS)
-	$(CARGO) bench -p sqyre-vision --bench vision_hot_paths $(CARGO_FLAGS)
-	$(CARGO) bench -p sqyre-serialize --bench macro_codec $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-match --bench template_match $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-capture --bench pixel_swizzle $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-vision --bench vision_hot_paths $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-serialize --bench macro_codec $(CARGO_FLAGS)
 
 # Compile-only Android check (devcontainer): sqyre-app and platform crates.
 .PHONY: android-check
@@ -224,7 +229,7 @@ android-image: ## rebuild the sqyre-dev-android image when its Dockerfile has ch
 
 .PHONY: android
 android: release-gate ## fmt + check, then sideload APK -> bin/sqyre-debug.apk (ANDROID_ABIS=…; ANDROID_PROFILE=release; see docs/ANDROID.md)
-	$(DEV) android
+	$(if $(filter release,$(ANDROID_PROFILE)),$(LIMIT_JOBS)) $(DEV) android
 
 .PHONY: android-emulator
 android-emulator: ## boot an x86_64 emulator (KVM), install + launch the APK, open scrcpy (Docker fallback without the SDK)
@@ -310,8 +315,8 @@ coverage-floors: ## line-coverage gates for pure crates (see scripts/coverage-fl
 	$(DEV) coverage-floors $(if $(COVERAGE_REPORT_LCOV),--report "$(COVERAGE_REPORT_LCOV)")
 
 .PHONY: run
-run: ## cargo run -p sqyre-app --bin sqyre
-	$(CARGO) run -p sqyre-app --bin sqyre $(CARGO_FLAGS)
+run: sqyre ## debug build, then run bin/sqyre
+	$(BIN)/sqyre$(BIN_EXT)
 
 .PHONY: ocr-models
 ocr-models: ## download the OCR models that are missing
@@ -325,7 +330,7 @@ docs-media: ## render the audit scenes -> target/audit
 .PHONY: appimage
 appimage: release-gate ## Linux: fmt + check, then AppImage -> bin/ (RELEASE_VERSION=…)
 	$(require-linux)
-	$(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
 	$(DEV) appimage
 
 .PHONY: flatpak

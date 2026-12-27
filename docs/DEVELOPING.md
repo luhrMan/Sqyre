@@ -21,7 +21,7 @@ From the repo root:
 ```bash
 make            # ./bin/sqyre (debug)
 make release    # fmt + check, then ./bin/sqyre (release)
-make run        # cargo run -p sqyre-app
+make run        # debug build, then bin/sqyre
 make check      # diff-quality + fmt --check + clippy (-D warnings) + cargo deny + machete
 make machete    # unused crate deps
 make test       # cargo nextest (falls back to cargo test)
@@ -42,7 +42,11 @@ make release-bundle  # portable bin/sqyre-bundle/ (dist/LTO shipping; no check g
 make dev            # fast prototype of release-bundle → bin/sqyre-dev/ ([profile.proto], no LTO)
 ```
 
-Release builds (`make release`, `make release-bundle`, `make dev`) need **≥4 GiB** container RAM on a cold `target/`; if rustc is SIGKILL'd, raise Docker memory or set `CARGO_BUILD_JOBS=1`. Make defaults `CARGO_BUILD_JOBS` to 16 on hosts with ≥16 CPUs, otherwise 4; an explicit `CARGO_BUILD_JOBS` in the environment or on the command line wins. With a warm `target/` cache, `make release-bundle` / `make dev` are much faster and lighter than before (they no longer run clippy/deny first). Prefer `make dev` for day-to-day bundled iteration; it uses `[profile.proto]` (release opts, no LTO), `[profile.release]` uses thin LTO (default codegen-units), and `release-bundle` uses `[profile.dist]` (`codegen-units = 1`). Do not set `RUSTFLAGS='-C target-cpu=native'` for AppImage/Windows shipping artifacts.
+Release builds (`make release`, `make release-bundle`, `make dev`) need **≥4 GiB** container RAM on a cold `target/`; if rustc is SIGKILL'd, raise Docker memory or set `CARGO_BUILD_JOBS=1`. Make gives these builds 16 jobs on hosts with ≥16 CPUs, otherwise 4; debug builds use every CPU. An explicit `CARGO_BUILD_JOBS` in the environment or on the command line wins. With a warm `target/` cache, `make release-bundle` / `make dev` are much faster and lighter than before (they no longer run clippy/deny first). Prefer `make dev` for day-to-day bundled iteration; it uses `[profile.proto]` (release opts, no LTO), `[profile.release]` uses thin LTO (default codegen-units), and `release-bundle` uses `[profile.dist]` (`codegen-units = 1`). Do not set `RUSTFLAGS='-C target-cpu=native'` for AppImage/Windows shipping artifacts.
+
+Debug builds keep only line tables (`[profile.dev]`): backtraces name files and lines, but a debugger shows no variables. For those, build with `CARGO_PROFILE_DEV_DEBUG=full`.
+
+Use `make sqyre` and `make probe` rather than `cargo build -p`: they build the whole workspace's binaries, which share most dependencies with `make test`. `-p` picks other features and compiles about 200 crates again.
 
 Run `make help` for the full target list. Workspace layout: [RUST.md](./RUST.md).
 
@@ -86,7 +90,7 @@ The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) an
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
 | `coverage-floors` | Line-coverage floors for pure crates (`sqyre-domain`, `varref`, `sqyre-serialize`, `sqyre-validate`, `sqyre-persist`, `sqyre-executor`; see `scripts/coverage-floors.json`) |
 | `clean-sweep` | Deletes superseded `sqyre-*` builds and their incremental caches from `target/`; keeps the newest copy of each, what it was built against, and all dependencies, whatever their age. `cargo run -p sqyre-dev -- clean-sweep --dry-run target` lists what would go |
-| `run` | `cargo run -p sqyre-app` |
+| `run` | Debug `bin/sqyre`, then runs it |
 | `docs-media` | Render the audit scenes to `target/audit/` |
 | `appimage` | `bin/Sqyre-*.AppImage` |
 | `flatpak` | `bin/com.sqyre.app.flatpak` |
@@ -202,7 +206,7 @@ When a build or packaging requirement changes (Make targets, Dockerfiles, CI rel
 Prefer the container when possible. Needs **Rust ≥ 1.101.0**, clang, and X11 libs (`libx11-dev`, `libxtst-dev`, …). See [RUST.md](./RUST.md).
 
 ```bash
-make            # or: cargo build -p sqyre-app
+make            # debug build -> bin/sqyre
 ./bin/sqyre
 ```
 

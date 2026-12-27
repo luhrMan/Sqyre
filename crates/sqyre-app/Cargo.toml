@@ -13,9 +13,9 @@ workspace = true
 [lib]
 name = "sqyre_app"
 path = "src/lib.rs"
-# cdylib: Android NativeActivity (`cargo ndk` → libsqyre_app.so).
-# rlib: desktop/tests.
-crate-type = ["cdylib", "rlib"]
+# `make android` asks for the cdylib (libsqyre_app.so) itself: here, every desktop
+# build would link it too.
+crate-type = ["rlib"]
 
 [[bin]]
 name = "sqyre"

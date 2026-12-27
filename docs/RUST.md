@@ -60,7 +60,7 @@ make test            # cargo nextest (falls back to cargo test)
 make smoke           # debug bin/sqyre --version
 make bench           # criterion (match / vision / serialize; not CI)
 make coverage        # llvm-cov nextest → HTML + lcov + summary.json under target/coverage/
-make run             # cargo run -p sqyre-app; loads ~/.sqyre/db.yaml
+make run             # debug build, then bin/sqyre; loads ~/.sqyre/db.yaml
 make appimage        # fmt + check, then Linux AppImage
 make flatpak         # fmt + check, then Flatpak bundle
 ```

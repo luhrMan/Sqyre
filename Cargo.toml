@@ -49,6 +49,11 @@ lto = false
 inherits = "release"
 codegen-units = 1
 
+# Backtraces keep files and lines; a debugger shows no variables. Full debug info
+# doubled the size of `target/` and the time of a rebuild.
+[profile.dev]
+debug = "line-tables-only"
+
 # OCR inference and template matching must stay optimized even in debug builds:
 # `make android` defaults to a debug APK and unoptimized match kernels take
 # minutes per frame on ARM (multi-second image search). Also keeps debug

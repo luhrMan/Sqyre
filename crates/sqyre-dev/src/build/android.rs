@@ -80,10 +80,12 @@ pub(crate) fn apk(root: &Path) -> Result<(), BuildError> {
     remove_dir(&libraries)?;
     let mut build = cargo_ndk(root, &abis);
     build.arg("-o").arg(&libraries).args([
-        "build",
+        "rustc",
         "-p",
         "sqyre-app",
         "--lib",
+        "--crate-type",
+        "cdylib",
         "--no-default-features",
     ]);
     if profile == "release" {

@@ -98,7 +98,7 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 
 ```bash
 make            # → ./bin/sqyre (debug)
-make run        # cargo run -p sqyre-app
+make run        # debug build, then bin/sqyre
 ```
 
 > Build in the container; run the Linux binary on a host with a display. See [Developing](docs/DEVELOPING.md) for full setup.
