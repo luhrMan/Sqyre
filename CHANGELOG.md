@@ -80,6 +80,12 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
 - Choosing another macro or changing a setting no longer waits for the disk.
 - An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.
+- Saving a change is many times faster in a large library, so the window no longer stutters.
+- Typing and clicking stay quick while a long macro is selected.
+- Find Pixel is much faster where large areas have the color it looks for.
+- An Image Search with Match scale below 100% is about twice as fast when it looks for several icons.
+- An Image Search for icons of many sizes needs less memory.
+- On Wayland, taking a picture of the screen no longer waits for a large search to finish.
 - Deleting a macro or program that cannot be loaded leaves another one alone whose name differs only in capitals.
 - Changing only the capitals of a name no longer replaces a different file on Linux.
 - An update never replaces another program's AppImage when Sqyre was started from it.

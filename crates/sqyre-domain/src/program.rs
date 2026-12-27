@@ -16,6 +16,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::str::FromStr;
+use std::sync::Arc;
 use thiserror::Error;
 
 /// A program's entities of one kind, in name order. Each is written only
@@ -24,6 +25,9 @@ use thiserror::Error;
 /// read, side by side, for the library to report ([`Entities::twins`]).
 /// Each entity gets an [`EntityId`] when it is read or added, kept while it
 /// is replaced under its name.
+///
+/// A copy shares each value with the original until one of them changes it,
+/// so copying a library to change one macro copies one macro.
 #[derive(Clone)]
 pub struct Entities<K: Kind, T> {
     /// Sorted by name key, then by spelling.
@@ -34,7 +38,7 @@ pub struct Entities<K: Kind, T> {
 struct Entry<K: Kind, T> {
     id: EntityId<K>,
     name: EntityName<K>,
-    value: T,
+    value: Arc<T>,
 }
 
 impl<K: Kind, T> Entry<K, T> {
@@ -42,7 +46,7 @@ impl<K: Kind, T> Entry<K, T> {
         Self {
             id: EntityId::new(),
             name,
-            value,
+            value: Arc::new(value),
         }
     }
 }
@@ -64,20 +68,38 @@ impl<K: Kind, T> Entities<K, T> {
 
     /// Each entity and its name, in name order.
     pub fn iter(&self) -> impl Iterator<Item = (&EntityName<K>, &T)> {
-        self.entries.iter().map(|e| (&e.name, &e.value))
+        self.entries.iter().map(|e| (&e.name, &*e.value))
     }
 
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = (&EntityName<K>, &mut T)> {
-        self.entries.iter_mut().map(|e| (&e.name, &mut e.value))
+    /// Hands each entity to `change`, which says whether it changed it: one
+    /// it did not change stays shared with the copies of this collection.
+    pub fn change_each(&mut self, mut change: impl FnMut(&EntityName<K>, &mut T) -> bool)
+    where
+        T: Clone,
+    {
+        for e in &mut self.entries {
+            if let Some(value) = Arc::get_mut(&mut e.value) {
+                change(&e.name, value);
+                continue;
+            }
+            let mut value = T::clone(&e.value);
+            if change(&e.name, &mut value) {
+                e.value = Arc::new(value);
+            }
+        }
     }
 
     /// The entity whose name has `key`.
     pub fn get(&self, key: &NameKey) -> Option<&T> {
-        self.position(key).map(|i| &self.entries[i].value)
+        self.position(key).map(|i| &*self.entries[i].value)
     }
 
-    pub fn get_mut(&mut self, key: &NameKey) -> Option<&mut T> {
-        self.position(key).map(|i| &mut self.entries[i].value)
+    pub fn get_mut(&mut self, key: &NameKey) -> Option<&mut T>
+    where
+        T: Clone,
+    {
+        self.position(key)
+            .map(|i| Arc::make_mut(&mut self.entries[i].value))
     }
 
     /// The name, as spelled, of the entity whose name has `key`.
@@ -95,16 +117,20 @@ impl<K: Kind, T> Entities<K, T> {
         self.entries
             .iter()
             .find(|e| e.id == id)
-            .map(|e| (&e.name, &e.value))
+            .map(|e| (&e.name, &*e.value))
     }
 
     /// The entity with identity `id`, to change in place.
-    pub fn by_id_mut(&mut self, id: EntityId<K>) -> Option<&mut T> {
+    pub fn by_id_mut(&mut self, id: EntityId<K>) -> Option<&mut T>
+    where
+        T: Clone,
+    {
         self.entries
             .iter_mut()
             .find(|e| e.id == id)
-            .map(|e| &mut e.value)
+            .map(|e| Arc::make_mut(&mut e.value))
     }
+
     /// Adds `value` as `name` with a new identity, which it returns; `None`
     /// when `name`'s key is taken, changing nothing.
     pub fn add(&mut self, name: EntityName<K>, value: T) -> Option<EntityId<K>> {
@@ -137,8 +163,17 @@ impl<K: Kind, T> Entities<K, T> {
     }
     /// Each entity with its identity and name, in name order.
     pub fn entries(&self) -> impl Iterator<Item = (EntityId<K>, &EntityName<K>, &T)> {
-        self.entries.iter().map(|e| (e.id, &e.name, &e.value))
+        self.entries.iter().map(|e| (e.id, &e.name, &*e.value))
     }
+
+    /// The value of the entity with identity `id`, as copies of this
+    /// collection share it: while two hold the same one, neither has changed
+    /// it.
+    pub fn shared(&self, id: EntityId<K>) -> Option<&Arc<T>> {
+        let entry = self.entries.iter().find(|e| e.id == id)?;
+        Some(&entry.value)
+    }
+
     /// Puts `value` back as `name` with the identity `id` it had; `false`,
     /// changing nothing, when `name`'s key or `id` is held.
     pub fn put_back(&mut self, id: EntityId<K>, name: EntityName<K>, value: T) -> bool {
@@ -148,6 +183,7 @@ impl<K: Kind, T> Entities<K, T> {
         let at = self
             .entries
             .partition_point(|e| Self::before(&e.name, &name));
+        let value = Arc::new(value);
         self.entries.insert(at, Entry { id, name, value });
         true
     }
@@ -159,10 +195,13 @@ impl<K: Kind, T> Entities<K, T> {
         }
     }
     /// Takes out the entity with identity `id`, with its name.
-    pub fn remove_by_id(&mut self, id: EntityId<K>) -> Option<(EntityName<K>, T)> {
+    pub fn remove_by_id(&mut self, id: EntityId<K>) -> Option<(EntityName<K>, T)>
+    where
+        T: Clone,
+    {
         let i = self.entries.iter().position(|e| e.id == id)?;
         let e = self.entries.remove(i);
-        Some((e.name, e.value))
+        Some((e.name, Arc::unwrap_or_clone(e.value)))
     }
     /// Whether an entity's name has `key`.
     pub fn contains(&self, key: &NameKey) -> bool {
@@ -171,9 +210,15 @@ impl<K: Kind, T> Entities<K, T> {
 
     /// Adds `value` as `name` with a new identity, or replaces the entity
     /// with `name`'s key (keeping its spelling and identity) and returns it.
-    pub fn insert(&mut self, name: EntityName<K>, value: T) -> Option<T> {
+    pub fn insert(&mut self, name: EntityName<K>, value: T) -> Option<T>
+    where
+        T: Clone,
+    {
         match self.position(name.key()) {
-            Some(i) => Some(std::mem::replace(&mut self.entries[i].value, value)),
+            Some(i) => {
+                let old = std::mem::replace(&mut self.entries[i].value, Arc::new(value));
+                Some(Arc::unwrap_or_clone(old))
+            }
             None => {
                 let at = self
                     .entries
@@ -185,10 +230,13 @@ impl<K: Kind, T> Entities<K, T> {
     }
 
     /// Takes out the entity whose name has `key`, with its spelling.
-    pub fn remove(&mut self, key: &NameKey) -> Option<(EntityName<K>, T)> {
+    pub fn remove(&mut self, key: &NameKey) -> Option<(EntityName<K>, T)>
+    where
+        T: Clone,
+    {
         self.position(key).map(|i| {
             let e = self.entries.remove(i);
-            (e.name, e.value)
+            (e.name, Arc::unwrap_or_clone(e.value))
         })
     }
 
@@ -265,7 +313,7 @@ impl<K: Kind, T: Serialize> Serialize for Entities<K, T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut map = serializer.serialize_map(Some(self.entries.len()))?;
         for e in &self.entries {
-            map.serialize_entry(e.name.as_str(), &e.value)?;
+            map.serialize_entry(e.name.as_str(), &*e.value)?;
         }
         map.end()
     }
@@ -299,7 +347,7 @@ impl<'de, K: Kind, T: Deserialize<'de>> Deserialize<'de> for Entities<K, T> {
 }
 
 #[diagnostic::do_not_recommend]
-impl<K: Kind, T: Fields + Visit + fmt::Debug> FieldType for Entities<K, T> {
+impl<K: Kind, T: Fields + Visit + fmt::Debug + Clone> FieldType for Entities<K, T> {
     const KIND: FieldKind = FieldKind::Keyed(MapKey::Name(K::KIND), T::FIELDS);
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Keyed(self)
@@ -309,7 +357,7 @@ impl<K: Kind, T: Fields + Visit + fmt::Debug> FieldType for Entities<K, T> {
     }
 }
 
-impl<K: Kind, T: Visit + fmt::Debug> KeyedRows for Entities<K, T> {
+impl<K: Kind, T: Visit + fmt::Debug + Clone> KeyedRows for Entities<K, T> {
     fn len(&self) -> usize {
         self.entries.len()
     }
@@ -317,10 +365,11 @@ impl<K: Kind, T: Visit + fmt::Debug> KeyedRows for Entities<K, T> {
         self.entries[i].name.as_str().to_string()
     }
     fn row(&self, i: usize) -> &dyn Visit {
-        &self.entries[i].value
+        &*self.entries[i].value
     }
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit {
-        &mut self.entries[i].value
+        let value: &mut T = Arc::make_mut(&mut self.entries[i].value);
+        value
     }
 }
 
@@ -906,6 +955,27 @@ mod tests {
 
     fn names(e: &Entities<kind::Item, i32>) -> Vec<&str> {
         e.iter().map(|(n, _)| n.as_str()).collect()
+    }
+
+    #[test]
+    fn a_copy_shares_what_neither_changes() {
+        let mut e: Entities<kind::Item, i32> = Entities::new();
+        let ids = ["Apple", "Bag", "Coin"].map(|n| e.add(EntityName::new(n), 1).unwrap());
+        let mut copy = e.clone();
+        copy.change_each(|name, value| {
+            // Said to be unchanged, so not kept.
+            *value += 1;
+            name.as_str() == "Bag"
+        });
+        *copy.by_id_mut(ids[2]).unwrap() = 9;
+        let shared =
+            |i: usize| Arc::ptr_eq(e.shared(ids[i]).unwrap(), copy.shared(ids[i]).unwrap());
+        assert_eq!([0, 1, 2].map(shared), [true, false, false]);
+        let values = |e: &Entities<kind::Item, i32>| e.iter().map(|(_, v)| *v).collect::<Vec<_>>();
+        assert_eq!(values(&e), [1, 1, 1]);
+        assert_eq!(values(&copy), [1, 2, 9]);
+        copy.remove_by_id(ids[0]);
+        assert_eq!(e.get(&NameKey::of("apple")), Some(&1));
     }
 
     #[test]

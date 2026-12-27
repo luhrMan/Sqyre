@@ -404,7 +404,7 @@ impl TemplateSearch for ScriptedSearch {
         self.script.next().unwrap_or_else(|| Ok(Self::nothing()))
     }
 
-    fn prepare(&self, _region: &ImageBuf, _blur: u32) {}
+    fn prepare(&self, _region: &ImageBuf, _blur: u32, _scale: sqyre_domain::Percent<u32>) {}
 
     fn forget(&self) {
         *self.forgotten.lock() += 1;

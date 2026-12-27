@@ -57,7 +57,7 @@ impl Library {
 
     /// The library as `db.yaml` text.
     pub fn to_yaml(&self) -> std::result::Result<String, EncodeError> {
-        db::to_yaml(self)
+        db::to_yaml(self, &mut db::Written::default())
     }
 
     /// The macros that loaded, in name order.

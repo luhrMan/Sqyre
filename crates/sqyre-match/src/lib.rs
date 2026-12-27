@@ -16,7 +16,7 @@ pub use corr_simd::{
 };
 pub use image::{ImageBuf, Point};
 pub use peaks::{
-    cluster_points, cluster_points_from, find_peaks, find_peaks_for_method, PointClusterer, Run,
+    cluster_points, cluster_points_from, cluster_runs, find_peaks, find_peaks_for_method, Run,
     DEFAULT_CLOSE_MATCHES_DISTANCE,
 };
 pub use template::{

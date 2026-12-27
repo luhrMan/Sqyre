@@ -64,51 +64,30 @@ impl RgbaSrcFormat {
 #[inline]
 pub fn swizzle_row_to_rgba(row: &[u8], width: usize, format: RgbaSrcFormat, dst: &mut [u8]) {
     debug_assert!(dst.len() >= width * 4);
-    let bpp = format.bytes_per_pixel();
     let arch = pulp_arch();
+    // Whole pixels at a time: no bounds check keeps the loops from becoming
+    // SIMD. A short row leaves the rest of `dst` as it was.
+    let dst = &mut dst[..width * 4];
     arch.dispatch(|| match format {
         RgbaSrcFormat::Rgba => {
-            let n = (width * 4).min(row.len()).min(dst.len());
+            let n = dst.len().min(row.len());
             dst[..n].copy_from_slice(&row[..n]);
         }
-        RgbaSrcFormat::Bgra => {
-            for x in 0..width {
-                let s = x * 4;
-                let d = x * 4;
-                if s + 4 > row.len() || d + 4 > dst.len() {
-                    break;
-                }
-                dst[d] = row[s + 2];
-                dst[d + 1] = row[s + 1];
-                dst[d + 2] = row[s];
-                dst[d + 3] = row[s + 3];
-            }
-        }
-        RgbaSrcFormat::Rgbx | RgbaSrcFormat::Rgb => {
-            for x in 0..width {
-                let s = x * bpp;
-                let d = x * 4;
-                if s + bpp > row.len() || d + 4 > dst.len() {
-                    break;
-                }
-                dst[d..d + 3].copy_from_slice(&row[s..s + 3]);
-                dst[d + 3] = 255;
-            }
-        }
-        RgbaSrcFormat::Bgrx | RgbaSrcFormat::Bgr => {
-            for x in 0..width {
-                let s = x * bpp;
-                let d = x * 4;
-                if s + bpp > row.len() || d + 4 > dst.len() {
-                    break;
-                }
-                dst[d] = row[s + 2];
-                dst[d + 1] = row[s + 1];
-                dst[d + 2] = row[s];
-                dst[d + 3] = 255;
-            }
-        }
+        RgbaSrcFormat::Bgra => map_pixels(row, dst, |[b, g, r, a]| [r, g, b, a]),
+        RgbaSrcFormat::Rgbx => map_pixels(row, dst, |[r, g, b, _]| [r, g, b, 255]),
+        RgbaSrcFormat::Bgrx => map_pixels(row, dst, |[b, g, r, _]| [r, g, b, 255]),
+        RgbaSrcFormat::Rgb => map_pixels(row, dst, |[r, g, b]| [r, g, b, 255]),
+        RgbaSrcFormat::Bgr => map_pixels(row, dst, |[b, g, r]| [r, g, b, 255]),
     });
+}
+
+#[inline(always)]
+fn map_pixels<const N: usize>(row: &[u8], dst: &mut [u8], to: impl Fn([u8; N]) -> [u8; 4]) {
+    let (src, _) = row.as_chunks::<N>();
+    let (dst, _) = dst.as_chunks_mut::<4>();
+    for (dst, src) in dst.iter_mut().zip(src) {
+        *dst = to(*src);
+    }
 }
 
 /// Drop alpha from a tightly packed RGBA row into RGB (`dst` length `width * 3`).

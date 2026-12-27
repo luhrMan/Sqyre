@@ -758,13 +758,47 @@ pub struct SearchPrep {
     /// Built on first match (`CCOEFF_NORMED`, `CCORR_NORMED`, `SQDIFF_NORMED`).
     integrals: Mutex<Option<Arc<SearchIntegrals>>>,
     planar: crate::corr_simd::PlanarF32,
-    fft_cache: Mutex<HashMap<(usize, usize), Arc<SearchFft>>>,
+    fft_cache: Mutex<FftCache>,
     /// Single-flight gates so parallel variant matches do not stampede the same DFT.
     fft_inflight: FftInflightGates,
 }
 
 /// Forward-FFT'd search image, one plane per channel.
 type SearchFft = Vec<Vec<Complex<f32>>>;
+
+/// The most bytes of [`SearchFft`]s one [`SearchPrep`] keeps: icons of many
+/// sizes would otherwise each add their own, tens of megabytes for a whole
+/// screen.
+const MAX_FFT_BYTES: usize = 256 * 1024 * 1024;
+
+/// The search image's FFTs by padded size, the last used at the end.
+#[derive(Default)]
+struct FftCache(Vec<((usize, usize), Arc<SearchFft>)>);
+
+impl FftCache {
+    fn get(&mut self, size: (usize, usize)) -> Option<Arc<SearchFft>> {
+        let at = self.0.iter().position(|(held, _)| *held == size)?;
+        self.0[at..].rotate_left(1);
+        self.0.last().map(|(_, fft)| Arc::clone(fft))
+    }
+
+    /// Keep `fft`, letting go of the longest unused while all of them are
+    /// over `max` bytes. A match that uses one of those holds it itself.
+    fn insert(&mut self, size: (usize, usize), fft: Arc<SearchFft>, max: usize) {
+        self.0.push((size, fft));
+        while self.0.len() > 1 && self.bytes() > max {
+            self.0.remove(0);
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        let planes = self.0.iter().flat_map(|(_, fft)| fft.iter());
+        planes
+            .map(|plane| std::mem::size_of_val(plane.as_slice()))
+            .sum()
+    }
+}
+
 type FftInflightGates = Mutex<HashMap<(usize, usize), Arc<Mutex<()>>>>;
 
 impl SearchPrep {
@@ -786,8 +820,8 @@ impl SearchPrep {
     }
 
     fn fft_for_size(&self, search: &ImageBuf, dft_w: usize, dft_h: usize) -> Arc<SearchFft> {
-        if let Some(hit) = self.fft_cache.lock().get(&(dft_w, dft_h)) {
-            return Arc::clone(hit);
+        if let Some(hit) = self.fft_cache.lock().get((dft_w, dft_h)) {
+            return hit;
         }
         let gate = {
             let mut gates = self.fft_inflight.lock();
@@ -798,15 +832,15 @@ impl SearchPrep {
             )
         };
         let _busy = gate.lock();
-        if let Some(hit) = self.fft_cache.lock().get(&(dft_w, dft_h)) {
+        if let Some(hit) = self.fft_cache.lock().get((dft_w, dft_h)) {
             self.fft_inflight.lock().remove(&(dft_w, dft_h));
-            return Arc::clone(hit);
+            return hit;
         }
         // Serial channel FFT: callers may be rayon workers waiting on this gate.
         let built = Arc::new(forward_fft_search(search, dft_w, dft_h, false));
         self.fft_cache
             .lock()
-            .insert((dft_w, dft_h), Arc::clone(&built));
+            .insert((dft_w, dft_h), Arc::clone(&built), MAX_FFT_BYTES);
         self.fft_inflight.lock().remove(&(dft_w, dft_h));
         built
     }
@@ -844,7 +878,7 @@ pub fn prepare_search(img: &ImageBuf) -> SearchPrep {
     SearchPrep {
         integrals: Mutex::new(None),
         planar: crate::corr_simd::PlanarF32::from_interleaved(img),
-        fft_cache: Mutex::new(HashMap::new()),
+        fft_cache: Mutex::default(),
         fft_inflight: Mutex::new(HashMap::new()),
     }
 }
@@ -950,6 +984,25 @@ mod tests {
         } else {
             release_secs
         }
+    }
+
+    #[test]
+    fn the_longest_unused_ffts_go_when_they_are_over_the_limit() {
+        let fft = || Arc::new(vec![vec![Complex::new(0.0_f32, 0.0); 100]; 3]);
+        let one = 3 * 100 * std::mem::size_of::<Complex<f32>>();
+        let mut cache = FftCache::default();
+        for size in [(1, 1), (2, 2), (3, 3)] {
+            cache.insert(size, fft(), 3 * one);
+        }
+        assert!(cache.get((1, 1)).is_some());
+        cache.insert((4, 4), fft(), 3 * one);
+        assert_eq!(cache.bytes(), 3 * one);
+        assert!(cache.get((2, 2)).is_none(), "the longest unused");
+        assert!(cache.get((1, 1)).is_some(), "used since");
+        // One that is over the limit alone is kept for the next template.
+        cache.insert((9, 9), fft(), 1);
+        assert_eq!(cache.bytes(), one);
+        assert!(cache.get((9, 9)).is_some());
     }
 
     #[test]

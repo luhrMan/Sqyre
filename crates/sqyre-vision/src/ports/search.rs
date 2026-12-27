@@ -6,6 +6,7 @@ use crate::{
     DEFAULT_CLOSE_MATCHES_DISTANCE,
 };
 use parking_lot::Mutex;
+use sqyre_domain::Percent;
 use sqyre_ports::{
     Hit, ImageBuf, PixelInput, PixelSearch, SearchError, SearchInput, SearchOutput, TemplateSearch,
 };
@@ -109,11 +110,15 @@ fn close_distance(d: Option<NonZeroU32>) -> i32 {
     }
 }
 
+fn percent(scale: Percent<u32>) -> i32 {
+    i32::try_from(scale.0).unwrap_or(i32::MAX)
+}
+
 impl TemplateSearch for VisionSearch {
-    fn prepare(&self, region: &ImageBuf, blur: u32) {
+    fn prepare(&self, region: &ImageBuf, blur: u32, scale: Percent<u32>) {
         // One that cannot be blurred fails each search in it, with the reason.
         if let Ok(region) = self.region(region, blur) {
-            region.prepare();
+            region.prepare(percent(scale));
         }
     }
 
@@ -131,7 +136,7 @@ impl TemplateSearch for VisionSearch {
             mask: input.mask,
             flip: input.flip,
             method: input.method,
-            scale_percent: i32::try_from(input.scale.0).unwrap_or(i32::MAX),
+            scale_percent: percent(input.scale),
             threshold: input.threshold as f32,
             close_distance: close_distance(input.close_distance),
         })

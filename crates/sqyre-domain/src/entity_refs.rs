@@ -303,19 +303,16 @@ impl RefHolder for Entities<kind::Macro, Macro> {
             return Vec::new();
         }
         let mut edits = Vec::new();
-        for (name, macro_) in self.iter_mut() {
-            let holder = format!("macro “{name}”");
-            edits.extend(
-                macro_
-                    .follow_refs(change)
-                    .into_iter()
-                    .map(|(site, cleared)| RefEdit {
-                        holder: holder.clone(),
-                        site,
-                        cleared,
-                    }),
-            );
-        }
+        self.change_each(|name, macro_| {
+            let sites = macro_.follow_refs(change);
+            let changed = !sites.is_empty();
+            edits.extend(sites.into_iter().map(|(site, cleared)| RefEdit {
+                holder: format!("macro “{name}”"),
+                site,
+                cleared,
+            }));
+            changed
+        });
         edits
     }
 
@@ -365,8 +362,7 @@ impl RefHolder for Entities<kind::Program, Program> {
             return Vec::new();
         }
         let mut edits = Vec::new();
-        for (name, program) in self.iter_mut() {
-            let holder = format!("program “{name}”");
+        self.change_each(|name, program| {
             let mut sites = Vec::new();
             follow_value(
                 program,
@@ -376,12 +372,14 @@ impl RefHolder for Entities<kind::Program, Program> {
                 &mut sites,
                 &mut false,
             );
+            let changed = !sites.is_empty();
             edits.extend(sites.into_iter().map(|(site, cleared)| RefEdit {
-                holder: holder.clone(),
+                holder: format!("program “{name}”"),
                 site,
                 cleared,
             }));
-        }
+            changed
+        });
         edits
     }
 

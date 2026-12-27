@@ -6,6 +6,7 @@
 //! one, does not compile. A commit saves `db.yaml` before it takes effect:
 //! when the save fails, nothing changes.
 
+use crate::db::{self, Written};
 use crate::error::PersistError;
 use crate::files::{self, FileStep, TrashDir};
 use crate::fs::atomic_write;
@@ -142,6 +143,7 @@ pub struct Writer {
     saves: Saves,
     save_error: Option<SaveError>,
     history: History,
+    written: Written,
 }
 
 impl Writer {
@@ -151,6 +153,7 @@ impl Writer {
             saves,
             save_error: None,
             history: History::default(),
+            written: Written::default(),
         }
     }
 
@@ -329,7 +332,7 @@ impl Writer {
     /// save succeeds.
     fn save(&mut self, library: &Library) -> Result<(), SaveError> {
         let saved = match &self.saves {
-            Saves::To(data) => save_to(library, data),
+            Saves::To(data) => save_to(library, &mut self.written, data),
             Saves::Never => Ok(()),
         }
         .map_err(|e| SaveError(Arc::new(e)));
@@ -339,9 +342,9 @@ impl Writer {
 }
 
 /// `library` written as `data`'s `db.yaml`, whole or not at all.
-fn save_to(library: &Library, data: &DataDir) -> crate::Result<()> {
+fn save_to(library: &Library, written: &mut Written, data: &DataDir) -> crate::Result<()> {
     data.create()?;
-    let text = library.to_yaml()?;
+    let text = db::to_yaml(library, written)?;
     atomic_write(&data.db_file(), text.as_bytes())
 }
 

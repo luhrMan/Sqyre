@@ -6,19 +6,21 @@
 //! searched in it is blurred with the same kernel, so the two cannot
 //! disagree, and its prepared search is built once for all of them.
 
+use crate::match_scale::{scale_image, scale_mask};
 use crate::VisionError;
 use crate::{
     flip_mask_u8, get_cached_blurred_template, get_cached_prepared_template, remap_point_to_source,
-    scale_for_match,
 };
+use parking_lot::Mutex;
 use sqyre_domain::{Bounded, Mask, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
     blur_image_owned, find_peaks_for_method, match_template_with_prepared, prepare_search,
     prepare_template, search_blur_kernel, ImageBuf, MatchError, MatchMap, MatchMethod, Point,
     SearchPrep,
 };
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use thiserror::Error;
 
 /// A captured frame, blurred once, that templates are searched in.
@@ -26,6 +28,16 @@ pub struct SearchRegion {
     image: ImageBuf,
     kernel: i32,
     prep: OnceLock<SearchPrep>,
+    /// The region at each match scale a template was searched for at.
+    scaled: Mutex<HashMap<i32, Arc<OnceLock<ScaledRegion>>>>,
+}
+
+/// A [`SearchRegion`] at a match scale, ready to search.
+struct ScaledRegion {
+    image: ImageBuf,
+    prep: SearchPrep,
+    /// Its width over the region's, which finds are divided by.
+    scale: f32,
 }
 
 impl SearchRegion {
@@ -37,6 +49,7 @@ impl SearchRegion {
             image,
             kernel,
             prep: OnceLock::new(),
+            scaled: Mutex::default(),
         })
     }
 
@@ -45,9 +58,31 @@ impl SearchRegion {
         &self.image
     }
 
-    /// Build the prepared search now, before many searches need it at once.
-    pub(crate) fn prepare(&self) {
-        self.prep();
+    /// Build what a search at `scale_percent` shares with the others now,
+    /// before many need it at once.
+    pub(crate) fn prepare(&self, scale_percent: i32) {
+        match match_scale(scale_percent) {
+            Some(percent) => {
+                self.at_scale(percent).get_or_init(|| self.scaled(percent));
+            }
+            None => {
+                self.prep();
+            }
+        }
+    }
+
+    /// Where the region at `percent` is kept once it is built.
+    fn at_scale(&self, percent: i32) -> Arc<OnceLock<ScaledRegion>> {
+        Arc::clone(self.scaled.lock().entry(percent).or_default())
+    }
+
+    fn scaled(&self, percent: i32) -> ScaledRegion {
+        let image = scale_image(&self.image, percent);
+        ScaledRegion {
+            prep: prepare_search(&image),
+            scale: image.width() as f32 / self.image.width().max(1) as f32,
+            image,
+        }
     }
 
     /// The prepared search, built on first need and shared by every
@@ -55,6 +90,12 @@ impl SearchRegion {
     fn prep(&self) -> &SearchPrep {
         self.prep.get_or_init(|| prepare_search(&self.image))
     }
+}
+
+/// The percent to scale both images to; `None` to match at full size.
+fn match_scale(percent: i32) -> Option<i32> {
+    let percent = Bounded::MATCH_SCALE_PERCENT.clamp(percent);
+    (percent < DEFAULT_MATCH_SCALE_PERCENT).then_some(percent)
 }
 
 /// One template to find in a region, and how.
@@ -146,27 +187,21 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         _ => Ok(()),
     };
     let template_size = (template.width(), template.height());
-    let percent = Bounded::MATCH_SCALE_PERCENT.clamp(input.scale_percent);
-    let (scale, matched) = if percent < DEFAULT_MATCH_SCALE_PERCENT {
-        let scaled = scale_for_match(
-            &region.image,
-            &template,
-            mask.map(|(_, kept)| kept),
-            percent,
-        );
-        something_kept(scaled.mask.as_deref())?;
-        let prepared = prepare_template(&scaled.template, scaled.mask.as_deref(), input.method)
-            .map_err(|source| SearchError::Prepare {
-                path: path.to_path_buf(),
-                source,
+    let (scale, matched) = if let Some(percent) = match_scale(input.scale_percent) {
+        let mask = mask.map(|(_, kept)| scale_mask(kept, &template, percent));
+        let template = scale_image(&template, percent);
+        something_kept(mask.as_deref())?;
+        let prepared =
+            prepare_template(&template, mask.as_deref(), input.method).map_err(|source| {
+                SearchError::Prepare {
+                    path: path.to_path_buf(),
+                    source,
+                }
             })?;
-        let search_prep = prepare_search(&scaled.search);
-        let map = match_template_with_prepared(
-            &scaled.search,
-            &scaled.template,
-            &prepared,
-            Some(&search_prep),
-        );
+        let slot = region.at_scale(percent);
+        let scaled = slot.get_or_init(|| region.scaled(percent));
+        let map =
+            match_template_with_prepared(&scaled.image, &template, &prepared, Some(&scaled.prep));
         (scaled.scale, map)
     } else {
         something_kept(mask.map(|(_, kept)| kept))?;

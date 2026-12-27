@@ -1,11 +1,10 @@
 //! dma-buf / memfd mapping and PipeWire frame blit into the RGBA cache.
 
 use crate::error::CaptureError;
-use crate::pixel_convert::{swizzle_row_to_rgba, RgbaSrcFormat, PARALLEL_ROW_GATE};
+use crate::pixel_convert::{swizzle_row_to_rgba, RgbaSrcFormat};
 use pipewire as pw;
 use pw::spa::buffer::DataType;
 use pw::spa::param::video::VideoFormat;
-use rayon::prelude::*;
 
 /// linux/dma-buf.h `DMA_BUF_IOCTL_SYNC` (`_IOW('b', 0, struct dma_buf_sync)`).
 const DMA_BUF_IOCTL_SYNC: libc::c_ulong = 0x4008_6200;
@@ -224,7 +223,7 @@ fn copy_pw_frame_to_rgba_at(
     let fmt = video_format_to_src(format)?;
     let src_cap = size.min(src.len());
 
-    // Validate all rows first so Rayon workers only do pixel work.
+    // Validate all rows first, so that a frame is copied whole or not at all.
     for y in 0..h {
         let src_off = y * src_stride;
         if src_off >= src_cap {
@@ -238,29 +237,17 @@ fn copy_pw_frame_to_rgba_at(
         }
     }
 
-    let dst_addr = dst.as_mut_ptr() as usize;
-    let swizzle_row = |y: usize| {
+    // Not on Rayon: the caller holds the frame slot's lock, and a search that
+    // keeps the pool busy would keep every capture waiting for this copy.
+    for y in 0..h {
         let src_off = y * src_stride;
         if src_off >= src_cap {
-            return;
+            break;
         }
         let row_len = src_stride.min(src_cap.saturating_sub(src_off));
         let row = &src[src_off..src_off + row_len];
         let dst_row_off = (dst_y + y) * dst_stride + dst_x * 4;
-        // SAFETY: each row `y` writes a disjoint `dst` span (validated above).
-        let dst_row = unsafe {
-            std::slice::from_raw_parts_mut((dst_addr as *mut u8).add(dst_row_off), w * 4)
-        };
-        swizzle_row_to_rgba(row, w, fmt, dst_row);
-    };
-
-    // PipeWire callback thread — not the egui UI thread. Gate Rayon on height.
-    if h >= PARALLEL_ROW_GATE {
-        (0..h).into_par_iter().for_each(swizzle_row);
-    } else {
-        for y in 0..h {
-            swizzle_row(y);
-        }
+        swizzle_row_to_rgba(row, w, fmt, &mut dst[dst_row_off..dst_row_off + w * 4]);
     }
     Ok(())
 }
@@ -354,8 +341,8 @@ mod tests {
     }
 
     #[test]
-    fn parallel_tall_bgrx_frame() {
-        let h = PARALLEL_ROW_GATE + 4;
+    fn tall_bgrx_frame() {
+        let h = 36;
         let w = 8usize;
         let mut src = vec![0u8; h * w * 4];
         for y in 0..h {

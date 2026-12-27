@@ -60,7 +60,7 @@ pub fn resize_nearest(img: &ImageBuf, tw: usize, th: usize) -> ImageBuf {
     let src = img.data();
     let sw = img.width();
     let sh = img.height();
-    (0..th).into_par_iter().for_each(|y| {
+    let fill_row = |y: usize| {
         let sy = y * sh / th;
         for x in 0..tw {
             let sx = x * sw / tw;
@@ -68,12 +68,19 @@ pub fn resize_nearest(img: &ImageBuf, tw: usize, th: usize) -> ImageBuf {
             let d = (y * tw + x) * ch;
             let dst = data_addr as *mut u8;
             // SAFETY: `sx < sw`, `sy < sh` keep `s + ch <= src.len()`; `d + ch <= data.len()`, `data`
-            // outlives the blocking par loop, and each row `y` writes a disjoint output range.
+            // outlives the blocking loop, and each row `y` writes a disjoint output range.
             unsafe {
                 std::ptr::copy_nonoverlapping(src.as_ptr().add(s), dst.add(d), ch);
             }
         }
-    });
+    };
+    // Serial on a Rayon worker: a scaled region that parallel searches share
+    // is built once, while the others wait.
+    if rayon::current_thread_index().is_some() {
+        (0..th).for_each(fill_row);
+    } else {
+        (0..th).into_par_iter().for_each(fill_row);
+    }
     ImageBuf::from_raw(tw, th, ch, data)
 }
 

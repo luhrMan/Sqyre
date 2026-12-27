@@ -258,3 +258,36 @@ fn a_template_larger_than_the_region_is_a_miss_and_a_missing_one_an_error() {
         assert!(std::error::Error::source(&err).is_some());
     });
 }
+
+/// A region is scaled once for all that is searched for in it, and finds
+/// what a region of its own would.
+#[test]
+fn a_region_is_scaled_once_for_every_template() {
+    with_search_cache_test_lock(|| {
+        let f = fixture();
+        let shared = SearchRegion::new(f.search.clone(), 0).expect("region");
+        shared.prepare(50);
+        let built = |percent| shared.at_scale(percent).get().map(std::ptr::from_ref);
+        let half = built(50);
+        assert!(half.is_some());
+        for percent in [50, 75, 50, 100] {
+            let look = |region: &SearchRegion| {
+                let input = SearchInput {
+                    region,
+                    template: &f.template,
+                    mask: None,
+                    flip: PlaneFlip::default(),
+                    method: MatchMethod::CcoeffNormed,
+                    scale_percent: percent,
+                    threshold: 0.6,
+                    close_distance: 0,
+                };
+                search(input).expect("searches").hits
+            };
+            let own = SearchRegion::new(f.search.clone(), 0).expect("region");
+            assert_eq!(look(&shared), look(&own), "{percent}");
+        }
+        assert_eq!(built(50), half, "not built again");
+        assert_eq!(shared.scaled.lock().len(), 2, "50 and 75");
+    });
+}

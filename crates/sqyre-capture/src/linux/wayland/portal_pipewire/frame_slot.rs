@@ -274,8 +274,7 @@ pub(super) fn copy_cache_rgb(
     cache: &FrameCache,
     crop: CacheCrop,
 ) -> Result<RgbCapture, CaptureError> {
-    use crate::pixel_convert::{strip_rgba_row_to_rgb, PARALLEL_ROW_GATE};
-    use rayon::prelude::*;
+    use crate::pixel_convert::strip_rgba_row_to_rgb;
 
     let out_w = crop.out_w as usize;
     let out_h = crop.out_h as usize;
@@ -283,7 +282,7 @@ pub(super) fn copy_cache_rgb(
     let src_stride = cache.stride;
     let pixels = cache.pixels.as_slice();
 
-    // Validate all rows before parallel strip (and fail fast on short buffers).
+    // Fail fast on short buffers.
     for row in 0..out_h {
         let src_off = (crop.src_y as usize + row) * src_stride + crop.src_x as usize * 4;
         if src_off + out_w * 4 > pixels.len() {
@@ -293,24 +292,12 @@ pub(super) fn copy_cache_rgb(
         }
     }
 
-    let out_addr = out.as_mut_ptr() as usize;
-    let strip_row = |row: usize| {
+    // Not on Rayon: the caller holds the frame slot's lock, and would hold it
+    // for as long as a search keeps the pool busy.
+    for (row, dst) in out.chunks_exact_mut((out_w * 3).max(1)).enumerate() {
         let src_off = (crop.src_y as usize + row) * src_stride + crop.src_x as usize * 4;
         let src = &pixels[src_off..src_off + out_w * 4];
-        let dst_off = row * out_w * 3;
-        // SAFETY: each crop row writes a disjoint `out` span.
-        let dst = unsafe {
-            std::slice::from_raw_parts_mut((out_addr as *mut u8).add(dst_off), out_w * 3)
-        };
         strip_rgba_row_to_rgb(src, out_w, dst);
-    };
-
-    if out_h >= PARALLEL_ROW_GATE {
-        (0..out_h).into_par_iter().for_each(strip_row);
-    } else {
-        for row in 0..out_h {
-            strip_row(row);
-        }
     }
     Ok(RgbCapture {
         width: crop.out_w,

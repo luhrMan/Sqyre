@@ -17,7 +17,7 @@ pub use find_pixel::{find_pixels, find_pixels_clustered};
 pub use image_util::{
     flip_image_buf, flip_mask_u8, load_rgb_image, resize_nearest, rgb_to_grayscale, rgba_to_rgb_buf,
 };
-pub use match_scale::{remap_point_to_source, scale_for_match, ScaledMatchInputs};
+pub use match_scale::remap_point_to_source;
 pub use ocr_boxes::{
     find_target_occurrences, ocr_text_matches, text_from_ocr_boxes, OcrMatch, OcrMatchError,
     OcrRecognition, OcrWordBox, TargetOccurrence,

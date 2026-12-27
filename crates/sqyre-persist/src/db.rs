@@ -5,14 +5,16 @@
 
 use crate::broken::{BrokenEntry, EntryError};
 use crate::Library;
+use serde::ser::Error as _;
 use serde_yaml::{Mapping, Value};
-use sqyre_domain::{kind, Entities, EntityName, Kind, Macro, NameKey, Program};
+use sqyre_domain::{kind, Entities, EntityId, EntityName, Kind, Macro, NameKey, Program};
 use sqyre_serialize::{
     check_yaml_safety, decode_macro_from_map, decode_program_from_map, encode_macro_to_map,
     encode_program_to_map, report_macro_entry_schema, report_program_entry_schema, SerializeError,
     YamlValidateReport,
 };
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use thiserror::Error;
 
 /// `db.yaml` bodies over this are refused before they are parsed.
@@ -60,7 +62,7 @@ pub enum EncodeError {
 }
 
 /// One kind's section of `db.yaml`.
-pub(crate) trait Section: Sized {
+pub(crate) trait Section: Sized + Clone {
     type K: Kind;
     const KEY: &'static str;
     /// The entry's format problems; its name is its key, never written
@@ -194,37 +196,87 @@ pub(crate) fn from_yaml(text: &str) -> Result<Library, DbError> {
     })
 }
 
+/// The entries of a library as last written, so that a save encodes only
+/// those changed since.
+#[derive(Debug, Default)]
+pub(crate) struct Written {
+    macros: WrittenSection<Macro>,
+    programs: WrittenSection<Program>,
+}
+
+/// Each entity's value, name and text as last written.
+type WrittenSection<T> = BTreeMap<EntityId<<T as Section>::K>, (Arc<T>, String, String)>;
+
+/// One entry of section `section` as `db.yaml` holds it, a line break after
+/// it.
+fn entry_text(section: &str, key: Value, entry: Value) -> Result<String, EncodeError> {
+    let entries: Mapping = [(key, entry)].into_iter().collect();
+    let root: Mapping = [(section.into(), Value::Mapping(entries))]
+        .into_iter()
+        .collect();
+    let text = serde_yaml::to_string(&root)?;
+    let entry = text.split_once('\n').map(|(_, entry)| entry.to_string());
+    Ok(entry.ok_or_else(|| serde_yaml::Error::custom("an entry took no line of its own"))?)
+}
+
+/// Appends `T`'s section to `out`, taking the text of what has not changed
+/// from `written`.
 fn write_section<T: Section>(
+    out: &mut String,
     loaded: &Entities<T::K, T>,
     broken: &[BrokenEntry<T::K>],
-) -> Result<Mapping, EncodeError> {
-    let mut out = Mapping::new();
-    for (name, entity) in loaded.iter() {
-        let map = entity
+    written: &mut WrittenSection<T>,
+) -> Result<(), EncodeError> {
+    out.push_str(T::KEY);
+    if loaded.is_empty() && broken.is_empty() {
+        out.push_str(": {}\n");
+        return Ok(());
+    }
+    out.push_str(":\n");
+    written.retain(|id, _| loaded.shared(*id).is_some());
+    for (id, name, _) in loaded.entries() {
+        let Some(value) = loaded.shared(id) else {
+            continue;
+        };
+        let same = written
+            .get(&id)
+            .filter(|(held, spelled, _)| Arc::ptr_eq(held, value) && spelled == name.as_str());
+        if let Some((_, _, text)) = same {
+            out.push_str(text);
+            continue;
+        }
+        let map = value
             .encode()
             .map_err(|source| T::encode_error(name.clone(), source))?;
-        out.insert(name.as_str().into(), Value::Mapping(map));
+        let text = entry_text(T::KEY, name.as_str().into(), Value::Mapping(map))?;
+        out.push_str(&text);
+        written.insert(id, (Arc::clone(value), name.as_str().to_string(), text));
     }
     for entry in broken {
         let (key, yaml) = entry.written();
-        out.insert(key.clone(), yaml.clone());
+        out.push_str(&entry_text(T::KEY, key.clone(), yaml.clone())?);
     }
-    Ok(out)
+    Ok(())
 }
 
 /// The library as `db.yaml` text: macros then programs, each in name order,
-/// with the entries that did not load after them as written.
-pub(crate) fn to_yaml(library: &Library) -> Result<String, EncodeError> {
-    let mut root = Mapping::new();
-    root.insert(
-        MACROS.into(),
-        Value::Mapping(write_section(&library.macros, &library.broken_macros)?),
-    );
-    root.insert(
-        PROGRAMS.into(),
-        Value::Mapping(write_section(&library.programs, &library.broken_programs)?),
-    );
-    Ok(serde_yaml::to_string(&Value::Mapping(root))?)
+/// with the entries that did not load after them as written. Entries are
+/// encoded only where `written` does not hold them.
+pub(crate) fn to_yaml(library: &Library, written: &mut Written) -> Result<String, EncodeError> {
+    let mut out = String::new();
+    write_section(
+        &mut out,
+        &library.macros,
+        &library.broken_macros,
+        &mut written.macros,
+    )?;
+    write_section(
+        &mut out,
+        &library.programs,
+        &library.broken_programs,
+        &mut written.programs,
+    )?;
+    Ok(out)
 }
 
 /// Whether `key` is held in `loaded` or by an entry that did not load.

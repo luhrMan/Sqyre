@@ -1,6 +1,6 @@
 use super::*;
 use crate::op::{InItem, PngImage, Replace};
-use crate::Target;
+use crate::{Draft, Target};
 use sqyre_domain::{kind, EntityName, MacroMeta, NameKey};
 
 const DB: &str = r#"macros:
@@ -1150,4 +1150,65 @@ fn ensure_quick_access_hub_without_general_is_a_no_op() {
     let writer = handle.writer().unwrap();
     assert!(!writer.ensure_quick_access_hub(live(&mut filters)).unwrap());
     assert!(writer.library().program(&key("General")).is_none());
+}
+
+/// A save writes only what changed anew, and the file is still the one the
+/// whole library gives, whatever YAML has to quote or break into lines.
+#[test]
+fn a_save_after_each_change_is_the_whole_library_written_anew() {
+    let long = "x".repeat(200);
+    let typed = |text: &str| {
+        let text = serde_yaml::to_string(text).unwrap();
+        let text = text.trim_end().replace('\n', "\n          ");
+        format!("\n    root:\n      type: loop\n      name: root\n      subactions:\n      - type: type\n        text: {text}\n")
+    };
+    let mut db = String::from("macros:\n");
+    for (name, text) in [
+        ("Farm", "a\n\n"),
+        ("'12'", "- # not a comment\n  indented"),
+        ("'yes'", "  leading\nlines \n"),
+        ("'a: b'", "\n"),
+        (long.as_str(), "é “quoted” \t"),
+    ] {
+        db.push_str(&format!("  {name}:{}", typed(text)));
+    }
+    db.push_str("  Bad: { root: { type: nothing, text: \"a\\n\\n\" } }\n");
+    db.push_str("programs:\n  Game:\n    tags: [Game/raid]\n    items:\n      Bag: {}\n");
+    let (_tmp, data) = data_with(&db);
+    let mut handle = LibraryHandle::load(&data);
+    assert_eq!(handle.library().macros().len(), 5);
+    assert_eq!(handle.library().broken_macros().len(), 1);
+    let check = |writer: &Writer, after: &str| {
+        let saved = std::fs::read_to_string(data.db_file()).unwrap();
+        assert_eq!(saved, writer.library().to_yaml().unwrap(), "{after}");
+        let whole: serde_yaml::Value = serde_yaml::from_str(&saved).unwrap();
+        assert_eq!(saved, serde_yaml::to_string(&whole).unwrap(), "{after}");
+    };
+    let bag = bag_of(&handle);
+    let mut filters = no_live();
+    let writer = &mut handle.writer().unwrap();
+    let farm = writer.library().macros().id(&key("Farm")).unwrap();
+    let farm = writer.library().target::<kind::Macro>(farm).unwrap();
+    let mut meta: Draft<MacroMeta> = writer.library().draft(farm).unwrap();
+    meta.value.mouse_delay = 7;
+    for (after, op) in [
+        ("edit", Op::update(meta)),
+        ("add", new_macro("Another")),
+        ("item", Op::rename(bag, EntityName::new("Sack"), None)),
+        ("case", Op::rename(farm, EntityName::new("FARM"), None)),
+        ("delete", Op::delete(farm)),
+        ("broken", Op::delete_broken_macro(EntityName::new("Bad"))),
+    ] {
+        commit(writer, &mut filters, vec![op]);
+        check(writer, after);
+    }
+    for _ in 0..6 {
+        writer.undo(live(&mut filters)).unwrap();
+        check(writer, "undo");
+    }
+    assert_eq!(writer.library().broken_macros().len(), 1);
+    for _ in 0..6 {
+        writer.redo(live(&mut filters)).unwrap();
+        check(writer, "redo");
+    }
 }

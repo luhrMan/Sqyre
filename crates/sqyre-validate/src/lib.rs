@@ -8,10 +8,12 @@ use sqyre_domain::SaveVariable;
 use sqyre_domain::Wait;
 use sqyre_domain::{
     collect_known_variable_names, evaluate_expression, Action, ActionKind, ActionType, AreaTarget,
-    Bounded, ColorSource, CoordRef, Count, EntityKind, FieldRef, FieldSpec, ItemRef, Macro, Move,
-    NameKey, NameRule, ProgramEntityKind, ScalarValue, VariableStore, Visit, WaitMode,
+    Bounded, ColorSource, CoordRef, Count, EntityKind, FieldRef, FieldSpec, ItemRef,
+    KnownVariableNames, Macro, Move, NameKey, NameRule, ProgramEntityKind, ScalarValue,
+    VariableStore, Visit, WaitMode,
 };
 use sqyre_domain::{ForEachCell, ForEachRow};
+use std::cell::OnceCell;
 use thiserror::Error;
 
 mod runnable;
@@ -354,24 +356,56 @@ pub fn validate_variable_assignment_name(name: &str) -> Result<()> {
 /// The variables `text` names that `macro_` does not know; `None` when
 /// there are none or there is no macro to know them.
 pub fn unknown_variables(text: &str, macro_: Option<&Macro>) -> Option<UnknownVariables> {
-    let macro_ = macro_?;
-    if text.trim().is_empty() {
-        return None;
-    }
-    let known = collect_known_variable_names(macro_);
-    let mut unknown: Vec<String> = Vec::new();
-    for name in sqyre_domain::varref::names(text) {
-        let name = name.trim();
-        if name.is_empty() {
-            continue;
+    VariableWarnings::new(macro_?).unknown(text)
+}
+
+/// The references to variables a macro does not know. Its actions are
+/// walked for the names it does know once, by the first text that names a
+/// variable.
+pub struct VariableWarnings<'a> {
+    macro_: &'a Macro,
+    known: OnceCell<KnownVariableNames>,
+}
+
+impl<'a> VariableWarnings<'a> {
+    pub fn new(macro_: &'a Macro) -> Self {
+        Self {
+            macro_,
+            known: OnceCell::new(),
         }
-        if !sqyre_domain::is_known_variable(&known, &NameKey::of(name)) {
-            unknown.push(name.to_string());
-        }
     }
-    unknown.sort();
-    unknown.dedup();
-    (!unknown.is_empty()).then_some(UnknownVariables(unknown))
+
+    /// The variables `text` names that the macro does not know; `None` when
+    /// there are none.
+    fn unknown(&self, text: &str) -> Option<UnknownVariables> {
+        let mut unknown: Vec<String> = Vec::new();
+        for name in sqyre_domain::varref::names(text) {
+            let name = name.trim();
+            if name.is_empty() {
+                continue;
+            }
+            let known = self
+                .known
+                .get_or_init(|| collect_known_variable_names(self.macro_));
+            if !sqyre_domain::is_known_variable(known, &NameKey::of(name)) {
+                unknown.push(name.to_string());
+            }
+        }
+        unknown.sort();
+        unknown.dedup();
+        (!unknown.is_empty()).then_some(UnknownVariables(unknown))
+    }
+
+    /// Every field of `action` whose text references a variable the macro
+    /// does not know, in field order, with the walk path to each.
+    /// Subactions are actions of their own: the caller walks them
+    /// separately. Structural errors are not warnings and are not reported
+    /// here; `validate_action` owns those.
+    pub fn of_action(&self, action: &Action) -> Vec<FieldWarning> {
+        let mut out = Vec::new();
+        self.collect(&action.kind, &mut Vec::new(), &mut out);
+        out
+    }
 }
 
 /// [`EntryCheck::Ok`], or a warning naming `text`'s unknown variables.
@@ -424,15 +458,18 @@ fn scratch_variables(macro_: &Macro) -> VariableStore {
 
 /// Set-variable value: plain text allowed; invalid arithmetic blocks.
 pub fn validate_set_variable_value(text: &str, macro_: Option<&Macro>) -> EntryCheck {
-    if text.trim().is_empty() {
-        return EntryCheck::Ok;
+    match check_set_value(text, macro_) {
+        Ok(()) => warn_unknown(text, macro_),
+        Err(e) => EntryCheck::Error(e),
     }
+}
+
+/// The error in a Set Variable value: only text that is arithmetic has one.
+fn check_set_value(text: &str, macro_: Option<&Macro>) -> Result<()> {
     if looks_like_arithmetic(text) {
-        if let Err(e) = validate_expression_structure(text, macro_) {
-            return EntryCheck::Error(e);
-        }
+        validate_expression_structure(text, macro_)?;
     }
-    warn_unknown(text, macro_)
+    Ok(())
 }
 
 /// Warning-only check for `{variable}` references.
@@ -442,9 +479,6 @@ pub fn validate_variable_references(text: &str, macro_: Option<&Macro>) -> Entry
 
 /// Numeric field: empty, literal number, or valid arithmetic.
 pub fn validate_numeric_expression(text: &str, macro_: Option<&Macro>) -> EntryCheck {
-    if text.trim().is_empty() {
-        return EntryCheck::Ok;
-    }
     if let Err(e) = validate_expression_structure(text, macro_) {
         return EntryCheck::Error(e);
     }
@@ -469,139 +503,115 @@ pub struct FieldWarning {
     pub unknown: UnknownVariables,
 }
 
-/// Every field of `action` whose text references a variable
-/// `macro_` does not know, in field order, with the walk path to
-/// each. Subactions are actions of their own: the caller walks
-/// them separately. Structural errors are not warnings and are
-/// not reported here; `validate_action` owns those.
-pub fn action_unknown_variable_warnings(action: &Action, macro_: &Macro) -> Vec<FieldWarning> {
-    let mut out = Vec::new();
-    collect_field_warnings(&action.kind, macro_, &mut Vec::new(), &mut out);
-    out
-}
-
-fn collect_field_warnings(
-    fields: &dyn Visit,
-    macro_: &Macro,
-    path: &mut Vec<WarningSeg>,
-    out: &mut Vec<FieldWarning>,
-) {
-    fn warn(
-        check: EntryCheck,
-        key: &'static str,
-        path: &[WarningSeg],
-        out: &mut Vec<FieldWarning>,
-    ) {
-        if let EntryCheck::Warn(unknown) = check {
-            let mut full = path.to_vec();
-            full.push(WarningSeg::Field(key));
-            out.push(FieldWarning {
-                path: full,
-                unknown,
-            });
-        }
-    }
-    fn warn_var(
-        name: &EntityName<kind::Variable>,
-        key: &'static str,
-        macro_: &Macro,
-        path: &[WarningSeg],
-        out: &mut Vec<FieldWarning>,
-    ) {
-        warn(
-            validate_variable_references(&format!("{{{}}}", name.as_str()), Some(macro_)),
-            key,
-            path,
-            out,
-        );
-    }
-    fields.visit(&mut |spec, value| {
-        if fields.ignores(spec) {
-            return;
-        }
-        let mut warn_rows = |rows: &mut dyn Iterator<Item = &dyn Visit>| {
-            path.push(WarningSeg::Field(spec.key));
-            for (i, row) in rows.enumerate() {
-                path.push(WarningSeg::Row(i));
-                collect_field_warnings(row, macro_, path, out);
-                path.pop();
+impl VariableWarnings<'_> {
+    fn collect(&self, fields: &dyn Visit, path: &mut Vec<WarningSeg>, out: &mut Vec<FieldWarning>) {
+        let warn = |unknown: Option<UnknownVariables>,
+                    key: &'static str,
+                    path: &[WarningSeg],
+                    out: &mut Vec<FieldWarning>| {
+            if let Some(unknown) = unknown {
+                let mut path = path.to_vec();
+                path.push(WarningSeg::Field(key));
+                out.push(FieldWarning { path, unknown });
             }
-            path.pop();
         };
-        match value {
-            FieldRef::Text(text) => warn(
-                validate_variable_references(text, Some(macro_)),
-                spec.key,
+        let warn_var = |name: &EntityName<kind::Variable>,
+                        key: &'static str,
+                        path: &[WarningSeg],
+                        out: &mut Vec<FieldWarning>| {
+            warn(
+                self.unknown(&format!("{{{}}}", name.as_str())),
+                key,
                 path,
                 out,
-            ),
-            FieldRef::Value(ScalarValue::String(text)) => warn(
-                validate_set_variable_value(text, Some(macro_)),
-                spec.key,
-                path,
-                out,
-            ),
-            FieldRef::NumberExpr(ScalarValue::String(text)) => warn(
-                validate_numeric_expression(text, Some(macro_)),
-                spec.key,
-                path,
-                out,
-            ),
-            FieldRef::Count(Some(Count::Expr(text))) => warn(
-                validate_numeric_expression(text, Some(macro_)),
-                spec.key,
-                path,
-                out,
-            ),
-            FieldRef::Point(CoordRef::Var(name)) => {
-                warn_var(name, spec.key, macro_, path, out);
+            );
+        };
+        // Text that is an error is not warned about too.
+        let sound =
+            |checked: Result<()>, text: &str| checked.ok().and_then(|()| self.unknown(text));
+        fields.visit(&mut |spec, value| {
+            if fields.ignores(spec) {
+                return;
             }
-            FieldRef::Area(CoordRef::Var(name)) => {
-                warn_var(name, spec.key, macro_, path, out);
-            }
-            FieldRef::ItemRefs(items) => {
-                for item in items {
-                    if let ItemRef::Var(name) = item {
-                        warn_var(name, spec.key, macro_, path, out);
+            let mut warn_rows = |rows: &mut dyn Iterator<Item = &dyn Visit>| {
+                path.push(WarningSeg::Field(spec.key));
+                for (i, row) in rows.enumerate() {
+                    path.push(WarningSeg::Row(i));
+                    self.collect(row, path, out);
+                    path.pop();
+                }
+                path.pop();
+            };
+            match value {
+                FieldRef::Text(text) => warn(self.unknown(text), spec.key, path, out),
+                FieldRef::Value(ScalarValue::String(text)) => warn(
+                    sound(check_set_value(text, Some(self.macro_)), text),
+                    spec.key,
+                    path,
+                    out,
+                ),
+                FieldRef::NumberExpr(ScalarValue::String(text)) => warn(
+                    sound(validate_expression_structure(text, Some(self.macro_)), text),
+                    spec.key,
+                    path,
+                    out,
+                ),
+                FieldRef::Count(Some(Count::Expr(text))) => warn(
+                    sound(validate_expression_structure(text, Some(self.macro_)), text),
+                    spec.key,
+                    path,
+                    out,
+                ),
+                FieldRef::Point(CoordRef::Var(name)) => {
+                    warn_var(name, spec.key, path, out);
+                }
+                FieldRef::Area(CoordRef::Var(name)) => {
+                    warn_var(name, spec.key, path, out);
+                }
+                FieldRef::ItemRefs(items) => {
+                    for item in items {
+                        if let ItemRef::Var(name) = item {
+                            warn_var(name, spec.key, path, out);
+                        }
                     }
                 }
+                FieldRef::Rows(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
+                FieldRef::Keyed(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
+                FieldRef::Nested(inner) | FieldRef::Toggle(Some(inner)) => {
+                    path.push(WarningSeg::Field(spec.key));
+                    self.collect(inner, path, out);
+                    path.pop();
+                }
+                FieldRef::Bounded(..)
+                | FieldRef::Value(_)
+                | FieldRef::NumberExpr(_)
+                | FieldRef::Point(_)
+                | FieldRef::Area(_)
+                | FieldRef::Color(_)
+                | FieldRef::Count(_)
+                | FieldRef::Name(_)
+                | FieldRef::Ref(..)
+                | FieldRef::Output(..)
+                | FieldRef::Bool(_)
+                | FieldRef::OptionalBool(_)
+                | FieldRef::Number(_)
+                | FieldRef::Positive(_)
+                | FieldRef::Monitor(_)
+                | FieldRef::OptionalPositive(_)
+                | FieldRef::Tags(_)
+                | FieldRef::TagFilters(_)
+                | FieldRef::Enum(_)
+                | FieldRef::Key(_)
+                | FieldRef::OptionalKey(_)
+                | FieldRef::Keys(_)
+                | FieldRef::FixedColor(_)
+                | FieldRef::OneOf(_)
+                | FieldRef::Toggle(None)
+                | FieldRef::Action(_)
+                | FieldRef::Actions(_) => {}
             }
-            FieldRef::Rows(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
-            FieldRef::Keyed(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
-            FieldRef::Nested(inner) | FieldRef::Toggle(Some(inner)) => {
-                path.push(WarningSeg::Field(spec.key));
-                collect_field_warnings(inner, macro_, path, out);
-                path.pop();
-            }
-            FieldRef::Bounded(..)
-            | FieldRef::Value(_)
-            | FieldRef::NumberExpr(_)
-            | FieldRef::Point(_)
-            | FieldRef::Area(_)
-            | FieldRef::Color(_)
-            | FieldRef::Count(_)
-            | FieldRef::Name(_)
-            | FieldRef::Ref(..)
-            | FieldRef::Output(..)
-            | FieldRef::Bool(_)
-            | FieldRef::OptionalBool(_)
-            | FieldRef::Number(_)
-            | FieldRef::Positive(_)
-            | FieldRef::Monitor(_)
-            | FieldRef::OptionalPositive(_)
-            | FieldRef::Tags(_)
-            | FieldRef::TagFilters(_)
-            | FieldRef::Enum(_)
-            | FieldRef::Key(_)
-            | FieldRef::OptionalKey(_)
-            | FieldRef::Keys(_)
-            | FieldRef::FixedColor(_)
-            | FieldRef::OneOf(_)
-            | FieldRef::Toggle(None)
-            | FieldRef::Action(_)
-            | FieldRef::Actions(_) => {}
-        }
-    });
+        });
+    }
 }
 
 fn yaml_string_value(v: &ScalarValue) -> Option<&str> {
@@ -1528,12 +1538,12 @@ mod tests {
 
         let known = set_var("out", ScalarValue::String("{x} + 1".into()));
         assert!(
-            action_unknown_variable_warnings(&known, &m).is_empty(),
+            VariableWarnings::new(&m).of_action(&known).is_empty(),
             "a known variable warns nowhere"
         );
 
         let missing = set_var("out", ScalarValue::String("{missing}".into()));
-        let warnings = action_unknown_variable_warnings(&missing, &m);
+        let warnings = VariableWarnings::new(&m).of_action(&missing);
         assert_eq!(warnings.len(), 1, "one warning: {warnings:?}");
         assert_eq!(
             warnings[0].path,

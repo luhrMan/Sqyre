@@ -175,7 +175,7 @@ fn a_prepared_region_is_the_one_every_worker_searches() {
     let dir = tempfile::tempdir().expect("dir");
     let (frame, _) = frame_and_icon(dir.path());
     let search = VisionSearch::new();
-    search.prepare(&frame, 3);
+    search.prepare(&frame, 3, Percent(75));
     let prepared = search.region(&frame, 3).expect("region");
     let seen = rayon::broadcast(|_| search.region(&frame, 3).expect("region"));
     assert!(seen.iter().all(|region| Arc::ptr_eq(region, &prepared)));

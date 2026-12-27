@@ -208,10 +208,16 @@ pub(crate) fn changed_ids<T: Section>(
     after: &Entities<T::K, T>,
 ) -> Vec<EntityId<T::K>> {
     let saved = |v: &T| v.encode().ok();
+    // A value the two still share was not changed: most of them, every time.
+    let shared = |id| match (before.shared(id), after.shared(id)) {
+        (Some(before), Some(after)) => Arc::ptr_eq(before, after),
+        _ => false,
+    };
     let mut ids = Vec::new();
     for (id, name, value) in before.entries() {
         let same = after.by_id(id).is_some_and(|(n, v)| {
-            n.as_str() == name.as_str() && saved(v).is_some_and(|s| Some(s) == saved(value))
+            n.as_str() == name.as_str()
+                && (shared(id) || saved(v).is_some_and(|s| Some(s) == saved(value)))
         });
         if !same {
             ids.push(id);

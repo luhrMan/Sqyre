@@ -872,12 +872,14 @@ impl Preview {
     /// Renames the overlay buttons named after macro `old`, and follows
     /// every reference to it.
     fn follow_macro_rename(&mut self, old: EntityName<kind::Macro>, to: &EntityName<kind::Macro>) {
-        for (_, program) in self.library.programs.iter_mut() {
+        self.library.programs.change_each(|_, program| {
             let buttons = &mut program.overlay_buttons;
-            if let Some(button) = buttons.id(old.key()) {
-                buttons.rename(button, EntityName::new(to.as_str()));
-            }
-        }
+            let button = buttons.id(old.key());
+            button.is_some_and(|button| {
+                let to = EntityName::new(to.as_str());
+                buttons.rename(button, to).is_some()
+            })
+        });
         self.follow(EntityChange::renamed(EntityTarget::Macro(old), to.as_str()));
     }
 
@@ -891,14 +893,16 @@ impl Preview {
         // The buttons named after it go with it, recorded so a
         // delete prompt can list them (`entities.md`).
         let mut removed_buttons = Vec::new();
-        for (program_name, program) in self.library.programs.iter_mut() {
-            if program.overlay_buttons.remove(name.key()).is_some() {
+        self.library.programs.change_each(|program_name, program| {
+            let removed = program.overlay_buttons.remove(name.key()).is_some();
+            if removed {
                 removed_buttons.push(EntityTarget::OverlayButton(EntityRef::new(
                     program_name.as_str(),
                     name.as_str(),
                 )));
             }
-        }
+            removed
+        });
         if clear {
             self.follow(EntityChange::Deleted(EntityTarget::Macro(name.clone())));
         }

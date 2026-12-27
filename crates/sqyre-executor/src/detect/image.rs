@@ -181,7 +181,9 @@ impl Items {
         let target = Coords::target(&self.area, vars, "search area")?;
         let Some(selection) = target.cells else {
             if self.targets.len() > 1 {
-                kit.services.templates.prepare(&capture.image, self.blur);
+                kit.services
+                    .templates
+                    .prepare(&capture.image, self.blur, self.scale);
             }
             let matched = at_once(&self.targets, |target| {
                 self.match_in(kit, target, &capture.image, origin)

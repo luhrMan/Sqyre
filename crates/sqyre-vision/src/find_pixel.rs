@@ -1,5 +1,5 @@
 use rayon::prelude::*;
-use sqyre_match::{ImageBuf, Point, PointClusterer, Run};
+use sqyre_match::{cluster_runs, ImageBuf, Point, Run};
 
 /// Find all pixels matching `#rrggbb` within `tolerance` (row-major order).
 pub fn find_pixels(img: &ImageBuf, hex: &str, tolerance: i32) -> Vec<Point> {
@@ -16,9 +16,8 @@ pub fn find_pixels(img: &ImageBuf, hex: &str, tolerance: i32) -> Vec<Point> {
 /// pixel first.
 ///
 /// A large flat-colored region matches on the order of `width * height` pixels
-/// but collapses to a handful of clusters. Rows are scanned into runs, and
-/// within a run the scan jumps past pixels that clustering is guaranteed to
-/// reject, so neither the point list nor the per-point tests are paid in full.
+/// but collapses to a handful of clusters. Rows are scanned into runs, which
+/// [`cluster_runs`] takes whole.
 ///
 /// Equivalent to `cluster_points(&find_pixels(..), distance)`.
 pub fn find_pixels_clustered(
@@ -31,7 +30,7 @@ pub fn find_pixels_clustered(
         return Vec::new();
     };
     let rows = scan.runs_by_row(img.height());
-    PointClusterer::new(close_matches_distance).add_runs(&rows)
+    cluster_runs(&rows, close_matches_distance)
 }
 
 /// Row-major points for `rows`, matching the order [`find_pixels`] returns.

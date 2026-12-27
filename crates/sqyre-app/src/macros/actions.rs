@@ -555,11 +555,12 @@ impl Actions {
     pub(super) fn warn_unknown_variables(&self, core: &mut Core, macro_: Option<MacroId>) {
         let mut desired: Vec<(Path, String)> = Vec::new();
         if let Some(macro_) = macro_in(core.library.handle.library(), macro_) {
+            let warnings = sqyre_validate::VariableWarnings::new(macro_);
             macro_.root.walk(&mut |action| {
                 let edited = self.edited_action();
                 let edited = edited.filter(|_| Some(action.id) == self.open.selected);
                 let value = edited.unwrap_or(action);
-                for warning in sqyre_validate::action_unknown_variable_warnings(value, macro_) {
+                for warning in warnings.of_action(value) {
                     let mut path = Path::action(action.id);
                     for seg in warning.path {
                         path = path.child(match seg {

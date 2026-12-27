@@ -55,6 +55,10 @@ fn bench_vision(c: &mut Criterion) {
     c.bench_function("find_pixels_clustered_640x480_flat", |b| {
         b.iter(|| find_pixels_clustered(black_box(&flat), black_box("#cc3399"), black_box(0), 10));
     });
+    let flat_screen = flat_rgb(1920, 1080, [0xcc, 0x33, 0x99]);
+    c.bench_function("find_pixels_clustered_1920x1080_flat", |b| {
+        b.iter(|| find_pixels_clustered(black_box(&flat_screen), "#cc3399", 0, 10));
+    });
     c.bench_function("find_pixels_then_cluster_640x480_flat", |b| {
         b.iter(|| {
             let pts = find_pixels(black_box(&flat), black_box("#cc3399"), black_box(0));
@@ -139,11 +143,41 @@ fn bench_search(c: &mut Criterion) {
     }
 }
 
+/// Match scale is there to make a search of a whole screen faster.
+fn bench_scaled_search(c: &mut Criterion) {
+    let frame = noisy_rgb(1280, 720, 5);
+    let dir = tempfile::tempdir().expect("dir");
+    let paths = icons(&frame, dir.path());
+    for scale_percent in [100, 75, 50] {
+        c.bench_function(
+            &format!("search_8_variants_1280x720_t16x12_scale_{scale_percent}"),
+            |b| {
+                b.iter(|| {
+                    let region = SearchRegion::new(frame.clone(), 0).unwrap();
+                    for path in &paths {
+                        let input = SearchInput {
+                            region: &region,
+                            template: path,
+                            mask: None,
+                            flip: PlaneFlip::None,
+                            method: MatchMethod::CcoeffNormed,
+                            scale_percent,
+                            threshold: 0.8,
+                            close_distance: 0,
+                        };
+                        black_box(search(input).unwrap());
+                    }
+                });
+            },
+        );
+    }
+}
+
 criterion_group! {
     name = benches;
     config = Criterion::default()
         .warm_up_time(Duration::from_millis(500))
         .measurement_time(Duration::from_secs(1));
-    targets = bench_vision, bench_search
+    targets = bench_vision, bench_search, bench_scaled_search
 }
 criterion_main!(benches);
