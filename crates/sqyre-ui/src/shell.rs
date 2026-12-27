@@ -925,6 +925,101 @@ mod tests {
         }
     }
 
+    /// A page with a toolbar, and a foot under the editor.
+    struct TypingRoot(String);
+
+    impl View for TypingRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::intent::Place;
+            use crate::path::Segment;
+            let toolbar = &mut TextLine("toolbar");
+            cx.place(Place::Toolbar, Segment::Named("toolbar"), toolbar);
+            cx.place(Place::Center, Segment::Named("form"), &mut Typing(self));
+        }
+    }
+
+    struct Typing<'a>(&'a mut TypingRoot);
+
+    impl View for Typing<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::path::Segment;
+            cx.panel_foot(Segment::Field("foot"), |cx| cx.text("foot"));
+            cx.text_edit("Name", "", &mut self.0 .0, 0, |_, _| {});
+        }
+    }
+
+    /// A phone held sideways has room for the field or for the bars, not
+    /// for both (`layout.md`).
+    #[test]
+    fn the_toolbar_and_the_feet_make_room_for_a_keyboard_in_a_wide_window() {
+        use eframe::App as _;
+
+        let keyboard: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 300,
+            ..CoveredEdges::default()
+        };
+        let bar: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 48,
+            ..CoveredEdges::default()
+        };
+        let both = ["foot", "toolbar"].as_slice();
+        for (size, covered, shown) in [
+            ([800.0, 500.0], keyboard, [].as_slice()),
+            ([800.0, 500.0], bar, both),
+            ([500.0, 800.0], keyboard, both),
+        ] {
+            let mut shell_app = ShellApp {
+                app: TestApp::new(TypingRoot("name".to_string())),
+                shell: Shell::default(),
+                covered_edges: None,
+            };
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            // The bars left after a second.
+            let mut bars = |covered_edges: fn() -> CoveredEdges, mut events: Vec<egui::Event>| {
+                shell_app.covered_edges = Some(covered_edges);
+                let mut nodes = Vec::new();
+                for _ in 0..60 {
+                    let mut input = egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size.into())),
+                        events: std::mem::take(&mut events),
+                        ..Default::default()
+                    };
+                    shell_app.raw_input_hook(&ctx, &mut input);
+                    let output = ctx.run_ui(input, |ui| {
+                        let ShellApp { app, shell, .. } = &mut shell_app;
+                        shell.show(ui, app);
+                    });
+                    let tree = output.platform_output.accesskit_update.clone();
+                    nodes = tree.expect("a tree").nodes;
+                    output.drop_without_applying_deltas();
+                }
+                let mut bars: Vec<String> = nodes
+                    .iter()
+                    .filter_map(|(_, node)| node.value().or(node.label()))
+                    .filter(|text| both.contains(text))
+                    .map(str::to_string)
+                    .collect();
+                bars.sort();
+                bars.dedup();
+                bars
+            };
+            let tab = egui::Event::Key {
+                key: egui::Key::Tab,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            };
+            assert_eq!(bars(CoveredEdges::default, vec![tab]), both);
+            let typed_in = ctx.memory(|memory| memory.focused());
+            assert!(typed_in.is_some(), "the editor is typed in");
+            assert_eq!(bars(covered, Vec::new()), shown, "in {size:?}");
+            assert_eq!(ctx.memory(|memory| memory.focused()), typed_in);
+            assert_eq!(bars(CoveredEdges::default, Vec::new()), both, "back");
+        }
+    }
+
     #[test]
     fn a_window_with_no_covered_edges_is_painted_as_before() {
         assert_eq!(painted(Some(CoveredEdges::default)), painted(None));

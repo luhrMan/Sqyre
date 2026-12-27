@@ -172,6 +172,23 @@ pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&m
     ui.scope_builder(egui::UiBuilder::new().max_rect(clear), contents);
 }
 
+/// Whether an on-screen keyboard covers a window wider than tall, where
+/// the toolbar and the feet would leave the field typed in no room
+/// (`layout.md`). The system's own bars cover far less than a quarter.
+fn typing_sideways(ctx: &egui::Context) -> bool {
+    let window = ctx.viewport_rect();
+    let covered = window.bottom() - ctx.content_rect().bottom();
+    window.width() > window.height() && covered > window.height() / 4.0
+}
+
+/// Whether the keyboard types into the page's panels, not into a surface
+/// over them.
+fn typing_in_page(ctx: &egui::Context) -> bool {
+    ctx.memory(|memory| memory.focused())
+        .and_then(|typed_in| ctx.read_response(typed_in))
+        .is_some_and(|editor| editor.layer_id.order == egui::Order::Background)
+}
+
 /// Show `contents` in the container `place` picks. Only a side panel
 /// reads `open`, and egui clears it when the panel's edge is double
 /// clicked or dragged shut.
@@ -188,7 +205,9 @@ pub(crate) fn show_place(
 ) {
     match place {
         Place::Toolbar => {
-            egui::Panel::top(ui.make_persistent_id("sqyre-toolbar")).show(ui, contents);
+            let mut shown = !typing_sideways(ui.ctx());
+            egui::Panel::top(ui.make_persistent_id("sqyre-toolbar"))
+                .show_collapsible(ui, &mut shown, contents);
         }
         Place::Left => side_panel(
             ui,
@@ -245,7 +264,9 @@ fn side_panel(
 /// so shown before the panel's scrolling content it stays
 /// visible while that content scrolls above it. Its buttons start
 /// at the panel's content edge, and its separator crosses the
-/// panel's padding to both of the panel's edges.
+/// panel's padding to both of the panel's edges. It makes room for the
+/// keyboard of a phone held sideways, but not under a popup that hangs
+/// from one of its buttons.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
@@ -256,12 +277,15 @@ pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut 
     let mut frame = egui::Frame::side_top_panel(ui.style());
     frame.inner_margin.left = 0;
     frame.inner_margin.right = 0;
-    let strip = egui::Panel::bottom(*id)
+    let mut shown = !(typing_sideways(ui.ctx()) && typing_in_page(ui.ctx()));
+    let Some(strip) = egui::Panel::bottom(*id)
         .frame(frame)
         .show_separator_line(false)
-        .show(ui, contents)
-        .response
-        .rect;
+        .show_collapsible(ui, &mut shown, contents)
+    else {
+        return;
+    };
+    let strip = strip.response.rect;
     let padding = ui
         .stack()
         .iter()
