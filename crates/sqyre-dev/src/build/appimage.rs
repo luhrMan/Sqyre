@@ -10,9 +10,8 @@ use std::process::Command;
 use super::desktop_entry::{self, APP_ID, ICON};
 use super::fetch::Pinned;
 use super::release::build_version;
-use super::{
-    bin_dir, copy, fresh_dir, read, remove_dir, target_dir, tool, write, BuildError, FileContext,
-};
+use super::{bin_dir, copy, fresh_dir, remove_dir, target_dir, tool, write, BuildError};
+use crate::files::{read, FileContext};
 
 /// A dated release: `continuous` is rebuilt in place.
 const RUNTIME: Pinned = Pinned {
@@ -75,7 +74,7 @@ fn stage(root: &Path, app_dir: &Path) -> Result<(), BuildError> {
         &share.join(format!("applications/{APP_ID}.desktop")),
         &entry,
     )?;
-    write(&app_dir.join(format!("{APP_ID}.desktop")), entry)
+    Ok(write(&app_dir.join(format!("{APP_ID}.desktop")), entry)?)
 }
 
 /// AppRun would redirect paths to the directory this was built in.
@@ -88,7 +87,7 @@ fn forget_build_paths(app_dir: &Path) -> Result<(), BuildError> {
             _ => format!("{line}\n"),
         })
         .collect();
-    write(&path, env)
+    Ok(write(&path, env)?)
 }
 
 /// An AppImage is the runtime followed by a squashfs of the directory.

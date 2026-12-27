@@ -2,7 +2,8 @@
 
 use std::path::Path;
 
-use super::{read, BuildError};
+use super::BuildError;
+use crate::files::read;
 
 /// What a build calls itself: `RELEASE_VERSION` when releasing, else a `-dev`
 /// version, which never updates itself.

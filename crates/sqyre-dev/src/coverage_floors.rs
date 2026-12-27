@@ -9,6 +9,7 @@ use std::process::{Command, ExitStatus};
 
 use serde::Deserialize;
 
+use crate::files::{read, FileError};
 use crate::lcov::{self, FileLines};
 use crate::test_code::{CrateSources, SourceError};
 
@@ -35,12 +36,8 @@ const CRATES: &[&str] = &[
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum FloorsError {
-    #[error("cannot read {}", path.display())]
-    Read {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
+    #[error(transparent)]
+    File(#[from] FileError),
     #[error("{FLOORS} is not valid")]
     Config(#[from] serde_json::Error),
     #[error(transparent)]
@@ -130,13 +127,6 @@ pub(crate) fn run(root: &Path, report: Option<&Path>) -> Result<bool, FloorsErro
     Ok(met)
 }
 
-fn read(path: &Path) -> Result<String, FloorsError> {
-    std::fs::read_to_string(path).map_err(|source| FloorsError::Read {
-        path: path.to_path_buf(),
-        source,
-    })
-}
-
 /// Runs the instrumented tests of [`CRATES`] and returns their lcov report.
 fn measure(root: &Path) -> Result<String, FloorsError> {
     println!("Running llvm-cov for the crates with floors...");
@@ -153,7 +143,7 @@ fn measure(root: &Path) -> Result<String, FloorsError> {
     if !status.success() {
         return Err(FloorsError::LlvmCov(status));
     }
-    read(&report)
+    Ok(read(&report)?)
 }
 
 /// The tally of each reported file, without its test-only lines.

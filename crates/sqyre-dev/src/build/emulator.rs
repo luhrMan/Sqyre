@@ -13,7 +13,8 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use super::docker::{self, docker};
-use super::{android, bin_dir, create_dir, tool, BuildError, FileContext};
+use super::{android, bin_dir, create_dir, tool, BuildError};
+use crate::files::FileContext;
 
 const AVD: &str = "sqyre";
 const SYSTEM_IMAGE: &str = "system-images;android-35;google_apis;x86_64";

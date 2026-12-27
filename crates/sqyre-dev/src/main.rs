@@ -4,10 +4,12 @@
 //! one and nothing here ships.
 
 mod agent_review;
+mod agent_tokens;
 mod build;
 mod clean_sweep;
 mod coverage_floors;
 mod diff_quality;
+mod files;
 mod git;
 mod lcov;
 mod release_plan;
@@ -24,6 +26,7 @@ usage: sqyre-dev <command>
   coverage-floors [--report <lcov file>]    check line coverage against its floors
   diff-quality [<base> [<head>]]            check a diff (default: since main, uncommitted included)
   agent-review [<base> [<head>]]            have the agent CLI review commits (default: since main)
+  agent-tokens <projects dir>               tokens each .claude/agents agent has used
   clean-sweep [--dry-run] <target dir>...   delete superseded builds of our crates
   release-plan [--dry-run]                  whether CI releases, and as which version
   release-notes <version>                   print a version's notes from CHANGELOG.md
@@ -56,6 +59,11 @@ fn main() -> ExitCode {
             &git,
             range.first().copied(),
             range.get(1).copied(),
+        )),
+        ["agent-tokens", projects] => exit(agent_tokens::run(
+            &root,
+            Path::new(projects),
+            &build::host_path(&root),
         )),
         ["clean-sweep", "--dry-run", targets @ ..] => exit(clean_sweep::run(targets, true)),
         ["clean-sweep", targets @ ..] => exit(clean_sweep::run(targets, false)),

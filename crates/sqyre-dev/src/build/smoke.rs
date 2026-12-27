@@ -8,7 +8,8 @@ use std::process::{Child, Command, ExitStatus};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use super::{create_dir, read, tool, write, BuildError, FileContext};
+use super::{create_dir, tool, write, BuildError};
+use crate::files::{read, FileContext, FileError};
 
 /// What the probe must find working. The app opens capture and input only when a
 /// macro needs them, so its own log does not show them.
@@ -117,11 +118,11 @@ impl App {
         Ok(Self { process, log })
     }
 
-    fn log(&self) -> Result<String, BuildError> {
+    fn log(&self) -> Result<String, FileError> {
         read(&self.log)
     }
 
-    fn exited(&mut self) -> Result<Option<ExitStatus>, BuildError> {
+    fn exited(&mut self) -> Result<Option<ExitStatus>, FileError> {
         self.process.try_wait().during("watch", &self.log)
     }
 

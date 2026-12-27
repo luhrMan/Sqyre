@@ -5,7 +5,8 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 use sqyre_update::sha256_hex;
 
-use super::{create_dir, BuildError, FileContext};
+use super::{create_dir, BuildError};
+use crate::files::FileContext;
 
 /// More than any file fetched here.
 const MAX_BYTES: u64 = 256 * 1024 * 1024;

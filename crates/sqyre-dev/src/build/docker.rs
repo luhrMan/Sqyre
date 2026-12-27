@@ -6,7 +6,8 @@ use std::process::Command;
 use sha2::{Digest, Sha256};
 use sqyre_update::sha256_hex;
 
-use super::{read, tool, BuildError};
+use super::{tool, BuildError};
+use crate::files::read;
 
 /// Where every container, a devcontainer included, has the checkout.
 pub(super) const WORKSPACE: &str = "/workspace";
@@ -20,7 +21,7 @@ pub(super) fn docker() -> Command {
 
 /// The path the daemon knows `path` by. A devcontainer's `/workspace` is the
 /// host's `LOCAL_WORKSPACE_FOLDER`, which devcontainer.json sets.
-pub(super) fn host_path(path: &Path) -> PathBuf {
+pub(crate) fn host_path(path: &Path) -> PathBuf {
     on_host(path, std::env::var_os("LOCAL_WORKSPACE_FOLDER").as_deref())
 }
 

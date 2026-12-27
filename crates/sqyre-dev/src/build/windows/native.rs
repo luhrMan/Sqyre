@@ -9,5 +9,5 @@ pub(super) fn build(root: &Path, exe: &Path) -> Result<(), BuildError> {
             .args(CARGO_BUILD)
             .args(tool::cargo_flags()),
     )?;
-    copy(&target_dir(root).join("dist/sqyre.exe"), exe)
+    Ok(copy(&target_dir(root).join("dist/sqyre.exe"), exe)?)
 }

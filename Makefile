@@ -280,6 +280,12 @@ diff-quality: ## diff-scoped floor, budget and citation checks
 agent-review: ## local read-only review of commits since main (fails on Block)
 	$(DEV) agent-review "$(AGENT_REVIEW_BASE)"
 
+# Claude Code's logs. The desktop devcontainer mounts the host's and sets this.
+AGENT_LOGS ?= $(HOME)/.claude/projects
+.PHONY: agent-tokens
+agent-tokens: ## tokens each agent in .claude/agents has used on this checkout
+	@$(DEV) agent-tokens "$(AGENT_LOGS)"
+
 .PHONY: check
 check: diff-quality check-fmt clippy deny machete ## diff-quality + check-fmt + clippy + deny + machete
 	@$(MAKE) --no-print-directory clean-sweep

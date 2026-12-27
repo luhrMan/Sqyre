@@ -9,24 +9,16 @@
 //! Dependencies are left alone.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-#[derive(Debug, thiserror::Error)]
-#[error("cannot {action} {}", path.display())]
-pub(crate) struct SweepError {
-    action: &'static str,
-    path: PathBuf,
-    #[source]
-    source: io::Error,
-}
+use crate::files::{name, FileContext, FileError};
 
 /// Deletes what is superseded in each target directory, or only lists it.
-pub(crate) fn run(targets: &[&str], dry_run: bool) -> Result<bool, SweepError> {
+pub(crate) fn run(targets: &[&str], dry_run: bool) -> Result<bool, FileError> {
     for target in targets.iter().map(Path::new).filter(|dir| dir.is_dir()) {
         let old = superseded(target)?;
         if dry_run {
@@ -48,13 +40,9 @@ pub(crate) fn run(targets: &[&str], dry_run: bool) -> Result<bool, SweepError> {
 }
 
 /// Another build may delete the same directory first.
-fn delete(path: &Path) -> Result<(), SweepError> {
+fn delete(path: &Path) -> Result<(), FileError> {
     match std::fs::remove_dir_all(path) {
-        Err(source) if source.kind() != io::ErrorKind::NotFound => Err(SweepError {
-            action: "delete",
-            path: path.to_path_buf(),
-            source,
-        }),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error).during("delete", path),
         Ok(()) | Err(_) => Ok(()),
     }
 }
@@ -91,7 +79,7 @@ struct Builds {
 }
 
 /// The builds and caches in `target` that nothing current needs, sorted.
-fn superseded(target: &Path) -> Result<BTreeSet<PathBuf>, SweepError> {
+fn superseded(target: &Path) -> Result<BTreeSet<PathBuf>, FileError> {
     let mut found = Builds::default();
     read_dir(target, &mut found)?;
     let kept = kept(&found.builds);
@@ -184,10 +172,6 @@ fn up(path: &Path, levels: usize) -> &Path {
     path.ancestors().nth(levels).unwrap_or(Path::new(""))
 }
 
-fn name(path: &Path) -> &str {
-    path.file_name().and_then(OsStr::to_str).unwrap_or_default()
-}
-
 /// Whether the build at `path` is of a crate of this workspace.
 fn is_ours(path: &Path) -> bool {
     name(up(path, 1)).starts_with("sqyre")
@@ -198,19 +182,17 @@ fn cache_crate(path: &Path) -> Option<&str> {
     name(path).rsplit_once('-').map(|(name, _)| name)
 }
 
-fn read_dir(dir: &Path, found: &mut Builds) -> Result<(), SweepError> {
+fn read_dir(dir: &Path, found: &mut Builds) -> Result<(), FileError> {
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         // A build that runs meanwhile replaces directories.
         Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(source) => return Err(read_error(dir, source)),
+        Err(error) => return Err(error).during("read", dir),
     };
     for entry in entries {
-        let entry = entry.map_err(|source| read_error(dir, source))?;
+        let entry = entry.during("read", dir)?;
         let path = entry.path();
-        let kind = entry
-            .file_type()
-            .map_err(|source| read_error(&path, source))?;
+        let kind = entry.file_type().during("read", &path)?;
         if name(dir) == "incremental" {
             if cache_crate(&path).is_some() {
                 if let Some(modified) = modified(&path)? {
@@ -226,31 +208,23 @@ fn read_dir(dir: &Path, found: &mut Builds) -> Result<(), SweepError> {
     Ok(())
 }
 
-fn read_error(path: &Path, source: io::Error) -> SweepError {
-    SweepError {
-        action: "read",
-        path: path.to_path_buf(),
-        source,
-    }
-}
-
 /// `None` when the file is gone.
-fn existing<T>(path: &Path, result: io::Result<T>) -> Result<Option<T>, SweepError> {
+fn existing<T>(path: &Path, result: io::Result<T>) -> Result<Option<T>, FileError> {
     match result {
         Ok(value) => Ok(Some(value)),
         Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(read_error(path, source)),
+        Err(error) => Err(error).during("read", path),
     }
 }
 
-fn modified(path: &Path) -> Result<Option<SystemTime>, SweepError> {
+fn modified(path: &Path) -> Result<Option<SystemTime>, FileError> {
     let time = std::fs::symlink_metadata(path).and_then(|data| data.modified());
     existing(path, time)
 }
 
 /// Notes `path` if it is a file of `build/<crate>/<hash>/` that tells builds
 /// apart.
-fn read_file(path: &Path, found: &mut Builds) -> Result<(), SweepError> {
+fn read_file(path: &Path, found: &mut Builds) -> Result<(), FileError> {
     let unit = up(path, 2);
     if name(up(unit, 2)) != "build" {
         return Ok(());
@@ -285,7 +259,7 @@ fn read_file(path: &Path, found: &mut Builds) -> Result<(), SweepError> {
 
 /// `None` when the file is gone or half written: a build is running, and a
 /// build that cannot be read is never deleted.
-fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>, SweepError> {
+fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>, FileError> {
     let (Some(text), Some(written)) = (existing(path, std::fs::read(path))?, modified(path)?)
     else {
         return Ok(None);

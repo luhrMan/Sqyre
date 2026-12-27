@@ -20,6 +20,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
+use crate::files::{FileContext, FileError};
+
+pub(crate) use docker::host_path;
 pub(crate) use release::print_notes;
 
 #[derive(Debug, thiserror::Error)]
@@ -32,13 +35,8 @@ pub(crate) enum BuildError {
     },
     #[error("{command} failed ({status})")]
     Failed { command: String, status: ExitStatus },
-    #[error("cannot {action} {}", path.display())]
-    File {
-        action: &'static str,
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
+    #[error(transparent)]
+    File(#[from] FileError),
     #[error("cannot download {url}")]
     Download {
         url: &'static str,
@@ -65,44 +63,29 @@ pub(crate) enum BuildError {
     Unusable(String),
 }
 
-/// Adds what was being done, and to which file, to an I/O error.
-trait FileContext<T> {
-    fn during(self, action: &'static str, path: &Path) -> Result<T, BuildError>;
-}
-
-impl<T> FileContext<T> for io::Result<T> {
-    fn during(self, action: &'static str, path: &Path) -> Result<T, BuildError> {
-        self.map_err(|source| BuildError::File {
-            action,
-            path: path.to_path_buf(),
-            source,
-        })
-    }
-}
-
 /// Where Cargo builds to.
 fn target_dir(root: &Path) -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from)
 }
 
 /// `bin/`, where every finished build goes.
-fn bin_dir(root: &Path) -> Result<PathBuf, BuildError> {
+fn bin_dir(root: &Path) -> Result<PathBuf, FileError> {
     let bin = root.join("bin");
     create_dir(&bin)?;
     Ok(bin)
 }
 
-fn create_dir(dir: &Path) -> Result<(), BuildError> {
+fn create_dir(dir: &Path) -> Result<(), FileError> {
     std::fs::create_dir_all(dir).during("create", dir)
 }
 
 /// Leaves `dir` empty.
-fn fresh_dir(dir: &Path) -> Result<(), BuildError> {
+fn fresh_dir(dir: &Path) -> Result<(), FileError> {
     remove_dir(dir)?;
     create_dir(dir)
 }
 
-fn remove_dir(dir: &Path) -> Result<(), BuildError> {
+fn remove_dir(dir: &Path) -> Result<(), FileError> {
     match std::fs::remove_dir_all(dir) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error).during("delete", dir),
         _ => Ok(()),
@@ -110,7 +93,7 @@ fn remove_dir(dir: &Path) -> Result<(), BuildError> {
 }
 
 /// Copies a file, creating the directory it goes in.
-fn copy(from: &Path, to: &Path) -> Result<(), BuildError> {
+fn copy(from: &Path, to: &Path) -> Result<(), FileError> {
     if let Some(dir) = to.parent() {
         create_dir(dir)?;
     }
@@ -118,10 +101,6 @@ fn copy(from: &Path, to: &Path) -> Result<(), BuildError> {
     Ok(())
 }
 
-fn read(path: &Path) -> Result<String, BuildError> {
-    std::fs::read_to_string(path).during("read", path)
-}
-
-fn write(path: &Path, content: impl AsRef<[u8]>) -> Result<(), BuildError> {
+fn write(path: &Path, content: impl AsRef<[u8]>) -> Result<(), FileError> {
     std::fs::write(path, content).during("write", path)
 }

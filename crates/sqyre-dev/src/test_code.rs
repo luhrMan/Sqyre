@@ -4,7 +4,6 @@
 //! module is declared under `#[cfg(test)]`, whatever the file is called.
 
 use std::collections::{HashMap, HashSet};
-use std::io;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
@@ -13,17 +12,15 @@ use syn::spanned::Spanned;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Lit, Meta, Token};
 
+use crate::files::{read, FileContext, FileError};
+
 /// Directories whose files are test, bench or example targets of their own.
 const TEST_TARGET_DIRS: &[&str] = &["tests", "benches", "examples"];
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum SourceError {
-    #[error("cannot read {}", path.display())]
-    Read {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
+    #[error(transparent)]
+    File(#[from] FileError),
     #[error("cannot parse {}", path.display())]
     Parse {
         path: PathBuf,
@@ -62,12 +59,8 @@ impl CrateSources {
         ];
         let bins = root.join("src/bin");
         if bins.is_dir() {
-            let read_error = |source| SourceError::Read {
-                path: bins.clone(),
-                source,
-            };
-            for entry in std::fs::read_dir(&bins).map_err(read_error)? {
-                let path = entry.map_err(read_error)?.path();
+            for entry in std::fs::read_dir(&bins).during("read", &bins)? {
+                let path = entry.during("read", &bins)?.path();
                 if path.extension().is_some_and(|extension| extension == "rs") {
                     targets.push(path);
                 }
@@ -106,10 +99,7 @@ impl CrateSources {
         children: &Path,
         test_only: bool,
     ) -> Result<(), SourceError> {
-        let text = std::fs::read_to_string(path).map_err(|source| SourceError::Read {
-            path: path.to_path_buf(),
-            source,
-        })?;
+        let text = read(path)?;
         let file = syn::parse_file(&text).map_err(|source| SourceError::Parse {
             path: path.to_path_buf(),
             source,

@@ -8,7 +8,8 @@ use serde_json::{json, Value};
 
 use super::desktop_entry::APP_ID;
 use super::release::{build_version, notes};
-use super::{bin_dir, create_dir, docker, ocr_models, read, tool, write, BuildError, FileContext};
+use super::{bin_dir, create_dir, docker, ocr_models, tool, write, BuildError};
+use crate::files::{read, FileContext};
 
 const IMAGE: &str = "ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08";
 const FLATHUB: &str = "https://flathub.org/repo/flathub.flatpakrepo";

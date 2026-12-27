@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{bin_dir, copy, read, tool, write, BuildError};
+use super::{bin_dir, copy, tool, write, BuildError};
+use crate::files::read;
 
 pub(super) const APP_ID: &str = "com.sqyre.app";
 pub(super) const ICON: &str = "crates/sqyre-app/assets/icons/sqyre.png";
