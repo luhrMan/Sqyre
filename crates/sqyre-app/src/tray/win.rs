@@ -1,5 +1,7 @@
 //! Windows tray: a notification-area icon (`tray-icon`).
 
+use std::sync::Arc;
+
 use sqyre_ports::{TrayCommand, TrayError, TRAY_MENU};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
@@ -54,11 +56,11 @@ impl Backend {
         // queues the command and wakes the UI, so an idle window still
         // sees Focus / Hide / Quit. No thread is started here: the app
         // owns background work through Jobs.
-        MenuEvent::set_event_handler(Some(move |event: tray_icon::menu::MenuEvent| {
+        MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
             if let Some((_, command)) = ids.iter().find(|(id, _)| *id == event.id) {
                 link.send(*command);
             }
-        }));
+        })));
 
         Ok(Self {
             _icon: tray_icon,
