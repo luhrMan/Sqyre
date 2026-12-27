@@ -21,7 +21,7 @@ fn xorshift(seed: &mut u64) -> u8 {
 fn random_rgb(w: usize, h: usize, seed: u64) -> ImageBuf {
     let mut seed = seed;
     let mut img = ImageBuf::new(w, h, 3, 0);
-    for px in img.data.iter_mut() {
+    for px in img.data_mut().iter_mut() {
         *px = xorshift(&mut seed);
     }
     img

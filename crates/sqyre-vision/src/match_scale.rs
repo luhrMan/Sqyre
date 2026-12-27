@@ -34,15 +34,15 @@ pub fn scale_for_match(
         };
     }
     let scale = percent as f32 / 100.0;
-    let sw = ((search.width as f32) * scale).round().max(1.0) as usize;
-    let sh = ((search.height as f32) * scale).round().max(1.0) as usize;
-    let tw = ((template.width as f32) * scale).round().max(1.0) as usize;
-    let th = ((template.height as f32) * scale).round().max(1.0) as usize;
+    let sw = ((search.width() as f32) * scale).round().max(1.0) as usize;
+    let sh = ((search.height() as f32) * scale).round().max(1.0) as usize;
+    let tw = ((template.width() as f32) * scale).round().max(1.0) as usize;
+    let th = ((template.height() as f32) * scale).round().max(1.0) as usize;
     // Actual scale from search width (used for peak remap); height uses the same %.
-    let scale_x = sw as f32 / search.width.max(1) as f32;
+    let scale_x = sw as f32 / search.width().max(1) as f32;
     let scaled_mask = mask.map(|m| {
-        let mask_img = ImageBuf::from_raw(template.width, template.height, 1, m.to_vec());
-        resize_nearest(&mask_img, tw, th).data
+        let mask_img = ImageBuf::from_raw(template.width(), template.height(), 1, m.to_vec());
+        resize_nearest(&mask_img, tw, th).into_data()
     });
     ScaledMatchInputs {
         search: resize_nearest(search, sw, sh),
@@ -72,8 +72,8 @@ mod tests {
         let search = ImageBuf::new(40, 20, 3, 1);
         let tmpl = ImageBuf::new(8, 4, 3, 2);
         let out = scale_for_match(&search, &tmpl, None, 100);
-        assert_eq!(out.search.width, 40);
-        assert_eq!(out.template.width, 8);
+        assert_eq!(out.search.width(), 40);
+        assert_eq!(out.template.width(), 8);
         assert!((out.scale - 1.0).abs() < f32::EPSILON);
         let p = remap_point_to_source(Point { x: 10, y: 5 }, out.scale);
         assert_eq!(p, Point { x: 10, y: 5 });
@@ -85,10 +85,10 @@ mod tests {
         let tmpl = ImageBuf::new(8, 4, 3, 2);
         let mask = vec![255u8; 8 * 4];
         let out = scale_for_match(&search, &tmpl, Some(&mask), 50);
-        assert_eq!(out.search.width, 20);
-        assert_eq!(out.search.height, 10);
-        assert_eq!(out.template.width, 4);
-        assert_eq!(out.template.height, 2);
+        assert_eq!(out.search.width(), 20);
+        assert_eq!(out.search.height(), 10);
+        assert_eq!(out.template.width(), 4);
+        assert_eq!(out.template.height(), 2);
         assert_eq!(out.mask.as_ref().map(|m| m.len()), Some(8));
         assert!((out.scale - 0.5).abs() < f32::EPSILON);
         let p = remap_point_to_source(Point { x: 4, y: 2 }, out.scale);

@@ -51,7 +51,7 @@ pub fn match_template(
     mask: Option<&[u8]>,
     method: MatchMethod,
 ) -> Result<MatchMap, MatchError> {
-    let mask_bits = prep_mask(template.width, template.height, mask)?;
+    let mask_bits = prep_mask(template.width(), template.height(), mask)?;
     let prepared = prepare_template_from_mask_bits(template, &mask_bits, method);
     run_match(search, template, &prepared, None)
 }
@@ -84,7 +84,7 @@ fn prepare_template_from_mask_bits(
     mask_bits: &[bool],
     method: MatchMethod,
 ) -> PreparedTemplate {
-    let ch = template.channels;
+    let ch = template.channels();
     let (sparse, n, t_energy) = build_sparse_template(template, mask_bits, ch, method);
     let full_mask = mask_bits.iter().all(|&b| b);
     PreparedTemplate {
@@ -103,7 +103,7 @@ pub fn prepare_template(
     mask: Option<&[u8]>,
     method: MatchMethod,
 ) -> Result<PreparedTemplate, MatchError> {
-    let mask_bits = prep_mask(template.width, template.height, mask)?;
+    let mask_bits = prep_mask(template.width(), template.height(), mask)?;
     Ok(prepare_template_from_mask_bits(
         template, &mask_bits, method,
     ))
@@ -126,29 +126,33 @@ fn run_match(
     prepared: &PreparedTemplate,
     search_prep: Option<&SearchPrep>,
 ) -> Result<MatchMap, MatchError> {
-    if search.width == 0 || search.height == 0 || template.width == 0 || template.height == 0 {
+    if search.width() == 0
+        || search.height() == 0
+        || template.width() == 0
+        || template.height() == 0
+    {
         return Err(MatchError::Empty);
     }
-    if search.channels != template.channels {
+    if search.channels() != template.channels() {
         return Err(MatchError::ChannelMismatch {
-            search: search.channels,
-            template: template.channels,
+            search: search.channels(),
+            template: template.channels(),
         });
     }
-    if template.width > search.width || template.height > search.height {
+    if template.width() > search.width() || template.height() > search.height() {
         return Err(MatchError::TemplateTooLarge {
-            sw: search.width,
-            sh: search.height,
-            tw: template.width,
-            th: template.height,
+            sw: search.width(),
+            sh: search.height(),
+            tw: template.width(),
+            th: template.height(),
         });
     }
 
-    let ch = search.channels;
-    let tw = template.width;
-    let th = template.height;
-    let out_w = search.width - tw + 1;
-    let out_h = search.height - th + 1;
+    let ch = search.channels();
+    let tw = template.width();
+    let th = template.height();
+    let out_w = search.width() - tw + 1;
+    let out_h = search.height() - th + 1;
     let sparse = &prepared.sparse;
     let n = prepared.n;
     let t_energy = prepared.t_energy;
@@ -224,8 +228,8 @@ fn build_sparse_template(
     ch: usize,
     method: MatchMethod,
 ) -> (crate::corr_simd::SparseTemplate, f64, f64) {
-    let tw = template.width;
-    let th = template.height;
+    let tw = template.width();
+    let th = template.height();
     let mut sum_w = 0.0_f64;
     let mut t_mean = vec![0.0_f64; ch];
     for y in 0..th {
@@ -237,7 +241,7 @@ fn build_sparse_template(
             sum_w += 1.0;
             let ti = template.pixel_offset(x, y);
             for (c, m) in t_mean.iter_mut().enumerate() {
-                *m += template.data[ti + c] as f64;
+                *m += template.data()[ti + c] as f64;
             }
         }
     }
@@ -272,9 +276,9 @@ fn build_sparse_template(
             ys.push(y as u16);
             for (c, mean) in t_mean.iter().enumerate() {
                 let v_f64 = if mean_subtract {
-                    template.data[ti + c] as f64 - mean
+                    template.data()[ti + c] as f64 - mean
                 } else {
-                    template.data[ti + c] as f64
+                    template.data()[ti + c] as f64
                 };
                 t_energy += v_f64 * v_f64;
                 vals.push(v_f64 as f32);
@@ -522,13 +526,13 @@ pub fn clear_match_scratch() {
 /// gate (nested `par_iter` would otherwise deadlock the pool), and so outer
 /// Image Search `par_iter` jobs do not nest another channel-level pool.
 fn forward_fft_search(search: &ImageBuf, dft_w: usize, dft_h: usize, parallel: bool) -> SearchFft {
-    let ch = search.channels;
+    let ch = search.channels();
     let area = dft_w * dft_h;
     let build_channel = |c: usize| {
         let mut img = vec![Complex::new(0.0, 0.0); area];
-        for y in 0..search.height {
-            for x in 0..search.width {
-                let v = search.data[(y * search.width + x) * ch + c] as f32;
+        for y in 0..search.height() {
+            for x in 0..search.width() {
+                let v = search.data()[(y * search.width() + x) * ch + c] as f32;
                 img[y * dft_w + x] = Complex::new(v, 0.0);
             }
         }
@@ -570,8 +574,8 @@ fn match_fft(
     method: MatchMethod,
     search_prep: Option<&SearchPrep>,
 ) -> Result<MatchMap, MatchError> {
-    let dft_w = optimal_dft_size(search.width + tw - 1);
-    let dft_h = optimal_dft_size(search.height + th - 1);
+    let dft_w = optimal_dft_size(search.width() + tw - 1);
+    let dft_h = optimal_dft_size(search.height() + th - 1);
     let area = dft_w * dft_h;
     let scale = 1.0_f32 / area as f32;
 
@@ -811,12 +815,12 @@ impl SearchPrep {
     /// when the match would take the DFT path. Call from the main thread before
     /// parallel variant matching.
     pub fn warm_fft_for_template(&self, search: &ImageBuf, tw: usize, th: usize) {
-        if tw == 0 || th == 0 || search.width < tw || search.height < th {
+        if tw == 0 || th == 0 || search.width() < tw || search.height() < th {
             return;
         }
-        let out_w = search.width - tw + 1;
-        let out_h = search.height - th + 1;
-        let ch = search.channels.max(1);
+        let out_w = search.width() - tw + 1;
+        let out_h = search.height() - th + 1;
+        let ch = search.channels();
         let direct_cost = (out_w as u64)
             .saturating_mul(out_h as u64)
             .saturating_mul(tw as u64)
@@ -825,8 +829,8 @@ impl SearchPrep {
         if direct_cost <= FFT_DIRECT_COST_THRESHOLD {
             return;
         }
-        let dft_w = optimal_dft_size(search.width + tw - 1);
-        let dft_h = optimal_dft_size(search.height + th - 1);
+        let dft_w = optimal_dft_size(search.width() + tw - 1);
+        let dft_h = optimal_dft_size(search.height() + th - 1);
         let _ = self.fft_for_size(search, dft_w, dft_h);
     }
 }
@@ -846,16 +850,16 @@ pub fn prepare_search(img: &ImageBuf) -> SearchPrep {
 }
 
 fn build_integrals(img: &ImageBuf) -> SearchIntegrals {
-    let w = img.width;
-    let h = img.height;
-    let ch = img.channels;
+    let w = img.width();
+    let h = img.height();
+    let ch = img.channels();
     let stride = w + 1;
     let build_channel = |c: usize| {
         let mut sum = vec![0.0_f64; stride * (h + 1)];
         let mut sumsq = vec![0.0_f64; stride * (h + 1)];
         for y in 0..h {
             for x in 0..w {
-                let v = img.data[img.pixel_offset(x, y) + c] as f64;
+                let v = img.data()[img.pixel_offset(x, y) + c] as f64;
                 let above = sum[y * stride + (x + 1)];
                 let left = sum[(y + 1) * stride + x];
                 let corner = sum[y * stride + x];
@@ -927,9 +931,9 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let i = img.pixel_offset(x, y);
-                img.data[i] = ((x * 37 + y * 17) % 200 + 40) as u8;
-                img.data[i + 1] = ((x * 13 + y * 41) % 180 + 50) as u8;
-                img.data[i + 2] = ((x * 29 + y * 7) % 160 + 60) as u8;
+                img.data_mut()[i] = ((x * 37 + y * 17) % 200 + 40) as u8;
+                img.data_mut()[i + 1] = ((x * 13 + y * 41) % 180 + 50) as u8;
+                img.data_mut()[i + 2] = ((x * 29 + y * 7) % 160 + 60) as u8;
             }
         }
         img
@@ -1005,7 +1009,7 @@ mod tests {
             for x in 0..9 {
                 if (x as i32 - 4).pow(2) + (y as i32 - 4).pow(2) > 9 {
                     let i = masked_tmpl.pixel_offset(x, y);
-                    masked_tmpl.data[i..i + 3].copy_from_slice(&[255, 0, 255]);
+                    masked_tmpl.data_mut()[i..i + 3].copy_from_slice(&[255, 0, 255]);
                 }
             }
         }
@@ -1026,7 +1030,7 @@ mod tests {
                 }
                 let si = search.pixel_offset(5 + x, 5 + y);
                 let ti = tmpl.pixel_offset(x, y);
-                search.data[si..si + 3].copy_from_slice(&tmpl.data[ti..ti + 3]);
+                search.data_mut()[si..si + 3].copy_from_slice(&tmpl.data()[ti..ti + 3]);
             }
         }
 

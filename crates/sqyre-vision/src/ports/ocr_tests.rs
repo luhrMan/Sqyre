@@ -109,5 +109,4 @@ fn preparing_follows_the_actions_fields_and_steps_are_named_and_rgb() {
     );
     let colour = MatchImage::from_raw(1, 1, 3, vec![1, 2, 3]);
     assert_eq!(rgb(&colour).map(|i| i.rgb().to_vec()), Some(vec![1, 2, 3]));
-    assert!(rgb(&MatchImage::from_raw(1, 1, 4, vec![0; 4])).is_none());
 }

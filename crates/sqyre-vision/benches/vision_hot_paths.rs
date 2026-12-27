@@ -20,7 +20,7 @@ use std::time::Duration;
 /// scan-then-cluster path allocate one `Point` per matching pixel.
 fn flat_rgb(w: usize, h: usize, color: [u8; 3]) -> ImageBuf {
     let mut img = ImageBuf::new(w, h, 3, 0);
-    for px in img.data.as_chunks_mut::<3>().0 {
+    for px in img.data_mut().as_chunks_mut::<3>().0 {
         px.copy_from_slice(&color);
     }
     img
@@ -29,7 +29,7 @@ fn flat_rgb(w: usize, h: usize, color: [u8; 3]) -> ImageBuf {
 fn noisy_rgb(w: usize, h: usize, seed: u64) -> ImageBuf {
     let mut seed = seed;
     let mut img = ImageBuf::new(w, h, 3, 0);
-    for px in img.data.iter_mut() {
+    for px in img.data_mut().iter_mut() {
         seed ^= seed << 13;
         seed ^= seed >> 7;
         seed ^= seed << 17;
@@ -37,9 +37,9 @@ fn noisy_rgb(w: usize, h: usize, seed: u64) -> ImageBuf {
     }
     // One exact hit near the end so a full scan is required.
     let o = img.pixel_offset(w - 3, h - 2);
-    img.data[o] = 0xcc;
-    img.data[o + 1] = 0x33;
-    img.data[o + 2] = 0x99;
+    img.data_mut()[o] = 0xcc;
+    img.data_mut()[o + 1] = 0x33;
+    img.data_mut()[o + 2] = 0x99;
     img
 }
 
@@ -87,7 +87,7 @@ fn icons(frame: &ImageBuf, dir: &std::path::Path) -> Vec<PathBuf> {
             let (x0, y0) = (8 + i * 17, 10 + (i % 3) * 30);
             let crop = image::RgbImage::from_fn(16, 12, |x, y| {
                 let o = frame.pixel_offset(x0 + x as usize, y0 + y as usize);
-                image::Rgb([frame.data[o], frame.data[o + 1], frame.data[o + 2]])
+                image::Rgb([frame.data()[o], frame.data()[o + 1], frame.data()[o + 2]])
             });
             let path = dir.join(format!("icon{i}.png"));
             crop.save(&path).expect("save icon");

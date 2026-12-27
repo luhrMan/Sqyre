@@ -78,9 +78,9 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let o = img.pixel_offset(x, y);
-                img.data[o] = (x * 17 + y * 9) as u8;
-                img.data[o + 1] = (x * 3 + y * 29) as u8;
-                img.data[o + 2] = (255 - x * 11) as u8;
+                img.data_mut()[o] = (x * 17 + y * 9) as u8;
+                img.data_mut()[o + 1] = (x * 3 + y * 29) as u8;
+                img.data_mut()[o + 2] = (255 - x * 11) as u8;
             }
         }
         img

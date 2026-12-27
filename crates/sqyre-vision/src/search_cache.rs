@@ -66,7 +66,7 @@ impl Cached for ImageBuf {
         &mut cache.templates
     }
     fn approx_bytes(&self) -> usize {
-        self.data.len()
+        self.data().len()
     }
 }
 

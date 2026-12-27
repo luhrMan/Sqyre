@@ -141,14 +141,14 @@ fn stage_label(stage: OcrPreprocessStage) -> &'static str {
 }
 
 fn rgb(image: &MatchImage) -> Option<ImageBuf> {
-    let data = match image.channels {
-        3 => image.data.clone(),
-        1 => image.data.iter().flat_map(|&v| [v, v, v]).collect(),
-        _ => return None,
+    let data = if image.channels() == 1 {
+        image.data().iter().flat_map(|&v| [v, v, v]).collect()
+    } else {
+        image.data().to_vec()
     };
     ImageBuf::new(
-        u32::try_from(image.width).ok()?,
-        u32::try_from(image.height).ok()?,
+        u32::try_from(image.width()).ok()?,
+        u32::try_from(image.height()).ok()?,
         data,
     )
     .ok()

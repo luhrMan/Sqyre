@@ -42,9 +42,6 @@ pub enum VisionError {
     /// OCR was given an empty image.
     #[error("empty OCR image")]
     EmptyOcr,
-    /// OCR was given a channel count it cannot read.
-    #[error("unsupported OCR channels {channels}")]
-    UnsupportedChannels { channels: usize },
     /// OCR blur failed.
     #[error("OCR blur")]
     OcrBlur {

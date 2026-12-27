@@ -39,13 +39,13 @@ impl PlanarF32 {
     /// on a Rayon worker: a prep shared by parallel searches is built once
     /// under its lock, and a worker waiting there must not take up another).
     pub fn from_interleaved(img: &ImageBuf) -> Self {
-        let w = img.width;
-        let h = img.height;
-        let ch = img.channels;
+        let w = img.width();
+        let h = img.height();
+        let ch = img.channels();
         let plane = w * h;
         let mut data = vec![0.0_f32; plane * ch];
         let data_addr = data.as_mut_ptr() as usize;
-        let src = img.data.as_slice();
+        let src = img.data();
         let fill_row = |y: usize| {
             let arch = pulp_arch();
             arch.dispatch(|| {
@@ -542,7 +542,7 @@ mod tests {
     #[test]
     fn accumulate_corr_row_matches_naive() {
         let mut img = ImageBuf::new(32, 24, 3, 0);
-        for (i, b) in img.data.iter_mut().enumerate() {
+        for (i, b) in img.data_mut().iter_mut().enumerate() {
             *b = (i % 251) as u8;
         }
         let planar = PlanarF32::from_interleaved(&img);
@@ -562,7 +562,7 @@ mod tests {
     #[test]
     fn accumulate_sum_sq_row_matches_naive() {
         let mut img = ImageBuf::new(28, 20, 1, 0);
-        for (i, b) in img.data.iter_mut().enumerate() {
+        for (i, b) in img.data_mut().iter_mut().enumerate() {
             *b = ((i * 17) % 200) as u8;
         }
         let planar = PlanarF32::from_interleaved(&img);
@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn accumulate_channel_sums_row_matches_naive() {
         let mut img = ImageBuf::new(40, 16, 3, 0);
-        for (i, b) in img.data.iter_mut().enumerate() {
+        for (i, b) in img.data_mut().iter_mut().enumerate() {
             *b = ((i * 13) % 240) as u8;
         }
         let planar = PlanarF32::from_interleaved(&img);
@@ -607,7 +607,7 @@ mod tests {
         for &w in &[17usize, 63, 64, 65, 128, 257] {
             let h = 48usize;
             let mut img = ImageBuf::new(w, h, 3, 0);
-            for (i, b) in img.data.iter_mut().enumerate() {
+            for (i, b) in img.data_mut().iter_mut().enumerate() {
                 *b = ((i * 31) % 255) as u8;
             }
             let planar = PlanarF32::from_interleaved(&img);

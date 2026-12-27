@@ -6,7 +6,7 @@ pub fn find_pixels(img: &ImageBuf, hex: &str, tolerance: i32) -> Vec<Point> {
     let Some(scan) = Scan::new(img, hex, tolerance) else {
         return Vec::new();
     };
-    let rows = scan.runs_by_row(img.height);
+    let rows = scan.runs_by_row(img.height());
     let mut out = Vec::with_capacity(rows.iter().flatten().map(|(s, e)| e - s).sum());
     out.extend(expand_rows(&rows));
     out
@@ -30,7 +30,7 @@ pub fn find_pixels_clustered(
     let Some(scan) = Scan::new(img, hex, tolerance) else {
         return Vec::new();
     };
-    let rows = scan.runs_by_row(img.height);
+    let rows = scan.runs_by_row(img.height());
     PointClusterer::new(close_matches_distance).add_runs(&rows)
 }
 
@@ -57,12 +57,12 @@ struct Scan<'a> {
 impl<'a> Scan<'a> {
     /// `None` when the image is not 3-channel RGB.
     fn new(img: &'a ImageBuf, hex: &str, tolerance: i32) -> Option<Self> {
-        if img.channels != 3 {
+        if img.channels() != 3 {
             return None;
         }
         Some(Self {
-            data: img.data.as_slice(),
-            width: img.width,
+            data: img.data(),
+            width: img.width(),
             target: parse_hex(hex).unwrap_or((0, 0, 0)),
             tol: tolerance.clamp(0, 255),
         })
@@ -123,9 +123,9 @@ mod tests {
     fn finds_red_pixel() {
         let mut img = ImageBuf::new(4, 4, 3, 0);
         let o = img.pixel_offset(2, 1);
-        img.data[o] = 255;
-        img.data[o + 1] = 0;
-        img.data[o + 2] = 0;
+        img.data_mut()[o] = 255;
+        img.data_mut()[o + 1] = 0;
+        img.data_mut()[o + 2] = 0;
         let pts = find_pixels(&img, "#ff0000", 0);
         assert_eq!(pts, vec![Point { x: 2, y: 1 }]);
     }
@@ -135,9 +135,9 @@ mod tests {
         let mut img = ImageBuf::new(4, 2, 3, 0);
         for &(x, y) in &[(0, 0), (3, 0), (1, 1)] {
             let o = img.pixel_offset(x, y);
-            img.data[o] = 255;
-            img.data[o + 1] = 0;
-            img.data[o + 2] = 0;
+            img.data_mut()[o] = 255;
+            img.data_mut()[o + 1] = 0;
+            img.data_mut()[o + 2] = 0;
         }
         let pts = find_pixels(&img, "#ff0000", 0);
         assert_eq!(pts.len(), 3);
@@ -154,15 +154,15 @@ mod tests {
         for y in 4..20 {
             for x in 3..28 {
                 let o = img.pixel_offset(x, y);
-                img.data[o] = 255;
-                img.data[o + 1] = 0;
-                img.data[o + 2] = 0;
+                img.data_mut()[o] = 255;
+                img.data_mut()[o + 1] = 0;
+                img.data_mut()[o + 2] = 0;
             }
         }
         let o = img.pixel_offset(37, 27);
-        img.data[o] = 255;
-        img.data[o + 1] = 0;
-        img.data[o + 2] = 0;
+        img.data_mut()[o] = 255;
+        img.data_mut()[o + 1] = 0;
+        img.data_mut()[o + 2] = 0;
 
         for distance in [0, 1, 5, 12, 50] {
             let want = sqyre_match::cluster_points(&find_pixels(&img, "#ff0000", 0), distance);
@@ -176,9 +176,9 @@ mod tests {
         let mut img = ImageBuf::new(16, 16, 3, 0);
         for &(x, y) in &[(9, 2), (1, 2), (15, 0), (4, 11)] {
             let o = img.pixel_offset(x, y);
-            img.data[o] = 255;
-            img.data[o + 1] = 0;
-            img.data[o + 2] = 0;
+            img.data_mut()[o] = 255;
+            img.data_mut()[o + 1] = 0;
+            img.data_mut()[o + 2] = 0;
         }
         let pts = find_pixels(&img, "#ff0000", 0);
         assert_eq!(
@@ -207,9 +207,9 @@ mod tests {
     fn find_pixels_respects_tolerance() {
         let mut img = ImageBuf::new(8, 8, 3, 10);
         let o = img.pixel_offset(4, 5);
-        img.data[o] = 200;
-        img.data[o + 1] = 10;
-        img.data[o + 2] = 10;
+        img.data_mut()[o] = 200;
+        img.data_mut()[o + 1] = 10;
+        img.data_mut()[o + 2] = 10;
         assert!(find_pixels(&img, "#c80000", 0).is_empty());
         let pts = find_pixels(&img, "#c80000", 15);
         assert_eq!(pts, vec![Point { x: 4, y: 5 }]);
@@ -220,9 +220,9 @@ mod tests {
         let mut img = ImageBuf::new(32, 24, 3, 0);
         for &(x, y) in &[(2, 3), (20, 10), (15, 20)] {
             let o = img.pixel_offset(x, y);
-            img.data[o] = 255;
-            img.data[o + 1] = 0;
-            img.data[o + 2] = 0;
+            img.data_mut()[o] = 255;
+            img.data_mut()[o + 1] = 0;
+            img.data_mut()[o + 2] = 0;
         }
         let off_pool = find_pixels(&img, "#ff0000", 0);
         let on_pool: Vec<_> = (0..4)

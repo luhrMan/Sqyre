@@ -93,7 +93,7 @@ pub fn preprocess_for_ocr_with_steps(
     opts: OcrPreprocessOptions,
     collect_steps: bool,
 ) -> Result<(ImageBuf, f64, Vec<OcrPreprocessStep>), VisionError> {
-    if img.width == 0 || img.height == 0 {
+    if img.width() == 0 || img.height() == 0 {
         return Err(VisionError::EmptyOcr);
     }
     let mut steps = Vec::new();
@@ -110,12 +110,8 @@ pub fn preprocess_for_ocr_with_steps(
             });
         }
         g
-    } else if img.channels == 1 || img.channels == 3 {
-        img.clone()
     } else {
-        return Err(VisionError::UnsupportedChannels {
-            channels: img.channels,
-        });
+        img.clone()
     };
 
     if opts.blur && opts.blur_amount > 0 {
@@ -132,11 +128,11 @@ pub fn preprocess_for_ocr_with_steps(
     }
 
     if opts.threshold {
-        if cur.channels != 1 {
+        if cur.channels() != 1 {
             cur = to_grayscale(&cur);
         }
         let thresh = if opts.threshold_otsu {
-            otsu_threshold(&cur.data)
+            otsu_threshold(cur.data())
         } else {
             opts.min_threshold.clamp(0.0, 255.0) as u8
         };
@@ -176,7 +172,7 @@ pub fn preprocess_for_ocr_with_steps(
         }
     }
 
-    if cur.width == 0 || cur.height == 0 {
+    if cur.width() == 0 || cur.height() == 0 {
         return Err(VisionError::EmptyPreprocess);
     }
     if collect_steps {
@@ -233,20 +229,20 @@ fn otsu_threshold(hist_src: &[u8]) -> u8 {
 }
 
 fn apply_threshold(img: &mut ImageBuf, thresh: u8, invert: bool) {
-    debug_assert_eq!(img.channels, 1);
-    sqyre_match::threshold_gray_in_place(&mut img.data, thresh, invert);
+    debug_assert_eq!(img.channels(), 1);
+    sqyre_match::threshold_gray_in_place(img.data_mut(), thresh, invert);
 }
 
 /// 2×2 rectangular morphological open (erode then dilate), after threshold.
 fn morph_open_2x2(img: &mut ImageBuf) {
-    debug_assert_eq!(img.channels, 1);
+    debug_assert_eq!(img.channels(), 1);
     let eroded = erode_2x2(img);
     *img = dilate_2x2(&eroded);
 }
 
 fn erode_2x2(img: &ImageBuf) -> ImageBuf {
-    let w = img.width;
-    let h = img.height;
+    let w = img.width();
+    let h = img.height();
     let mut out = vec![0u8; w * h];
     for y in 0..h {
         for x in 0..w {
@@ -256,7 +252,7 @@ fn erode_2x2(img: &ImageBuf) -> ImageBuf {
                     let sx = x + dx;
                     let sy = y + dy;
                     if sx < w && sy < h {
-                        min_v = min_v.min(img.data[sy * w + sx]);
+                        min_v = min_v.min(img.data()[sy * w + sx]);
                     }
                 }
             }
@@ -267,8 +263,8 @@ fn erode_2x2(img: &ImageBuf) -> ImageBuf {
 }
 
 fn dilate_2x2(img: &ImageBuf) -> ImageBuf {
-    let w = img.width;
-    let h = img.height;
+    let w = img.width();
+    let h = img.height();
     let mut out = vec![0u8; w * h];
     for y in 0..h {
         for x in 0..w {
@@ -278,7 +274,7 @@ fn dilate_2x2(img: &ImageBuf) -> ImageBuf {
                     let sx = x as isize - dx as isize;
                     let sy = y as isize - dy as isize;
                     if sx >= 0 && sy >= 0 && (sx as usize) < w && (sy as usize) < h {
-                        max_v = max_v.max(img.data[sy as usize * w + sx as usize]);
+                        max_v = max_v.max(img.data()[sy as usize * w + sx as usize]);
                     }
                 }
             }
@@ -292,20 +288,20 @@ fn resize_image(img: &ImageBuf, scale: f64) -> Result<ImageBuf, VisionError> {
     if scale <= 0.0 {
         return Err(VisionError::InvalidResizeScale);
     }
-    let nw = ((img.width as f64) * scale).round().max(1.0) as usize;
-    let nh = ((img.height as f64) * scale).round().max(1.0) as usize;
-    let ch = img.channels;
+    let nw = ((img.width() as f64) * scale).round().max(1.0) as usize;
+    let nh = ((img.height() as f64) * scale).round().max(1.0) as usize;
+    let ch = img.channels();
     let mut data = vec![0u8; nw * nh * ch];
     // Cubic-ish when upscaling, nearest when down — nearest is fine for OCR prep tests.
     for y in 0..nh {
         let sy = ((y as f64) / scale).floor() as usize;
-        let sy = sy.min(img.height - 1);
+        let sy = sy.min(img.height() - 1);
         for x in 0..nw {
             let sx = ((x as f64) / scale).floor() as usize;
-            let sx = sx.min(img.width - 1);
+            let sx = sx.min(img.width() - 1);
             let si = img.pixel_offset(sx, sy);
             let di = (y * nw + x) * ch;
-            data[di..di + ch].copy_from_slice(&img.data[si..si + ch]);
+            data[di..di + ch].copy_from_slice(&img.data()[si..si + ch]);
         }
     }
     Ok(ImageBuf::from_raw(nw, nh, ch, data))
@@ -332,8 +328,8 @@ mod tests {
         };
         let (out, scale) = preprocess_for_ocr(&img, opts).unwrap();
         assert_eq!(scale, 1.0);
-        assert_eq!(out.channels, 1);
-        assert!(out.data.contains(&0) || out.data.contains(&255));
+        assert_eq!(out.channels(), 1);
+        assert!(out.data().contains(&0) || out.data().contains(&255));
     }
 
     #[test]
@@ -349,7 +345,7 @@ mod tests {
         };
         let (out, scale) = preprocess_for_ocr(&img, opts).unwrap();
         assert_eq!(scale, 2.0);
-        assert_eq!((out.width, out.height), (8, 8));
+        assert_eq!((out.width(), out.height()), (8, 8));
     }
 
     #[test]

@@ -145,7 +145,7 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         }),
         _ => Ok(()),
     };
-    let template_size = (template.width, template.height);
+    let template_size = (template.width(), template.height());
     let percent = Bounded::MATCH_SCALE_PERCENT.clamp(input.scale_percent);
     let (scale, matched) = if percent < DEFAULT_MATCH_SCALE_PERCENT {
         let scaled = scale_for_match(
@@ -184,7 +184,7 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         })?;
         let prep = region.prep();
         if mask.is_none() {
-            prep.warm_fft_for_template(&region.image, template.width, template.height);
+            prep.warm_fft_for_template(&region.image, template.width(), template.height());
         }
         let map = match_template_with_prepared(&region.image, &template, &prepared, Some(prep));
         (1.0, map)
@@ -239,7 +239,7 @@ const LEFT_OUT: u8 = 0;
 
 /// The pixels `mask` keeps of `template`, row by row, mirrored with it.
 fn kept_pixels(mask: &Mask, template: &ImageBuf, flip: PlaneFlip) -> Vec<u8> {
-    let (width, height) = (template.width, template.height);
+    let (width, height) = (template.width(), template.height());
     let keeps = mask.keeps(width, height);
     let mark = |x, y| if keeps(x, y) { KEPT } else { LEFT_OUT };
     let marks: Vec<u8> = (0..height)

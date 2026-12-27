@@ -26,7 +26,7 @@ static RECOGNITION_MODEL: &[u8] = include_bytes!(concat!(
 ));
 
 fn recognize_with(engine: &ocrs::OcrEngine, img: &ImageBuf) -> Result<OcrRecognition, VisionError> {
-    let src = ImageSource::from_bytes(&img.data, (img.width as u32, img.height as u32))
+    let src = ImageSource::from_bytes(img.data(), (img.width() as u32, img.height() as u32))
         .map_err(|source| VisionError::OcrInput { source })?;
     let input = engine
         .prepare_input(src)
@@ -183,12 +183,7 @@ mod tests {
 
     #[test]
     fn recognize_rejects_bad_input() {
-        let bad = ImageBuf {
-            width: 0,
-            height: 2,
-            channels: 1,
-            data: Vec::new(),
-        };
+        let bad = ImageBuf::from_raw(0, 2, 1, Vec::new());
         let engine = OcrsEngine::new().expect("engine");
         let err = engine.recognize(&bad).unwrap_err();
         let msg = err.to_string();

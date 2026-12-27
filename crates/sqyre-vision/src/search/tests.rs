@@ -88,7 +88,7 @@ fn screen_with(flip: PlaneFlip, spoil: impl Fn(usize, usize) -> bool) -> ImageBu
         }
     }
     let seen = flip_image_buf(&rgba_to_rgb_buf(&icon), flip);
-    for (i, rgb) in seen.data.as_chunks::<3>().0.iter().enumerate() {
+    for (i, rgb) in seen.data().as_chunks::<3>().0.iter().enumerate() {
         let (x, y) = (i as u32 % w, i as u32 / w);
         frame.put_pixel(40 + x, 18 + y, Rgba([rgb[0], rgb[1], rgb[2], 255]));
     }

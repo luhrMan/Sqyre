@@ -18,27 +18,18 @@ pub fn rgba_to_rgb_buf(img: &RgbaImage) -> ImageBuf {
 
 /// Convert RGB `ImageBuf` to grayscale (Rec.601 luma).
 pub fn rgb_to_grayscale(img: &ImageBuf) -> ImageBuf {
-    if img.channels == 1 {
-        return ImageBuf::from_raw(img.width, img.height, 1, img.data.clone());
+    if img.channels() == 1 {
+        return ImageBuf::from_raw(img.width(), img.height(), 1, img.data().to_vec());
     }
-    let n = img.width * img.height;
+    let n = img.width() * img.height();
     let mut data = vec![0u8; n];
-    if img.channels == 3 {
-        let row_bytes = img.width * 3;
-        data.par_chunks_mut(img.width)
-            .zip(img.data.par_chunks(row_bytes))
-            .for_each(|(dst_row, src_row)| {
-                map_rgb_to_gray_u8(src_row, dst_row);
-            });
-    } else {
-        for (i, chunk) in img.data.chunks_exact(img.channels).enumerate() {
-            let r = chunk[0] as f32;
-            let g = chunk.get(1).copied().unwrap_or(0) as f32;
-            let b = chunk.get(2).copied().unwrap_or(0) as f32;
-            data[i] = (0.299 * r + 0.587 * g + 0.114 * b).round() as u8;
-        }
-    }
-    ImageBuf::from_raw(img.width, img.height, 1, data)
+    let row_bytes = img.width() * 3;
+    data.par_chunks_mut(img.width())
+        .zip(img.data().par_chunks(row_bytes))
+        .for_each(|(dst_row, src_row)| {
+            map_rgb_to_gray_u8(src_row, dst_row);
+        });
+    ImageBuf::from_raw(img.width(), img.height(), 1, data)
 }
 
 pub fn load_rgb_image(path: &std::path::Path) -> Result<ImageBuf, VisionError> {
@@ -60,15 +51,15 @@ pub fn load_rgb_image(path: &std::path::Path) -> Result<ImageBuf, VisionError> {
 
 /// Nearest-neighbor resize of any channel count to `tw` × `th`.
 pub fn resize_nearest(img: &ImageBuf, tw: usize, th: usize) -> ImageBuf {
-    if img.width == tw && img.height == th {
+    if img.width() == tw && img.height() == th {
         return img.clone();
     }
-    let ch = img.channels;
+    let ch = img.channels();
     let mut data = vec![0u8; tw * th * ch];
     let data_addr = data.as_mut_ptr() as usize;
-    let src = img.data.as_slice();
-    let sw = img.width;
-    let sh = img.height;
+    let src = img.data();
+    let sw = img.width();
+    let sh = img.height();
     (0..th).into_par_iter().for_each(|y| {
         let sy = y * sh / th;
         for x in 0..tw {
@@ -91,8 +82,8 @@ pub fn flip_image_buf(img: &ImageBuf, flip: PlaneFlip) -> ImageBuf {
     if flip.is_none() {
         return img.clone();
     }
-    let (w, h, ch) = (img.width, img.height, img.channels);
-    ImageBuf::from_raw(w, h, ch, flip_pixels(&img.data, w, h, ch, flip))
+    let (w, h, ch) = (img.width(), img.height(), img.channels());
+    ImageBuf::from_raw(w, h, ch, flip_pixels(img.data(), w, h, ch, flip))
 }
 
 /// `data`, `w * h` pixels of `ch` bytes, mirrored across the requested axes.
@@ -128,8 +119,8 @@ mod tests {
     fn rgba_round_trip_dims() {
         let img = RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]));
         let buf = rgba_to_rgb_buf(&img);
-        assert_eq!((buf.width, buf.height, buf.channels), (2, 2, 3));
-        assert_eq!(&buf.data[..3], &[1, 2, 3]);
+        assert_eq!((buf.width(), buf.height(), buf.channels()), (2, 2, 3));
+        assert_eq!(&buf.data()[..3], &[1, 2, 3]);
     }
 
     #[test]
@@ -137,7 +128,7 @@ mod tests {
         // 2x1 RGB: left=[1,2,3] right=[4,5,6]
         let img = ImageBuf::from_raw(2, 1, 3, vec![1, 2, 3, 4, 5, 6]);
         let flipped = flip_image_buf(&img, PlaneFlip::Horizontal);
-        assert_eq!(flipped.data, vec![4, 5, 6, 1, 2, 3]);
+        assert_eq!(flipped.data(), vec![4, 5, 6, 1, 2, 3]);
     }
 
     #[test]
@@ -145,7 +136,7 @@ mod tests {
         // 1x2 RGB
         let img = ImageBuf::from_raw(1, 2, 3, vec![1, 2, 3, 4, 5, 6]);
         let flipped = flip_image_buf(&img, PlaneFlip::Vertical);
-        assert_eq!(flipped.data, vec![4, 5, 6, 1, 2, 3]);
+        assert_eq!(flipped.data(), vec![4, 5, 6, 1, 2, 3]);
     }
 
     #[test]
@@ -153,7 +144,7 @@ mod tests {
         // 2x2 single-channel: [[1,2],[3,4]]
         let img = ImageBuf::from_raw(2, 2, 1, vec![1, 2, 3, 4]);
         let flipped = flip_image_buf(&img, PlaneFlip::Both);
-        assert_eq!(flipped.data, vec![4, 3, 2, 1]);
+        assert_eq!(flipped.data(), vec![4, 3, 2, 1]);
     }
 
     #[test]

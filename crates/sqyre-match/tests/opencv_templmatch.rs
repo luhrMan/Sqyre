@@ -21,7 +21,7 @@ fn random_image(w: usize, h: usize, ch: usize, seed: &mut u64, max_val: u8) -> I
                 *seed ^= *seed << 13;
                 *seed ^= *seed >> 7;
                 *seed ^= *seed << 17;
-                img.data[o + c] = (*seed % (max_val as u64 + 1)) as u8;
+                img.data_mut()[o + c] = (*seed % (max_val as u64 + 1)) as u8;
             }
         }
     }
@@ -50,7 +50,7 @@ fn random_binary_mask(w: usize, h: usize, seed: &mut u64) -> Vec<u8> {
 
 /// Naive OpenCV masked formula at `(TEST_X, TEST_Y)`.
 fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) -> f64 {
-    let ch = img.channels;
+    let ch = img.channels();
     let mut sum_m = 0.0_f64;
     let mut sum_tm = vec![0.0_f64; ch];
     let mut sum_im = vec![0.0_f64; ch];
@@ -64,8 +64,8 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
             let ti = templ.pixel_offset(tx, ty);
             let ii = img.pixel_offset(TEST_X + tx, TEST_Y + ty);
             for c in 0..ch {
-                sum_tm[c] += templ.data[ti + c] as f64;
-                sum_im[c] += img.data[ii + c] as f64;
+                sum_tm[c] += templ.data()[ti + c] as f64;
+                sum_im[c] += img.data()[ii + c] as f64;
             }
         }
     }
@@ -88,10 +88,10 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
                     let ti = templ.pixel_offset(tx, ty);
                     let ii = img.pixel_offset(TEST_X + tx, TEST_Y + ty);
                     for c in 0..ch {
-                        let d = img.data[ii + c] as f64 - templ.data[ti + c] as f64;
+                        let d = img.data()[ii + c] as f64 - templ.data()[ti + c] as f64;
                         val += d * d;
-                        templ_energy += (templ.data[ti + c] as f64).powi(2);
-                        img_energy += (img.data[ii + c] as f64).powi(2);
+                        templ_energy += (templ.data()[ti + c] as f64).powi(2);
+                        img_energy += (img.data()[ii + c] as f64).powi(2);
                     }
                 }
             }
@@ -111,8 +111,8 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
                     let ti = templ.pixel_offset(tx, ty);
                     let ii = img.pixel_offset(TEST_X + tx, TEST_Y + ty);
                     for c in 0..ch {
-                        let tv = templ.data[ti + c] as f64;
-                        let iv = img.data[ii + c] as f64;
+                        let tv = templ.data()[ti + c] as f64;
+                        let iv = img.data()[ii + c] as f64;
                         val += tv * iv;
                         templ_energy += tv * tv;
                         img_energy += iv * iv;
@@ -137,8 +137,8 @@ fn naive_at(img: &ImageBuf, templ: &ImageBuf, mask: &[u8], method: MatchMethod) 
                     let ti = templ.pixel_offset(tx, ty);
                     let ii = img.pixel_offset(TEST_X + tx, TEST_Y + ty);
                     for c in 0..ch {
-                        let tp = templ.data[ti + c] as f64 - t_mean[c];
-                        let ip = img.data[ii + c] as f64 - i_mean[c];
+                        let tp = templ.data()[ti + c] as f64 - t_mean[c];
+                        let ip = img.data()[ii + c] as f64 - i_mean[c];
                         val += tp * ip;
                         templ_energy += tp * tp;
                         img_energy += ip * ip;

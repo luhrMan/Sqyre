@@ -1,24 +1,32 @@
 /// Interleaved row-major image (`channels` = 1 or 3), matching PureCV `Matrix<u8>` layout.
+///
+/// `channels` is always 1 or 3 and `data` always holds `width * height *
+/// channels` bytes: the constructors check both, and pixels change only through a slice, which cannot be resized.
+///
+/// ```compile_fail
+/// let mut img = sqyre_match::ImageBuf::new(2, 2, 3, 0);
+/// img.data.clear();
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageBuf {
-    pub width: usize,
-    pub height: usize,
-    pub channels: usize,
-    pub data: Vec<u8>,
+    width: usize,
+    height: usize,
+    channels: usize,
+    data: Vec<u8>,
 }
 
 impl ImageBuf {
     pub fn new(width: usize, height: usize, channels: usize, fill: u8) -> Self {
-        assert!(channels == 1 || channels == 3);
-        Self {
+        Self::from_raw(
             width,
             height,
             channels,
-            data: vec![fill; width * height * channels],
-        }
+            vec![fill; width * height * channels],
+        )
     }
 
     pub fn from_raw(width: usize, height: usize, channels: usize, data: Vec<u8>) -> Self {
+        assert!(channels == 1 || channels == 3);
         assert_eq!(data.len(), width * height * channels);
         Self {
             width,
@@ -26,6 +34,38 @@ impl ImageBuf {
             channels,
             data,
         }
+    }
+
+    #[inline]
+    pub fn width(&self) -> usize {
+        self.width
+    }
+
+    #[inline]
+    pub fn height(&self) -> usize {
+        self.height
+    }
+
+    #[inline]
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
+    /// The pixels, `channels` bytes each, rows top to bottom.
+    #[inline]
+    pub fn data(&self) -> &[u8] {
+        &self.data
+    }
+
+    /// The pixels, to change in place.
+    #[inline]
+    pub fn data_mut(&mut self) -> &mut [u8] {
+        &mut self.data
+    }
+
+    /// The pixel bytes, without a copy.
+    pub fn into_data(self) -> Vec<u8> {
+        self.data
     }
 
     #[inline]
@@ -114,6 +154,12 @@ mod tests {
         assert_eq!(crop.data[4], 8);
         assert!(img.crop(4, 0, 1, 1).is_none());
         assert!(img.crop(0, 0, 0, 1).is_none());
+    }
+
+    #[test]
+    #[should_panic(expected = "channels == 1 || channels == 3")]
+    fn from_raw_refuses_other_channel_counts() {
+        ImageBuf::from_raw(1, 1, 4, vec![0; 4]);
     }
 
     #[test]
