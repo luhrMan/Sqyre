@@ -74,7 +74,7 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 
 ### Screenshots
 
-Assets under `docs/images/` are generated from in-memory egui tests (`make docs-media`).
+`make docs-media` renders the app's screens from in-memory egui tests to `target/audit/`.
 
 | | |
 |---|---|
@@ -221,7 +221,7 @@ make check                # fmt --check + clippy (-D warnings) + cargo deny
 make smoke                # debug bin/sqyre --version (no display)
 make coverage             # llvm-cov HTML + lcov under target/coverage/
 make coverage-floors      # line-% gates for pure crates
-make docs-media           # regenerate docs/images/ screenshots
+make docs-media           # render the app's screens to target/audit/
 make bench                # criterion (local only; not CI)
 ```
 

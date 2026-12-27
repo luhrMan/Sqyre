@@ -43,8 +43,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 python3-pip python3-setuptools \
     squashfs-tools patchelf zsync file desktop-file-utils \
     libgtk-3-bin librsvg2-bin \
-    # Flatpak packaging (native builds need bwrap/user namespaces on the host)
-    flatpak flatpak-builder ostree \
     sudo \
     && pip3 install --no-cache-dir --break-system-packages 'appimage-builder==1.1.0' \
     && rm -rf /var/lib/apt/lists/*
@@ -64,19 +62,12 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
     && cargo machete --version
 
 # Host-mounted SCCACHE_DIR reuses rustc outputs across clean target/ trees and CI runners.
-# Wrapper unsets CARGO_INCREMENTAL*: sccache rejects those vars when present at all.
 ARG SCCACHE_VERSION=0.19.0
 RUN set -eux \
  && curl -fsSL "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
     | tar -xz -C /usr/local/bin --strip-components=1 \
       "sccache-v${SCCACHE_VERSION}-x86_64-unknown-linux-musl/sccache" \
  && chmod 755 /usr/local/bin/sccache \
- && printf '%s\n' \
-      '#!/bin/sh' \
-      'unset CARGO_INCREMENTAL CARGO_BUILD_INCREMENTAL' \
-      'exec /usr/local/bin/sccache "$@"' \
-      > /usr/local/bin/sccache-rustc-wrapper \
- && chmod 755 /usr/local/bin/sccache-rustc-wrapper \
  && sccache --version
 
 ARG USERNAME=vscode
@@ -156,7 +147,7 @@ RUN set -eux \
  && chmod -R a+rX /usr/local/rustup /usr/local/cargo \
  && java -version && gradle --version && cargo ndk --version
 
-# x86_64 emulator for `make android-emulator` (needs /dev/kvm; see scripts/android/emulator.sh).
+# x86_64 emulator for `make android-emulator` (needs /dev/kvm; see crates/sqyre-dev/src/build/emulator.rs).
 # Separate layer so the SDK/NDK layer above stays cached.
 ARG ANDROID_EMULATOR_IMAGE="system-images;android-35;google_apis;x86_64"
 RUN set -eux \

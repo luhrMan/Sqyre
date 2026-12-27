@@ -1,7 +1,6 @@
 # Flatpak manifest for Sqyre (Rust / egui / PureCV / ocrs).
 # Build from repo root:
 #   make flatpak
-#   # or: scripts/linux/packaging/flatpak/build-flatpak.sh
 #
 # Prerequisites:
 #   flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
@@ -10,13 +9,13 @@
 #     org.freedesktop.Sdk.Extension.rust-stable//25.08 \
 #     org.freedesktop.Sdk.Extension.llvm21//25.08
 #
-# Offline crates: build-flatpak.sh writes cargo-sources.json from Cargo.lock
-# (generate-cargo-sources.sh) for every build.
+# Offline crates: `make flatpak` writes cargo-sources.json from Cargo.lock for
+# every build.
 #
 # Efficiency notes (local rebuilds):
 #   - cargo-vendor is archive-sourced → flatpak-builder cache
 #   - sqyre uses narrow type:dir sources (not the whole repo; dir sources never cache)
-#   - build-flatpak.sh passes --ccache; Docker fallback persists runtimes under
+#   - `make flatpak` passes --ccache and keeps the runtimes in
 #     .flatpak-builder/docker-home
 #
 # Flathub finish-arg rationale (automation / screen capture):

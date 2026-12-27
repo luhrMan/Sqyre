@@ -4,6 +4,7 @@
 //! one and nothing here ships.
 
 mod agent_review;
+mod build;
 mod clean_sweep;
 mod coverage_floors;
 mod diff_quality;
@@ -24,7 +25,17 @@ usage: sqyre-dev <command>
   diff-quality [<base> [<head>]]            check a diff (default: since main, uncommitted included)
   agent-review [<base> [<head>]]            have the agent CLI review commits (default: since main)
   clean-sweep [--dry-run] <target dir>...   delete superseded builds of our crates
-  release-plan [--dry-run]                  whether CI releases, and as which version";
+  release-plan [--dry-run]                  whether CI releases, and as which version
+  release-notes <version>                   print a version's notes from CHANGELOG.md
+  ocr-models                                download the OCR models that are missing
+  bundle <profile> <name>                   a portable Linux directory, bin/<name>/
+  appimage                                  package target/dist/sqyre as an AppImage
+  flatpak                                   build and package the Flatpak
+  windows                                   build bin/sqyre.exe
+  windows-smoke <exe>                       start a built exe on a Windows desktop
+  install-desktop                           launcher entry and icon for bin/sqyre
+  android | android-check | android-image   the APK, a compile check, the SDK image
+  emulator start [--headless] | view | install | screenshot [<file>] | adb <args>... | stop";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -50,6 +61,25 @@ fn main() -> ExitCode {
         ["clean-sweep", targets @ ..] => exit(clean_sweep::run(targets, false)),
         ["release-plan"] => exit(release_plan::run(&git, false)),
         ["release-plan", "--dry-run"] => exit(release_plan::run(&git, true)),
+        ["release-notes", version] => done(build::print_notes(&root, version)),
+        ["ocr-models"] => done(build::ocr_models::ensure(&root)),
+        ["bundle", profile, name] => done(build::bundle::run(&root, profile, name)),
+        ["appimage"] => done(build::appimage::run(&root)),
+        ["flatpak"] => done(build::flatpak::run(&root)),
+        ["windows"] => done(build::windows::run(&root)),
+        ["windows-smoke", exe] => done(build::smoke::run(Path::new(exe))),
+        ["install-desktop"] => done(build::desktop_entry::install(&root)),
+        ["android"] => done(build::android::apk(&root)),
+        ["android-check"] => done(build::android::check(&root)),
+        ["android-image"] => done(build::android::image(&root)),
+        ["emulator", "start"] => done(build::emulator::start(&root, false)),
+        ["emulator", "start", "--headless"] => done(build::emulator::start(&root, true)),
+        ["emulator", "view"] => done(build::emulator::view(&root)),
+        ["emulator", "install"] => done(build::emulator::install(&root)),
+        ["emulator", "screenshot"] => done(build::emulator::screenshot(&root, None)),
+        ["emulator", "screenshot", file] => done(build::emulator::screenshot(&root, Some(file))),
+        ["emulator", "adb", args @ ..] => done(build::emulator::adb(args)),
+        ["emulator", "stop"] => done(build::emulator::stop()),
         _ => {
             eprintln!("{USAGE}");
             ExitCode::from(2)
@@ -62,6 +92,11 @@ fn workspace_root() -> PathBuf {
     root.pop();
     root.pop();
     root
+}
+
+/// For a command that either works or fails, with no verdict of its own.
+fn done(result: Result<(), impl Error>) -> ExitCode {
+    exit(result.map(|()| true))
 }
 
 /// Success when the check passed; an error is printed with its causes.

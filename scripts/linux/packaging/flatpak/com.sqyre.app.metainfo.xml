@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   AppStream metainfo for Flathub / software centers.
-  Keep in sync with README project description. build-flatpak.sh fills in <releases>.
+  Keep in sync with README project description. `make flatpak` fills in <releases>.
 -->
 <component type="desktop-application">
   <id>com.sqyre.app</id>

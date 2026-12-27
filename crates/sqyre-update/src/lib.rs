@@ -372,7 +372,8 @@ fn sha256_hex_file(path: &Path) -> Result<String, UpdateError> {
     Ok(sha256_hex(hasher))
 }
 
-fn sha256_hex(hasher: Sha256) -> String {
+/// The finished hash in lowercase hex, as `sha256sum` prints it.
+pub fn sha256_hex(hasher: Sha256) -> String {
     hasher
         .finalize()
         .iter()

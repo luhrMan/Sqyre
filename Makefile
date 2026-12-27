@@ -1,6 +1,6 @@
 # Sqyre build helpers. Default output: ./bin
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
-# Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
+# Windows: Docker MinGW cross from Linux, or native on Windows.
 .PHONY: all sqyre probe overlay-hold-check release release-bundle dev windows test x11-test doctest smoke bench \
 	coverage coverage-floors check check-fmt diff-quality agent-review fmt clippy deny machete \
 	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-image android-emulator android-emulator-headless android-emulator-stop help
@@ -10,6 +10,9 @@ BIN := $(abspath bin)
 
 CARGO ?= cargo
 CARGO_FLAGS ?=
+export CARGO_FLAGS
+# The commands behind the build targets (crates/sqyre-dev).
+DEV = $(CARGO) run -q -p sqyre-dev --
 # Honor CARGO_TARGET_DIR when set (CI / local); otherwise ./target.
 # A sandbox-injected tmpfs target under /tmp/cursor-sandbox-cache is not usable
 # here; drop it so cargo uses the home volume.
@@ -72,14 +75,14 @@ endif
 
 # OCR models are embedded into the binary via include_bytes! — a compile-time
 # input. Any target that compiles sqyre-vision needs them; the file prereq
-# skips the download script entirely when both models are already present.
+# skips the download entirely when both models are already present.
 # Separate file targets (not a `&:` grouped rule — unsupported before GNU make
-# 4.3, including GNU make 3.81). The script downloads both and locks on a mkdir,
-# so concurrent `make -j` runs of the two rules serialize safely.
+# 4.3, including GNU make 3.81). One command downloads both, each renamed into
+# place, so concurrent `make -j` runs of the two rules are safe.
 OCR_MODELS := $(ROOT)/assets/ocr-models/text-detection.onnx $(ROOT)/assets/ocr-models/text-recognition.onnx
 
 $(OCR_MODELS):
-	./scripts/download-ocr-models.sh
+	$(DEV) ocr-models
 
 all: sqyre
 
@@ -112,11 +115,10 @@ help:
 	@echo "  coverage-floors - line-coverage gates for pure crates (see scripts/coverage-floors.json)"
 	@echo "  clean-sweep  - delete superseded sqyre-* builds, keeping the current and previous; ends every check"
 	@echo "  run          - cargo run -p sqyre-app --bin sqyre"
-	@echo "  ocr-models   - scripts/download-ocr-models.sh"
+	@echo "  ocr-models   - download the OCR models that are missing"
 	@echo "  docs-media   - render the audit scenes -> target/audit"
-	@echo "  appimage     - fmt + check, then AppImage -> $(BIN)/ (Docker fallback if tools missing)"
+	@echo "  appimage     - fmt + check, then AppImage -> $(BIN)/ (RELEASE_VERSION=…)"
 	@echo "  flatpak      - fmt + check, then Flatpak bundle -> $(BIN)/com.sqyre.app.flatpak"
-	@echo "                 (RELEASE_VERSION=…; SQYRE_APPIMAGE_FORCE_NATIVE=1)"
 	@echo "  install-desktop - install .desktop + icon for GNOME/Wayland (Linux dev builds)"
 	@echo "  android      - fmt + check, then sideload APK -> $(BIN)/sqyre-debug.apk"
 	@echo "                 (arm64-v8a + x86_64; ANDROID_ABIS=…; ANDROID_PROFILE=release;"
@@ -124,7 +126,7 @@ help:
 	@echo "  android-image - rebuild the sqyre-dev-android image when its Dockerfile has changed"
 	@echo "  android-emulator - boot an x86_64 emulator (KVM), install + launch the APK, open scrcpy"
 	@echo "                 (Docker fallback without the SDK)"
-	@echo "  android-emulator-headless - same without a window (scripts/android/emulator.sh screenshot|adb)"
+	@echo "  android-emulator-headless - same without a window"
 	@echo "  android-emulator-stop - shut the emulator down"
 
 $(BIN):
@@ -169,7 +171,7 @@ release-bundle: $(BIN)
 		exit 1; \
 	fi
 	$(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
-	SQYRE_BUNDLE_SKIP_BUILD=1 SQYRE_CARGO_PROFILE=dist ./scripts/linux/packaging/bundle-release.sh
+	$(DEV) bundle dist sqyre-bundle
 
 # Fast prototyping twin of release-bundle: proto profile (release without LTO), separate output dir.
 dev: $(BIN)
@@ -178,14 +180,11 @@ dev: $(BIN)
 		exit 1; \
 	fi
 	$(CARGO) build -p sqyre-app --bin sqyre --profile proto $(CARGO_FLAGS)
-	SQYRE_BUNDLE_SKIP_BUILD=1 \
-		SQYRE_CARGO_PROFILE=proto \
-		SQYRE_BUNDLE_NAME=sqyre-dev \
-		./scripts/linux/packaging/bundle-release.sh
+	$(DEV) bundle proto sqyre-dev
 
 # Windows release binary (no MSI). Docker MinGW cross from Linux; native on Windows.
-windows: release-gate $(BIN)
-	./scripts/windows/build.sh
+windows: release-gate
+	$(DEV) windows
 
 test:
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
@@ -225,23 +224,23 @@ bench:
 
 # Compile-only Android check (devcontainer): sqyre-app and platform crates.
 android-check:
-	@CARGO_FLAGS="$(CARGO_FLAGS)" bash scripts/android/check.sh
+	$(DEV) android-check
 
 # Rebuild sqyre-dev-android when .devcontainer/Dockerfile has changed.
 android-image:
-	@bash scripts/android/image.sh
+	$(DEV) android-image
 
 android: release-gate
-	@bash scripts/android/build-apk.sh
+	$(DEV) android
 
 android-emulator:
-	@bash scripts/android/emulator.sh start
+	$(DEV) emulator start
 
 android-emulator-headless:
-	@bash scripts/android/emulator.sh start --headless
+	$(DEV) emulator start --headless
 
 android-emulator-stop:
-	@bash scripts/android/emulator.sh stop
+	$(DEV) emulator stop
 
 check-fmt:
 	$(CARGO) fmt --all -- --check
@@ -320,20 +319,22 @@ run:
 	$(CARGO) run -p sqyre-app --bin sqyre $(CARGO_FLAGS)
 
 ocr-models:
-	./scripts/download-ocr-models.sh
+	$(DEV) ocr-models
 
+# Needs a working wgpu device (lavapipe in the devcontainer and CI image).
 docs-media:
-	./scripts/generate-docs-media.sh
+	SQYRE_AUDIT=1 $(CARGO) test -p sqyre-ui -p sqyre-app -- --nocapture
 
 appimage: release-gate
-	./scripts/linux/packaging/appimage/build-appimage.sh
+	$(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
+	$(DEV) appimage
 
 flatpak: release-gate
 	@if [ "$(HOST_OS)" != "linux" ]; then \
 		echo "make flatpak requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	./scripts/linux/packaging/flatpak/build-flatpak.sh
+	$(DEV) flatpak
 
 # GNOME/Wayland dock icons need a matching .desktop file (see sqyre-app app_id).
 install-desktop: release $(BIN)
@@ -341,4 +342,4 @@ install-desktop: release $(BIN)
 		echo "make install-desktop requires a Linux host (got $(HOST_OS))"; \
 		exit 1; \
 	fi
-	./scripts/linux/packaging/install-desktop.sh $(BIN)/sqyre
+	$(DEV) install-desktop

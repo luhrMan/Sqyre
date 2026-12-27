@@ -1,61 +1,11 @@
-# AppImage recipe for Sqyre (Rust / PureCV / ocrs).
-# Run from repo root: scripts/linux/packaging/appimage/build-appimage.sh
-#
-# Script installs the binary and metadata; appimage-builder then
-# traces the binary and bundles required .so files (X11 etc.).
-# build-appimage.sh then discards the intermediate xz AppImage and repacks
-# the AppDir with type2-runtime + zstd for fast startup.
-# We do not use the recipe "apt" section because appimage-builder has a bug comparing
+# AppImage recipe for Sqyre. `make appimage` (crates/sqyre-dev/src/build/appimage.rs)
+# puts the binary, icon and launcher entry in the AppDir; appimage-builder then traces
+# the binary and adds the .so files it needs (X11 etc.). It does not pack the image:
+# its xz and old runtime start slowly.
+# There is no "apt" section because appimage-builder has a bug comparing
 # Ubuntu package versions (e.g. "1.22.6ubuntu6") with packaging.version.parse().
 
 version: 1
-script:
-  - |
-    set -euo pipefail
-    ROOT="$(cd "$SOURCE_DIR/../../../.." && pwd)"
-    cd "$ROOT"
-    export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:/usr/local/cargo/bin:${PATH:-/usr/bin:/bin}"
-    if [ -x "$ROOT/.cargo-home/bin/cargo" ]; then
-      export CARGO_HOME="$ROOT/.cargo-home"
-      export PATH="$CARGO_HOME/bin:$PATH"
-    fi
-    if [ -d "$ROOT/.rustup-home" ]; then
-      export RUSTUP_HOME="$ROOT/.rustup-home"
-    fi
-    if ! command -v cargo >/dev/null 2>&1; then
-      echo "ERROR: cargo not found on PATH=$PATH" >&2
-      exit 1
-    fi
-    TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
-    export CARGO_TARGET_DIR="$TARGET_DIR"
-    echo "cargo=$(command -v cargo) target=$TARGET_DIR"
-    # OCR models are embedded into the binary (include_bytes!) — compile-time input.
-    for m in text-detection.onnx text-recognition.onnx; do
-      if [ ! -f "$ROOT/assets/ocr-models/$m" ]; then
-        echo "ERROR: assets/ocr-models/$m not found; run make ocr-models" >&2
-        exit 1
-      fi
-    done
-    if [ "${SQYRE_APPIMAGE_SKIP_BUILD:-}" != "1" ]; then
-      (cd "$ROOT" && cargo build -p sqyre-app --bin sqyre --profile dist)
-    fi
-    if [ ! -x "$TARGET_DIR/dist/sqyre" ]; then
-      echo "ERROR: missing $TARGET_DIR/dist/sqyre (cargo build or SQYRE_APPIMAGE_SKIP_BUILD input)" >&2
-      exit 1
-    fi
-    ICON="$ROOT/crates/sqyre-app/assets/icons/sqyre.png"
-    install -Dm00755 "$TARGET_DIR/dist/sqyre" "$TARGET_APPDIR/usr/bin/sqyre"
-    # Strip only the AppDir copy — leave cargo target/ symbols for local debugging.
-    strip --strip-unneeded "$TARGET_APPDIR/usr/bin/sqyre"
-    install -Dm00644 "$ICON" "$TARGET_APPDIR/usr/share/icons/hicolor/256x256/apps/com.sqyre.app.png"
-    # Also place icon at AppDir root name expected by app_info.icon
-    install -Dm00644 "$ICON" "$TARGET_APPDIR/com.sqyre.app.png"
-    install -Dm00644 "$SOURCE_DIR/com.sqyre.app.desktop" "$TARGET_APPDIR/usr/share/applications/com.sqyre.app.desktop"
-    install -Dm00644 "$SOURCE_DIR/com.sqyre.app.desktop" "$TARGET_APPDIR/com.sqyre.app.desktop"
-    sed -i "s/^Exec=.*/Exec=sqyre/" \
-      "$TARGET_APPDIR/usr/share/applications/com.sqyre.app.desktop" \
-      "$TARGET_APPDIR/com.sqyre.app.desktop"
-
 
 AppDir:
   path: "{{ TARGET_APPDIR }}"
@@ -83,8 +33,7 @@ AppDir:
       APPDIR_LIBRARY_PATH: "${APPDIR}/usr/lib:${APPDIR}/lib/x86_64"
       SPA_PLUGIN_DIR: "/usr/lib/x86_64-linux-gnu/spa-0.2:/usr/lib64/spa-0.2:/usr/lib/spa-0.2"
 
-# AppImage section kept for schema/docs; build-appimage.sh passes --skip-appimage
-# and rebuilds with type2-runtime + zstd.
+# The schema wants this section, which --skip-appimage leaves unused.
 AppImage:
   arch: x86_64
   file_name: Sqyre-__APP_VERSION__-x86_64.AppImage

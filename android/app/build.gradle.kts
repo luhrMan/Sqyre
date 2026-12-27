@@ -72,5 +72,5 @@ android {
 
     // Built-in Kotlin (AGP 9) defaults jvmTarget to compileOptions.targetCompatibility.
     // cargo-ndk writes the library into app/src/main/jniLibs/<abi>/libsqyre_app.so
-    // via scripts/android/build-apk.sh.
+    // via `make android`.
 }

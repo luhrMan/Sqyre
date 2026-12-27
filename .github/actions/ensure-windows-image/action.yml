@@ -43,8 +43,6 @@ runs:
         n="${n#*/}"
         hash=$(sha256sum \
           scripts/windows/Dockerfile \
-          scripts/windows/mingw-lld-link.sh \
-          scripts/windows/sccache-rustc-wrapper.sh \
           | sha256sum | cut -c1-16)
         echo "local_tag=${{ inputs.local-tag }}" >> "$GITHUB_OUTPUT"
         echo "buildcache=ghcr.io/${o}/${n}-buildcache:windows" >> "$GITHUB_OUTPUT"

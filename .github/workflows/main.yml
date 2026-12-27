@@ -18,16 +18,16 @@
 #   workspace crates rebuild anyway.
 # - sccache: GHA cache backend (per-compilation content-addressed blobs). The
 #   ACTIONS_* cache-service vars only exist in the JS action runtime, so the
-#   gha-runtime-env action exports them to GITHUB_ENV; run-in-build-image and
-#   scripts/windows/build.sh then pass them (and SCCACHE_GHA_ENABLED) into the
-#   containers. No save steps; .cache/sccache is only the fallback backend.
+#   gha-runtime-env action exports them to GITHUB_ENV; run-in-build-image
+#   then passes them (and SCCACHE_GHA_ENABLED) into the containers. No save
+#   steps; .cache/sccache is only the fallback backend.
 # - Linux/Windows Docker images: content-hash tags on GHCR; Buildx layers as fallback
 # - .devcontainer/Dockerfile is multi-stage: `base` (sqyre-linux-build, slim —
 #   no Android toolchain) for check/test/build-linux; `android`
 #   (sqyre-android-build = base + SDK/NDK/emulator) for check-android/build-android.
 #   The android stage builds `FROM base` inline, so android-image never needs
 #   the published base image.
-# - OCR models (assets/ocr-models): keyed on the pin hashes in the download script
+# - OCR models (assets/ocr-models): keyed on the file with their pinned hashes
 # - Flatpak runtimes + builder state, Gradle user home: weekly-epoch keys —
 #   bounded staleness instead of a multi-GB re-save every run
 # - AppImage type2-runtime, Windows rustup toolchains — keyed on the inputs
@@ -88,8 +88,8 @@ env:
   CARGO_TARGET_DIR_HOST: target
   # Incremental artifacts are useless on fresh CI checkouts and bloat target caches.
   CARGO_INCREMENTAL: "0"
-  # sccache GHA cache backend; build.sh forwards it (and the ACTIONS_* tokens)
-  # into the Windows cross container, run-in-build-image does the same.
+  # sccache GHA cache backend; run-in-build-image forwards it (and the ACTIONS_*
+  # tokens) into the containers.
   SCCACHE_GHA_ENABLED: "on"
   # Push runnable images from non-fork PRs and all other events.
   GHCR_PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -134,10 +134,8 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           set -euo pipefail
-          export REPO_ROOT="$PWD"
-          . scripts/lib/version.sh
           mkdir -p release-notes
-          changelog_section "$VERSION" > release-notes/notes.md
+          cargo run --locked -q -p sqyre-dev -- release-notes "$VERSION" > release-notes/notes.md
           cp CHANGELOG.md release-notes/
 
       - name: Upload release notes
@@ -308,8 +306,6 @@ jobs:
             make check
             make doctest
             make smoke
-            # Fails when a dependency is one the Flatpak build cannot download.
-            scripts/linux/packaging/flatpak/generate-cargo-sources.sh
             sccache --show-stats || true
 
   # Instrumented nextest run = the Linux test pass. No target/ cache: llvm-cov
@@ -487,14 +483,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: assets/ocr-models
-          key: ocr-models-v1-${{ hashFiles('scripts/download-ocr-models.sh') }}
+          key: ocr-models-v1-${{ hashFiles('crates/sqyre-dev/src/build/ocr_models.rs') }}
           restore-keys: |
             ocr-models-v1-
 
       - name: Download OCR models
         if: steps.ocr.outputs.cache-hit != 'true'
-        shell: bash
-        run: ./scripts/download-ocr-models.sh
+        run: cargo run --locked -p sqyre-dev -- ocr-models
 
       - name: Clippy workspace
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -506,8 +501,7 @@ jobs:
         run: cargo build -p sqyre-app --bin sqyre
 
       - name: Launch smoke test
-        shell: pwsh
-        run: ./scripts/windows/smoke.ps1 -Exe target/debug/sqyre.exe
+        run: cargo run --locked -p sqyre-dev -- windows-smoke target/debug/sqyre.exe
 
   # Dist binary + AppImage + the update-signer helper in one job: the AppImage
   # packages the same stripped binary (already on disk at target/dist), and
@@ -548,13 +542,13 @@ jobs:
             target/dist
             target/release
 
-      # type2-runtime download is URL+SHA256 pinned inside build-appimage.sh —
-      # hashing the script tracks bumps.
+      # The type2-runtime download is URL+SHA256 pinned in appimage.rs, so
+      # hashing that file tracks bumps.
       - name: Cache AppImage type2-runtime
         uses: actions/cache@v6
         with:
           path: scripts/linux/packaging/appimage/.runtime-cache
-          key: appimage-runtime-v1-${{ hashFiles('scripts/linux/packaging/appimage/build-appimage.sh') }}
+          key: appimage-runtime-v1-${{ hashFiles('crates/sqyre-dev/src/build/appimage.rs') }}
           restore-keys: |
             appimage-runtime-v1-
 
@@ -580,9 +574,7 @@ jobs:
         with:
           extra-env: |
             RELEASE_VERSION=${{ needs.gate.outputs.version }}
-            SQYRE_APPIMAGE_FORCE_NATIVE=1
-            SQYRE_APPIMAGE_SKIP_BUILD=1
-          script: scripts/linux/packaging/appimage/build-appimage.sh
+          script: cargo run --locked -p sqyre-dev -- appimage
 
       - name: Rename AppImage
         run: |
@@ -621,8 +613,8 @@ jobs:
           path: bin/sign_update_sums
           retention-days: 3
 
-  # Needs only `gate`: flatpak-builder downloads the crates Cargo.lock names, so
-  # it uses neither the host Cargo registry nor the Linux image.
+  # Needs only `gate`: flatpak-builder downloads the crates Cargo.lock names, in
+  # its own image, so it uses neither the shared Cargo registry nor the Linux image.
   build-flatpak:
     if: needs.gate.outputs.should_release == 'true'
     needs: [gate]
@@ -630,14 +622,6 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-    container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08
-      options: --privileged
-    env:
-      # Redirect the flatpak --user installation (~GB of Platform/Sdk/extension
-      # downloads) under the workspace so actions/cache can persist it. The
-      # docker fallback in build-flatpak.sh does the same via docker-home.
-      XDG_DATA_HOME: ${{ github.workspace }}/scripts/linux/packaging/flatpak/.flatpak-xdg/share
     outputs:
       version: ${{ needs.gate.outputs.version }}
     steps:
@@ -661,19 +645,24 @@ jobs:
       - name: Restore Flatpak runtimes + builder state
         uses: actions/cache/restore@v6
         with:
-          path: |
-            scripts/linux/packaging/flatpak/.flatpak-builder
-            scripts/linux/packaging/flatpak/.flatpak-xdg
-          key: ${{ runner.os }}-flatpak-25.08-v1-${{ hashFiles('scripts/linux/packaging/flatpak/com.sqyre.app.yml') }}-${{ steps.week.outputs.week }}
+          path: scripts/linux/packaging/flatpak/.flatpak-builder
+          key: ${{ runner.os }}-flatpak-25.08-v2-${{ hashFiles('scripts/linux/packaging/flatpak/com.sqyre.app.yml') }}-${{ steps.week.outputs.week }}
           restore-keys: |
-            ${{ runner.os }}-flatpak-25.08-v1-${{ hashFiles('scripts/linux/packaging/flatpak/com.sqyre.app.yml') }}-
-            ${{ runner.os }}-flatpak-25.08-v1-
+            ${{ runner.os }}-flatpak-25.08-v2-${{ hashFiles('scripts/linux/packaging/flatpak/com.sqyre.app.yml') }}-
+            ${{ runner.os }}-flatpak-25.08-v2-
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      # flatpak-builder runs as this user, whom the runner denies the user
+      # namespaces its sandbox needs.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
       - name: Build Flatpak bundle
         env:
           RELEASE_VERSION: ${{ needs.gate.outputs.version }}
-          SQYRE_FLATPAK_FORCE_NATIVE: "1"
-        run: scripts/linux/packaging/flatpak/build-flatpak.sh
+        run: cargo run --locked -p sqyre-dev -- flatpak
 
       - name: Rename Flatpak bundle
         run: |
@@ -691,10 +680,8 @@ jobs:
         if: always()
         uses: actions/cache/save@v6
         with:
-          path: |
-            scripts/linux/packaging/flatpak/.flatpak-builder
-            scripts/linux/packaging/flatpak/.flatpak-xdg
-          key: ${{ runner.os }}-flatpak-25.08-v1-${{ hashFiles('scripts/linux/packaging/flatpak/com.sqyre.app.yml') }}-${{ steps.week.outputs.week }}
+          path: scripts/linux/packaging/flatpak/.flatpak-builder
+          key: ${{ runner.os }}-flatpak-25.08-v2-${{ hashFiles('scripts/linux/packaging/flatpak/com.sqyre.app.yml') }}-${{ steps.week.outputs.week }}
 
   build-windows:
     if: needs.gate.outputs.should_release == 'true'
@@ -717,13 +704,12 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           push: "false"
 
-      # Profile is `dist` (SQYRE_CARGO_PROFILE default): target/<triple>/dist for
-      # the exe, target/dist for host deps (build scripts / proc macros). OCR
-      # models are restored here so build.sh doesn't re-download them.
+      # target/<triple>/dist has the exe, target/dist the host deps (build
+      # scripts / proc macros).
       - name: Setup Rust caches
         uses: ./.github/actions/setup-rust-caches
         with:
-          lock-hash: ${{ hashFiles('Cargo.lock', 'scripts/windows/Dockerfile', 'scripts/windows/mingw-lld-link.sh', 'scripts/windows/sccache-rustc-wrapper.sh') }}
+          lock-hash: ${{ hashFiles('Cargo.lock', 'scripts/windows/Dockerfile') }}
           ocr: "true"
           target-key-prefix: cargo-target-windows-gnu-v3
           target-family: cargo-target-windows
@@ -734,20 +720,18 @@ jobs:
       - name: Prepare bin dir
         run: mkdir -p bin
 
-      # ACTIONS_* cache vars only exist in the JS action runtime; export them
-      # to GITHUB_ENV so build.sh's `docker run -e` passthroughs can see them.
-      - name: Export GHA cache env
-        uses: ./.github/actions/gha-runtime-env
-
       - name: Build Windows binary
-        env:
-          SQYRE_WINDOWS_IMAGE: sqyre-windows-cross:latest
-          SQYRE_WINDOWS_SKIP_PULL: "1"
-          SQYRE_WINDOWS_SCCACHE: "1"
-          RELEASE_VERSION: ${{ needs.gate.outputs.version }}
-          CARGO_HOME: ${{ github.workspace }}/${{ env.CARGO_HOME_DIR }}
-          CARGO_TARGET_DIR: ${{ github.workspace }}/${{ env.CARGO_TARGET_DIR_HOST }}
-        run: ./scripts/windows/build.sh
+        uses: ./.github/actions/run-in-build-image
+        with:
+          image: sqyre-windows-cross
+          extra-env: |
+            RELEASE_VERSION=${{ needs.gate.outputs.version }}
+          script: |
+            target=x86_64-pc-windows-gnu
+            cargo build -p sqyre-app --bin sqyre --profile dist --target "$target"
+            x86_64-w64-mingw32-strip --strip-unneeded -o bin/sqyre.exe \
+              "$CARGO_TARGET_DIR/$target/dist/sqyre.exe"
+            sccache --show-stats || true
 
       # Store-only (-0): the exe is already compressed; zip is preinstalled.
       - name: Zip Windows binary

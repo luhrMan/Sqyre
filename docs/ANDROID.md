@@ -91,7 +91,7 @@ Desktop and Android share one `FilePicker`, `OsFilePicker` in `crates/sqyre-app/
 
 ### OCR
 
-OCR is pure Rust via [ocrs](https://github.com/robertknight/ocrs) — no NDK C libraries to cross-build. The two ONNX models are embedded into `libsqyre_app.so` via `include_bytes!` (`assets/ocr-models/`, fetched by `make ocr-models` / `build-apk.sh` if missing) — nothing is extracted or downloaded at runtime.
+OCR is pure Rust via [ocrs](https://github.com/robertknight/ocrs) — no NDK C libraries to cross-build. The two ONNX models are embedded into `libsqyre_app.so` via `include_bytes!` (`assets/ocr-models/`, fetched by `make ocr-models`, or `make android` if missing) — nothing is extracted or downloaded at runtime.
 
 ## Phases
 
@@ -158,10 +158,10 @@ Build the APK first with `make android`; it includes the x86_64 library by defau
 | `make android-emulator` | Boots the `sqyre` AVD (Pixel 6, API 35 `google_apis` x86_64), installs `bin/sqyre-debug.apk`, enables the accessibility service, launches the app and opens a scrcpy window |
 | `make android-emulator-headless` | Same without the scrcpy window, for agents and scripted checks |
 | `make android-emulator-stop` | Stops the emulator |
-| `scripts/android/emulator.sh view` | Reopens the scrcpy window after it was closed (the emulator keeps running) |
-| `scripts/android/emulator.sh install` | Reinstalls and relaunches after a rebuild |
-| `scripts/android/emulator.sh screenshot [FILE]` | Saves the screen to `FILE` (default `bin/emulator.png`) |
-| `scripts/android/emulator.sh adb ARGS...` | Runs `adb` against the emulator, e.g. `adb logcat -b crash` |
+| `cargo run -p sqyre-dev -- emulator view` | Reopens the scrcpy window after it was closed (the emulator keeps running) |
+| `cargo run -p sqyre-dev -- emulator install` | Reinstalls and relaunches after a rebuild |
+| `cargo run -p sqyre-dev -- emulator screenshot [FILE]` | Saves the screen to `FILE` (default `bin/emulator.png`) |
+| `cargo run -p sqyre-dev -- emulator adb ARGS...` | Runs `adb` against the emulator, e.g. `adb logcat -b crash` |
 
 - **Window:** the emulator always runs with `-no-window`; [scrcpy](https://github.com/Genymobile/scrcpy) (installed in the Android devcontainer image) shows the screen and forwards input over adb. The emulator's own Qt window drops input for seconds at a time under XWayland, which GNOME reports as "not responding". Closing the scrcpy window leaves the emulator running. The scrcpy log is `target/scrcpy.log`.
 - **Where it runs:** directly when `emulator` is on `PATH` and `/dev/kvm` is usable; otherwise in a `sqyre-android-emulator` container from the `sqyre-dev-android` image (built on first use, and rebuilt whenever `.devcontainer/Dockerfile` has changed; `make android-image` does only that), with `--network host`, `/dev/kvm` and, for scrcpy, `/dev/dri`, the host X socket and `XAUTHORITY`. From the Android devcontainer scrcpy uses `HOST_DISPLAY` and `HOST_XAUTHORITY`, which `.devcontainer/android/devcontainer.json` captures when the container is created; rebuild that container after logging in again, or the auth file path is stale.
@@ -174,7 +174,7 @@ Build the APK first with `make android`; it includes the x86_64 library by defau
 
 - **Desktop:** `make fmt`, `make check` and `make test`. The pure `sqyre-android` modules (frame packing, frame store, gesture planning, status codes, app-list parsing, document picks, notification handlers) and the crop kernels in `sqyre-capture` run here.
 - **Android compile:** `make android-check` — in the Android devcontainer and the CI `test` job — checks `sqyre-app` plus `sqyre-capture` and `sqyre-input`. `sqyre-app` pulls in `sqyre-probe`, which builds the Settings → Permissions rows on Android; its desktop session probe compiles there but never runs. It fetches the embedded OCR models on first run.
-- **Device or emulator:** by hand, at each phase's exit criteria, with `make android-emulator` or `make android-emulator-headless` plus `scripts/android/emulator.sh screenshot`. Emulators are not in CI yet.
+- **Device or emulator:** by hand, at each phase's exit criteria, with `make android-emulator` or `make android-emulator-headless` plus `cargo run -p sqyre-dev -- emulator screenshot`. Emulators are not in CI yet.
 
 ## Out of scope
 

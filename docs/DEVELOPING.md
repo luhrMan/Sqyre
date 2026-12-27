@@ -2,7 +2,7 @@
 
 ## Dev container (recommended)
 
-Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `desktop` stage: Rust 1.100.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), Xvfb, **flatpak** + **flatpak-builder**, and the **Docker CLI** (host daemon via socket) so `make windows`, AppImage Docker fallbacks, and Flatpak Docker fallbacks work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is the `base` stage (the same without Xvfb) plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build. Native Flatpak builds still need host user namespaces / `bwrap`; otherwise use the privileged Flatpak builder image via Docker.
+Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `desktop` stage: Rust 1.100.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), Xvfb, and the **Docker CLI** (host daemon via socket) so `make windows`, `make flatpak` and `make android-emulator` work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is the `base` stage (the same without Xvfb) plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build.
 
 Nested `docker run -v` mounts use the host path via `LOCAL_WORKSPACE_FOLDER` (`${localWorkspaceFolder}`). Rebuild the container after pulling that change so the env var is set.
 
@@ -12,7 +12,7 @@ If Cursor reports **“container is not running”** during attach, stale contai
 
 ### Host permissions / SELinux / git
 
-On Fedora, Bazzite, and other SELinux-enforcing hosts, a plain bind mount of the repo often yields **Permission denied** on files and broken git (“dubious ownership”) inside the container. The devcontainer sets `--security-opt=label=disable`, remaps the `vscode` user to the host UID (`updateRemoteUserUID`), marks `/workspace` as a git `safe.directory`, and re-owns writable caches (`target/`, `.cache/`, cargo home, rustup home) on each attach. Nested `make windows` / AppImage / Flatpak Docker binds use the `:z` SELinux label.
+On Fedora, Bazzite, and other SELinux-enforcing hosts, a plain bind mount of the repo often yields **Permission denied** on files and broken git (“dubious ownership”) inside the container. The devcontainer sets `--security-opt=label=disable`, remaps the `vscode` user to the host UID (`updateRemoteUserUID`), marks `/workspace` as a git `safe.directory`, and re-owns writable caches (`target/`, `.cache/`, cargo home, rustup home) on each attach. Nested `make windows` / `make flatpak` Docker binds use the `:z` SELinux label.
 
 After pulling these changes, **Rebuild Container** (not just reopen). If `target/` or `.cache/` were created as root on another machine, delete them on the host or let `post-start.sh` chown them once they are unwritable.
 
@@ -31,7 +31,7 @@ make coverage-floors  # line-% gates for pure crates (needs cargo-llvm-cov)
 make clean-sweep # delete superseded sqyre-* builds, keeping the current and previous (ends every make check)
 make docs-media # render the audit scenes to target/audit
 make appimage   # fmt + check, then bin/*.AppImage (Linux)
-make flatpak    # fmt + check, then bin/com.sqyre.app.flatpak (Linux; Docker fallback if needed)
+make flatpak    # fmt + check, then bin/com.sqyre.app.flatpak (Linux; needs Docker)
 make windows    # fmt + check, then bin/sqyre.exe (Docker MinGW cross / native on Windows)
 make android-check  # cargo ndk check (editor + runtime) for arm64-v8a (Android devcontainer)
 make android    # fmt + check, then bin/sqyre-debug.apk (Android devcontainer; see ANDROID.md)
@@ -53,19 +53,17 @@ Build caches (all gitignored):
 |------|------|
 | `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Trimmed by `make clean-sweep`. |
 | `.cargo-home/` | Optional workspace-local cargo/rustup install |
-| `.cache/cargo/` | Cargo registry/git cache used by CI and docker AppImage / Windows builds |
+| `.cache/cargo/` | Cargo registry/git cache used by CI and `make windows` |
 | `.cache/sccache/` | sccache disk fallback in CI containers (primary cache is the GitHub Actions backend) |
-| `.cache/sccache-windows/` | sccache rustc cache for `make windows` (Linux/CI bind mount; GHA backend used in CI) |
-| Docker volumes `sqyre-windows-*` | Windows cross cargo/target/sccache when the repo is on a Docker Desktop Windows path |
 | Dev container volume `sqyre-cargo-home` | Persistent `/home/vscode/.cargo` in the container |
 
-`make appimage` via Docker reuses `CARGO_HOME` when Make exports `.cargo-home`, otherwise `.cache/cargo`. `make windows` defaults to `CARGO_INCREMENTAL=1`; on Docker Desktop it stores cargo caches in Linux volumes (bind-mounted `target/` on a Windows host path is very slow). CI uses `SQYRE_WINDOWS_SCCACHE=1` instead. See [`scripts/windows/PACKAGING.md`](../scripts/windows/PACKAGING.md).
+`make windows` builds incrementally; CI compiles through sccache instead. See [`scripts/windows/PACKAGING.md`](../scripts/windows/PACKAGING.md).
 
 ---
 
 ## Make targets
 
-`diff-quality`, `agent-review`, `clean-sweep` and `coverage-floors` are commands of `crates/sqyre-dev`; `cargo run -p sqyre-dev` lists them with their arguments.
+The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) and the packaging, Windows, Android and emulator targets are commands of `crates/sqyre-dev`; `cargo run -p sqyre-dev` lists them with their arguments. New build logic goes there, not in a shell script.
 
 | Target | Output |
 |--------|--------|
@@ -96,13 +94,13 @@ Build caches (all gitignored):
 | `android-check` | `cargo ndk check` of `sqyre-app` and the Android backends for `arm64-v8a` |
 | `android` | Sideload APK → `bin/sqyre-debug.apk` (`ANDROID_PROFILE`, `ANDROID_ABIS`; [ANDROID.md](./ANDROID.md)) |
 | `android-emulator` / `android-emulator-headless` / `android-emulator-stop` | x86_64 API 35 emulator (window or headless) that installs and launches `bin/sqyre-debug.apk`; needs `/dev/kvm` and an APK that includes x86_64, which `make android` builds by default ([ANDROID.md](./ANDROID.md#emulator)) |
-| `ocr-models` | ocrs detection/recognition ONNX models via `scripts/download-ocr-models.sh` |
+| `ocr-models` | ocrs detection/recognition ONNX models, downloaded when missing |
 
 Set `CARGO_FLAGS` for extra cargo args. Set `RELEASE_VERSION` to build as a release; without it every build is a `-dev` build ([Versions](#versions)).
 
 ### OCR models (`assets/ocr-models/`)
 
-OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtime) with two ONNX models — `text-detection.onnx` + `text-recognition.onnx` (~12 MB). They are **embedded into the binary at compile time** via `include_bytes!`, so `assets/ocr-models/` must be populated before any target that compiles `sqyre-vision` — `make` targets that need it fetch them automatically (file prerequisite on `assets/ocr-models/*.onnx`; `make ocr-models` runs the download script directly, SHA-256 verified).
+OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtime) with two ONNX models — `text-detection.onnx` + `text-recognition.onnx` (~12 MB). They are **embedded into the binary at compile time** via `include_bytes!`, so `assets/ocr-models/` must be populated before any target that compiles `sqyre-vision` — `make` targets that need it fetch them automatically (file prerequisite on `assets/ocr-models/*.onnx`; `make ocr-models` fetches them directly, SHA-256 verified).
 
 `SQYRE_OCR_MODELS=<dir>` overrides the embedded pair with a directory containing both files — for testing different weights without a rebuild.
 
@@ -166,11 +164,11 @@ CI caches (shared where possible):
 | sccache | All containerized jobs | GitHub Actions cache backend: per-compilation content-addressed blobs, no save steps; `.cache/sccache` is only the in-container disk fallback |
 | Linux build image (`base` stage) | `check`, `test`, `build-linux` (+AppImage) | Slim: no Android toolchain. Content-hash tag on GHCR + Buildx layers |
 | Android build image (`android` stage) | `check-android`, `build-android` | `base` + SDK/NDK/Gradle/emulator/scrcpy; builds `FROM base` inline in one Buildx invocation — no dependency on the pushed base image, so it runs in parallel with `linux-image` |
-| Windows cross image | `windows-mingw`, `build-windows` (+ local `make windows`) | Content-hash tag on GHCR + Buildx layers |
+| Windows cross image | `windows-mingw`, `build-windows` | Content-hash tag on GHCR + Buildx layers |
 | Flatpak runtimes + builder state | `build-flatpak` | Weekly-epoch key on the manifest — bounded staleness instead of a multi-GB re-save every release |
 | OCR models / AppImage runtime / Gradle / rustup toolchains | Across runs | Keyed on the inputs that pin their versions |
 
-Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>`, `…-android-build:<dockerfile-hash>`, and `…-windows-cross:<scripts-hash>` (also `:latest`). `.devcontainer/Dockerfile` is multi-stage. Most CI jobs build `--target base`; the Desktop devcontainer builds `--target desktop`; the Android devcontainer and the Android CI jobs build `--target android`. `docker build` without `--target` still produces the `android` image because that stage is last.
+Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>`, `…-android-build:<dockerfile-hash>`, and `…-windows-cross:<dockerfile-hash>` (also `:latest`). `.devcontainer/Dockerfile` is multi-stage. Most CI jobs build `--target base`; the Desktop devcontainer builds `--target desktop`; the Android devcontainer and the Android CI jobs build `--target android`. `docker build` without `--target` still produces the `android` image because that stage is last.
 
 ---
 
@@ -178,8 +176,8 @@ Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>
 
 | Resource | Purpose |
 |----------|---------|
-| [.devcontainer/Dockerfile](../.devcontainer/Dockerfile) | Multi-stage: `base` = Rust + AppImage/Flatpak tools; `desktop` = base + Xvfb; `android` = base + SDK/NDK/Gradle/emulator/scrcpy |
-| [.devcontainer/desktop/devcontainer.json](../.devcontainer/desktop/devcontainer.json) | Desktop devcontainer (`desktop` stage) + Docker-outside-of-Docker for `make windows` / packaging fallbacks |
+| [.devcontainer/Dockerfile](../.devcontainer/Dockerfile) | Multi-stage: `base` = Rust + AppImage tools; `desktop` = base + Xvfb; `android` = base + SDK/NDK/Gradle/emulator/scrcpy |
+| [.devcontainer/desktop/devcontainer.json](../.devcontainer/desktop/devcontainer.json) | Desktop devcontainer (`desktop` stage) + Docker-outside-of-Docker for `make windows` / `make flatpak` |
 | [.devcontainer/android/devcontainer.json](../.devcontainer/android/devcontainer.json) | Android devcontainer (`android` stage) for `make android` / the emulator |
 | [scripts/windows/Dockerfile](../scripts/windows/Dockerfile) | MinGW cross image for `make windows` on Linux |
 | [crates/sqyre-ui/assets/](../crates/sqyre-ui/assets/) | Brand SVGs (embedded by sqyre-ui) |
@@ -191,9 +189,9 @@ OCR models are embedded at compile time from `assets/ocr-models/`; `SQYRE_OCR_MO
 When a build or packaging requirement changes (Make targets, Dockerfiles, CI release jobs, native libraries, linkers, OCR models, release features), the devcontainer must still build every Linux-host release target (`make release`, `appimage`, `flatpak`, `windows`):
 
 - New host tools go in `.devcontainer/Dockerfile`, installed with `cargo install --locked` when they are Rust tools; it is also the CI Linux image. A tool used only inside a nested build image stays in that image.
-- Targets that run Docker (`make windows`, AppImage/Flatpak fallbacks) need Docker-outside-of-Docker in both devcontainer.json files; nested `docker run -v` mounts go through `scripts/lib/docker-host-path.sh`.
+- Targets that run Docker (`make windows`, `make flatpak`, `make android-emulator`) need Docker-outside-of-Docker in both devcontainer.json files; nested `docker run -v` mounts go through `host_path` in `crates/sqyre-dev/src/build/docker.rs`.
 - The desktop, Android and CI Linux images are stages of one file, `.devcontainer/Dockerfile`, so one edit there updates them all, but only when they are rebuilt: after pulling a change to it, use **Rebuild Container** for a devcontainer. `sqyre-dev-android` is rebuilt by `make android-emulator` or `make android-image`.
-- A toolchain bump changes `rust-toolchain.toml`, `ARG RUST_VERSION` in `.devcontainer/Dockerfile` and `scripts/windows/Dockerfile`, and every `dtolnay/rust-toolchain@…` in `.github/workflows/main.yml` together.
+- A toolchain bump changes `rust-toolchain.toml`, `ARG RUST_VERSION` in `.devcontainer/Dockerfile` and `scripts/windows/Dockerfile`, and every `dtolnay/rust-toolchain@…` under `.github/` together.
 
 ---
 
@@ -206,7 +204,7 @@ make            # or: cargo build -p sqyre-app
 ./bin/sqyre
 ```
 
-For AppImage on the host, also install `appimage-builder`, `patchelf`, and `squashfs-tools`. For Flatpak, install `flatpak`, `flatpak-builder`, and `ostree` (and ensure user namespaces / bwrap work), or use the Docker fallback in `scripts/linux/packaging/flatpak/build-flatpak.sh`.
+For AppImage on the host, also install `appimage-builder`, `patchelf`, and `squashfs-tools`. `make flatpak` and `make windows` need only Docker.
 
 ---
 
