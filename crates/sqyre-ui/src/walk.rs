@@ -73,8 +73,8 @@ impl ShowCx<'_> {
     /// picked this frame.
     pub fn key_choice(&mut self, label: &str, current: &str) -> Option<String> {
         let options = key_options();
-        let (ui, rest) = self.split();
-        widgets::picker_frameless(ui, rest.textures, rest.theme, label, current, &options)
+        let (ui, mut rest) = self.split();
+        widgets::picker_frameless(ui, &mut rest, label, current, &options)
     }
 
     /// A field's pair choosing among `options`, showing `current`: the
@@ -86,8 +86,8 @@ impl ShowCx<'_> {
         options: &[crate::RefOption],
     ) -> Option<String> {
         self.field_pair(label, "", |cx| {
-            let (ui, rest) = cx.split();
-            widgets::picker_frameless(ui, rest.textures, rest.theme, label, current, options)
+            let (ui, mut rest) = cx.split();
+            widgets::picker_frameless(ui, &mut rest, label, current, options)
         })
     }
 
@@ -784,6 +784,16 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
 /// `text` in one line, offering variables after a `{` and leaving
 /// `reserve` for what follows it.
 fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reserve: f32) -> bool {
+    variable_text_response(cx, spec, text, reserve).changed()
+}
+
+/// [`variable_text`], for a caller that hangs a tooltip on it.
+fn variable_text_response(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    text: &mut String,
+    reserve: f32,
+) -> egui::Response {
     let names = cx.variable_names();
     let variables = widgets::Variables {
         names: &names,
@@ -813,7 +823,7 @@ fn recorded_key(
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    let (ui, rest) = cx.split();
+    let (ui, mut rest) = cx.split();
     let picked = ui
         .scope(|ui| {
             // In a pair that fills its columns the button stands at
@@ -822,7 +832,7 @@ fn recorded_key(
             if room > 0.0 {
                 ui.set_max_width(room);
             }
-            widgets::picker_frameless(ui, rest.textures, rest.theme, spec.label, current, options)
+            widgets::picker_frameless(ui, &mut rest, spec.label, current, options)
         })
         .inner;
     if cx.record_button(&format!("Record {}", spec.label), true, "") {
@@ -839,8 +849,8 @@ fn coord_edit(
     mut set: impl FnMut(&str),
 ) -> bool {
     let mut text = current.to_string();
-    let kind = match spec.kind {
-        sqyre_domain::FieldKind::Coord(kind) => sqyre_domain::EntityKind::Of(kind),
+    let entity = match spec.kind {
+        sqyre_domain::FieldKind::Coord(entity) => entity,
         _ => {
             let changed =
                 widgets::singleline_bounded_frameless(cx.ui(), spec.label, &mut text, 0.0);
@@ -850,6 +860,7 @@ fn coord_edit(
             return changed;
         }
     };
+    let kind = sqyre_domain::EntityKind::Of(entity);
     let options = cx.ref_options(kind);
     let mut changed;
     let slot;
@@ -862,10 +873,16 @@ fn coord_edit(
         }
     }
     let reserve = widgets::bare_icon_width(cx.ui()) * 2.0;
-    changed = variable_text(cx, spec, &mut text, reserve);
+    let editor = variable_text_response(cx, spec, &mut text, reserve);
+    changed = editor.changed();
     {
-        let (ui, rest) = cx.split();
-        slot = widgets::picker_slot(ui, rest.textures, rest.theme, spec.label, &options);
+        let (ui, mut rest) = cx.split();
+        // What the box names now, typed or not, is what it pictures.
+        if editor.contains_pointer() {
+            let place = crate::PlaceRef::parse(entity, &text);
+            widgets::place_tip::place_tip(ui, &mut rest, &editor, place.as_ref());
+        }
+        slot = widgets::picker_slot(ui, &mut rest, spec.label, &options);
     }
     pick_button(cx, "Pick", spec);
     if let Some(wire) = slot.hovered {
@@ -948,7 +965,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
     let mut remove_at = None;
     let mut record = false;
     {
-        let (ui, rest) = cx.split();
+        let (ui, mut rest) = cx.split();
         widgets::keys_row(ui, |ui| {
             for (index, key) in value.iter().enumerate() {
                 let row_label = format!("{} {}", spec.label, index + 1);
@@ -957,9 +974,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                 }
             }
             let options = key_options();
-            if let Some(wire) =
-                widgets::picker(ui, rest.textures, rest.theme, spec.label, "", &options)
-            {
+            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", &options) {
                 if let Some(key) = Key::try_parse(&wire) {
                     value.push(key);
                     changed = true;
@@ -1099,15 +1114,8 @@ fn monitor_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut MonitorSlot) 
         .iter()
         .map(|monitor| RefOption::new(named(monitor), monitor.slot.get().to_string()))
         .collect();
-    let (ui, rest) = cx.split();
-    let picked = widgets::picker_frameless(
-        ui,
-        rest.textures,
-        rest.theme,
-        spec.label,
-        &current,
-        &options,
-    );
+    let (ui, mut rest) = cx.split();
+    let picked = widgets::picker_frameless(ui, &mut rest, spec.label, &current, &options);
     let monitor = picked.and_then(|wire| {
         let mut slots = monitors.iter().map(|monitor| monitor.slot);
         slots.find(|slot| slot.get().to_string() == wire)

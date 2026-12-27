@@ -42,6 +42,9 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - Opening a search area or a point, or choosing cells in a run's Prompt, looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. No look starts while a macro runs, unless its Prompt is waiting.
 - A look that fails says why, keeps the last picture, and is not tried again until it is asked for. For a monitor that is not connected there is no picture, never another monitor's screen.
 - The area's saved example image, when it has one, is painted inside the box. Once the box is moved or resized the screen shows there instead, since the saved image is of the saved place.
+- A tooltip pictures a point or a search area the same way, without handles, with the point's coordinates or the area's size beside it; an area's chosen cells are filled in. An area with a saved example image, and no cells chosen, shows that image instead and needs no look. Several places of one action stand under each other. A variable, a place that is not there, and one with an expression for a coordinate have no picture.
+- Pointing at a place looks at its monitor when nothing has yet; the forms and every tooltip share that look.
+- The box around an area and the marker on a point blink, half a second on and half a second off, in the forms and in tooltips. They start on when the preview opens and whenever the place changes, so one being dragged stays in sight. The grid, the chosen cells and the drag handles do not blink.
 - The view stands still while the box or the point is dragged, and follows it afterwards. A drag that starts beside the box moves nothing.
 
 ### Search-area cells
@@ -160,6 +163,12 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-ui/src/test.rs::a_drag_from_beside_the_search_area_moves_nothing`
 - the one where a point at 1000, 500 on a 1920×1080 monitor is shown and the preview is clicked over 1100, 400 → the screen lies under the marker, and the point is at 1100, 400
   `Test: crates/sqyre-ui/src/test.rs::a_point_is_placed_on_the_screen_shown_close_up`
+- the one where point Spot, areas Zone and Shot, and two of Zone's cells are each named, and Shot has a saved image → pointing at Shot shows the image and looks at nothing; pointing at Zone looks at its monitor and shows it close up; the cells are filled in; Spot shows its marker and "1000, 500" from an option, a label, a field's box and an action; a place that is not there and `{where}` show nothing
+  `Test: crates/sqyre-ui/src/test.rs::whatever_names_a_place_pictures_it_in_its_tooltip`
+- the one where an area is pointed at, and one is open in its form, for two seconds → each box is there half the time, once a second, and is there when the tooltip opens again
+  `Test: crates/sqyre-ui/src/test.rs::a_places_marker_blinks_from_when_it_shows`
+- the one where the look a tooltip needs fails → the area is drawn without a screen, and it says why
+  `Test: crates/sqyre-ui/src/test.rs::a_place_tooltip_says_why_there_is_no_screen`
 - the one where that point is dragged on through three places → it ends on the pixel under the pointer, the view having stood still
   `Test: crates/sqyre-ui/src/test.rs::a_dragged_point_follows_the_pointer`
 - the one where point Spot is opened → its monitor is looked at

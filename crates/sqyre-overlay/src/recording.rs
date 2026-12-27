@@ -26,12 +26,11 @@ use sqyre_ports::outline_geometry::{MarkFill, MARKER_CAP};
 #[cfg(target_os = "linux")]
 use sqyre_ports::CursorSource;
 use sqyre_ports::{CaptureError, CaptureSession, DesktopRect, MonitorLayout};
+use sqyre_theme::Blink;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
-#[cfg(target_os = "linux")]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[cfg(target_os = "linux")]
 use crate::kept_marks::InputCover;
@@ -55,6 +54,55 @@ pub struct RecordingSync<'a> {
     pub recorded_points: &'a [(i32, i32)],
     /// Rectangles to fill, see-through (desktop pixels).
     pub filled: &'a [DesktopRect],
+}
+
+/// The blinking of the marks on the desktop.
+struct MarkBlink {
+    clock: Instant,
+    outline: Blink<DesktopRect>,
+    /// By how many points there are and the last one.
+    points: Blink<(usize, (i32, i32))>,
+}
+
+/// Which marks show now, and how long until that changes; `None` when
+/// nothing blinks.
+#[derive(Debug, PartialEq, Eq)]
+struct Lit {
+    outline: bool,
+    points: bool,
+    left: Option<Duration>,
+}
+
+impl MarkBlink {
+    fn new() -> Self {
+        Self {
+            clock: Instant::now(),
+            outline: Blink::default(),
+            points: Blink::default(),
+        }
+    }
+
+    /// At `now` on the clock, with `outlined` and `points` marked.
+    fn at(&mut self, now: Duration, outlined: Option<DesktopRect>, points: &[(i32, i32)]) -> Lit {
+        let outline = outlined.map(|rect| self.outline.at(now, rect));
+        if outline.is_none() {
+            self.outline = Blink::default();
+        }
+        let last = points.last().map(|last| (points.len(), *last));
+        let points = last.map(|last| self.points.at(now, last));
+        if points.is_none() {
+            self.points = Blink::default();
+        }
+        Lit {
+            outline: outline.is_none_or(|(lit, _)| lit),
+            points: points.is_none_or(|(lit, _)| lit),
+            left: outline
+                .into_iter()
+                .chain(points)
+                .map(|(_, left)| left)
+                .min(),
+        }
+    }
 }
 
 /// The mouse-owning grab, as the policy drives it.
@@ -168,6 +216,7 @@ pub struct RecordingOverlay {
     #[cfg(target_os = "linux")]
     last_desktop_sample: Option<Instant>,
     logged_macro_ptr: bool,
+    blink: MarkBlink,
 }
 
 impl RecordingOverlay {
@@ -264,14 +313,16 @@ impl RecordingOverlay {
             #[cfg(target_os = "linux")]
             last_desktop_sample: None,
             logged_macro_ptr: false,
+            blink: MarkBlink::new(),
         }
     }
 
     /// Call every frame while the app runs: arm/poll the grab or cover,
     /// paint the rubber-band (selection, preview, or pinned find),
     /// mark recorded points, fill picked cells, sample the macro pointer, and keep the
-    /// wake poller nudging while anything records.
-    pub fn sync(&mut self, input: RecordingSync<'_>) {
+    /// wake poller nudging while anything records. Returns how long until
+    /// a blinking mark changes, when there is one: call again by then.
+    pub fn sync(&mut self, input: RecordingSync<'_>) -> Option<Duration> {
         let screen_click = input.screen_click;
         let was_recording =
             screen_click.is_armed() || input.recording.is_some_and(|r| r.is_armed());
@@ -289,27 +340,38 @@ impl RecordingOverlay {
             (self.wake)();
         }
         let selection = screen_click.draft().and_then(|d| d.area());
-        let rect = selection.or(input.preview).or(input.pinned_find);
+        // The block under a drag stays lit; what only says where a place is
+        // blinks.
+        let marked = input.preview.or(input.pinned_find);
+        let blinking = marked.filter(|_| selection.is_none());
+        let now = self.blink.clock.elapsed();
+        let lit = self.blink.at(now, blinking, input.recorded_points);
+        let rect = selection.or(marked);
 
         #[cfg(target_os = "linux")]
         if self.cover.is_some() {
             // Skip rubber-band paint once the gesture finished — closing
             // the cover destroys it; a clear blit here only stalls.
             if recording {
-                self.apply_cover_rect(rect);
+                self.apply_cover_rect(rect.filter(|_| lit.outline));
             }
         } else {
-            self.apply_outline(rect);
+            self.apply_outline(rect, lit.outline);
         }
         #[cfg(not(target_os = "linux"))]
-        self.apply_outline(rect);
+        self.apply_outline(rect, lit.outline);
 
         if let Some(recording) = input.recording {
             if recording.is_armed() {
                 self.sample_macro_pointer(recording);
             }
         }
-        self.sync_point_markers(input.recorded_points);
+        let points = if lit.points {
+            input.recorded_points
+        } else {
+            &[]
+        };
+        self.sync_point_markers(points);
         self.sync_fills(input.filled);
 
         if recording {
@@ -333,6 +395,7 @@ impl RecordingOverlay {
                 }
             }
         }
+        lit.left
     }
 
     /// Dispatch: Wayland cover owns selection where the X11 grab would
@@ -551,7 +614,7 @@ impl RecordingOverlay {
         );
     }
 
-    fn apply_outline(&mut self, rect: Option<DesktopRect>) {
+    fn apply_outline(&mut self, rect: Option<DesktopRect>, lit: bool) {
         let Some(rect) = rect else {
             if let Some(outline) = self.outline.as_mut() {
                 if outline.is_active() {
@@ -564,6 +627,7 @@ impl RecordingOverlay {
         self.ensure_outline();
         if let Some(outline) = self.outline.as_mut() {
             outline.set_rect(rect.x, rect.y, rect.right(), rect.bottom());
+            outline.light(lit);
         }
     }
 
@@ -853,6 +917,28 @@ mod tests {
         let _ = screen_click.on_escape();
         overlay.sync(sync_input(&screen_click, None));
         assert!(!holds.held(), "the pick is over");
+    }
+
+    #[test]
+    fn marks_blink_apart_and_say_when_they_change() {
+        let ms = Duration::from_millis;
+        let mut blink = MarkBlink::new();
+        let lit = |outline, points, left: Option<u64>| Lit {
+            outline,
+            points,
+            left: left.map(ms),
+        };
+        let place = Some(DesktopRect::new(10, 20, 100, 200));
+        assert_eq!(blink.at(ms(0), None, &[]), lit(true, true, None));
+        assert_eq!(blink.at(ms(100), place, &[]), lit(true, true, Some(500)));
+        let one = [(5, 6)];
+        assert_eq!(blink.at(ms(400), place, &one), lit(true, true, Some(200)));
+        assert_eq!(blink.at(ms(700), place, &one), lit(false, true, Some(200)));
+        let two = [(5, 6), (7, 8)];
+        assert_eq!(blink.at(ms(1000), place, &two), lit(false, true, Some(100)));
+        // The place leaves while it is out, and comes back showing.
+        assert_eq!(blink.at(ms(1050), None, &[]), lit(true, true, None));
+        assert_eq!(blink.at(ms(1060), place, &[]), lit(true, true, Some(500)));
     }
 
     #[test]

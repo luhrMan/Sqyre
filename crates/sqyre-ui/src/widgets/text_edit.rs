@@ -80,18 +80,21 @@ pub(crate) struct Variables<'a> {
 }
 
 /// [`singleline_bounded_frameless`] whose `{variable}` references are
-/// chips, offering the known ones after a `{`.
+/// chips, offering the known ones after a `{`. Picking one changes it.
 pub(crate) fn singleline_bounded_frameless_with_var_completion(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
     reserve: f32,
     variables: Variables<'_>,
-) -> bool {
+) -> egui::Response {
     let width = Width::Hug(reserve);
-    let response = singleline_sized(ui, label, value, width, None, Some(variables), false);
+    let mut response = singleline_sized(ui, label, value, width, None, Some(variables), false);
     let completion = super::var_completion_menu(ui, &response, value, variables.names);
-    response.changed() || completion.picked
+    if completion.picked {
+        response.mark_changed();
+    }
+    response
 }
 
 /// What the entry box of a list offers while an entry is typed.

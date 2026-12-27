@@ -13,6 +13,7 @@ use sqyre_ui::{name_matches, Path, ProblemMark, SortDir};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
+use crate::catalog::place_named;
 use crate::core::Core;
 use crate::view::data::{
     program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
@@ -217,6 +218,7 @@ impl Lists {
             path: entity.path(program_id),
             label: name.to_string(),
             problem: None,
+            place: place_named(kind, program_name, name),
         };
         self.open.entities = match kind {
             ProgramEntityKind::Item => {

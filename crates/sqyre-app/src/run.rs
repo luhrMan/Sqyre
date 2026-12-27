@@ -306,16 +306,21 @@ fn build_prompt_questions(questions: &[PromptQuestion], core: &Core) -> Vec<Prom
 /// The answers a question of `kind` offers, each a `Program~Name`.
 fn prompt_options(kind: PromptQuestionKind, core: &Core) -> Vec<RefOption> {
     let library = core.library.handle.library();
-    let named_by_wire = |wire: String| RefOption::new(wire.clone(), wire);
+    let named_by_wire = |kind: ProgramEntityKind| {
+        move |wire: String| {
+            let place = sqyre_ui::PlaceRef::parse(kind, &wire);
+            RefOption::new(wire.clone(), wire).with_place(place)
+        }
+    };
     match kind {
         PromptQuestionKind::Text => Vec::new(),
         PromptQuestionKind::Point => recorded_refs(library, |at| &at.points)
             .into_iter()
-            .map(named_by_wire)
+            .map(named_by_wire(ProgramEntityKind::Point))
             .collect(),
         PromptQuestionKind::SearchArea => recorded_refs(library, |at| &at.search_areas)
             .into_iter()
-            .map(named_by_wire)
+            .map(named_by_wire(ProgramEntityKind::SearchArea))
             .collect(),
         PromptQuestionKind::Item => core.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item)),
         PromptQuestionKind::Atlas => {

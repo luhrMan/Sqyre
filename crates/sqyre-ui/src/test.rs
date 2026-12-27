@@ -877,6 +877,7 @@ pub(crate) mod tests {
                 else_visible: false,
                 pills: Vec::new(),
                 tip: Vec::new(),
+                places: Vec::new(),
                 targets_tip: Vec::new().into(),
                 program_icon: icon,
             }
@@ -984,18 +985,21 @@ pub(crate) mod tests {
                     hint: "Macro".into(),
                     icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
+                    place: None,
                 },
                 crate::PaletteRowView {
                     label: "Fish".into(),
                     hint: "Macro".into(),
                     icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
+                    place: None,
                 },
                 crate::PaletteRowView {
                     label: "Feed".into(),
                     hint: "Macro".into(),
                     icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
+                    place: None,
                 },
             ];
             let outcome = cx.palette(
@@ -2486,7 +2490,14 @@ pub(crate) mod tests {
     impl View for MenuRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let path = Path::macro_(self.id);
-            let outcome = cx.menu_row(&path, "Farm", false, sqyre_domain::EntityKind::Macro, &[]);
+            let outcome = cx.menu_row(
+                &path,
+                "Farm",
+                false,
+                sqyre_domain::EntityKind::Macro,
+                &[],
+                None,
+            );
             if outcome.clicked {
                 cx.intent(Intent::Select(path));
             }
@@ -2948,6 +2959,19 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// The outlines drawn in the accent colour once a blinking one shows.
+    fn outlines_when_lit<A: App>(harness: &mut Harness<A>) -> Vec<egui::epaint::RectShape> {
+        // One blink is four steps.
+        let mut step = || {
+            harness.run_steps(1);
+            accent_outlines(harness)
+        };
+        let most = (0..4).map(|_| step().len()).max().unwrap_or_default();
+        let mut lit = (0..4).map(|_| step());
+        let lit = lit.find(|outlines| outlines.len() == most);
+        lit.expect("it comes back")
+    }
+
     /// The box is a hairline around the area alone, over the screen
     /// around it; the view stands still while the box is dragged and
     /// follows it afterwards (data-editor-forms.md).
@@ -2964,8 +2988,8 @@ pub(crate) mod tests {
         // A quarter of 400 on either side, and at least 320 down.
         let shown = (600, 320);
         let at = |x: i32, y: i32| canvas_point(canvas, shown, x - 700, y - 340);
-        let outline = |harness: &Harness<TestApp<SearchAreaRoot>>| {
-            let outlines = accent_outlines(harness);
+        let outline = |harness: &mut Harness<TestApp<SearchAreaRoot>>| {
+            let outlines = outlines_when_lit(harness);
             let [outline] = outlines.as_slice() else {
                 panic!("one box, got {}", outlines.len());
             };
@@ -2979,7 +3003,7 @@ pub(crate) mod tests {
             );
         };
         let start = egui::Rect::from_two_pos(at(800, 400), at(1200, 600));
-        near(outline(&harness), start);
+        near(outline(&mut harness), start);
         audit_shot(&mut harness, "search-area-close-up");
 
         let event = |harness: &mut Harness<TestApp<SearchAreaRoot>>, event: egui::Event| {
@@ -2999,10 +3023,10 @@ pub(crate) mod tests {
         assert_eq!(harness.state().area.left_x, ScalarValue::Int(850));
         harness.run_steps(1);
         let moved = egui::Rect::from_two_pos(at(850, 400), at(1250, 600));
-        near(outline(&harness), moved);
+        near(outline(&mut harness), moved);
         event(&mut harness, press(false, to));
         harness.run_steps(1);
-        near(outline(&harness), start);
+        near(outline(&mut harness), start);
     }
 
     /// A drag that starts beside the box moves nothing, even after one
@@ -3072,6 +3096,222 @@ pub(crate) mod tests {
         harness.run_steps(1);
         let rect = harness.label_rect("Point").expect("canvas renders");
         (harness, rect)
+    }
+
+    /// What names a place, each in its own kind of widget.
+    struct PlacesRoot {
+        options: Vec<crate::RefOption>,
+        rows: Vec<crate::widgets::tree::TreeRow>,
+        action: sqyre_domain::ActionKind,
+    }
+
+    impl View for PlacesRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            for option in &self.options {
+                cx.option_row_outcome(option, false);
+            }
+            cx.place_text("Member", self.options[0].place.as_ref());
+            cx.form(&mut self.action);
+            cx.tree_view(&self.rows, &[], &Default::default());
+        }
+    }
+
+    /// Game's point Spot, its search area Zone, its pictured area Shot and
+    /// some of Zone's cells, on a 1920×1080 monitor.
+    fn places_harness() -> Harness<TestApp<PlacesRoot>> {
+        use sqyre_domain::{
+            kind, ActionKind, ActionType, CoordRef, EntityName, MonitorSlot, ProgramEntityKind,
+        };
+        let (area, point) = (ProgramEntityKind::SearchArea, ProgramEntityKind::Point);
+        let named = |kind, wire: &str| {
+            crate::RefOption::new(wire, wire).with_place(crate::PlaceRef::parse(kind, wire))
+        };
+        let options = vec![
+            named(point, "Game~Spot"),
+            named(area, "Game~Zone"),
+            named(area, "Game~Shot"),
+            named(area, "Game~Zone@1,1-1,2"),
+            named(area, "Game~Gone"),
+            named(area, "{where}"),
+        ];
+        let mut rows = tree_app().view.rows;
+        rows[1].tip = vec![("Action".into(), "Wait".into())];
+        rows[1].places = vec![
+            options[0].place.clone().expect("a point"),
+            options[1].place.clone().expect("an area"),
+        ];
+        let mut action = ActionKind::blank(ActionType::Move);
+        if let ActionKind::Move(moved) = &mut action {
+            moved.point = CoordRef::parse("Game~Spot");
+        }
+        let mut app = TestApp::new(PlacesRoot {
+            options,
+            rows,
+            action,
+        });
+        let mut geometries = crate::CoordGeometries::new();
+        let program = EntityName::<kind::Program>::new("Game");
+        let monitor_size = (1920, 1080);
+        geometries.insert_point(
+            &program,
+            &EntityName::<kind::Point>::new("Spot"),
+            crate::PointGeometry {
+                monitor: MonitorSlot::FIRST,
+                monitor_size,
+                scale: 1.0,
+                point: (1000, 500),
+            },
+        );
+        for (name, image) in [("Zone", None), ("Shot", Some(&ONE_PIXEL_PNG[..]))] {
+            geometries.insert_area(
+                &program,
+                &EntityName::<kind::SearchArea>::new(name),
+                crate::AreaGeometry {
+                    monitor: MonitorSlot::FIRST,
+                    monitor_size,
+                    scale: 1.0,
+                    rect: (800, 400, 1200, 600),
+                    grid: (2, 4),
+                    image: image.map(std::sync::Arc::from),
+                },
+            );
+        }
+        app.cx.set_library(crate::view::LibraryCx {
+            geometries,
+            ..Default::default()
+        });
+        let mut harness = Harness::with_size(app, [900.0, 800.0]);
+        harness.run_steps(2);
+        harness
+    }
+
+    /// How many boxes the tooltip draws in the accent colour when its
+    /// blinking one shows, which it does afterwards.
+    fn pictured_boxes(harness: &mut Harness<TestApp<PlacesRoot>>, row: &str) -> usize {
+        outlines_when_lit(harness);
+        boxes_now(harness, row)
+    }
+
+    /// How many boxes the tooltip draws in the accent colour now: all but
+    /// the hovered row's own.
+    fn boxes_now(harness: &Harness<TestApp<PlacesRoot>>, row: &str) -> usize {
+        let [left, top, right, bottom] = harness.label_rect(row).expect("the row shows");
+        let row = egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom));
+        let boxes = accent_outlines(harness).into_iter();
+        boxes
+            .filter(|outline| !outline.rect.contains(row.center()))
+            .count()
+    }
+
+    /// Whatever names a point or a search area pictures it in its tooltip
+    /// (lists.md): over the last look at its monitor, which is asked for,
+    /// or as its saved image, which needs none.
+    #[test]
+    fn whatever_names_a_place_pictures_it_in_its_tooltip() {
+        let first = sqyre_domain::MonitorSlot::FIRST;
+        let look = Intent::Look(first);
+        let mut harness = places_harness();
+        harness.hover_label("Game~Shot");
+        harness.run();
+        assert!(harness.has_label("1×1 px"), "its saved image");
+        assert_eq!(
+            pictured_boxes(&mut harness, "Game~Shot"),
+            0,
+            "and only that"
+        );
+        for nowhere in ["Game~Gone", "{where}"] {
+            harness.hover_label(nowhere);
+            harness.run();
+            assert!(!harness.has_label_contains(" px"), "{nowhere} is nowhere");
+        }
+        assert!(!harness.state().intents.contains(&look), "none needed yet");
+
+        harness.hover_label("Game~Zone");
+        harness.run();
+        assert!(
+            harness.state().intents.contains(&look),
+            "looks at its monitor"
+        );
+        let looks = vec![(first, patterned_look((1920, 1080)))];
+        harness.state_mut().cx.set_monitor_looks(looks);
+        harness.run_steps(2);
+        assert!(harness.has_label("400×200 px"));
+        assert_eq!(pictured_boxes(&mut harness, "Game~Zone"), 1, "the area");
+        audit_shot(&mut harness, "area-tooltip");
+        harness.hover_label("Game~Zone@1,1-1,2");
+        harness.run();
+        let boxes = pictured_boxes(&mut harness, "Game~Zone@1,1-1,2");
+        assert_eq!(boxes, 3, "the area and two cells");
+
+        for spot in ["Game~Spot", "Member", "Point"] {
+            harness.hover_label("Game~Gone");
+            harness.run();
+            assert!(!harness.has_label("1000, 500"), "gone before {spot}");
+            // The field's icon and its box share the field's name.
+            let widest = |a: &[f32; 4], b: &[f32; 4]| (a[2] - a[0]).total_cmp(&(b[2] - b[0]));
+            let rects = harness.label_rects(spot).into_iter();
+            let rect = rects.max_by(widest).expect("it shows");
+            let centre = egui::pos2((rect[0] + rect[2]) / 2.0, (rect[1] + rect[3]) / 2.0);
+            let moved = egui::Event::PointerMoved(centre);
+            harness.inner.input_mut().events.push(moved);
+            harness.run();
+            assert!(harness.has_label("1000, 500"), "{spot}");
+        }
+        audit_shot(&mut harness, "point-tooltip");
+
+        harness.hover_label("Wait");
+        harness.run();
+        assert!(harness.has_label("1000, 500") && harness.has_label("400×200 px"));
+        audit_shot(&mut harness, "action-places-tooltip");
+    }
+
+    /// The box around a place goes out and comes back, in a tooltip as in
+    /// its form, and shows when either opens (data-editor-forms.md).
+    #[test]
+    fn a_places_marker_blinks_from_when_it_shows() {
+        let mut places = places_harness();
+        places.hover_label("Game~Zone");
+        places.run();
+        let (mut form, _) = area_harness((800, 400, 1200, 600), (1920, 1080));
+        assert_eq!(accent_outlines(&form).len(), 1, "it opens showing");
+        // A step is a quarter of a second, and it blinks once a second.
+        let (mut tip, mut canvas) = (Vec::new(), Vec::new());
+        for _ in 0..8 {
+            places.run_steps(1);
+            form.run_steps(1);
+            tip.push(boxes_now(&places, "Game~Zone"));
+            canvas.push(accent_outlines(&form).len());
+        }
+        for shown in [&tip, &canvas] {
+            assert_eq!(shown.iter().sum::<usize>(), 4, "half the time: {shown:?}");
+            assert_eq!(shown[..4], shown[4..], "every second");
+        }
+        // Away for a while, then back.
+        places.hover_label("Game~Gone");
+        places.run_steps(3);
+        places.hover_label("Game~Zone");
+        let opened = (0..8).find_map(|_| {
+            places.run_steps(1);
+            let open = places.has_label("400×200 px");
+            open.then(|| boxes_now(&places, "Game~Zone"))
+        });
+        assert_eq!(opened, Some(1), "it opens showing again");
+    }
+
+    /// A look that failed says why under the place, drawn without a screen.
+    #[test]
+    fn a_place_tooltip_says_why_there_is_no_screen() {
+        let mut harness = places_harness();
+        let failed = crate::MonitorLook {
+            picture: None,
+            error: Some("monitor 1 is not connected".into()),
+        };
+        let looks = vec![(sqyre_domain::MonitorSlot::FIRST, failed)];
+        harness.state_mut().cx.set_monitor_looks(looks);
+        harness.hover_label("Game~Zone");
+        harness.run();
+        assert_eq!(pictured_boxes(&mut harness, "Game~Zone"), 1);
+        assert!(harness.has_label("monitor 1 is not connected"));
     }
 
     /// Monitor lists the connected monitors with their sizes; a saved one
@@ -3393,11 +3633,11 @@ pub(crate) mod tests {
     #[test]
     fn cells_outside_the_grid_are_not_drawn() {
         use sqyre_domain::CellSelection;
-        let (harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 1, 10)));
+        let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 1, 10)));
         let rect = rect.expect("cell canvas renders");
         let at = |x: i32, y: i32| canvas_point(rect, (200, 100), x, y);
         let area = egui::Rect::from_two_pos(at(0, 0), at(80, 60)).expand(0.5);
-        let outlines = accent_outlines(&harness);
+        let outlines = outlines_when_lit(&mut harness);
         assert_eq!(outlines.len(), 5, "the area and its row of four cells");
         for outline in outlines {
             assert!(area.contains_rect(outline.rect), "{:?}", outline.rect);

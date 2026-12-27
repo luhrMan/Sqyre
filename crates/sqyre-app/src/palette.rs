@@ -6,7 +6,7 @@ mod tests;
 use sqyre_domain::ProgramEntityKind;
 use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
 
-use crate::catalog::item_icon;
+use crate::catalog::{item_icon, place_named};
 use crate::core::LibraryData;
 use crate::data::entities::entities_of;
 use crate::data::lists::active_bucket;
@@ -63,6 +63,7 @@ impl Palette {
                     hint: hint.to_string(),
                     icon,
                     saved_icon: None,
+                    place: None,
                 },
                 asks,
                 jump: false,
@@ -152,6 +153,7 @@ impl Palette {
                     hint: "Macro".into(),
                     icon: ActionIconSpec::Glyph(glyph::PLAY),
                     saved_icon: None,
+                    place: None,
                 },
                 asks: on(PageKind::Macros, [Request::Select(Path::macro_(id))]),
                 jump: true,
@@ -168,6 +170,7 @@ impl Palette {
                     hint: "Program".into(),
                     icon: DataTab::Programs.icon(),
                     saved_icon: program_icon.clone(),
+                    place: None,
                 },
                 asks: on(PageKind::Data, [Request::Select(program_path(program_id))]),
                 jump: true,
@@ -189,6 +192,7 @@ impl Palette {
                             hint: format!("{} · {program_name}", kind.spec().title),
                             icon: entity.tab().icon(),
                             saved_icon: icon.or_else(|| program_icon.clone()),
+                            place: place_named(kind, program_name, name),
                         },
                         asks: on(PageKind::Data, [Request::Select(entity.path(program_id))]),
                         jump: true,

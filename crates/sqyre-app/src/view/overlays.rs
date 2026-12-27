@@ -294,7 +294,10 @@ impl RunPromptView<'_> {
                     }
                     PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
                         for option in &question.options {
-                            if cx.selectable_row(&option.label, *answer == option.wire) {
+                            if cx
+                                .option_row_outcome(option, *answer == option.wire)
+                                .clicked
+                            {
                                 *answer = option.wire.clone();
                             }
                         }
@@ -302,7 +305,7 @@ impl RunPromptView<'_> {
                     PromptQuestionKind::SearchArea => {
                         for option in &question.options {
                             let base = answer.split_once('@').map_or(&**answer, |(base, _)| base);
-                            if cx.selectable_row(&option.label, base == option.wire) {
+                            if cx.option_row_outcome(option, base == option.wire).clicked {
                                 *answer = option.wire.clone();
                             }
                         }

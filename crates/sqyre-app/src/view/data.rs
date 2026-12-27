@@ -7,8 +7,8 @@ use sqyre_domain::{
 use sqyre_persist::Draft;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, HeatmapStampMap, ImageKind, ImageView, ImageViewState, Intent,
-    MaskEditor, MatchCheckView, Path, PointEditor, ProblemMark, ProcessIconView, RefOption,
-    Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
+    MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, ProcessIconView,
+    RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -291,6 +291,8 @@ pub struct DataEntityRow {
     pub path: Path,
     pub label: String,
     pub problem: Option<ProblemMark>,
+    /// The point or search area it is, for its tooltip.
+    pub place: Option<PlaceRef>,
 }
 
 /// The Data Editor page: program list left (editor tabs at its
@@ -514,7 +516,14 @@ impl View for DataCenterView<'_> {
             let row = &rows[index];
             let is_selected = selected.as_ref() == Some(&row.path);
             let outcome = cx.marked_row(row.problem.as_ref(), |cx| {
-                cx.menu_row(&row.path, &row.label, is_selected, kind, &images_of(row))
+                cx.menu_row(
+                    &row.path,
+                    &row.label,
+                    is_selected,
+                    kind,
+                    &images_of(row),
+                    row.place.as_ref(),
+                )
             });
             if outcome.clicked {
                 cx.intent(Intent::Select(row.path.clone()));
@@ -923,6 +932,7 @@ impl View for ItemFormView<'_> {
                         Some(row.id) == self.selected_variant,
                         EntityKind::Variant,
                         &row.images,
+                        None,
                     );
                     if outcome.clicked {
                         cx.intent(Intent::Select(row.path.clone()));
@@ -991,6 +1001,16 @@ pub struct AtlasCandidateRow {
     pub label: String,
     pub target: AtlasTarget,
     pub entity_path: Path,
+    /// What it is, for its tooltip.
+    pub place: Option<PlaceRef>,
+}
+
+/// One atlas member's entity path (its Edit target), `None` when it
+/// resolves to nothing here, and what it is, for its tooltip.
+#[derive(Clone, Debug)]
+pub struct AtlasMemberRow {
+    pub entity_path: Option<Path>,
+    pub place: Option<PlaceRef>,
 }
 
 /// Right, Atlases tab: the atlas's name row, its members (toggle,
@@ -1001,9 +1021,8 @@ pub struct AtlasFormView<'a> {
     pub name: NameRowView<'a>,
     pub draft: &'a mut Draft<Atlas>,
     pub dirty: bool,
-    /// Each member's entity path (its Edit target), parallel to the
-    /// draft's members; `None` when it resolves to nothing here.
-    pub member_paths: &'a [Option<Path>],
+    /// Parallel to the draft's members.
+    pub members: &'a [AtlasMemberRow],
     pub candidates: &'a [AtlasCandidateRow],
 }
 
@@ -1020,9 +1039,11 @@ impl View for AtlasFormView<'_> {
             for (index, member) in draft.value.members.iter_mut().enumerate() {
                 let state = if member.enabled { "" } else { " (off)" };
                 let label = format!("{}{state}", member.target);
-                let edit_path = self.member_paths.get(index).cloned().flatten();
+                let row = self.members.get(index);
+                let edit_path = row.and_then(|row| row.entity_path.clone());
+                let place = row.and_then(|row| row.place.as_ref());
                 cx.horizontal(|cx| {
-                    cx.text(&label);
+                    cx.place_text(&label, place);
                     let toggle = if member.enabled { "Disable" } else { "Enable" };
                     if cx.icon_button(ActionIconSpec::Glyph(glyph::CHECK), toggle) {
                         member.enabled = !member.enabled;
@@ -1060,7 +1081,7 @@ impl View for AtlasFormView<'_> {
             let mut added: Option<AtlasTarget> = None;
             for candidate in self.candidates {
                 cx.horizontal(|cx| {
-                    cx.text(&candidate.label);
+                    cx.place_text(&candidate.label, candidate.place.as_ref());
                     if cx.icon_button_kind(
                         ActionIconSpec::Glyph(glyph::PLUS),
                         &format!("Add {}", candidate.label),

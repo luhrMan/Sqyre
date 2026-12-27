@@ -6,6 +6,7 @@
 //! from a [`Theme`].
 
 pub mod app_icon;
+mod blink;
 /// Brand-"S" spinner geometry, owned here as data (Decision 7).
 pub mod brand_s;
 mod color;
@@ -14,6 +15,7 @@ mod palette;
 mod scale;
 mod text;
 
+pub use blink::Blink;
 pub use color::{Color, Tint, TEXT_ON_LIGHT, TEXT_STRONG};
 pub use overlay::OverlayMetrics;
 pub use palette::{ActionPastels, ChipColors, OverlayChrome, Palette, BRAND_CREAM, BRAND_GOLD};

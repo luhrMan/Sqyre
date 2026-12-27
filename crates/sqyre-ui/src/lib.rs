@@ -58,6 +58,7 @@ pub use widgets::list::{
 };
 pub use widgets::mask::{MaskEditor, MaskScrimState};
 pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};
+pub use widgets::place_tip::PlaceRef;
 pub use widgets::tree::{TreeMenuPick, TreeMove, TreeNode, TreeOutcome, TreeRow};
 pub use widgets::ButtonKind;
 

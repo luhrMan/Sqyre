@@ -13,7 +13,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Every action has a grip at its row's right end. Dragging the grip, with the mouse or a finger, moves the action, or every selected one when it is among them; a drag from anywhere else in the tree scrolls it ([layout.md](layout.md)) and changes nothing. An Else has no grip: it moves with its action.
 - An action's guide ([lists.md](lists.md)) is in its type badge's colour, and an Else's is in its action's.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
-- An action's row is its icon and its pills, with no other text; the tooltip's first line names the action's type. An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
+- An action's row is its icon and its pills, with no other text; the tooltip's first line names the action's type. Under its fields it pictures the points and search areas they name ([data-editor-forms.md](data-editor-forms.md#previews-of-places)). An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
@@ -125,6 +125,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
   `Test: crates/sqyre-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
+- the one where a Move goes to Game~Spot → its row's tooltip pictures that point
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::a_rows_places_are_those_its_fields_name`
 - the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → the form and the tree tooltip both show a `-holy` grid of Sword, a `+rare` grid of Gem, then both in search order, Gem included and Sword excluded
   `Test: crates/sqyre-app/src/macros/actions/targets/tests.rs::image_search_targets_tint_by_filter_inclusion`
 

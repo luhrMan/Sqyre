@@ -39,12 +39,12 @@ fn summaries_join_clauses_and_name_empty_needed_fields() {
             }
         })
     };
-    let (_, tip) = summary_params(&with_condition(MatchMode::All));
+    let (_, tip, _) = summary_params(&with_condition(MatchMode::All));
     assert!(
         tip.iter().any(|(_, v)| v == "a == 1 & b == 2"),
         "all clauses join with &: {tip:?}"
     );
-    let (_, tip) = summary_params(&with_condition(MatchMode::Any));
+    let (_, tip, _) = summary_params(&with_condition(MatchMode::Any));
     assert!(
         tip.iter().any(|(_, v)| v == "a == 1 | b == 2"),
         "any clauses join with |: {tip:?}"
@@ -55,7 +55,7 @@ fn summaries_join_clauses_and_name_empty_needed_fields() {
             w.mode = sqyre_domain::WaitMode::ContinueKey;
         }
     });
-    let (_, tip) = summary_params(&wait);
+    let (_, tip, _) = summary_params(&wait);
     assert!(
         tip.iter().any(|(_, v)| v == "Not set"),
         "an empty needed field tips Not set: {tip:?}"
@@ -80,7 +80,7 @@ fn an_empty_list_reads_not_set_or_is_left_out() {
         (set, "Assignments"),
         (without_clauses, "Clauses"),
     ] {
-        let (_, tip) = summary_params(&action);
+        let (_, tip, _) = summary_params(&action);
         let line = tip.iter().find(|(name, _)| name == label);
         let shown = line.map(|(_, value)| value.as_str());
         assert_eq!(shown, Some("Not set"), "{label}: {tip:?}");
@@ -89,9 +89,25 @@ fn an_empty_list_reads_not_set_or_is_left_out() {
     if let ActionKind::ForEachRow(rows) = &mut each.kind {
         rows.sources.clear();
     }
-    let (pills, tip) = summary_params(&each);
+    let (pills, tip, _) = summary_params(&each);
     assert!(!pills.iter().any(|pill| pill == "0"), "{pills:?}");
     assert!(!tip.iter().any(|(_, value)| value == "0"), "{tip:?}");
+}
+
+/// The place an action's field names goes with its row, for the row's
+/// tooltip to picture (lists.md).
+#[test]
+fn a_rows_places_are_those_its_fields_name() {
+    let mut moved = Action::new(ActionKind::blank(sqyre_domain::ActionType::Move));
+    let ActionKind::Move(to) = &mut moved.kind else {
+        panic!("a Move");
+    };
+    to.point = sqyre_domain::CoordRef::parse("Game~Spot");
+    let spot = sqyre_ui::PlaceRef::parse(sqyre_domain::ProgramEntityKind::Point, "Game~Spot");
+    let (_, _, places) = summary_params(&moved);
+    assert_eq!(places.into_iter().next(), spot);
+    let rows = build_tree_rows(&moved);
+    assert_eq!(rows[0].places.len(), 1);
 }
 
 #[test]

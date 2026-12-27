@@ -216,6 +216,8 @@ pub struct RefOption {
     pub images: crate::ItemVariants,
     /// What those images are of.
     pub image_kind: crate::ImageKind,
+    /// The point or search area it names, which its tooltip pictures.
+    pub place: Option<crate::PlaceRef>,
 }
 
 impl RefOption {
@@ -226,6 +228,7 @@ impl RefOption {
             saved_icon: None,
             images: Default::default(),
             image_kind: Default::default(),
+            place: None,
         }
     }
 
@@ -238,6 +241,12 @@ impl RefOption {
     /// What this option names has the saved `images`.
     pub fn with_images(mut self, images: crate::ItemVariants) -> Self {
         self.images = images;
+        self
+    }
+
+    /// This option names `place`.
+    pub fn with_place(mut self, place: Option<crate::PlaceRef>) -> Self {
+        self.place = place;
         self
     }
 
@@ -860,6 +869,13 @@ impl<'a> ShowCx<'a> {
         self.ui.label(text);
     }
 
+    /// [`Self::text`] naming a `place`, which its tooltip pictures.
+    pub fn place_text(&mut self, text: &str, place: Option<&crate::PlaceRef>) {
+        let (ui, mut rest) = self.split();
+        let label = ui.label(text);
+        widgets::place_tip::place_tip(ui, &mut rest, &label, place);
+    }
+
     /// Text painted with no accessible node of its own, beside
     /// the button that already names the row (a group header's
     /// caret): the header is heard once, from its button.
@@ -1207,20 +1223,12 @@ impl<'a> ShowCx<'a> {
     /// (`lists.md`): led by its saved icon, when it has one that
     /// decodes, with its images in the tooltip.
     pub fn option_row_outcome(&mut self, option: &RefOption, selected: bool) -> RowOutcome {
-        let (ui, rest) = self.split();
+        let (ui, mut rest) = self.split();
         let icon = option.saved_icon.as_deref();
         let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
         let response =
             widgets::list::list_row_icon_response(ui, &option.label, selected, tex, None);
-        widgets::icon_grid::image_tip(
-            ui,
-            rest.textures,
-            rest.theme,
-            &response,
-            None,
-            &option.images,
-            option.image_kind,
-        );
+        widgets::place_tip::option_tip(ui, &mut rest, &response, option);
         RowOutcome::of(&response, None)
     }
 
@@ -1302,7 +1310,8 @@ impl<'a> ShowCx<'a> {
     /// One selectable row with its row menu (the commands its kind
     /// allows there, built by the renderer): a secondary click or
     /// Shift+F10 on the focused row opens it; a pick emits
-    /// `Run(path, command)`. Its tooltip shows its saved `images`.
+    /// `Run(path, command)`. Its tooltip pictures its `place`, or else
+    /// shows its saved `images`.
     pub fn menu_row(
         &mut self,
         path: &Path,
@@ -1310,8 +1319,9 @@ impl<'a> ShowCx<'a> {
         selected: bool,
         kind: EntityKind,
         images: &[std::sync::Arc<[u8]>],
+        place: Option<&crate::PlaceRef>,
     ) -> RowOutcome {
-        self.menu_row_of(path, kind, images, |ui| {
+        self.menu_row_of(path, kind, images, place, |ui| {
             widgets::list::list_row_response(ui, label, selected)
         })
     }
@@ -1330,24 +1340,28 @@ impl<'a> ShowCx<'a> {
         let images = icon.map_or(&[][..], std::slice::from_ref);
         let (ui, rest) = self.split();
         let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        self.menu_row_of(path, EntityKind::Program, images, |ui| {
+        self.menu_row_of(path, EntityKind::Program, images, None, |ui| {
             widgets::list::list_row_icon_response(ui, label, selected, tex, count)
         })
     }
 
-    /// The `row` painted with its kind's menu and its images' tooltip.
+    /// The `row` painted with its kind's menu and the tooltip of its
+    /// `place` or `images`.
     fn menu_row_of(
         &mut self,
         path: &Path,
         kind: EntityKind,
         images: &[std::sync::Arc<[u8]>],
+        place: Option<&crate::PlaceRef>,
         row: impl FnOnce(&mut egui::Ui) -> egui::Response,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
-        let (ui, rest) = self.split();
+        let (ui, mut rest) = self.split();
         let row = row(ui);
-        let of = crate::ImageKind::of(kind);
-        widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images, of);
+        if !widgets::place_tip::place_tip(ui, &mut rest, &row, place) {
+            let of = crate::ImageKind::of(kind);
+            widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images, of);
+        }
         let outcome = widgets::list::with_row_menu(ui, rest.theme, path, &row, &items);
         if let Some(command) = outcome.command {
             rest.intents.push(Intent::Run(path.clone(), command));
@@ -1857,7 +1871,7 @@ impl<'a> ShowCx<'a> {
             if rows.is_empty() {
                 rest.at(ui, path.clone()).empty_list(query, "No commands");
             } else {
-                picked = widgets::palette::palette_rows(ui, rows, *selected, rest.textures);
+                picked = widgets::palette::palette_rows(ui, &mut rest, rows, *selected);
             }
         });
         if let Some(index) = picked {
@@ -2140,7 +2154,7 @@ impl<'a> ShowCx<'a> {
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();
         let known = self.known_variables();
-        let (ui, rest) = self.split();
+        let (ui, mut rest) = self.split();
         ui.push_id(path.clone(), |ui| {
             let tree = widgets::tree::TreeShown {
                 rows,
@@ -2148,7 +2162,7 @@ impl<'a> ShowCx<'a> {
                 known: &known,
                 run,
             };
-            widgets::tree_view(ui, rest.textures, rest.theme, &path, tree)
+            widgets::tree_view(ui, &mut rest, &path, tree)
         })
         .inner
     }
@@ -2289,6 +2303,8 @@ pub struct PaletteRowView {
     /// program it names or reaches into: painted in place of the
     /// glyph icon.
     pub saved_icon: Option<std::sync::Arc<[u8]>>,
+    /// The point or search area it jumps to, which its tooltip pictures.
+    pub place: Option<crate::PlaceRef>,
 }
 
 /// What the palette did this frame.

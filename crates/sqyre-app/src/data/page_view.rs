@@ -117,7 +117,7 @@ impl DataPage {
                     name,
                     draft: &mut open.draft,
                     dirty,
-                    member_paths: shown.atlas.members,
+                    members: shown.atlas.members,
                     candidates: shown.atlas.candidates,
                 })),
                 None,

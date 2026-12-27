@@ -22,6 +22,7 @@ pub mod match_check;
 pub mod num_entry;
 pub mod palette;
 pub mod pill;
+pub(crate) mod place_tip;
 pub(crate) mod problem_mark;
 pub mod spinner;
 pub(crate) mod temp;

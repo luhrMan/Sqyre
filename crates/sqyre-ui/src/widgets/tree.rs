@@ -18,9 +18,10 @@ use super::button::ButtonKind;
 use super::drawn::{Pen, Points};
 use super::list::MenuItem;
 use super::pill::PillRun;
-use super::texture::TextureStore;
+use super::place_tip::PlacePictures;
 use crate::path::Path;
 use crate::shell::to_egui_color;
+use crate::view::Rest;
 use crate::widgets::icon::{self, glyph, ActionIconSpec};
 
 /// One tree-view node id: an action, or an action's Else folder.
@@ -79,6 +80,9 @@ pub struct TreeRow {
     pub pills: Vec<String>,
     /// The row tooltip's `(label, value)` lines, in form order.
     pub tip: Vec<(String, String)>,
+    /// The points and search areas its shown fields name, pictured
+    /// under the tip lines.
+    pub places: Vec<crate::PlaceRef>,
     /// Image Search only: its tag filters' items, then the set it
     /// will search, as icon grids under the tip lines
     /// (`action-tree.md`).
@@ -285,7 +289,7 @@ impl Rows {
         &self,
         row: &TreeRow,
         tree_focused: bool,
-    ) -> impl FnMut(&mut egui::Ui, &mut TextureStore, &Theme) {
+    ) -> impl FnMut(&mut egui::Ui, &mut Rest<'_>) {
         let icon = row.icon.clone();
         let label = row.label.clone();
         let category = row.category;
@@ -301,11 +305,13 @@ impl Rows {
         let over_grip = self.on_grip.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
+        let places = row.places.clone();
         let targets_tip = row.targets_tip.clone();
         let program_tex = self.program_icons.get(&row.node).copied();
         let pill_fill = self.pill_fill;
         let known = self.known.clone();
-        move |ui: &mut egui::Ui, textures: &mut TextureStore, theme: &Theme| {
+        move |ui: &mut egui::Ui, rest: &mut Rest<'_>| {
+            let theme = rest.theme;
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
             let font = egui::TextStyle::Small.resolve(ui.style());
@@ -437,17 +443,30 @@ impl Rows {
             // (`action-tree.md`). The problem mark and the grip have
             // their own tips.
             if !on_mark && !on_grip && (!tip.is_empty() || !targets_tip.is_empty()) {
+                let named = if sense.contains_pointer() {
+                    places.as_slice()
+                } else {
+                    &[]
+                };
+                let pictures = PlacePictures::of(ui.ctx(), rest, named);
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     for (label, value) in &tip {
                         let line = format!("{label}: {value}");
                         super::pill::chip_line(ui, theme, &super::pill::pill_runs(&line, &known));
                     }
+                    pictures.show(ui, rest);
                     // One cell size for every grid, by the longest.
                     let longest = targets_tip.iter().map(|group| group.cells.len()).max();
                     let side = super::icon_grid::tip_cell_side(ui, longest.unwrap_or(0));
                     for group in targets_tip.iter() {
                         super::icon_grid::target_group(
-                            ui, textures, theme, group, side, &known, None,
+                            ui,
+                            rest.textures,
+                            theme,
+                            group,
+                            side,
+                            &known,
+                            None,
                         );
                     }
                 });
@@ -1013,8 +1032,7 @@ pub(crate) struct TreeShown<'a> {
 /// first; the outcome reports changes.
 pub(crate) fn tree_view(
     ui: &mut egui::Ui,
-    textures: &mut TextureStore,
-    theme: &Theme,
+    rest: &mut Rest<'_>,
     path: &Path,
     tree: TreeShown<'_>,
 ) -> TreeOutcome {
@@ -1025,7 +1043,7 @@ pub(crate) fn tree_view(
         run,
     } = tree;
     let icon_side = Points::from(sqyre_theme::Size::Icon);
-    let palette = theme.palette();
+    let palette = rest.theme.palette();
     let row_height = ui.spacing().interact_size.y.max(icon_side.get());
     let by_node: HashMap<TreeNode, usize> = rows
         .iter()
@@ -1036,7 +1054,7 @@ pub(crate) fn tree_view(
         .iter()
         .filter_map(|row| {
             let bytes = row.program_icon.as_deref()?;
-            Some((row.node, textures.saved_icon(ui.ctx(), bytes)?))
+            Some((row.node, rest.textures.saved_icon(ui.ctx(), bytes)?))
         })
         .collect();
     let mut view = Rows {
@@ -1102,7 +1120,7 @@ pub(crate) fn tree_view(
                 paint_mark(ui, *part, view.success_color);
             }
             let mut label = view.label_ui(&rows[index], tree_focused);
-            label(ui, textures, theme);
+            label(ui, rest);
         },
     );
     if ui.input(|i| i.pointer.any_pressed()) {
@@ -1343,6 +1361,7 @@ mod tests {
             else_visible: false,
             pills: Vec::new(),
             tip: Vec::new(),
+            places: Vec::new(),
             targets_tip: Vec::new().into(),
             program_icon: None,
         };

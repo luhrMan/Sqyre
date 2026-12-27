@@ -8,7 +8,7 @@ use sqyre_domain::{
     LoopJumpMode, MatchMode, NameKey, PressInput, PressState, RepeatMode, ScalarValue, Show,
     TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
-use sqyre_ui::{ActionIconSpec, TreeNode, TreeRow};
+use sqyre_ui::{ActionIconSpec, PlaceRef, TreeNode, TreeRow};
 
 /// Flatten a macro's action tree into walk rows (pre-order), with
 /// Else folders where visible and disabled inherited for display.
@@ -26,7 +26,7 @@ fn push_action(
     ancestor_disabled: bool,
 ) {
     let disabled = action.flags.disabled || ancestor_disabled;
-    let (pills, fields) = summary_params(action);
+    let (pills, fields, places) = summary_params(action);
     // The row shows its pills in place of its name, so the tip names
     // the action's type (`action-tree.md`).
     let type_line = (
@@ -48,6 +48,7 @@ fn push_action(
         else_visible: action.else_folder_visible(),
         pills,
         tip,
+        places,
         targets_tip: Vec::new().into(),
         program_icon: None,
     });
@@ -78,6 +79,7 @@ fn push_action(
             else_visible: false,
             pills: Vec::new(),
             tip: Vec::new(),
+            places: Vec::new(),
             targets_tip: Vec::new().into(),
             program_icon: None,
         });
@@ -162,6 +164,8 @@ struct SummaryParam {
     label: &'static str,
     value: String,
     inline: bool,
+    /// The point or search area the value names.
+    place: Option<PlaceRef>,
 }
 
 /// The pills and tooltip lines one action row carries, derived at
@@ -170,10 +174,11 @@ struct SummaryParam {
 /// (a set variable's pill is prefixed by its binding's label);
 /// the tooltip lists every shown field as `Label: value`. An
 /// empty field the thing needs shows "Not set"; other empty
-/// fields are left out. Two summaries stand for several fields:
+/// fields are left out. The points and search areas they name go
+/// with them, for the tooltip to picture. Two summaries stand for several fields:
 /// a detection's wait is one Wait mode line, and a condition's
 /// clauses are one line joined by "&" or "|" (`action-tree.md`).
-fn summary_params(action: &Action) -> (Vec<String>, Vec<(String, String)>) {
+fn summary_params(action: &Action) -> (Vec<String>, Vec<(String, String)>, Vec<PlaceRef>) {
     let mut params: Vec<SummaryParam> = Vec::new();
     action.kind.visit(&mut |spec, value| {
         if spec.show == Show::Never || action.kind.ignores(spec) {
@@ -212,11 +217,15 @@ fn summary_params(action: &Action) -> (Vec<String>, Vec<(String, String)>) {
             None => param.value.clone(),
         })
         .collect();
+    let places = params
+        .iter_mut()
+        .filter_map(|param| param.place.take())
+        .collect();
     let tip = params
         .into_iter()
         .map(|param| (param.label.to_string(), param.value))
         .collect();
-    (pills, tip)
+    (pills, tip, places)
 }
 
 /// The composite summary standing in for `spec`, which anchors it:
@@ -228,6 +237,7 @@ fn composite_summary(action: &Action, spec: &'static FieldSpec) -> Option<Summar
             label: spec.label,
             value: wait_mode_line(&detection.wait),
             inline: false,
+            place: None,
         });
     }
     if spec.key == "clauses" {
@@ -240,6 +250,7 @@ fn composite_summary(action: &Action, spec: &'static FieldSpec) -> Option<Summar
             label: spec.label,
             value: set_text(spec, condition_line(condition))?,
             inline: false,
+            place: None,
         });
     }
     None
@@ -333,6 +344,14 @@ fn field_summary_params(
                     | FieldRef::Area(sqyre_domain::CoordRef::Unset)
             );
             push_summary_param(spec, text, unset_coord, params);
+            let place = match other {
+                FieldRef::Point(point) => Some(PlaceRef::Point(point.clone())),
+                FieldRef::Area(area) => Some(PlaceRef::Area(area.clone())),
+                _ => None,
+            };
+            if let Some(param) = params.last_mut() {
+                param.place = place;
+            }
         }
     }
 }
@@ -395,6 +414,7 @@ fn push_summary_param(
         label: spec.label,
         value,
         inline: inline || spec.show == Show::Tree,
+        place: None,
     });
 }
 

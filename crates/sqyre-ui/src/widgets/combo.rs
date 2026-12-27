@@ -4,7 +4,7 @@
 //! from call-site literals.
 
 use crate::surface;
-use crate::view::RefOption;
+use crate::view::{RefOption, Rest};
 use crate::widgets::icon::texture_icon;
 use crate::widgets::texture::TextureStore;
 
@@ -54,8 +54,7 @@ pub(crate) fn combo(
 /// picked wire text.
 pub(crate) fn picker_slot(
     ui: &mut egui::Ui,
-    textures: &mut TextureStore,
-    theme: &sqyre_theme::Theme,
+    rest: &mut Rest<'_>,
     label: &str,
     options: &[RefOption],
 ) -> PickerSlot {
@@ -65,7 +64,7 @@ pub(crate) fn picker_slot(
     let mut hovered: Option<String> = None;
     surface::Surface::menu(id, &anchor).show(ui, |ui| {
         for option in options {
-            if option_row(ui, textures, theme, option, &mut picked).hovered() {
+            if option_row(ui, rest, option, &mut picked).hovered() {
                 hovered = Some(option.wire.clone());
             }
         }
@@ -94,8 +93,7 @@ pub(crate) struct PickerSlot {
 )]
 fn option_row(
     ui: &mut egui::Ui,
-    textures: &mut TextureStore,
-    theme: &sqyre_theme::Theme,
+    rest: &mut Rest<'_>,
     option: &RefOption,
     picked: &mut Option<String>,
 ) -> egui::Response {
@@ -103,20 +101,12 @@ fn option_row(
         if let Some(tex) = option
             .saved_icon
             .as_deref()
-            .and_then(|bytes| textures.saved_icon(ui.ctx(), bytes))
+            .and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes))
         {
             texture_icon(ui, tex);
         }
         let row = ui.add(egui::Button::new(option.label.clone()));
-        super::icon_grid::image_tip(
-            ui,
-            textures,
-            theme,
-            &row,
-            None,
-            &option.images,
-            option.image_kind,
-        );
+        super::place_tip::option_tip(ui, rest, &row, option);
         if row.clicked() {
             *picked = Some(option.wire.clone());
             surface::close_popups(ui.ctx());
@@ -138,13 +128,12 @@ fn picker_button_text(current: &str) -> String {
 /// (or "Not set") opening its options. Returns the picked wire text.
 pub(crate) fn picker(
     ui: &mut egui::Ui,
-    textures: &mut TextureStore,
-    theme: &sqyre_theme::Theme,
+    rest: &mut Rest<'_>,
     label: &str,
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    picker_sized(ui, textures, theme, label, current, options, true)
+    picker_sized(ui, rest, label, current, options, true)
 }
 
 /// [`picker`] frameless, for a picker inside a bordered pair
@@ -152,13 +141,12 @@ pub(crate) fn picker(
 /// stroke, so the button paints none of its own.
 pub(crate) fn picker_frameless(
     ui: &mut egui::Ui,
-    textures: &mut TextureStore,
-    theme: &sqyre_theme::Theme,
+    rest: &mut Rest<'_>,
     label: &str,
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    picker_sized(ui, textures, theme, label, current, options, false)
+    picker_sized(ui, rest, label, current, options, false)
 }
 
 /// [`picker`] of several: its options are an icon grid that stays open,
@@ -181,23 +169,26 @@ pub(crate) fn grid_picker<'o>(
 
 fn picker_sized(
     ui: &mut egui::Ui,
-    textures: &mut TextureStore,
-    theme: &sqyre_theme::Theme,
+    rest: &mut Rest<'_>,
     label: &str,
     current: &str,
     options: &[RefOption],
     framed: bool,
 ) -> Option<String> {
     let mut picked = None;
-    picker_menu(ui, label, current, framed, |ui| {
+    let button = picker_menu(ui, label, current, framed, |ui| {
         for option in options {
-            option_row(ui, textures, theme, option, &mut picked);
+            option_row(ui, rest, option, &mut picked);
         }
     });
+    let chosen = options.iter().find(|option| option.wire == current);
+    let place = chosen.and_then(|option| option.place.as_ref());
+    super::place_tip::place_tip(ui, rest, &button, place);
     picked
 }
 
-/// A picker's button showing `current`, and the menu it opens.
+/// A picker's button showing `current`, and the menu it opens. Returns
+/// the button's response.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
@@ -208,7 +199,7 @@ fn picker_menu(
     current: &str,
     framed: bool,
     contents: impl FnOnce(&mut egui::Ui),
-) {
+) -> egui::Response {
     let response = ui.add(
         egui::Button::new(picker_button_text(current))
             .frame(framed)
@@ -217,6 +208,7 @@ fn picker_menu(
     super::labeled(&response, egui::Role::ComboBox, true, label);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     surface::Surface::menu(id, &response).show(ui, contents);
+    response
 }
 
 /// An unfinished `{…` token at the end of `value`: its `{` byte

@@ -76,7 +76,7 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
 
 /// What has a saved image shows it, with its size, in the tooltip of
 /// its row and of its option in a picker (lists.md); a search area with
-/// none has no tooltip.
+/// none shows its place on the screen.
 #[test]
 fn a_saved_image_shows_in_the_tooltip_of_its_row_and_option() {
     use sqyre_domain::{EntityKind, ProgramEntityKind};
@@ -102,8 +102,43 @@ fn a_saved_image_shows_in_the_tooltip_of_its_row_and_option() {
     harness.run_steps(2);
     harness.hover_label("Bare");
     harness.run();
-    assert!(!harness.has_label("1×1 px"), "no image, no tooltip");
+    assert!(harness.has_label("100×100 px"), "its place, with no image");
     harness.hover_label("Inv");
     harness.run();
     assert!(harness.has_label("1×1 px"), "the row's tooltip");
+}
+
+/// The rows, atlas members and palette jumps that name a point or a
+/// search area show its place in their tooltips (lists.md).
+#[test]
+fn points_and_atlas_members_show_their_place_in_a_tooltip() {
+    use crate::test_support::{commit_atlas_game, search_palette};
+    let (mut app, _dir) = fixture_app();
+    let (game, _, _, _) = commit_atlas_game(&mut app);
+    let jumps = search_palette(&mut app, "Point · Game");
+    assert!(jumps.iter().any(|row| row.place.is_some()), "the jump's");
+
+    app.page = PageKind::Data;
+    app.data.selection.program = Some(game);
+    app.data.tab = DataTab::Points;
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.hover_label("Close");
+    harness.run();
+    assert!(harness.has_label("0, 0"), "the point's row");
+
+    let app = harness.state_mut();
+    let library = app.core.library.handle.library();
+    let (_, program) = library.programs().by_id(game).expect("Game");
+    let grid = program.atlases.id(&NameKey::of("Grid")).expect("the atlas");
+    app.data.tab = DataTab::Atlases;
+    app.select(&DataSelection::Atlas(grid).path(game));
+    harness.run_steps(2);
+    for (member, place) in [("point Close", "0, 0"), ("search area Tiny", "1×1 px")] {
+        assert!(!harness.has_label(place), "not before {member} is hovered");
+        harness.hover_label(member);
+        harness.run();
+        assert!(harness.has_label(place), "{member}");
+    }
 }

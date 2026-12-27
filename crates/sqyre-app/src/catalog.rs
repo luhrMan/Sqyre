@@ -221,10 +221,10 @@ pub fn build_ref_options(
         points.extend(
             point_names
                 .into_values()
-                .map(|wire| stamped(wire.clone(), wire, icon())),
+                .map(|wire| named_place(ProgramEntityKind::Point, wire, icon())),
         );
         areas.extend(area_names.into_values().map(|(wire, images)| {
-            stamped(wire.clone(), wire, icon())
+            named_place(ProgramEntityKind::SearchArea, wire, icon())
                 .with_images(images)
                 .with_image_kind(sqyre_ui::ImageKind::Screen)
         }));
@@ -279,6 +279,22 @@ pub fn item_tags(library: &Library) -> Vec<String> {
         *shown = shared_spelling(shown, tag.as_str());
     }
     tags.into_values().map(str::to_string).collect()
+}
+
+/// The place `name` of `program` is, when `kind` is one.
+pub(crate) fn place_named(
+    kind: ProgramEntityKind,
+    program: &EntityName<kind::Program>,
+    name: &str,
+) -> Option<sqyre_ui::PlaceRef> {
+    sqyre_ui::PlaceRef::parse(kind, &format!("{program}{PROGRAM_DELIMITER}{name}"))
+}
+
+/// The option of the point or search area `wire` names, pictured in its
+/// tooltip.
+fn named_place(kind: ProgramEntityKind, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
+    let place = sqyre_ui::PlaceRef::parse(kind, &wire);
+    stamped(wire.clone(), wire, icon).with_place(place)
 }
 
 /// One reference option with its saved icon stamped, when it has
@@ -377,13 +393,15 @@ pub fn build_coord_geometries(
             );
         }
         for (_key, point_name) in &point_names {
-            let Some((resolution, point)) = pick(&program.coordinates, primary, |coordinates| {
-                coordinates
-                    .points
-                    .entries()
-                    .find(|(_id, name, _point)| name.key() == point_name.key())
-                    .map(|(_id, _name, point)| point)
-            }) else {
+            let Some((resolution, (scale, point))) =
+                pick(&program.coordinates, primary, |coordinates| {
+                    coordinates
+                        .points
+                        .entries()
+                        .find(|(_id, name, _point)| name.key() == point_name.key())
+                        .map(|(_id, _name, point)| (coordinates.scale, point))
+                })
+            else {
                 continue;
             };
             let (Some(x), Some(y)) = (point.x.as_literal_i32(), point.y.as_literal_i32()) else {
@@ -393,6 +411,8 @@ pub fn build_coord_geometries(
                 program_name,
                 point_name,
                 PointGeometry {
+                    monitor: point.monitor,
+                    scale,
                     monitor_size: (resolution.width.get(), resolution.height.get()),
                     point: (x, y),
                 },

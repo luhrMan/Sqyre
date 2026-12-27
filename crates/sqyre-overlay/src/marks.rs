@@ -29,6 +29,8 @@ pub trait MarkSurface {
 pub struct SelectionOutline<S: MarkSurface> {
     surface: S,
     last: Option<DesktopRect>,
+    /// Whether its edges are on the screen: a blinking one goes out.
+    lit: bool,
 }
 
 impl<S: MarkSurface> SelectionOutline<S> {
@@ -36,6 +38,7 @@ impl<S: MarkSurface> SelectionOutline<S> {
         Self {
             surface,
             last: None,
+            lit: false,
         }
     }
 
@@ -69,6 +72,20 @@ impl<S: MarkSurface> SelectionOutline<S> {
             cap_log("OUTLINE", "slow", &format!("set_rect_ms={ms}"));
         }
         self.last = Some(rect);
+        self.lit = true;
+    }
+
+    /// Put the edges out, or show them again where they were.
+    pub fn light(&mut self, lit: bool) {
+        let Some(rect) = self.last.filter(|_| self.lit != lit) else {
+            return;
+        };
+        if lit {
+            self.surface.set_rects(&edge_placements(rect));
+        } else {
+            self.surface.set_rects(&[]);
+        }
+        self.lit = lit;
     }
 
     pub fn clear(&mut self) {
@@ -77,7 +94,7 @@ impl<S: MarkSurface> SelectionOutline<S> {
         }
     }
 
-    /// True while a rectangle is shown.
+    /// True while there is a rectangle, lit or not.
     pub fn is_active(&self) -> bool {
         self.last.is_some()
     }
@@ -180,6 +197,30 @@ mod tests {
         );
         assert!(sent[1].is_empty());
         assert!(!outline.is_active());
+    }
+
+    /// A blinking outline goes out and comes back where it was; one that
+    /// moves while out shows at once, and one that is gone stays gone.
+    #[test]
+    fn a_blinking_outline_goes_out_and_comes_back() {
+        let mut outline = SelectionOutline::over(Recording::default());
+        for lit in [true, false, false, true, false] {
+            outline.set_rect(10, 20, 110, 220);
+            outline.light(lit);
+        }
+        outline.set_rect(30, 20, 130, 220);
+        outline.clear();
+        outline.light(true);
+        let shown = |left| edge_placements(DesktopRect::from_corners(left, 20, left + 100, 220));
+        let want = [
+            shown(10).to_vec(),
+            vec![],
+            shown(10).to_vec(),
+            vec![],
+            shown(30).to_vec(),
+            vec![],
+        ];
+        assert_eq!(outline.surface().0, want);
     }
 
     /// Point markers are squares centered on the points, capped by sampling.

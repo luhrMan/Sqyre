@@ -5,8 +5,7 @@
 
 use super::drawn::Points;
 use super::icon::{action_icon, texture_icon};
-use super::texture::TextureStore;
-use crate::view::PaletteRowView;
+use crate::view::{PaletteRowView, Rest};
 
 /// Rows painted at once (the rest scroll with the selection).
 const VISIBLE_ROWS: usize = 8;
@@ -19,9 +18,9 @@ const VISIBLE_ROWS: usize = 8;
 )]
 pub(crate) fn palette_rows(
     ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
     rows: &[PaletteRowView],
     selected: usize,
-    textures: &mut TextureStore,
 ) -> Option<usize> {
     if rows.is_empty() {
         return None;
@@ -46,7 +45,7 @@ pub(crate) fn palette_rows(
             let tex = row
                 .saved_icon
                 .as_deref()
-                .and_then(|bytes| textures.saved_icon(ui.ctx(), bytes));
+                .and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
             match tex {
                 Some(tex) => {
                     texture_icon(ui, tex);
@@ -60,7 +59,9 @@ pub(crate) fn palette_rows(
                     );
                 }
             }
-            if ui.selectable_label(index == selected, &label).clicked() {
+            let shown = ui.selectable_label(index == selected, &label);
+            super::place_tip::place_tip(ui, rest, &shown, row.place.as_ref());
+            if shown.clicked() {
                 picked = Some(index);
             }
         });

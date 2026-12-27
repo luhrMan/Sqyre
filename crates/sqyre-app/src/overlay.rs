@@ -194,7 +194,8 @@ impl OverlaySync {
         }
     }
 
-    /// Draw `marks`, and what a recording has captured so far.
+    /// Draw `marks`, and what a recording has captured so far, and come
+    /// back when one that blinks is to change.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn mark(&mut self, core: &Core, marks: Marks) {
         let bridges = &core.platform.bridges;
@@ -204,7 +205,7 @@ impl OverlaySync {
             _ => None,
         });
         let points: Vec<(i32, i32)> = moves.collect();
-        self.outlines.sync(sqyre_overlay::recording::RecordingSync {
+        let left = self.outlines.sync(sqyre_overlay::recording::RecordingSync {
             screen_click: &bridges.screen_click,
             recording: Some(&bridges.recording),
             preview: marks.place,
@@ -212,6 +213,9 @@ impl OverlaySync {
             recorded_points: &points,
             filled: &marks.picked,
         });
+        if let Some(left) = left {
+            core.platform.jobs.wake_after(left);
+        }
     }
 
     /// The program window in front, when the hotkeys or a button follow it.

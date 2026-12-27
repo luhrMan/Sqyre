@@ -9,13 +9,14 @@
 //! widget state ([`super::temp`]).
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use sqyre_domain::{
     cell_containing, grid_cell_rect, kind, CellSelection, EntityName, MonitorSlot, NameKey, Point,
     ScalarValue, SearchArea,
 };
 use sqyre_ports::ImageBuf;
-use sqyre_theme::{Line, Radius, Size, Theme};
+use sqyre_theme::{Blink, Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
 use super::image_view::{fit_scale, full_uv, paint_border};
@@ -26,7 +27,7 @@ use crate::view::{Rest, ShowCx, View};
 use crate::widgets::icon::{glyph, ActionIconSpec};
 
 /// `(left, top, right, bottom)` in recorded pixels.
-type Edges = (i32, i32, i32, i32);
+pub(super) type Edges = (i32, i32, i32, i32);
 
 /// The least room shown on each side of a place, and the least
 /// a close-up shows across, in recorded pixels.
@@ -77,10 +78,13 @@ pub struct AreaGeometry {
     pub image: Option<std::sync::Arc<[u8]>>,
 }
 
-/// One point's recorded geometry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One point's recorded geometry: its monitor and that monitor's
+/// pixels, and the display scale it was recorded at.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointGeometry {
+    pub monitor: MonitorSlot,
     pub monitor_size: (u32, u32),
+    pub scale: f64,
     pub point: (i32, i32),
 }
 
@@ -128,7 +132,7 @@ impl CoordGeometries {
 }
 
 /// Recorded pixels → canvas points and back, for one monitor canvas.
-struct CanvasMap {
+pub(super) struct CanvasMap {
     origin: egui::Pos2,
     scale: f32,
     monitor_w: f32,
@@ -174,10 +178,18 @@ fn with_room(from: i32, to: i32, across: u32) -> (i32, i32) {
 }
 
 /// The part of the monitor shown around `rect`.
-fn close_up(rect: Edges, monitor_size: (u32, u32)) -> Edges {
+pub(super) fn close_up(rect: Edges, monitor_size: (u32, u32)) -> Edges {
     let (left, right) = with_room(rect.0, rect.2, monitor_size.0);
     let (top, bottom) = with_room(rect.1, rect.3, monitor_size.1);
     (left, top, right, bottom)
+}
+
+/// How large the part `shown` of a monitor is, at least one pixel.
+pub(super) fn size_of(shown: Edges) -> egui::Vec2 {
+    egui::vec2(
+        (shown.2 as f32 - shown.0 as f32).max(1.0),
+        (shown.3 as f32 - shown.1 as f32).max(1.0),
+    )
 }
 
 /// The monitor a place was recorded on, its pixels, and the display
@@ -215,14 +227,48 @@ fn show_close_up(
     let shown = held.unwrap_or_else(|| close_up(place, on.monitor_size));
     set_temp_state(ui.ctx(), shown_id, Some(shown));
 
-    let size = egui::vec2(
-        (shown.2 as f32 - shown.0 as f32).max(1.0),
-        (shown.3 as f32 - shown.1 as f32).max(1.0),
-    );
+    let size = size_of(shown);
     let available = ui.available_width();
     let box_h = (available * size.y / size.x).clamp(Size::EditorMin.points(), 240.0);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(available, box_h), egui::Sense::click_and_drag());
+    let (map, painter) = paint_close_up(ui, textures, theme, rect, shown, on, screen);
+    CloseUp {
+        map,
+        response,
+        painter,
+    }
+}
+
+/// Whether the marker of `place` on canvas `id` shows now: it blinks, from
+/// when the canvas opens or the place changes.
+pub(super) fn marker_shows(ctx: &egui::Context, id: egui::Id, place: Edges) -> bool {
+    let id = id.with("blink");
+    let pass = ctx.cumulative_pass_nr();
+    let (painted, blink) = temp_state::<(u64, Blink<Edges>)>(ctx, id);
+    // A canvas that was away opens with its marker showing.
+    let there = pass <= painted + 1;
+    let mut blink = if there { blink } else { Blink::default() };
+    let now = Duration::from_secs_f64(ctx.input(|i| i.time).max(0.0));
+    let (shows, left) = blink.at(now, place);
+    set_temp_state(ctx, id, (pass, blink));
+    crate::Repaint::At(left).apply(ctx);
+    shows
+}
+
+/// Paint the part `shown` of a monitor in `rect`, with the last look at
+/// it, when there is one: where its pixels are, and a painter clipped to
+/// them.
+pub(super) fn paint_close_up(
+    ui: &egui::Ui,
+    textures: &mut super::texture::TextureStore,
+    theme: &Theme,
+    rect: egui::Rect,
+    shown: Edges,
+    on: RecordedOn,
+    screen: Option<&MonitorPicture>,
+) -> (CanvasMap, egui::Painter) {
+    let size = size_of(shown);
     Pen::new(ui.painter()).rect_filled(
         rect,
         Points::from(Radius::Sm),
@@ -247,11 +293,7 @@ fn show_close_up(
     }
     paint_monitor(&pen, theme, &map);
     paint_border(&Pen::new(ui.painter()), theme, rect, content);
-    CloseUp {
-        map,
-        response,
-        painter,
-    }
+    (map, painter)
 }
 
 /// The app's look at `monitor`, asked for while there is none.
@@ -485,6 +527,65 @@ pub(crate) fn area_preview(
     changed
 }
 
+/// A search area to paint: its edges, its grid (rows, cols), the cells
+/// selected in it, and its saved example image.
+pub(super) struct AreaDrawn<'a> {
+    pub(super) rect: Edges,
+    pub(super) grid: (u32, u32),
+    pub(super) cells: Option<&'a CellSelection>,
+    pub(super) image: Option<&'a egui::TextureHandle>,
+    /// Whether its box shows: it blinks.
+    pub(super) boxed: bool,
+}
+
+/// Paint `area` over a close-up, which has a picture of the screen or
+/// not (`screen`).
+pub(super) fn paint_area(
+    painter: &egui::Painter,
+    theme: &Theme,
+    map: &CanvasMap,
+    area: &AreaDrawn<'_>,
+    screen: bool,
+) {
+    let palette = theme.palette();
+    let pen = Pen::new(painter);
+    let area_rect = map.rect_canvas(area.rect);
+    // The saved example image under the grid, else a wash where
+    // there is no screen to see either.
+    match area.image {
+        Some(tex) => pen.image(tex.id(), area_rect, full_uv(), egui::Color32::WHITE),
+        None if !screen => pen.rect_filled(
+            area_rect,
+            Points::measured(0.0),
+            to_egui_color(palette.accent_wash),
+        ),
+        None => {}
+    }
+    let stroke = pen.stroke(Points::from(Line::Hairline), to_egui_color(palette.accent));
+    let outline = |rect| {
+        pen.rect_stroke(
+            rect,
+            Points::measured(0.0),
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+    };
+    if area.boxed {
+        outline(area_rect);
+    }
+    paint_grid(&pen, theme, map, area.rect, area.grid);
+    let cells = area.cells.into_iter().flat_map(CellSelection::iter);
+    let cells =
+        cells.filter_map(|(row, col)| cell_rect_canvas(map, area.rect, area.grid, row, col));
+    for cell in cells {
+        let fill = to_egui_color(palette.accent_selected);
+        pen.rect_filled(cell, Points::measured(0.0), fill);
+        // Each selected cell paints its own stroke
+        // inside the cell (`data-editor-forms.md`).
+        outline(cell);
+    }
+}
+
 /// The search-area canvas: the area rect close up on its monitor,
 /// draggable by body or corners, its saved example image under
 /// the grid when one is on disk. With `cells`, the rect is fixed
@@ -510,50 +611,23 @@ fn area_canvas(
         response,
         painter,
     } = show_close_up(ui, textures, theme, *rect, on, screen);
-    let palette = theme.palette();
-    let pen = Pen::new(&painter);
-    let area_rect = map.rect_canvas(*rect);
-    // The saved example image under the grid, else a wash where
-    // there is no screen to see either.
-    match image.and_then(|bytes| textures.bytes(ui.ctx(), "search-area", bytes)) {
-        Some(tex) => pen.image(tex.id(), area_rect, full_uv(), egui::Color32::WHITE),
-        None if screen.is_none() => pen.rect_filled(
-            area_rect,
-            Points::measured(0.0),
-            to_egui_color(palette.accent_wash),
-        ),
-        None => {}
-    }
-    let stroke = pen.stroke(Points::from(Line::Hairline), to_egui_color(palette.accent));
-    pen.rect_stroke(
-        area_rect,
-        Points::measured(0.0),
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-    paint_grid(&pen, theme, &map, *rect, grid);
+    let image = image.and_then(|bytes| textures.bytes(ui.ctx(), "search-area", bytes));
+    let drawn = AreaDrawn {
+        rect: *rect,
+        grid,
+        cells: cells.as_deref(),
+        image: image.as_ref(),
+        boxed: marker_shows(ui.ctx(), response.id, *rect),
+    };
+    paint_area(&painter, theme, &map, &drawn, screen.is_some());
     let changed = match cells {
-        Some(selection) => {
-            let fill = to_egui_color(palette.accent_selected);
-            let cells = selection.iter();
-            for cell in cells.filter_map(|(row, col)| cell_rect_canvas(&map, *rect, grid, row, col))
-            {
-                pen.rect_filled(cell, Points::measured(0.0), fill);
-                // Each selected cell paints its own stroke
-                // inside the cell (`data-editor-forms.md`).
-                pen.rect_stroke(
-                    cell,
-                    Points::measured(0.0),
-                    stroke,
-                    egui::StrokeKind::Inside,
-                );
-            }
-            update_cell_selection(ui, &response, &map, *rect, grid, selection)
-        }
+        Some(selection) => update_cell_selection(ui, &response, &map, *rect, grid, selection),
         None => {
+            let pen = Pen::new(&painter);
+            let accent = to_egui_color(theme.palette().accent);
             for corner in corner_points(&map, *rect) {
                 let handle = egui::Rect::from_center_size(corner, egui::Vec2::splat(9.0));
-                pen.rect_filled(handle, Points::measured(0.0), to_egui_color(palette.accent));
+                pen.rect_filled(handle, Points::measured(0.0), accent);
             }
             update_rect_drag(ui, &response, &map, rect, on.monitor_size)
         }
@@ -675,23 +749,15 @@ fn point_preview(cx: &mut ShowCx<'_>, on: RecordedOn, point: &mut (i32, i32), al
     moved
 }
 
-fn point_canvas(
-    ui: &mut egui::Ui,
-    textures: &mut super::texture::TextureStore,
+/// Mark `point` on a close-up with a thin ring and cross.
+pub(super) fn paint_point(
+    painter: &egui::Painter,
     theme: &Theme,
-    on: RecordedOn,
-    point: &mut (i32, i32),
-    screen: Option<&MonitorPicture>,
-    alt: &str,
-) -> bool {
-    let place = (point.0, point.1, point.0, point.1);
-    let CloseUp {
-        map,
-        response,
-        painter,
-    } = show_close_up(ui, textures, theme, place, on, screen);
+    map: &CanvasMap,
+    point: (i32, i32),
+) {
     let palette = theme.palette();
-    let pen = Pen::new(&painter);
+    let pen = Pen::new(painter);
     let centre = map.to_canvas(point.0, point.1);
     let stroke = pen.stroke(Points::from(Line::Hairline), to_egui_color(palette.accent));
     pen.circle_stroke(centre, Points::measured(6.0), stroke);
@@ -709,6 +775,26 @@ fn point_canvas(
         ],
         stroke,
     );
+}
+
+fn point_canvas(
+    ui: &mut egui::Ui,
+    textures: &mut super::texture::TextureStore,
+    theme: &Theme,
+    on: RecordedOn,
+    point: &mut (i32, i32),
+    screen: Option<&MonitorPicture>,
+    alt: &str,
+) -> bool {
+    let place = (point.0, point.1, point.0, point.1);
+    let CloseUp {
+        map,
+        response,
+        painter,
+    } = show_close_up(ui, textures, theme, place, on, screen);
+    if marker_shows(ui.ctx(), response.id, place) {
+        paint_point(&painter, theme, &map, *point);
+    }
     super::labeled(&response, egui::Role::Label, true, alt);
     if response.clicked() || response.dragged() {
         if let Some(pos) = response.interact_pointer_pos() {
