@@ -154,7 +154,7 @@ impl DataPage {
             entity,
             ..
         } = &mut self.selection;
-        broken.take_if(|name| !library.broken_programs().iter().any(|b| b.name() == name));
+        broken.take_if(|name| library.broken_program(name).is_none());
         let programs = library.programs();
         let held = program.and_then(|id| programs.by_id(id));
         if broken.is_none() && held.is_none() {
@@ -784,8 +784,7 @@ impl DataPage {
             variant,
         } = &self.selection;
         let broken = broken.as_ref().and_then(|name| {
-            let mut broken = library.broken_programs().iter();
-            let found = broken.find(|held| held.name() == name)?;
+            let found = library.broken_program(name)?;
             Some((name.as_str().to_string(), found.error().to_string()))
         });
         Shown {

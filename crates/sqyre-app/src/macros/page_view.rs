@@ -38,8 +38,7 @@ impl MacroPage {
         let path = self.selected().map(Path::macro_);
         let may = |path: &Path, command| self.may(path, command, library, gate);
         let broken = self.selected_broken().and_then(|name| {
-            let mut broken = library.broken_macros().iter();
-            let found = broken.find(|held| held.name() == name)?;
+            let found = library.broken_macro(name)?;
             Some((name.as_str().to_string(), found.error().to_string()))
         });
         Selected {

@@ -75,6 +75,14 @@ impl Library {
         &self.broken_macros
     }
 
+    /// The macro named `name`, when it did not load.
+    pub fn broken_macro(
+        &self,
+        name: &EntityName<kind::Macro>,
+    ) -> Option<&BrokenEntry<kind::Macro>> {
+        self.broken_macros.iter().find(|b| b.name() == name)
+    }
+
     /// The name, as spelled, of the macro holding `key`, loaded or not.
     pub fn macro_holding(&self, key: &NameKey) -> Option<&EntityName<kind::Macro>> {
         db::holder(&self.macros, &self.broken_macros, key)
@@ -93,6 +101,14 @@ impl Library {
     /// The program entries that did not load, in the order written.
     pub fn broken_programs(&self) -> &[BrokenEntry<kind::Program>] {
         &self.broken_programs
+    }
+
+    /// The program named `name`, when it did not load.
+    pub fn broken_program(
+        &self,
+        name: &EntityName<kind::Program>,
+    ) -> Option<&BrokenEntry<kind::Program>> {
+        self.broken_programs.iter().find(|b| b.name() == name)
     }
 
     /// The name, as spelled, of the program holding `key`, loaded or not.

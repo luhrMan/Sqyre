@@ -235,7 +235,7 @@ impl MacroPage {
         let library = core.library.handle.library();
         self.list.refresh(library);
         let Selection { loaded, broken } = &mut self.selection;
-        broken.take_if(|name| !library.broken_macros().iter().any(|b| b.name() == name));
+        broken.take_if(|name| library.broken_macro(name).is_none());
         let macros = library.macros();
         let gone = loaded.is_none_or(|id| macros.by_id(id).is_none());
         if broken.is_some() || !gone {

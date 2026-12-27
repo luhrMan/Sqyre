@@ -517,6 +517,11 @@ impl SqyreApp {
         // The new lookup and catalog, and the settings with the chosen tags
         // written back: a commit replaces the kit wholesale, a frame never
         // touches it.
+        self.refresh_shell();
+    }
+
+    /// Give the Android shell the kit, lookup and settings as they are now.
+    fn refresh_shell(&mut self) {
         let kit = self.build_kit();
         let lookup = Arc::clone(&self.core.library.lookup);
         let settings = self.core.settings.value.clone();
@@ -788,26 +793,18 @@ impl SqyreApp {
                 | Segment::Atlas(_)
                 | Segment::OverlayButton(_)
                 | Segment::Variant(_),
-                PageKind::Data,
+                page,
             ) => {
+                if page != PageKind::Data {
+                    return;
+                }
                 self.data.select(&self.core, path);
                 // A program's own row fills the middle only.
                 if !matches!(last, Segment::Program(_)) {
                     settings::open_right_panel(&mut self.core);
                 }
             }
-            (
-                Segment::Program(_)
-                | Segment::Item(_)
-                | Segment::Point(_)
-                | Segment::SearchArea(_)
-                | Segment::Mask(_)
-                | Segment::Atlas(_)
-                | Segment::OverlayButton(_)
-                | Segment::Variant(_),
-                PageKind::Macros | PageKind::Settings,
-            )
-            | (Segment::Field(_), _) => {}
+            (Segment::Field(_), _) => {}
         }
     }
 
@@ -1192,10 +1189,7 @@ impl App for SqyreApp {
         // run options changed); an unchanged batch rebuilds
         // nothing.
         if !self.shell_events.kit_is_current(&self.core.settings.value) {
-            let kit = self.build_kit();
-            let lookup = Arc::clone(&self.core.library.lookup);
-            let settings = self.core.settings.value.clone();
-            self.shell_events.refresh(kit, lookup, settings);
+            self.refresh_shell();
         }
         settings::sync_problems(&mut self.core);
     }

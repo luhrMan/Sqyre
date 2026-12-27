@@ -1,18 +1,9 @@
 //! Linux tray: a StatusNotifierItem over D-Bus (`ksni`).
 
-use std::sync::Arc;
-
 use ksni::blocking::{Handle, TrayMethods};
 use sqyre_ports::{TrayCommand, TrayError, TRAY_MENU};
 
-use super::{load_tray_rgba, BackendLink};
-
-fn backend(op: &'static str, source: impl std::error::Error + Send + Sync + 'static) -> TrayError {
-    TrayError::Backend {
-        op,
-        source: Arc::new(source),
-    }
-}
+use super::{backend, load_tray_rgba, BackendLink};
 
 /// Flatpak/Snap cannot own `org.kde.StatusNotifierItem-PID-ID`; those
 /// install under the connection's unique name instead (Chromium-style).

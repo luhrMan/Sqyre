@@ -5,7 +5,7 @@
 mod tests;
 
 use sqyre_domain::{Key, MacroMeta};
-use sqyre_persist::{Draft, Library, Op};
+use sqyre_persist::{Draft, Library};
 use sqyre_ui::{Path, Segment};
 
 use super::MacroId;
@@ -127,9 +127,7 @@ impl Meta {
             return;
         };
         let scope = Path::macro_(draft.target().id());
-        if core.commit(vec![Op::update(draft)], &scope) {
-            core.report.forget(&scope);
-            self.open.draft.clear();
+        if self.open.draft.commit(core, draft, &scope) {
             self.open_form(core, selected);
         }
     }

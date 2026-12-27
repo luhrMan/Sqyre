@@ -330,9 +330,7 @@ impl Actions {
             core.report.error(scope, error.to_string());
             return;
         }
-        if core.commit(vec![Op::update(draft)], &scope) {
-            core.report.forget(&scope);
-            self.open.draft.clear();
+        if self.open.draft.commit(core, draft, &scope) {
             self.sync_form(core, true);
         }
     }

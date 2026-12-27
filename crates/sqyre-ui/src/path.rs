@@ -37,6 +37,20 @@ pub struct Path {
     segments: Vec<Segment>,
 }
 
+/// For each segment kind named, the id of the outermost one a path goes
+/// through.
+macro_rules! outermost_ids {
+    ($($name:ident: $Kind:ident,)*) => {$(
+        #[doc = concat!("The outermost [`Segment::", stringify!($Kind), "`] this path goes through.")]
+        pub fn $name(&self) -> Option<EntityId<kind::$Kind>> {
+            self.segments.iter().find_map(|segment| match segment {
+                Segment::$Kind(id) => Some(*id),
+                _ => None,
+            })
+        }
+    )*};
+}
+
 impl Path {
     pub fn root() -> Self {
         Self::default()
@@ -114,36 +128,8 @@ impl Path {
             })
     }
 
-    /// The outermost macro this path goes through.
-    pub fn macro_id(&self) -> Option<EntityId<kind::Macro>> {
-        self.segments.iter().find_map(|segment| match segment {
-            Segment::Macro(id) => Some(*id),
-            _ => None,
-        })
-    }
-
-    /// The outermost action this path goes through.
-    pub fn action_id(&self) -> Option<EntityId<kind::Action>> {
-        self.segments.iter().find_map(|segment| match segment {
-            Segment::Action(id) => Some(*id),
-            _ => None,
-        })
-    }
-
-    /// The outermost variable this path goes through.
-    pub fn variable_id(&self) -> Option<EntityId<kind::Variable>> {
-        self.segments.iter().find_map(|segment| match segment {
-            Segment::Variable(id) => Some(*id),
-            _ => None,
-        })
-    }
-
-    /// The outermost program this path goes through.
-    pub fn program_id(&self) -> Option<EntityId<kind::Program>> {
-        self.segments.iter().find_map(|segment| match segment {
-            Segment::Program(id) => Some(*id),
-            _ => None,
-        })
+    outermost_ids! {
+        macro_id: Macro, action_id: Action, variable_id: Variable, program_id: Program,
     }
 }
 

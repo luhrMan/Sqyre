@@ -1,19 +1,10 @@
 //! Windows tray: a notification-area icon (`tray-icon`).
 
-use std::sync::Arc;
-
 use sqyre_ports::{TrayCommand, TrayError, TRAY_MENU};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
-use super::{load_tray_rgba, BackendLink};
-
-fn backend(op: &'static str, source: impl std::error::Error + Send + Sync + 'static) -> TrayError {
-    TrayError::Backend {
-        op,
-        source: Arc::new(source),
-    }
-}
+use super::{backend, load_tray_rgba, BackendLink};
 
 /// Menu items are `!Send` (Rc): they stay on the UI thread here.
 pub(super) struct Backend {

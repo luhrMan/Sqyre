@@ -1103,19 +1103,14 @@ impl Preview {
     fn delete_broken(&mut self, target: EntityTarget) -> Result<()> {
         match target {
             EntityTarget::Macro(name) => {
-                if !self.library.broken_macros.iter().any(|b| b.name() == &name) {
+                if self.library.broken_macro(&name).is_none() {
                     return Err(CommitError::NotFound(EntityKind::Macro));
                 }
                 check_not_fixed(&name, || EntityTarget::Macro(name.clone()))?;
                 self.remove_macro(&name, true);
             }
             EntityTarget::Program(name) => {
-                if !self
-                    .library
-                    .broken_programs
-                    .iter()
-                    .any(|b| b.name() == &name)
-                {
+                if self.library.broken_program(&name).is_none() {
                     return Err(CommitError::NotFound(EntityKind::Program));
                 }
                 check_not_fixed(&name, || EntityTarget::Program(name.clone()))?;

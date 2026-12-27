@@ -83,15 +83,14 @@ impl FilePicker for OsFilePicker {
         #[cfg(not(target_os = "android"))]
         {
             let dialog = Self::dialog(request);
-            let picked = match request.filter {
-                sqyre_ports::FileFilter::Images => dialog
-                    .add_filter("Images", &["png", "jpg", "jpeg", "bmp"])
-                    .pick_file(),
-                sqyre_ports::FileFilter::Zip => {
-                    dialog.add_filter("Zip archive", &["zip"]).pick_file()
-                }
-                sqyre_ports::FileFilter::Audio => dialog.add_filter("Audio", &["mp3"]).pick_file(),
+            let label = match request.filter {
+                sqyre_ports::FileFilter::Images => "Images",
+                sqyre_ports::FileFilter::Zip => "Zip archive",
+                sqyre_ports::FileFilter::Audio => "Audio",
             };
+            let picked = dialog
+                .add_filter(label, request.filter.extensions())
+                .pick_file();
             Ok(match picked {
                 Some(path) => PickOutcome::Picked(path),
                 None => PickOutcome::Cancelled,

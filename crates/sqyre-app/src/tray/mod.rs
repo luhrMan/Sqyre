@@ -23,6 +23,14 @@ use std::sync::Arc;
 
 use sqyre_ports::{Tray, TrayCommand, TrayError};
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+fn backend(op: &'static str, source: impl std::error::Error + Send + Sync + 'static) -> TrayError {
+    TrayError::Backend {
+        op,
+        source: Arc::new(source),
+    }
+}
+
 /// What a backend holds onto: where menu picks go, the app's wake
 /// closure, the app's hidden state (read for the Hide check mark and
 /// the left click), and the identity the icon registers under.

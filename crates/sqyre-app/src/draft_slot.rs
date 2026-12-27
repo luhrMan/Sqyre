@@ -6,7 +6,10 @@ mod tests;
 
 use serde::Serialize;
 use sqyre_domain::EntityId;
-use sqyre_persist::{Draft, Entity, Library};
+use sqyre_persist::{Draft, Entity, Library, Op};
+use sqyre_ui::Path;
+
+use crate::core::Core;
 
 /// The edits of one entity.
 pub(crate) struct OpenDraft<E: Entity> {
@@ -107,6 +110,17 @@ impl<E: Entity + PartialEq + Serialize> DraftSlot<E> {
     /// Drop the draft and its edits.
     pub(crate) fn clear(&mut self) {
         self.open = None;
+    }
+
+    /// Save `draft`, the open one; once it lands, its problems and the slot
+    /// are cleared. Whether it did.
+    pub(crate) fn commit(&mut self, core: &mut Core, draft: Draft<E>, scope: &Path) -> bool {
+        let landed = core.commit(vec![Op::update(draft)], scope);
+        if landed {
+            core.report.forget(scope);
+            self.clear();
+        }
+        landed
     }
 
     /// Drop the draft; its entity, when that dropped edits.

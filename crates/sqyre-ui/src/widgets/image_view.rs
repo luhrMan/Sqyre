@@ -117,32 +117,26 @@ pub(crate) fn clamp_image_pan(
     mut pan: egui::Vec2,
 ) -> egui::Vec2 {
     let content = image_content_rect(viewport, image_size, zoom, pan);
-    let pad = IMAGE_PAN_EDGE_PAD;
-    if content.width() <= viewport.width() {
-        pan.x = 0.0;
-    } else {
-        let min_x = viewport.right() - content.width() - pad;
-        let max_x = viewport.left() + pad;
-        if content.left() < min_x {
-            pan.x += min_x - content.left();
-        }
-        if content.left() > max_x {
-            pan.x += max_x - content.left();
-        }
-    }
-    if content.height() <= viewport.height() {
-        pan.y = 0.0;
-    } else {
-        let min_y = viewport.bottom() - content.height() - pad;
-        let max_y = viewport.top() + pad;
-        if content.top() < min_y {
-            pan.y += min_y - content.top();
-        }
-        if content.top() > max_y {
-            pan.y += max_y - content.top();
-        }
-    }
+    pan.x = clamp_pan_axis(viewport.x_range(), content.x_range(), pan.x);
+    pan.y = clamp_pan_axis(viewport.y_range(), content.y_range(), pan.y);
     pan
+}
+
+/// `pan` along one axis, moved so `content` keeps within the edge pad of
+/// `view`; none while it fits.
+fn clamp_pan_axis(view: egui::Rangef, content: egui::Rangef, pan: f32) -> f32 {
+    if content.span() <= view.span() {
+        return 0.0;
+    }
+    let min = view.max - content.span() - IMAGE_PAN_EDGE_PAD;
+    let max = view.min + IMAGE_PAN_EDGE_PAD;
+    if content.min < min {
+        pan + (min - content.min)
+    } else if content.min > max {
+        pan + (max - content.min)
+    } else {
+        pan
+    }
 }
 
 pub(crate) fn zoom_image_at_cursor(

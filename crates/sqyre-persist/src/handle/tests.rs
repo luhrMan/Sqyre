@@ -813,6 +813,29 @@ fn a_broken_macro_deletes_by_name_through_the_door() {
         .is_err());
 }
 
+/// A broken program is deleted by name like a broken macro, and undo brings
+/// it back; a loaded program's name is refused.
+#[test]
+fn a_broken_program_deletes_by_name_through_the_door() {
+    let (_tmp, data) = data_with(
+        "macros: {}\nprograms:\n  Good:\n    processpath: /bin/good\n  Bad:\n    unknownkey: 1\n",
+    );
+    let mut handle = LibraryHandle::load(&data);
+    assert_eq!(handle.library().broken_programs().len(), 1);
+    let mut filters: Vec<TagName> = Vec::new();
+    let held = live(&mut filters);
+    let delete = |name: &str| vec![Op::delete_broken_program(EntityName::new(name))];
+    let writer = handle.writer().unwrap();
+    assert!(writer.preview(delete("Good"), &held).is_err());
+    let checked = writer.preview(delete("Bad"), &held).unwrap();
+    checked.commit(held).unwrap();
+    assert!(handle.library().broken_programs().is_empty());
+    assert!(handle.library().program(&key("Good")).is_some());
+    let held = live(&mut filters);
+    handle.writer().unwrap().undo(held).unwrap();
+    assert_eq!(handle.library().broken_programs().len(), 1);
+}
+
 /// A whole-document replace repairs a broken macro in one commit:
 /// the broken entry goes, the fixed macro loads, undo restores it.
 #[test]

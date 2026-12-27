@@ -74,9 +74,7 @@ impl YamlSource {
                 })
                 .unwrap_or_default(),
             YamlSource::Broken(name) => library
-                .broken_macros()
-                .iter()
-                .find(|b| b.name() == name)
+                .broken_macro(name)
                 .and_then(|entry| entry.yaml_text().ok())
                 // The document as written: its name, then its value.
                 .map(|value_text| format!("name: {}\n{value_text}", name.as_str()))
@@ -201,9 +199,7 @@ impl Builders {
     pub(super) fn yaml_gone_in(&self, library: &Library) -> bool {
         match &self.yaml.source {
             Some(YamlSource::Loaded(id)) => library.target::<kind::Macro>(*id).is_none(),
-            Some(YamlSource::Broken(name)) => {
-                !library.broken_macros().iter().any(|b| b.name() == name)
-            }
+            Some(YamlSource::Broken(name)) => library.broken_macro(name).is_none(),
             Some(YamlSource::New) | None => false,
         }
     }
