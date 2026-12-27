@@ -97,7 +97,7 @@ impl ksni::Tray for LinuxTray {
                 let Some(command) = entry else {
                     return MenuItem::Separator;
                 };
-                let activate = Box::new(move |this: &mut Self| this.link.send(command));
+                let activate = Box::new(move |this: &mut Self, _token| this.link.send(command));
                 match command {
                     TrayCommand::ToggleHidden => CheckmarkItem {
                         label: command.label().into(),
@@ -123,7 +123,7 @@ impl ksni::Tray for LinuxTray {
     }
 
     /// Left-click brings a hidden window back; a shown one is left alone.
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _token: Option<String>) {
         if self.link.hidden() {
             self.link.send(TrayCommand::Focus);
         }
