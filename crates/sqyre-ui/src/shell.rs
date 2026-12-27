@@ -16,6 +16,31 @@ pub struct ShellOptions {
     pub size: [f32; 2],
     /// Told the main window's X11 id, when it has one.
     pub on_x11_window: Option<fn(u64)>,
+    /// Asked each frame which edges of the window the system draws
+    /// over, where it draws over any.
+    pub covered_edges: Option<fn() -> CoveredEdges>,
+}
+
+/// How far the system's own bars and the display's cutouts reach into
+/// the window from each edge, in physical pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CoveredEdges {
+    pub left: u16,
+    pub top: u16,
+    pub right: u16,
+    pub bottom: u16,
+}
+
+impl CoveredEdges {
+    fn safe_area(self, pixels_per_point: f32) -> egui::SafeAreaInsets {
+        let points = |pixels| f32::from(pixels) / pixels_per_point;
+        egui::SafeAreaInsets(egui::epaint::MarginF32 {
+            left: points(self.left),
+            right: points(self.right),
+            top: points(self.top),
+            bottom: points(self.bottom),
+        })
+    }
 }
 
 impl Default for ShellOptions {
@@ -25,6 +50,7 @@ impl Default for ShellOptions {
             app_id: "com.sqyre.app",
             size: [960.0, 640.0],
             on_x11_window: None,
+            covered_edges: None,
         }
     }
 }
@@ -219,15 +245,16 @@ impl Shell {
             }
             self.follow_window(ui.ctx(), cx);
             if !self.window_hidden {
-                let mut show_cx = ShowCx::new(
-                    ui,
-                    Path::root(),
-                    cx,
-                    &mut intents,
-                    &theme,
-                    &mut self.textures,
-                );
-                root.show(&mut show_cx);
+                crate::layout::clear_of_covered_edges(ui, |ui| {
+                    root.show(&mut ShowCx::new(
+                        ui,
+                        Path::root(),
+                        cx,
+                        &mut intents,
+                        &theme,
+                        &mut self.textures,
+                    ));
+                });
                 crate::window_frame::show(ui.ctx(), &theme);
             }
         }
@@ -285,6 +312,7 @@ impl Shell {
 struct ShellApp<A: App> {
     app: A,
     shell: Shell,
+    covered_edges: Option<fn() -> CoveredEdges>,
 }
 
 /// On drop, not in eframe's `on_exit`, whose arguments differ with the
@@ -296,6 +324,15 @@ impl<A: App> Drop for ShellApp<A> {
 }
 
 impl<A: App + 'static> eframe::App for ShellApp<A> {
+    /// egui is told of covered edges by its own window layer only on iOS.
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if let Some(covered_edges) = self.covered_edges {
+            let native = raw_input.viewport().native_pixels_per_point.unwrap_or(1.0);
+            let safe_area = covered_edges().safe_area(native * ctx.zoom_factor());
+            raw_input.safe_area_insets = Some(safe_area);
+        }
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.shell.poll(ctx, &mut self.app);
     }
@@ -337,6 +374,7 @@ pub fn run_android<A: App + 'static>(
             Ok(Box::new(ShellApp {
                 app,
                 shell: Shell::default(),
+                covered_edges: options.covered_edges,
             }))
         }),
     )?;
@@ -428,6 +466,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
             Ok(Box::new(ShellApp {
                 app,
                 shell: Shell::default(),
+                covered_edges: options.covered_edges,
             }))
         }),
     )?;
@@ -649,6 +688,108 @@ mod tests {
                 egui::ViewportCommand::Focus
             ])
         );
+    }
+
+    /// A page's toolbar and three panels, each with a line of text.
+    struct PanelsRoot;
+
+    impl View for PanelsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::intent::Place;
+            use crate::path::Segment;
+            for (place, name) in [
+                (Place::Toolbar, "toolbar"),
+                (Place::Left, "left"),
+                (Place::Right, "right"),
+                (Place::Center, "center"),
+            ] {
+                cx.place(place, Segment::Named(name), &mut TextLine(name));
+            }
+        }
+    }
+
+    struct TextLine(&'static str);
+
+    impl View for TextLine {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.text(self.0);
+        }
+    }
+
+    const WINDOW: egui::Rect = egui::Rect {
+        min: egui::Pos2::ZERO,
+        max: egui::pos2(800.0, 600.0),
+    };
+
+    /// What a page paints in a [`WINDOW`] with those covered edges, at
+    /// two and a half pixels per point: the screen's two, zoomed.
+    fn painted(covered_edges: Option<fn() -> CoveredEdges>) -> Vec<egui::epaint::ClippedShape> {
+        use eframe::App as _;
+
+        let mut app = TestApp::new(PanelsRoot);
+        app.theme = Theme::brand().with_zoom(1.25);
+        let mut shell_app = ShellApp {
+            app,
+            shell: Shell::default(),
+            covered_edges,
+        };
+        let ctx = egui::Context::default();
+        let mut shapes = Vec::new();
+        for _ in 0..4 {
+            let mut input = egui::RawInput {
+                screen_rect: Some(WINDOW),
+                ..Default::default()
+            };
+            let root = input.viewports.entry(egui::ViewportId::ROOT).or_default();
+            root.native_pixels_per_point = Some(2.0);
+            shell_app.raw_input_hook(&ctx, &mut input);
+            let output = ctx.run_ui(input, |ui| {
+                let ShellApp { app, shell, .. } = &mut shell_app;
+                shell.show(ui, app);
+            });
+            shapes.clone_from(&output.shapes);
+            output.drop_without_applying_deltas();
+        }
+        shapes.retain(|clipped| clipped.shape != egui::Shape::Noop);
+        shapes
+    }
+
+    /// Android draws its bars over the window: the page keeps clear of
+    /// them, and its background reaches under them (`layout.md`).
+    #[test]
+    fn a_page_keeps_clear_of_the_edges_the_system_covers() {
+        let shapes = painted(Some(|| CoveredEdges {
+            left: 50,
+            top: 100,
+            right: 25,
+            bottom: 75,
+        }));
+        let [background, page @ ..] = shapes.as_slice() else {
+            panic!("nothing painted");
+        };
+        let fill = build_visuals(&Theme::brand()).panel_fill;
+        assert_eq!(
+            background.shape,
+            egui::Shape::rect_filled(WINDOW, egui::CornerRadius::ZERO, fill)
+        );
+        assert_eq!(background.clip_rect, WINDOW);
+
+        let clear = egui::Rect::from_min_max(egui::pos2(20.0, 40.0), egui::pos2(790.0, 570.0));
+        let shown = page.iter().fold(egui::Rect::NOTHING, |shown, clipped| {
+            let bounds = clipped.shape.visual_bounding_rect();
+            shown.union(bounds.intersect(clipped.clip_rect))
+        });
+        // A panel's line stands half on either side of its edge.
+        assert!(
+            shown.contains_rect(clear) && clear.expand(1.0).contains_rect(shown),
+            "the page fills what is clear: {shown:?}"
+        );
+    }
+
+    #[test]
+    fn a_window_with_no_covered_edges_is_painted_as_before() {
+        assert_eq!(painted(Some(CoveredEdges::default)), painted(None));
+        assert!(!painted(None).is_empty());
     }
 
     #[test]

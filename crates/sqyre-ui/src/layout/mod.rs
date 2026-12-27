@@ -10,6 +10,7 @@
 use crate::intent::Place;
 use crate::path::{Path, Segment};
 use crate::surface;
+use crate::widgets::drawn::{Pen, Points};
 
 /// A left-to-right row whose children share one vertical centre
 /// (`layout.md`). Tree, list and form rows, pairs and their helpers
@@ -155,6 +156,19 @@ impl FieldColumns {
             .ui_stack_info(info);
         ui.scope_builder(builder, add).inner
     }
+}
+
+/// Show the window's `contents` clear of the edges the system draws
+/// over, with the panels' background reaching under them
+/// (`layout.md`). Where nothing is covered they have the whole window.
+pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
+    let window = ui.ctx().viewport_rect();
+    let clear = ui.ctx().content_rect();
+    if clear == window {
+        return contents(ui);
+    }
+    Pen::new(ui.painter()).rect_filled(window, Points::measured(0.0), ui.visuals().panel_fill);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(clear), contents);
 }
 
 /// Show `contents` in the container `place` picks. Only a side panel

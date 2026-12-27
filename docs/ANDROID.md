@@ -128,9 +128,7 @@ Exit: an overlay button runs a macro, Stop on the notification halts it, and Pau
 
 Fix only the layouts that fail on a phone: toolbar overflow, pickers that assume a mouse drag, and dialogs that ratchet off-screen.
 
-Done: API 35 draws the window edge to edge. `MainActivity` reports the system bar and cutout insets (`nativeOnInsets`), and `sqyre_android::insets()` keeps them. The activity uses a no-action-bar theme, because the native surface hides the action bar while its height still counts toward the insets. The UI scale setting multiplies the screen density on every platform, so phones get density-sized controls by default.
-
-Still to do: nothing reads the stored insets, so the UI can sit under the status and navigation bars. They have to reach egui as safe-area insets, with the main panels laid out inside `content_rect`; egui fills them in by itself only on iOS.
+Done: API 35 draws the window edge to edge. `MainActivity` reports the system bar and cutout insets (`nativeOnInsets`), `sqyre_android::insets()` keeps them, and `android_main` passes them to the shell in `ShellOptions::covered_edges`. The shell hands them to egui as safe-area insets each frame, because egui fills those in by itself only on iOS. The panels lay out inside `content_rect`, as egui's own windows, popups and prompts do, over a background that fills the screen. The activity uses a no-action-bar theme, because the native surface hides the action bar while its height still counts toward the insets. The UI scale setting multiplies the screen density on every platform, so phones get density-sized controls by default.
 
 Exit: create a macro, add an image search, run it, and stop it on a phone-sized emulator with no hardware keyboard.
 
