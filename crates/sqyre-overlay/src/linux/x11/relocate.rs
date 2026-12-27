@@ -255,7 +255,7 @@ pub(super) fn poll_relocate_pointer(state: &mut HostState) -> Option<(i32, i32, 
     if portal.is_some() && !state.portal_aligned {
         note_relocate_portal_skip_once();
     }
-    let (x, y) = relocate_pointer_xy(
+    let (x, y) = seat_pointer_xy(
         x11_pos,
         portal,
         x11_moved,
@@ -269,13 +269,14 @@ pub(super) fn poll_relocate_pointer(state: &mut HostState) -> Option<(i32, i32, 
     Some((x, y, btn1))
 }
 
-/// Choose relocate drag coordinates in **X root** placement space.
+/// Where the pointer is, in **X root** placement space, for a relocate drag
+/// and for hits while click-through.
 ///
 /// Aligned portal is used only when X is frozen while the portal seat still
 /// moves (cursor over native Wayland). A stopped cursor, or an unaligned Cosmic
 /// portal, must keep X — `desktop_cursor_position` prefers portal first, so
 /// falling back to it reintroduces the same corner jump.
-pub(super) fn relocate_pointer_xy(
+pub(super) fn seat_pointer_xy(
     x11: (i32, i32),
     portal: Option<(i32, i32)>,
     x11_moved: bool,

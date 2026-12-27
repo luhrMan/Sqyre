@@ -39,9 +39,8 @@ pub fn probe_portal(
         Capability::PortalVersion,
         match session.portal_version.clone() {
             Some(v) => CapabilityResult {
-                status: CapStatus::Ok,
                 size: Some(v),
-                ..CapabilityResult::default()
+                ..CapabilityResult::ok()
             },
             None => CapabilityResult::skip("portal version unavailable (busctl)"),
         },
@@ -58,10 +57,7 @@ pub fn probe_portal(
     caps.insert(
         Capability::CaptureWaylandPortal,
         match sqyre_capture::linux::wayland::portal_capture_available() {
-            Ok(()) => CapabilityResult {
-                status: CapStatus::Ok,
-                ..CapabilityResult::default()
-            },
+            Ok(()) => CapabilityResult::ok(),
             Err(e) => CapabilityResult::pending(e.to_string()),
         },
     );
@@ -79,11 +75,7 @@ fn probe_screencast(
     // capture.open already negotiated ScreenCast + PipeWire — do not open a second session.
     if screencast_verified_via_capture(caps) {
         cap_log("PORTAL", "ok", "interface=ScreenCast via=capture.open");
-        return CapabilityResult {
-            status: CapStatus::Ok,
-            backend: Some("portal".into()),
-            ..CapabilityResult::default()
-        };
+        return CapabilityResult::ok_on("portal");
     }
 
     if matches!(
@@ -123,36 +115,20 @@ fn probe_screencast(
     }) {
         Ok(inner) => inner,
         Err(e) => {
-            return CapabilityResult {
-                status: CapStatus::Fail,
-                error: Some(e.to_string()),
-                ..CapabilityResult::default()
-            };
+            return CapabilityResult::fail(e.to_string());
         }
     };
 
     match result {
         Ok(()) => {
             cap_log("PORTAL", "ok", "interface=ScreenCast");
-            CapabilityResult {
-                status: CapStatus::Ok,
-                backend: Some("portal".into()),
-                ..CapabilityResult::default()
-            }
+            CapabilityResult::ok_on("portal")
         }
         Err(ashpd::Error::Portal(_)) | Err(ashpd::Error::Response(_)) => {
             cap_log("PORTAL", "denied", "interface=ScreenCast");
-            CapabilityResult {
-                status: CapStatus::Fail,
-                error: Some("portal ScreenCast denied or unavailable".into()),
-                ..CapabilityResult::default()
-            }
+            CapabilityResult::fail("portal ScreenCast denied or unavailable")
         }
-        Err(e) => CapabilityResult {
-            status: CapStatus::Fail,
-            error: Some(e.to_string()),
-            ..CapabilityResult::default()
-        },
+        Err(e) => CapabilityResult::fail(e.to_string()),
     }
 }
 
@@ -177,28 +153,16 @@ fn probe_global_shortcuts(session: &SessionReport) -> CapabilityResult {
     }) {
         Ok(inner) => inner,
         Err(e) => {
-            return CapabilityResult {
-                status: CapStatus::Fail,
-                error: Some(e.to_string()),
-                ..CapabilityResult::default()
-            };
+            return CapabilityResult::fail(e.to_string());
         }
     };
 
     match result {
         Ok(_proxy) => {
             cap_log("PORTAL", "ok", "interface=GlobalShortcuts");
-            CapabilityResult {
-                status: CapStatus::Ok,
-                backend: Some("portal".into()),
-                ..CapabilityResult::default()
-            }
+            CapabilityResult::ok_on("portal")
         }
-        Err(e) => CapabilityResult {
-            status: CapStatus::Fail,
-            error: Some(format!("GlobalShortcuts: {e}")),
-            ..CapabilityResult::default()
-        },
+        Err(e) => CapabilityResult::fail(format!("GlobalShortcuts: {e}")),
     }
 }
 
@@ -233,11 +197,7 @@ mod tests {
         let mut caps = BTreeMap::new();
         caps.insert(
             Capability::CaptureOpen,
-            CapabilityResult {
-                status: CapStatus::Ok,
-                backend: Some("portal+pipewire".into()),
-                ..CapabilityResult::default()
-            },
+            CapabilityResult::ok_on("portal+pipewire"),
         );
         assert!(screencast_verified_via_capture(&caps));
     }
@@ -245,14 +205,7 @@ mod tests {
     #[test]
     fn screencast_no_dedupe_when_xwayland_capture() {
         let mut caps = BTreeMap::new();
-        caps.insert(
-            Capability::CaptureOpen,
-            CapabilityResult {
-                status: CapStatus::Ok,
-                backend: Some("xwayland".into()),
-                ..CapabilityResult::default()
-            },
-        );
+        caps.insert(Capability::CaptureOpen, CapabilityResult::ok_on("xwayland"));
         assert!(!screencast_verified_via_capture(&caps));
     }
 }

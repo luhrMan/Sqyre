@@ -3,7 +3,7 @@
 use super::foreign_toplevel::Front;
 use super::{atspi_windows, clients, foreign_toplevel};
 use crate::linux::x11::focus as x11_focus;
-use crate::window_match::{paths_equal, titles_equal};
+use crate::window_match::{focus_target, paths_equal, titles_equal};
 use crate::AutomationError;
 use crate::WindowFocuser;
 use crate::{CaptureError, WindowInfo};
@@ -94,13 +94,7 @@ pub(crate) fn activate_window(
     process_path: &str,
     window_title: &str,
 ) -> Result<(), AutomationError> {
-    let path = process_path.trim();
-    let title = window_title.trim();
-    if path.is_empty() || title.is_empty() {
-        return Err(AutomationError::InvalidArg(
-            "focus window: path and title required".into(),
-        ));
-    }
+    let (path, title) = focus_target(process_path, window_title)?;
     if let Ok(true) = foreign_toplevel::activate(path, title) {
         return Ok(());
     }

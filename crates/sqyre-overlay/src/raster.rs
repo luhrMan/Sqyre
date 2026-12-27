@@ -69,24 +69,15 @@ impl Canvas<'_> {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub type MenuRow = (String, i32, i32, u32, u32);
 
-/// Style + content needed to paint one button face.
+/// One button face to paint, and the state it is in.
 ///
-/// `bg[3] == 0` means no fill: only border / icon / spinner ink are written.
-/// [`rasterize_argb`] (32-bit face) honors real translucency;
-/// `rasterize_opaque` (24-bit face) paints the same face with any `bg[3] > 0`
-/// made opaque and uses alpha as an XFixes ShapeBounding mask.
-#[derive(Debug, Clone)]
+/// `face.bg[3] == 0` means no fill: only border / icon / spinner ink are
+/// written. [`rasterize_argb`] (32-bit face) honors real translucency;
+/// `rasterize_opaque` (24-bit face) paints the same face with any
+/// `bg[3] > 0` made opaque and uses alpha as an XFixes ShapeBounding mask.
+#[derive(Debug, Clone, Copy)]
 pub struct ButtonPaint {
-    pub w: u32,
-    pub h: u32,
-    pub bg: [u8; 4],
-    pub border: [u8; 4],
-    pub border_width: f32,
-    pub corner_radius: f32,
-    pub icon_glyph: char,
-    pub icon: [u8; 4],
-    pub icon_hover: [u8; 4],
-    pub brand: bool,
+    pub face: crate::ButtonFace,
     pub hovered: bool,
     pub busy: bool,
     pub busy_phase: f32,
@@ -96,16 +87,11 @@ impl ButtonPaint {
     /// Raster input for one live button state (`w`/`h` clamped to ≥1 px).
     pub fn from_face(face: &crate::ButtonFace, hovered: bool, busy: bool, busy_phase: f32) -> Self {
         Self {
-            w: face.w.max(1),
-            h: face.h.max(1),
-            bg: face.bg,
-            border: face.border,
-            border_width: face.border_width,
-            corner_radius: face.corner_radius,
-            icon_glyph: face.icon_glyph,
-            icon: face.icon,
-            icon_hover: face.icon_hover,
-            brand: face.brand,
+            face: crate::ButtonFace {
+                w: face.w.max(1),
+                h: face.h.max(1),
+                ..*face
+            },
             hovered,
             busy,
             busy_phase,
@@ -556,14 +542,11 @@ pub const SHAPE_ALPHA_MIN: u8 = 96;
 /// Alpha is the XFixes Bounding mask ([`shape_rects_from_alpha`]).
 #[cfg(target_os = "linux")]
 pub fn rasterize_opaque(paint: &ButtonPaint) -> Vec<u8> {
-    let mut bg = paint.bg;
-    if bg[3] > 0 {
-        bg[3] = 255;
+    let mut paint = *paint;
+    if paint.face.bg[3] > 0 {
+        paint.face.bg[3] = 255;
     }
-    let mut rgba = rasterize_argb(&ButtonPaint {
-        bg,
-        ..paint.clone()
-    });
+    let mut rgba = rasterize_argb(&paint);
     for px in rgba.as_chunks_mut::<4>().0 {
         let a = px[3] as u32;
         if a > 0 && a < 255 {
@@ -583,14 +566,14 @@ pub fn rasterize_opaque(paint: &ButtonPaint) -> Vec<u8> {
 /// Corners outside the edge stay alpha 0 — the painted alpha *is* the shape,
 /// so an ARGB face needs no XFixes Bounding (and cannot overflow past it).
 pub fn rasterize_argb(paint: &ButtonPaint) -> Vec<u8> {
-    let w = paint.w.max(1) as i32;
-    let h = paint.h.max(1) as i32;
+    let w = paint.face.w.max(1) as i32;
+    let h = paint.face.h.max(1) as i32;
     let mut rgba = vec![0u8; (w * h * 4) as usize];
 
-    let r = paint.corner_radius.clamp(0.0, (w.min(h) as f32) * 0.5);
-    let bw = paint.border_width.max(0.0);
-    let bg_a = paint.bg[3] as f32 / 255.0;
-    let border_a = paint.border[3] as f32 / 255.0;
+    let r = paint.face.corner_radius.clamp(0.0, (w.min(h) as f32) * 0.5);
+    let bw = paint.face.border_width.max(0.0);
+    let bg_a = paint.face.bg[3] as f32 / 255.0;
+    let border_a = paint.face.border[3] as f32 / 255.0;
     let banded = bw > 0.0 && border_a > 0.0;
 
     for y in 0..h {
@@ -609,12 +592,15 @@ pub fn rasterize_argb(paint: &ButtonPaint) -> Vec<u8> {
             let a_band = border_a * band_cov;
             let inv = 1.0 - a_band;
             let i = ((y * w + x) * 4) as usize;
-            rgba[i] =
-                (paint.border[0] as f32 * a_band + paint.bg[0] as f32 * a_fill * inv).round() as u8;
-            rgba[i + 1] =
-                (paint.border[1] as f32 * a_band + paint.bg[1] as f32 * a_fill * inv).round() as u8;
-            rgba[i + 2] =
-                (paint.border[2] as f32 * a_band + paint.bg[2] as f32 * a_fill * inv).round() as u8;
+            rgba[i] = (paint.face.border[0] as f32 * a_band
+                + paint.face.bg[0] as f32 * a_fill * inv)
+                .round() as u8;
+            rgba[i + 1] = (paint.face.border[1] as f32 * a_band
+                + paint.face.bg[1] as f32 * a_fill * inv)
+                .round() as u8;
+            rgba[i + 2] = (paint.face.border[2] as f32 * a_band
+                + paint.face.bg[2] as f32 * a_fill * inv)
+                .round() as u8;
             rgba[i + 3] = ((a_band + a_fill * inv) * 255.0).round() as u8;
         }
     }
@@ -627,19 +613,19 @@ pub fn rasterize_argb(paint: &ButtonPaint) -> Vec<u8> {
 fn stamp_face_ink(rgba: &mut [u8], w: u32, h: u32, paint: &ButtonPaint) {
     // Icon: the busy spinner replaces it outright (no dimmed ghost behind).
     let icon_c = if paint.hovered {
-        paint.icon_hover
+        paint.face.icon_hover
     } else {
-        paint.icon
+        paint.face.icon
     };
     let mut canvas = Canvas { rgba, w, h };
     if paint.busy {
-        draw_spinner(&mut canvas, paint.busy_phase, paint.icon_hover);
-    } else if paint.brand && icon_c[3] > 0 {
+        draw_spinner(&mut canvas, paint.busy_phase, paint.face.icon_hover);
+    } else if paint.face.brand && icon_c[3] > 0 {
         draw_brand_mark(&mut canvas, icon_c);
-    } else if paint.icon_glyph != '\0' && icon_c[3] > 0 {
+    } else if paint.face.icon_glyph != '\0' && icon_c[3] > 0 {
         blit_glyph(
             &mut canvas,
-            paint.icon_glyph,
+            paint.face.icon_glyph,
             (w.min(h) as f32 * 0.55).max(8.0),
             icon_c,
         );
@@ -842,12 +828,11 @@ pub fn busy_shape_alpha(paint: &ButtonPaint) -> Vec<u8> {
     // fraction is inked at some phase, so one full-coverage pass replaces
     // sampling animation frames. Chrome is phase-invariant — rasterize it
     // once without the icon the busy state suppresses.
-    let mut rgba = rasterize_opaque(&ButtonPaint {
-        busy: false,
-        icon_glyph: '\u{0}',
-        ..paint.clone()
-    });
-    let (w, h) = (paint.w.max(1), paint.h.max(1));
+    let mut chrome = *paint;
+    chrome.busy = false;
+    chrome.face.icon_glyph = '\u{0}';
+    let mut rgba = rasterize_opaque(&chrome);
+    let (w, h) = (paint.face.w.max(1), paint.face.h.max(1));
     SPIN_COV.with(|cov| {
         let mut cov = cov.borrow_mut();
         s_coverage(&mut cov, w, h, |_, _| 1.0);
@@ -956,16 +941,20 @@ mod tip_tests {
         corner_radius: f32,
     ) -> ButtonPaint {
         ButtonPaint {
-            w: size,
-            h: size,
-            bg,
-            border,
-            border_width,
-            corner_radius,
-            icon_glyph: '\u{0}',
-            icon: [0, 0, 0, 0],
-            icon_hover: [0, 0, 0, 0],
-            brand: false,
+            face: crate::ButtonFace {
+                x: 0,
+                y: 0,
+                w: size,
+                h: size,
+                bg,
+                border,
+                border_width,
+                corner_radius,
+                icon_glyph: '\u{0}',
+                icon: [0, 0, 0, 0],
+                icon_hover: [0, 0, 0, 0],
+                brand: false,
+            },
             hovered: false,
             busy: false,
             busy_phase: 0.0,
@@ -988,22 +977,20 @@ mod tip_tests {
 
     #[test]
     fn busy_replaces_icon_and_shape_covers_orbit() {
-        let paint = ButtonPaint {
-            icon_glyph: egui_phosphor::regular::PLAY.chars().next().unwrap(),
-            icon: [0xf5, 0xe6, 0xc0, 0xff],
-            icon_hover: [0xdc, 0x9d, 0x2e, 0xff],
-            busy: true,
-            ..face(40, [0, 0, 0, 0], [0xdc, 0x9d, 0x2e, 0xff], 1.5, 8.0)
-        };
+        let mut paint = face(40, [0, 0, 0, 0], [0xdc, 0x9d, 0x2e, 0xff], 1.5, 8.0);
+        paint.face.icon_glyph = egui_phosphor::regular::PLAY.chars().next().unwrap();
+        paint.face.icon = [0xf5, 0xe6, 0xc0, 0xff];
+        paint.face.icon_hover = [0xdc, 0x9d, 0x2e, 0xff];
+        paint.busy = true;
         let frame = |phase: f32| {
             rasterize_opaque(&ButtonPaint {
                 busy_phase: phase,
-                ..paint.clone()
+                ..paint
             })
         };
         let idle = rasterize_opaque(&ButtonPaint {
             busy: false,
-            ..paint.clone()
+            ..paint
         });
         // Cream icon pixels must be gone while busy (gold spinner ink instead).
         let cream = |rgba: &[u8]| {
@@ -1088,11 +1075,9 @@ mod tip_tests {
 
     #[test]
     fn brand_logo_paints_on_clear_face() {
-        let paint = ButtonPaint {
-            brand: true,
-            icon: [0xff, 0xff, 0xff, 220],
-            ..face(40, [0, 0, 0, 0], [0, 0, 0, 0], 0.0, 20.0)
-        };
+        let mut paint = face(40, [0, 0, 0, 0], [0, 0, 0, 0], 0.0, 20.0);
+        paint.face.brand = true;
+        paint.face.icon = [0xff, 0xff, 0xff, 220];
         let rgba = rasterize_argb(&paint);
         let ink = rgba.as_chunks::<4>().0.iter().filter(|p| p[3] > 8).count();
         assert!(ink > 40, "logo should leave opaque ink on a clear face");

@@ -1,6 +1,6 @@
 //! Window checks: list and active window.
 
-use crate::{timed, CapStatus, Capability, CapabilityResult, ProbeOptions};
+use crate::{timed, Capability, CapabilityResult, ProbeOptions};
 use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
@@ -20,9 +20,8 @@ pub(crate) fn probe_windows(
             Ok(wins) => {
                 cap_log("FOCUS", "ok", &format!("list count={}", wins.len()));
                 CapabilityResult {
-                    status: CapStatus::Ok,
                     count: Some(wins.len()),
-                    ..CapabilityResult::default()
+                    ..CapabilityResult::ok()
                 }
             }
             Err(e) => CapabilityResult::fail(e.to_string()),
@@ -33,9 +32,8 @@ pub(crate) fn probe_windows(
         Capability::WindowsActive,
         timed(|| match sqyre_capture::get_active_window() {
             Ok(Some(w)) => CapabilityResult {
-                status: CapStatus::Ok,
                 size: Some(w.title),
-                ..CapabilityResult::default()
+                ..CapabilityResult::ok()
             },
             Ok(None) => CapabilityResult::skip("no active window"),
             Err(e) => CapabilityResult::fail(e.to_string()),
@@ -55,6 +53,7 @@ pub(crate) fn probe_windows(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CapStatus;
     use std::collections::BTreeMap;
 
     #[test]

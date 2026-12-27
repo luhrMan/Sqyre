@@ -188,7 +188,7 @@ fn host_loop(
                     }
                     state.core.relocate = enabled;
                     hide_tip(&mut state);
-                    apply_visibility(&mut state);
+                    apply_hosted_visibility(&mut state);
                 }
                 Ok(HostCmd::SetWake(wake)) => state.core.wake = Some(wake),
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
@@ -221,7 +221,7 @@ fn host_loop(
         // Capture omit is a process-wide flag here (display affinity), not a command.
         state.core.capture_omit = state.omitted.load(Ordering::Relaxed);
         let fan_animating = tick_hub_fan(&mut state);
-        apply_visibility(&mut state);
+        apply_hosted_visibility(&mut state);
         poll_context_menu_escape(&mut state);
         if state.context.as_ref().is_some_and(|m| m.mapped) {
             poll_context_menu_outside_dismiss(&mut state);
@@ -339,11 +339,7 @@ impl SpecHost for HostState {
     }
 
     fn cancel_drag(&mut self) {
-        let Some(drag) = self.drag.take() else {
-            return;
-        };
-        let id = drag.id().to_string();
-        if drag.cancel(&mut self.core).is_some() {
+        if let Some(id) = RelocateDrag::cancel_in(&mut self.drag, &mut self.core) {
             reblit_button(self, &id);
         }
     }
@@ -433,10 +429,6 @@ fn tick_busy(state: &mut HostState) {
         }
         repaint_button(state, &id);
     }
-}
-
-fn apply_visibility(state: &mut HostState) {
-    apply_hosted_visibility(state);
 }
 
 fn repaint_button(state: &mut HostState, id: &str) {

@@ -8,15 +8,12 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::OnceLock;
 
 use windows::core::w;
-use windows::Win32::Foundation::{
-    GetLastError, COLORREF, ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, WPARAM,
-};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::UpdateWindow;
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, VK_ESCAPE};
 use windows::Win32::UI::WindowsAndMessaging::{
     ClipCursor, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos,
-    GetSystemMetrics, LoadCursorW, PeekMessageW, RegisterClassW, SetCursor, SetForegroundWindow,
+    GetSystemMetrics, LoadCursorW, PeekMessageW, SetCursor, SetForegroundWindow,
     SetLayeredWindowAttributes, SetWindowPos, ShowCursor, ShowWindow, TranslateMessage, CS_HREDRAW,
     CS_VREDRAW, HWND_TOPMOST, IDC_CROSS, LWA_ALPHA, MSG, PM_REMOVE, SM_CXVIRTUALSCREEN,
     SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW,
@@ -24,6 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
+use super::register_class;
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
 
@@ -55,10 +53,7 @@ impl SelectionGrab {
         let bounds = virtual_screen()?;
         // SAFETY: class registered; creates an unowned popup HWND for this grab.
         let hwnd = unsafe {
-            let module = GetModuleHandleW(None).map_err(|e| CaptureError::Win32 {
-                api: "GetModuleHandleW",
-                detail: e.to_string(),
-            })?;
+            let module = super::module()?;
             CreateWindowExW(
                 WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_LAYERED,
                 CLASS_NAME,
@@ -70,7 +65,7 @@ impl SelectionGrab {
                 bounds.3.max(1),
                 None,
                 None,
-                Some(module.into()),
+                Some(module),
                 None,
             )
             .map_err(|e| CaptureError::Win32 {
@@ -192,31 +187,17 @@ fn ensure_class() -> Result<(), CaptureError> {
         .get_or_init(|| {
             // SAFETY: RegisterClassW with a process-local class.
             unsafe {
-                let module = GetModuleHandleW(None).map_err(|e| CaptureError::Win32 {
-                    api: "GetModuleHandleW",
-                    detail: e.to_string(),
-                })?;
+                let module = super::module()?;
                 let wc = WNDCLASSW {
                     style: CS_HREDRAW | CS_VREDRAW,
                     lpfnWndProc: Some(grab_wnd_proc),
-                    hInstance: module.into(),
+                    hInstance: module,
                     lpszClassName: CLASS_NAME,
                     hCursor: LoadCursorW(None, IDC_CROSS).unwrap_or_default(),
                     ..Default::default()
                 };
-                let atom = RegisterClassW(&wc);
-                if atom == 0 {
-                    let err = GetLastError();
-                    if err == ERROR_CLASS_ALREADY_EXISTS {
-                        return Ok(());
-                    }
-                    return Err(CaptureError::Win32 {
-                        api: "RegisterClassW",
-                        detail: format!("{err:?}"),
-                    });
-                }
+                register_class(&wc).map(|_| ())
             }
-            Ok(())
         })
         .clone()
 }

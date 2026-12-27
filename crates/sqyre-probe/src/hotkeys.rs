@@ -1,6 +1,6 @@
 //! Hotkeys check: start the global hook (or infer it in-app).
 
-use crate::{timed, CapStatus, Capability, CapabilityResult};
+use crate::{timed, Capability, CapabilityResult};
 use sqyre_hotkeys::{HotkeyBackend, OsHooks};
 use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
@@ -27,10 +27,9 @@ pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<Capability, CapabilityR
             let backend = backend.as_str();
             cap_log("HOTKEY", "ok", &format!("backend={backend} inferred"));
             CapabilityResult {
-                status: CapStatus::Ok,
                 backend: Some(backend.into()),
                 reason: Some("inferred (global hooks already owned by Sqyre)".into()),
-                ..CapabilityResult::default()
+                ..CapabilityResult::ok()
             }
         }),
     );
@@ -45,11 +44,7 @@ pub(crate) fn probe_hotkeys(caps: &mut BTreeMap<Capability, CapabilityResult>) {
             match OsHooks::check() {
                 Ok(()) => {
                     cap_log("HOTKEY", "ok", &format!("backend={backend}"));
-                    CapabilityResult {
-                        status: CapStatus::Ok,
-                        backend: Some(backend.into()),
-                        ..CapabilityResult::default()
-                    }
+                    CapabilityResult::ok_on(backend)
                 }
                 Err(e) => {
                     let error = e.with_causes();
@@ -68,6 +63,7 @@ pub(crate) fn probe_hotkeys(caps: &mut BTreeMap<Capability, CapabilityResult>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CapStatus;
     use std::collections::BTreeMap;
 
     #[test]

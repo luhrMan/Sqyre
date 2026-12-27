@@ -27,8 +27,8 @@ pub(super) fn paint_button(state: &HostState, btn: &LiveButton, update_shape: bo
                 apply_face_chrome_bounding(
                     state.display.as_ptr(),
                     btn.win,
-                    paint.w,
-                    paint.h,
+                    paint.face.w,
+                    paint.face.h,
                     &alpha,
                 );
                 btn.face_bounding.set(FaceBounding::BusyUnion);
@@ -40,19 +40,31 @@ pub(super) fn paint_button(state: &HostState, btn: &LiveButton, update_shape: bo
             // inside-shape gaps showed unpainted flecks past the border ring.
             // Apply the shape first so the clipped blit below covers ink that
             // grew since the last frame.
-            apply_face_chrome_bounding(state.display.as_ptr(), btn.win, paint.w, paint.h, &rgba);
+            apply_face_chrome_bounding(
+                state.display.as_ptr(),
+                btn.win,
+                paint.face.w,
+                paint.face.h,
+                &rgba,
+            );
         } else {
             // Union→chrome shrink: overwrite the stale S ink while the union
             // bounding still covers it, then shrink — otherwise the clipped
             // PutImage leaves old S pixels in the backing store, which
             // composite through as a ghost when the shape lags.
             btn.face_bounding.set(FaceBounding::Chrome);
-            blit_rgba(state, btn.win, paint.w, paint.h, &rgba, false);
-            apply_face_chrome_bounding(state.display.as_ptr(), btn.win, paint.w, paint.h, &rgba);
+            blit_rgba(state, btn.win, paint.face.w, paint.face.h, &rgba, false);
+            apply_face_chrome_bounding(
+                state.display.as_ptr(),
+                btn.win,
+                paint.face.w,
+                paint.face.h,
+                &rgba,
+            );
             return;
         }
     }
-    blit_rgba(state, btn.win, paint.w, paint.h, &rgba, btn.argb);
+    blit_rgba(state, btn.win, paint.face.w, paint.face.h, &rgba, btn.argb);
 }
 
 pub(super) fn blit_rgba(state: &HostState, win: Window, w: u32, h: u32, rgba: &[u8], argb: bool) {

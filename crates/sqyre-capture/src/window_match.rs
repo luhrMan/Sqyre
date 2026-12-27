@@ -3,7 +3,7 @@
 //! Pure logic only — OS FFI (enumerating windows, reading titles/PIDs/icons) stays in
 //! `linux::x11::focus` / `win::focus`.
 
-use crate::ProcessIcon;
+use crate::{AutomationError, ProcessIcon};
 
 /// True when two executable paths refer to the same file, ignoring surrounding whitespace.
 /// Compares via [`std::path::Path`] (component-wise, so `/` and `\` match on Windows);
@@ -29,6 +29,20 @@ fn fold_path_case(path: &str) -> std::borrow::Cow<'_, str> {
 /// True when two window titles match, ignoring surrounding whitespace.
 pub(crate) fn titles_equal(a: &str, b: &str) -> bool {
     a.trim() == b.trim()
+}
+
+/// The path and title of a window to focus, trimmed; both are needed.
+pub(crate) fn focus_target<'a>(
+    path: &'a str,
+    title: &'a str,
+) -> Result<(&'a str, &'a str), AutomationError> {
+    let (path, title) = (path.trim(), title.trim());
+    if path.is_empty() || title.is_empty() {
+        return Err(AutomationError::InvalidArg(
+            "focus window: path and title required".into(),
+        ));
+    }
+    Ok((path, title))
 }
 
 /// Icon pick loop shared by X11/Windows `process_icon`: scans `candidates` for one whose

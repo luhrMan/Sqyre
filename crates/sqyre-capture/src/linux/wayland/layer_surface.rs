@@ -148,19 +148,7 @@ where
     let _ = file.seek(SeekFrom::Start(0));
     let _ = file.write_all(&px);
     let _ = file.flush();
-    let pool = shm.create_pool(file.as_fd(), bytes as i32, qh, ());
-    let buffer = pool.create_buffer(0, buf_w, buf_h, stride, wl_shm::Format::Argb8888, qh, ());
-    surface.set_buffer_scale(scale);
-    surface.attach(Some(&buffer), 0, 0);
-    surface.damage_buffer(0, 0, buf_w, buf_h);
-    surface.commit();
-    Some(AttachedShm {
-        buffer,
-        pool,
-        file,
-        buf_w,
-        buf_h,
-    })
+    Some(attach_file(surface, shm, qh, file, (buf_w, buf_h), scale))
 }
 
 /// Attach caller-provided ARGB8888 pixels (length must be `w*h*4` in buffer pixels).
@@ -180,6 +168,21 @@ where
     let buf_h = buf_h.max(1);
     let scale = scale.max(1);
     let file = argb_shm_file(buf_w, buf_h, pixels)?;
+    Some(attach_file(surface, shm, qh, file, (buf_w, buf_h), scale))
+}
+
+/// Attaches `file`, `size` ARGB8888 pixels, to `surface` and commits it.
+fn attach_file<D>(
+    surface: &wl_surface::WlSurface,
+    shm: &wl_shm::WlShm,
+    qh: &QueueHandle<D>,
+    file: File,
+    (buf_w, buf_h): (i32, i32),
+    scale: i32,
+) -> AttachedShm
+where
+    D: Dispatch<wl_shm_pool::WlShmPool, ()> + Dispatch<wl_buffer::WlBuffer, ()> + 'static,
+{
     let stride = buf_w.saturating_mul(4);
     let bytes = stride.saturating_mul(buf_h);
     let pool = shm.create_pool(file.as_fd(), bytes, qh, ());
@@ -188,13 +191,13 @@ where
     surface.attach(Some(&buffer), 0, 0);
     surface.damage_buffer(0, 0, buf_w, buf_h);
     surface.commit();
-    Some(AttachedShm {
+    AttachedShm {
         buffer,
         pool,
         file,
         buf_w,
         buf_h,
-    })
+    }
 }
 
 impl AttachedShm {
@@ -427,7 +430,7 @@ impl LayerShellConn {
         })
     }
 
-    pub fn wait_configure(&mut self, rounds: usize) -> bool {
+    fn wait_configure(&mut self, rounds: usize) -> bool {
         for _ in 0..rounds {
             if self.state.configure_serial.is_some() || self.state.layer_closed {
                 break;
@@ -437,6 +440,23 @@ impl LayerShellConn {
             }
         }
         self.state.configure_serial.is_some()
+    }
+
+    /// Commits `surface`, waits up to `rounds` roundtrips for the compositor
+    /// to configure `layer`, and acknowledges it. Whether it did.
+    pub fn configure(
+        &mut self,
+        surface: &wl_surface::WlSurface,
+        layer: &zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+        rounds: usize,
+    ) -> bool {
+        self.state.configure_serial = None;
+        surface.commit();
+        if !self.wait_configure(rounds) {
+            return false;
+        }
+        let serial = self.state.configure_serial.take();
+        serial.map(|serial| layer.ack_configure(serial)).is_some()
     }
 
     /// Create an overlay layer surface; caller commits and waits for configure.
@@ -545,10 +565,8 @@ pub fn layer_shell_surface_works() -> Result<(), CaptureError> {
         },
         &out,
     );
-    conn.state.configure_serial = None;
     conn.state.layer_closed = false;
-    surface.commit();
-    if !conn.wait_configure(8) {
+    if !conn.configure(&surface, &layer, 8) {
         layer.destroy();
         surface.destroy();
         conn.flush();
@@ -556,15 +574,6 @@ pub fn layer_shell_surface_works() -> Result<(), CaptureError> {
             "layer-shell configure timed out".into(),
         ));
     }
-    let Some(serial) = conn.state.configure_serial.take() else {
-        layer.destroy();
-        surface.destroy();
-        conn.flush();
-        return Err(CaptureError::Message(
-            "layer-shell missing configure serial".into(),
-        ));
-    };
-    layer.ack_configure(serial);
     let shm = conn
         .state
         .globals

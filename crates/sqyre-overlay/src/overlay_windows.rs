@@ -37,9 +37,9 @@ fn map(op: &'static str, e: sqyre_android::AndroidError) -> OverlayWindowError {
 
 /// Tap/move/context handlers the shell delivers from the overlay
 /// windows (input stays on the shell's threads, after locks release).
-pub type OverlayClickHandler = Arc<dyn Fn(&str) + Send + Sync>;
-pub type OverlayMoveHandler = Arc<dyn Fn(&str, i32, i32) + Send + Sync>;
-pub type OverlayContextHandler = Arc<dyn Fn(&str, &str) + Send + Sync>;
+pub use sqyre_android::overlay_input::{
+    OverlayClickHandler, OverlayContextHandler, OverlayMoveHandler,
+};
 
 /// The overlay window surface: stateless calls over the kept bridge's
 /// process-wide windows.

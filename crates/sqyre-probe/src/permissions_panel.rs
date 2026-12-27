@@ -353,18 +353,11 @@ mod tests {
     }
 
     fn ok_cap() -> CapabilityResult {
-        CapabilityResult {
-            status: CapStatus::Ok,
-            ..CapabilityResult::default()
-        }
+        CapabilityResult::ok()
     }
 
     fn fail_cap(msg: &str) -> CapabilityResult {
-        CapabilityResult {
-            status: CapStatus::Fail,
-            error: Some(msg.into()),
-            ..CapabilityResult::default()
-        }
+        CapabilityResult::fail(msg)
     }
 
     #[test]

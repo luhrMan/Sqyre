@@ -271,53 +271,40 @@ fn live_click_through_map_raised_skipped_inner() {
 }
 
 #[test]
-fn passthrough_hit_prefers_aligned_portal_when_x_frozen() {
+fn seat_pointer_stays_in_x_root_space() {
+    let x11 = (10, 20);
+    let portal = Some((100, 200));
     assert_eq!(
-        passthrough_hit_xy(10, 20, Some((100, 200)), false, true, true),
+        seat_pointer_xy(x11, portal, false, true, true),
         (100, 200),
-        "X frozen + portal moving + aligned"
+        "aligned portal while X frozen and portal moving"
     );
     assert_eq!(
-        passthrough_hit_xy(10, 20, Some((100, 200)), false, false, true),
-        (10, 20),
-        "stopped cursor keeps X even when portal aligned"
+        seat_pointer_xy(x11, portal, false, false, true),
+        x11,
+        "stopped cursor must not jump to portal"
     );
     assert_eq!(
-        passthrough_hit_xy(10, 20, Some((100, 200)), false, true, false),
-        (10, 20),
-        "unaligned Cosmic portal must not drive hits"
+        seat_pointer_xy(x11, portal, false, true, false),
+        x11,
+        "unaligned Cosmic portal must not drive relocate or hits"
     );
     assert_eq!(
-        passthrough_hit_xy(10, 20, Some((100, 200)), true, true, true),
-        (10, 20),
+        seat_pointer_xy(x11, portal, true, true, true),
+        x11,
         "moving X wins over portal"
     );
 }
 
 #[test]
-fn relocate_pointer_stays_in_x_root_space() {
-    let x11 = (10, 20);
-    let portal = Some((100, 200));
-    assert_eq!(
-        relocate_pointer_xy(x11, portal, false, true, true),
-        (100, 200),
-        "aligned portal while X frozen and portal moving"
-    );
-    assert_eq!(
-        relocate_pointer_xy(x11, portal, false, false, true),
-        x11,
-        "stopped cursor must not jump to portal"
-    );
-    assert_eq!(
-        relocate_pointer_xy(x11, portal, false, true, false),
-        x11,
-        "unaligned Cosmic portal must not drive relocate"
-    );
-    assert_eq!(
-        relocate_pointer_xy(x11, portal, true, true, true),
-        x11,
-        "moving X wins over portal"
-    );
+fn seats_align_only_when_both_moved_and_are_close() {
+    let aligned = |portal| seats_aligned((100, 200), portal, true, true);
+    assert_eq!(aligned((164, 136)), Some(true), "within slack");
+    assert_eq!(aligned((165, 200)), Some(false), "too far in x");
+    assert_eq!(aligned((100, 135)), Some(false), "too far in y");
+    let same = (100, 200);
+    assert_eq!(seats_aligned(same, same, false, true), None, "X frozen");
+    assert_eq!(seats_aligned(same, same, true, false), None, "portal still");
 }
 
 #[test]

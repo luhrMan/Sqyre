@@ -1,6 +1,6 @@
 //! Windows window list + activate + process icons.
 
-use crate::window_match::{paths_equal, pick_matching_icon, titles_equal};
+use crate::window_match::{focus_target, paths_equal, pick_matching_icon, titles_equal};
 use crate::AutomationError;
 use crate::WindowFocuser;
 use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
@@ -87,13 +87,7 @@ pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIco
 }
 
 fn activate_window(process_path: &str, window_title: &str) -> Result<(), AutomationError> {
-    let path = process_path.trim();
-    let title = window_title.trim();
-    if path.is_empty() || title.is_empty() {
-        return Err(AutomationError::InvalidArg(
-            "focus window: path and title required".into(),
-        ));
-    }
+    let (path, title) = focus_target(process_path, window_title)?;
 
     let hwnds = enum_top_level_windows()?;
     for hwnd in hwnds {

@@ -26,15 +26,7 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
     // Pointer still on a disk when leaving click-through — ShapeInput restore
     // does not synthesize Enter, so remember which id to resume as X-event hover.
     let resume_hover = if !click_through {
-        state.last_x11_pos.and_then(|(x, y)| {
-            state
-                .core
-                .buttons
-                .values()
-                .filter(|b| b.mapped)
-                .find(|b| spec_contains_rounded(&b.spec, x, y))
-                .map(|b| b.spec.id.clone())
-        })
+        state.last_x11_pos.and_then(|(x, y)| face_at(state, x, y))
     } else {
         None
     };
@@ -187,9 +179,8 @@ pub(super) fn poll_click_through(
     if let Some(p) = x11 {
         // Relative-mouse XWayland games freeze X while the visual cursor still
         // moves — prefer aligned portal coords for hover in that case.
-        let (hx, hy) = passthrough_hit_xy(
-            p.x,
-            p.y,
+        let (hx, hy) = seat_pointer_xy(
+            (p.x, p.y),
             portal,
             x11_moved,
             portal_moved,
@@ -205,6 +196,23 @@ pub(super) fn poll_click_through(
     (last_btn1, last_btn3)
 }
 
+/// Whether portal desktop space matches X root, as far as these samples tell:
+/// `None` unless both seats moved.
+pub(super) fn seats_aligned(
+    x11: (i32, i32),
+    portal: (i32, i32),
+    x11_moved: bool,
+    portal_moved: bool,
+) -> Option<bool> {
+    const SLACK: i32 = 64;
+    if !(x11_moved && portal_moved) {
+        return None;
+    }
+    let near_x = (x11.0 - portal.0).abs() <= SLACK;
+    let near_y = (x11.1 - portal.1).abs() <= SLACK;
+    Some(near_x && near_y)
+}
+
 /// When both seats move, learn whether portal desktop space matches X root.
 pub(super) fn update_portal_alignment(
     state: &mut HostState,
@@ -213,14 +221,12 @@ pub(super) fn update_portal_alignment(
     x11_moved: bool,
     portal_moved: bool,
 ) {
-    const SLACK: i32 = 64;
     let (Some((x, y)), Some((px, py))) = (x11_pos, portal) else {
         return;
     };
-    if !(x11_moved && portal_moved) {
+    let Some(aligned) = seats_aligned((x, y), (px, py), x11_moved, portal_moved) else {
         return;
-    }
-    let aligned = (x - px).abs() <= SLACK && (y - py).abs() <= SLACK;
+    };
     if aligned != state.portal_aligned {
         state.portal_aligned = aligned;
         note(&format!(
@@ -231,24 +237,6 @@ pub(super) fn update_portal_alignment(
             &[("portal_aligned", if aligned { "yes" } else { "no" })],
         );
     }
-}
-
-/// Hit-test position while click-through: portal when X is frozen and aligned.
-pub(super) fn passthrough_hit_xy(
-    x11_x: i32,
-    x11_y: i32,
-    portal: Option<(i32, i32)>,
-    x11_moved: bool,
-    portal_moved: bool,
-    portal_aligned: bool,
-) -> (i32, i32) {
-    // Same seat rule as relocate: portal only while X is frozen and portal moves.
-    if !x11_moved && portal_moved && portal_aligned {
-        if let Some(p) = portal {
-            return p;
-        }
-    }
-    (x11_x, x11_y)
 }
 
 /// X pointer (root space, includes the child under it) and portal cursor.
@@ -383,6 +371,13 @@ pub(super) fn next_click_through(passthrough_hits: bool, foreign_x11_focused: bo
     passthrough_hits && foreign_x11_focused
 }
 
+/// The mapped button whose painted face holds `(x, y)`.
+fn face_at(state: &HostState, x: i32, y: i32) -> Option<String> {
+    let mut mapped = state.core.buttons.values().filter(|b| b.mapped);
+    let hit = mapped.find(|b| spec_contains_rounded(&b.spec, x, y))?;
+    Some(hit.spec.id.clone())
+}
+
 /// Sample hover and left/right button edges while hit windows are click-through.
 ///
 /// Wayland empties ShapeInput in click-through mode, so OR windows get no
@@ -396,13 +391,7 @@ pub(super) fn poll_passthrough_pointer(
     btn3: bool,
     was_btn3: bool,
 ) {
-    let id = state
-        .core
-        .buttons
-        .values()
-        .filter(|b| b.mapped)
-        .find(|b| spec_contains_rounded(&b.spec, x, y))
-        .map(|b| b.spec.id.clone());
+    let id = face_at(state, x, y);
     let hover_changed = state
         .passthrough_hover
         .as_ref()

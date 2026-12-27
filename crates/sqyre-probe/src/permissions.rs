@@ -13,16 +13,9 @@ pub fn probe_permissions(
         caps.insert(
             Capability::PermissionsEvdevAccess,
             if can_open {
-                CapabilityResult {
-                    status: CapStatus::Ok,
-                    ..CapabilityResult::default()
-                }
+                CapabilityResult::ok()
             } else {
-                CapabilityResult {
-                    status: CapStatus::Fail,
-                    error: Some("cannot open /dev/input event devices".into()),
-                    ..CapabilityResult::default()
-                }
+                CapabilityResult::fail("cannot open /dev/input event devices")
             },
         );
     }
@@ -32,11 +25,7 @@ pub fn probe_permissions(
         let _ = _session;
         caps.insert(
             Capability::PermissionsEvdevAccess,
-            CapabilityResult {
-                status: CapStatus::Skip,
-                reason: Some("Linux-only".into()),
-                ..CapabilityResult::default()
-            },
+            CapabilityResult::skip("Linux-only"),
         );
     }
 }

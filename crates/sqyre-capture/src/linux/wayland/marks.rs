@@ -202,18 +202,10 @@ fn place(
         mark.output_name = geom.name;
     }
     let (lw, lh) = LayerShellConn::position_layer(&mark.layer, at, &geom);
-    conn.state.configure_serial = None;
     conn.state.layer_closed = false;
-    mark.surface.commit();
-    if !conn.wait_configure(8) {
+    if !conn.configure(&mark.surface, &mark.layer, 8) {
         return Err(CaptureError::Message("mark configure timed out".into()));
     }
-    let Some(serial) = conn.state.configure_serial.take() else {
-        return Err(CaptureError::Message(
-            "mark missing configure serial".into(),
-        ));
-    };
-    mark.layer.ack_configure(serial);
     paint(conn, &mark.surface, &geom, lw, lh)?;
     mark.placed = rect;
     Ok(())

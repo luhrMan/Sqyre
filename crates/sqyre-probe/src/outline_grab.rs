@@ -1,6 +1,6 @@
 //! Outline and grab overlay checks.
 
-use crate::{timed, CapStatus, Capability, CapabilityResult, ProbeOptions};
+use crate::{timed, Capability, CapabilityResult, ProbeOptions};
 use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
 use std::fmt::Display;
@@ -60,11 +60,7 @@ fn opened<T, E: Display>(what: &str, open: impl FnOnce() -> Result<T, E>) -> Cap
     timed(|| match open() {
         Ok(_) => {
             cap_log(what, "ok", "backend=x11");
-            CapabilityResult {
-                status: CapStatus::Ok,
-                backend: Some("x11".into()),
-                ..CapabilityResult::default()
-            }
+            CapabilityResult::ok_on("x11")
         }
         Err(e) => {
             cap_log(what, "fail", &format!("error={e}"));
@@ -76,6 +72,7 @@ fn opened<T, E: Display>(what: &str, open: impl FnOnce() -> Result<T, E>) -> Cap
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CapStatus;
     use std::collections::BTreeMap;
 
     #[test]

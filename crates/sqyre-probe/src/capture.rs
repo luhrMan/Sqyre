@@ -24,19 +24,13 @@ pub(crate) fn probe_capture(
                 return match sqyre_capture::shared_capturer_if_ready() {
                     Some(Ok(_)) => {
                         cap_log("CAP", "ok", &format!("backend={backend} op=open"));
-                        CapabilityResult {
-                            status: CapStatus::Ok,
-                            backend: Some(backend.clone()),
-                            ..CapabilityResult::default()
-                        }
+                        CapabilityResult::ok_on(backend.clone())
                     }
                     Some(Err(e)) => {
                         cap_log("CAP", "fail", &format!("error={e} op=open"));
                         CapabilityResult {
-                            status: CapStatus::Fail,
                             backend: Some(backend.clone()),
-                            error: Some(e.to_string()),
-                            ..CapabilityResult::default()
+                            ..CapabilityResult::fail(e.to_string())
                         }
                     }
                     None => CapabilityResult::pending("waiting for portal ScreenCast permission"),
@@ -45,19 +39,13 @@ pub(crate) fn probe_capture(
             match sqyre_capture::shared_capturer() {
                 Ok(_) => {
                     cap_log("CAP", "ok", &format!("backend={backend} op=open"));
-                    CapabilityResult {
-                        status: CapStatus::Ok,
-                        backend: Some(backend.clone()),
-                        ..CapabilityResult::default()
-                    }
+                    CapabilityResult::ok_on(backend.clone())
                 }
                 Err(e) => {
                     cap_log("CAP", "fail", &format!("error={e} op=open"));
                     CapabilityResult {
-                        status: CapStatus::Fail,
                         backend: Some(backend.clone()),
-                        error: Some(e.to_string()),
-                        ..CapabilityResult::default()
+                        ..CapabilityResult::fail(e.to_string())
                     }
                 }
             }
@@ -104,20 +92,15 @@ pub(crate) fn probe_capture(
                         &format!("backend={backend} rect={size} checksum={checksum}"),
                     );
                     CapabilityResult {
-                        status: CapStatus::Ok,
                         backend: Some(backend.clone()),
                         size: Some(size),
                         checksum: Some(checksum),
-                        ..CapabilityResult::default()
+                        ..CapabilityResult::ok()
                     }
                 }
                 Err(e) => {
                     cap_log("CAP", "fail", &format!("error={e} op=rect"));
-                    CapabilityResult {
-                        status: CapStatus::Fail,
-                        error: Some(e.to_string()),
-                        ..CapabilityResult::default()
-                    }
+                    CapabilityResult::fail(e.to_string())
                 }
             }
         }),
@@ -134,9 +117,8 @@ pub(crate) fn probe_capture(
             };
             match capturer.monitor_rects_ref() {
                 Ok(sizes) if sizes.len() > 1 => CapabilityResult {
-                    status: CapStatus::Ok,
                     count: Some(sizes.len()),
-                    ..CapabilityResult::default()
+                    ..CapabilityResult::ok()
                 },
                 Ok(sizes) => CapabilityResult::skip(format!("single monitor ({})", sizes.len())),
                 Err(e) => CapabilityResult::fail(e.to_string()),
@@ -162,9 +144,8 @@ pub(crate) fn probe_capture(
                     Ok((x, y)) => {
                         cap_log("CAP", "ok", &format!("pointer={x},{y}"));
                         CapabilityResult {
-                            status: CapStatus::Ok,
                             size: Some(format!("{x},{y}")),
-                            ..CapabilityResult::default()
+                            ..CapabilityResult::ok()
                         }
                     }
                     Err(e) => CapabilityResult::fail(e.to_string()),

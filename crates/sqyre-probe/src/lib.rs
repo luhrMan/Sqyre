@@ -81,11 +81,18 @@ impl Default for CapabilityResult {
 }
 
 impl CapabilityResult {
-    #[cfg(target_os = "linux")]
     fn ok() -> Self {
         Self {
             status: CapStatus::Ok,
             ..Self::default()
+        }
+    }
+
+    /// Ok, over `backend`.
+    fn ok_on(backend: impl Into<String>) -> Self {
+        Self {
+            backend: Some(backend.into()),
+            ..Self::ok()
         }
     }
 

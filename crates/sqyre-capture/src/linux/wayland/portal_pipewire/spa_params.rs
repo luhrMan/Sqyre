@@ -59,12 +59,7 @@ pub(super) fn pw_video_enum_format_bytes() -> Result<Vec<u8>, CaptureError> {
             pw::spa::utils::Fraction { num: 30, denom: 1 }
         ),
     );
-    pw::spa::pod::serialize::PodSerializer::serialize(
-        std::io::Cursor::new(Vec::new()),
-        &pw::spa::pod::Value::Object(obj),
-    )
-    .map(|v| v.0.into_inner())
-    .map_err(|e| CaptureError::Message(format!("PipeWire format pod: {e}")))
+    serialize_spa_object(obj, "PipeWire format pod")
 }
 
 /// `SPA_PARAM_Meta` keys (`enum spa_param_meta` in spa/param/buffers.h).
@@ -106,38 +101,28 @@ pub(super) fn cursor_meta_size(w: u32, h: u32) -> i32 {
     (base + (w as usize) * (h as usize) * 4) as i32
 }
 
-pub(super) fn serialize_spa_object(obj: pw::spa::pod::Object) -> Result<Vec<u8>, CaptureError> {
+/// `obj` as bytes; an error names it as `what`.
+fn serialize_spa_object(obj: pw::spa::pod::Object, what: &str) -> Result<Vec<u8>, CaptureError> {
     pw::spa::pod::serialize::PodSerializer::serialize(
         std::io::Cursor::new(Vec::new()),
         &pw::spa::pod::Value::Object(obj),
     )
     .map(|v| v.0.into_inner())
-    .map_err(|e| CaptureError::Message(format!("PipeWire pod: {e}")))
+    .map_err(|e| CaptureError::Message(format!("{what}: {e}")))
 }
 
-pub(super) fn int_choice_range(
-    key: u32,
-    default: i32,
-    min: i32,
-    max: i32,
-) -> pw::spa::pod::Property {
+fn int_choice(key: u32, choice: pw::spa::utils::ChoiceEnum<i32>) -> pw::spa::pod::Property {
     pw::spa::pod::Property::new(
         key,
         pw::spa::pod::Value::Choice(pw::spa::pod::ChoiceValue::Int(pw::spa::utils::Choice(
             pw::spa::utils::ChoiceFlags::empty(),
-            pw::spa::utils::ChoiceEnum::Range { default, min, max },
+            choice,
         ))),
     )
 }
 
-pub(super) fn int_choice_flags(key: u32, default: i32, flags: Vec<i32>) -> pw::spa::pod::Property {
-    pw::spa::pod::Property::new(
-        key,
-        pw::spa::pod::Value::Choice(pw::spa::pod::ChoiceValue::Int(pw::spa::utils::Choice(
-            pw::spa::utils::ChoiceFlags::empty(),
-            pw::spa::utils::ChoiceEnum::Flags { default, flags },
-        ))),
-    )
+fn int_choice_range(key: u32, default: i32, min: i32, max: i32) -> pw::spa::pod::Property {
+    int_choice(key, pw::spa::utils::ChoiceEnum::Range { default, min, max })
 }
 
 pub(super) fn pw_cursor_meta_bytes() -> Result<Vec<u8>, CaptureError> {
@@ -154,7 +139,7 @@ pub(super) fn pw_cursor_meta_bytes() -> Result<Vec<u8>, CaptureError> {
             ),
         ],
     };
-    serialize_spa_object(obj)
+    serialize_spa_object(obj, "PipeWire pod")
 }
 
 pub(super) fn pw_header_meta_bytes() -> Result<Vec<u8>, CaptureError> {
@@ -168,7 +153,7 @@ pub(super) fn pw_header_meta_bytes() -> Result<Vec<u8>, CaptureError> {
             std::mem::size_of::<pw::spa::sys::spa_meta_header>() as i32
         ),
     );
-    serialize_spa_object(obj)
+    serialize_spa_object(obj, "PipeWire pod")
 }
 
 /// CPU-readable buffer types. COSMIC's DMA-BUF frames set `maxsize` to 0 and
@@ -195,14 +180,16 @@ pub(super) fn pw_buffers_param_bytes(size: i32, stride: i32) -> Result<Vec<u8>, 
                 ParamBuffersKey::STRIDE.as_raw(),
                 pw::spa::pod::Value::Int(stride),
             ),
-            int_choice_flags(
+            int_choice(
                 ParamBuffersKey::DATA_TYPE.as_raw(),
-                data_mask,
-                vec![data_mask],
+                pw::spa::utils::ChoiceEnum::Flags {
+                    default: data_mask,
+                    flags: vec![data_mask],
+                },
             ),
         ],
     };
-    serialize_spa_object(obj)
+    serialize_spa_object(obj, "PipeWire pod")
 }
 
 /// Mutter only attaches `SPA_META_Cursor` after the client finishes negotiation

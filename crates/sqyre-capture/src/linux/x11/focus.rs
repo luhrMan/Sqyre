@@ -1,7 +1,7 @@
 //! Linux X11 window list + activate.
 
 use crate::linux::x11::display::XDisplay;
-use crate::window_match::{pick_matching_icon, titles_equal};
+use crate::window_match::{focus_target, pick_matching_icon, titles_equal};
 use crate::AutomationError;
 use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
 use parking_lot::Mutex;
@@ -126,13 +126,7 @@ pub(crate) fn activate_window(
     process_path: &str,
     window_title: &str,
 ) -> Result<(), AutomationError> {
-    let path = process_path.trim();
-    let title = window_title.trim();
-    if path.is_empty() || title.is_empty() {
-        return Err(AutomationError::InvalidArg(
-            "focus window: path and title required".into(),
-        ));
-    }
+    let (path, title) = focus_target(process_path, window_title)?;
 
     // SAFETY: `display` comes from `with_display`, which guarantees a live,
     // open connection held by `SHARED_FOCUS` for the duration of this call.

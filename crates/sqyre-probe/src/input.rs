@@ -1,6 +1,6 @@
 //! Input check: the automation backend the app's run would open.
 
-use crate::{timed, CapStatus, Capability, CapabilityResult, SessionReport};
+use crate::{timed, Capability, CapabilityResult, SessionReport};
 use sqyre_ports::diag::cap_log;
 use std::collections::BTreeMap;
 
@@ -26,11 +26,7 @@ pub(crate) fn probe_input(
                     return match portal.ensure() {
                         Ok(()) => {
                             cap_log("INPUT", "ok", "backend=eis");
-                            CapabilityResult {
-                                status: CapStatus::Ok,
-                                backend: Some("eis".into()),
-                                ..CapabilityResult::default()
-                            }
+                            CapabilityResult::ok_on("eis")
                         }
                         Err(e) => {
                             cap_log("INPUT", "fail", "reason=eis_not_ready");
@@ -54,11 +50,7 @@ pub(crate) fn probe_input(
         caps.insert(
             Capability::InputWaylandImpl,
             if sqyre_capture::portal_input_ready() {
-                CapabilityResult {
-                    status: CapStatus::Ok,
-                    backend: Some("eis".into()),
-                    ..CapabilityResult::default()
-                }
+                CapabilityResult::ok_on("eis")
             } else {
                 CapabilityResult::pending("RemoteDesktop EIS (combined ScreenCast session)")
             },
@@ -92,11 +84,7 @@ pub(crate) fn probe_input(
                 None => CapabilityResult::skip("desktop sessions only"),
                 Some(Ok(backend)) => {
                     cap_log("INPUT", "ok", &format!("backend={backend}"));
-                    CapabilityResult {
-                        status: CapStatus::Ok,
-                        backend: Some(backend.into()),
-                        ..CapabilityResult::default()
-                    }
+                    CapabilityResult::ok_on(backend)
                 }
                 Some(Err(e)) => {
                     cap_log("INPUT", "fail", &format!("error={e}"));

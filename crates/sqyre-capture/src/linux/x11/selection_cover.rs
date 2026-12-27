@@ -126,6 +126,20 @@ impl SelectionCover {
         out
     }
 
+    /// Fills `rect`'s edges with gold.
+    ///
+    /// # Safety
+    /// The display, window and GC are live.
+    unsafe fn fill_gold_edges(&self, rect: DesktopRect) {
+        // SAFETY: the caller's contract.
+        unsafe {
+            XSetForeground(self.display.as_ptr(), self.gc, self.gold_pixel);
+            for (x, y, ew, eh) in window_local_edges(self.bounds, rect) {
+                XFillRectangle(self.display.as_ptr(), self.window, self.gc, x, y, ew, eh);
+            }
+        }
+    }
+
     /// Redraw via `XClearWindow` (translucent black) + gold edges.
     fn repaint_from_background(&mut self) {
         if self.window == 0 || self.gc.is_null() {
@@ -135,10 +149,7 @@ impl SelectionCover {
         unsafe {
             XClearWindow(self.display.as_ptr(), self.window);
             if let Some(rect) = self.last_rect {
-                XSetForeground(self.display.as_ptr(), self.gc, self.gold_pixel);
-                for (x, y, ew, eh) in window_local_edges(self.bounds, rect) {
-                    XFillRectangle(self.display.as_ptr(), self.window, self.gc, x, y, ew, eh);
-                }
+                self.fill_gold_edges(rect);
             }
             XFlush(self.display.as_ptr());
         }
@@ -159,10 +170,7 @@ impl SelectionCover {
                 }
             }
             if let Some(rect) = rect {
-                XSetForeground(self.display.as_ptr(), self.gc, self.gold_pixel);
-                for (x, y, ew, eh) in window_local_edges(self.bounds, rect) {
-                    XFillRectangle(self.display.as_ptr(), self.window, self.gc, x, y, ew, eh);
-                }
+                self.fill_gold_edges(rect);
             }
             XFlush(self.display.as_ptr());
         }

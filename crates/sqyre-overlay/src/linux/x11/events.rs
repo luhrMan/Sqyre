@@ -5,18 +5,7 @@ use crate::popup_menu::MenuEvent;
 
 pub(super) fn drain_x_events(state: &mut HostState) -> bool {
     let mut saw_pointer = false;
-    loop {
-        // SAFETY: HostState display invariant.
-        let pending = unsafe { XPending(state.display.as_ptr()) };
-        if pending <= 0 {
-            break;
-        }
-        // SAFETY: `XEvent` is a C union of POD structs; all-zero is a valid value.
-        let mut event: XEvent = unsafe { std::mem::zeroed() };
-        // SAFETY: HostState display invariant; `event` is written before any field reads below.
-        unsafe {
-            XNextEvent(state.display.as_ptr(), &mut event);
-        }
+    while let Some(event) = next_event(state) {
         let ty = event.get_type();
         if ty == EnterNotify
             || ty == LeaveNotify

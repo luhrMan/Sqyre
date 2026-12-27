@@ -773,20 +773,24 @@ fn stack_tip_below_buttons(state: &HostState) {
     }
 }
 
+/// The next event already queued, if any.
+fn next_event(state: &HostState) -> Option<XEvent> {
+    let display = state.display.as_ptr();
+    // SAFETY: HostState display invariant. `XEvent` is a C union of POD structs, for
+    // which all-zero is a valid value, and XNextEvent writes it before it is read.
+    unsafe {
+        if XPending(display) <= 0 {
+            return None;
+        }
+        let mut event: XEvent = std::mem::zeroed();
+        XNextEvent(display, &mut event);
+        Some(event)
+    }
+}
+
 /// Drop Enter/Leave already queued after tip map/stack (prevents tip show↔hide loops).
 fn discard_pending_crossing(state: &mut HostState) {
-    loop {
-        // SAFETY: HostState display invariant.
-        let pending = unsafe { XPending(state.display.as_ptr()) };
-        if pending <= 0 {
-            break;
-        }
-        // SAFETY: `XEvent` is a C union of POD structs; all-zero is a valid value.
-        let mut event: XEvent = unsafe { std::mem::zeroed() };
-        // SAFETY: event written by XNextEvent before type check.
-        unsafe {
-            XNextEvent(state.display.as_ptr(), &mut event);
-        }
+    while let Some(mut event) = next_event(state) {
         let ty = event.get_type();
         if ty == EnterNotify || ty == LeaveNotify {
             continue;

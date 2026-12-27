@@ -90,7 +90,7 @@ pub(super) fn host_loop(
             refresh_busy(&mut state);
         }
 
-        apply_gate_visibility(&mut state);
+        apply_hosted_visibility(&mut state);
         std::thread::sleep(Duration::from_millis(HUB_FAN_TICK_MS.min(16)));
     }
     destroy_all(&mut state);
@@ -122,7 +122,7 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
         }
         HostCmd::SetCaptureOmit(omit, ack) => {
             state.core.capture_omit = omit;
-            apply_gate_visibility(state);
+            apply_hosted_visibility(state);
             let _ = ack.send(());
         }
         HostCmd::Shutdown => {}
@@ -219,11 +219,7 @@ impl SpecHost for HostState {
     }
 
     fn cancel_drag(&mut self) {
-        let Some(drag) = self.drag.take() else {
-            return;
-        };
-        let id = drag.id().to_string();
-        if drag.cancel(&mut self.core).is_some() {
+        if let Some(id) = RelocateDrag::cancel_in(&mut self.drag, &mut self.core) {
             reposition_button(self, &id);
         }
     }
@@ -280,22 +276,13 @@ fn create_button(
         h: spec.face.h.max(1) as i32,
     };
     let (lw, lh) = LayerShellConn::position_layer(&layer, rect, &geom);
-    state.conn.state.configure_serial = None;
-    surface.commit();
-    if !state.conn.wait_configure(8) {
+    if !state.conn.configure(&surface, &layer, 8) {
         layer.destroy();
         surface.destroy();
         return Err(crate::linux::wayland::OverlayError::Wayland(
             "configure timeout".into(),
         ));
     }
-    let serial = state
-        .conn
-        .state
-        .configure_serial
-        .take()
-        .ok_or_else(|| crate::linux::wayland::OverlayError::Wayland("no serial".into()))?;
-    layer.ack_configure(serial);
     // Closed hub satellites stay created-but-unmapped (warm for the next open).
     // Attaching pixels then hiding via input-only left ghosts on KWin.
     if show {
@@ -344,13 +331,8 @@ fn reposition_button(state: &mut HostState, id: &str) {
     }
     let rect = crate::host::KeptDesktopRect { x, y, w, h };
     let (lw, lh) = LayerShellConn::position_layer(&btn.layer, rect, &geom);
-    state.conn.state.configure_serial = None;
-    btn.surface.commit();
-    if !state.conn.wait_configure(8) {
+    if !state.conn.configure(&btn.surface, &btn.layer, 8) {
         return;
-    }
-    if let Some(serial) = state.conn.state.configure_serial.take() {
-        btn.layer.ack_configure(serial);
     }
     let busy = state
         .core
@@ -367,10 +349,6 @@ fn reposition_button(state: &mut HostState, id: &str) {
     };
     let _ = attach_face(&mut state.conn, &btn.surface, &geom, lw, lh, image);
     state.conn.flush();
-}
-
-fn repaint_button(state: &mut HostState, id: &str) {
-    reposition_button(state, id);
 }
 
 fn destroy_all(state: &mut HostState) {
@@ -405,10 +383,6 @@ fn pick_output(
         .ok_or_else(|| crate::linux::wayland::OverlayError::Wayland("no output".into()))
 }
 
-fn apply_gate_visibility(state: &mut HostState) {
-    apply_hosted_visibility(state);
-}
-
 fn refresh_busy(state: &mut HostState) {
     let running = state.core.queues.running_macro.lock().clone();
     let Some(name) = running else {
@@ -422,7 +396,7 @@ fn refresh_busy(state: &mut HostState) {
         .map(|(id, _)| id.clone())
         .collect();
     for id in ids {
-        repaint_button(state, &id);
+        reposition_button(state, &id);
     }
 }
 
@@ -516,7 +490,7 @@ fn update_hover(state: &mut HostState, over: Option<&str>) {
             continue;
         }
         btn.hovered = want;
-        repaint_button(state, &id);
+        reposition_button(state, &id);
         if want {
             show_tip_for(state, &id);
         } else if state.tip.as_ref().is_some_and(|t| t.for_id == id) {
@@ -564,15 +538,10 @@ fn show_tip_for(state: &mut HostState, id: &str) {
         h: th as i32,
     };
     let (lw, lh) = LayerShellConn::position_layer(&layer, rect, &geom);
-    state.conn.state.configure_serial = None;
-    surface.commit();
-    if !state.conn.wait_configure(8) {
+    if !state.conn.configure(&surface, &layer, 8) {
         layer.destroy();
         surface.destroy();
         return;
-    }
-    if let Some(serial) = state.conn.state.configure_serial.take() {
-        layer.ack_configure(serial);
     }
     let image = ArgbImage {
         w: tw,

@@ -65,24 +65,14 @@ impl LayerSelectionGrab {
                 | zwlr_layer_surface_v1::Anchor::Right,
         );
         layer.set_margin(0, 0, 0, 0);
-        self.conn.state.configure_serial = None;
         self.conn.state.layer_closed = false;
-        surface.commit();
-        if !self.conn.wait_configure(12) {
+        if !self.conn.configure(&surface, &layer, 12) {
             layer.destroy();
             surface.destroy();
             return Err(CaptureError::Message(
                 "grab layer configure timed out".into(),
             ));
         }
-        let Some(serial) = self.conn.state.configure_serial.take() else {
-            layer.destroy();
-            surface.destroy();
-            return Err(CaptureError::Message(
-                "grab layer missing configure serial".into(),
-            ));
-        };
-        layer.ack_configure(serial);
         let shm = self
             .conn
             .state

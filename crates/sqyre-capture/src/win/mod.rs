@@ -6,7 +6,43 @@ pub(crate) mod focus;
 pub(crate) mod grab;
 pub(crate) mod marks;
 
+use windows::Win32::Foundation::{GetLastError, ERROR_CLASS_ALREADY_EXISTS, HINSTANCE};
 use windows::Win32::Graphics::Gdi::{BITMAPINFO, BITMAPINFOHEADER, BI_RGB};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::WindowsAndMessaging::{RegisterClassW, WNDCLASSW};
+
+use crate::CaptureError;
+
+/// This program's module, which its window classes and windows belong to.
+fn module() -> Result<HINSTANCE, CaptureError> {
+    // SAFETY: asks for the calling program's own handle.
+    let module = unsafe { GetModuleHandleW(None) };
+    module.map(Into::into).map_err(|e| CaptureError::Win32 {
+        api: "GetModuleHandleW",
+        detail: e.to_string(),
+    })
+}
+
+/// Registers `class`. Whether it did: `false` when its name already was.
+///
+/// # Safety
+/// The class's window procedure, handles and strings outlive the class.
+unsafe fn register_class(class: &WNDCLASSW) -> Result<bool, CaptureError> {
+    // SAFETY: the caller's contract.
+    unsafe {
+        if RegisterClassW(class) != 0 {
+            return Ok(true);
+        }
+        let err = GetLastError();
+        if err == ERROR_CLASS_ALREADY_EXISTS {
+            return Ok(false);
+        }
+        Err(CaptureError::Win32 {
+            api: "RegisterClassW",
+            detail: format!("{err:?}"),
+        })
+    }
+}
 
 /// The layout of a `width` by `height` bitmap whose rows run down from the
 /// top, four bytes a pixel in the order blue, green, red, alpha.

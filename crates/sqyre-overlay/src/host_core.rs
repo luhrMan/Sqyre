@@ -454,6 +454,14 @@ impl RelocateDrag {
         (face.x, face.y) = self.start;
         Some(self.start)
     }
+
+    /// [`Self::cancel`] of the drag in `slot`, if any. The button the host
+    /// must move back.
+    pub fn cancel_in<B>(slot: &mut Option<Self>, core: &mut HostCore<B>) -> Option<String> {
+        let drag = slot.take()?;
+        let id = drag.id().to_string();
+        drag.cancel(core).map(|_| id)
+    }
 }
 
 /// Hand a context-menu pick to the app and wake egui.

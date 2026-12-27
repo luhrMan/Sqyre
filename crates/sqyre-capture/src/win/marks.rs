@@ -4,20 +4,18 @@
 use std::sync::OnceLock;
 
 use windows::core::w;
-use windows::Win32::Foundation::{
-    GetLastError, COLORREF, ERROR_CLASS_ALREADY_EXISTS, HWND, LPARAM, LRESULT, WPARAM,
-};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateSolidBrush, DeleteObject, InvalidateRect, UpdateWindow, HGDIOBJ,
 };
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetWindowPos, CS_HREDRAW,
-    CS_VREDRAW, HTTRANSPARENT, HWND_TOPMOST, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SWP_SHOWWINDOW, WM_NCHITTEST, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, SetWindowPos, CS_HREDRAW, CS_VREDRAW,
+    HTTRANSPARENT, HWND_TOPMOST, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_SHOWWINDOW, WM_NCHITTEST, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT, WS_POPUP,
 };
 
+use super::register_class;
 use crate::marks::MarkSurface;
 use crate::marks::{STROKE_B, STROKE_G, STROKE_R};
 use crate::CaptureError;
@@ -106,10 +104,7 @@ fn ensure_class() -> Result<(), CaptureError> {
             // SAFETY: RegisterClassW with a process-local class; the brush stays
             // the class background for the process lifetime.
             unsafe {
-                let module = GetModuleHandleW(None).map_err(|e| CaptureError::Win32 {
-                    api: "GetModuleHandleW",
-                    detail: e.to_string(),
-                })?;
+                let module = super::module()?;
                 let brush = CreateSolidBrush(COLORREF(
                     u32::from(STROKE_R) | (u32::from(STROKE_G) << 8) | (u32::from(STROKE_B) << 16),
                 ));
@@ -121,24 +116,17 @@ fn ensure_class() -> Result<(), CaptureError> {
                 let wc = WNDCLASSW {
                     style: CS_HREDRAW | CS_VREDRAW,
                     lpfnWndProc: Some(mark_wnd_proc),
-                    hInstance: module.into(),
+                    hInstance: module,
                     hbrBackground: brush,
                     lpszClassName: CLASS_NAME,
                     ..Default::default()
                 };
-                if RegisterClassW(&wc) == 0 {
-                    let err = GetLastError();
+                let made = register_class(&wc);
+                if !matches!(made, Ok(true)) {
                     let _ = DeleteObject(HGDIOBJ::from(brush));
-                    if err == ERROR_CLASS_ALREADY_EXISTS {
-                        return Ok(());
-                    }
-                    return Err(CaptureError::Win32 {
-                        api: "RegisterClassW",
-                        detail: format!("{err:?}"),
-                    });
                 }
+                made.map(|_| ())
             }
-            Ok(())
         })
         .clone()
 }
@@ -146,10 +134,7 @@ fn ensure_class() -> Result<(), CaptureError> {
 fn create_mark() -> Result<HWND, CaptureError> {
     // SAFETY: the class is registered; creates an unowned, hidden popup HWND.
     unsafe {
-        let module = GetModuleHandleW(None).map_err(|e| CaptureError::Win32 {
-            api: "GetModuleHandleW",
-            detail: e.to_string(),
-        })?;
+        let module = super::module()?;
         let hwnd = CreateWindowExW(
             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
             CLASS_NAME,
@@ -161,7 +146,7 @@ fn create_mark() -> Result<HWND, CaptureError> {
             1,
             None,
             None,
-            Some(module.into()),
+            Some(module),
             None,
         )
         .map_err(|e| CaptureError::Win32 {

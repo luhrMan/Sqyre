@@ -100,8 +100,8 @@ struct ArgbImage<'a> {
 
 fn paint_button_pixels(spec: &OverlayButtonSpec, hovered: bool, busy: bool) -> (u32, u32, Vec<u8>) {
     let paint = ButtonPaint::from_face(&spec.face, hovered, busy, 0.0);
-    let w = paint.w;
-    let h = paint.h;
+    let w = paint.face.w;
+    let h = paint.face.h;
     let rgba = raster::rasterize_argb(&paint);
     (w, h, rgba_to_wayland_argb(&rgba))
 }
