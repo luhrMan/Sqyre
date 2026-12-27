@@ -130,7 +130,7 @@ Fix only the layouts that fail on a phone: toolbar overflow, pickers that assume
 
 Done: the native surface fills the window on every API level, under the bars, the cutout and the keyboard. `MainActivity` reports those insets (`nativeOnInsets`) from the window's root view, because before API 35 the views inside it are told of none, `sqyre_android::insets()` keeps them, and `android_main` passes them to the shell in `ShellOptions::covered_edges`. The shell hands them to egui as safe-area insets each frame, because egui fills those in by itself only on iOS. The panels lay out inside `content_rect`, as egui's own windows, popups and prompts do, over a background that fills the screen. A report wakes the UI, so the page moves when the keyboard opens and closes, and the field being typed in scrolls into view (`widgets::text_edit::keep_in_view`), which also keeps the keyboard open while the field is out of sight. API 29 has no inset type for the keyboard; the system window insets hold it there, because `NativeActivity` asks for `adjustResize`. The activity uses a no-action-bar theme, because the native surface hides the action bar while its height still counts toward the insets. The UI scale setting multiplies the screen density on every platform, so phones get density-sized controls by default.
 
-On a phone held sideways the toolbar and the pinned feet hide while the keyboard is open, because they would leave the field no room.
+On a phone held sideways the toolbar and the pinned feet hide while the keyboard is open, because they would leave the field no room. Held upright, one panel shows at a time (`layout::one_panel`).
 
 Exit: create a macro, add an image search, run it, and stop it on a phone-sized emulator with no hardware keyboard.
 

@@ -189,6 +189,13 @@ fn typing_in_page(ctx: &egui::Context) -> bool {
         .is_some_and(|editor| editor.layer_id.order == egui::Order::Background)
 }
 
+/// Whether the page shows one panel at a time (`layout.md`): on a phone
+/// held upright, whose width three panels cannot share.
+pub(crate) fn one_panel(ctx: &egui::Context) -> bool {
+    let window = ctx.viewport_rect();
+    ctx.os() == egui::os::OperatingSystem::Android && window.height() > window.width()
+}
+
 /// Show `contents` in the container `place` picks. Only a side panel
 /// reads `open`, and egui clears it when the panel's edge is double
 /// clicked or dragged shut.
@@ -209,18 +216,8 @@ pub(crate) fn show_place(
             egui::Panel::top(ui.make_persistent_id("sqyre-toolbar"))
                 .show_collapsible(ui, &mut shown, contents);
         }
-        Place::Left => side_panel(
-            ui,
-            egui::Panel::left(ui.make_persistent_id("sqyre-left")),
-            open,
-            contents,
-        ),
-        Place::Right => side_panel(
-            ui,
-            egui::Panel::right(ui.make_persistent_id("sqyre-right")),
-            open,
-            contents,
-        ),
+        Place::Left => side_panel(ui, "sqyre-left", egui::Panel::left, open, contents),
+        Place::Right => side_panel(ui, "sqyre-right", egui::Panel::right, open, contents),
         Place::Center => {
             // The side panels' frame, so the three panels' heads and
             // feet stand on the same lines (`layout.md`).
@@ -236,9 +233,14 @@ pub(crate) fn show_place(
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "renderer-owned panel placement (layout is a permitted site)"
+)]
 fn side_panel(
     ui: &mut egui::Ui,
-    panel: egui::Panel,
+    name: &str,
+    side: fn(egui::Id) -> egui::Panel,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
@@ -250,13 +252,25 @@ fn side_panel(
     // foot via [`foot`], so navigation and form actions stay
     // visible (`layout.md`).
     let window = ui.max_rect().width();
-    let panel = panel.size_range(window * 0.15..=window * 0.4);
+    let salt = ui.make_persistent_id(name);
+    let id = ui.scope_id().with_salt(egui::IdSalt::new(salt));
+    // An upright phone's width is not one the user chose.
+    let beside_the_middle = egui::PanelState::load(ui.ctx(), id);
+    let one_panel = one_panel(ui.ctx());
+    let panel = if one_panel {
+        side(salt).exact_size(window).resizable(false)
+    } else {
+        side(salt).size_range(window * 0.15..=window * 0.4)
+    };
     panel.show_collapsible(ui, open, |ui| {
         // egui remembers a panel at its content's width, so content
         // narrower than the panel would shrink it.
         ui.take_available_width();
         contents(ui);
     });
+    if let Some(state) = beside_the_middle.filter(|_| one_panel) {
+        ui.data_mut(|data| data.insert_persisted(id, state));
+    }
 }
 
 /// A pinned foot strip at the bottom of the panel `ui` sits in

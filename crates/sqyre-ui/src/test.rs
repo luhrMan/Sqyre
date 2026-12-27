@@ -111,6 +111,16 @@ impl<A: App> Harness<A> {
         Self { inner }
     }
 
+    /// `app` on a phone held upright.
+    pub fn on_phone(app: A) -> Self {
+        let mut harness = Self::with_size(app, [411.0, 914.0]);
+        harness.inner.ctx.set_os(egui::os::OperatingSystem::Android);
+        // Drawn once already, as on a desktop.
+        harness.inner.state_mut().shell = Shell::default();
+        harness.run_steps(4);
+        harness
+    }
+
     /// Run until the app settles (requests no more repaints).
     pub fn run(&mut self) {
         self.inner.run();

@@ -819,6 +819,7 @@ impl<'a> ShowCx<'a> {
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
         rest.place = place;
+        let raised = rest.intents.len();
         layout::show_place(ui, place, &path, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| {
                 let mut child = rest.at(ui, path.clone());
@@ -827,6 +828,23 @@ impl<'a> ShowCx<'a> {
         });
         if let Some(side) = side.filter(|_| open != was_open) {
             rest.intents.push(side.toggle());
+        }
+        if place == Place::Left && layout::one_panel(ui.ctx()) {
+            // One panel shows at a time: the one opened last, or the middle
+            // once something is selected for it.
+            let was_shown = ui.make_persistent_id("left-panel-was-shown");
+            let selected = |intent: &Intent| matches!(intent, Intent::Select(_));
+            if was_open && rest.intents[raised..].iter().any(selected) {
+                rest.intents.push(SidePanel::Left.toggle());
+            } else if was_open && rest.cx.panel_open(SidePanel::Right) {
+                let earlier = if widgets::temp::temp_state(ui.ctx(), was_shown) {
+                    SidePanel::Left
+                } else {
+                    SidePanel::Right
+                };
+                rest.intents.push(earlier.toggle());
+            }
+            widgets::temp::set_temp_state(ui.ctx(), was_shown, was_open);
         }
     }
 

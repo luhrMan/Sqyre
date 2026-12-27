@@ -26,6 +26,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - When the room a field scrolls in changes while it is typed in, as when Android's keyboard opens or closes or the phone is turned, the field keeps the keyboard and scrolls into view; an editor taller than the room shows its text cursor. Scrolling the field out of sight does not close the keyboard.
 - While an on-screen keyboard is open in a window wider than it is tall, as on a phone held sideways, the toolbar and the foot strips are hidden to leave the field room, and come back when the keyboard closes. A foot stays while what is typed in is a popup opened from it.
 - An open side panel takes 15 to 40 percent of the window's width, so the middle always has at least 20 percent.
+- On an Android screen held upright one panel shows at a time, as wide as the window: the side panel opened last, or the middle with both closed. Selecting something in the left panel closes that panel, so what was selected shows. Held sideways, the panels stand side by side again at the widths they had.
 - The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
 - Clusters in one area and the buttons within a cluster sit at the density's one gap.
 
@@ -138,6 +139,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/shell.rs::an_editor_stays_in_view_when_the_keyboard_covers_it`
 - the one where a field is typed in while a keyboard opens over a wide window, a navigation bar covers its edge, or a keyboard opens over a tall one → only the first hides the toolbar and the foot, the field keeps the focus, and both are back once the keyboard closes
   `Test: crates/sqyre-ui/src/shell.rs::the_toolbar_and_the_feet_make_room_for_a_keyboard_in_a_wide_window`
+- the one where a phone is held upright, a view tab is pressed, an action is selected, and each panel's toggle is pressed → the list fills the window first, then the view, then the action's form, then the list and the form in turn, never two at once
+  `Test: crates/sqyre-app/src/tests.rs::a_phone_held_upright_shows_one_panel_at_a_time`
 - the one where each side panel's edge is dragged across a wide window, then the window is made narrower → the panels go from 15 to 40 percent of it and stop, and the middle keeps 20 percent at either width
   `Test: crates/sqyre-ui/src/layout/mod.rs::side_panels_keep_to_their_share_of_the_window`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
