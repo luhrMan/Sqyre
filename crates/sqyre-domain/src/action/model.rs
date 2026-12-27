@@ -1703,6 +1703,152 @@ pub enum ActionKind {
     LoopJump(LoopJump),
 }
 
+/// The fields every action carries beside its type's own.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct ActionFlags {
+    /// Skip this action, and anything it would run, when the macro runs.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    pub disabled: bool,
+    /// Whether the Else folder shows: on shows it, off hides it without
+    /// dropping its actions, unset shows it only when it has actions.
+    #[serde(
+        default,
+        rename = "elseenabled",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub else_enabled: Option<bool>,
+}
+
+impl Unused for ActionFlags {}
+
+/// One node in a macro action tree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Action {
+    /// Who the action is while Sqyre runs: new on each load, never saved.
+    #[serde(skip)]
+    pub id: EntityId<kind::Action>,
+    #[serde(flatten)]
+    pub flags: ActionFlags,
+    /// What the action does, with its type's own fields.
+    #[serde(flatten)]
+    pub kind: ActionKind,
+}
+
+impl Action {
+    /// New action with a fresh runtime id.
+    pub fn new(kind: ActionKind) -> Self {
+        Self {
+            id: EntityId::new(),
+            flags: ActionFlags::default(),
+            kind,
+        }
+    }
+
+    pub fn type_key(&self) -> &'static str {
+        self.kind.type_key()
+    }
+
+    pub fn action_type(&self) -> ActionType {
+        self.kind.action_type()
+    }
+
+    pub fn is_branch(&self) -> bool {
+        self.kind.is_branch()
+    }
+
+    pub fn children(&self) -> &[Action] {
+        self.kind.children()
+    }
+
+    pub fn children_mut(&mut self) -> Option<&mut Vec<Action>> {
+        self.kind.children_mut()
+    }
+
+    /// Else-branch children for Conditional / detection actions (`None` otherwise).
+    pub fn else_children(&self) -> Option<&[Action]> {
+        self.kind.else_actions()
+    }
+
+    pub fn else_children_mut(&mut self) -> Option<&mut Vec<Action>> {
+        self.kind.else_actions_mut()
+    }
+
+    /// Apply `f` to every child and Else-branch child.
+    pub fn for_each_child_mut(&mut self, mut f: impl FnMut(&mut Action)) {
+        if let Some(kids) = self.children_mut() {
+            for kid in kids.iter_mut() {
+                f(kid);
+            }
+        }
+        if let Some(kids) = self.else_children_mut() {
+            for kid in kids.iter_mut() {
+                f(kid);
+            }
+        }
+    }
+
+    /// Give this action and all children / Else children new identities.
+    pub fn reassign_uids(&mut self) {
+        self.id = EntityId::new();
+        self.for_each_child_mut(|kid| kid.reassign_uids());
+    }
+
+    /// [`ActionType::has_else`].
+    pub fn has_else(&self) -> bool {
+        self.kind.has_else()
+    }
+
+    /// Else folder is painted and its children may run.
+    ///
+    /// Off until the user adds it, except a saved action that already has else
+    /// children and never stored [`Self::else_enabled`].
+    pub fn else_folder_visible(&self) -> bool {
+        if !self.has_else() {
+            return false;
+        }
+        match self.flags.else_enabled {
+            Some(on) => on,
+            None => self.else_children().is_some_and(|kids| !kids.is_empty()),
+        }
+    }
+
+    /// Show the Else folder. No-op when this kind has no else list or it is already shown.
+    pub fn enable_else_folder(&mut self) -> bool {
+        if !self.has_else() || self.else_folder_visible() {
+            return false;
+        }
+        self.flags.else_enabled = Some(true);
+        true
+    }
+
+    /// Hide the Else folder. Children in the else list stay put.
+    pub fn disable_else_folder(&mut self) -> bool {
+        if !self.else_folder_visible() {
+            return false;
+        }
+        self.flags.else_enabled = Some(false);
+        true
+    }
+
+    pub fn display_name(&self) -> String {
+        self.kind.display_name()
+    }
+}
+
+/// Creates the empty macro root loop (`name: root`, count 1).
+pub fn root_loop(subactions: Vec<Action>) -> Action {
+    Action {
+        id: EntityId::new(),
+        flags: ActionFlags::default(),
+        kind: ActionKind::Loop(Loop {
+            name: "root".into(),
+            count: Some(crate::Count::Times(1)),
+            condition: None,
+            subactions,
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2016,151 +2162,5 @@ mod tests {
                 "{mode:?} {seconds:?} {interval:?}"
             );
         }
-    }
-}
-
-/// The fields every action carries beside its type's own.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
-pub struct ActionFlags {
-    /// Skip this action, and anything it would run, when the macro runs.
-    #[serde(default, skip_serializing_if = "crate::is_default")]
-    pub disabled: bool,
-    /// Whether the Else folder shows: on shows it, off hides it without
-    /// dropping its actions, unset shows it only when it has actions.
-    #[serde(
-        default,
-        rename = "elseenabled",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub else_enabled: Option<bool>,
-}
-
-impl Unused for ActionFlags {}
-
-/// One node in a macro action tree.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Action {
-    /// Who the action is while Sqyre runs: new on each load, never saved.
-    #[serde(skip)]
-    pub id: EntityId<kind::Action>,
-    #[serde(flatten)]
-    pub flags: ActionFlags,
-    /// What the action does, with its type's own fields.
-    #[serde(flatten)]
-    pub kind: ActionKind,
-}
-
-impl Action {
-    /// New action with a fresh runtime id.
-    pub fn new(kind: ActionKind) -> Self {
-        Self {
-            id: EntityId::new(),
-            flags: ActionFlags::default(),
-            kind,
-        }
-    }
-
-    pub fn type_key(&self) -> &'static str {
-        self.kind.type_key()
-    }
-
-    pub fn action_type(&self) -> ActionType {
-        self.kind.action_type()
-    }
-
-    pub fn is_branch(&self) -> bool {
-        self.kind.is_branch()
-    }
-
-    pub fn children(&self) -> &[Action] {
-        self.kind.children()
-    }
-
-    pub fn children_mut(&mut self) -> Option<&mut Vec<Action>> {
-        self.kind.children_mut()
-    }
-
-    /// Else-branch children for Conditional / detection actions (`None` otherwise).
-    pub fn else_children(&self) -> Option<&[Action]> {
-        self.kind.else_actions()
-    }
-
-    pub fn else_children_mut(&mut self) -> Option<&mut Vec<Action>> {
-        self.kind.else_actions_mut()
-    }
-
-    /// Apply `f` to every child and Else-branch child.
-    pub fn for_each_child_mut(&mut self, mut f: impl FnMut(&mut Action)) {
-        if let Some(kids) = self.children_mut() {
-            for kid in kids.iter_mut() {
-                f(kid);
-            }
-        }
-        if let Some(kids) = self.else_children_mut() {
-            for kid in kids.iter_mut() {
-                f(kid);
-            }
-        }
-    }
-
-    /// Give this action and all children / Else children new identities.
-    pub fn reassign_uids(&mut self) {
-        self.id = EntityId::new();
-        self.for_each_child_mut(|kid| kid.reassign_uids());
-    }
-
-    /// [`ActionType::has_else`].
-    pub fn has_else(&self) -> bool {
-        self.kind.has_else()
-    }
-
-    /// Else folder is painted and its children may run.
-    ///
-    /// Off until the user adds it, except a saved action that already has else
-    /// children and never stored [`Self::else_enabled`].
-    pub fn else_folder_visible(&self) -> bool {
-        if !self.has_else() {
-            return false;
-        }
-        match self.flags.else_enabled {
-            Some(on) => on,
-            None => self.else_children().is_some_and(|kids| !kids.is_empty()),
-        }
-    }
-
-    /// Show the Else folder. No-op when this kind has no else list or it is already shown.
-    pub fn enable_else_folder(&mut self) -> bool {
-        if !self.has_else() || self.else_folder_visible() {
-            return false;
-        }
-        self.flags.else_enabled = Some(true);
-        true
-    }
-
-    /// Hide the Else folder. Children in the else list stay put.
-    pub fn disable_else_folder(&mut self) -> bool {
-        if !self.else_folder_visible() {
-            return false;
-        }
-        self.flags.else_enabled = Some(false);
-        true
-    }
-
-    pub fn display_name(&self) -> String {
-        self.kind.display_name()
-    }
-}
-
-/// Creates the empty macro root loop (`name: root`, count 1).
-pub fn root_loop(subactions: Vec<Action>) -> Action {
-    Action {
-        id: EntityId::new(),
-        flags: ActionFlags::default(),
-        kind: ActionKind::Loop(Loop {
-            name: "root".into(),
-            count: Some(crate::Count::Times(1)),
-            condition: None,
-            subactions,
-        }),
     }
 }

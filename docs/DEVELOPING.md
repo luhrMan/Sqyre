@@ -2,7 +2,7 @@
 
 ## Dev container (recommended)
 
-Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `desktop` stage: Rust 1.100.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), Xvfb, MinGW and Wine (`make test-windows`), and the **Docker CLI** (host daemon via socket) so `make windows`, `make flatpak` and `make android-emulator` work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is the `base` stage (the same without Xvfb, MinGW and Wine) plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build.
+Open the repository in a dev container. **Desktop** (`.devcontainer/desktop/`) is the one to use day to day. It builds the Dockerfile `desktop` stage: Rust 1.101.0, clang (pipewire bindgen), X11 link deps, AppImage packaging tools (`appimage-builder`, squashfs-tools), Xvfb, MinGW and Wine (`make test-windows`), and the **Docker CLI** (host daemon via socket) so `make windows`, `make flatpak` and `make android-emulator` work inside the container. It does not install the Android SDK, NDK, Gradle, or emulator. **Android** (`.devcontainer/android/`) is the `base` stage (the same without Xvfb, MinGW and Wine) plus JDK 17, the SDK/NDK, Gradle, **cargo-ndk**, and the emulator/scrcpy (`android` stage) for `make android` and `make android-emulator`. Pick it only when you are building the APK — that stage is slow to build.
 
 Nested `docker run -v` mounts use the host path via `LOCAL_WORKSPACE_FOLDER` (`${localWorkspaceFolder}`). Rebuild the container after pulling that change so the env var is set.
 
@@ -199,7 +199,7 @@ When a build or packaging requirement changes (Make targets, Dockerfiles, CI rel
 
 ## Manual setup (without dev container)
 
-Prefer the container when possible. Needs **Rust ≥ 1.100.0**, clang, and X11 libs (`libx11-dev`, `libxtst-dev`, …). See [RUST.md](./RUST.md).
+Prefer the container when possible. Needs **Rust ≥ 1.101.0**, clang, and X11 libs (`libx11-dev`, `libxtst-dev`, …). See [RUST.md](./RUST.md).
 
 ```bash
 make            # or: cargo build -p sqyre-app

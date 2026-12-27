@@ -21,7 +21,7 @@
 FROM ubuntu:24.04 AS base
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG RUST_VERSION=1.100.0
+ARG RUST_VERSION=1.101.0
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl ca-certificates git \
@@ -124,7 +124,7 @@ USER root
 # PATH (docker run mounts use /usr/local/cargo/bin). Restored at the end.
 ENV CARGO_HOME=/usr/local/cargo
 
-ARG ANDROID_CMDLINE_TOOLS=11076708
+ARG ANDROID_CMDLINE_TOOLS=17093898
 ARG ANDROID_PLATFORM=35
 # AGP 9.5 defaults to build-tools 36 and NDK r28c.
 ARG ANDROID_BUILD_TOOLS=36.0.0

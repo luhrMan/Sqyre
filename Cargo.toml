@@ -32,9 +32,11 @@ dbg_macro = "warn"
 # and CI link times stay tolerable (shipping uses `[profile.dist]` below).
 # Strip is cheap and keeps local release binaries smaller.
 # Optional local-only: `RUSTFLAGS='-C target-cpu=native'` — never for AppImage/Windows.
+# Trimmed paths keep the build machine's folders out of the binary and crash logs.
 [profile.release]
 strip = "symbols"
 lto = "thin"
+trim-paths = "object"
 
 # `make dev`: release opts without LTO so warm rebuilds only recompile touched crates.
 [profile.proto]
