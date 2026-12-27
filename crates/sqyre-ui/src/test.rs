@@ -121,6 +121,48 @@ impl<A: App> Harness<A> {
         harness
     }
 
+    /// Put a finger down at `pos` and hold it there for `steps` frames of
+    /// a quarter second: more than three are longer than a tap.
+    pub fn finger_down(&mut self, pos: [f32; 2], steps: usize) {
+        self.touch(egui::TouchPhase::Start, pos, steps);
+    }
+
+    /// Move the finger to `pos`.
+    pub fn finger_moves(&mut self, pos: [f32; 2]) {
+        self.touch(egui::TouchPhase::Move, pos, 1);
+    }
+
+    /// Lift the finger at `pos`.
+    pub fn finger_lifts(&mut self, pos: [f32; 2]) {
+        self.touch(egui::TouchPhase::End, pos, 3);
+    }
+
+    /// The events egui's window layer makes of a touch.
+    fn touch(&mut self, phase: egui::TouchPhase, pos: [f32; 2], steps: usize) {
+        let pos = egui::Pos2::from(pos);
+        let events = &mut self.inner.input_mut().events;
+        events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(0),
+            phase,
+            pos,
+            force: None,
+        });
+        events.push(egui::Event::PointerMoved(pos));
+        if phase != egui::TouchPhase::Move {
+            events.push(egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: phase == egui::TouchPhase::Start,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+        if phase == egui::TouchPhase::End {
+            events.push(egui::Event::PointerGone);
+        }
+        self.run_steps(steps);
+    }
+
     /// Run until the app settles (requests no more repaints).
     pub fn run(&mut self) {
         self.inner.run();
@@ -2260,6 +2302,30 @@ pub(crate) mod tests {
         harness.click_label("Decrease Blur");
         harness.run_steps(2);
         assert_eq!(blur(&harness), before);
+    }
+
+    /// The centre of a node labelled `label`.
+    fn centre<A: App>(harness: &Harness<A>, label: &str) -> [f32; 2] {
+        let [left, top, right, bottom] = harness.label_rect(label).expect(label);
+        [(left + right) / 2.0, (top + bottom) / 2.0]
+    }
+
+    /// A finger cannot hover (`surfaces.md`): holding it on a button shows
+    /// the button's name until it lifts, and does not press the button.
+    #[test]
+    fn holding_a_finger_on_a_button_shows_its_name() {
+        let mut harness = Harness::on_phone(counter_app());
+        let button = centre(&harness, "Stop here");
+        harness.finger_down(button, 1);
+        assert_eq!(harness.label_rects("Stop here").len(), 1, "not at once");
+        harness.finger_lifts(button);
+        assert_eq!(harness.state().clicks, 1, "a tap presses it");
+
+        harness.finger_down(button, 6);
+        assert!(harness.label_rects("Stop here").len() > 1, "the name shows");
+        harness.finger_lifts(button);
+        assert_eq!(harness.label_rects("Stop here").len(), 1, "then goes");
+        assert_eq!(harness.state().clicks, 1, "holding is no press");
     }
 
     struct MenuRoot {

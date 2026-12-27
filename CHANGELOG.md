@@ -72,6 +72,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - On Android, the page moves up when the keyboard opens, so you can see the field you are typing in.
 - On an Android phone held sideways, the toolbar and the bottom buttons make room while you type, and come back when the keyboard closes.
 - On an Android phone held upright, the lists and forms each fill the screen, one at a time, so none of their buttons are cut off.
+- On Android, hold a finger on a button to read what it does, or on an action to open its menu.
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
 - Choosing another macro or changing a setting no longer waits for the disk.
 - An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.

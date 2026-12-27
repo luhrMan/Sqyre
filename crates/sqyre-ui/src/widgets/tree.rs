@@ -361,10 +361,13 @@ impl Rows {
             );
             // Read, not sensed: a click area over the row would keep
             // its left clicks from the tree.
-            let secondary = sense.contains_pointer() && ui.input(|i| i.pointer.secondary_clicked());
+            let menu_id = ui.make_persistent_id(("tree-row-menu", node));
+            let held = !egui::Popup::is_id_open(ui.ctx(), menu_id)
+                && crate::surface::finger_rests(ui.ctx());
+            let secondary =
+                sense.contains_pointer() && (held || ui.input(|i| i.pointer.secondary_clicked()));
             let (open_now, anchor) =
                 super::list::row_menu_open(ui, rect, secondary, is_selected && tree_focused);
-            let menu_id = ui.make_persistent_id(("tree-row-menu", node));
             if let Some(pick) =
                 super::list::menu_pick(ui, theme, menu_id, anchor, open_now, &menu_items)
             {

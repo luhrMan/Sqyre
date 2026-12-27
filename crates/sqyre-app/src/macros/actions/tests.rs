@@ -209,6 +209,27 @@ fn an_actions_flags_make_its_form_dirty_and_save() {
     assert!(saved(&harness).else_folder_visible(), "Save commits Else");
 }
 
+/// Holding a finger on an action row opens its menu, which stays when the
+/// finger lifts (surfaces.md).
+#[test]
+fn holding_a_finger_on_an_action_opens_its_menu() {
+    let (app, _dir, macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::on_phone(app);
+    harness
+        .state_mut()
+        .apply(vec![Intent::Select(Path::macro_(macro_id))]);
+    harness.click_label("Hide left panel");
+    harness.run_steps(4);
+    let [left, top, right, bottom] = harness.rects_containing("Find")[0];
+    let row = [(left + right) / 2.0, (top + bottom) / 2.0];
+    harness.finger_down(row, 1);
+    assert!(!harness.has_label("Disable"), "not at once");
+    harness.run_steps(5);
+    assert!(harness.has_label("Disable"), "the menu is open");
+    harness.finger_lifts(row);
+    assert!(harness.has_label("Disable"), "and stays");
+}
+
 /// Right-clicking an action row offers Edit, Add else (while
 /// its branch is hidden), Disable and Delete; the Else
 /// folder's menu offers Disable but not Delete
