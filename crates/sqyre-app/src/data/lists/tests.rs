@@ -574,6 +574,26 @@ fn programs_with_nothing_on_the_tab_are_listed_or_not_as_the_setting_says() {
     assert_eq!(listed(&app), ["Game", "Quest"]);
 }
 
+/// The Temporary program is no program of the user's, so the Data Editor
+/// never lists it (`recording-input.md`).
+#[test]
+fn the_temporary_program_is_not_listed() {
+    let (mut app, _dir) = fixture_app();
+    app.core.settings.value.ui.show_empty_program_headers = true;
+    let _temporary = program_named(&app, sqyre_domain::TEMPORARY_PROGRAM);
+    for query in ["", "temp"] {
+        app.data.lists.program_query = query.to_string();
+        app.data.rebuild_programs(&app.core);
+        let mut rows = app.data.lists.open.programs.iter();
+        assert!(
+            !rows.any(
+                |row| matches!(row, ProgramListRow::Loaded { name, .. } if name == "temporary")
+            ),
+            "searching for {query:?}"
+        );
+    }
+}
+
 #[test]
 fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     let (mut app, _dir) = fixture_app();

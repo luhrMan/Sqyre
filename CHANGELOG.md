@@ -25,6 +25,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Changed
 
+- The program that holds recorded points and picked areas no longer shows in the Data Editor, and the ones no macro uses are removed when you close Sqyre.
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
 - Every field in a form is marked by an icon for what it does; point at it for its name and help.
 - Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.

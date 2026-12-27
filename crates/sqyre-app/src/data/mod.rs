@@ -21,6 +21,7 @@ use sqyre_ports::DesktopRect;
 use sqyre_ports::WindowBinding;
 use sqyre_ui::{Command, Path, Segment};
 
+use crate::catalog::shown_programs;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform};
 use crate::draft_slot::OpenDraft;
@@ -158,7 +159,7 @@ impl DataPage {
         let programs = library.programs();
         let held = program.and_then(|id| programs.by_id(id));
         if broken.is_none() && held.is_none() {
-            *program = programs.entries().next().map(|(id, _, _)| id);
+            *program = shown_programs(library).next().map(|(id, _, _)| id);
             *entity = None;
             return true;
         }

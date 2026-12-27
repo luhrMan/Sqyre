@@ -1,12 +1,13 @@
 //! Where recorded places are on the desktop now.
 
 use sqyre_domain::{
-    cell_containing, kind, Coordinates, EntityRef, MonitorSlot, NameKey, Point, PointTarget,
-    Resolution, SearchArea,
+    cell_containing, kind, Coordinates, EntityRef, MonitorSlot, Point, PointTarget, Resolution,
+    SearchArea,
 };
 use sqyre_persist::Library;
 use sqyre_ports::{DesktopRect, Monitor};
 
+use crate::catalog::shown_programs;
 use crate::core::{Core, Platform};
 
 /// Live placement facts a snapshot rebuild resolves against.
@@ -127,15 +128,11 @@ pub(crate) fn nearest_point(
     within: i32,
     ctx: &PlaceCtx,
 ) -> Option<(EntityRef<kind::Point>, i32)> {
-    let temporary = NameKey::of(sqyre_domain::TEMPORARY_PROGRAM);
-    let programs = library.programs().iter();
-    let points = programs
-        .filter(|(name, _)| *name.key() != temporary)
-        .flat_map(|(name, program)| {
-            let held = program.coordinates.values();
-            let points = held.flat_map(|coordinates| coordinates.points.entries());
-            points.map(|(_, point, _)| EntityRef::<kind::Point>::new(name.as_str(), point.as_str()))
-        });
+    let points = shown_programs(library).flat_map(|(_, name, program)| {
+        let held = program.coordinates.values();
+        let points = held.flat_map(|coordinates| coordinates.points.entries());
+        points.map(|(_, point, _)| EntityRef::<kind::Point>::new(name.as_str(), point.as_str()))
+    });
     points
         .filter_map(|point| {
             let (px, py) = resolve_named_point(library, &point, ctx)?;

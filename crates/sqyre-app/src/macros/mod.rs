@@ -11,7 +11,7 @@ pub(crate) mod page_view;
 pub(crate) mod recording;
 mod ref_picker;
 pub(crate) mod screen_pick;
-mod temporary;
+pub(crate) mod temporary;
 mod variables;
 
 use std::time::Instant;
