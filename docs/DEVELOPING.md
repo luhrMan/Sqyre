@@ -80,7 +80,7 @@ The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) an
 | `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete`, then `clean-sweep` (CI quality gates) |
 | `test` | `cargo nextest run --workspace` (falls back to `cargo test`), then `x11-test` where `xvfb-run` is installed, then `doctest` |
 | `test-windows` | Clippy and the workspace's tests built for Windows with MinGW and run under Wine, then the launch smoke test CI also runs: `sqyre-probe`, then the app started twice (Desktop devcontainer; not CI, which has a Windows runner). Leaves out the tests that run `git` or `cargo` (`profile.wine` in `.config/nextest.toml`). Wine is not Windows and CI builds with MSVC, so CI can still find more |
-| `x11-test` | The X11 input recording test, ignored elsewhere, on a virtual X server (Desktop devcontainer; not CI) |
+| `x11-test` | The X11 input recording and connection tests, ignored elsewhere, on a virtual X server (Desktop devcontainer; not CI) |
 | `smoke` | Debug `bin/sqyre --version` (no display) |
 | `bench` | Criterion benches for `sqyre-match`, `sqyre-vision`, `sqyre-serialize` (local only; not CI) |
 | `coverage` | llvm-cov nextest → HTML + `lcov.info` + `summary.json` under `target/coverage/` (no % gate) |
