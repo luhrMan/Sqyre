@@ -1245,6 +1245,9 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
             return;
         }
     };
+    // An idle window draws nothing until it is woken.
+    let jobs = app.core.platform.jobs.clone();
+    sqyre_android::set_insets_handler(std::sync::Arc::new(move || jobs.wake()));
     let options = sqyre_ui::ShellOptions {
         app_id: "com.sqyre.app",
         covered_edges: Some(|| {

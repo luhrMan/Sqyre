@@ -259,6 +259,56 @@ fn chip_rects(
     rects
 }
 
+/// The editor being typed in, as it was last shown.
+#[derive(Clone, Copy)]
+struct TypedIn {
+    editor: egui::Id,
+    /// What it scrolls in.
+    room: egui::Rect,
+    /// The text cursor, from the editor's corner.
+    cursor: egui::Rect,
+}
+
+/// Keep the editor being typed in in view when the room it scrolls in
+/// changes, as when Android's keyboard opens (`layout.md`).
+pub(super) fn keep_in_view(ui: &egui::Ui, response: &egui::Response) {
+    if !response.has_focus() {
+        return;
+    }
+    let key = egui::Id::unique("typed-in-editor");
+    let last: Option<TypedIn> = temp_state(ui.ctx(), key);
+    let last = last.filter(|last| last.editor == response.id);
+    let corner = response.rect.min.to_vec2();
+    let whole = response.rect.translate(-corner);
+    let cursor = match ui.output(|output| output.ime) {
+        Some(shown) => shown.cursor_rect.translate(-corner),
+        None => {
+            // egui reports no editor for one scrolled out of sight, and
+            // the window layer then closes the keyboard being typed on.
+            let editor = egui::output::IMEOutput {
+                purpose: egui::IMEPurpose::Normal,
+                rect: response.rect,
+                cursor_rect: response.rect,
+                should_interrupt_composition: false,
+            };
+            ui.output_mut(|output| output.ime = Some(editor));
+            last.map_or(whole, |last| last.cursor)
+        }
+    };
+    let now = TypedIn {
+        editor: response.id,
+        room: ui.clip_rect(),
+        cursor,
+    };
+    set_temp_state(ui.ctx(), key, Some(now));
+    if last.is_some_and(|last| last.room != now.room) {
+        // In one too tall for the room, the cursor is what is typed at.
+        let too_tall = whole.height() > now.room.height();
+        let shown = if too_tall { cursor } else { whole };
+        ui.scroll_to_rect(shown.translate(corner), None);
+    }
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
@@ -302,6 +352,7 @@ fn singleline_sized(
     }
     let response = output.response.response;
     super::labeled(&response, egui::Role::TextInput, true, label);
+    keep_in_view(ui, &response);
     response
 }
 
@@ -329,6 +380,7 @@ pub(crate) fn multiline_response(
             .font(egui::TextStyle::Monospace),
     );
     super::labeled(&response, egui::Role::TextInput, true, label);
+    keep_in_view(ui, &response);
     response
 }
 

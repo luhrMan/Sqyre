@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.OpenableColumns
 import android.util.Log
-import android.view.View
 import android.view.WindowInsets
 import java.io.File
 
@@ -50,15 +49,20 @@ class MainActivity : NativeActivity() {
     }
 
     /**
-     * Forward the system bar and cutout insets that overlap the native surface, so egui keeps
-     * its panels out of them (API 35 draws every target-35 app edge to edge).
+     * Forward the system bar, cutout and keyboard insets that overlap the native surface, so egui
+     * keeps its panels out of them. The surface fills the window on every version, but only the
+     * window's root view hears of the insets on them all: before API 35 it consumes them, and the
+     * views inside it are told of none.
      */
     private fun reportInsets() {
-        findViewById<View>(android.R.id.content).setOnApplyWindowInsetsListener { view, insets ->
+        window.decorView.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                SqyreBridge.nativeOnInsets(bars.left, bars.top, bars.right, bars.bottom)
+                val covered = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
+                )
+                SqyreBridge.nativeOnInsets(covered.left, covered.top, covered.right, covered.bottom)
             } else {
+                // The keyboard is in these because NativeActivity asks for adjustResize.
                 @Suppress("DEPRECATION")
                 SqyreBridge.nativeOnInsets(
                     insets.systemWindowInsetLeft,

@@ -160,14 +160,15 @@ impl FieldColumns {
 
 /// Show the window's `contents` clear of the edges the system draws
 /// over, with the panels' background reaching under them
-/// (`layout.md`). Where nothing is covered they have the whole window.
+/// (`layout.md`). Where nothing is covered they have the whole window,
+/// in the same scope: a widget's id, and so the keyboard's focus, holds
+/// when an edge is first covered.
 pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
     let window = ui.ctx().viewport_rect();
     let clear = ui.ctx().content_rect();
-    if clear == window {
-        return contents(ui);
+    if clear != window {
+        Pen::new(ui.painter()).rect_filled(window, Points::measured(0.0), ui.visuals().panel_fill);
     }
-    Pen::new(ui.painter()).rect_filled(window, Points::measured(0.0), ui.visuals().panel_fill);
     ui.scope_builder(egui::UiBuilder::new().max_rect(clear), contents);
 }
 

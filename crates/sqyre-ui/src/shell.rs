@@ -21,8 +21,9 @@ pub struct ShellOptions {
     pub covered_edges: Option<fn() -> CoveredEdges>,
 }
 
-/// How far the system's own bars and the display's cutouts reach into
-/// the window from each edge, in physical pixels.
+/// How far the system's own bars, the on-screen keyboard and the
+/// display's cutouts reach into the window from each edge, in physical
+/// pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CoveredEdges {
     pub left: u16,
@@ -784,6 +785,144 @@ mod tests {
             shown.contains_rect(clear) && clear.expand(1.0).contains_rect(shown),
             "the page fills what is clear: {shown:?}"
         );
+    }
+
+    /// More rows than [`WINDOW`] shows, and among them the editors.
+    struct EditorsRoot {
+        name: String,
+        count: i64,
+        notes: String,
+    }
+
+    impl View for EditorsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::intent::Place;
+            use crate::path::Segment;
+            cx.place(Place::Center, Segment::Named("form"), &mut EditorRows(self));
+        }
+    }
+
+    const COUNT: sqyre_domain::FieldId<sqyre_domain::WaitTilFoundConfig> =
+        sqyre_domain::WaitTilFoundConfig::MAX_ITERATIONS;
+
+    struct EditorRows<'a>(&'a mut EditorsRoot);
+
+    impl View for EditorRows<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.scroll_vertical(|cx| {
+                let filler = |cx: &mut ShowCx<'_>| (0..16).for_each(|_| cx.text("row"));
+                filler(cx);
+                cx.text_edit("Name", "", &mut self.0.name, 0, |_, _| {});
+                crate::widgets::number(cx, &COUNT, &mut self.0.count, None);
+                cx.multiline_edit("Notes", &mut self.0.notes, 3);
+            });
+        }
+    }
+
+    /// Android's keyboard opens after the tap that focuses an editor.
+    /// The editor scrolls clear of it, keeps the focus, and is reported
+    /// all the while (`layout.md`).
+    #[test]
+    fn an_editor_stays_in_view_when_the_keyboard_covers_it() {
+        use eframe::App as _;
+
+        let mut shell_app = ShellApp {
+            app: TestApp::new(EditorsRoot {
+                name: "name".to_string(),
+                count: 7,
+                notes: "line\n".repeat(8),
+            }),
+            shell: Shell::default(),
+            covered_edges: Some(CoveredEdges::default),
+        };
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut frame = |covered_edges: fn() -> CoveredEdges, events: Vec<egui::Event>| {
+            shell_app.covered_edges = Some(covered_edges);
+            let mut input = egui::RawInput {
+                screen_rect: Some(WINDOW),
+                events,
+                ..Default::default()
+            };
+            shell_app.raw_input_hook(&ctx, &mut input);
+            let output = ctx.run_ui(input, |ui| {
+                let ShellApp { app, shell, .. } = &mut shell_app;
+                shell.show(ui, app);
+            });
+            let platform = output.platform_output.clone();
+            output.drop_without_applying_deltas();
+            platform
+        };
+        let keyboard: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 400,
+            ..CoveredEdges::default()
+        };
+        // Leaves less room than the notes are tall.
+        let tall_keyboard: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 550,
+            ..CoveredEdges::default()
+        };
+        let editors = ["Name", COUNT.label, "Notes"];
+        let keyboards = [keyboard, tall_keyboard];
+        for (label, keyboard) in keyboards.iter().flat_map(|k| editors.map(|e| (e, *k))) {
+            let clear = egui::Rect::from_min_max(
+                WINDOW.min,
+                egui::pos2(800.0, 600.0 - f32::from(keyboard().bottom)),
+            );
+            let mut shown = egui::PlatformOutput::default();
+            for _ in 0..4 {
+                shown = frame(CoveredEdges::default, Vec::new());
+            }
+            let nodes = shown.accesskit_update.expect("a tree").nodes;
+            let bounds = nodes
+                .iter()
+                .filter(|(_, node)| {
+                    use egui::accesskit::Role;
+                    let editor = [Role::TextInput, Role::MultilineTextInput, Role::SpinButton];
+                    node.label() == Some(label) && editor.contains(&node.role())
+                })
+                .find_map(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("no editor {label}"));
+            let at = egui::pos2(
+                (bounds.x0 + bounds.x1) as f32 / 2.0,
+                (bounds.y0 + bounds.y1) as f32 / 2.0,
+            );
+            assert!(at.y > clear.bottom(), "{label} is where the keyboard opens");
+            for pressed in [true, false] {
+                let press = egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                frame(
+                    CoveredEdges::default,
+                    vec![egui::Event::PointerMoved(at), press],
+                );
+            }
+            let before = frame(CoveredEdges::default, Vec::new()).ime;
+            let typed_in = ctx.memory(|memory| memory.focused());
+            assert!(typed_in.is_some(), "{label} is typed in");
+
+            // As long as the scroll takes. A frame that reports no editor
+            // closes the keyboard.
+            let mut settled = |covered| {
+                let shown: Option<Vec<_>> =
+                    (0..60).map(|_| frame(covered, Vec::new()).ime).collect();
+                let shown = shown.unwrap_or_else(|| panic!("{label} keeps the keyboard open"));
+                assert_eq!(ctx.memory(|memory| memory.focused()), typed_in);
+                shown.last().copied()
+            };
+            let above = settled(keyboard).expect("frames");
+            let seen = if above.rect.height() > clear.height() {
+                above.cursor_rect
+            } else {
+                above.rect
+            };
+            assert!(clear.contains_rect(seen), "{label} is covered: {above:?}");
+            assert_eq!(settled(CoveredEdges::default), before, "{label} is back");
+            ctx.memory_mut(|memory| memory.stop_text_input());
+        }
     }
 
     #[test]

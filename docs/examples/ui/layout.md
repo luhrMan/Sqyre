@@ -22,7 +22,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - The Sqyre shield is the one larger button: its icon is 22 pt, where a list's or a field's is 18 pt and any other button's 13.5 pt.
 - A button that saves glows while there is something to save: its icon is yellow, with a yellow halo that stays inside the button, whatever the accent colour. Like Run's halo, it stands still.
 - Every panel, form and area has its own button area: the toolbar holds navigation (page tabs, palette, panel toggles) in spaced clusters and is always visible; a panel's view switches sit in a pinned foot strip at the panel's bottom, always visible while its list scrolls (the Data Editor's tabs scroll sideways in a panel too narrow for them, [shell.md](shell.md)); a form's Save (and the form's own extra actions) sit in a pinned foot strip at the form panel's bottom, or under a popup's form; the action tree's Add action, Record, Delays, Hotkey and Tags sit in the centre panel's pinned foot. Buttons are never left at the end of scrolling content where scrolling hides them.
-- Where the system draws over the window's edges (Android's status and navigation bars, and a display's cutout), everything Sqyre shows keeps clear of them, and the panels' background reaches the window's edges behind them. Where it covers nothing, as on a desktop, the panels have the whole window.
+- Where the system draws over the window's edges (Android's status and navigation bars, its keyboard while that is open, and a display's cutout), everything Sqyre shows keeps clear of them, and the panels' background reaches the window's edges behind them. Where it covers nothing, as on a desktop, the panels have the whole window.
+- When the room a field scrolls in changes while it is typed in, as when Android's keyboard opens or closes or the phone is turned, the field keeps the keyboard and scrolls into view; an editor taller than the room shows its text cursor. Scrolling the field out of sight does not close the keyboard.
 - An open side panel takes 15 to 40 percent of the window's width, so the middle always has at least 20 percent.
 - The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
 - Clusters in one area and the buttons within a cluster sit at the density's one gap.
@@ -132,6 +133,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/shell.rs::a_page_keeps_clear_of_the_edges_the_system_covers`
 - the one where the system covers no edge → the window is painted as if nothing had been asked
   `Test: crates/sqyre-ui/src/shell.rs::a_window_with_no_covered_edges_is_painted_as_before`
+- the one where a keyboard, then a taller one, opens over a text, a number and a many-line field being typed in, and closes again → each scrolls clear of it, the many-line one at least with its cursor, keeps the focus all the while, and is back where it was
+  `Test: crates/sqyre-ui/src/shell.rs::an_editor_stays_in_view_when_the_keyboard_covers_it`
 - the one where each side panel's edge is dragged across a wide window, then the window is made narrower → the panels go from 15 to 40 percent of it and stop, and the middle keeps 20 percent at either width
   `Test: crates/sqyre-ui/src/layout/mod.rs::side_panels_keep_to_their_share_of_the_window`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
