@@ -836,6 +836,110 @@ fn a_broken_program_deletes_by_name_through_the_door() {
     assert_eq!(handle.library().broken_programs().len(), 1);
 }
 
+const LOOP: &str = "{ root: { type: loop, name: root } }";
+
+/// Farm, which Caller runs, beside entries whose names are other spellings
+/// of its own.
+fn twins() -> String {
+    format!(
+        "macros:\n  Caller:\n    root:\n      type: loop\n      name: root\n      subactions:\n      - type: runmacro\n        macroname: Farm\n  Farm: {LOOP}\n  farm: {LOOP}\n  FARM: {LOOP}\nprograms: {{}}\n"
+    )
+}
+
+fn broken_names(library: &Library) -> Vec<&str> {
+    let broken = library.broken_macros().iter();
+    broken.map(|b| b.name().as_str()).collect()
+}
+
+#[test]
+fn a_twin_that_does_not_load_goes_alone_and_stays_when_the_other_goes() {
+    let (_tmp, data) = data_with(&twins());
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    assert_eq!(broken_names(handle.library()), ["farm", "FARM"]);
+    let writer = &mut handle.writer().unwrap();
+    let delete = Op::delete_broken_macro(EntityName::new("FARM"));
+    commit(writer, &mut filters, vec![delete]);
+    assert_eq!(broken_names(writer.library()), ["farm"]);
+    let farm = writer.library().macros().id(&key("Farm")).unwrap();
+    let saved = std::fs::read_to_string(data.db_file()).unwrap();
+    assert!(saved.contains("macroname: Farm"), "{saved}");
+
+    let farm = writer.library().target::<kind::Macro>(farm).unwrap();
+    commit(writer, &mut filters, vec![Op::delete(farm)]);
+    assert_eq!(broken_names(writer.library()), ["farm"]);
+    let saved = std::fs::read_to_string(data.db_file()).unwrap();
+    assert!(saved.contains("\n  farm:"), "{saved}");
+    assert!(!saved.contains("macroname: Farm"), "{saved}");
+}
+
+#[test]
+fn a_program_twin_that_does_not_load_goes_without_the_others_files() {
+    let (_tmp, data) = data_with("macros: {}\nprograms:\n  Game: {}\n  game: {}\n");
+    let icon = data.path().join("images/icons/game/Bag~Original.png");
+    std::fs::create_dir_all(icon.parent().unwrap()).unwrap();
+    std::fs::write(&icon, b"bag").unwrap();
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let writer = &mut handle.writer().unwrap();
+    let delete = Op::delete_broken_program(EntityName::new("game"));
+    commit(writer, &mut filters, vec![delete]);
+    assert!(writer.library().broken_programs().is_empty());
+    assert!(writer.library().program(&key("Game")).is_some());
+    assert!(icon.exists());
+}
+
+/// `db.yaml` holds one entry under each key, so a rename to the very
+/// spelling of an entry that does not load asks before it takes its place.
+#[test]
+fn a_rename_onto_a_twins_spelling_asks_first() {
+    let (_tmp, data) = data_with(&twins());
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let writer = &mut handle.writer().unwrap();
+    let farm = writer.library().macros().id(&key("Farm")).unwrap();
+    let farm = writer.library().target::<kind::Macro>(farm).unwrap();
+    let rename = |replace| vec![Op::rename(farm, EntityName::new("farm"), replace)];
+    let held = live(&mut filters);
+    assert!(matches!(
+        writer.preview(rename(None), &held),
+        Err(CommitError::Taken(_))
+    ));
+    commit(writer, &mut filters, rename(Some(Replace::Overwrite)));
+    assert_eq!(broken_names(writer.library()), ["FARM"]);
+    let again = LibraryHandle::load(&data);
+    assert!(again.library().macro_(&key("farm")).is_some());
+    assert_eq!(again.library().macros().len(), 2);
+}
+
+/// Saving a macro's document leaves its twins, and keeps its name.
+#[test]
+fn a_document_replaces_only_the_entry_it_was_read_from() {
+    let document = |from: &str, to: &str| {
+        vec![Op::replace_macro_document(
+            Some(EntityName::new(from)),
+            EntityName::new(to),
+            sqyre_domain::Macro::with_meta(MacroMeta::default()),
+        )]
+    };
+    for (from, to, names, broken) in [
+        ("Farm", "Farm", vec!["Caller", "Farm"], vec!["farm", "FARM"]),
+        ("farm", "Barn", vec!["Barn", "Caller", "Farm"], vec!["FARM"]),
+    ] {
+        let (_tmp, data) = data_with(&twins());
+        let mut handle = LibraryHandle::load(&data);
+        let mut filters = no_live();
+        let writer = &mut handle.writer().unwrap();
+        commit(writer, &mut filters, document(from, to));
+        let library = writer.library();
+        let found: Vec<&str> = library.macros().iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(found, names, "{from}");
+        assert_eq!(broken_names(library), broken, "{from}");
+        let saved = std::fs::read_to_string(data.db_file()).unwrap();
+        assert!(saved.contains("macroname: Farm"), "{saved}");
+    }
+}
+
 /// A whole-document replace repairs a broken macro in one commit:
 /// the broken entry goes, the fixed macro loads, undo restores it.
 #[test]

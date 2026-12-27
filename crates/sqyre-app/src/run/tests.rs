@@ -722,6 +722,34 @@ fn a_launch_clears_the_mouse_then_settles_before_the_run() {
     }
 }
 
+#[test]
+fn quitting_stops_the_run_and_lets_go_for_one_that_does_not_stop() {
+    use sqyre_ports::test_support::{RecordingInput, Sent};
+    let (mut app, _dir) = while_running(sqyre_persist::HotkeyWhileRunning::Ignore);
+    let held = std::sync::Arc::new(RecordingInput::new());
+    app.core.platform.adapters.held = held.clone();
+    let job = job_of(&app).expect("running");
+    app.exit();
+    assert!(app.core.platform.jobs.is_done(job), "waited for its end");
+    assert_eq!(held.sent(), [], "a run lets go of its own");
+
+    for (release, sent) in [(true, vec![Sent::ReleaseAll]), (false, Vec::new())] {
+        let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+        let held = std::sync::Arc::new(RecordingInput::new());
+        app.core.platform.adapters.held = held.clone();
+        app.core.settings.value.runtime.release_held_inputs = release;
+        let (end, ended) = std::sync::mpsc::channel::<()>();
+        let job = app.core.platform.jobs.spawn(move || {
+            let _ = ended.recv();
+            Ok::<(), sqyre_executor::RunError>(())
+        });
+        run_farm(&mut app, job);
+        app.exit();
+        assert_eq!(held.sent(), sent, "release held inputs: {release}");
+        drop(end);
+    }
+}
+
 /// The order of the options a run Prompt and a form's picker offer. Both go
 /// by program, and list items by name. They part on points and search areas
 /// recorded at several resolutions: the Prompt goes resolution by resolution

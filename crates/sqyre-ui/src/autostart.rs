@@ -1,19 +1,31 @@
 //! Starting the app when the user logs in.
 
 use std::io;
+use std::path::PathBuf;
 
-/// Start the app at login, or no longer.
+/// Start the app at login, or no longer: from `appimage`, when it runs from
+/// one.
 #[cfg(target_os = "linux")]
-pub fn set_autostart(app_id: &str, title: &str, on: bool) -> io::Result<()> {
-    crate::desktop_entry::set_autostart(app_id, title, on)
+pub fn set_autostart(
+    app_id: &str,
+    title: &str,
+    appimage: Option<PathBuf>,
+    on: bool,
+) -> io::Result<()> {
+    crate::desktop_entry::set_autostart(app_id, title, appimage, on)
 }
 
 /// Start the app at login, or no longer: a script in the user's Startup
 /// folder.
 #[cfg(target_os = "windows")]
-pub fn set_autostart(_app_id: &str, title: &str, on: bool) -> io::Result<()> {
+pub fn set_autostart(
+    _app_id: &str,
+    title: &str,
+    _appimage: Option<PathBuf>,
+    on: bool,
+) -> io::Result<()> {
     let roaming = crate::env::var_os("APPDATA").ok_or_else(|| io::Error::other("no APPDATA"))?;
-    let file = std::path::PathBuf::from(roaming)
+    let file = PathBuf::from(roaming)
         .join(r"Microsoft\Windows\Start Menu\Programs\Startup")
         .join(format!("{title}.cmd"));
     if !on {
@@ -26,7 +38,12 @@ pub fn set_autostart(_app_id: &str, title: &str, on: bool) -> io::Result<()> {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
-pub fn set_autostart(_app_id: &str, _title: &str, _on: bool) -> io::Result<()> {
+pub fn set_autostart(
+    _app_id: &str,
+    _title: &str,
+    _appimage: Option<PathBuf>,
+    _on: bool,
+) -> io::Result<()> {
     Err(io::ErrorKind::Unsupported.into())
 }
 

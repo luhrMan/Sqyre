@@ -13,7 +13,7 @@
 //! if searched one after another. A stop ends the search before the next
 //! variant.
 
-use super::{Find, ItemFind, Looked, Miss, Searcher};
+use super::{Cells, Find, ItemFind, Looked, Miss, Searcher};
 use crate::coords::{rect, Coords};
 use crate::run::{Frame, Runner, Step};
 use crate::RunKit;
@@ -235,6 +235,8 @@ impl Searcher for Items {
         &mut self,
         runner: &Runner<'_>,
         capture: &Capture,
+        // Its blocks of cells leave the holes out by themselves.
+        _cells: Option<&Cells>,
         vars: &VariableStore,
     ) -> Result<Looked, Miss> {
         let mut said = std::mem::take(&mut self.said);

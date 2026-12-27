@@ -48,6 +48,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - With the setting on, Sqyre looks for a newer release once each launch, or whenever the interval has passed since the last look. Data has a button to look now, and says which version runs and what was found. A look that fails says why there and nowhere else, and is tried again an hour later.
 - A newer release is offered in the status line, below any problem; Later closes the offer, and Data keeps it. Nothing is downloaded until the user says so.
 - What's new is readable before installing: the offer opens Data, which lists what each version brings, newest first, from the running one up to the one found. With nothing newer found, Data lists what the running version brings, with or without a network. Notes that are not the ones the release was signed with are refused, and so is the update.
+- On Linux an update replaces the AppImage Sqyre itself runs from, and the desktop's launcher starts that one. A Sqyre started by another program's AppImage leaves that program's file alone.
 - An installed update is used from the next start. Restart Sqyre quits and starts it at once; not during a run.
 - A copy that cannot replace itself says why instead: a Flatpak, a development build, Android.
 
@@ -118,6 +119,8 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/updates/tests.rs::a_closed_notice_stays_closed_and_a_copy_that_cannot_update_never_asks`
 - the one where the downloaded file is changed before it is installed → it is refused and the old one stays  
   `Test: crates/sqyre-update/src/lib.rs::apply_rejects_staged_payload_swapped_after_download`
+- the one where Sqyre runs from its AppImage, then as a plain program started from another app's AppImage → the update is for its AppImage, then never for the other app's  
+  `Test: crates/sqyre-update/src/lib.rs::an_appimage_is_ours_only_when_we_run_from_its_mount`
 - the one where the probe finds one permission needed and one granted → the Permissions nav row warns, both rows show, and "Only needed" hides the granted one  
   `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permissions_section_rows_and_only_needed`
 - the one where a screen permission is granted and an input one is needed → each sits under its own group title, no title shows for the empty groups, and "Only needed" drops the screen group with its row  

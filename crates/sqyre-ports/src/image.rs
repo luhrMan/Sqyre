@@ -54,7 +54,6 @@ impl ImageBuf {
         &self.rgb
     }
 
-    /// The pixel at `(x, y)`; `None` outside the image.
     /// The pixels inside `rect` (in this image's pixels), clipped to the
     /// image; `None` when nothing of it lies inside.
     pub fn crop(&self, rect: DesktopRect) -> Option<ImageBuf> {
@@ -78,6 +77,27 @@ impl ImageBuf {
         })
     }
 
+    /// This image with `fill` everywhere but inside `rects` (in its pixels).
+    pub fn only(&self, rects: &[DesktopRect], fill: [u8; 3]) -> ImageBuf {
+        let mut rgb = fill.repeat(self.width as usize * self.height as usize);
+        let edge = |at: i32, max: u32| usize::try_from(at).unwrap_or(0).min(max as usize);
+        let stride = self.width as usize * 3;
+        for rect in rects {
+            let left = edge(rect.x, self.width) * 3;
+            let right = edge(rect.x.saturating_add(rect.w), self.width) * 3;
+            let bottom = edge(rect.y.saturating_add(rect.h), self.height);
+            for row in edge(rect.y, self.height)..bottom {
+                let kept = row * stride + left..row * stride + right.max(left);
+                rgb[kept.clone()].copy_from_slice(&self.rgb[kept]);
+            }
+        }
+        Self {
+            rgb: rgb.into(),
+            ..*self
+        }
+    }
+
+    /// The pixel at `(x, y)`; `None` outside the image.
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 3]> {
         if x >= self.width || y >= self.height {
             return None;

@@ -251,6 +251,35 @@ fn yaml_builder_repairs_a_broken_macro() {
         .is_some());
 }
 
+/// An entry kept from loading by another macro of its name is saved under
+/// a name of its own; under its old one it is refused, and Farm stays.
+#[test]
+fn yaml_builder_refuses_a_twin_under_the_name_another_macro_has() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    let entry = "{ root: { type: loop, name: root } }";
+    let db = format!("macros:\n  Farm: {entry}\n  farm: {entry}\nprograms: {{}}\n");
+    std::fs::write(data.db_file(), db).expect("db");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("farm");
+    harness.run_steps(2);
+    let state = harness.state();
+    let read = state.macros.builders.read_yaml(&state.core).expect("reads");
+    assert!(matches!(read.name, super::YamlName::Refused(_)));
+    let builders = &mut harness.state_mut().macros.builders;
+    builders.yaml.text = builders.yaml.text.replace("farm", "Barn");
+    harness.run_steps(1);
+    harness.click_label("Save macro");
+    harness.run_steps(2);
+    let library = harness.state().core.library.handle.library();
+    let names: Vec<&str> = library.macros().iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["Barn", "Farm"]);
+    assert!(library.broken_macros().is_empty());
+}
+
 /// Invalid YAML is refused with a problem and commits nothing;
 /// with no macro selected the builder imports a new one.
 #[test]

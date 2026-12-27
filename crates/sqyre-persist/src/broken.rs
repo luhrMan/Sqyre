@@ -70,6 +70,19 @@ impl<K: Kind> BrokenEntry<K> {
         &self.name
     }
 
+    /// Whether its key is `name`, spelled the same. Names compare by key,
+    /// and an entry may be broken because another holds its name, so only
+    /// the spelling tells the two apart.
+    pub(crate) fn is_written(&self, name: &EntityName<K>) -> bool {
+        self.name.as_str() == name.as_str()
+    }
+
+    /// Take the entry written as `name` out of `entries`, when there is one.
+    pub(crate) fn take(entries: &mut Vec<Self>, name: &EntityName<K>) -> Option<Self> {
+        let at = entries.iter().position(|b| b.is_written(name))?;
+        Some(entries.remove(at))
+    }
+
     pub fn error(&self) -> &EntryError {
         &self.error
     }

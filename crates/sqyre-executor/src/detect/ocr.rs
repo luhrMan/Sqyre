@@ -5,10 +5,13 @@
 //! across boxes) is found once, at the centre. On a find the output
 //! variable holds the page's text; on a miss it is deleted.
 
-use super::{Find, Looked, Miss, Searcher};
+use super::{Cells, Find, Looked, Miss, Searcher};
 use crate::run::{Frame, Runner, Step};
 use sqyre_domain::{kind, Action, EntityName, Ocr, ScalarValue, VariableStore};
 use sqyre_ports::{Capture, DesktopRect, LogEntry, OcrInput, OcrPrepare, OcrTarget};
+
+/// What OCR sees where no cell is selected.
+const HOLE: [u8; 3] = [255, 255, 255];
 
 struct Reader {
     target: String,
@@ -28,11 +31,13 @@ impl Searcher for Reader {
         &mut self,
         runner: &Runner<'_>,
         capture: &Capture,
+        cells: Option<&Cells>,
         _vars: &VariableStore,
     ) -> Result<Looked, Miss> {
         let ocr = &runner.kit.services.ocr;
+        let shown = cells.map(|cells| cells.image(capture, HOLE));
         let input = OcrInput {
-            region: &capture.image,
+            region: shown.as_ref().unwrap_or(&capture.image),
             prepare: self.ocr,
         };
         let read = ocr.recognize(&input)?;

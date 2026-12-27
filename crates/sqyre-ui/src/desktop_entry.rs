@@ -8,14 +8,14 @@ use std::path::{Path, PathBuf};
 /// names) from `<app_id>.desktop` in the XDG data dirs, which no
 /// window icon can supply. Written or refreshed at startup, beside
 /// the old app's own entry; no-op inside Flatpak.
-pub(crate) fn install(app_id: &str, title: &str) {
+pub(crate) fn install(app_id: &str, title: &str, appimage: Option<PathBuf>) {
     if crate::env::var_os("FLATPAK_ID").is_some() {
         return;
     }
     let Some(data_home) = data_home() else {
         return;
     };
-    let Some(exec) = launcher_path() else {
+    let Some(exec) = launcher_path(appimage) else {
         return;
     };
     let desktop = data_home
@@ -67,7 +67,12 @@ fn xdg_home(variable: &str, fallback: &str) -> Option<PathBuf> {
 }
 
 /// Start the app at login, or no longer.
-pub(crate) fn set_autostart(app_id: &str, title: &str, on: bool) -> std::io::Result<()> {
+pub(crate) fn set_autostart(
+    app_id: &str,
+    title: &str,
+    appimage: Option<PathBuf>,
+    on: bool,
+) -> std::io::Result<()> {
     if crate::env::var_os("FLATPAK_ID").is_some() {
         let message = "a Flatpak cannot add itself; use your desktop's startup settings";
         return Err(std::io::Error::other(message));
@@ -80,7 +85,7 @@ pub(crate) fn set_autostart(app_id: &str, title: &str, on: bool) -> std::io::Res
     if !on {
         return remove_if_there(&file);
     }
-    let exec = launcher_path().ok_or_else(missing)?;
+    let exec = launcher_path(appimage).ok_or_else(missing)?;
     write_if_changed(&file, desktop_entry_text(app_id, title, &exec).as_bytes())
 }
 
@@ -91,16 +96,14 @@ fn remove_if_there(file: &Path) -> std::io::Result<()> {
     }
 }
 
-/// AppImage runs from a transient mount; `$APPIMAGE` is the stable file to launch.
-fn launcher_path() -> Option<PathBuf> {
-    crate::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .or_else(|| {
-            let exe = std::env::current_exe().ok()?;
-            // After an update Linux names the replaced file so.
-            let name = exe.to_str().and_then(|exe| exe.strip_suffix(" (deleted)"));
-            Some(name.map_or_else(|| exe.clone(), PathBuf::from))
-        })
+/// The file to launch: the AppImage the app runs from, else its executable.
+fn launcher_path(appimage: Option<PathBuf>) -> Option<PathBuf> {
+    appimage.or_else(|| {
+        let exe = std::env::current_exe().ok()?;
+        // After an update Linux names the replaced file so.
+        let name = exe.to_str().and_then(|exe| exe.strip_suffix(" (deleted)"));
+        Some(name.map_or_else(|| exe.clone(), PathBuf::from))
+    })
 }
 
 /// Quote per the Desktop Entry spec `Exec` rules (reserved chars, `%` field codes).

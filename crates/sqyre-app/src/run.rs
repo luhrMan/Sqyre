@@ -93,6 +93,11 @@ impl RunState {
         self.now.is_some()
     }
 
+    /// The job of the run going on.
+    pub(crate) fn job(&self) -> Option<JobId> {
+        self.now.as_ref().map(|run| run.job)
+    }
+
     /// `name` runs now, on `job`.
     pub(crate) fn started(
         &mut self,

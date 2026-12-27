@@ -1,6 +1,6 @@
 //! Find Pixel: the pixels of one colour in the search area.
 
-use super::{Find, Looked, Miss, Searcher};
+use super::{Cells, Find, Looked, Miss, Searcher};
 use crate::error::Failure;
 use crate::run::{Frame, Runner, Step};
 use crate::ActionError;
@@ -32,10 +32,16 @@ impl Searcher for Pixels {
         &mut self,
         runner: &Runner<'_>,
         capture: &Capture,
+        cells: Option<&Cells>,
         _vars: &VariableStore,
     ) -> Result<Looked, Miss> {
+        // A hole shows the colour furthest from the wanted one, or its pixels
+        // would hide close matches in the cells beside it.
+        let Rgb { r, g, b } = self.color;
+        let furthest = [r, g, b].map(|c| if c < 128 { 255 } else { 0 });
+        let shown = cells.map(|cells| cells.image(capture, furthest));
         let input = PixelInput {
-            region: &capture.image,
+            region: shown.as_ref().unwrap_or(&capture.image),
             color: self.color,
             tolerance: self.tolerance,
             close_distance: runner.kit.options.close_match_distance,
@@ -47,12 +53,10 @@ impl Searcher for Pixels {
             .pixels
             .find(&input)
             .into_iter()
-            .map(|(x, y)| {
-                Find::plain(
-                    DesktopRect::new(capture.rect.x + x, capture.rect.y + y, 1, 1),
-                    name.clone(),
-                )
-            })
+            .map(|(x, y)| (capture.rect.x + x, capture.rect.y + y))
+            // At a wide tolerance even the furthest colour matches.
+            .filter(|at| cells.is_none_or(|cells| cells.contains(*at)))
+            .map(|(x, y)| Find::plain(DesktopRect::new(x, y, 1, 1), name.clone()))
             .collect::<Vec<_>>()
             .into())
     }

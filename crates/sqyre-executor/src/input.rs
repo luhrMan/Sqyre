@@ -56,17 +56,18 @@ impl Runner<'_> {
             PressInput::Button(button) => {
                 self.log(id, format!("{} {} button", p.state.label(), button.label()));
                 for (i, stroke) in strokes.iter().enumerate() {
-                    if i > 0 && self.sleep_ms(u64::try_from(frame.meta.mouse_delay).unwrap_or(0)) {
-                        // Stopped between the down and the up: the run's end
-                        // lets the button go.
-                        return Ok(Flow::Stopped);
-                    }
+                    let stopped =
+                        i > 0 && self.sleep_ms(u64::try_from(frame.meta.mouse_delay).unwrap_or(0));
                     if *stroke == Stroke::Down {
                         if let Some((x, y)) = input.cursor() {
                             self.kit.services.click_fx.click_at(x, y);
                         }
                     }
                     input.button(button, *stroke)?;
+                    // Only now: a tap lets go of the button it pressed.
+                    if stopped {
+                        return Ok(Flow::Stopped);
+                    }
                 }
             }
         }

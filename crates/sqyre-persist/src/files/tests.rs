@@ -246,6 +246,31 @@ fn a_case_only_rename_works() {
     assert_eq!(listing(data.path()), before);
 }
 
+/// Where the file system tells capitals apart, the other spelling is
+/// another file.
+#[test]
+fn a_case_only_rename_onto_another_file_is_refused() {
+    let (_tmp, data) = data();
+    write(&data, "images/icons/Game/Bag~Gold.png", b"bright");
+    write(&data, "images/icons/Game/Bag~gold.png", b"dull");
+    let before = listing(data.path());
+    let files = before.keys().filter(|path| path.extension().is_some());
+    if files.count() < 2 {
+        // One file under both spellings: nothing to lose.
+        return;
+    }
+    let steps = [FileStep::Move {
+        from: PathBuf::from("images/icons/Game/Bag~Gold.png"),
+        to: PathBuf::from("images/icons/Game/Bag~gold.png"),
+        required: true,
+    }];
+    assert!(matches!(
+        carry_out(&data, &trash(&data), &steps),
+        Err(FileError::Exists { .. })
+    ));
+    assert_eq!(listing(data.path()), before);
+}
+
 #[test]
 fn a_write_onto_a_taken_path_is_refused() {
     let (_tmp, data) = data();

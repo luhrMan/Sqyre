@@ -36,6 +36,9 @@ pub enum ResolveError {
     NestedReference { text: String },
     #[error("cannot parse int from {value:?}")]
     ParseInt { value: String },
+    /// Infinite, no number at all (a division by zero), or too large.
+    #[error("{value} is not a number this can use")]
+    OutOfRange { value: String },
     #[error(transparent)]
     Expr(#[from] ExprError),
 }

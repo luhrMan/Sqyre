@@ -14,6 +14,9 @@ pub struct ShellOptions {
     pub title: String,
     pub app_id: &'static str,
     pub size: [f32; 2],
+    /// The AppImage the app runs from, when it does: what its desktop
+    /// entry starts.
+    pub appimage: Option<std::path::PathBuf>,
     /// Told the main window's X11 id, when it has one.
     pub on_x11_window: Option<fn(u64)>,
     /// Asked each frame which edges of the window the system draws
@@ -50,6 +53,7 @@ impl Default for ShellOptions {
             title: "Sqyre".to_string(),
             app_id: "com.sqyre.app",
             size: [960.0, 640.0],
+            appimage: None,
             on_x11_window: None,
             covered_edges: None,
         }
@@ -448,7 +452,7 @@ fn x11_window(creation: &eframe::CreationContext<'_>) -> Option<u64> {
 /// Run the app in its window until closed.
 pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunError> {
     #[cfg(target_os = "linux")]
-    crate::desktop_entry::install(options.app_id, &options.title);
+    crate::desktop_entry::install(options.app_id, &options.title, options.appimage);
     let viewport = egui::ViewportBuilder::default()
         .with_inner_size([options.size[0], options.size[1]])
         .with_title(&options.title)

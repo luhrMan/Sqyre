@@ -46,12 +46,25 @@ struct Ai {
 }
 
 /// What the YAML Builder's text was loaded from.
-#[derive(Clone, PartialEq)]
+#[derive(Clone)]
 enum YamlSource {
     Loaded(MacroId),
     Broken(EntityName<kind::Macro>),
     /// No macro is selected: a blank one, to import.
     New,
+}
+
+/// Entries that do not load are told apart by their spelling: several may
+/// have one name.
+impl PartialEq for YamlSource {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Loaded(a), Self::Loaded(b)) => a == b,
+            (Self::Broken(a), Self::Broken(b)) => a.as_str() == b.as_str(),
+            (Self::New, Self::New) => true,
+            (Self::Loaded(_) | Self::Broken(_) | Self::New, _) => false,
+        }
+    }
 }
 
 impl YamlSource {
@@ -237,10 +250,15 @@ impl Builders {
         let library = core.library.handle.library();
         let source_name = source.name(library);
         // An import under a taken name is uniquified free by persist.
-        let holder = source_name
-            .as_ref()
-            .filter(|name| name.key() != decoded_name.key())
-            .and_then(|_| library.macro_holding(decoded_name.key()));
+        let holder = source_name.as_ref().and_then(|own| {
+            let holder = library.macro_holding(decoded_name.key())?;
+            let itself = match source {
+                YamlSource::Loaded(_) => own.key() == decoded_name.key(),
+                // Another entry may hold the name that keeps it from loading.
+                YamlSource::Broken(_) | YamlSource::New => own.as_str() == holder.as_str(),
+            };
+            (!itself).then_some(holder)
+        });
         let name = match (holder, source) {
             (None, _) => YamlName::Free,
             (Some(_), YamlSource::Loaded(_)) => YamlName::Taken,

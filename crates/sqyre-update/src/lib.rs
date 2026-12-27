@@ -170,6 +170,25 @@ pub fn is_flatpak_install() -> bool {
         .unwrap_or(false)
 }
 
+/// The AppImage this process runs from: the file to start or replace, as
+/// the running executable is in a mount that goes with the process.
+pub fn appimage_path() -> Option<PathBuf> {
+    let named = |name| std::env::var_os(name).map(PathBuf::from);
+    appimage_of(
+        &std::env::current_exe().ok()?,
+        named("APPIMAGE")?,
+        &named("APPDIR")?,
+    )
+}
+
+/// `appimage`, when `exe` lies in its mount `app_dir`. Every program an
+/// AppImage starts inherits both names, so on their own they may be another
+/// app's.
+fn appimage_of(exe: &Path, appimage: PathBuf, app_dir: &Path) -> Option<PathBuf> {
+    let app_dir = app_dir.canonicalize().ok()?;
+    exe.starts_with(app_dir).then_some(appimage)
+}
+
 /// Which install shape we are updating.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(
@@ -196,7 +215,7 @@ impl InstallKind {
         }
         #[cfg(target_os = "linux")]
         {
-            if std::env::var_os("APPIMAGE").is_some() {
+            if appimage_path().is_some() {
                 Ok(Self::LinuxAppImage)
             } else {
                 Ok(Self::LinuxBinary)
@@ -226,10 +245,7 @@ impl InstallKind {
 fn update_target_path(kind: InstallKind) -> Result<PathBuf, UpdateError> {
     match kind {
         InstallKind::LinuxAppImage => {
-            let path = std::env::var_os("APPIMAGE")
-                .map(PathBuf::from)
-                .ok_or_else(|| UpdateError::CurrentExe("APPIMAGE unset".into()))?;
-            Ok(path)
+            appimage_path().ok_or_else(|| UpdateError::CurrentExe("not in an AppImage".into()))
         }
         InstallKind::LinuxBinary => {
             std::env::current_exe().map_err(|e| UpdateError::CurrentExe(e.to_string()))
@@ -800,6 +816,19 @@ fn apply_windows(staged: &Path, target: &Path) -> Result<(), UpdateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_appimage_is_ours_only_when_we_run_from_its_mount() {
+        let dir = tempfile::tempdir().unwrap();
+        let mount = dir.path().canonicalize().unwrap().join("mount");
+        fs::create_dir(&mount).unwrap();
+        let file = PathBuf::from("/apps/Some.AppImage");
+        let of = |exe: &Path| appimage_of(exe, file.clone(), &mount);
+        assert_eq!(of(&mount.join("usr/bin/sqyre")), Some(file.clone()));
+        assert_eq!(of(Path::new("/opt/sqyre")), None, "another app's");
+        let gone = dir.path().join("gone");
+        assert_eq!(appimage_of(&gone.join("sqyre"), file.clone(), &gone), None);
+    }
 
     #[test]
     fn install_kind_suffixes() {

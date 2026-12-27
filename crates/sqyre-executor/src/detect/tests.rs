@@ -3,6 +3,7 @@ use crate::test_support::{
 };
 use crate::ActionError;
 
+use parking_lot::Mutex;
 use sqyre_domain::{
     Action, ActionKind, ActionType, ColorSource, CoordRef, CoordinateOutputs, DetectionBranch,
     EntityName, GridSize, Item, ItemRef, Mask, MaskShape, Millis, Move, NameKey, RepeatMode, Rgb,
@@ -10,7 +11,8 @@ use sqyre_domain::{
 };
 use sqyre_ports::test_support::{ScriptedOcr, ScriptedPixels, ScriptedSearch, SolidCapturer};
 use sqyre_ports::{
-    Capture, CaptureError, DesktopRect, Freshness, HeldSpan, Hit, ImageBuf, OcrOutput, OcrWord,
+    Capture, CaptureError, DesktopRect, Freshness, HeldSpan, Hit, ImageBuf, Ocr as OcrPort,
+    OcrError, OcrFinds, OcrInput, OcrOutput, OcrTarget, OcrWord, PixelInput, PixelSearch,
     ScreenCapturer, SearchError,
 };
 use std::num::NonZeroU32;
@@ -779,4 +781,80 @@ fn a_target_variable_expands_before_the_search() {
     h.run(vec![start_count(), set, ocr("{Want}", |_| {})])
         .expect("runs");
     assert_eq!(h.var("Count").as_deref(), Some("1"));
+}
+
+/// A search that keeps the images it was given and finds every place it is
+/// told to.
+#[derive(Default)]
+struct Shown {
+    images: Mutex<Vec<ImageBuf>>,
+    finds: Vec<(i32, i32)>,
+}
+
+impl PixelSearch for Shown {
+    fn find(&self, input: &PixelInput<'_>) -> Vec<(i32, i32)> {
+        self.images.lock().push(input.region.clone());
+        self.finds.clone()
+    }
+}
+
+impl OcrPort for Shown {
+    fn recognize(&self, input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
+        self.images.lock().push(input.region.clone());
+        Ok(OcrOutput {
+            words: Vec::new(),
+            steps: Vec::new(),
+        })
+    }
+
+    fn find(&self, _words: &[OcrWord], _target: &OcrTarget<'_>) -> Result<OcrFinds, OcrError> {
+        Ok(OcrFinds {
+            rects: Vec::new(),
+            in_text: false,
+        })
+    }
+}
+
+/// Cells 1 and 3 of a row of three are selected, 20 pixels each.
+#[test]
+fn ocr_and_find_pixel_leave_out_the_cells_between_the_selected_ones() {
+    let shown = Arc::new(Shown {
+        finds: vec![(5, 5), (25, 5), (45, 5)],
+        ..Shown::default()
+    });
+    let mut h = harness();
+    h.program("Game", &[], &[("Bag", (0, 0, 60, 20), (1, 3))]);
+    h.capturer = Arc::new(Columns(SolidCapturer::new(DESKTOP, [0, 0, 0])));
+    h.pixels = shown.clone();
+    h.ocr = shown.clone();
+    let over = |cells: &str| {
+        let area = CoordRef::parse(&format!("Game~Bag@{cells}"));
+        let find = pixel(|d| d.search_area = area.clone());
+        vec![start_count(), find, ocr("x", |d| d.search_area = area)]
+    };
+    h.run(over("1,1+1,3")).expect("runs");
+    assert_eq!(h.var("Count").as_deref(), Some("2"), "none in the hole");
+    let column = |image: &ImageBuf, x| image.pixel(x, 5).expect("inside");
+    let furthest_from_white = [0, 0, 0];
+    for (image, hole) in shown
+        .images
+        .lock()
+        .iter()
+        .zip([furthest_from_white, [255; 3]])
+    {
+        assert_eq!(column(image, 5), [0, 0, 0]);
+        assert_eq!(column(image, 25), hole);
+        assert_eq!(column(image, 45), [2, 0, 0]);
+    }
+
+    shown.images.lock().clear();
+    h.run(over("1,1-1,3")).expect("runs");
+    assert_eq!(
+        h.var("Count").as_deref(),
+        Some("3"),
+        "a filled block has no hole"
+    );
+    for image in shown.images.lock().iter() {
+        assert_eq!(column(image, 25), [1, 0, 0]);
+    }
 }

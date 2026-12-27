@@ -80,6 +80,13 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
 - Choosing another macro or changing a setting no longer waits for the disk.
 - An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.
+- Deleting a macro or program that cannot be loaded leaves another one alone whose name differs only in capitals.
+- Changing only the capitals of a name no longer replaces a different file on Linux.
+- An update never replaces another program's AppImage when Sqyre was started from it.
+- Quitting during a macro, or stopping it in the middle of a click, no longer leaves a key or mouse button held down.
+- OCR and Find Pixel look only in the cells you selected, not in the ones between them.
+- On Wayland, hotkeys go on working after a keyboard or mouse is unplugged, and the status bar says so if none is left.
+- A loop count, wait or coordinate that works out to no usable number, such as 10 divided by 0, stops the macro with an error instead of repeating for hours.
 
 ### Removed
 

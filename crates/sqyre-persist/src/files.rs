@@ -381,7 +381,8 @@ fn place(
         // A case-only rename: on a case-insensitive file system `dest` is
         // `source` under another spelling. Move through a third name so the
         // two never meet.
-        if is_case_only(&source, &dest) {
+        // On any other, `dest` is a file of its own and stays.
+        if is_case_only(&source, &dest) && !is_listed(&dest)? {
             let middle = with_suffix(&dest, ".sqyre-rename");
             rename(&source, &middle)?;
             moved.push(Moved {
@@ -409,6 +410,27 @@ fn place(
 
 fn is_case_only(a: &Path, b: &Path) -> bool {
     a != b && a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+}
+
+/// Whether the folder of `path` lists it spelled so. A case-insensitive
+/// file system finds a file under any spelling and lists only its own.
+fn is_listed(path: &Path) -> std::result::Result<bool, FileError> {
+    let Some((folder, name)) = path.parent().zip(path.file_name()) else {
+        return Ok(false);
+    };
+    let read = || -> std::io::Result<bool> {
+        for entry in fs::read_dir(folder)? {
+            if entry?.file_name() == name {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    read().map_err(|source| FileError::Io {
+        action: FileAction::Move,
+        path: path.to_path_buf(),
+        source,
+    })
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {

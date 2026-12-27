@@ -73,10 +73,7 @@ impl HeldInputs for OsHeldInputs {
     }
 
     fn release_all(&self) -> Result<(), InputError> {
-        // Best effort by design: what cannot be released yet stays held
-        // for the next call.
-        crate::release_held_inputs();
-        Ok(())
+        crate::release_held_inputs()
     }
 }
 

@@ -1,5 +1,6 @@
 //! Set-variable value resolution.
 
+use crate::scalar::{nearest_whole, whole};
 use crate::{
     evaluate_expression, numeric_to_scalar, NameKey, ResolveError, ScalarValue, VariableStore,
 };
@@ -113,17 +114,23 @@ fn resolve_set_variable_string(text: &str, vars: &VariableStore) -> Result<Scala
     Ok(ScalarValue::String(resolved))
 }
 
+fn out_of_range(value: impl std::fmt::Display) -> ResolveError {
+    ResolveError::OutOfRange {
+        value: value.to_string(),
+    }
+}
+
 /// Resolve a scalar to `i32`: literals, `{refs}`, and arithmetic expressions,
-/// whose decimals are cut off. For wait times, loop counts, rows; a
+/// whose decimals are cut off; one that does not fit is an error. For wait times, loop counts, rows; a
 /// coordinate is [`resolve_coordinate`]'s.
 pub fn resolve_scalar_int(v: &ScalarValue, vars: &VariableStore) -> Result<i32> {
     match v {
-        ScalarValue::Int(i) => Ok(*i as i32),
-        ScalarValue::Float(f) => Ok(*f as i32),
+        ScalarValue::Int(i) => i32::try_from(*i).map_err(|_| out_of_range(i)),
+        ScalarValue::Float(f) => whole(*f).ok_or_else(|| out_of_range(f)),
         ScalarValue::Bool(b) => Ok(if *b { 1 } else { 0 }),
         ScalarValue::Null => Ok(0),
         ScalarValue::String(s) => match number_text(s, vars)? {
-            NumberText::Evaluated(f) => Ok(f as i32),
+            NumberText::Evaluated(f) => whole(f).ok_or_else(|| out_of_range(f)),
             NumberText::Plain(text) => text
                 .parse()
                 .map_err(|_| ResolveError::ParseInt { value: text }),
@@ -147,7 +154,7 @@ pub fn resolve_coordinate(v: &ScalarValue, vars: &VariableStore) -> Result<i32> 
             return resolve_scalar_int(v, vars)
         }
     };
-    Ok(crate::scalar::nearest_whole(exact))
+    nearest_whole(exact).ok_or_else(|| out_of_range(exact))
 }
 
 /// What a number field's text comes to once its `{refs}` are read.
@@ -219,6 +226,32 @@ mod tests {
         for bad in ["left", "inf", ""] {
             assert!(resolve_coordinate(&text(bad), &vars).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_number_that_does_not_fit_is_an_error() {
+        let mut vars = VariableStore::new();
+        vars.set("n", ScalarValue::Int(0));
+        for value in [
+            ScalarValue::String("10 / {n}".into()),
+            ScalarValue::String("{n} / {n}".into()),
+            ScalarValue::String("3000000 * 1000".into()),
+            ScalarValue::Int(5_000_000_000),
+            ScalarValue::Float(-3e9),
+            ScalarValue::Float(f64::NAN),
+        ] {
+            for resolve in [resolve_scalar_int, resolve_coordinate] {
+                let got = resolve(&value, &vars);
+                assert!(
+                    matches!(got, Err(ResolveError::OutOfRange { .. })),
+                    "{value:?}: {got:?}"
+                );
+            }
+            assert_eq!(value.as_literal_i32(), None, "{value:?}");
+        }
+        let largest = ScalarValue::Float(f64::from(i32::MAX) + 0.4);
+        assert_eq!(resolve_scalar_int(&largest, &vars), Ok(i32::MAX));
+        assert_eq!(resolve_coordinate(&largest, &vars), Ok(i32::MAX));
     }
 
     #[test]

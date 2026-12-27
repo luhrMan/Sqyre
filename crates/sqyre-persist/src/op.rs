@@ -200,9 +200,10 @@ impl Op {
         <K as sealed::Held>::delete(target.id)
     }
 
-    /// The broken macro `name` deleted: the entry that does not load,
-    /// taken out as written, with its overlay button; every reference
-    /// to it is cleared. A macro that loads is not this op's business —
+    /// The broken macro written as `name` deleted: the entry that does
+    /// not load, taken out as written, with its overlay button; every
+    /// reference to it is cleared. Another entry of the same name keeps
+    /// all of these. A macro that loads is not this op's business —
     /// preview refuses when no broken entry holds the name.
     pub fn delete_broken_macro(name: EntityName<kind::Macro>) -> Op {
         Op {
@@ -210,8 +211,8 @@ impl Op {
         }
     }
 
-    /// The broken program `name` deleted, its files trashed like a
-    /// loaded program's.
+    /// The broken program written as `name` deleted, its files trashed
+    /// like a loaded program's unless another entry has the same name.
     pub fn delete_broken_program(name: EntityName<kind::Program>) -> Op {
         Op {
             change: Change::DeleteBroken(sqyre_domain::EntityTarget::Program(name)),

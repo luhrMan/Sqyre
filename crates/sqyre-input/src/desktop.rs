@@ -9,7 +9,6 @@ use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
 use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::InputError;
-use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex};
 #[cfg(any(test, target_os = "windows"))]
 use std::time::Duration;
@@ -22,24 +21,19 @@ fn with_held<R>(f: impl FnOnce(&mut HeldInputs) -> R) -> R {
     f(&mut g)
 }
 
-/// Best-effort release of every key/button this process still has held.
+/// Release every key/button this process still has held. What cannot be
+/// released stays held for the next call, and the first reason is the error.
 ///
 /// Safe to call from any thread (including failsafe / `process::exit` paths).
-/// When no input backend is available, held state is re-inserted so a later
-/// call can retry.
-pub fn release_held_inputs() {
+pub fn release_held_inputs() -> Result<(), InputError> {
     let (keys, buttons) = with_held(|h| h.take());
     if keys.is_empty() && buttons.is_empty() {
-        return;
+        return Ok(());
     }
-    let (keys, buttons) = crate::platform::release_held(keys, buttons);
-    if !keys.is_empty() || !buttons.is_empty() {
-        with_held(|h| h.reinsert(keys, buttons));
-    }
+    let ((keys, buttons), released) = crate::platform::release_held(keys, buttons);
+    with_held(|h| h.reinsert(keys, buttons));
+    released
 }
-
-/// Keys and buttons [`release_held_inputs`] could not release yet.
-pub(crate) type Leftover = (HashSet<Key>, HashSet<MouseButton>);
 
 /// Press `key` with `send`, then track it as held.
 pub(crate) fn key_down(

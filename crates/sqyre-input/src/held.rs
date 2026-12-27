@@ -3,9 +3,13 @@
 //! Hold state is OS-neutral so abort/failsafe paths can be tested without a
 //! display, portal, or `/dev/input`.
 
+use crate::plan::backend;
 use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::InputError;
 use std::collections::HashSet;
+
+/// Keys and buttons that could not be released.
+pub(crate) type Leftover = (HashSet<Key>, HashSet<MouseButton>);
 
 /// Keys/buttons this process still has down (after a successful `key_down` /
 /// click-down).
@@ -53,23 +57,32 @@ pub trait HeldReleaseSink {
     fn button_up(&mut self, button: MouseButton) -> Result<(), InputError>;
 }
 
-/// Release via `sink`. When `sink` is `None`, returns the inputs unchanged so
-/// the caller can [`HeldInputs::reinsert`] them for a later retry.
+/// Release via `sink`. Returns the keys and buttons that are still down, for
+/// the caller to [`HeldInputs::reinsert`] for a later retry, and why the
+/// first of them is; without a `sink` that is all of them.
 pub fn release_held_into(
-    keys: HashSet<Key>,
-    buttons: HashSet<MouseButton>,
+    mut keys: HashSet<Key>,
+    mut buttons: HashSet<MouseButton>,
     sink: Option<&mut dyn HeldReleaseSink>,
-) -> (HashSet<Key>, HashSet<MouseButton>) {
+) -> (Leftover, Result<(), InputError>) {
     let Some(sink) = sink else {
-        return (keys, buttons);
+        let error = backend(
+            "let go of held inputs",
+            std::io::Error::from(std::io::ErrorKind::NotConnected),
+        );
+        return ((keys, buttons), Err(error));
     };
-    for &key in &keys {
-        let _ = sink.key_up(key);
-    }
-    for &button in &buttons {
-        let _ = sink.button_up(button);
-    }
-    (HashSet::new(), HashSet::new())
+    let mut first = Ok(());
+    let mut released = |result: Result<(), InputError>| {
+        let ok = result.is_ok();
+        if first.is_ok() {
+            first = result;
+        }
+        ok
+    };
+    keys.retain(|key| !released(sink.key_up(*key)));
+    buttons.retain(|button| !released(sink.button_up(*button)));
+    ((keys, buttons), first)
 }
 
 #[cfg(test)]
@@ -116,11 +129,37 @@ mod tests {
         held.note_button_down(MouseButton::Middle);
         let (keys, buttons) = held.take();
         let mut sink = RecordingSink::default();
-        let (left_k, left_b) = release_held_into(keys, buttons, Some(&mut sink));
+        let ((left_k, left_b), released) = release_held_into(keys, buttons, Some(&mut sink));
+        assert!(released.is_ok());
         assert!(left_k.is_empty());
         assert!(left_b.is_empty());
         assert_eq!(sink.keys, [Key::Ctrl]);
         assert_eq!(sink.buttons, [MouseButton::Middle]);
+    }
+
+    /// Lets go of buttons, never of keys.
+    struct KeysStick;
+
+    impl HeldReleaseSink for KeysStick {
+        fn key_up(&mut self, _key: Key) -> Result<(), InputError> {
+            Err(InputError::Unsupported { op: "press a key" })
+        }
+
+        fn button_up(&mut self, _button: MouseButton) -> Result<(), InputError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn what_the_system_refuses_to_release_stays_held_and_is_an_error() {
+        let keys = HashSet::from([Key::Ctrl]);
+        let buttons = HashSet::from([MouseButton::Left]);
+        let (left, released) = release_held_into(keys.clone(), buttons, Some(&mut KeysStick));
+        assert_eq!(left, (keys, HashSet::new()));
+        assert!(matches!(
+            released,
+            Err(InputError::Unsupported { op: "press a key" })
+        ));
     }
 
     #[test]
@@ -129,7 +168,8 @@ mod tests {
         held.note_key_down(Key::Esc);
         held.note_button_down(MouseButton::Right);
         let (keys, buttons) = held.take();
-        let (left_k, left_b) = release_held_into(keys, buttons, None);
+        let ((left_k, left_b), released) = release_held_into(keys, buttons, None);
+        assert!(released.is_err());
         held.reinsert(left_k, left_b);
         let (keys, buttons) = held.take();
         assert!(keys.contains(&Key::Esc));

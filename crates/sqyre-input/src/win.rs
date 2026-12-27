@@ -5,8 +5,8 @@
 //! `SendInput` / `WH_KEYBOARD_LL` cannot reach a higher-integrity process
 //! (UIPI). Sqyre must run at the same elevation as the target app.
 
-use crate::desktop::{self, Leftover};
-use crate::held::{release_held_into, HeldReleaseSink};
+use crate::desktop;
+use crate::held::{release_held_into, HeldReleaseSink, Leftover};
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
 use sqyre_domain::{Key, MouseButton};
@@ -129,7 +129,10 @@ fn send_key(key: Key, down: bool) -> Result<(), InputError> {
 }
 
 /// Release what is still held, by `SendInput`.
-pub(crate) fn release_held(keys: HashSet<Key>, buttons: HashSet<MouseButton>) -> Leftover {
+pub(crate) fn release_held(
+    keys: HashSet<Key>,
+    buttons: HashSet<MouseButton>,
+) -> (Leftover, Result<(), InputError>) {
     let mut sink = NativeHeldSink;
     release_held_into(keys, buttons, Some(&mut sink as &mut dyn HeldReleaseSink))
 }

@@ -11,12 +11,13 @@ mod image;
 mod ocr;
 mod pixel;
 
-use crate::coords::{rect, Coords};
+use crate::coords::{rect, Coords, Grid};
 use crate::run::{Flow, Frame, Runner, Step};
 use crate::CoordError;
 use sqyre_domain::{
-    kind, Action, CoordinateOutputs, DetectionBranch, EntityId, HorizontalOrder, MatchGrouping,
-    MatchOrder, ScalarValue, VariableStore, VerticalOrder, IMAGE_SEARCH_BUILTIN_VARS,
+    cell_containing, kind, Action, AreaTarget, CellSelection, CoordinateOutputs, DetectionBranch,
+    EntityId, HorizontalOrder, MatchGrouping, MatchOrder, ScalarValue, VariableStore,
+    VerticalOrder, IMAGE_SEARCH_BUILTIN_VARS,
 };
 use sqyre_ports::{
     capture_area, Capture, CaptureError, DesktopRect, FindContext, FrameToken, Freshness, ImageBuf,
@@ -122,13 +123,62 @@ impl FrameMemo {
     }
 }
 
+/// The cells of an area whose selection leaves holes in the block that is
+/// captured for it.
+pub(crate) struct Cells {
+    grid: Grid,
+    selection: CellSelection,
+    /// Where the selected cells lie, in desktop pixels.
+    rects: Vec<DesktopRect>,
+}
+
+impl Cells {
+    /// `None` when the whole of `target` is searched.
+    fn of(
+        target: &AreaTarget,
+        coords: &Coords<'_>,
+        vars: &VariableStore,
+    ) -> Result<Option<Self>, CoordError> {
+        let Some(selection) = target.cells.as_ref().filter(|c| !c.is_filled_rect()) else {
+            return Ok(None);
+        };
+        let grid = coords.grid(&target.area, vars)?;
+        let cell = |(row, col)| {
+            grid.cells(&target.area.name, (row, col, row, col))
+                .map(rect)
+        };
+        Ok(Some(Self {
+            rects: selection.iter().map(cell).collect::<Result<_, _>>()?,
+            selection: selection.clone(),
+            grid,
+        }))
+    }
+
+    /// Whether the desktop pixel lies in a selected cell.
+    pub(crate) fn contains(&self, (x, y): (i32, i32)) -> bool {
+        cell_containing(self.grid.edges, self.grid.rows, self.grid.cols, x, y)
+            .is_some_and(|(row, col)| self.selection.contains(row, col))
+    }
+
+    /// What `capture` shows of the selected cells, `fill` elsewhere.
+    pub(crate) fn image(&self, capture: &Capture, fill: [u8; 3]) -> ImageBuf {
+        let local = |r: &DesktopRect| {
+            DesktopRect::new(r.x - capture.rect.x, r.y - capture.rect.y, r.w, r.h)
+        };
+        let rects: Vec<DesktopRect> = self.rects.iter().map(local).collect();
+        capture.image.only(&rects, fill)
+    }
+}
+
 /// What a detection action searches a captured area with.
 pub(crate) trait Searcher {
-    /// What `capture` holds: the finds, in desktop pixels.
+    /// What `capture` holds: the finds, in desktop pixels. Of a selection
+    /// with holes only `cells` count.
     fn search(
         &mut self,
         runner: &Runner<'_>,
         capture: &Capture,
+        cells: Option<&Cells>,
         vars: &VariableStore,
     ) -> Result<Looked, Miss>;
 
@@ -289,7 +339,10 @@ impl Looks<'_, '_> {
             );
             return Ok(looked.clone());
         }
-        let looked = self.searcher.search(runner, &capture, vars)?;
+        let cells = Cells::of(&target, &runner.coords, vars)?;
+        let looked = self
+            .searcher
+            .search(runner, &capture, cells.as_ref(), vars)?;
         runner
             .memo
             .put(self.action, capture.frame, capture.rect, looked.clone());

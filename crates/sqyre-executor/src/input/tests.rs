@@ -111,22 +111,25 @@ fn typed_text_fills_its_variables_and_is_never_logged() {
 }
 
 #[test]
-fn a_stop_between_a_taps_down_and_up_leaves_the_up_to_the_release() {
-    let mut h = Harness::new();
-    let mut m = crate::test_support::macro_of(vec![action(ActionKind::Press(Press {
-        input: PressInput::Button(MouseButton::Left),
-        state: PressState::Tap,
-    }))]);
-    m.meta.mouse_delay = 40;
-    h.options.release_held_inputs = true;
-    h.stop_after_sleeps(1);
-    h.run_macro(m).expect("a stop is not an error");
-    assert_eq!(
-        h.timeline.events(),
-        [
+fn a_stop_between_a_taps_down_and_up_still_lets_the_button_go() {
+    for release_held_inputs in [true, false] {
+        let mut h = Harness::new();
+        let mut m = crate::test_support::macro_of(vec![action(ActionKind::Press(Press {
+            input: PressInput::Button(MouseButton::Left),
+            state: PressState::Tap,
+        }))]);
+        m.meta.mouse_delay = 40;
+        h.options.release_held_inputs = release_held_inputs;
+        h.stop_after_sleeps(1);
+        h.run_macro(m).expect("a stop is not an error");
+        let mut expected = vec![
             Event::Sent(Sent::Button(MouseButton::Left, Stroke::Down)),
             ms(40),
-            Event::Sent(Sent::ReleaseAll)
-        ]
-    );
+            Event::Sent(Sent::Button(MouseButton::Left, Stroke::Up)),
+        ];
+        if release_held_inputs {
+            expected.push(Event::Sent(Sent::ReleaseAll));
+        }
+        assert_eq!(h.timeline.events(), expected);
+    }
 }

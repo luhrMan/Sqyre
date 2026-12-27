@@ -10,6 +10,7 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 - The author's wait choice is **Once** | **Until appears** | **Until disappears**; repeat-as-loop is an advanced option of the same wait. The wait's fields the choice does not use are unused ([action-tree.md](../ui/action-tree.md)).
 - An empty X, Y or text output writes nothing ([action-tree.md](../ui/action-tree.md#saved-values)).
 - After a wait times out, one final search runs.
+- With only some cells of a search area selected, every search finds only what lies in those cells. OCR sees the others as white.
 - A capture or resolve failure is a miss (logged, then retried), not an abort of the macro.
 - A blank detection action searches `General~Monitor 1 Center Square`: a centered square covering 25% of monitor 1's area.
 - A search reuses the last result when the frame and region have not changed, and takes a fresh frame after input that may have changed the screen.
@@ -59,6 +60,8 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
   `Test: crates/sqyre-app/src/seed.rs::the_seeded_center_square_covers_a_quarter_of_the_monitor`
 - the one where a loop runs one Find Pixel twice with no input between, then with a Move between → the second look reuses the first frame's finds, then takes a fresh frame  
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_search_reuses_an_unchanged_frame_and_input_takes_a_fresh_one`
+- the one where cells 1 and 3 of a row are selected → OCR and Find Pixel do not see cell 2, and a match reported there does not count; with cells 1 to 3 selected they see all of it  
+  `Test: crates/sqyre-executor/src/detect/tests.rs::ocr_and_find_pixel_leave_out_the_cells_between_the_selected_ones`
 - the one where the first of two items is found in the first of two cells → the second item is looked for only in the other cell  
   `Test: crates/sqyre-executor/src/detect/tests.rs::over_cells_a_found_block_claims_its_cells`
 - the one where an item two cells wide shows in blocks that share a cell → one find, the first block  

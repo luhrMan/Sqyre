@@ -4,6 +4,7 @@ use sqyre_domain::{kind, EntityId, EntityName};
 use sqyre_executor::{Launch, RunKit};
 use sqyre_ports::HighlightSnapshot;
 use sqyre_ui::{JobId, Path};
+use std::time::{Duration, Instant};
 
 use crate::feedback;
 use crate::run::PromptChange;
@@ -12,6 +13,9 @@ use crate::surfaces::Surface;
 use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
 use crate::SqyreApp;
+
+/// How long the app's end waits for a stopped run.
+const LAST_RUN_WAIT: Duration = Duration::from_secs(1);
 
 impl SqyreApp {
     /// Adopt an overlay button's run (launched from the kit
@@ -31,6 +35,30 @@ impl SqyreApp {
         let macros = self.core.library.handle.library().macros();
         let id = macros.id(active.name.key());
         self.run_started(active.name, id, active.job);
+    }
+
+    /// Stop the run as the app ends, and wait for it to let go of what it
+    /// holds down: its thread ends with the process. One that does not stop
+    /// in time has its inputs let go for it.
+    pub(crate) fn end_run_for_good(&mut self) {
+        self.adopt_overlay_run();
+        let Some(job) = self.run.job() else {
+            return;
+        };
+        self.run.stop(&self.core.platform.bridges.stop);
+        let deadline = Instant::now() + LAST_RUN_WAIT;
+        while !self.core.platform.jobs.is_done(job) {
+            if Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+                continue;
+            }
+            if self.core.settings.value.runtime.release_held_inputs {
+                if let Err(error) = self.core.platform.adapters.held.release_all() {
+                    sqyre_ports::diag::note(&format!("quit: held inputs not let go: {error}"));
+                }
+            }
+            return;
+        }
     }
 
     /// End the run whose job is done, and start it again when its hotkey

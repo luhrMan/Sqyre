@@ -36,6 +36,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - An icon variant is renamed from its row menu (Rename), which opens its name field in the row, and added by picking an image; an item's first variant is Original, and adding one under a name the item already uses asks to overwrite that variant's image.
 - A macro that does not load keeps its name: it stays in `db.yaml` as written, and New, import and rename treat its name as taken ([shell.md](shell.md)).
 - Macros and programs are saved in `db.yaml` under their names only, as their keys, each name once: a macro entry that also writes `name:` inside does not load, and an entry whose name is another spelling of one written before it does not load, so the name stays the first one's.
+- Entries that do not load are told apart by their spelling. Deleting, repairing or renaming onto one touches that entry alone; while another entry holds the same name, its references, overlay buttons and files stay. A rename to the very spelling of one asks as for any taken name, and its YAML is not saved back under a name another macro holds.
 - A program's entities are saved under their names only, each name once, in name order. A program that holds one name twice, spelled the same way, does not load; one that holds two spellings of one name ("Bag" and "bag") loads both, for the library to report.
 
 ### Belonging
@@ -75,6 +76,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - A change and its files are all or nothing: when a file can't be written, moved or removed, or the save fails, every move is undone and nothing changes.
 - An item's icon files are read at load as its variants: `Item~Variant.png` is variant "Variant" of the item whose key "Item" is, whatever its spelling. When two files name one variant in two spellings ("Gold" and "gold"), the first in sorted order is kept and the other is left on disk. A file whose item or variant part could not be such a name is left on disk too.
 - An icon variant is its file: when the file can't be written, moved or removed, nothing changes.
+- A file is never moved onto another. A rename that changes only capitals is refused where the file system holds a second file under the new spelling.
 
 ## Examples
 
@@ -104,6 +106,15 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 - the one where db.yaml holds macros "Farm", "farm" and " FARM" → Farm loads; the other two stay in db.yaml as written and do not load, and "farm" finds Farm  
   `Test: crates/sqyre-persist/src/library/tests.rs::a_second_spelling_of_a_taken_name_does_not_load`  
   `Test: crates/sqyre-persist/src/library/tests.rs::names_are_looked_up_by_key`
+- the one where Farm loads, "farm" and "FARM" do not, and Caller runs Farm: "FARM" is deleted, then Farm → Caller still runs Farm and "farm" stays; then Caller's reference is cleared and "farm" still stays  
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_twin_that_does_not_load_goes_alone_and_stays_when_the_other_goes`
+- the one where program Game loads, "game" does not, and "game" is deleted → Game and its icons stay  
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_program_twin_that_does_not_load_goes_without_the_others_files`
+- the one where Farm is renamed "farm" while an entry written "farm" does not load → it asks; Overwrite replaces that entry alone  
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_rename_onto_a_twins_spelling_asks_first`
+- the one where the YAML of "farm" is saved while Farm loads → refused as "farm", saved as "Barn", and Farm is unchanged either way  
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_refuses_a_twin_under_the_name_another_macro_has`  
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_document_replaces_only_the_entry_it_was_read_from`
 - the one where a macro is saved to db.yaml → it is written under its name, with no `name:` inside; an entry that writes one does not load  
   `Test: crates/sqyre-persist/src/library/tests.rs::a_macro_is_written_under_its_name_only_and_saves_byte_stable`  
   `Test: crates/sqyre-persist/src/library/tests.rs::a_name_written_inside_a_macro_entry_does_not_load`
@@ -234,6 +245,8 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 ## Questions
 
 (Keep both on a rename onto a taken name: no, decided 2026-12-09; the prompt offers Overwrite, Clear and Cancel. Program-less coordinate references: none, decided 2026-12-12; every reference names its program.)
+- the one where variant "Gold" is renamed "gold" and the disk also holds a file "Bag~gold.png" → refused, and both files stay as they were  
+  `Test: crates/sqyre-persist/src/files/tests.rs::a_case_only_rename_onto_another_file_is_refused`
 
 ## Out of scope
 

@@ -75,12 +75,12 @@ impl Library {
         &self.broken_macros
     }
 
-    /// The macro named `name`, when it did not load.
+    /// The macro entry written as `name`, when it did not load.
     pub fn broken_macro(
         &self,
         name: &EntityName<kind::Macro>,
     ) -> Option<&BrokenEntry<kind::Macro>> {
-        self.broken_macros.iter().find(|b| b.name() == name)
+        self.broken_macros.iter().find(|b| b.is_written(name))
     }
 
     /// The name, as spelled, of the macro holding `key`, loaded or not.
@@ -103,12 +103,12 @@ impl Library {
         &self.broken_programs
     }
 
-    /// The program named `name`, when it did not load.
+    /// The program entry written as `name`, when it did not load.
     pub fn broken_program(
         &self,
         name: &EntityName<kind::Program>,
     ) -> Option<&BrokenEntry<kind::Program>> {
-        self.broken_programs.iter().find(|b| b.name() == name)
+        self.broken_programs.iter().find(|b| b.is_written(name))
     }
 
     /// The name, as spelled, of the program holding `key`, loaded or not.

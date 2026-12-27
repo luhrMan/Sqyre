@@ -112,6 +112,19 @@ mod tests {
                 .to_string(),
             "count is -2; it must be 0 or more"
         );
+        for unbounded in ["10/{none}", "{none}/{none}"] {
+            assert_eq!(
+                Count::parse(unbounded).evaluate(&vars),
+                Err(CountError::Resolve(ResolveError::OutOfRange {
+                    value: if unbounded == "10/{none}" {
+                        "inf"
+                    } else {
+                        "NaN"
+                    }
+                    .into()
+                }))
+            );
+        }
         assert!(matches!(
             Count::parse("{missing}").evaluate(&vars),
             Err(CountError::Resolve(_))

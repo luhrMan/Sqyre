@@ -6,18 +6,111 @@
 
 use sqyre_bridges::HookEvent;
 use sqyre_domain::MouseButton;
+use std::collections::HashMap;
 use std::fs::{read_dir, File};
+use std::io::ErrorKind;
 use std::os::unix::fs::FileTypeExt;
-use std::os::unix::io::AsRawFd;
+use std::os::unix::io::{AsRawFd, RawFd};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 const DEV_PATH: &str = "/dev/input";
 const EPOLL_TIMEOUT_MS: i32 = 100;
 
+/// One watched input device.
+trait Source: AsRawFd {
+    /// The next event waiting, `None` once there is none. An error means
+    /// that the device is gone.
+    fn next(&mut self) -> std::io::Result<Option<HookEvent>>;
+}
+
+struct EvdevSource(evdev_rs::Device);
+
+impl AsRawFd for EvdevSource {
+    fn as_raw_fd(&self) -> RawFd {
+        self.0.file().as_raw_fd()
+    }
+}
+
+impl Source for EvdevSource {
+    fn next(&mut self) -> std::io::Result<Option<HookEvent>> {
+        while self.0.has_event_pending() {
+            match self.0.next_event(evdev_rs::ReadFlag::NORMAL) {
+                Ok((_, ev)) => {
+                    if let Some(event) = convert_event(&ev) {
+                        return Ok(Some(event));
+                    }
+                }
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
+                    break
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// A device under watch, and the releases it still owes for what is held
+/// down on it.
+struct Watched<S> {
+    source: S,
+    owed: Vec<HookEvent>,
+}
+
+impl<S: Source> Watched<S> {
+    /// Hand on every event waiting.
+    fn drain(&mut self, on_event: &mut impl FnMut(HookEvent)) -> std::io::Result<()> {
+        while let Some(event) = self.source.next()? {
+            if let Some((release, pressed)) = release_of(&event) {
+                self.owed.retain(|owed| *owed != release);
+                if pressed {
+                    self.owed.push(release);
+                }
+            }
+            on_event(event);
+        }
+        Ok(())
+    }
+}
+
+/// The event that lets go of what `event` presses or releases, and whether
+/// it presses it.
+fn release_of(event: &HookEvent) -> Option<(HookEvent, bool)> {
+    match event {
+        HookEvent::Key { key, pressed } => Some((
+            HookEvent::Key {
+                key: *key,
+                pressed: false,
+            },
+            *pressed,
+        )),
+        HookEvent::Button {
+            button, pressed, ..
+        } => Some((
+            HookEvent::Button {
+                button: *button,
+                pressed: false,
+                at: None,
+            },
+            *pressed,
+        )),
+        _ => None,
+    }
+}
+
+/// An epoll instance, closed on drop.
+struct Epoll(RawFd);
+
+impl Drop for Epoll {
+    fn drop(&mut self) {
+        let _ = epoll::close(self.0);
+    }
+}
+
 pub fn watch_events(
     stop: Arc<AtomicBool>,
-    mut on_event: impl FnMut(HookEvent),
+    on_event: impl FnMut(HookEvent),
 ) -> Result<(), crate::HotkeyError> {
     let files =
         device_files().map_err(|e| crate::HotkeyError::Install(format!("list {DEV_PATH}: {e}")))?;
@@ -26,24 +119,33 @@ pub fn watch_events(
             "no usable devices in {DEV_PATH}"
         )));
     }
+    let devices = files.into_iter().filter_map(|file| {
+        let device = evdev_rs::Device::new_from_file(file).ok()?;
+        Some(EvdevSource(device))
+    });
+    watch_sources(devices, &stop, on_event)
+}
 
-    let epoll_fd = epoll::create(true)
+/// Hand on the events of `sources` until `stop`. A device that goes away is
+/// let go of; it is an error when none is left.
+fn watch_sources<S: Source>(
+    sources: impl Iterator<Item = S>,
+    stop: &AtomicBool,
+    mut on_event: impl FnMut(HookEvent),
+) -> Result<(), crate::HotkeyError> {
+    let epoll = epoll::create(true)
+        .map(Epoll)
         .map_err(|e| crate::HotkeyError::Install(format!("epoll create: {e}")))?;
-    let mut devices = Vec::new();
-    for file in files {
-        let fd = file.as_raw_fd();
-        let Ok(device) = evdev_rs::Device::new_from_file(file) else {
-            continue;
-        };
-        let idx = devices.len() as u64;
-        let event = epoll::Event::new(epoll::Events::EPOLLIN, idx);
-        if epoll::ctl(epoll_fd, epoll::ControlOptions::EPOLL_CTL_ADD, fd, event).is_err() {
-            continue;
+    let mut devices: HashMap<u64, Watched<S>> = HashMap::new();
+    for (id, source) in (0..).zip(sources) {
+        let event = epoll::Event::new(epoll::Events::EPOLLIN, id);
+        let add = epoll::ControlOptions::EPOLL_CTL_ADD;
+        if epoll::ctl(epoll.0, add, source.as_raw_fd(), event).is_ok() {
+            let owed = Vec::new();
+            devices.insert(id, Watched { source, owed });
         }
-        devices.push(device);
     }
     if devices.is_empty() {
-        let _ = epoll::close(epoll_fd);
         return Err(crate::HotkeyError::Install(
             "could not open any evdev devices".into(),
         ));
@@ -51,28 +153,34 @@ pub fn watch_events(
 
     let mut buf = [epoll::Event::new(epoll::Events::empty(), 0); 8];
     while !stop.load(Ordering::SeqCst) {
-        let n = match epoll::wait(epoll_fd, EPOLL_TIMEOUT_MS, &mut buf) {
+        let n = match epoll::wait(epoll.0, EPOLL_TIMEOUT_MS, &mut buf) {
             Ok(n) => n,
-            Err(_) => break,
+            // A signal, as when the process is paused and continued.
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(crate::HotkeyError::Watch(e)),
         };
         for event in &buf[..n] {
-            let idx = event.data as usize;
-            let Some(device) = devices.get(idx) else {
+            let id = event.data;
+            let Some(device) = devices.get_mut(&id) else {
                 continue;
             };
-            while device.has_event_pending() {
-                let ev = match device.next_event(evdev_rs::ReadFlag::NORMAL) {
-                    Ok((_, ev)) => ev,
-                    Err(_) => break,
-                };
-                if let Some(event) = convert_event(&ev) {
-                    on_event(event);
-                }
+            let read = device.drain(&mut on_event);
+            // An unplugged device reads as ready for good: left in, it would
+            // end every wait at once.
+            let gone = (epoll::Events::EPOLLHUP | epoll::Events::EPOLLERR).bits();
+            if read.is_ok() && event.events & gone == 0 {
+                continue;
+            }
+            if let Some(device) = devices.remove(&id) {
+                let fd = device.source.as_raw_fd();
+                let _ = epoll::ctl(epoll.0, epoll::ControlOptions::EPOLL_CTL_DEL, fd, *event);
+                device.owed.into_iter().for_each(&mut on_event);
             }
         }
+        if devices.is_empty() {
+            return Err(crate::HotkeyError::NoDevicesLeft);
+        }
     }
-
-    let _ = epoll::close(epoll_fd);
     Ok(())
 }
 
@@ -192,5 +300,70 @@ mod tests {
             let ev = InputEvent::new(&TimeVal::new(0, 0), &EventCode::EV_REL(code), 5);
             assert_eq!(convert_event(&ev), None, "{code:?}");
         }
+    }
+
+    /// A socket in a device's place: each byte presses A (1) or lets go of
+    /// it (0), and the other end closing is the device unplugged.
+    struct Socket(std::os::unix::net::UnixStream);
+
+    impl AsRawFd for Socket {
+        fn as_raw_fd(&self) -> RawFd {
+            self.0.as_raw_fd()
+        }
+    }
+
+    impl Source for Socket {
+        fn next(&mut self) -> std::io::Result<Option<HookEvent>> {
+            use std::io::Read;
+            let mut byte = [0];
+            match self.0.read(&mut byte) {
+                Ok(0) => Err(ErrorKind::NotConnected.into()),
+                Ok(_) => Ok(Some(a(byte[0] == 1))),
+                Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(None),
+                Err(e) => Err(e),
+            }
+        }
+    }
+
+    fn a(pressed: bool) -> HookEvent {
+        HookEvent::Key {
+            key: Key::A,
+            pressed,
+        }
+    }
+
+    fn socket() -> (std::os::unix::net::UnixStream, Socket) {
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+        theirs.set_nonblocking(true).unwrap();
+        (ours, Socket(theirs))
+    }
+
+    #[test]
+    fn an_unplugged_keyboard_lets_go_of_its_keys_and_the_others_go_on() {
+        use std::io::Write;
+        let ((mut gone, first), (mut stays, second)) = (socket(), socket());
+        gone.write_all(&[1]).unwrap();
+        drop(gone);
+        let stop = AtomicBool::new(false);
+        let mut seen = Vec::new();
+        let watched = watch_sources([first, second].into_iter(), &stop, |event| {
+            seen.push(event);
+            match seen.len() {
+                // The first is gone: the second still counts.
+                2 => stays.write_all(&[1, 0]).unwrap(),
+                4 => stop.store(true, Ordering::SeqCst),
+                _ => {}
+            }
+        });
+        assert!(watched.is_ok());
+        assert_eq!(seen, [a(true), a(false), a(true), a(false)]);
+    }
+
+    #[test]
+    fn a_watch_whose_last_device_goes_says_so() {
+        let (gone, source) = socket();
+        drop(gone);
+        let watched = watch_sources([source].into_iter(), &AtomicBool::new(false), |_| {});
+        assert!(matches!(watched, Err(crate::HotkeyError::NoDevicesLeft)));
     }
 }

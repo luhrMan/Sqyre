@@ -2,8 +2,8 @@
 //! the mouse, with text the key vocabulary cannot spell typed over XWayland;
 //! on X11 everything through capture's XTest input.
 
-use crate::desktop::{self, Leftover};
-use crate::held::{release_held_into, HeldReleaseSink};
+use crate::desktop;
+use crate::held::{release_held_into, HeldReleaseSink, Leftover};
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
 use sqyre_capture::{LinuxInput, PortalRemoteInput, X11Input};
@@ -70,7 +70,10 @@ fn send_button(input: &LinuxInput, button: MouseButton, down: bool) -> Result<()
 }
 
 /// Release what is still held through the last [`OsAutomation`]'s providers.
-pub(crate) fn release_held(keys: HashSet<Key>, buttons: HashSet<MouseButton>) -> Leftover {
+pub(crate) fn release_held(
+    keys: HashSet<Key>,
+    buttons: HashSet<MouseButton>,
+) -> (Leftover, Result<(), InputError>) {
     let Some(input) = process_input() else {
         return release_held_into(keys, buttons, None);
     };

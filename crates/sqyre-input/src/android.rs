@@ -11,7 +11,9 @@ use sqyre_ports::InputError;
 use std::time::Instant;
 
 /// Gestures are dispatched whole, so nothing stays held after a hard exit.
-pub fn release_held_inputs() {}
+pub fn release_held_inputs() -> Result<(), InputError> {
+    Ok(())
+}
 
 /// No per-thread input state to reset on Android.
 pub fn prepare_for_automation() {}

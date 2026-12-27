@@ -33,9 +33,17 @@ impl<'de> Deserialize<'de> for ScalarValue {
 }
 
 /// The whole number nearest `value`: the pixel a decimal coordinate means,
-/// in a run as in the editor and on the desktop.
-pub(crate) fn nearest_whole(value: f64) -> i32 {
-    value.round() as i32
+/// in a run as in the editor and on the desktop. `None` when it is no
+/// number or none that fits.
+pub(crate) fn nearest_whole(value: f64) -> Option<i32> {
+    whole(value.round())
+}
+
+/// `value` with its decimals cut off, when it is a number that fits.
+pub(crate) fn whole(value: f64) -> Option<i32> {
+    let value = value.trunc();
+    let fits = value >= f64::from(i32::MIN) && value <= f64::from(i32::MAX);
+    fits.then_some(value as i32)
 }
 
 impl ScalarValue {
@@ -70,8 +78,8 @@ impl ScalarValue {
     pub fn as_literal_i32(&self) -> Option<i32> {
         match self {
             Self::Int(n) => i32::try_from(*n).ok(),
-            Self::Float(f) if f.is_finite() => Some(nearest_whole(*f)),
-            Self::Float(_) | Self::String(_) | Self::Bool(_) | Self::Null => None,
+            Self::Float(f) => nearest_whole(*f),
+            Self::String(_) | Self::Bool(_) | Self::Null => None,
         }
     }
 

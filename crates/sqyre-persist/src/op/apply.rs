@@ -8,6 +8,7 @@ use super::{
     AnyTarget, Change, Created, InItem, InMacro, InProgram, InTree, OfProgram, PicturedItem,
     PngImage, Replace, Target, Updated,
 };
+use crate::broken::BrokenEntry;
 use crate::files::{self, FileStep};
 use crate::Library;
 use sqyre_domain::{
@@ -859,6 +860,10 @@ impl Preview {
                 self.remove_macro(&holder, replace == Replace::Clear);
             }
         }
+        // `db.yaml` has room for one entry spelled so.
+        if BrokenEntry::take(&mut self.library.broken_macros, &to).is_some() && replace.is_none() {
+            return Err(CommitError::Taken(EntityTarget::Macro(to)));
+        }
         self.library.macros.rename(id, to.clone());
         self.follow_macro_rename(old, &to);
         Ok(())
@@ -876,11 +881,13 @@ impl Preview {
         self.follow(EntityChange::renamed(EntityTarget::Macro(old), to.as_str()));
     }
 
-    /// Takes macro `name` out, loaded or not, with the overlay buttons
-    /// named after it; with `clear`, every reference to it is cleared.
+    /// Takes macro `name` out, the one that loads or else the entry written
+    /// so, with the overlay buttons named after it; with `clear`, every
+    /// reference to it is cleared.
     fn remove_macro(&mut self, name: &EntityName<kind::Macro>, clear: bool) {
-        self.library.macros.remove(name.key());
-        self.library.broken_macros.retain(|b| b.name() != name);
+        if self.library.macros.remove(name.key()).is_none() {
+            BrokenEntry::take(&mut self.library.broken_macros, name);
+        }
         // The buttons named after it go with it, recorded so a
         // delete prompt can list them (`entities.md`).
         let mut removed_buttons = Vec::new();
@@ -917,6 +924,11 @@ impl Preview {
                 self.replace_program(&holder, id, replace);
             }
         }
+        // `db.yaml` has room for one entry spelled so.
+        if BrokenEntry::take(&mut self.library.broken_programs, &to).is_some() && replace.is_none()
+        {
+            return Err(CommitError::Taken(EntityTarget::Program(to)));
+        }
         self.library.programs.rename(id, to.clone());
         self.files.extend(program_moves(&old, &to));
         self.follow(EntityChange::renamed(
@@ -937,7 +949,9 @@ impl Preview {
         replace: Replace,
     ) {
         let removed = self.library.programs.remove(holder.key());
-        self.library.broken_programs.retain(|b| b.name() != holder);
+        if removed.is_none() {
+            BrokenEntry::take(&mut self.library.broken_programs, holder);
+        }
         if let Some((_, gone)) = &removed {
             for (item, _, _) in gone.items.entries() {
                 self.library.variants.remove(&item);
@@ -1098,8 +1112,10 @@ impl Preview {
     }
 
     /// A broken entry deleted by name, as written: refused when no
-    /// broken entry holds the name (a loaded entity is deleted by
-    /// target, never by name), and when the name is fixed.
+    /// broken entry is written so (a loaded entity is deleted by
+    /// target, never by name), and when the name is fixed. While another
+    /// entry holds the same name, the references, overlay buttons and
+    /// files are that one's and stay.
     fn delete_broken(&mut self, target: EntityTarget) -> Result<()> {
         match target {
             EntityTarget::Macro(name) => {
@@ -1107,16 +1123,21 @@ impl Preview {
                     return Err(CommitError::NotFound(EntityKind::Macro));
                 }
                 check_not_fixed(&name, || EntityTarget::Macro(name.clone()))?;
-                self.remove_macro(&name, true);
+                BrokenEntry::take(&mut self.library.broken_macros, &name);
+                if self.library.macro_holding(name.key()).is_none() {
+                    self.remove_macro(&name, true);
+                }
             }
             EntityTarget::Program(name) => {
                 if self.library.broken_program(&name).is_none() {
                     return Err(CommitError::NotFound(EntityKind::Program));
                 }
                 check_not_fixed(&name, || EntityTarget::Program(name.clone()))?;
-                self.files.extend(program_file_trash(&name));
-                self.library.broken_programs.retain(|b| b.name() != &name);
-                self.follow(EntityChange::Deleted(EntityTarget::Program(name)));
+                BrokenEntry::take(&mut self.library.broken_programs, &name);
+                if self.library.program_holding(name.key()).is_none() {
+                    self.files.extend(program_file_trash(&name));
+                    self.follow(EntityChange::Deleted(EntityTarget::Program(name)));
+                }
             }
             other => return Err(CommitError::NotFound(other.kind())),
         }
@@ -1165,10 +1186,12 @@ impl Preview {
     }
 
     /// A whole macro document under `name`, replacing `replaces` when
-    /// named: the replaced entry (loaded or broken) goes without
-    /// clearing references or its overlay button, a rename follows
-    /// references and the button like a rename does, and a taken
-    /// name is uniquified free.
+    /// named: the replaced entry (the broken one written so, else the
+    /// loaded one) goes without clearing references or its overlay
+    /// button, a rename follows references and the button like a rename
+    /// does unless another entry holds the old name, and a taken name is
+    /// uniquified free. The entry's own name is taken only by a macro
+    /// that loads.
     fn replace_macro_document(
         &mut self,
         replaces: Option<EntityName<kind::Macro>>,
@@ -1177,13 +1200,26 @@ impl Preview {
     ) -> Result<EntityId<kind::Macro>> {
         if let Some(src) = &replaces {
             check_not_fixed(src, || EntityTarget::Macro(src.clone()))?;
-            self.library.macros.remove(src.key());
-            self.library.broken_macros.retain(|b| b.name() != src);
-            if name.key() != src.key() {
+            let broken = BrokenEntry::take(&mut self.library.broken_macros, src).is_some();
+            if !broken {
+                self.library.macros.remove(src.key());
+            }
+            let referenced = !broken || self.library.macro_holding(src.key()).is_none();
+            if name.key() != src.key() && referenced {
                 self.follow_macro_rename(src.clone(), &name);
             }
         }
-        let name = fresh(name.as_str(), |k| self.library.macro_holding(k).is_some());
+        if replaces.is_some() && self.library.broken_macro(&name).is_some() {
+            return Err(CommitError::Taken(EntityTarget::Macro(name)));
+        }
+        let own = replaces.as_ref().map(EntityName::key);
+        let name = fresh(name.as_str(), |k| {
+            if own == Some(k) {
+                self.library.macros.contains(k)
+            } else {
+                self.library.macro_holding(k).is_some()
+            }
+        });
         check_name(&name)?;
         Ok(self.library.macros.add(name, macro_).expect(FOUND_FREE))
     }

@@ -1199,6 +1199,7 @@ impl App for SqyreApp {
     }
 
     fn exit(&mut self) {
+        self.end_run_for_good();
         self.core.settings.file().write_now();
     }
 }

@@ -77,7 +77,11 @@ pub(crate) struct OsLoginItem;
 
 impl sqyre_ports::LoginItem for OsLoginItem {
     fn set(&self, on: bool) -> std::io::Result<()> {
-        sqyre_ui::set_autostart(crate::APP_ID, "Sqyre", on)
+        #[cfg(target_os = "linux")]
+        let appimage = sqyre_update::appimage_path();
+        #[cfg(not(target_os = "linux"))]
+        let appimage = None;
+        sqyre_ui::set_autostart(crate::APP_ID, "Sqyre", appimage, on)
     }
 }
 

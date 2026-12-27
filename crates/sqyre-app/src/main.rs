@@ -53,6 +53,8 @@ fn main() -> ExitCode {
     let options = ShellOptions {
         app_id: sqyre_app::APP_ID,
         #[cfg(target_os = "linux")]
+        appimage: sqyre_update::appimage_path(),
+        #[cfg(target_os = "linux")]
         on_x11_window: Some(|window| sqyre_capture::set_wm_class(window, sqyre_app::APP_ID)),
         ..ShellOptions::default()
     };
