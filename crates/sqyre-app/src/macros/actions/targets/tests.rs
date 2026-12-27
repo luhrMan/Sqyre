@@ -89,14 +89,7 @@ fn image_search_targets_tint_by_filter_inclusion() {
         want,
         "the form's groups"
     );
-    if crate::env::audit_requested() {
-        let kept =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("image-search-targets.png"))
-            .expect("scene renders");
-    }
+    harness.audit_shot("image-search-targets");
     {
         let state = harness.state();
         let row = state

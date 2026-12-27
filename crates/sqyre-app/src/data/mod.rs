@@ -14,7 +14,7 @@ mod page_view;
 pub(crate) mod tools;
 mod window_picker;
 
-use sqyre_domain::{kind, Coordinates, EntityId, EntityName, ImageSearch, Resolution};
+use sqyre_domain::{kind, Coordinates, EntityId, EntityName, Resolution};
 use sqyre_persist::{Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
@@ -26,7 +26,7 @@ use crate::core::{Core, LibraryData, Platform};
 use crate::draft_slot::OpenDraft;
 use crate::forms::Showing;
 use crate::gate::Gate;
-use crate::macros::target_groups;
+use crate::macros::item_groups;
 use crate::request::Request;
 use crate::view::data::{program_path, running_program_path, DataSelection, DataTab};
 use atlas::AtlasLists;
@@ -199,9 +199,9 @@ impl DataPage {
         self.selection.entity
     }
 
-    /// The icon variant that is shown of the selected item.
+    /// The icon variant that the selected item's form shows.
     fn variant(&self) -> Option<DataTarget> {
-        let Some(DataSelection::Item(item)) = self.selection.entity else {
+        let Some(DataDesired::Entity(DataSelection::Item(item))) = self.wanted() else {
             return None;
         };
         let (program, variant) = self.selection.program.zip(self.selection.variant)?;
@@ -276,6 +276,8 @@ impl DataPage {
     pub(crate) fn follow_moved_selection(&mut self, core: &mut Core) {
         if self.images.are_stale(&self.selection) {
             self.derive(core);
+            // An item's first variant may be selected only now.
+            self.sync_names(core.library.handle.library());
             self.tools.reset();
         }
     }
@@ -380,20 +382,8 @@ impl DataPage {
     }
 
     /// Keep the name fields on what is selected.
-    pub(crate) fn sync_names(&mut self, library: &Library, showing: Showing) {
-        let renamed = self.renamed_variant(library);
-        let renamed = renamed.filter(|_| self.form_shown(showing));
-        self.form.sync_names(library, self.wanted(), renamed);
-    }
-
-    /// The icon variant being renamed, while its item is selected.
-    fn renamed_variant(&self, library: &Library) -> Option<DataTarget> {
-        let id = self.form.named_variant()?;
-        let Some(DataSelection::Item(item)) = self.selection.entity else {
-            return None;
-        };
-        library.variants(item)?.by_id(id)?;
-        Some(DataTarget::Variant(self.selection.program?, item, id))
+    pub(crate) fn sync_names(&mut self, library: &Library) {
+        self.form.sync_names(library, self.wanted(), self.variant());
     }
 
     /// What the form on show edits, as it has it.
@@ -516,13 +506,7 @@ impl DataPage {
             Some(DataDraft::OverlayButton(open)) => open.draft.value.show_when_found.as_ref(),
             Some(_) | None => None,
         };
-        let groups = gate.map(|gate| {
-            let search = ImageSearch {
-                targets: gate.targets.clone(),
-                ..ImageSearch::default()
-            };
-            target_groups(&search, &core.library)
-        });
+        let groups = gate.map(|gate| item_groups(gate.targets.clone(), &core.library));
         core.cx.set_target_groups(groups.unwrap_or_default());
     }
 
@@ -671,35 +655,15 @@ impl DataPage {
         }
     }
 
-    /// Whether renaming `target` starts with a click: an icon variant's
-    /// name is typed in its row, which has to open first.
-    pub(crate) fn names_in_row(&self, target: DataTarget) -> bool {
-        match target {
-            DataTarget::Variant(_, _, id) => self.form.named_variant() != Some(id),
-            DataTarget::Program(_) | DataTarget::Entity(_, _) => false,
-        }
-    }
-
-    /// Type the name of the icon variant `target` in its row.
-    pub(crate) fn name_in_row(&mut self, library: &Library, target: DataTarget) {
-        if let (DataTarget::Variant(_, _, id), Some(name)) = (target, target.name(library)) {
-            self.form.name_variant(id, &name);
-            self.selection.variant = Some(id);
-        }
+    /// Have the field of the shown icon variant's name take the keyboard.
+    pub(crate) fn ask_variant_name(&mut self) {
+        self.form.ask_variant_name();
     }
 
     /// The rename of `target` to the name typed for it, unless that is its
-    /// name: an icon variant's row then closes.
-    pub(crate) fn renaming(
-        &mut self,
-        library: &Library,
-        target: DataTarget,
-    ) -> Option<PendingRename> {
-        let rename = self.form.renaming(library, target);
-        if rename.is_none() && matches!(target, DataTarget::Variant(_, _, _)) {
-            self.form.close_variant_name();
-        }
-        rename
+    /// name.
+    pub(crate) fn renaming(&self, library: &Library, target: DataTarget) -> Option<PendingRename> {
+        self.form.renaming(library, target)
     }
 
     /// The rename that the macro picked in the overlay button form asks
@@ -709,23 +673,18 @@ impl DataPage {
         self.button_macro.take_pick(library, program, entity)
     }
 
-    /// The name typed for an icon variant was saved.
-    pub(crate) fn variant_renamed(&mut self) {
-        self.form.close_variant_name();
-    }
-
     /// Whether `edits` holds something to save.
     pub(crate) fn is_unsaved(&self, edits: DataEdits) -> bool {
         self.form.is_unsaved(edits)
     }
 
     /// Whether the form `edits` was opened for is still on show.
-    pub(crate) fn is_shown(&self, edits: DataEdits, library: &Library, showing: Showing) -> bool {
+    pub(crate) fn is_shown(&self, edits: DataEdits, showing: Showing) -> bool {
         self.form_shown(showing)
             && match edits {
                 DataEdits::Form => self.form.edits() == self.wanted(),
                 DataEdits::Name => self.form.named() == self.wanted(),
-                DataEdits::VariantName => self.renamed_variant(library).is_some(),
+                DataEdits::VariantName => self.form.named_variant() == self.variant(),
             }
     }
 
@@ -735,7 +694,7 @@ impl DataPage {
     }
 
     /// What `edits` name anew; the form's own edits name nothing.
-    pub(crate) fn named_by(&self, edits: DataEdits, library: &Library) -> Option<DataTarget> {
+    pub(crate) fn named_by(&self, edits: DataEdits) -> Option<DataTarget> {
         match edits {
             DataEdits::Form => None,
             DataEdits::Name => {
@@ -745,7 +704,7 @@ impl DataPage {
                     DataDesired::Entity(entity) => DataTarget::Entity(program, entity),
                 })
             }
-            DataEdits::VariantName => self.renamed_variant(library),
+            DataEdits::VariantName => self.form.named_variant(),
         }
     }
 

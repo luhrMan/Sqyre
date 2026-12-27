@@ -11,7 +11,7 @@ use sqyre_persist::{Library, Op};
 use sqyre_ui::{Path, Segment};
 
 use super::entities::{name_in, selection_name, DataTarget};
-use super::{DataEdits, ProgramId, VariantId};
+use super::{DataEdits, ProgramId};
 use crate::confirms::PendingRename;
 use crate::core::Core;
 use crate::draft_slot::{OpenDraft, Rebased};
@@ -132,8 +132,11 @@ impl DataDesired {
 pub(super) struct Form {
     draft: Option<DataDraft>,
     name: NameEdit<DataDesired>,
-    /// The icon variant being renamed in its row.
-    variant_name: NameEdit<VariantId>,
+    /// The name of the icon variant that is shown of an item.
+    variant_name: NameEdit<DataTarget>,
+    /// The variant's name was asked for: its field takes the keyboard when
+    /// it next shows.
+    asks_variant_name: bool,
 }
 
 /// The form's parts as the page shows them.
@@ -141,7 +144,8 @@ pub(crate) struct Shown<'a> {
     pub(crate) draft: Option<&'a mut DataDraft>,
     pub(crate) dirty: bool,
     pub(crate) name: &'a mut String,
-    pub(crate) renaming: &'a mut NameEdit<VariantId>,
+    /// The shown icon variant's name, and whether it was just asked for.
+    pub(crate) variant_name: (&'a mut String, bool),
 }
 
 impl Form {
@@ -269,20 +273,19 @@ impl Form {
     }
 
     /// Keep the names on what the form edits: `wanted`, and the icon
-    /// variant `renamed` when its row still shows.
+    /// `variant` it shows.
     pub(super) fn sync_names(
         &mut self,
         library: &Library,
         wanted: Option<DataDesired>,
-        renamed: Option<DataTarget>,
+        variant: Option<DataTarget>,
     ) {
         match wanted.and_then(|of| Some((of, of.name(library)?))) {
             Some((of, name)) => self.name.follow(of, &name),
             None => self.name.close(),
         }
-        let name = renamed.and_then(|target| target.name(library));
-        match self.variant_name.of().zip(name) {
-            Some((id, name)) => self.variant_name.follow(id, &name),
+        match variant.and_then(|of| Some((of, of.name(library)?))) {
+            Some((of, name)) => self.variant_name.follow(of, &name),
             None => self.variant_name.close(),
         }
     }
@@ -292,18 +295,14 @@ impl Form {
         self.name.of()
     }
 
-    /// The icon variant whose row types its name.
-    pub(super) fn named_variant(&self) -> Option<VariantId> {
+    /// The icon variant whose name the field under the variants types.
+    pub(super) fn named_variant(&self) -> Option<DataTarget> {
         self.variant_name.of()
     }
 
-    /// Type a name for the icon variant `id`, from the one it has.
-    pub(super) fn name_variant(&mut self, id: VariantId, name: &str) {
-        self.variant_name.follow(id, name);
-    }
-
-    pub(super) fn close_variant_name(&mut self) {
-        self.variant_name.close();
+    /// Have the field of the shown icon variant's name take the keyboard.
+    pub(super) fn ask_variant_name(&mut self) {
+        self.asks_variant_name = true;
     }
 
     /// The rename of `target` to the name typed, unless that is its name,
@@ -347,7 +346,7 @@ impl Form {
             DataEdits::Name => self.name.of().is_some_and(gone),
             DataEdits::VariantName => {
                 let of = self.variant_name.of();
-                of.is_some_and(|id| library.target::<kind::Variant>(id).is_none())
+                of.is_some_and(|variant| variant.name(library).is_none())
             }
         }
     }
@@ -356,7 +355,7 @@ impl Form {
         match edits {
             DataEdits::Form => self.close(core),
             DataEdits::Name => self.name.revert(),
-            DataEdits::VariantName => self.variant_name.close(),
+            DataEdits::VariantName => self.variant_name.revert(),
         }
     }
 
@@ -382,7 +381,10 @@ impl Form {
             dirty: self.is_dirty(),
             draft: self.draft.as_mut(),
             name: &mut self.name.text,
-            renaming: &mut self.variant_name,
+            variant_name: (
+                &mut self.variant_name.text,
+                std::mem::take(&mut self.asks_variant_name),
+            ),
         }
     }
 }

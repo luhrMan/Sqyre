@@ -14,6 +14,7 @@ use sqyre_ui::{Intent, Path, Segment, ZoomPress};
 
 use crate::confirms::PendingRename;
 use crate::data::draft::DataDraft;
+use crate::data::entities::DataTarget;
 use crate::data::tools::{match_check_path, screen_cap_path};
 use crate::data::DataEdits;
 use crate::forms::ACTION_FORM;
@@ -108,6 +109,7 @@ struct Ids {
     game: EntityId<kind::Program>,
     tiny: DataSelection,
     item: DataSelection,
+    gold: DataTarget,
     atlas: DataSelection,
     button: DataSelection,
     revealer: Arc<RecordingRevealer>,
@@ -209,6 +211,10 @@ fn stocked_app() -> (SqyreApp, Ids, tempfile::TempDir) {
     let (game, _, _, tiny) = commit_atlas_game(&mut app);
     let item = commit_item(&mut app, game, "Bag");
     commit_variant(&mut app, item, "Original", &ONE_PIXEL_PNG);
+    commit_variant(&mut app, item, "Gold", &ONE_PIXEL_PNG);
+    let library = app.core.library.handle.library();
+    let gold = library.variants(item).expect("Bag's icons");
+    let gold = gold.id(&NameKey::of("Gold")).expect("Gold");
     commit_mask(&mut app, game, "Round", Mask::default());
     let at = InProgram {
         program: app
@@ -243,6 +249,7 @@ fn stocked_app() -> (SqyreApp, Ids, tempfile::TempDir) {
         game,
         tiny: DataSelection::SearchArea(tiny),
         item: DataSelection::Item(item),
+        gold: DataTarget::Variant(game, item, gold),
         atlas: DataSelection::Atlas(atlas),
         button: DataSelection::OverlayButton(button),
         revealer,
@@ -1190,6 +1197,25 @@ const EDITS: &[Edit] = &[
         name: "an icon variant's name",
         before: bind_game,
         path: |_| data_form(&[Segment::Field("variant-name")]),
+        reaches: &[],
+    },
+    Edit {
+        name: "Enter in an icon variant's name",
+        before: |app, ids| {
+            app.data.select(&app.core, &ids.gold.path());
+            app.sync_forms();
+            *data_view(app).form.variant_name.0 = "Silver".into();
+        },
+        path: |ids| ids.gold.path().child(Segment::Field("variant-rename")),
+        reaches: &[(DATA, &[Area::Library])],
+    },
+    Edit {
+        name: "an answer to a run's Prompt",
+        before: nothing,
+        path: |_| {
+            let answer = [Segment::Index(0), Segment::Field("prompt-answer")];
+            under(run_prompt_path(), &answer)
+        },
         reaches: &[],
     },
     Edit {

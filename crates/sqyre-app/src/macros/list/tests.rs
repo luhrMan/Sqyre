@@ -1,6 +1,5 @@
 //! Tests of the macro list: its rows and groups, and new and duplicated macros.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
@@ -15,7 +14,7 @@ use crate::test_support::{
     saved_settings, tagged_macro, typed_name, ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
-use crate::{env, view, SqyreApp};
+use crate::{view, SqyreApp};
 
 #[test]
 fn sort_toggle_persists_the_choice() {
@@ -537,13 +536,7 @@ fn audit_scene_grouped_macro_list_screenshot() {
     harness.run();
     assert!(harness.has_label_contains("Farm (2)"));
     assert!(harness.has_label_contains("Untagged"));
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("macros-grouped-list.png"))
-            .expect("grouped list renders to a screenshot");
-    }
+    harness.audit_shot("macros-grouped-list");
 }
 
 /// A macro that does not load sits in Untagged, opens its load
@@ -949,13 +942,7 @@ fn a_double_click_renames_a_macro_in_its_row() {
     let field = harness.label_rect("Macro name").expect("the field");
     let near = |a: f32, b: f32| (a - b).abs() < 3.0;
     assert!(near(middle(field)[1], middle(row)[1]), "on the row's line");
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("macro-row-renamed.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("macro-row-renamed");
     harness.type_text("Silo");
     harness.run_steps(1);
     assert_eq!(*typed_name(harness.state_mut()), "Silo");

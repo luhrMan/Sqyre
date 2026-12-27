@@ -119,3 +119,18 @@ fn a_pickers_option_under_the_pointer_is_outlined() {
     harness.run_steps(3);
     assert_eq!(harness.state().previewed_place(), None, "the pointer left");
 }
+
+#[test]
+fn match_checks_area_under_the_pointer_is_outlined() {
+    let (app, _dir, _, _) = app_with_macro();
+    let mut harness = on_tab(app, DataTab::MatchCheck);
+    harness.open_picker("Search area");
+    assert_eq!(harness.state().previewed_place(), None, "none pointed at");
+    harness.hover_label("General~Monitor 1 Center Square");
+    harness.run_steps(3);
+    let place = harness.state().previewed_place().expect("outlined");
+    assert_eq!(place.w, place.h, "the square");
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(3);
+    assert_eq!(harness.state().previewed_place(), None, "it closed");
+}

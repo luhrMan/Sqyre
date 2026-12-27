@@ -822,7 +822,7 @@ mod tests {
             cx.scroll_vertical(|cx| {
                 let filler = |cx: &mut ShowCx<'_>| (0..16).for_each(|_| cx.text("row"));
                 filler(cx);
-                cx.text_edit("Name", "", &mut self.0.name, 0, |_, _| {});
+                cx.text_edit("Name", "", &mut self.0.name, false);
                 crate::widgets::number(cx, &COUNT, &mut self.0.count, None);
                 cx.multiline_edit("Notes", &mut self.0.notes, 3);
             });

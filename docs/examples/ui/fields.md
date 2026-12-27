@@ -32,7 +32,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A form holds unsaved edits only while it shows. Whatever hides it (selecting something else, another page, view or tab, closing its popup or its panel) asks first ([surfaces.md](surfaces.md#prompts)): **Save** saves them and goes on, **Discard** drops them and any problem they had and goes on, **Cancel** stays with them. A save that does not land stays with them too. There is no Revert. A field's picker, a recorder or a prompt over the form does not hide it, and neither does hiding Sqyre's window.
 - The same question comes before anything else that would lose unsaved edits: quitting, by the tray or by closing the window; cutting what is being edited; an Undo or Redo that removes it, where Save saves and undoes nothing; picking another macro for an overlay button; saving a macro's YAML while one of its actions is edited. A delete asks already, and says which unsaved edits go with it.
 - Spaces typed around a name stay in its field as typed; alone they are no edit, and saving drops them.
-- A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A name typed in a row, a macro's or a variant's, is dropped without asking by its Cancel rename, and a macro's by Esc too.
+- A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A name typed in a macro's row is dropped without asking by its Cancel rename and by Esc. One typed for an icon variant is asked about before another variant is selected.
 - When something else changes what a form shows (Undo, a rename), a form with no unsaved edits shows the new value; one with edits keeps them and says so.
 - A field is left out of the saved file only while it holds its default; any other value, an emptied one included, is saved as it is and reloads the same.
 - An output variable left empty writes nothing when its action runs.
@@ -110,6 +110,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/unsaved/tests.rs::moving_an_edited_overlay_button_asks_first`
 - the one where an edited action is deleted, cut, or its making is undone → Delete's prompt names the edits that go; the others ask, and Save instead of an Undo keeps the action  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::removing_what_is_edited_asks_or_says_so`
+- the one where "Shiny" is typed for the variant Gold and Original is clicked, then Rename picked in Silver's row menu → each asks; Cancel stays with "Shiny", and Save renames Gold and goes on to Silver's name
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::an_icon_variants_typed_name_is_asked_about`
 - the one where Delays is edited and a delete's prompt opens over it → the delete is answered first, then the question about Delays shows  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::the_question_waits_for_a_prompt_in_front`
 - the one where an edited action's form stands beside the YAML builder → the edit is still there  

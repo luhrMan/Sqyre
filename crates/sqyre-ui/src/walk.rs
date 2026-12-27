@@ -9,8 +9,8 @@ use std::num::NonZeroU32;
 
 use sqyre_domain::{
     kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
-    FieldMut, FieldSpec, Key, KeyedRows, MonitorSlot, NameKey, NumberMut, ProgramEntityKind, Rgb,
-    RowList, ScalarValue, TagFilter, TagName, Visit,
+    FieldMut, FieldSpec, ItemRef, Key, KeyedRows, MonitorSlot, NameKey, NumberMut,
+    ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
 };
 use sqyre_ports::Monitor;
 use sqyre_theme::Size;
@@ -55,17 +55,41 @@ impl ShowCx<'_> {
     }
 
     /// The cells of the search area `value` names (the walk's cell
-    /// grid), under its own path `segment`; nothing for one that is not
-    /// known. Returns whether they changed.
-    pub fn cells_field(
-        &mut self,
-        segment: Segment,
-        value: &mut CoordRef<kind::SearchArea>,
-    ) -> bool {
+    /// grid); nothing for one that is not known. Returns whether they
+    /// changed.
+    pub fn cells_field(&mut self, value: &mut CoordRef<kind::SearchArea>) -> bool {
         let Some(geometry) = self.area_geometry(value) else {
             return false;
         };
-        scoped(self, segment, |cx| cells_edit(cx, value, &geometry))
+        cells_edit(self, value, &geometry)
+    }
+
+    /// The picker of a question's one answer, `current`, under the
+    /// question's own text: the wire text picked this frame.
+    pub fn answer_choice(
+        &mut self,
+        label: &str,
+        current: &str,
+        options: &[RefOption],
+    ) -> Option<String> {
+        let chosen = options.iter().find(|option| option.wire == current);
+        let shown = chosen.map_or(current, |option| &option.label);
+        let (ui, mut rest) = self.split();
+        widgets::picker(ui, &mut rest, label, shown, options)
+    }
+
+    /// The picker of a question answered with several items, then those of
+    /// `value` as icons, in the `groups` the app made of them. Returns
+    /// whether they changed.
+    pub fn items_choice(
+        &mut self,
+        label: &str,
+        options: &[RefOption],
+        groups: &[crate::TargetGroup],
+        value: &mut Vec<ItemRef>,
+    ) -> bool {
+        let picked = item_picker(self, label, options, value);
+        picked | held_items(self, groups, value)
     }
 
     /// A key choice by name (the walk's Key picker), shown inside a
@@ -627,15 +651,12 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             let reserve = widgets::bare_icon_width(ui);
             let changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-            let slot = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
-            if let Some(place) = slot.hovered {
-                cx.intent(Intent::Preview(place));
+            let picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
+            let changed = changed || picked.is_some();
+            if changed {
+                value.set(picked.unwrap_or(text));
             }
-            let picked = slot.picked.is_some();
-            if changed || picked {
-                value.set(slot.picked.unwrap_or(text));
-            }
-            changed || picked
+            changed
         }
         FieldMut::Bool(value) => widgets::checkbox(cx.ui(), "", value, spec.label),
         FieldMut::OptionalBool(value) => cx.horizontal(|row| {
@@ -862,7 +883,7 @@ fn coord_edit(
     let kind = sqyre_domain::EntityKind::Of(entity);
     let options = cx.ref_options(kind);
     let mut changed;
-    let slot;
+    let picked;
     {
         let (ui, rest) = cx.split();
         // A reference into a program leads its editor
@@ -881,13 +902,10 @@ fn coord_edit(
             let place = crate::PlaceRef::parse(entity, &text);
             widgets::place_tip::place_tip(ui, &mut rest, &editor, place.as_ref());
         }
-        slot = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
+        picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
     }
     pick_button(cx, "Pick", spec);
-    if let Some(place) = slot.hovered {
-        cx.intent(Intent::Preview(place));
-    }
-    if let Some(wire) = slot.picked {
+    if let Some(wire) = picked {
         set(&wire);
         changed = true;
     } else if changed {
@@ -896,55 +914,45 @@ fn coord_edit(
     changed
 }
 
-/// A field that holds items: its picker and the entry box for what is
-/// typed instead, then the items as icons, in the groups the app made of
-/// them. A click on an item of the field's own drops it (`fields.md`).
-fn item_refs_edit(
+/// The grid picker of a list of items: a pick adds the item to `value`,
+/// or drops it when it is there. Returns whether one was picked.
+fn item_picker(
     cx: &mut ShowCx<'_>,
-    spec: &'static FieldSpec,
-    value: &mut Vec<sqyre_domain::ItemRef>,
+    label: &str,
+    options: &[RefOption],
+    value: &mut Vec<ItemRef>,
 ) -> bool {
-    use sqyre_domain::ItemRef;
-    let mut changed = false;
-    let groups = cx.split().1.cx.target_groups();
-    let names = cx.variable_names();
+    let (ui, mut rest) = cx.split();
+    let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
+    let holds = |option: &RefOption| value.contains(&item_of(option));
+    let picked = widgets::grid_picker(ui, &mut rest, label, options, holds);
+    let Some(item) = picked.map(item_of) else {
+        return false;
+    };
+    if value.contains(&item) {
+        value.retain(|held| *held != item);
+    } else {
+        value.push(item);
+    }
+    true
+}
+
+/// The items of `value` as icons, in the `groups` the app made of them. A
+/// click on one of its own drops it (`fields.md`). Returns whether one was.
+fn held_items(
+    cx: &mut ShowCx<'_>,
+    groups: &[crate::TargetGroup],
+    value: &mut Vec<ItemRef>,
+) -> bool {
     let known = cx.known_variables();
-    let theme = cx.theme();
-    cx.horizontal_wrapped(|cx| {
-        let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
-        let (ui, mut rest) = cx.split();
-        let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
-        let holds = |option: &RefOption| value.contains(&item_of(option));
-        let picked = widgets::grid_picker(ui, &mut rest, spec.label, &options, holds);
-        if let Some(item) = picked.map(item_of) {
-            if value.contains(&item) {
-                value.retain(|held| *held != item);
-            } else {
-                value.push(item);
-            }
-            changed = true;
-        }
-        let label = format!("{} by name", spec.label);
-        let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
-        changed |= widgets::pair_frame(ui, theme, |ui| {
-            let variables = widgets::Variables {
-                names: &names,
-                theme,
-            };
-            let items: Vec<String> = options.iter().map(|option| option.wire.clone()).collect();
-            let offers = widgets::Offers::Items(variables, &items);
-            let hint = "Add {variable}\u{2026}";
-            widgets::list_entry(ui, &label, hint, value, offers, parse, ItemRef::eq)
-        })
-        .inner;
-    });
     let (ui, rest) = cx.split();
-    let side = sqyre_theme::Size::GridCell.points();
-    for group in groups.iter() {
+    let side = Size::GridCell.points();
+    let mut changed = false;
+    for group in groups {
         let clicked = widgets::icon_grid::target_group(
             ui,
             rest.textures,
-            theme,
+            rest.theme,
             group,
             side,
             &known,
@@ -956,6 +964,33 @@ fn item_refs_edit(
         }
     }
     changed
+}
+
+/// A field that holds items: its picker and the entry box for what is
+/// typed instead, then the items as icons.
+fn item_refs_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<ItemRef>) -> bool {
+    let mut changed = false;
+    let groups = cx.split().1.cx.target_groups();
+    let names = cx.variable_names();
+    let theme = cx.theme();
+    cx.horizontal_wrapped(|cx| {
+        let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
+        changed = item_picker(cx, spec.label, &options, value);
+        let label = format!("{} by name", spec.label);
+        let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
+        changed |= widgets::pair_frame(cx.ui(), theme, |ui| {
+            let variables = widgets::Variables {
+                names: &names,
+                theme,
+            };
+            let items: Vec<String> = options.iter().map(|option| option.wire.clone()).collect();
+            let offers = widgets::Offers::Items(variables, &items);
+            let hint = "Add item or {variable}\u{2026}";
+            widgets::list_entry(ui, &label, hint, value, offers, parse, ItemRef::eq)
+        })
+        .inner;
+    });
+    changed | held_items(cx, &groups, value)
 }
 
 fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Key>) -> bool {

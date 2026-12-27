@@ -5,7 +5,7 @@ use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta, TagName};
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent, Path,
-    ProblemMark, RowRename, Segment, ShowCx, TreeCommands, TreeNode, TreeRow, View,
+    ProblemMark, RowRename, RowRenameEvent, Segment, ShowCx, TreeCommands, TreeNode, TreeRow, View,
 };
 
 use crate::name_edit::NameEdit;
@@ -372,8 +372,16 @@ impl View for MacroListView<'_> {
         let outcome = cx.grouped_rows(&grouped, selected_node, rename);
         if let Some((id, did)) = renamed.zip(outcome.renamed) {
             let path = Path::macro_(id);
-            let edited = path.clone();
-            super::follow_rename(cx, self.renaming, did, &path, edited, self.rename_enabled);
+            match did {
+                RowRenameEvent::Changed => cx.intent(Intent::Edited(path)),
+                RowRenameEvent::Submitted if self.rename_enabled => {
+                    cx.intent(Intent::Run(path, Command::Rename));
+                }
+                RowRenameEvent::Cancelled => self.renaming.close(),
+                // With nothing typed there is nothing to come back to.
+                RowRenameEvent::Left if !self.renaming.is_dirty() => self.renaming.close(),
+                RowRenameEvent::Submitted | RowRenameEvent::Left => {}
+            }
         }
         // A group toggled (its closer, or a click on the header):
         // the session collapse flips and the rows it derives from

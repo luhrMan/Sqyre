@@ -7,7 +7,8 @@ mod tests;
 
 mod targets;
 
-pub(crate) use targets::target_groups;
+pub(crate) use targets::item_groups;
+use targets::target_groups;
 
 use std::collections::HashMap;
 

@@ -18,10 +18,11 @@ use sqyre_persist::{HotkeyWhileRunning, Library};
 use sqyre_ui::{JobId, Jobs, Path, RefOption, ViewCx as _};
 
 use crate::catalog::{named_place, program_ref};
-use crate::core::Core;
+use crate::core::{Core, LibraryData};
+use crate::macros::item_groups;
 use crate::request::Request;
 use crate::services::PromptService;
-use crate::view::overlays::{ChooserRow, PromptDisplayQuestion, RunPromptView};
+use crate::view::overlays::{answered_items, ChooserRow, PromptDisplayQuestion, RunPromptView};
 
 /// What runs, and what waits to run or to be answered.
 #[derive(Default)]
@@ -256,6 +257,19 @@ impl RunState {
         Some(CoordRef::parse(answer))
     }
 
+    /// The answer at `path` changed: show the items it names now.
+    pub(crate) fn answered(&mut self, data: &LibraryData, path: &Path) {
+        let Some(at) = path.last_index() else {
+            return;
+        };
+        let question = self.answers.questions.get_mut(at);
+        if let Some((question, answer)) = question.zip(self.answers.drafts.get(at)) {
+            if question.kind == PromptQuestionKind::Item {
+                question.picked = item_groups(answered_items(answer), data);
+            }
+        }
+    }
+
     /// Answer the Prompt's `question` with a picked `wire`.
     pub(crate) fn set_answer(&mut self, question: usize, wire: &str) {
         if let Some(answer) = self.answers.drafts.get_mut(question) {
@@ -299,6 +313,7 @@ fn build_prompt_questions(questions: &[PromptQuestion], core: &Core) -> Vec<Prom
             variable: question.variable_name.as_str().to_string(),
             kind: question.kind,
             options: prompt_options(question.kind, core),
+            picked: Arc::default(),
         })
         .collect()
 }

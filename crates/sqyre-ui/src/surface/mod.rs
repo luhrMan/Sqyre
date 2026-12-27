@@ -226,8 +226,8 @@ impl<'a> Surface<'a> {
                 };
                 let cap = content_cap(ui);
                 if let Some(open) = self.open.as_deref_mut() {
-                    let covered = egui::Popup::is_any_open(ui.ctx())
-                        || ui.memory(|m| m.top_modal_layer().is_some());
+                    let covered =
+                        popup_open(ui.ctx()) || ui.memory(|m| m.top_modal_layer().is_some());
                     let mut stays = *open;
                     let popup = place(egui::Popup::from_response(anchor).id(id), 0.0)
                         .open_bool(&mut stays)
@@ -433,6 +433,11 @@ fn content_cap(ui: &egui::Ui) -> f32 {
 /// for the next opener).
 pub(crate) fn close_popups(ctx: &egui::Context) {
     egui::Popup::close_all(ctx);
+}
+
+/// Whether a menu, choice or suggestion list is open.
+pub(crate) fn popup_open(ctx: &egui::Context) -> bool {
+    egui::Popup::is_any_open(ctx)
 }
 
 /// Whether a finger has stayed where it was put down for longer than a

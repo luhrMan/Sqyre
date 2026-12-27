@@ -59,6 +59,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Item images
 
+- An item's icon variants are a grid of icon cells ([lists.md](lists.md#rows)), with Pick variant image after it. One is always selected, the first when the item opens; its image shows large, and its name stands in a field under the grid ([entities.md](entities.md#names)). An item with no variants has no such field.
 - Pick variant image starts a new variant from the picked image, through the same commit door as every other change: an item's first variant is Original, a later one takes the picked file's name with a counter while that name is taken, and the new variant is selected afterwards.
 - Cancelling the pick changes nothing and reports nothing. A pick that fails, or a file that no longer reads or does not decode as an image, is a problem at the item form and creates nothing.
 
@@ -209,6 +210,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Item images
 
+- the one where Bag has the variants Original, Gold and Silver → each is a square cell, a click or an arrow key selects one, and the field under the grid names it
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::an_items_icon_variants_are_a_grid_with_the_selected_ones_name_under_it`
 - the one where Bag, holding Original, picks gold.png → a gold variant is created with the picked bytes, selected with its image showing, and both survive the item's Save and an undo/redo through the door
   `Test: crates/sqyre-app/src/data/image_picker/tests.rs::picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes`
 - the one where Bag has no variant yet and picks gold.png → its first variant is Original, holding the picked image rather than a blank

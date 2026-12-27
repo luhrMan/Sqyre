@@ -38,7 +38,7 @@ pub(crate) use button::{
 };
 pub(crate) use checkbox::checkbox;
 pub(crate) use combo::{
-    at_completion_menu, filter_tag_start, grid_picker, name_completion_menu, option_row, picker,
+    at_completion_menu, filter_tag_start, grid_picker, name_completion_menu, picker,
     picker_frameless, picker_slot, searched_rows, var_completion_menu, Searched,
 };
 pub(crate) use num_entry::{number, number_width, optional};

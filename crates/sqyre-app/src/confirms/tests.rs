@@ -641,7 +641,7 @@ fn a_name_typed_in_other_capitals_is_saved_with_them() {
     let rename = Intent::Run(variant.path(), Command::Rename);
     harness.state_mut().apply(vec![rename]);
     harness.run_steps(2);
-    data_view(harness.state_mut()).form.renaming.text.clear();
+    data_view(harness.state_mut()).form.variant_name.0.clear();
     enter(&mut harness, "Variant name", "GOLD");
     let app = harness.state();
     let unsaved = app.data.is_unsaved(DataEdits::VariantName);

@@ -1171,24 +1171,21 @@ impl<'a> ShowCx<'a> {
     }
 
     /// A text field's pair (`layout.md`): the icon of the field
-    /// named `label`, a one-line entry bound to `value`, then `rest`,
-    /// which draws the pair's `trailing` icon buttons and is told
+    /// named `label` and a one-line entry bound to `value`. Returns
     /// whether the text changed (callers emit `Edited`) or was
     /// submitted with Enter. `help` joins the name on the icon's
-    /// tooltip.
+    /// tooltip. With `take_keys` it takes the keyboard this frame, the
+    /// whole text selected.
     pub fn text_edit(
         &mut self,
         label: &str,
         help: &str,
         value: &mut String,
-        trailing: usize,
-        rest: impl FnOnce(&mut ShowCx<'_>, widgets::text_edit::TextEntry),
-    ) {
+        take_keys: bool,
+    ) -> widgets::text_edit::TextEntry {
         self.field_pair(label, help, |cx| {
-            let reserve = widgets::bare_icon_width(cx.ui) * trailing as f32;
-            let entry = widgets::singleline_bounded_frameless_entry(cx.ui, label, value, reserve);
-            rest(cx, entry);
-        });
+            widgets::singleline_bounded_frameless_entry(cx.ui, label, value, take_keys)
+        })
     }
 
     /// A checkbox carrying `label`. Returns whether it was toggled.
@@ -1312,35 +1309,6 @@ impl<'a> ShowCx<'a> {
     pub fn selectable_row_outcome(&mut self, label: &str, selected: bool) -> RowOutcome {
         let response = widgets::list::list_row_response(self.ui, label, selected);
         RowOutcome::of(&response, None)
-    }
-
-    /// [`Self::selectable_row_outcome`] for a picker's `option`
-    /// (`lists.md`): led by its saved icon, when it has one that
-    /// decodes, with its images in the tooltip.
-    pub fn option_row_outcome(&mut self, option: &RefOption, selected: bool) -> RowOutcome {
-        let (ui, mut rest) = self.split();
-        let response = widgets::option_row(ui, &mut rest, option, selected);
-        RowOutcome::of(&response, None)
-    }
-
-    /// A picker's `options` as an icon grid (`lists.md`), those
-    /// `selected` lit. Returns the option clicked.
-    pub fn option_grid<'o>(
-        &mut self,
-        options: &'o [RefOption],
-        selected: impl Fn(&RefOption) -> bool,
-    ) -> Option<&'o RefOption> {
-        let (ui, rest) = self.split();
-        let cells = options.iter();
-        let picked = widgets::icon_grid::option_grid(
-            ui,
-            rest.textures,
-            rest.theme,
-            cells,
-            selected,
-            |_, _, _| {},
-        );
-        picked.map(|index| &options[index])
     }
 
     /// Every action type in its category's section, under a search, for a
@@ -1531,66 +1499,55 @@ impl<'a> ShowCx<'a> {
         cell: impl Fn(usize) -> (&'p Path, widgets::icon_grid::TargetCell),
     ) -> Option<usize> {
         use widgets::icon_grid;
-        let items =
-            widgets::list::row_menu_items(EntityKind::Of(sqyre_domain::ProgramEntityKind::Item));
-        let (ui, rest) = self.split();
+        let kind = EntityKind::Of(sqyre_domain::ProgramEntityKind::Item);
+        let (ui, mut rest) = self.split();
         let side = sqyre_theme::Size::GridCell.points();
         let cols = icon_grid::cell_columns(ui);
-        let mut picked = None;
-        let mut focused = false;
+        let mut did = icon_grid::GridDid::default();
         let rows = widgets::list::virtual_list(
             ui,
             len.div_ceil(cols),
             widgets::drawn::Points::measured(side),
             selected.map(|index| index / cols),
             |ui, row| {
-                let mut row_focused = false;
-                crate::layout::centred_row(ui, |ui| {
-                    for index in row * cols..((row + 1) * cols).min(len) {
-                        let (path, cell) = cell(index);
-                        let (_, rect) = ui.allocate_space(egui::Vec2::splat(side));
-                        let response = ui.interact(
-                            rect,
-                            ui.make_persistent_id((path, "cell")),
-                            egui::Sense::click(),
-                        );
-                        let is_selected = selected == Some(index);
-                        icon_grid::paint_cell(
-                            ui,
-                            rest.textures,
-                            rest.theme,
-                            &response,
-                            &cell,
-                            is_selected,
-                        );
-                        icon_grid::image_tip(
-                            ui,
-                            rest.textures,
-                            rest.theme,
-                            &response,
-                            Some(&cell.name),
-                            &cell.variants,
-                            crate::ImageKind::Icon,
-                        );
-                        let outcome =
-                            widgets::list::with_row_menu(ui, rest.theme, path, &response, &items);
-                        if outcome.clicked {
-                            picked = Some(index);
-                        }
-                        if let Some(command) = outcome.command {
-                            rest.intents.push(Intent::Run(path.clone(), command));
-                        }
-                        row_focused |= outcome.focused;
-                    }
-                });
-                focused |= row_focused;
-                row_focused
+                let shown = row * cols..((row + 1) * cols).min(len);
+                let row = icon_grid::menu_cells(ui, &mut rest, kind, shown, selected, &cell);
+                did.picked = did.picked.or(row.picked);
+                did.focused |= row.focused;
+                row.focused
             },
         );
-        if picked.is_some() || !focused {
-            return picked;
+        did.next(ui, selected, rows, len, cols)
+    }
+
+    /// The [`Self::item_grid`] of a few entities of `kind` in a form: as
+    /// tall as its cells, it scrolls with what it stands in.
+    pub fn cell_grid<'p>(
+        &mut self,
+        kind: EntityKind,
+        len: usize,
+        selected: Option<usize>,
+        cell: impl Fn(usize) -> (&'p Path, widgets::icon_grid::TargetCell),
+    ) -> Option<usize> {
+        use widgets::icon_grid;
+        let (ui, mut rest) = self.split();
+        let cols = icon_grid::cell_columns(ui);
+        let mut did = icon_grid::GridDid::default();
+        let top = ui.next_widget_position();
+        for start in (0..len).step_by(cols) {
+            let shown = start..(start + cols).min(len);
+            let row = icon_grid::menu_cells(ui, &mut rest, kind, shown, selected, &cell);
+            did.picked = did.picked.or(row.picked);
+            did.focused |= row.focused;
         }
-        icon_grid::arrow_step(ui, selected, rows, [len], len, cols)
+        let rows = did.focused.then(|| widgets::list::take_arrow(ui)).flatten();
+        let next = did.next(ui, selected, rows, len, cols)?;
+        // An arrow key may reach one that is scrolled out of sight.
+        let side = egui::Vec2::splat(sqyre_theme::Size::GridCell.points());
+        let row = (next / cols) as f32 * (side.y + ui.spacing().item_spacing.y);
+        let at = egui::Rect::from_min_size(top + egui::vec2(0.0, row), side);
+        ui.scroll_to_rect(at, None);
+        Some(next)
     }
 
     /// A grouped tree list (`lists.md`: the one tree view, shared
@@ -1884,8 +1841,11 @@ impl<'a> ShowCx<'a> {
     /// (surfaces.md) and emits `Intent::Close(path)`.
     pub fn prompt_dialog(&mut self, path: &Path, contents: impl FnOnce(&mut ShowCx<'_>)) {
         self.recorder_dialog(path, |cx| {
+            // Esc belongs to a popup open over the prompt, which it closes
+            // as it shows.
+            let covered = crate::surface::popup_open(cx.ui.ctx());
             contents(cx);
-            if cx.ui.input_mut(take_lone_escape) {
+            if !covered && cx.ui.input_mut(take_lone_escape) {
                 cx.intent(Intent::Close(path.clone()));
             }
         });

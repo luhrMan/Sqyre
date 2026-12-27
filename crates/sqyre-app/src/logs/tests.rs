@@ -1,12 +1,10 @@
 //! Tests of the Logs window: the action it follows and its rows.
 
-use std::path::PathBuf;
-
 use sqyre_ui::{App, Intent, Path, Segment};
 
 use crate::test_support::{app_with_macro, macros_view};
 use crate::view::overlays::LogDisplayRow;
-use crate::{env, SqyreApp};
+use crate::SqyreApp;
 
 /// The log being followed.
 fn shown(app: &SqyreApp) -> &super::Following {
@@ -56,13 +54,7 @@ fn logs_window_sections_finds_and_clear() {
         harness.has_label("Find #1 screen (10,20)-(40,60)"),
         "the find row shows"
     );
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("logs-window.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("logs-window");
     harness.click_label("Find #1 screen (10,20)-(40,60)");
     harness.run_steps(2);
     assert_eq!(

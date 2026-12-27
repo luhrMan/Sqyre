@@ -2,7 +2,6 @@
 
 mod edits;
 
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{kind, ActionKind, CoordRef, EntityName, ItemRef, MacroMeta, NameKey};
@@ -182,13 +181,7 @@ fn audit_scene_macros_page_screenshot() {
     // Rendering needs a wgpu adapter; like the old layout audit,
     // only render when asked (SQYRE_NEXT_AUDIT=1), so headless CI
     // without a GPU still runs the scene assertions above.
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("macros-page.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("macros-page");
 }
 
 /// The root audit scene: toolbar (page tab, run state, undo/redo),
@@ -202,13 +195,7 @@ fn audit_scene_root_with_page_tabs_screenshot() {
     assert!(harness.has_label("Run"), "the run button is named");
     assert!(harness.has_label("Undo"), "undo is named");
     assert!(harness.has_label("Redo"), "redo is named");
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("root-with-page-tabs.png"))
-            .expect("root renders to a screenshot");
-    }
+    harness.audit_shot("root-with-page-tabs");
 }
 
 /// The accessible-name walk over the root and the Macros page:
@@ -526,14 +513,7 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
     harness.hover_label("Image Search: Find");
     harness.run();
     assert!(harness.has_label_contains(row_tip), "the row's own tip");
-    if env::audit_requested() {
-        let kept =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("problem-mark-rows.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("problem-mark-rows");
 
     harness
         .state_mut()

@@ -1,11 +1,8 @@
 //! Tests of the Permissions section: the desktop probe and its rows.
 
-use std::path::PathBuf;
-
 use sqyre_ui::{App, Intent};
 
 use super::mark_portal_revoked;
-use crate::env;
 use crate::test_support::fixture_app;
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
@@ -121,13 +118,7 @@ fn permissions_section_rows_and_only_needed() {
         harness.has_label("Warning: Sqyre is missing a permission it needs"),
         "the nav row warns while one is needed"
     );
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("settings-permissions.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("settings-permissions");
     harness.click_label("Only needed");
     harness.run_steps(2);
     assert!(

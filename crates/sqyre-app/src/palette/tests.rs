@@ -1,10 +1,7 @@
 //! Tests of the command palette: its entries, its query and its picks.
 
-use std::path::PathBuf;
-
 use sqyre_domain::EntityName;
 
-use crate::env;
 use crate::test_support::{
     app_with_macro, commit_item, commit_program, data_view, fixture_app, open_data_editor,
     search_palette, select_program, tagged_macro,
@@ -65,13 +62,7 @@ fn palette_opens_filters_and_picks() {
         harness.has_label_contains("Add Action"),
         "commands show (the first windowful)"
     );
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("command-palette.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("command-palette");
     harness.type_into_label("Search commands", "far");
     harness.run_steps(2);
     assert!(

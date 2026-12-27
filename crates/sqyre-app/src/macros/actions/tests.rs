@@ -1,7 +1,5 @@
 //! Tests of the action tree and the selected action's form.
 
-use std::path::PathBuf;
-
 use sqyre_domain::{
     kind, Action, ActionKind, ActionType, EntityId, EntityName, ImageSearch, MacroMeta,
 };
@@ -16,7 +14,7 @@ use crate::test_support::{
     macros_view, tagged_macro,
 };
 use crate::view::macros::TreePopup;
-use crate::{env, view, SqyreApp};
+use crate::{view, SqyreApp};
 
 #[test]
 fn editing_and_saving_an_action_is_one_commit() {
@@ -1051,13 +1049,7 @@ fn add_action_is_searched_and_added_from_by_keyboard() {
         harness.click_button_label("Add action");
         harness.run_steps(4);
         assert!(harness.label_is_focused("Search action types"));
-        if env::audit_requested() {
-            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-            std::fs::create_dir_all(&kept).expect("audit dir");
-            harness
-                .screenshot(&kept.join(format!("add-action-{name}.png")))
-                .expect("page renders to a screenshot");
-        }
+        harness.audit_shot(&format!("add-action-{name}"));
         harness.type_into_label("Search action types", "scr");
         harness.run_steps(2);
         harness.press_test_key(sqyre_ui::test::TestKey::Enter);
@@ -1394,13 +1386,7 @@ fn audit_scene_nested_tree_screenshot() {
     let (find, test, repeat) = (left("Image Search"), left("Bag full"), left("Drop all"));
     assert!(test > find, "the test stands in from the search");
     assert!(repeat > test, "the loop stands in from the test");
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("nested-tree.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("nested-tree");
 }
 
 /// Every node of the slice form sits inside the window: a row
@@ -1825,14 +1811,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         harness.rects_containing("Warning: ").len() > before,
         "hovering the mark shows its tooltip"
     );
-    if env::audit_requested() {
-        let kept =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("problem-mark-field.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("problem-mark-field");
     // Saving keeps the draft's text despite the warning.
     harness
         .state_mut()

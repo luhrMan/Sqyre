@@ -1,20 +1,19 @@
 //! Tests of running macros: launches, the hotkey chooser and the run Prompt.
 
-use std::path::PathBuf;
-
 use sqyre_domain::{
-    kind, Action, ActionKind, Atlas, EntityName, Item, MacroMeta, NameKey, Point,
-    PromptQuestionKind, Resolution, SearchArea,
+    kind, Action, ActionKind, Atlas, EntityKind, EntityName, Item, MacroMeta, NameKey, Point,
+    ProgramEntityKind, PromptQuestionKind, Resolution, SearchArea,
 };
 use sqyre_executor::Launch;
 use sqyre_persist::{InProgram, Op};
-use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
+use sqyre_ui::test::{Harness, TestKey};
+use sqyre_ui::{App, Command, Intent, JobId, Path, Segment, ViewCx as _};
 
 use crate::test_support::{
     app_with_macro, commit_grid, commit_program, first_macro, fixture_app, tagged_macro,
 };
 use crate::view::overlays::{chooser_path, ChooserRow};
-use crate::{env, SqyreApp};
+use crate::SqyreApp;
 
 /// Have `job` stand for a run of Farm.
 fn run_farm(app: &mut SqyreApp, job: JobId) {
@@ -232,13 +231,7 @@ fn a_prompt_answer_reaches_the_waiting_run() {
         harness.has_label_contains("Pick a note"),
         "the prompt surface shows the question"
     );
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("run-prompt.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("run-prompt");
     // Confirm stays disabled while the answer is empty.
     harness.type_into_label("Answer for Note", "hello");
     harness.run_steps(2);
@@ -260,15 +253,16 @@ fn a_prompt_answer_reaches_the_waiting_run() {
     );
 }
 
-/// One Prompt with a point, a search-area (with its cells), an
-/// item list and an atlas question: each section paints its
-/// picker's model, Confirm stays disabled until every answer
-/// is non-empty, and each answer is one string in its kind's
-/// form (waiting-actions.md). Clicks use bounded frames: the
-/// four scroll sections never settle.
-#[test]
-fn prompt_pickers_answer_every_kind() {
-    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+type Asked = Result<sqyre_ports::PromptOutcome, sqyre_ports::PromptError>;
+
+/// A run's Prompt with `questions`, each its label and kind, over Game: its
+/// points Close and Far, search areas Grid and Zone, items Sword and Gem and
+/// atlas Grid.
+fn prompt_over_game(
+    questions: &[(&str, PromptQuestionKind)],
+) -> (Harness<SqyreApp>, JobId, tempfile::TempDir) {
+    use sqyre_ports::RunPrompt as _;
+    let (mut app, dir, _macro_id, _action_id) = app_with_macro();
     let program_id = commit_program(&mut app, "Game");
     let resolution = Resolution::new(
         std::num::NonZeroU32::new(800).expect("800"),
@@ -295,6 +289,22 @@ fn prompt_pickers_answer_every_kind() {
                 program: target,
                 at: resolution,
                 name: EntityName::<kind::SearchArea>::new("Grid"),
+            },
+            SearchArea::default(),
+        ),
+        Op::create::<Point>(
+            InProgram {
+                program: target,
+                at: resolution,
+                name: EntityName::<kind::Point>::new("Far"),
+            },
+            Point::default(),
+        ),
+        Op::create::<SearchArea>(
+            InProgram {
+                program: target,
+                at: resolution,
+                name: EntityName::<kind::SearchArea>::new("Zone"),
             },
             SearchArea::default(),
         ),
@@ -326,71 +336,207 @@ fn prompt_pickers_answer_every_kind() {
     assert!(app.core.commit(ops, &Path::root()));
     app.refresh_derived();
 
+    let mut items = app
+        .core
+        .cx
+        .ref_options(EntityKind::Of(ProgramEntityKind::Item));
+    items.retain(|option| option.wire.starts_with("Game~"));
+    assert_eq!(items.len(), 2);
+    let questions: Vec<_> = questions
+        .iter()
+        .enumerate()
+        .map(|(index, (label, kind))| sqyre_domain::PromptQuestion {
+            label: (*label).into(),
+            variable_name: EntityName::new(format!("v{index}")),
+            kind: *kind,
+        })
+        .collect();
     let prompt = app.core.platform.prompts.clone();
-    let jobs = app.core.platform.jobs.clone();
-    let question =
-        |label: &str, variable: &str, kind: PromptQuestionKind| sqyre_domain::PromptQuestion {
-            label: label.into(),
-            variable_name: EntityName::new(variable),
-            kind,
-        };
-    let questions = vec![
-        question("Where", "Spot", PromptQuestionKind::Point),
-        question("Area", "Area", PromptQuestionKind::SearchArea),
-        question("Loot", "Loot", PromptQuestionKind::Item),
-        question("Map", "Map", PromptQuestionKind::Atlas),
-    ];
-    use sqyre_ports::RunPrompt as _;
     let stop = sqyre_ports::StopSignal::never();
-    let job = jobs.spawn(move || prompt.ask("Pick one", &questions, &stop));
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    for _ in 0..20 {
-        harness.run_steps(2);
-        if harness.has_label_contains("Pick one") {
-            break;
-        }
-    }
-    assert!(harness.has_label_contains("Pick one"), "the prompt shows");
-    // Confirm does nothing while any answer is empty.
+    let ask = move || prompt.ask("Pick one", &questions, &stop);
+    let job = app.core.platform.jobs.spawn(ask);
+    crate::test_support::wait_for(&mut app, "the prompt", |app| {
+        app.core.platform.prompts.pending().is_some()
+    });
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(4);
+    assert!(harness.has_label("Pick one"), "the prompt shows");
+    (harness, job, dir)
+}
+
+fn drafts(harness: &Harness<SqyreApp>) -> Vec<&str> {
+    let drafts = harness.state().run.answers.drafts.iter();
+    drafts.map(String::as_str).collect()
+}
+
+fn still_asked(harness: &Harness<SqyreApp>) -> bool {
+    harness.state().core.platform.prompts.pending().is_some()
+}
+
+/// Open the picker of the question `label`, find `typed` and press Enter.
+fn pick_by_keyboard(harness: &mut Harness<SqyreApp>, label: &str, typed: &str) {
+    harness.open_picker(label);
+    let search = format!("Search {label}");
+    assert!(
+        harness.label_is_focused(&search),
+        "{label}: it has the keys"
+    );
+    harness.type_text(typed);
+    harness.run_steps(2);
+    harness.press_test_key(TestKey::Enter);
+    harness.run_steps(3);
+}
+
+fn press(harness: &mut Harness<SqyreApp>, key: TestKey) {
+    harness.press_test_key(key);
+    harness.run_steps(3);
+}
+
+const EVERY_PICKER: [(&str, PromptQuestionKind); 4] = [
+    ("Where", PromptQuestionKind::Point),
+    ("Area", PromptQuestionKind::SearchArea),
+    ("Loot", PromptQuestionKind::Item),
+    ("Map", PromptQuestionKind::Atlas),
+];
+
+/// Every question but a text one has its kind's searchable picker, Confirm
+/// waits for every answer, and each is one string in its kind's form
+/// (waiting-actions.md).
+#[test]
+fn prompt_pickers_answer_every_kind() {
+    let (mut harness, job, _dir) = prompt_over_game(&EVERY_PICKER);
+    assert!(harness.draws_text("Not set"), "nothing is picked yet");
     harness.click_label_after_steps("Confirm", 2);
     harness.run_steps(2);
-    assert!(
-        harness.has_label_contains("Pick one"),
-        "Confirm stayed disabled with empty answers"
-    );
-    harness.click_label_after_steps("Game~Close", 2);
-    harness.run_steps(2);
-    harness.click_label_after_steps("Game~Grid", 2);
-    harness.run_steps(2);
+    assert!(still_asked(&harness), "Confirm waits for the answers");
+
+    pick_by_keyboard(&mut harness, "Where", "clo");
+    assert!(!harness.has_label("Search Where"), "a pick closes it");
+    assert_eq!(drafts(&harness), ["Game~Close", "", "", ""]);
+    assert!(harness.draws_text("Game~Close"), "the button shows it");
+
+    pick_by_keyboard(&mut harness, "Area", "grid");
     harness.click_label_after_steps("Cells grid", 2);
     harness.run_steps(2);
-    harness.click_label_after_steps("Game~Sword", 2);
-    harness.run_steps(2);
-    harness.click_label_after_steps("Game~Gem", 2);
-    harness.run_steps(2);
-    harness.click_label_after_steps("Game · Grid", 2);
-    harness.run_steps(2);
-    harness.click_label_after_steps("Confirm", 2);
-    harness.run_steps(2);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let outcome = loop {
-        if let Some(outcome) =
-            jobs.drain::<Result<sqyre_ports::PromptOutcome, sqyre_ports::PromptError>>(job)
-        {
-            break outcome.expect("prompt asks");
-        }
-        assert!(std::time::Instant::now() < deadline, "prompt never settled");
-        harness.run_steps(1);
-    };
+    assert_eq!(drafts(&harness)[1], "Game~Grid@1,1-1,1");
+    assert!(harness.draws_text("Game~Grid"), "cells keep the choice");
+    pick_by_keyboard(&mut harness, "Area", "grid");
+    assert_eq!(drafts(&harness)[1], "Game~Grid@1,1-1,1", "and it them");
+
+    pick_by_keyboard(&mut harness, "Map", "grid");
+    assert_eq!(drafts(&harness)[3], "Game~Grid");
+    assert!(harness.draws_text("Game · Grid"), "by its label");
+
+    // The grid of items stays open for the next one.
+    pick_by_keyboard(&mut harness, "Loot", "sword");
+    assert!(harness.has_label("Search Loot"), "it stays");
+    assert_eq!(drafts(&harness)[2], "Game~Sword");
+    harness.audit_shot("run-prompt-items");
+    press(&mut harness, TestKey::Escape);
+    pick_by_keyboard(&mut harness, "Loot", "gem");
+    assert_eq!(drafts(&harness)[2], "Game~Sword\nGame~Gem");
+    assert!(still_asked(&harness), "Enter picked and confirmed nothing");
+    press(&mut harness, TestKey::Escape);
+
+    // Those picked show in the dialog, and a click drops one.
+    harness.audit_shot("run-prompt-answered");
+    assert!(harness.has_label("Sword") && harness.has_label("Gem"));
+    harness.click_label_after_steps("Sword", 2);
+    harness.run_steps(3);
+    assert_eq!(drafts(&harness)[2], "Game~Gem");
+    assert!(!harness.has_label("Sword"), "it left the dialog");
+    pick_by_keyboard(&mut harness, "Loot", "sword");
+    press(&mut harness, TestKey::Escape);
+
+    assert!(still_asked(&harness));
+    press(&mut harness, TestKey::Enter);
+    let mut outcome = None;
+    crate::test_support::wait_for(harness.state_mut(), "the answer", |app| {
+        outcome = app.core.platform.jobs.drain::<Asked>(job);
+        outcome.is_some()
+    });
     assert_eq!(
-        outcome,
+        outcome.expect("it settled").expect("prompt asks"),
         sqyre_ports::PromptOutcome::Answered(vec![
             "Game~Close".into(),
             "Game~Grid@1,1-1,1".into(),
-            "Game~Sword\nGame~Gem".into(),
+            "Game~Gem\nGame~Sword".into(),
             "Game~Grid".into(),
         ])
     );
+}
+
+/// While a picker is open over the Prompt, Enter, Esc and a click beside it
+/// are the picker's; then Esc is the Prompt's again (waiting-actions.md).
+#[test]
+fn a_prompts_open_picker_has_the_keys_and_the_click_outside() {
+    let asked = [("Where", PromptQuestionKind::Point)];
+    let (mut harness, _job, _dir) = prompt_over_game(&asked);
+    pick_by_keyboard(&mut harness, "Where", "close");
+    // Every answer stands, so Enter would confirm the Prompt.
+    pick_by_keyboard(&mut harness, "Where", "far");
+    assert!(still_asked(&harness), "Enter was the picker's");
+    assert_eq!(drafts(&harness), ["Game~Far"]);
+    pick_by_keyboard(&mut harness, "Where", "nothing has this name");
+    assert!(still_asked(&harness), "with nothing found too");
+
+    press(&mut harness, TestKey::Escape);
+    assert!(!harness.has_label("Search Where"), "Esc closes the picker");
+    assert!(still_asked(&harness), "and only it");
+
+    harness.open_picker("Where");
+    for beside in [[5.0, 5.0], corner(&harness, "Pick one")] {
+        harness.click_at(beside);
+        harness.run_steps(3);
+        assert!(!harness.has_label("Search Where"), "{beside:?} closes it");
+        assert!(still_asked(&harness), "{beside:?}");
+        assert_eq!(drafts(&harness), ["Game~Far"]);
+        harness.open_picker("Where");
+    }
+    press(&mut harness, TestKey::Escape);
+    press(&mut harness, TestKey::Escape);
+    assert!(!still_asked(&harness), "the next Esc cancels the Prompt");
+}
+
+fn corner(harness: &Harness<SqyreApp>, label: &str) -> [f32; 2] {
+    let [left, top, ..] = harness.label_rect(label).expect("it shows");
+    [left + 1.0, top + 1.0]
+}
+
+/// Questions with one label are still two, each with its own picker
+/// (waiting-actions.md).
+#[test]
+fn questions_with_the_same_label_have_a_picker_each() {
+    let (mut harness, _job, _dir) = prompt_over_game(&[
+        ("Where", PromptQuestionKind::Point),
+        ("Where", PromptQuestionKind::Point),
+    ]);
+    for (nth, name) in [(1, "far"), (0, "close")] {
+        harness.open_nth_picker("Where", nth);
+        assert_eq!(harness.label_rects("Search Where").len(), 1, "one opens");
+        harness.type_text(name);
+        harness.run_steps(2);
+        press(&mut harness, TestKey::Enter);
+    }
+    assert_eq!(drafts(&harness), ["Game~Close", "Game~Far"]);
+}
+
+/// Pointing at an option pictures its place in its tooltip and says which
+/// place it is; nothing is outlined on the desktop while the macro runs
+/// (`desktop-marks.md`).
+#[test]
+fn a_prompts_options_show_their_place() {
+    let asked = [("Where", PromptQuestionKind::Point)];
+    let (mut harness, _job, _dir) = prompt_over_game(&asked);
+    crate::test_support::pretend_run(harness.state_mut());
+    harness.open_picker("Where");
+    harness.hover_label("Game~Far");
+    harness.run_steps(4);
+    let app = harness.state();
+    let place = sqyre_ui::PlaceRef::parse(ProgramEntityKind::Point, "Game~Far");
+    assert_eq!(app.hovered_place, place);
+    assert_eq!(app.previewed_place(), None, "a macro runs");
+    harness.audit_shot("run-prompt-picker");
 }
 
 /// The dialog sizes to its questions and does not grow from frame to
@@ -462,8 +608,7 @@ fn prompt_picking_cells() -> (
     });
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    harness.click_label_after_steps("Game~Grid", 2);
-    harness.run_steps(2);
+    pick_by_keyboard(&mut harness, "Where", "grid");
     harness.click_label_after_steps("Pick cells on screen", 2);
     harness.run_steps(2);
     let click = &harness.state().core.platform.bridges.screen_click;

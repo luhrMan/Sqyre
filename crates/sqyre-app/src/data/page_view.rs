@@ -38,9 +38,11 @@ impl DataPage {
         let scope = self.scope();
         let may = |path: &Path, command| self.may(path, command, library, gate);
         let rename_enabled = may(&scope, Command::Rename);
-        let variant = self.variant();
-        let variant_rename_enabled =
-            variant.is_some_and(|variant| may(&variant.path(), Command::Rename));
+        let variant = self.variant().map(|variant| {
+            let path = variant.path();
+            let rename_enabled = may(&path, Command::Rename);
+            (path, rename_enabled)
+        });
         let broken_delete_enabled = may(&broken_program_path(), Command::Delete);
         let (monitor_size, recorded_scale) = self
             .recording(&core.library)
@@ -63,8 +65,10 @@ impl DataPage {
                     dirty,
                     variants: shown.images.variants,
                     selected_variant: shown.selected_variant,
-                    renaming: shown.form.renaming,
-                    variant_rename_enabled,
+                    variant_name: variant.map(|(path, enabled)| {
+                        let (text, asked_for) = shown.form.variant_name;
+                        NameRowView::of_variant(text, path, enabled, asked_for)
+                    }),
                     pick_enabled: image_actions_enabled,
                     image_bytes: shown.images.item,
                     zoom: shown.images.item_zoom,

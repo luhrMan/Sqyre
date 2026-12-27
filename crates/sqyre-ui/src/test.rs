@@ -444,6 +444,28 @@ impl<A: App> Harness<A> {
             .click_accesskit();
     }
 
+    /// Click the button of the picker labelled `label`, which the words
+    /// beside it share, and run the frames its popup opens in.
+    pub fn open_picker(&mut self, label: &str) {
+        self.open_nth_picker(label, 0);
+    }
+
+    /// [`Self::open_picker`] of the `n`th so labelled, from the top.
+    pub fn open_nth_picker(&mut self, label: &str, n: usize) {
+        self.nth_picker(label, n).scroll_to_me();
+        self.inner.run();
+        self.nth_picker(label, n).click_accesskit();
+        self.run_steps(3);
+    }
+
+    fn nth_picker<'a>(&'a self, label: &'a str, n: usize) -> egui_kittest::Node<'a> {
+        let role = egui::accesskit::Role::ComboBox;
+        self.inner
+            .query_all_by_role_and_label(role, label)
+            .nth(n)
+            .unwrap_or_else(|| panic!("no picker #{n} labelled {label:?}"))
+    }
+
     /// Click the `n`th node labelled `label` (0-based, in tree
     /// order) via its AccessKit action; panics when absent. For a
     /// picker row sharing its words with a list row.
@@ -559,6 +581,14 @@ impl<A: App> Harness<A> {
         self.inner
             .get_by_role_and_label(role, label)
             .type_text(text);
+    }
+
+    /// The rect of the text box labelled `label`, whose icon carries the
+    /// same name.
+    pub fn text_box_rect(&self, label: &str) -> [f32; 4] {
+        let role = egui::accesskit::Role::TextInput;
+        let rect = self.inner.get_by_role_and_label(role, label).rect();
+        [rect.min.x, rect.min.y, rect.max.x, rect.max.y]
     }
 
     /// Give the node labelled `label` the keyboard focus, as a
@@ -684,12 +714,18 @@ impl<A: App> Harness<A> {
             .collect()
     }
 
-    /// Render the last frame to a PNG at `path` (audit scenes).
-    pub fn screenshot(&mut self, path: &FsPath) -> Result<(), String> {
-        let image = self.inner.render()?;
+    /// Keep the last frame as the audit scene `name` in `target/audit`,
+    /// when asked to (`SQYRE_AUDIT=1`; rendering needs a GPU adapter).
+    pub fn audit_shot(&mut self, name: &str) {
+        if !crate::env::audit_requested() {
+            return;
+        }
+        let kept = FsPath::new(env!("CARGO_MANIFEST_DIR")).join("../../target/audit");
+        std::fs::create_dir_all(&kept).expect("audit dir");
+        let image = self.inner.render().expect("scene renders");
         image
-            .save(path)
-            .map_err(|error| format!("could not save {}: {error}", path.display()))
+            .save(kept.join(format!("{name}.png")))
+            .expect("audit scene saved");
     }
 }
 
@@ -848,8 +884,9 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut game = crate::RefOption::new("Game", "Game");
             game.saved_icon = cx.program_icon(&sqyre_domain::NameKey::of("Game"));
-            let game = cx.option_row_outcome(&game, false);
-            if game.clicked {
+            let (ui, mut rest) = cx.split();
+            let game = crate::widgets::combo::option_row(ui, &mut rest, &game, false);
+            if game.clicked() {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
             let plain = cx.selectable_row_outcome("Plain", false);
@@ -990,7 +1027,7 @@ pub(crate) mod tests {
         let mut harness = Harness::new(TestApp::new(WindowRoot));
         harness.run();
         assert!(harness.has_label("Deep content"));
-        audit_shot(&mut harness, "window-surface");
+        harness.audit_shot("window-surface");
     }
 
     struct PaletteRoot {
@@ -1066,7 +1103,7 @@ pub(crate) mod tests {
         harness.run_steps(3);
         assert!(harness.has_label("Search commands"), "palette search shows");
         assert!(harness.has_label_contains("Farm"), "rows show");
-        audit_shot(&mut harness, "palette");
+        harness.audit_shot("palette");
         harness.press_test_key(TestKey::ArrowDown);
         harness.run_steps(2);
         assert_eq!(harness.state().selected, 1, "the selection moved");
@@ -1125,7 +1162,7 @@ pub(crate) mod tests {
         let mut harness = Harness::new(TestApp::new(WindowOpenRoot { open: true }));
         harness.run();
         assert!(harness.has_label("Log content"), "window contents show");
-        audit_shot(&mut harness, "window-open-surface");
+        harness.audit_shot("window-open-surface");
         harness.state_mut().open = false;
         harness.run();
         assert!(
@@ -1172,7 +1209,7 @@ pub(crate) mod tests {
         }));
         harness.run();
         assert!(harness.has_label("region"), "the frame is named");
-        audit_shot(&mut harness, "log-image");
+        harness.audit_shot("log-image");
     }
 
     struct HoverPaintRoot {
@@ -1228,7 +1265,7 @@ pub(crate) mod tests {
 
     impl View for PromptRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Message", "", &mut self.behind, 0, |_, _| {});
+            cx.text_edit("Message", "", &mut self.behind, false);
             if self.open {
                 let id = cx.ui().make_persistent_id("recorder-prompt");
                 crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
@@ -1252,7 +1289,7 @@ pub(crate) mod tests {
             harness.has_label("Prompt keys"),
             "recorder prompt contents render"
         );
-        audit_shot(&mut harness, "prompt-surface");
+        harness.audit_shot("prompt-surface");
         harness.type_into_label("Prompt keys", "abc");
         harness.run();
         assert_eq!(harness.state().prompt_text, "abc");
@@ -1407,7 +1444,7 @@ pub(crate) mod tests {
             harness.has_label("Choice A"),
             "the anchor opens the menu surface"
         );
-        audit_shot(&mut harness, "popup-surface");
+        harness.audit_shot("popup-surface");
         harness.click_label("Choice A");
         harness.run();
         assert_eq!(harness.state().picked, Some("a"));
@@ -1626,7 +1663,7 @@ pub(crate) mod tests {
                         assert!(area.contains_rect(*rect), "{what}: {rect:?}");
                     }
                     if hovers && spot == &egui::Align2::RIGHT_BOTTOM && !tall {
-                        audit_shot(&mut harness, &format!("edge-{kind:?}-{}", size.x));
+                        harness.audit_shot(&format!("edge-{kind:?}-{}", size.x));
                     }
                 }
             }
@@ -1663,7 +1700,6 @@ pub(crate) mod tests {
         framed: String,
         bare: String,
         several: Vec<String>,
-        hovered: Option<crate::PlaceRef>,
     }
 
     impl PickersRoot {
@@ -1686,11 +1722,11 @@ pub(crate) mod tests {
                 .collect();
             let (ui, mut rest) = cx.split();
             let slot = widgets::picker_slot(ui, &mut rest, "Slot", &self.slot, &options);
-            self.hovered = slot.hovered;
-            if let Some(wire) = slot.picked {
+            if let Some(wire) = slot {
                 self.slot = wire;
             }
-            if let Some(wire) = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options) {
+            let framed = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options);
+            if let Some(wire) = framed {
                 self.framed = wire;
             }
             let bare = widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options);
@@ -1711,7 +1747,6 @@ pub(crate) mod tests {
             framed: "barn".into(),
             bare: String::new(),
             several: Vec::new(),
-            hovered: None,
         }));
         harness.run_steps(3);
         harness
@@ -1730,7 +1765,7 @@ pub(crate) mod tests {
             for name in PickersRoot::NAMES {
                 assert!(harness.has_label(name), "{picker}: {name}");
             }
-            audit_shot(&mut harness, &format!("picker-{picker}"));
+            harness.audit_shot(&format!("picker-{picker}"));
             harness.type_into_label(&search, "f");
             harness.run_steps(2);
             assert!(!harness.has_label("Barn"), "{picker}: filtered");
@@ -1850,14 +1885,14 @@ pub(crate) mod tests {
         let mut harness = action_types([960.0, 1200.0]);
         let search = "Search action types";
         assert!(harness.label_is_focused(search));
-        audit_shot(&mut harness, "action-types");
+        harness.audit_shot("action-types");
         harness.type_into_label(search, "loo");
         harness.run_steps(3);
         assert!(harness.has_label("Control flow") && harness.has_label("Loop"));
         for gone in ["Mouse & Keyboard", "Detection", "Variables", "Wait", "If"] {
             assert!(!harness.has_label(gone), "{gone}");
         }
-        audit_shot(&mut harness, "action-types-searched");
+        harness.audit_shot("action-types-searched");
         harness.press_test_key(TestKey::Enter);
         harness.run_steps(3);
         let picked = harness.state().picked;
@@ -1865,7 +1900,7 @@ pub(crate) mod tests {
         assert!(!harness.has_label(search), "the pick closed it");
 
         let mut harness = action_types([360.0, 320.0]);
-        audit_shot(&mut harness, "action-types-small");
+        harness.audit_shot("action-types-small");
         harness.type_into_label(search, "zzz");
         harness.run_steps(3);
         assert!(harness.has_label_contains("No match for"));
@@ -1919,12 +1954,16 @@ pub(crate) mod tests {
 
     #[test]
     fn a_picker_tells_the_option_under_the_pointer() {
-        let mut harness = pickers();
-        harness.click_label("Slot");
-        harness.run_steps(3);
-        harness.hover_label("Field");
-        harness.run_steps(2);
-        assert_eq!(harness.state().hovered, PickersRoot::place("field"));
+        for picker in ["Slot", "Framed", "Bare"] {
+            let mut harness = pickers();
+            harness.click_label(picker);
+            harness.run_steps(3);
+            harness.hover_label("Field");
+            harness.run_steps(2);
+            let place = PickersRoot::place("field").expect("a place");
+            let told = harness.state().intents.last();
+            assert_eq!(told, Some(&Intent::Preview(place)), "{picker}");
+        }
     }
 
     /// A search whose list holds `names`.
@@ -1953,7 +1992,7 @@ pub(crate) mod tests {
         harness.run_steps(3);
         assert!(harness.has_label("Farm") && harness.has_label("Field"));
         assert!(!harness.has_label("Barn"));
-        audit_shot(&mut harness, "search-suggestions");
+        harness.audit_shot("search-suggestions");
         harness.press_test_key(TestKey::ArrowDown);
         harness.run_steps(2);
         harness.press_test_key(TestKey::Enter);
@@ -2115,7 +2154,7 @@ pub(crate) mod tests {
 
         harness.type_into_text_box("Tags", "Game Inventory Slots");
         harness.run_steps(4);
-        audit_shot(&mut harness, "section-popup");
+        harness.audit_shot("section-popup");
         let (long, long_box) = widths(&harness);
         assert!(long_box > empty_box, "the box grew: {long_box}");
         assert!(
@@ -2150,7 +2189,7 @@ pub(crate) mod tests {
         assert_eq!(global.top(), mouse.top(), "side by side: {first:?}");
         harness.run_steps(20);
         assert_eq!(pairs(&harness), first);
-        audit_shot(&mut harness, "section-popup-columns");
+        harness.audit_shot("section-popup-columns");
     }
 
     struct TooltipRoot;
@@ -2189,7 +2228,7 @@ pub(crate) mod tests {
             rect[3] - rect[1] > 10.0,
             "pill has its measured height: {rect:?}"
         );
-        audit_shot(&mut harness, "pill");
+        harness.audit_shot("pill");
     }
 
     struct SpinnerRoot;
@@ -2220,24 +2259,7 @@ pub(crate) mod tests {
             delay <= std::time::Duration::from_millis(50),
             "an animated spinner keeps scheduling repaints, got {delay:?}"
         );
-        audit_shot(&mut harness, "spinner");
-    }
-
-    /// Keep this fixture's screenshot as an audit scene when asked
-    /// (`SQYRE_AUDIT=1`; rendering needs a GPU adapter, so it
-    /// is opt-in like the old layout audit). The scene list is the
-    /// fixtures named for the maps: macros-page,
-    /// prompt/popup/window/tooltip surfaces, pill, spinner,
-    /// search-row, form-image-search.
-    fn audit_shot<A: App>(harness: &mut Harness<A>, name: &str) {
-        if crate::env::audit_requested() {
-            let kept =
-                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/audit");
-            std::fs::create_dir_all(&kept).expect("audit dir");
-            harness
-                .screenshot(&kept.join(format!("{name}.png")))
-                .expect("scene renders");
-        }
+        harness.audit_shot("spinner");
     }
 
     /// A form over one saved value (the walk's `cx.form`).
@@ -2362,7 +2384,7 @@ pub(crate) mod tests {
             harness.run_steps(2);
             assert_form_labels(&mut harness, &expected, &format!("{ty:?}"));
             if *ty == ActionType::ImageSearch {
-                audit_shot(&mut harness, "form-image-search");
+                harness.audit_shot("form-image-search");
             }
         }
     }
@@ -2496,7 +2518,7 @@ pub(crate) mod tests {
                     }
                 }
                 if name == "Overlay button" {
-                    audit_shot(&mut harness, &format!("form-overlay-button-{width}"));
+                    harness.audit_shot(&format!("form-overlay-button-{width}"));
                 }
                 let pairs = pair_frames(&harness);
                 for (index, pair) in pairs.iter().enumerate() {
@@ -2545,7 +2567,7 @@ pub(crate) mod tests {
                 tops.dedup();
                 assert_eq!(tops.len(), lines, "lines at {width}: {tops:?}");
             }
-            audit_shot(&mut harness, &format!("form-prompt-{width}"));
+            harness.audit_shot(&format!("form-prompt-{width}"));
         }
     }
 
@@ -2622,7 +2644,7 @@ pub(crate) mod tests {
                     "a pair fills its columns: {pair:?}"
                 );
             }
-            audit_shot(&mut harness, &format!("form-columns-{width}"));
+            harness.audit_shot(&format!("form-columns-{width}"));
         }
     }
 
@@ -2708,7 +2730,7 @@ pub(crate) mod tests {
         assert_eq!(others(&harness), before);
         let typed = field_pair_frame(&harness, "Left").expect("its pair");
         assert!(typed.width() < column_step() * 5.0, "{typed:?}");
-        audit_shot(&mut harness, "form-columns-typed");
+        harness.audit_shot("form-columns-typed");
     }
 
     /// Every action's and every saved entity's fields have icons
@@ -2811,7 +2833,7 @@ pub(crate) mod tests {
             harness.has_label("New things"),
             "New sits in the search row"
         );
-        audit_shot(&mut harness, "search-row");
+        harness.audit_shot("search-row");
 
         harness.click_label("Sorted things A to Z");
         harness.run_steps(2);
@@ -3400,7 +3422,7 @@ pub(crate) mod tests {
             1,
             "geometry fields render"
         );
-        audit_shot(&mut harness, "mask-editor");
+        harness.audit_shot("mask-editor");
     }
 
     struct ImageViewRoot {
@@ -3440,7 +3462,7 @@ pub(crate) mod tests {
         // Wheel zoom itself is unit-tested against a raw context in
         // image_view.rs (the harness input plumbing does not carry
         // a synthetic wheel through); here the widget renders.
-        audit_shot(&mut harness, "image-view");
+        harness.audit_shot("image-view");
     }
 
     struct MatchCheckRoot {
@@ -3508,7 +3530,7 @@ pub(crate) mod tests {
         harness.run_steps(1);
         let hover = harness.state().state.hover().expect("hover probes a score");
         assert!(hover.passes, "the centre pools the passing peak");
-        audit_shot(&mut harness, "match-check");
+        harness.audit_shot("match-check");
     }
 
     /// Canvas-point for recorded `(x, y)` inside a labelled canvas
@@ -3674,7 +3696,7 @@ pub(crate) mod tests {
         };
         let start = egui::Rect::from_two_pos(at(800, 400), at(1200, 600));
         near(outline(&mut harness), start);
-        audit_shot(&mut harness, "search-area-close-up");
+        harness.audit_shot("search-area-close-up");
 
         let event = |harness: &mut Harness<TestApp<SearchAreaRoot>>, event: egui::Event| {
             harness.inner.input_mut().events.push(event);
@@ -3723,7 +3745,7 @@ pub(crate) mod tests {
         assert_eq!(area.left_x, ScalarValue::Int(30), "body drag moved right");
         assert_eq!(area.right_x, ScalarValue::Int(90));
         assert_eq!(area.top_y, ScalarValue::Int(20), "no vertical move");
-        audit_shot(&mut harness, "search-area-editor");
+        harness.audit_shot("search-area-editor");
     }
 
     struct PointRoot {
@@ -3777,8 +3799,9 @@ pub(crate) mod tests {
 
     impl View for PlacesRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let (ui, mut rest) = cx.split();
             for option in &self.options {
-                cx.option_row_outcome(option, false);
+                crate::widgets::combo::option_row(ui, &mut rest, option, false);
             }
             cx.place_text("Member", self.options[0].place.as_ref());
             cx.form(&mut self.action);
@@ -3911,7 +3934,7 @@ pub(crate) mod tests {
         harness.run_steps(2);
         assert!(harness.has_label("400×200 px"));
         assert_eq!(pictured_boxes(&mut harness, "Game~Zone"), 1, "the area");
-        audit_shot(&mut harness, "area-tooltip");
+        harness.audit_shot("area-tooltip");
         harness.hover_label("Game~Zone@1,1-1,2");
         harness.run();
         let boxes = pictured_boxes(&mut harness, "Game~Zone@1,1-1,2");
@@ -3931,12 +3954,12 @@ pub(crate) mod tests {
             harness.run();
             assert!(harness.has_label("1000, 500"), "{spot}");
         }
-        audit_shot(&mut harness, "point-tooltip");
+        harness.audit_shot("point-tooltip");
 
         harness.hover_label("Wait");
         harness.run();
         assert!(harness.has_label("1000, 500") && harness.has_label("400×200 px"));
-        audit_shot(&mut harness, "action-places-tooltip");
+        harness.audit_shot("action-places-tooltip");
     }
 
     /// The box around a place goes out and comes back, in a tooltip as in
@@ -4015,7 +4038,7 @@ pub(crate) mod tests {
             harness.run_steps(2);
         };
         open(&mut harness);
-        audit_shot(&mut harness, "monitor-list");
+        harness.audit_shot("monitor-list");
         assert!(harness.has_label("Monitor 1 (1920×1080)"));
         harness.click_label("Monitor 2 (2560×1440)");
         harness.run_steps(2);
@@ -4029,7 +4052,7 @@ pub(crate) mod tests {
     fn a_point_is_placed_on_the_screen_shown_close_up() {
         use sqyre_domain::ScalarValue;
         let (mut harness, rect) = point_harness((1000, 500), (1920, 1080));
-        audit_shot(&mut harness, "point-close-up");
+        harness.audit_shot("point-close-up");
         let screens = |harness: &Harness<TestApp<PointRoot>>| {
             let shapes = harness.inner.output().shapes.iter();
             shapes
@@ -4152,7 +4175,7 @@ pub(crate) mod tests {
             _ => None,
         };
         assert_eq!(selected, Some(6), "drag unioned rows 1-2, cols 1-3");
-        audit_shot(&mut harness, "cells-canvas");
+        harness.audit_shot("cells-canvas");
     }
 
     /// A ForEachCell form over Game~Grid (3x4 at 200x100) with the
@@ -4413,7 +4436,7 @@ pub(crate) mod tests {
             harness.has_label("Tip text"),
             "hovering the anchor shows its tooltip"
         );
-        audit_shot(&mut harness, "tooltip-surface");
+        harness.audit_shot("tooltip-surface");
 
         // A tooltip never pins (surfaces.md): clicking the anchor does
         // not latch it open once the pointer leaves.
@@ -4458,7 +4481,7 @@ pub(crate) mod tests {
     impl View for LeafList {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut text = String::from("value");
-            cx.text_edit(self.0, "", &mut text, 0, |_, _| {});
+            cx.text_edit(self.0, "", &mut text, false);
         }
     }
 
@@ -4471,14 +4494,7 @@ pub(crate) mod tests {
         }));
         harness.run();
         assert!(harness.has_label("Value"));
-        if crate::env::audit_requested() {
-            let kept =
-                std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/audit");
-            std::fs::create_dir_all(&kept).expect("audit dir");
-            harness
-                .screenshot(&kept.join("right-panel.png"))
-                .expect("renders");
-        }
+        harness.audit_shot("right-panel");
     }
 
     /// Declaration order must not matter: the derive shows placed
@@ -4556,7 +4572,7 @@ pub(crate) mod tests {
 
     impl View for SlashRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Name", "", &mut self.name, 0, |_, _| {});
+            cx.text_edit("Name", "", &mut self.name, false);
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
             cx.search_row(
                 "things",
@@ -4932,7 +4948,7 @@ pub(crate) mod tests {
         }
         harness.press_test_key(TestKey::Escape);
         harness.run_steps(3);
-        audit_shot(&mut harness, &format!("tags-{label}"));
+        harness.audit_shot(&format!("tags-{label}"));
         let typed = spell(&harness.state().value);
         harness.click_label("Remove +Big Farm");
         harness.run_steps(2);
@@ -5076,7 +5092,7 @@ pub(crate) mod tests {
         };
         let mut harness = Harness::with_size(form_app(meta), [900.0, 500.0]);
         harness.run_steps(3);
-        audit_shot(&mut harness, "hotkey-keys");
+        harness.audit_shot("hotkey-keys");
         let entries = harness
             .inner
             .query_all_by_role(egui::accesskit::Role::TextInput)

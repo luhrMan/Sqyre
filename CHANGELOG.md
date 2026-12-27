@@ -29,6 +29,8 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Changed
 
+- An item's icon variants show as a grid of icons. The field under them names the selected one: type there and press Enter to rename it, or pick Rename in its right-click menu.
+- A running macro's Prompt asks with the same searchable pickers as everywhere else, and shows the items you picked as icons.
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
 - Every field in a form is marked by an icon for what it does; point at it for its name and help.
 - Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.

@@ -3,6 +3,7 @@
 
 use crate::macros::recording::Review;
 use crate::startup::IntroItem;
+use sqyre_domain::{CoordRef, ItemRef, PromptQuestionKind};
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, ClipboardPress, Command, ImageViewState, Intent, Path,
     RefOption, Segment, ShowCx, View, ZoomPress,
@@ -54,12 +55,18 @@ pub enum ChooserRow {
 }
 
 /// One run Prompt question as painted: its label, its variable,
-/// its kind's picker over `options`.
+/// its kind's picker over `options`, the items `picked` for it.
 pub struct PromptDisplayQuestion {
     pub label: String,
     pub variable: String,
-    pub kind: sqyre_domain::PromptQuestionKind,
+    pub kind: PromptQuestionKind,
     pub options: Vec<RefOption>,
+    pub picked: std::sync::Arc<[sqyre_ui::TargetGroup]>,
+}
+
+/// The items that an item question's `answer` names, one a line.
+pub fn answered_items(answer: &str) -> Vec<ItemRef> {
+    answer.lines().map(ItemRef::parse).collect()
 }
 
 /// A prompt that asks between ways to go ahead: Enter picks the first,
@@ -247,9 +254,8 @@ fn show_intro(cx: &mut ShowCx<'_>, items: &[IntroItem]) {
 }
 
 /// The run Prompt surface (waiting-actions.md): one section per
-/// question, each painting its kind's picker over the catalog
-/// options the app derived at ask time; Confirm only once every
-/// question has a non-empty answer.
+/// question (`AnswerView`); Confirm only once every question has a
+/// non-empty answer.
 pub struct RunPromptView<'a> {
     pub message: String,
     pub questions: &'a [PromptDisplayQuestion],
@@ -260,9 +266,75 @@ pub struct RunPromptView<'a> {
     pub fresh: bool,
 }
 
+/// One question of a run's Prompt: a text field, or its kind's picker over
+/// the catalog options the app derived at ask time. A changed answer is
+/// edited at the question's `prompt-answer`.
+struct AnswerView<'a> {
+    index: usize,
+    question: &'a PromptDisplayQuestion,
+    answer: &'a mut String,
+    /// Its text field takes the keyboard.
+    focus: bool,
+}
+
+impl View for AnswerView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let Self {
+            question, answer, ..
+        } = self;
+        let label = if question.label.trim().is_empty() {
+            format!("Question {}", self.index + 1)
+        } else {
+            question.label.clone()
+        };
+        cx.text(&label);
+        cx.variable_line("→", &question.variable, "");
+        let options = &question.options;
+        let changed = match question.kind {
+            PromptQuestionKind::Text => {
+                let name = format!("Answer for {label}");
+                cx.focused_text_edit(&name, answer, self.focus)
+            }
+            PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
+                let picked = cx.answer_choice(&label, answer, options);
+                picked.map(|wire| **answer = wire).is_some()
+            }
+            PromptQuestionKind::SearchArea => {
+                let area = answer.split_once('@').map_or(&***answer, |(area, _)| area);
+                // The same area again keeps its cells.
+                let picked = cx.answer_choice(&label, area, options);
+                let other = picked.filter(|wire| wire != area);
+                let picked = other.map(|wire| **answer = wire).is_some();
+                let mut area = CoordRef::parse(answer);
+                let cells = cx.cells_field(&mut area);
+                if cells {
+                    // With no cell left it is the whole area.
+                    if let CoordRef::Entity(target) = &mut area {
+                        target.cells.take_if(|cells| cells.is_empty());
+                    }
+                    **answer = area.to_wire();
+                }
+                picked || cells
+            }
+            PromptQuestionKind::Item => {
+                let mut items = answered_items(answer);
+                let changed = cx.items_choice(&label, options, &question.picked, &mut items);
+                if changed {
+                    let lines: Vec<String> = items.iter().map(ItemRef::to_wire).collect();
+                    **answer = lines.join("\n");
+                }
+                changed
+            }
+        };
+        if changed {
+            let answer = cx.child_path(Segment::Field("prompt-answer"));
+            cx.intent(Intent::Edited(answer));
+        }
+    }
+}
+
 impl RunPromptView<'_> {
     fn show_body(&mut self, cx: &mut ShowCx<'_>) {
-        use sqyre_domain::{CoordRef, PromptQuestionKind};
         let title = if self.message.trim().is_empty() {
             "Prompt".to_string()
         } else {
@@ -274,63 +346,15 @@ impl RunPromptView<'_> {
             .iter()
             .position(|question| question.kind == PromptQuestionKind::Text);
         cx.scroll_to_fit(|cx| {
-            for (index, question) in self.questions.iter().enumerate() {
-                let label = if question.label.trim().is_empty() {
-                    format!("Question {}", index + 1)
-                } else {
-                    question.label.clone()
+            let asked = self.questions.iter().zip(&mut *self.answers);
+            for (index, (question, answer)) in asked.enumerate() {
+                let mut view = AnswerView {
+                    index,
+                    question,
+                    answer,
+                    focus: self.fresh && first_text == Some(index),
                 };
-                cx.text(&label);
-                cx.variable_line("→", &question.variable, "");
-                let answer = &mut self.answers[index];
-                match question.kind {
-                    PromptQuestionKind::Text => {
-                        let name = format!("Answer for {label}");
-                        cx.focused_text_edit(
-                            &name,
-                            answer,
-                            self.fresh && first_text == Some(index),
-                        );
-                    }
-                    PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
-                        for option in &question.options {
-                            if cx
-                                .option_row_outcome(option, *answer == option.wire)
-                                .clicked
-                            {
-                                *answer = option.wire.clone();
-                            }
-                        }
-                    }
-                    PromptQuestionKind::SearchArea => {
-                        for option in &question.options {
-                            let base = answer.split_once('@').map_or(&**answer, |(base, _)| base);
-                            if cx.option_row_outcome(option, base == option.wire).clicked {
-                                *answer = option.wire.clone();
-                            }
-                        }
-                        let mut area = CoordRef::parse(answer);
-                        if cx.cells_field(Segment::Index(index), &mut area) {
-                            // With no cell left it is the whole area.
-                            if let CoordRef::Entity(target) = &mut area {
-                                target.cells.take_if(|cells| cells.is_empty());
-                            }
-                            *answer = area.to_wire();
-                        }
-                    }
-                    PromptQuestionKind::Item => {
-                        let holds =
-                            |option: &RefOption| answer.lines().any(|line| line == option.wire);
-                        if let Some(option) = cx.option_grid(&question.options, holds) {
-                            let mut lines: Vec<&str> =
-                                answer.lines().filter(|line| *line != option.wire).collect();
-                            if !holds(option) {
-                                lines.push(&option.wire);
-                            }
-                            *answer = lines.join("\n");
-                        }
-                    }
-                }
+                cx.show_child(Segment::Index(index), &mut view);
             }
         });
         let ready = self.answers.len() == self.questions.len()
@@ -762,7 +786,7 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
             cx.place_row(&point.place, |cx| {
                 cx.horizontal(|cx| {
                     cx.text(&format!("Point {}", index + 1));
-                    cx.text_edit("Point name", "", &mut point.name, 0, |_, _| {});
+                    cx.text_edit("Point name", "", &mut point.name, false);
                 });
             });
             if let Some(near) = &mut point.near {

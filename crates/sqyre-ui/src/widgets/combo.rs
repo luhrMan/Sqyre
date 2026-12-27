@@ -11,6 +11,7 @@ use super::icon_grid;
 use super::temp::{set_temp_state, temp_state};
 use crate::surface;
 use crate::view::{RefOption, Rest};
+use crate::Intent;
 
 /// What a searchable popup keeps while it is open.
 #[derive(Clone, Default)]
@@ -220,17 +221,10 @@ pub(super) fn keep_width(ui: &mut egui::Ui, width: f32) {
     ui.set_width(width.min(ui.available_width()));
 }
 
-/// What a picker's popup did this frame.
-#[derive(Default)]
-pub(crate) struct Picked {
-    /// The wire text of the option picked.
-    pub picked: Option<String>,
-    /// The place that the option under the pointer names.
-    pub hovered: Option<crate::PlaceRef>,
-}
-
 /// The popup of a picker hanging from its button `anchor`: `options` as
-/// searchable rows, the one `current` stands for marked. A pick closes it.
+/// searchable rows, the one `current` stands for marked. A pick closes it
+/// and returns its wire text. The place that the option under the pointer
+/// names is outlined on the desktop.
 fn picker_popup(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
@@ -238,7 +232,7 @@ fn picker_popup(
     label: &str,
     current: &str,
     options: &[RefOption],
-) -> Picked {
+) -> Option<String> {
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let mut hovered = None;
     let mut picked = None;
@@ -270,7 +264,10 @@ fn picker_popup(
         set_temp_state(ui.ctx(), id, hovered.clone());
         ui.ctx().request_repaint();
     }
-    Picked { picked, hovered }
+    if let Some(place) = hovered {
+        rest.intents.push(Intent::Preview(place));
+    }
+    picked
 }
 
 /// The picker as a bare trailing icon slot beside a text editor:
@@ -282,7 +279,7 @@ pub(crate) fn picker_slot(
     label: &str,
     current: &str,
     options: &[RefOption],
-) -> Picked {
+) -> Option<String> {
     let anchor = super::icon_response(ui, super::icon::glyph::MAGNIFYING_GLASS.into(), label);
     picker_popup(ui, rest, &anchor, label, current, options)
 }
@@ -297,8 +294,7 @@ fn picker_button_text(current: &str) -> String {
 }
 
 /// A picker entry: a button naming the current choice, by its label or its
-/// wire text (or "Not set"), opening its options. Returns the picked wire
-/// text.
+/// wire text (or "Not set"), opening its options.
 pub(crate) fn picker(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
@@ -376,8 +372,8 @@ fn picker_sized(
     framed: bool,
 ) -> Option<String> {
     let button = picker_button(ui, label, current, framed);
-    let picked = picker_popup(ui, rest, &button, label, current, options).picked;
-    let chosen = options.iter().find(|option| option.wire == current);
+    let picked = picker_popup(ui, rest, &button, label, current, options);
+    let chosen = options.iter().find(|option| is_current(option, current));
     let place = chosen.and_then(|option| option.place.as_ref());
     super::place_tip::place_tip(ui, rest, &button, place);
     picked

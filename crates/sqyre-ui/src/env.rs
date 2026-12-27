@@ -2,7 +2,7 @@
 //! environment (the clippy ban sends every other site here).
 
 /// Whether audit-scene screenshots are kept (`SQYRE_AUDIT`).
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 #[expect(
     clippy::disallowed_methods,
     reason = "the crate env module is the one place that reads the environment"

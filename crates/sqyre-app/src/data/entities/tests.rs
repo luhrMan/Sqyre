@@ -2,17 +2,20 @@
 
 use sqyre_domain::{kind, EntityName, Item, MacroMeta, NameKey};
 use sqyre_persist::{InProgram, Op};
+use sqyre_ui::test::{Harness, TestKey};
 use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::data::draft::DataDraft;
 use crate::data::entities::DataTarget;
 use crate::data::DataEdits;
 use crate::test_support::{
-    commit_bound_program, commit_program, data_view, edit_data, find_file, fixture_app,
-    open_data_editor, program_named, tagged_macro,
+    answer, commit_bound_program, commit_item, commit_program, commit_variant, data_view,
+    edit_data, find_file, fixture_app, open_data_editor, program_named, tagged_macro,
+    ONE_PIXEL_PNG,
 };
 use crate::view::data::{program_path, DataFormBody, DataSelection, DataTab};
 use crate::view::PageKind;
+use crate::SqyreApp;
 
 #[test]
 fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
@@ -182,153 +185,181 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     assert!(icon.is_file(), "undo brought the file back");
 }
 
-/// An icon variant is renamed from its row menu (entities.md):
-/// the menu's Rename opens the inline editor, its Rename commits,
-/// and the variant's file follows.
-#[test]
-fn data_editor_variant_renames_from_its_row_menu() {
-    use sqyre_persist::{InItem, PngImage};
+/// The Data Editor on Bag's form, which has the icons Original, Gold and
+/// Silver, with their variants as targets.
+fn bag_with_three_icons() -> (Harness<SqyreApp>, [DataTarget; 3], tempfile::TempDir) {
     let (mut app, dir) = fixture_app();
-    let program_id = commit_program(&mut app, "Game");
-    let program_target = app
-        .core
-        .library
-        .handle
-        .library()
-        .target::<kind::Program>(program_id)
-        .expect("program target");
-    assert!(app.core.commit(
-        vec![Op::create::<Item>(
-            InProgram {
-                program: program_target,
-                at: (),
-                name: EntityName::<kind::Item>::new("Bag"),
-            },
-            Item::default(),
-        )],
-        &Path::root()
-    ));
-    app.refresh_derived();
-    let (bag_id, bag_target) = {
-        let library = app.core.library.handle.library().clone();
-        let (_, program) = library.programs().by_id(program_id).expect("Game");
-        let (id, _, _) = program
-            .items
-            .entries()
-            .find(|(_, name, _)| name.as_str() == "Bag")
-            .expect("Bag made");
-        (id, library.target::<kind::Item>(id).expect("item target"))
-    };
-    for (name, bytes) in [
-        ("Original", b"one".as_slice()),
-        ("Gold", b"gold".as_slice()),
+    let game = commit_program(&mut app, "Game");
+    let bag = commit_item(&mut app, game, "Bag");
+    let names = ["Original", "Gold", "Silver"];
+    for name in names {
+        commit_variant(&mut app, bag, name, &ONE_PIXEL_PNG);
+    }
+    let library = app.core.library.handle.library();
+    let held = library.variants(bag).expect("Bag's icons");
+    let targets = names.map(|name| {
+        let id = held.id(&NameKey::of(name)).expect("committed");
+        DataTarget::Variant(game, bag, id)
+    });
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    for label in ["Data Editor", "Game", "Items", "Bag"] {
+        harness.click_label(label);
+        harness.run_steps(2);
+    }
+    (harness, targets, dir)
+}
+
+fn shown_variant(harness: &mut Harness<SqyreApp>) -> (Option<DataTarget>, String) {
+    let app = harness.state_mut();
+    let text = data_view(app).form.variant_name.0.clone();
+    (app.data.variant(), text)
+}
+
+/// Each icon variant is a cell named for it; a click or an arrow key selects
+/// one, and the field under the grid has its name (`lists.md`,
+/// `entities.md`).
+#[test]
+fn an_items_icon_variants_are_a_grid_with_the_selected_ones_name_under_it() {
+    let (mut harness, [original, gold, silver], _dir) = bag_with_three_icons();
+    let cells = ["Original", "Gold", "Silver"].map(|name| {
+        let cell = harness.label_rect(name).expect("a cell");
+        assert_eq!(cell[2] - cell[0], cell[3] - cell[1], "{name} is square");
+        cell
+    });
+    let [original_cell, gold_cell, _] = cells;
+    assert_eq!(
+        original_cell[1], gold_cell[1],
+        "they share a row: {cells:?}"
+    );
+    // They stand in the order of their names, so Gold is the first.
+    let named = (Some(gold), "Gold".to_string());
+    assert_eq!(shown_variant(&mut harness), named, "as the item opens");
+    harness.click_label("Original");
+    harness.run_steps(2);
+    let named = (Some(original), "Original".to_string());
+    assert_eq!(shown_variant(&mut harness), named);
+    harness.audit_shot("item-variants");
+    harness.click_label("Gold");
+    harness.run_steps(2);
+    let named = (Some(gold), "Gold".to_string());
+    assert_eq!(shown_variant(&mut harness), named);
+    let [_, _, _, below] = harness.label_rect("Gold").expect("a cell");
+    let field = harness.text_box_rect("Variant name");
+    assert!(field[1] >= below, "the name is under the grid");
+
+    harness.focus_label("Gold");
+    for (key, onto) in [
+        (TestKey::ArrowRight, original),
+        (TestKey::ArrowRight, silver),
+        (TestKey::ArrowUp, gold),
     ] {
-        assert!(app.core.commit(
-            vec![Op::create::<PngImage>(
-                InItem {
-                    item: bag_target,
-                    name: EntityName::<kind::Variant>::new(name),
-                    overwrite: false,
-                },
-                PngImage::png(bytes.to_vec()),
-            )],
-            &Path::root()
-        ));
+        harness.press_test_key(key);
+        harness.run_steps(2);
+        assert_eq!(shown_variant(&mut harness).0, Some(onto));
     }
-    app.refresh_derived();
-    let gold_id = app
-        .core
-        .library
-        .handle
-        .library()
-        .variants(bag_id)
-        .and_then(|variants| {
-            variants
-                .entries()
-                .find(|(_, name, _)| name.as_str() == "Gold")
-        })
-        .map(|(id, _, ())| id)
-        .expect("Gold variant");
-    let variant_path = DataTarget::Variant(program_id, bag_id, gold_id).path();
-    let gold_file = dir.path().join("data/images/icons/Game/Bag~Gold.png");
-    assert!(gold_file.is_file(), "Gold's file written by the commits");
+}
 
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
-    harness.click_label("Game");
-    harness.run_steps(2);
-    harness.click_label("Items");
-    harness.run_steps(2);
-    harness.click_label("Bag");
-    harness.run_steps(2);
-    assert!(
-        harness.has_label("Icon variants"),
-        "the item form shows variants"
-    );
-    harness.secondary_click_largest_label_containing("Gold");
-    harness.run_steps(2);
-    assert!(harness.has_label("Rename"), "the row menu offers Rename");
+fn library(harness: &Harness<SqyreApp>) -> &sqyre_persist::Library {
+    harness.state().core.library.handle.library()
+}
 
-    // The menu's Rename only opens the inline editor; Enter in it
-    // commits.
-    {
-        let state = harness.state_mut();
-        state.apply(vec![Intent::Run(variant_path.clone(), Command::Rename)]);
-    }
+/// Rename in a variant's menu selects it and puts the keyboard in the name
+/// field, all of the name selected; Enter there renames it, and its file
+/// follows (`entities.md`).
+#[test]
+fn a_variants_menu_rename_goes_to_its_name_field() {
+    let (mut harness, [_, gold, _], dir) = bag_with_three_icons();
+    let icons = dir.path().join("data/images/icons/Game");
+    assert!(icons.join("Bag~Gold.png").is_file(), "written");
+    harness.secondary_click_label("Gold");
+    harness.run_steps(3);
+    harness.click_button_label("Rename");
+    harness.run_steps(3);
+    let named = (Some(gold), "Gold".to_string());
+    assert_eq!(shown_variant(&mut harness), named);
+    // The whole name is selected, so what is typed takes its place.
+    harness.type_text("Shiny");
     harness.run_steps(2);
-    assert!(
-        harness.has_label("Variant name"),
-        "the inline rename editor opened"
-    );
-    data_view(harness.state_mut()).form.renaming.text.clear();
-    harness.run_steps(1);
-    harness.type_into_text_box("Variant name", "Shiny");
-    harness.run_steps(1);
-    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    let typed = (Some(gold), "Shiny".to_string());
+    assert_eq!(shown_variant(&mut harness), typed);
+    assert_eq!(gold.name(library(&harness)).as_deref(), Some("Gold"));
+    harness.press_test_key(TestKey::Enter);
     harness.run_steps(2);
-    let state = harness.state();
-    let variants = state
-        .core
-        .library
-        .handle
-        .library()
-        .variants(bag_id)
-        .expect("variants");
-    let names: Vec<String> = variants
-        .iter()
-        .map(|(name, ())| name.as_str().to_string())
-        .collect();
-    assert!(
-        names.iter().any(|n| n == "Shiny") && !names.iter().any(|n| n == "Gold"),
-        "Gold renamed to Shiny: {names:?}"
-    );
-    assert!(!gold_file.is_file(), "the old file left");
-    assert!(
-        dir.path()
-            .join("data/images/icons/Game/Bag~Shiny.png")
-            .is_file(),
-        "the file followed the rename"
-    );
+    assert_eq!(gold.name(library(&harness)).as_deref(), Some("Shiny"));
+    assert!(!icons.join("Bag~Gold.png").is_file(), "the old file left");
+    assert!(icons.join("Bag~Shiny.png").is_file(), "its file followed");
+    assert!(!harness.state().any_unsaved());
 
-    // The item's own name field renames on Enter too.
+    // Enter in the item's own name renames the item, with a variant shown.
     data_view(harness.state_mut()).form.name.clear();
-    harness.run_steps(1);
     harness.type_into_text_box("Name", "Sack");
     harness.run_steps(1);
-    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.press_test_key(TestKey::Enter);
     harness.run_steps(2);
-    let library = harness.state().core.library.handle.library();
+    let app = harness.state();
+    let item = app.data.entity().expect("still selected");
+    let name = crate::data::entities::selection_name(library(&harness), item);
+    assert_eq!(name.as_deref(), Some("Sack"));
+}
+
+/// Original keeps its name: neither its menu nor Enter in the field renames
+/// it (`entities.md`).
+#[test]
+fn an_original_icon_keeps_its_name() {
+    let (mut harness, [original, gold, _], _dir) = bag_with_three_icons();
+    harness.click_label("Original");
+    harness.run_steps(2);
+    harness.type_into_text_box("Variant name", "Other");
+    harness.run_steps(1);
+    harness.press_test_key(TestKey::Enter);
+    harness.run_steps(2);
+    assert_ne!(shown_variant(&mut harness).1, "Original", "it was typed");
     assert_eq!(
-        crate::data::entities::selection_name(
-            library,
-            crate::view::data::DataSelection::Item(bag_id)
-        )
-        .as_deref(),
-        Some("Sack"),
-        "Enter in the name field renamed the item"
+        original.name(library(&harness)).as_deref(),
+        Some("Original")
     );
+    let app = harness.state_mut();
+    assert!(!app.command_enabled(&original.path(), Command::Rename));
+    app.data.drop_edits(&app.core, DataEdits::VariantName);
+    app.apply(vec![
+        Intent::Select(gold.path()),
+        Intent::Run(original.path(), Command::Rename),
+    ]);
+    let shown = (Some(gold), "Gold".to_string());
+    assert_eq!(shown_variant(&mut harness), shown, "nothing was asked for");
+}
+
+/// A name typed for one icon variant is asked about before another is
+/// selected, by a click or by Rename in its menu (`fields.md`); a taken one
+/// asks which to keep.
+#[test]
+fn an_icon_variants_typed_name_is_asked_about() {
+    use crate::unsaved::Answer;
+    let (mut harness, [original, gold, silver], _dir) = bag_with_three_icons();
+    let app = harness.state_mut();
+    app.apply(vec![Intent::Select(gold.path())]);
+    let kept = |app: &mut SqyreApp| data_view(app).form.variant_name.0.clone();
+    *data_view(app).form.variant_name.0 = "Shiny".into();
+    app.apply(vec![Intent::Select(original.path())]);
+    assert!(app.leaving.is_some() && app.data.variant() == Some(gold));
+    answer(app, Answer::Cancel);
+    assert_eq!(kept(app), "Shiny");
+
+    app.apply(vec![Intent::Run(silver.path(), Command::Rename)]);
+    assert!(app.leaving.is_some() && app.data.variant() == Some(gold));
+    answer(app, Answer::Save);
+    app.refresh_derived();
+    let held = app.core.library.handle.library();
+    assert_eq!(gold.name(held).as_deref(), Some("Shiny"));
+    assert_eq!(app.data.variant(), Some(silver), "then on to the other");
+    let shown = data_view(app).form.variant_name;
+    assert_eq!((shown.0.as_str(), shown.1), ("Silver", true));
+
+    *data_view(app).form.variant_name.0 = "shiny".into();
+    let enter = sqyre_ui::Segment::Field("variant-rename");
+    app.apply(vec![Intent::Edited(silver.path().child(enter))]);
+    assert!(app.pending_replace.is_some(), "the name is taken");
 }
 
 #[test]

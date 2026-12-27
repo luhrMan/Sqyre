@@ -8,14 +8,12 @@ use sqyre_persist::Draft;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, HeatmapStampMap, ImageKind, ImageView, ImageViewState, Intent,
     MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, ProcessIconView,
-    RefOption, RowRenameEvent, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View,
-    WindowPickerView,
+    RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
-use crate::name_edit::NameEdit;
 
-use super::{draft_form, follow_rename, CHANGE_BLOCKED};
+use super::{draft_form, CHANGE_BLOCKED};
 
 /// One Data Editor tab (`shell.md`): Programs, one tab per
 /// program-entity kind, then the two tools.
@@ -559,23 +557,54 @@ impl DataCenterView<'_> {
     }
 }
 
-/// The name row every form of the Data Editor leads with: the name as
-/// text, which Enter renames (`entities.md`). Renaming is an op, not a
-/// field edit (the name is the entity's key, not a field).
+/// The name row every form of the Data Editor leads with, and the one under
+/// an item's icon variants: the name as text, which Enter renames
+/// (`entities.md`). Renaming is an op, not a field edit (the name is the
+/// entity's key, not a field).
 pub struct NameRowView<'a> {
+    label: &'static str,
     pub text: &'a mut String,
     /// Where Rename is commanded (the entity's path).
     pub path: Path,
     /// Whether Rename may run (the app's enablement table).
     pub rename_enabled: bool,
+    /// The field that typing edits.
+    edited: Segment,
+    /// What Enter asks for.
+    enter: Intent,
+    /// It was just asked for, so it takes the keyboard.
+    asked_for: bool,
 }
 
 impl<'a> NameRowView<'a> {
     pub fn new(text: &'a mut String, path: Path, rename_enabled: bool) -> Self {
         Self {
+            label: "Name",
             text,
+            enter: Intent::Run(path.clone(), Command::Rename),
             path,
             rename_enabled,
+            edited: Segment::Field("entity-name"),
+            asked_for: false,
+        }
+    }
+
+    /// The name of the icon variant at `path`. Rename in its menu asks for
+    /// this field, so Enter in it is told apart.
+    pub fn of_variant(
+        text: &'a mut String,
+        path: Path,
+        rename_enabled: bool,
+        asked_for: bool,
+    ) -> Self {
+        Self {
+            label: "Variant name",
+            text,
+            enter: Intent::Edited(path.child(Segment::Field("variant-rename"))),
+            path,
+            rename_enabled,
+            edited: Segment::Field("variant-name"),
+            asked_for,
         }
     }
 }
@@ -583,15 +612,13 @@ impl<'a> NameRowView<'a> {
 impl View for NameRowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let help = super::rename_help(self.rename_enabled);
-        cx.text_edit("Name", help, &mut *self.text, 0, |cx, entry| {
-            if entry.changed {
-                let path = cx.child_path(Segment::Field("entity-name"));
-                cx.intent(Intent::Edited(path));
-            }
-            if entry.submitted && self.rename_enabled {
-                cx.intent(Intent::Run(self.path.clone(), Command::Rename));
-            }
-        });
+        let entry = cx.text_edit(self.label, help, self.text, self.asked_for);
+        if entry.changed {
+            cx.intent(Intent::Edited(cx.child_path(self.edited)));
+        }
+        if entry.submitted && self.rename_enabled {
+            cx.intent(self.enter.clone());
+        }
     }
 }
 
@@ -757,7 +784,7 @@ impl View for ScreenCapView<'_> {
                 );
             });
         });
-        cx.text_edit("Picture name", "", &mut self.cap.name, 0, |_, _| {});
+        cx.text_edit("Picture name", "", &mut self.cap.name, false);
         if !self.area {
             cx.text("Select a search area, or pick two corners on the screen");
         }
@@ -848,7 +875,7 @@ impl View for MatchCheckToolView<'_> {
     }
 }
 
-/// One icon variant row of the item form.
+/// One icon variant of the item form's grid.
 #[derive(Clone, Debug)]
 pub struct VariantRow {
     pub id: EntityId<kind::Variant>,
@@ -859,20 +886,16 @@ pub struct VariantRow {
 }
 
 /// Right, Items tab: the item's name row and form over its draft,
-/// its icon variants (rows with their own menus; a rename edits
-/// inline), the selected variant's image, and the Update strip.
+/// its icon variants (a grid of cells with their own menus, the selected
+/// one's name under it), that one's image, and the Update strip.
 pub struct ItemFormView<'a> {
     pub name: NameRowView<'a>,
     pub draft: &'a mut Draft<Item>,
     pub dirty: bool,
     pub variants: &'a [VariantRow],
     pub selected_variant: Option<EntityId<kind::Variant>>,
-    /// The variant being renamed inline, if any, and its name text.
-    /// (The row menu's Rename only enters this state — the app
-    /// dispatches it — and this button commits it.)
-    pub renaming: &'a mut NameEdit<EntityId<kind::Variant>>,
-    /// Whether renaming the variant may run.
-    pub variant_rename_enabled: bool,
+    /// The selected variant's name.
+    pub variant_name: Option<NameRowView<'a>>,
     /// Whether picking a new variant's image may run.
     pub pick_enabled: bool,
     /// The selected variant's image bytes, when its file reads.
@@ -900,46 +923,23 @@ impl View for ItemFormView<'_> {
             if self.variants.is_empty() {
                 cx.text("No icon variants");
             }
-            for row in self.variants {
-                if self.renaming.of() == Some(row.id) {
-                    let mut did = Vec::new();
-                    let help = super::rename_help(self.variant_rename_enabled);
-                    cx.text_edit(
-                        "Variant name",
-                        help,
-                        &mut self.renaming.text,
-                        1,
-                        |cx, entry| {
-                            if entry.changed {
-                                did.push(RowRenameEvent::Changed);
-                            }
-                            if entry.submitted {
-                                did.push(RowRenameEvent::Submitted);
-                            }
-                            if cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Cancel rename") {
-                                did.push(RowRenameEvent::Cancelled);
-                            }
-                        },
-                    );
-                    let edited = cx.child_path(Segment::Field("variant-name"));
-                    let enabled = self.variant_rename_enabled;
-                    for did in did {
-                        let edited = edited.clone();
-                        follow_rename(cx, self.renaming, did, &row.path, edited, enabled);
-                    }
-                } else {
-                    let outcome = cx.menu_row(
-                        &row.path,
-                        &row.name,
-                        Some(row.id) == self.selected_variant,
-                        EntityKind::Variant,
-                        &row.images,
-                        None,
-                    );
-                    if outcome.clicked {
-                        cx.intent(Intent::Select(row.path.clone()));
-                    }
-                }
+            let rows = self.variants;
+            let shown = |row: &VariantRow| Some(row.id) == self.selected_variant;
+            let selected = rows.iter().position(shown);
+            let picked = cx.cell_grid(EntityKind::Variant, rows.len(), selected, |index| {
+                let row = &rows[index];
+                let cell = sqyre_ui::TargetCell {
+                    name: row.name.clone(),
+                    tint: sqyre_ui::TargetTint::None,
+                    variants: row.images.clone(),
+                };
+                (&row.path, cell)
+            });
+            if let Some(index) = picked {
+                cx.intent(Intent::Select(rows[index].path.clone()));
+            }
+            if let Some(name) = &mut self.variant_name {
+                name.show(cx);
             }
             if cx.icon_button_kind(
                 ActionIconSpec::Glyph(glyph::PLUS),

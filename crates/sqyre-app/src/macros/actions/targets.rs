@@ -57,10 +57,19 @@ fn catalog_item_refs(library: &sqyre_persist::Library) -> Vec<sqyre_domain::Cata
         .collect()
 }
 
+/// The items of a list that no tags filter, as its field shows them.
+pub(crate) fn item_groups(targets: Vec<ItemRef>, data: &LibraryData) -> Arc<[TargetGroup]> {
+    let search = ImageSearch {
+        targets,
+        ..ImageSearch::default()
+    };
+    target_groups(&search, data)
+}
+
 /// The items an Image Search looks for, in groups (`action-tree.md`):
 /// each tag filter's items, then the set it will search, all in search
 /// order.
-pub(crate) fn target_groups(search: &ImageSearch, data: &LibraryData) -> Arc<[TargetGroup]> {
+pub(super) fn target_groups(search: &ImageSearch, data: &LibraryData) -> Arc<[TargetGroup]> {
     let library = data.handle.library();
     let icons = &data.images;
     let catalog = catalog_item_refs(library);

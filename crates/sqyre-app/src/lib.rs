@@ -893,6 +893,12 @@ impl SqyreApp {
             }
             (Control::ImportAi, PageKind::Macros) => self.macros.import_ai(&mut self.core),
             (Control::HotkeyTags, PageKind::Macros) => self.arm_other_tags(),
+            (Control::PromptAnswer, _) => self.run.answered(&self.core.library, path),
+            (Control::VariantName, PageKind::Data) => {
+                if self.command_enabled(path, Command::Rename) {
+                    self.save_data_edits(DataEdits::VariantName);
+                }
+            }
             (Control::ButtonMacro, PageKind::Data) => self.rename_button(),
             (Control::Backup(press), PageKind::Settings) => {
                 self.backup.pressed(&mut self.core, &gate, press);
@@ -907,7 +913,10 @@ impl SqyreApp {
                 | Control::HotkeyTags,
                 PageKind::Data | PageKind::Settings,
             )
-            | (Control::ButtonMacro, PageKind::Macros | PageKind::Settings)
+            | (
+                Control::ButtonMacro | Control::VariantName,
+                PageKind::Macros | PageKind::Settings,
+            )
             | (
                 Control::Backup(_) | Control::ReloadLibrary | Control::Restore(_),
                 PageKind::Macros | PageKind::Data,

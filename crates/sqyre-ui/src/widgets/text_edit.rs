@@ -57,14 +57,20 @@ pub struct TextEntry {
 }
 
 /// [`singleline_bounded_frameless`], also telling when Enter
-/// submits the text.
+/// submits the text. With `take_keys` it takes the keyboard, all its text
+/// selected, and scrolls into view.
 pub(crate) fn singleline_bounded_frameless_entry(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
-    reserve: f32,
+    take_keys: bool,
 ) -> TextEntry {
-    let response = singleline_sized(ui, label, value, Width::Hug(reserve), None, None, false);
+    let response = singleline_sized(ui, label, value, Width::Hug(0.0), None, None, false);
+    if take_keys {
+        response.request_focus();
+        response.scroll_to_me(None);
+        select_all(ui.ctx(), &response, value);
+    }
     TextEntry {
         changed: response.changed(),
         submitted: response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)),

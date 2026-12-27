@@ -10,7 +10,7 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
 - While cells are picked, the outline goes around the block being dragged, else the whole search area, and every picked cell is filled edge to edge in see-through gold. Neighbouring cells are filled as one block, up to the marker limit of blocks. Where nothing blends windows (X11 without a compositor), a block is outlined instead.
 - The outline and the recorded-point markers blink, half a second on and half a second off, covered or minimized as Sqyre may be. They start on, and start over when they change, so one that moves stays in sight. The rectangle being dragged out and the fill of picked cells do not blink.
 - Both are click-through and topmost, so markers show on Wayland as the outline does.
-- With the preview setting on, the outline goes around the point or search area being edited in the Data Editor, as its form has it, unsaved edits included. One under the pointer, in that list, in an action's picker or in the prompt about a recording, comes first, on any page. There is none while a macro runs, a place is being recorded or Sqyre is hidden, nor for the area Screen Cap has selected, whose picture it would be in.
+- With the preview setting on, the outline goes around the point or search area being edited in the Data Editor, as its form has it, unsaved edits included. One under the pointer, in that list, in any picker of places (an action's, Match Check's search area) or in the prompt about a recording, comes first, on any page. There is none while a macro runs, a place is being recorded or Sqyre is hidden, nor for the area Screen Cap has selected, whose picture it would be in.
 
 ## Examples
 
@@ -36,6 +36,8 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::a_point_is_outlined_and_nothing_is_while_it_would_be_in_the_way`
 - the one where the pointer is on an option of an action's point picker → that point is outlined, until the pointer leaves
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::a_pickers_option_under_the_pointer_is_outlined`
+- the one where the pointer is on a search area in Match Check's picker → that area is outlined, until the picker closes
+  `Test: crates/sqyre-app/src/preview_outline/tests.rs::match_checks_area_under_the_pointer_is_outlined`
 
 ## Out of scope
 

@@ -108,11 +108,7 @@ impl SqyreApp {
     fn is_shown(&self, edits: Edits) -> bool {
         match edits {
             Edits::Macro(edits) => self.macros.is_shown(edits, self.showing(PageKind::Macros)),
-            Edits::Data(edits) => {
-                let library = self.core.library.handle.library();
-                self.data
-                    .is_shown(edits, library, self.showing(PageKind::Data))
-            }
+            Edits::Data(edits) => self.data.is_shown(edits, self.showing(PageKind::Data)),
         }
     }
 
@@ -187,13 +183,6 @@ impl SqyreApp {
     pub(crate) fn ask_before_yaml(&mut self, then: Then) -> bool {
         let lost = self
             .unsaved(|edits| matches!(edits, Edits::Macro(MacroEdits::Action | MacroEdits::Name)));
-        self.ask_first(lost, then)
-    }
-
-    /// Ask about the name typed for another icon variant than the one about
-    /// to be renamed.
-    pub(crate) fn ask_before_variant_name(&mut self, then: Then) -> bool {
-        let lost = self.unsaved(|edits| edits == Edits::Data(DataEdits::VariantName));
         self.ask_first(lost, then)
     }
 
@@ -297,9 +286,7 @@ impl SqyreApp {
         let library = self.core.library.handle.library();
         let showing = self.showing(PageKind::Macros);
         self.macros.sync_name(library, showing);
-        let showing = self.showing(PageKind::Data);
-        self.data
-            .sync_names(self.core.library.handle.library(), showing);
+        self.data.sync_names(self.core.library.handle.library());
     }
 
     /// `edits` in words, as the question names it.

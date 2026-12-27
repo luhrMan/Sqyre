@@ -2,17 +2,19 @@
 //! icon variants in turn, selectable in a list and plain in a
 //! tooltip.
 
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sqyre_domain::ItemRef;
+use sqyre_domain::{EntityKind, ItemRef};
 use sqyre_theme::{Color, Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
 use super::image_view::ImageKind;
 use super::texture::TextureStore;
 use crate::shell::to_egui_color;
-use crate::{RefOption, TargetTint};
+use crate::view::Rest;
+use crate::{Intent, Path, RefOption, TargetTint};
 
 /// The saved images of one entity as image bytes: an item's icon
 /// variants in name order, or another's one image.
@@ -236,6 +238,72 @@ pub(crate) fn image_tip(
             super::image_view::saved_image_row(ui, textures, theme, tex, max);
         }
     });
+}
+
+/// What the cells of a grid with row menus did.
+#[derive(Default)]
+pub(crate) struct GridDid {
+    /// The cell clicked.
+    pub(crate) picked: Option<usize>,
+    /// One of them holds the keyboard.
+    pub(crate) focused: bool,
+}
+
+impl GridDid {
+    /// The cell to select now, of `len` standing `cols` to a row: the one
+    /// clicked, else the one an arrow key goes to, `rows` of them up or
+    /// down.
+    pub(crate) fn next(
+        self,
+        ui: &egui::Ui,
+        selected: Option<usize>,
+        rows: Option<i32>,
+        len: usize,
+        cols: usize,
+    ) -> Option<usize> {
+        if self.picked.is_some() || !self.focused {
+            return self.picked;
+        }
+        arrow_step(ui, selected, rows, [len], len, cols)
+    }
+}
+
+/// The cells `shown`, on one row, of a grid of entities of `kind`: each
+/// with its path and what it shows, its name and images in its tooltip,
+/// and its row menu. A menu pick emits `Run(path, command)`.
+pub(crate) fn menu_cells<'p>(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    kind: EntityKind,
+    shown: Range<usize>,
+    selected: Option<usize>,
+    cell: impl Fn(usize) -> (&'p Path, TargetCell),
+) -> GridDid {
+    let items = super::list::row_menu_items(kind);
+    let image_kind = ImageKind::of(kind);
+    let mut did = GridDid::default();
+    crate::layout::centred_row(ui, |ui| {
+        for index in shown {
+            let (path, cell) = cell(index);
+            let (_, rect) = ui.allocate_space(egui::Vec2::splat(Size::GridCell.points()));
+            let id = ui.make_persistent_id((path, "cell"));
+            let response = ui.interact(rect, id, egui::Sense::click());
+            let (textures, theme) = (&mut *rest.textures, rest.theme);
+            let is_selected = selected == Some(index);
+            paint_cell(ui, textures, theme, &response, &cell, is_selected);
+            let (name, images) = (Some(cell.name.as_str()), &cell.variants);
+            image_tip(ui, textures, theme, &response, name, images, image_kind);
+            let outcome = super::list::with_row_menu(ui, theme, path, &response, &items);
+            if outcome.clicked {
+                did.picked = Some(index);
+            }
+            if let Some(command) = outcome.command {
+                rest.intents.push(Intent::Run(path.clone(), command));
+            }
+            did.focused |= outcome.focused;
+        }
+    });
+    did
 }
 
 /// `options` as a grid of cells, those `selected` lit: the index of the

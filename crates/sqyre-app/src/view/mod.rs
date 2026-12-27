@@ -11,11 +11,10 @@ pub mod summary;
 use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, HistoryStep, Intent, Path, ProblemMark, Problems,
-    RowRenameEvent, Segment, Severity, ShowCx, SidePanel, View,
+    glyph, ActionIconSpec, Command, HistoryStep, Intent, Path, ProblemMark, Problems, Segment,
+    Severity, ShowCx, SidePanel, View,
 };
 
-use crate::name_edit::NameEdit;
 use crate::updates::UpdateNotice;
 use crate::view::data::DataPageView;
 use crate::view::macros::MacroPageView;
@@ -314,29 +313,6 @@ fn rename_help(enabled: bool) -> &'static str {
         "Press Enter to rename"
     } else {
         "Renaming is unavailable: a macro is running, the library is read-only, or this name is fixed"
-    }
-}
-
-/// What came of `did` in the field that types a new name for what stands at
-/// `path`: `edited` is what a typed one edits, and Enter renames when
-/// `enabled`.
-fn follow_rename<T: Copy + PartialEq>(
-    cx: &mut ShowCx<'_>,
-    renaming: &mut NameEdit<T>,
-    did: RowRenameEvent,
-    path: &Path,
-    edited: Path,
-    enabled: bool,
-) {
-    match did {
-        RowRenameEvent::Changed => cx.intent(Intent::Edited(edited)),
-        RowRenameEvent::Submitted if enabled => {
-            cx.intent(Intent::Run(path.clone(), Command::Rename));
-        }
-        RowRenameEvent::Cancelled => renaming.close(),
-        // With nothing typed there is nothing to come back to.
-        RowRenameEvent::Left if !renaming.is_dirty() => renaming.close(),
-        RowRenameEvent::Submitted | RowRenameEvent::Left => {}
     }
 }
 

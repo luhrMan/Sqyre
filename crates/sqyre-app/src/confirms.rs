@@ -94,9 +94,8 @@ impl SqyreApp {
         match edits {
             DataEdits::Form => self.data.save_form(&mut self.core),
             DataEdits::Name | DataEdits::VariantName => {
-                let library = self.core.library.handle.library();
-                if let Some(target) = self.data.named_by(edits, library) {
-                    self.rename_data(target);
+                if let Some(target) = self.data.named_by(edits) {
+                    self.save_name(target);
                 }
             }
         }
@@ -188,18 +187,24 @@ impl SqyreApp {
         }
     }
 
-    /// Rename a program, one of its entities or an icon variant to the name
-    /// typed for it, one commit (every reference and file follows in
-    /// persist).
+    /// Rename a program or one of its entities to the name typed for it. An
+    /// icon variant is selected for its name to be typed, once unsaved edits
+    /// of another were asked about.
     pub(crate) fn rename_data(&mut self, target: DataTarget) {
-        if self.data.names_in_row(target) {
-            let again = Then::Do(Intent::Run(target.path(), Command::Rename));
-            if !self.ask_before_variant_name(again) {
-                self.data
-                    .name_in_row(self.core.library.handle.library(), target);
-            }
-            return;
+        if !matches!(target, DataTarget::Variant(_, _, _)) {
+            return self.save_name(target);
         }
+        let path = target.path();
+        self.data.select(&self.core, &path);
+        self.sync_forms();
+        if !self.after_question(Then::Do(Intent::Run(path, Command::Rename))) {
+            self.data.ask_variant_name();
+        }
+    }
+
+    /// Give `target` the name typed for it, one commit (every reference and
+    /// file follows in persist).
+    fn save_name(&mut self, target: DataTarget) {
         let library = self.core.library.handle.library();
         if let Some(pending) = self.data.renaming(library, target) {
             self.commit_rename(&pending, &target.path());
@@ -648,15 +653,12 @@ impl SqyreApp {
         self.reload_library();
     }
 
-    /// What a landed rename leaves behind it: a macro's or a variant's
-    /// inline editor closes, an overlay button's pick selects the new
+    /// What a landed rename leaves behind it: a macro's inline editor
+    /// closes, an overlay button's pick selects the new
     /// button, a YAML apply selects the decoded macro.
     fn after_rename(&mut self, pending: &PendingRename) {
         match pending {
             PendingRename::Macro { .. } => self.macros.close_name(),
-            PendingRename::Variant { .. } => {
-                self.data.variant_renamed();
-            }
             PendingRename::OverlayButton {
                 program, picked, ..
             } => {
@@ -677,7 +679,9 @@ impl SqyreApp {
                 }
                 self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }
-            PendingRename::Program { .. } | PendingRename::Entity { .. } => {}
+            PendingRename::Program { .. }
+            | PendingRename::Entity { .. }
+            | PendingRename::Variant { .. } => {}
         }
     }
 }

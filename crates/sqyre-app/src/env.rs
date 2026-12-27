@@ -18,16 +18,6 @@ pub(crate) fn in_flatpak() -> bool {
     var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists()
 }
 
-/// Whether audit-scene screenshots are kept (`SQYRE_AUDIT`).
-#[cfg(test)]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the crate env module is the one place that reads the environment"
-)]
-pub(crate) fn audit_requested() -> bool {
-    std::env::var_os("SQYRE_AUDIT").is_some()
-}
-
 /// The copied owner data dir for the live-gate broken-count test
 /// (`SQYRE_OWNER_DATA_COPY`), when set.
 #[cfg(test)]

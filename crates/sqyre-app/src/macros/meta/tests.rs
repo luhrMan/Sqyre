@@ -1,7 +1,5 @@
 //! Tests of the selected macro's settings: their draft and its save.
 
-use std::path::PathBuf;
-
 use sqyre_domain::{MacroMeta, TagName};
 use sqyre_ui::{App, Command, Intent, Path};
 
@@ -10,7 +8,7 @@ use crate::test_support::{
     app_with_macro, assert_refused_save_keeps_edits, fixture_app, tagged_macro,
 };
 use crate::view::macros::TreePopup;
-use crate::{env, SqyreApp};
+use crate::SqyreApp;
 
 /// The meta form edits a MacroMeta draft and saves it as one commit.
 #[test]
@@ -107,13 +105,7 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
         if let Some(save) = harness.label_rect("Save macro") {
             assert!(save[3] <= foot[1], "{button} shows its whole Save");
         }
-        if env::audit_requested() {
-            let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-            std::fs::create_dir_all(&kept).expect("audit dir");
-            harness
-                .screenshot(&kept.join(format!("tree-popup-{button}.png")))
-                .expect("page renders to a screenshot");
-        }
+        harness.audit_shot(&format!("tree-popup-{button}"));
         if button != "Delays" {
             harness.click_button_label(button);
             harness.run_steps(2);

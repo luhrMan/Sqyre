@@ -1,7 +1,5 @@
 //! Tests of the Data Editor lists: program and entity rows, and what is selected.
 
-use std::path::PathBuf;
-
 use sqyre_domain::{
     kind, ActionKind, EntityKind, EntityName, Item, ItemRef, NameKey, ProgramEntityKind, TagFilter,
     TagName,
@@ -17,7 +15,7 @@ use crate::test_support::{
 };
 use crate::view::data::{program_path, DataSelection, DataTab, ProgramListRow};
 use crate::view::PageKind;
-use crate::{env, SqyreApp};
+use crate::SqyreApp;
 
 #[test]
 fn data_editor_new_program_and_tabs_render() {
@@ -406,13 +404,7 @@ fn the_editor_tabs_scroll_sideways_on_one_row() {
     harness.wheel_largest_label_containing("Overlay Buttons", -200.0);
     let last = harness.label_rect("Match Check").expect("the tab renders");
     assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("data-editor-tabs-scrolled.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("data-editor-tabs-scrolled");
     harness.click_label("Match Check");
     harness.run_steps(2);
     assert_eq!(harness.state().data.tab, DataTab::MatchCheck);
@@ -490,13 +482,7 @@ fn audit_scene_data_editor_screenshot() {
             || harness.has_label_contains("Select a search area"),
         "the right panel prompts for a selection"
     );
-    if env::audit_requested() {
-        let kept = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("data-editor.png"))
-            .expect("page renders to a screenshot");
-    }
+    harness.audit_shot("data-editor");
 }
 
 #[test]

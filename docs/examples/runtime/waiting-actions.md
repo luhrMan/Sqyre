@@ -26,7 +26,9 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 ### Prompt
 
-- Prompt is its own action in the Wait category. It opens one dialog in the main window with a section per question; each section paints that model’s picker (point list, search-area list with the picked area's cell grid ([data-editor-forms.md](../ui/data-editor-forms.md#search-area-cells)), item grid, atlas list grouped by program, or text field).
+- Prompt is its own action in the Wait category. It opens one dialog in the main window with a section per question: a text field, or a button that shows the answer and opens the searchable picker of its kind ([lists.md](../ui/lists.md)), as a field of a form does.
+- A search area's cell grid ([data-editor-forms.md](../ui/data-editor-forms.md#search-area-cells)) stands under its button once an area is picked. Picking the same area again keeps the cells. The picker of items stays open for several, and those picked show as icons under its button; clicking one drops it.
+- A picker open over the dialog has the keys: Enter picks and confirms nothing, and Esc or a click outside closes the picker alone. Questions with the same words each have their own.
 - When a run reaches a Prompt, Sqyre's window comes to the front, whether it was hidden in the tray, minimized or behind another.
 - After Confirm, the window that was in front when the Prompt was reached comes back, and the next action waits until it is there, as after a Focus Window ([window-focus.md](window-focus.md)). One that cannot come back (closed, or the desktop refuses) is logged and the run goes on. Cancel brings nothing back.
 - The dialog is as tall as its questions. Past half the window they scroll together, with Confirm and Cancel in view below them.
@@ -94,8 +96,14 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_target_variable_expands_before_the_search`
 - the one where the prompt's variable already holds a value and the prompt is cancelled → it still holds that value
   `Test: crates/sqyre-executor/src/run/tests.rs::a_cancelled_prompt_writes_nothing`
-- the one where a Prompt asks point, search-area, item and atlas questions over Game → each section paints its picker, and picking Close, Grid with its one cell, Sword and Gem, and Grid answers "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
+- the one where a Prompt asks point, search-area, item and atlas questions over Game → each is picked from its searchable popup by typing and Enter, and Close, Grid with its one cell, Gem and Sword, and Grid answer "Game~Close", "Game~Grid@1,1-1,1", the two item references joined by a newline, and "Game~Grid"
   `Test: crates/sqyre-app/src/run/tests.rs::prompt_pickers_answer_every_kind`
+- the one where every question is answered and a picker is open → Enter, Esc and clicks beside it, in the dialog or not, close only the picker; the next Esc cancels the Prompt
+  `Test: crates/sqyre-app/src/run/tests.rs::a_prompts_open_picker_has_the_keys_and_the_click_outside`
+- the one where two questions are both labelled Where → one picker opens at a time, and each keeps its own answer
+  `Test: crates/sqyre-app/src/run/tests.rs::questions_with_the_same_label_have_a_picker_each`
+- the one where the pointer is on the point Far in a Prompt's picker → its tooltip pictures the place, and nothing is marked on the desktop while the macro runs
+  `Test: crates/sqyre-app/src/run/tests.rs::a_prompts_options_show_their_place`
 - the one where a search-area question's cells are picked on the desktop, over a 3×4 Grid → the answer holds them once Esc ends the pick, the Prompt is still open, and Confirm hands it over
   `Test: crates/sqyre-app/src/run/tests.rs::a_prompts_cells_are_picked_on_the_desktop`
 - the one where a run reaches a Prompt while Sqyre is hidden in the tray, then another while it is behind a window → the window shows and is asked to the front, each time

@@ -428,14 +428,7 @@ fn a_recordings_places_are_pictured_and_outlined_before_they_are_saved() {
         assert_eq!(at, shown(100, 100), "{row}");
     }
     assert_eq!(pointed_at(&mut harness, door, "103, 100"), shown(103, 100));
-    if crate::env::audit_requested() {
-        let kept =
-            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/next-audit");
-        std::fs::create_dir_all(&kept).expect("audit dir");
-        harness
-            .screenshot(&kept.join("recorded-point-tooltip.png"))
-            .expect("the prompt renders to a screenshot");
-    }
+    harness.audit_shot("recorded-point-tooltip");
 
     let looked_at = |harness: &Harness<SqyreApp>| {
         let cx = &harness.state().core.cx;
