@@ -420,21 +420,15 @@ fn follow_field(
     cleared: &mut bool,
 ) {
     let site = |label: String, cleared: bool| (format!("{at}{label}"), cleared);
+    let mut followed = |follow: Follow| {
+        if follow != Follow::Untouched {
+            *cleared |= follow == Follow::Clear;
+            sites.push(site(spec.label.to_string(), follow == Follow::Clear));
+        }
+    };
     match field {
-        FieldMut::Point(r) => {
-            let follow = r.follow(change);
-            if follow != Follow::Untouched {
-                *cleared |= follow == Follow::Clear;
-                sites.push(site(spec.label.to_string(), follow == Follow::Clear));
-            }
-        }
-        FieldMut::Area(r) => {
-            let follow = r.follow(change);
-            if follow != Follow::Untouched {
-                *cleared |= follow == Follow::Clear;
-                sites.push(site(spec.label.to_string(), follow == Follow::Clear));
-            }
-        }
+        FieldMut::Point(r) => followed(r.follow(change)),
+        FieldMut::Area(r) => followed(r.follow(change)),
         FieldMut::Ref(mut name, kind) => {
             if let Some(next) = name_change(kind, program, name.key(), change) {
                 let was_cleared = next.is_empty();

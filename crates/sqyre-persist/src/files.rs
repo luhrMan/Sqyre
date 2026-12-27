@@ -212,6 +212,20 @@ pub(crate) enum FileStep {
     Trash { path: PathBuf, required: bool },
 }
 
+impl FileStep {
+    pub(crate) fn moved(from: PathBuf, to: PathBuf, required: bool) -> Self {
+        Self::Move { from, to, required }
+    }
+
+    pub(crate) fn copied(from: PathBuf, to: PathBuf, required: bool) -> Self {
+        Self::Copy { from, to, required }
+    }
+
+    pub(crate) fn trashed(path: PathBuf, required: bool) -> Self {
+        Self::Trash { path, required }
+    }
+}
+
 /// A move that was made: what undo reverses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Moved {
@@ -466,22 +480,28 @@ fn undo_moves(moved: &[Moved]) {
 /// Carries out `moved` in reverse, for undoing a commit.
 pub(crate) fn reverse_moves(moved: &[Moved]) -> std::result::Result<(), FileError> {
     for step in moved.iter().rev() {
-        if !step.to.exists() {
-            return Err(FileError::Missing {
-                path: step.to.clone(),
-            });
-        }
-        if step.from.exists() {
-            return Err(FileError::Exists {
-                path: step.from.clone(),
-            });
-        }
-        if let Some(parent) = step.from.parent() {
-            make_dir(parent)?;
-        }
-        rename(&step.to, &step.from)?;
+        move_back(&step.to, &step.from)?;
     }
     Ok(())
+}
+
+/// Moves `from` to `to`, where an earlier commit had it: `from` must be
+/// there and `to` free.
+fn move_back(from: &Path, to: &Path) -> std::result::Result<(), FileError> {
+    if !from.exists() {
+        return Err(FileError::Missing {
+            path: from.to_path_buf(),
+        });
+    }
+    if to.exists() {
+        return Err(FileError::Exists {
+            path: to.to_path_buf(),
+        });
+    }
+    if let Some(parent) = to.parent() {
+        make_dir(parent)?;
+    }
+    rename(from, to)
 }
 
 /// Carries out `moved` in order, for redoing a commit or its undo. On
@@ -501,20 +521,7 @@ fn apply_one(step: &Moved, made: &mut Vec<Moved>) -> std::result::Result<(), Fil
     if step.from == step.to {
         return Ok(());
     }
-    if !step.from.exists() {
-        return Err(FileError::Missing {
-            path: step.from.clone(),
-        });
-    }
-    if step.to.exists() {
-        return Err(FileError::Exists {
-            path: step.to.clone(),
-        });
-    }
-    if let Some(parent) = step.to.parent() {
-        make_dir(parent)?;
-    }
-    rename(&step.from, &step.to)?;
+    move_back(&step.from, &step.to)?;
     made.push(step.clone());
     Ok(())
 }

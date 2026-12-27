@@ -22,12 +22,6 @@ use std::time::SystemTime;
 /// Soft cap on cached template + prepared-template bytes (evict oldest on insert).
 const MAX_CACHE_BYTES: usize = 64 * 1024 * 1024;
 
-#[derive(Clone, Copy)]
-enum EntryKind {
-    Template,
-    Prepared,
-}
-
 /// Monotonic "clock" used to stamp recency without a write lock: a hit stores
 /// the next tick into the entry's atomic field via a shared reference, so
 /// touching an entry never needs to upgrade the cache's read lock to a write
@@ -38,30 +32,63 @@ fn next_tick() -> u64 {
     CLOCK.fetch_add(1, Ordering::Relaxed)
 }
 
-struct TemplateEntry {
-    blurred: Arc<ImageBuf>,
+struct Entry<T> {
+    value: Arc<T>,
     mod_time: SystemTime,
-    blur_kernel: i32,
     bytes: usize,
     last_used: AtomicU64,
 }
 
-/// Packed/sparse template samples for a (template, mask, method) triple — the
-/// per-match-attempt work `build_packed_template` + `SparseTemplate::from_packed`
-/// would otherwise redo on every match attempt against the same icon.
-struct PreparedEntry {
-    prepared: Arc<PreparedTemplate>,
-    tmpl_mod_time: SystemTime,
-    blur_kernel: i32,
-    bytes: usize,
-    last_used: AtomicU64,
-}
+type Entries<T> = HashMap<String, Entry<T>>;
 
 #[derive(Default)]
 struct SearchCache {
-    templates: HashMap<String, TemplateEntry>,
-    prepared: HashMap<String, PreparedEntry>,
+    templates: Entries<ImageBuf>,
+    /// Packed/sparse template samples for a (template, mask, method) triple:
+    /// the work [`prepare_template`] would otherwise redo on every match
+    /// attempt against the same icon.
+    prepared: Entries<PreparedTemplate>,
     bytes: usize,
+}
+
+/// What the cache keeps, and which of its maps holds it.
+trait Cached: Sized {
+    fn entries(cache: &SearchCache) -> &Entries<Self>;
+    fn entries_mut(cache: &mut SearchCache) -> &mut Entries<Self>;
+    fn approx_bytes(&self) -> usize;
+}
+
+impl Cached for ImageBuf {
+    fn entries(cache: &SearchCache) -> &Entries<Self> {
+        &cache.templates
+    }
+    fn entries_mut(cache: &mut SearchCache) -> &mut Entries<Self> {
+        &mut cache.templates
+    }
+    fn approx_bytes(&self) -> usize {
+        self.data.len()
+    }
+}
+
+impl Cached for PreparedTemplate {
+    fn entries(cache: &SearchCache) -> &Entries<Self> {
+        &cache.prepared
+    }
+    fn entries_mut(cache: &mut SearchCache) -> &mut Entries<Self> {
+        &mut cache.prepared
+    }
+    fn approx_bytes(&self) -> usize {
+        PreparedTemplate::approx_bytes(self)
+    }
+}
+
+/// The least recently used of `entries`: when it was used, and its key.
+fn oldest<T>(entries: &Entries<T>) -> Option<(u64, String)> {
+    entries
+        .iter()
+        .map(|(key, entry)| (entry.last_used.load(Ordering::Relaxed), key))
+        .min()
+        .map(|(tick, key)| (tick, key.clone()))
 }
 
 /// Searches that run at the same time may each build an entry that is not kept
@@ -70,82 +97,46 @@ struct SearchCache {
 /// that waits there can take up a second search needing the same entry, which
 /// would wait for its own thread.
 impl SearchCache {
-    fn remove_key(&mut self, kind: EntryKind, key: &str) {
-        match kind {
-            EntryKind::Template => {
-                if let Some(e) = self.templates.remove(key) {
-                    self.bytes = self.bytes.saturating_sub(e.bytes);
-                }
-            }
-            EntryKind::Prepared => {
-                if let Some(e) = self.prepared.remove(key) {
-                    self.bytes = self.bytes.saturating_sub(e.bytes);
-                }
-            }
+    fn remove<T: Cached>(&mut self, key: &str) {
+        if let Some(entry) = T::entries_mut(self).remove(key) {
+            self.bytes = self.bytes.saturating_sub(entry.bytes);
         }
     }
 
-    /// Finds the globally least-recently-used entry across all maps.
-    fn least_recently_used(&self) -> Option<(EntryKind, String)> {
-        let mut best: Option<(u64, EntryKind, String)> = None;
-        let consider =
-            |best: &mut Option<(u64, EntryKind, String)>, tick: u64, kind: EntryKind, key: &str| {
-                if best.as_ref().is_none_or(|(bt, _, _)| tick < *bt) {
-                    *best = Some((tick, kind, key.to_string()));
-                }
-            };
-        for (k, e) in &self.templates {
-            consider(
-                &mut best,
-                e.last_used.load(Ordering::Relaxed),
-                EntryKind::Template,
-                k,
-            );
-        }
-        for (k, e) in &self.prepared {
-            consider(
-                &mut best,
-                e.last_used.load(Ordering::Relaxed),
-                EntryKind::Prepared,
-                k,
-            );
-        }
-        best.map(|(_, kind, key)| (kind, key))
-    }
-
+    /// Drops the least recently used entries of both maps until `extra` more
+    /// bytes fit.
     fn evict_until_fits(&mut self, extra: usize) {
         while self.bytes + extra > MAX_CACHE_BYTES {
-            let Some((kind, key)) = self.least_recently_used() else {
-                break;
-            };
-            self.remove_key(kind, &key);
+            match (oldest(&self.templates), oldest(&self.prepared)) {
+                (Some((template, key)), prepared)
+                    if prepared.as_ref().is_none_or(|(tick, _)| template < *tick) =>
+                {
+                    self.remove::<ImageBuf>(&key);
+                }
+                (_, Some((_, key))) => self.remove::<PreparedTemplate>(&key),
+                (_, None) => break,
+            }
         }
     }
 
-    fn insert_template(&mut self, key: String, entry: TemplateEntry) -> Arc<ImageBuf> {
-        let held = self.templates.get(&key);
-        if let Some(held) = held.filter(|held| held.mod_time == entry.mod_time) {
-            return Arc::clone(&held.blurred);
+    fn insert<T: Cached>(&mut self, key: String, value: T, mod_time: SystemTime) -> Arc<T> {
+        let held = T::entries(self).get(&key);
+        if let Some(held) = held.filter(|held| held.mod_time == mod_time) {
+            return Arc::clone(&held.value);
         }
-        self.remove_key(EntryKind::Template, &key);
-        self.evict_until_fits(entry.bytes);
-        self.bytes += entry.bytes;
-        let kept = Arc::clone(&entry.blurred);
-        self.templates.insert(key, entry);
-        kept
-    }
-
-    fn insert_prepared(&mut self, key: String, entry: PreparedEntry) -> Arc<PreparedTemplate> {
-        let held = self.prepared.get(&key);
-        if let Some(held) = held.filter(|held| held.tmpl_mod_time == entry.tmpl_mod_time) {
-            return Arc::clone(&held.prepared);
-        }
-        self.remove_key(EntryKind::Prepared, &key);
-        self.evict_until_fits(entry.bytes);
-        self.bytes += entry.bytes;
-        let kept = Arc::clone(&entry.prepared);
-        self.prepared.insert(key, entry);
-        kept
+        self.remove::<T>(&key);
+        let bytes = value.approx_bytes();
+        self.evict_until_fits(bytes);
+        self.bytes += bytes;
+        let value = Arc::new(value);
+        let entry = Entry {
+            value: Arc::clone(&value),
+            mod_time,
+            bytes,
+            last_used: AtomicU64::new(next_tick()),
+        };
+        T::entries_mut(self).insert(key, entry);
+        value
     }
 
     fn clear(&mut self) {
@@ -228,29 +219,25 @@ pub fn with_search_cache_test_lock<R>(f: impl FnOnce() -> R) -> R {
     f()
 }
 
-fn template_cache_hit(key: &str, mod_time: SystemTime, blur_kernel: i32) -> Option<Arc<ImageBuf>> {
-    let guard = cache().read();
-    let entry = guard.templates.get(key)?;
-    if entry.mod_time == mod_time && entry.blur_kernel == blur_kernel {
+/// The entry at `key`, else what `build` makes of the icon file, kept. An entry
+/// is trusted without `stat`: an edit on disk is seen only after
+/// [`clear_search_cache`].
+fn get_or_build<T: Cached>(
+    key: String,
+    icon_path: &Path,
+    build: impl FnOnce() -> Result<T, VisionError>,
+) -> Result<Arc<T>, VisionError> {
+    if let Some(entry) = T::entries(&cache().read()).get(&key) {
         // Stamp recency through the atomic field only: no write-lock upgrade needed.
         entry.last_used.store(next_tick(), Ordering::Relaxed);
-        Some(Arc::clone(&entry.blurred))
-    } else {
-        None
+        return Ok(Arc::clone(&entry.value));
     }
-}
-
-/// Trust a cached template without `stat`: an edit on disk is seen only after
-/// [`clear_search_cache`].
-fn template_cache_hit_trusted(key: &str, blur_kernel: i32) -> Option<Arc<ImageBuf>> {
-    let guard = cache().read();
-    let entry = guard.templates.get(key)?;
-    if entry.blur_kernel == blur_kernel {
-        entry.last_used.store(next_tick(), Ordering::Relaxed);
-        Some(Arc::clone(&entry.blurred))
-    } else {
-        None
-    }
+    let mod_time = file_mtime(icon_path).ok_or_else(|| VisionError::Missing {
+        path: icon_path.to_path_buf(),
+    })?;
+    let value = build()?;
+    let kept = cache().write().insert(key, value, mod_time);
+    Ok(kept)
 }
 
 /// Load (or reuse) a blurred template for `icon_path` at `blur_kernel`, optionally
@@ -261,68 +248,14 @@ pub fn get_cached_blurred_template(
     plane_flip: PlaneFlip,
 ) -> Result<Arc<ImageBuf>, VisionError> {
     let key = template_cache_key(icon_path, blur_kernel, plane_flip);
-
-    // Hot path: skip `stat` when an entry is already present for this key.
-    if let Some(hit) = template_cache_hit_trusted(&key, blur_kernel) {
-        return Ok(hit);
-    }
-
-    let mod_time = file_mtime(icon_path).ok_or_else(|| VisionError::Missing {
-        path: icon_path.to_path_buf(),
-    })?;
-
-    if let Some(hit) = template_cache_hit(&key, mod_time, blur_kernel) {
-        return Ok(hit);
-    }
-
-    let raw = load_rgb_image(icon_path)?;
-    let oriented = flip_image_buf(&raw, plane_flip);
-    let blurred =
-        Arc::new(
-            blur_image_owned(oriented, blur_kernel).map_err(|source| VisionError::Blur {
-                path: icon_path.to_path_buf(),
-                source,
-            })?,
-        );
-    let bytes = blurred.data.len();
-
-    let kept = cache().write().insert_template(
-        key,
-        TemplateEntry {
-            blurred,
-            mod_time,
-            blur_kernel,
-            bytes,
-            last_used: AtomicU64::new(next_tick()),
-        },
-    );
-    Ok(kept)
-}
-
-fn prepared_cache_hit(
-    key: &str,
-    tmpl_mod_time: SystemTime,
-    blur_kernel: i32,
-) -> Option<Arc<PreparedTemplate>> {
-    let guard = cache().read();
-    let entry = guard.prepared.get(key)?;
-    if entry.tmpl_mod_time == tmpl_mod_time && entry.blur_kernel == blur_kernel {
-        entry.last_used.store(next_tick(), Ordering::Relaxed);
-        Some(Arc::clone(&entry.prepared))
-    } else {
-        None
-    }
-}
-
-fn prepared_cache_hit_trusted(key: &str, blur_kernel: i32) -> Option<Arc<PreparedTemplate>> {
-    let guard = cache().read();
-    let entry = guard.prepared.get(key)?;
-    if entry.blur_kernel == blur_kernel {
-        entry.last_used.store(next_tick(), Ordering::Relaxed);
-        Some(Arc::clone(&entry.prepared))
-    } else {
-        None
-    }
+    get_or_build(key, icon_path, || {
+        let raw = load_rgb_image(icon_path)?;
+        let oriented = flip_image_buf(&raw, plane_flip);
+        blur_image_owned(oriented, blur_kernel).map_err(|source| VisionError::Blur {
+            path: icon_path.to_path_buf(),
+            source,
+        })
+    })
 }
 
 /// Load (or reuse) the packed/sparse template for `icon_path` at `blur_kernel`, for `method`,
@@ -347,39 +280,14 @@ pub fn get_cached_prepared_template(
         method,
     );
 
-    if let Some(hit) = prepared_cache_hit_trusted(&key, blur_kernel) {
-        return Ok(hit);
-    }
-
-    let tmpl_mod_time = file_mtime(icon_path).ok_or_else(|| VisionError::Missing {
-        path: icon_path.to_path_buf(),
-    })?;
-
-    if let Some(hit) = prepared_cache_hit(&key, tmpl_mod_time, blur_kernel) {
-        return Ok(hit);
-    }
-
-    let prepared = Arc::new(
+    get_or_build(key, icon_path, || {
         prepare_template(template, mask.map(|(_, kept)| kept), method).map_err(|source| {
             VisionError::Prepare {
                 path: icon_path.to_path_buf(),
                 source,
             }
-        })?,
-    );
-    let bytes = prepared.approx_bytes();
-
-    let kept = cache().write().insert_prepared(
-        key,
-        PreparedEntry {
-            prepared,
-            tmpl_mod_time,
-            blur_kernel,
-            bytes,
-            last_used: AtomicU64::new(next_tick()),
-        },
-    );
-    Ok(kept)
+        })
+    })
 }
 
 #[cfg(test)]

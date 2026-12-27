@@ -519,6 +519,15 @@ fn collect_field_warnings(
         if fields.ignores(spec) {
             return;
         }
+        let mut warn_rows = |rows: &mut dyn Iterator<Item = &dyn Visit>| {
+            path.push(WarningSeg::Field(spec.key));
+            for (i, row) in rows.enumerate() {
+                path.push(WarningSeg::Row(i));
+                collect_field_warnings(row, macro_, path, out);
+                path.pop();
+            }
+            path.pop();
+        };
         match value {
             FieldRef::Text(text) => warn(
                 validate_variable_references(text, Some(macro_)),
@@ -557,30 +566,9 @@ fn collect_field_warnings(
                     }
                 }
             }
-            FieldRef::Rows(rows) => {
-                path.push(WarningSeg::Field(spec.key));
-                for i in 0..rows.len() {
-                    path.push(WarningSeg::Row(i));
-                    collect_field_warnings(rows.row(i), macro_, path, out);
-                    path.pop();
-                }
-                path.pop();
-            }
-            FieldRef::Keyed(rows) => {
-                path.push(WarningSeg::Field(spec.key));
-                for i in 0..rows.len() {
-                    path.push(WarningSeg::Row(i));
-                    collect_field_warnings(rows.row(i), macro_, path, out);
-                    path.pop();
-                }
-                path.pop();
-            }
-            FieldRef::Nested(inner) => {
-                path.push(WarningSeg::Field(spec.key));
-                collect_field_warnings(inner, macro_, path, out);
-                path.pop();
-            }
-            FieldRef::Toggle(Some(inner)) => {
+            FieldRef::Rows(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
+            FieldRef::Keyed(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
+            FieldRef::Nested(inner) | FieldRef::Toggle(Some(inner)) => {
                 path.push(WarningSeg::Field(spec.key));
                 collect_field_warnings(inner, macro_, path, out);
                 path.pop();

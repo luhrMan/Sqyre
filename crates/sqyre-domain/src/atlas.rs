@@ -252,35 +252,15 @@ impl AtlasLayout {
             let nx = (nl + nr) / 2;
             let ny = (nt + nb) / 2;
 
-            let (beyond, gap, perp_overlap, perp_dist) = match dir {
-                NavDir::Right => {
-                    let beyond = nx > cx;
-                    let gap = nl - cr;
-                    let overlap = spans_overlap(ct, cb, nt, nb);
-                    let perp = (ny - cy).abs();
-                    (beyond, gap, overlap, perp)
-                }
-                NavDir::Left => {
-                    let beyond = nx < cx;
-                    let gap = cl - nr;
-                    let overlap = spans_overlap(ct, cb, nt, nb);
-                    let perp = (ny - cy).abs();
-                    (beyond, gap, overlap, perp)
-                }
-                NavDir::Down => {
-                    let beyond = ny > cy;
-                    let gap = nt - cb;
-                    let overlap = spans_overlap(cl, cr, nl, nr);
-                    let perp = (nx - cx).abs();
-                    (beyond, gap, overlap, perp)
-                }
-                NavDir::Up => {
-                    let beyond = ny < cy;
-                    let gap = ct - nb;
-                    let overlap = spans_overlap(cl, cr, nl, nr);
-                    let perp = (nx - cx).abs();
-                    (beyond, gap, overlap, perp)
-                }
+            let (beyond, gap) = match dir {
+                NavDir::Right => (nx > cx, nl - cr),
+                NavDir::Left => (nx < cx, cl - nr),
+                NavDir::Down => (ny > cy, nt - cb),
+                NavDir::Up => (ny < cy, ct - nb),
+            };
+            let (perp_overlap, perp_dist) = match dir {
+                NavDir::Left | NavDir::Right => (spans_overlap(ct, cb, nt, nb), (ny - cy).abs()),
+                NavDir::Up | NavDir::Down => (spans_overlap(cl, cr, nl, nr), (nx - cx).abs()),
             };
             if !beyond || !perp_overlap {
                 continue;
@@ -312,51 +292,31 @@ impl AtlasLayout {
         if node.rows < 1 || node.cols < 1 {
             return None;
         }
-        let (edge_row, edge_col_fixed) = match dir {
-            // Entering from the left (we moved right) → left edge.
-            NavDir::Right => (None, Some(1)),
-            NavDir::Left => (None, Some(node.cols)),
-            NavDir::Down => (Some(1), None),
-            NavDir::Up => (Some(node.rows), None),
+        // The cells along the edge entered by: moving right enters from the
+        // left, so at the left edge.
+        let (rows, cols) = match dir {
+            NavDir::Right => (1..=node.rows, 1..=1),
+            NavDir::Left => (1..=node.rows, node.cols..=node.cols),
+            NavDir::Down => (1..=1, 1..=node.cols),
+            NavDir::Up => (node.rows..=node.rows, 1..=node.cols),
         };
-
-        let mut best: Option<(i32, AtlasPos)> = None;
-        match (edge_row, edge_col_fixed) {
-            (None, Some(col)) => {
-                for row in 1..=node.rows {
-                    let p = AtlasPos {
-                        node: node_idx,
-                        row,
-                        col,
-                    };
-                    let Some((cx, cy)) = self.cell_center(p) else {
-                        continue;
-                    };
-                    let dist = (cy - exit_center.1).abs() + (cx - exit_center.0).abs() / 4;
-                    if best.map(|(d, _)| dist < d).unwrap_or(true) {
-                        best = Some((dist, p));
-                    }
-                }
-            }
-            (Some(row), None) => {
-                for col in 1..=node.cols {
-                    let p = AtlasPos {
-                        node: node_idx,
-                        row,
-                        col,
-                    };
-                    let Some((cx, cy)) = self.cell_center(p) else {
-                        continue;
-                    };
-                    let dist = (cx - exit_center.0).abs() + (cy - exit_center.1).abs() / 4;
-                    if best.map(|(d, _)| dist < d).unwrap_or(true) {
-                        best = Some((dist, p));
-                    }
-                }
-            }
-            _ => return None,
-        }
-        best.map(|(_, p)| p)
+        rows.flat_map(|row| cols.clone().map(move |col| (row, col)))
+            .filter_map(|(row, col)| {
+                let pos = AtlasPos {
+                    node: node_idx,
+                    row,
+                    col,
+                };
+                let (cx, cy) = self.cell_center(pos)?;
+                let (dx, dy) = ((cx - exit_center.0).abs(), (cy - exit_center.1).abs());
+                let dist = match dir {
+                    NavDir::Left | NavDir::Right => dy + dx / 4,
+                    NavDir::Up | NavDir::Down => dx + dy / 4,
+                };
+                Some((dist, pos))
+            })
+            .min_by_key(|(dist, _)| *dist)
+            .map(|(_, pos)| pos)
     }
 }
 

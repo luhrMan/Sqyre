@@ -38,8 +38,9 @@ fn on_rayon_worker() -> bool {
     rayon::current_thread_index().is_some()
 }
 
-/// Half-open run of consecutive accepted score cells in one row: `[start, end)`.
-type Run = (usize, usize);
+/// Half-open run of consecutive accepted cells or pixels in one row:
+/// `[start, end)`.
+pub type Run = (usize, usize);
 
 fn row_peak_runs(
     scores: &[f32],
@@ -95,28 +96,7 @@ fn find_peaks_polarity(
             .map(|y| row_peak_runs(scores, w, y, threshold, higher_is_better))
             .collect()
     };
-    let mut clusterer = PointClusterer::new(close_matches_distance);
-    let skip = clusterer.distance();
-    let mut out = Vec::new();
-    for (y, runs) in row_runs.into_iter().enumerate() {
-        for (start, end) in runs {
-            let mut x = start;
-            while x < end {
-                let point = Point {
-                    x: x as i32,
-                    y: y as i32,
-                };
-                if clusterer.add_if_far(point) {
-                    out.push(point);
-                    // Same row ⇒ |dy| = 0; later x within `skip` are in-cluster.
-                    x += skip as usize + 1;
-                } else {
-                    x += 1;
-                }
-            }
-        }
-    }
-    out
+    PointClusterer::new(close_matches_distance).add_runs(&row_runs)
 }
 
 /// Keep the first point of each spatial cluster (scan order), dropping neighbors
@@ -163,9 +143,31 @@ impl PointClusterer {
         }
     }
 
-    /// Clamped cluster radius: points within this of a kept point are dropped.
-    pub fn distance(&self) -> i32 {
-        self.distance
+    /// Adds every point of `rows`, each a row's runs, and returns those that
+    /// start a cluster, in row-major order.
+    pub fn add_runs(&mut self, rows: &[Vec<Run>]) -> Vec<Point> {
+        let mut out = Vec::new();
+        for (y, runs) in rows.iter().enumerate() {
+            for &(start, end) in runs {
+                let mut x = start;
+                while x < end {
+                    let point = Point {
+                        x: x as i32,
+                        y: y as i32,
+                    };
+                    if self.add_if_far(point) {
+                        out.push(point);
+                        // Everything up to `distance` further along this row is
+                        // within the cluster just opened (same y, so |dy| = 0),
+                        // and would be rejected point by point.
+                        x += self.distance as usize + 1;
+                    } else {
+                        x += 1;
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Record `point` and return whether it starts a new cluster.

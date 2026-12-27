@@ -91,19 +91,21 @@ pub fn flip_image_buf(img: &ImageBuf, flip: PlaneFlip) -> ImageBuf {
     if flip.is_none() {
         return img.clone();
     }
-    let w = img.width;
-    let h = img.height;
-    let ch = img.channels;
-    let mut out = ImageBuf::new(w, h, ch, 0);
+    let (w, h, ch) = (img.width, img.height, img.channels);
+    ImageBuf::from_raw(w, h, ch, flip_pixels(&img.data, w, h, ch, flip))
+}
+
+/// `data`, `w * h` pixels of `ch` bytes, mirrored across the requested axes.
+fn flip_pixels(data: &[u8], w: usize, h: usize, ch: usize, flip: PlaneFlip) -> Vec<u8> {
+    let mut out = vec![0u8; w * h * ch];
     let flip_h = flip.flip_horizontal();
     let flip_v = flip.flip_vertical();
     for y in 0..h {
         let sy = if flip_v { h - 1 - y } else { y };
         for x in 0..w {
             let sx = if flip_h { w - 1 - x } else { x };
-            let si = img.pixel_offset(sx, sy);
-            let di = out.pixel_offset(x, y);
-            out.data[di..di + ch].copy_from_slice(&img.data[si..si + ch]);
+            let (from, to) = ((sy * w + sx) * ch, (y * w + x) * ch);
+            out[to..to + ch].copy_from_slice(&data[from..from + ch]);
         }
     }
     out
@@ -115,17 +117,7 @@ pub fn flip_mask_u8(mask: &[u8], w: usize, h: usize, flip: PlaneFlip) -> Vec<u8>
     if flip.is_none() || w == 0 || h == 0 {
         return mask.to_vec();
     }
-    let mut out = vec![0u8; w * h];
-    let flip_h = flip.flip_horizontal();
-    let flip_v = flip.flip_vertical();
-    for y in 0..h {
-        let sy = if flip_v { h - 1 - y } else { y };
-        for x in 0..w {
-            let sx = if flip_h { w - 1 - x } else { x };
-            out[y * w + x] = mask[sy * w + sx];
-        }
-    }
-    out
+    flip_pixels(mask, w, h, 1, flip)
 }
 
 #[cfg(test)]

@@ -2,7 +2,7 @@ use crate::image::ImageBuf;
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use rustfft::num_complex::Complex;
-use rustfft::FftPlanner;
+use rustfft::{FftDirection, FftPlanner};
 use sqyre_domain::{MatchMap, MatchMethod};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -341,23 +341,9 @@ fn match_direct(
             crate::corr_simd::accumulate_corr_row(planar, tmpl, oy, numer);
 
             if let Some(integ) = integ {
-                let stride = integ.width + 1;
                 for (ox, cell) in row.iter_mut().enumerate() {
-                    let mut i_sq = 0.0_f64;
-                    let mut i_prime_sq = 0.0_f64;
-                    for c in 0..ch {
-                        let s = rect_sum(&integ.sum[c], stride, ox, oy, tw, th);
-                        let sq = rect_sum(&integ.sumsq[c], stride, ox, oy, tw, th);
-                        i_sq += sq;
-                        i_prime_sq += sq - (s * s) / n;
-                    }
-                    *cell = finish_score(
-                        method,
-                        numer[ox] as f64,
-                        i_sq,
-                        i_prime_sq.max(0.0),
-                        t_energy,
-                    );
+                    let (i_sq, i_prime_sq) = integ.window_energy((ox, oy), (tw, th), n);
+                    *cell = finish_score(method, numer[ox] as f64, i_sq, i_prime_sq, t_energy);
                 }
             } else if method == MatchMethod::CcoeffNormed {
                 // Masked CCOEFF_NORMED: ΣT'=0 ⇒ numer = Σ T'·I.
@@ -370,12 +356,7 @@ fn match_direct(
                         let s = channel_sum[ox] as f64;
                         i_prime -= (s * s) / n;
                     }
-                    let denom = (t_energy * i_prime.max(0.0)).sqrt();
-                    *cell = if denom > f64::EPSILON {
-                        (numer[ox] as f64 / denom) as f32
-                    } else {
-                        0.0
-                    };
+                    *cell = finish_score(method, numer[ox] as f64, 0.0, i_prime, t_energy);
                 }
             } else {
                 crate::corr_simd::accumulate_sum_sq_row(planar, tmpl, oy, sum_sq);
@@ -489,7 +470,7 @@ struct FftScratch {
     img: Vec<Complex<f32>>,
     /// Zero-padded template spectrum.
     tmpl: Vec<Complex<f32>>,
-    /// Column gather buffer for [`fft2d_forward`] / [`fft2d_inverse`].
+    /// Column gather buffer for [`fft2d`].
     col: Vec<Complex<f32>>,
 }
 
@@ -553,7 +534,8 @@ fn forward_fft_search(search: &ImageBuf, dft_w: usize, dft_h: usize, parallel: b
         }
         FFT_SCRATCH.with(|s| {
             let scratch = &mut *s.borrow_mut();
-            fft2d_forward(
+            fft2d(
+                FftDirection::Forward,
                 &mut img,
                 dft_w,
                 dft_h,
@@ -626,9 +608,9 @@ fn match_fft(
                 tmpl[y * dft_w + x] = Complex::new(pack.vals_at(i)[c], 0.0);
             }
 
-            fft2d_forward(tmpl, dft_w, dft_h, planner, col);
+            fft2d(FftDirection::Forward, tmpl, dft_w, dft_h, planner, col);
             crate::corr_simd::complex_mul_conj(img, tmpl);
-            fft2d_inverse(img, dft_w, dft_h, planner, col);
+            fft2d(FftDirection::Inverse, img, dft_w, dft_h, planner, col);
 
             let mut out = vec![0.0_f32; out_w * out_h];
             crate::corr_simd::extract_scaled_re(img, dft_w, out_w, out_h, scale, &mut out);
@@ -666,20 +648,12 @@ fn match_fft(
         owned_integ = build_integrals(search);
         &owned_integ
     };
-    let stride = integ.width + 1;
     let mut scores = vec![0.0_f32; out_w * out_h];
     let finish_row = |oy: usize, row: &mut [f32]| {
         for ox in 0..out_w {
-            let mut i_sq = 0.0_f64;
-            let mut i_prime_sq = 0.0_f64;
-            for c in 0..ch {
-                let s = rect_sum(&integ.sum[c], stride, ox, oy, tw, th);
-                let sq = rect_sum(&integ.sumsq[c], stride, ox, oy, tw, th);
-                i_sq += sq;
-                i_prime_sq += sq - (s * s) / n;
-            }
+            let (i_sq, i_prime_sq) = integ.window_energy((ox, oy), (tw, th), n);
             let numer = corr[oy * out_w + ox] as f64;
-            row[ox] = finish_score(method, numer, i_sq, i_prime_sq.max(0.0), t_energy);
+            row[ox] = finish_score(method, numer, i_sq, i_prime_sq, t_energy);
         }
     };
     if parallel_inner {
@@ -705,47 +679,35 @@ fn match_fft(
 /// `i_sq` is Σ_c Σ I²; `i_prime_sq` is Σ_c (ΣI² − (ΣI)²/n) (CCOEFF window energy).
 #[inline]
 fn finish_score(method: MatchMethod, numer: f64, i_sq: f64, i_prime_sq: f64, t_energy: f64) -> f32 {
-    match method {
-        MatchMethod::CcorrNormed => {
-            let denom = (t_energy * i_sq.max(0.0)).sqrt();
-            if denom > f64::EPSILON {
-                (numer / denom) as f32
-            } else {
-                0.0
-            }
-        }
-        MatchMethod::CcoeffNormed => {
-            let denom = (t_energy * i_prime_sq.max(0.0)).sqrt();
-            if denom > f64::EPSILON {
-                (numer / denom) as f32
-            } else {
-                0.0
-            }
-        }
-        MatchMethod::SqdiffNormed => {
-            let sq = (i_sq - 2.0 * numer + t_energy).max(0.0);
-            let denom = (t_energy * i_sq.max(0.0)).sqrt();
-            if denom > f64::EPSILON {
-                (sq / denom) as f32
-            } else {
-                1.0
-            }
-        }
+    // The score's numerator, the window energy it is normalized by, and the
+    // score of a window with none.
+    let (numer, energy, flat) = match method {
+        MatchMethod::CcorrNormed => (numer, i_sq, 0.0),
+        MatchMethod::CcoeffNormed => (numer, i_prime_sq, 0.0),
+        MatchMethod::SqdiffNormed => ((i_sq - 2.0 * numer + t_energy).max(0.0), i_sq, 1.0),
+    };
+    let denom = (t_energy * energy.max(0.0)).sqrt();
+    if denom > f64::EPSILON {
+        (numer / denom) as f32
+    } else {
+        flat
     }
 }
 
-fn fft2d_forward(
+/// The 2-D FFT of `buf` in place, unnormalized: its rows, then its columns.
+fn fft2d(
+    direction: FftDirection,
     buf: &mut [Complex<f32>],
     width: usize,
     height: usize,
     planner: &mut FftPlanner<f32>,
     col: &mut Vec<Complex<f32>>,
 ) {
-    let fft_row = planner.plan_fft_forward(width);
+    let fft_row = planner.plan_fft(width, direction);
     for row in buf.chunks_exact_mut(width) {
         fft_row.process(row);
     }
-    let fft_col = planner.plan_fft_forward(height);
+    let fft_col = planner.plan_fft(height, direction);
     col.clear();
     col.resize(height, Complex::default());
     for x in 0..width {
@@ -759,36 +721,29 @@ fn fft2d_forward(
     }
 }
 
-fn fft2d_inverse(
-    buf: &mut [Complex<f32>],
-    width: usize,
-    height: usize,
-    planner: &mut FftPlanner<f32>,
-    col: &mut Vec<Complex<f32>>,
-) {
-    let ifft_row = planner.plan_fft_inverse(width);
-    for row in buf.chunks_exact_mut(width) {
-        ifft_row.process(row);
-    }
-    let ifft_col = planner.plan_fft_inverse(height);
-    col.clear();
-    col.resize(height, Complex::default());
-    for x in 0..width {
-        for y in 0..height {
-            col[y] = buf[y * width + x];
-        }
-        ifft_col.process(col);
-        for y in 0..height {
-            buf[y * width + x] = col[y];
-        }
-    }
-}
-
 /// Precomputed integral images for a search frame (shared across template variants).
 struct SearchIntegrals {
     width: usize,
     sum: Vec<Vec<f64>>,
     sumsq: Vec<Vec<f64>>,
+}
+
+impl SearchIntegrals {
+    /// Of the window of `size` at `at`, `n` pixels: Σ_c Σ I², and
+    /// Σ_c (ΣI² − (ΣI)²/n).
+    #[inline]
+    fn window_energy(&self, at: (usize, usize), size: (usize, usize), n: f64) -> (f64, f64) {
+        let stride = self.width + 1;
+        let mut i_sq = 0.0_f64;
+        let mut i_prime_sq = 0.0_f64;
+        for (sum, sumsq) in self.sum.iter().zip(&self.sumsq) {
+            let s = rect_sum(sum, stride, at.0, at.1, size.0, size.1);
+            let sq = rect_sum(sumsq, stride, at.0, at.1, size.0, size.1);
+            i_sq += sq;
+            i_prime_sq += sq - (s * s) / n;
+        }
+        (i_sq, i_prime_sq)
+    }
 }
 
 /// Per-capture search-frame prep, built once and shared across every template variant

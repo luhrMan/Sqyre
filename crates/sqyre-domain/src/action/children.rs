@@ -16,20 +16,14 @@ impl ActionKind {
     pub fn else_actions(&self) -> Option<&[Action]> {
         match self {
             Self::Conditional(Conditional { else_actions, .. }) => Some(else_actions),
-            Self::ImageSearch(d) => Some(&d.detection.else_actions),
-            Self::Ocr(d) => Some(&d.detection.else_actions),
-            Self::FindPixel(d) => Some(&d.detection.else_actions),
-            _ => None,
+            _ => self.detection().map(|d| &d.else_actions[..]),
         }
     }
 
     pub fn else_actions_mut(&mut self) -> Option<&mut Vec<Action>> {
         match self {
             Self::Conditional(Conditional { else_actions, .. }) => Some(else_actions),
-            Self::ImageSearch(d) => Some(&mut d.detection.else_actions),
-            Self::Ocr(d) => Some(&mut d.detection.else_actions),
-            Self::FindPixel(d) => Some(&mut d.detection.else_actions),
-            _ => None,
+            _ => self.detection_mut().map(|d| &mut d.else_actions),
         }
     }
 
@@ -58,11 +52,8 @@ impl ActionKind {
             | Self::ForEachRow(ForEachRow { subactions, .. })
             | Self::ForEachCell(ForEachCell { subactions, .. })
             | Self::NavigateKey(NavigateKey { subactions, .. }) => subactions,
-            Self::ImageSearch(d) => &d.detection.subactions,
-            Self::Ocr(d) => &d.detection.subactions,
-            Self::FindPixel(d) => &d.detection.subactions,
             Self::NavigateSelect(data) => &data.subactions,
-            _ => &[],
+            _ => self.detection().map_or(&[], |d| &d.subactions),
         }
     }
 
@@ -73,11 +64,8 @@ impl ActionKind {
             | Self::ForEachRow(ForEachRow { subactions, .. })
             | Self::ForEachCell(ForEachCell { subactions, .. })
             | Self::NavigateKey(NavigateKey { subactions, .. }) => Some(subactions),
-            Self::ImageSearch(d) => Some(&mut d.detection.subactions),
-            Self::Ocr(d) => Some(&mut d.detection.subactions),
-            Self::FindPixel(d) => Some(&mut d.detection.subactions),
             Self::NavigateSelect(data) => Some(&mut data.subactions),
-            _ => None,
+            _ => self.detection_mut().map(|d| &mut d.subactions),
         }
     }
 }
