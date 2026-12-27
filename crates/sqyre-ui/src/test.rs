@@ -127,27 +127,42 @@ impl<A: App> Harness<A> {
         self.touch(egui::TouchPhase::Start, pos, steps);
     }
 
-    /// Move the finger to `pos`.
-    pub fn finger_moves(&mut self, pos: [f32; 2]) {
-        self.touch(egui::TouchPhase::Move, pos, 1);
-    }
-
     /// Lift the finger at `pos`.
     pub fn finger_lifts(&mut self, pos: [f32; 2]) {
         self.touch(egui::TouchPhase::End, pos, 3);
     }
 
-    /// The events egui's window layer makes of a touch.
+    /// Drag from `from` to `to` with a finger, or with the left mouse
+    /// button, and rest there before letting go, so nothing slides on.
+    pub fn drag(&mut self, finger: bool, from: [f32; 2], to: [f32; 2]) {
+        let (from, to) = (egui::Pos2::from(from), egui::Pos2::from(to));
+        self.press(finger, egui::TouchPhase::Start, from.into(), 1);
+        for part in [0.05, 0.25, 0.5, 0.75, 1.0] {
+            let pos = from.lerp(to, part);
+            self.press(finger, egui::TouchPhase::Move, pos.into(), 1);
+        }
+        self.run_steps(2);
+        self.press(finger, egui::TouchPhase::End, to.into(), 3);
+    }
+
     fn touch(&mut self, phase: egui::TouchPhase, pos: [f32; 2], steps: usize) {
+        self.press(true, phase, pos, steps);
+    }
+
+    /// The events egui's window layer makes of a touch, or of the left
+    /// mouse button.
+    fn press(&mut self, finger: bool, phase: egui::TouchPhase, pos: [f32; 2], steps: usize) {
         let pos = egui::Pos2::from(pos);
         let events = &mut self.inner.input_mut().events;
-        events.push(egui::Event::Touch {
-            device_id: egui::TouchDeviceId(0),
-            id: egui::TouchId(0),
-            phase,
-            pos,
-            force: None,
-        });
+        if finger {
+            events.push(egui::Event::Touch {
+                device_id: egui::TouchDeviceId(0),
+                id: egui::TouchId(0),
+                phase,
+                pos,
+                force: None,
+            });
+        }
         events.push(egui::Event::PointerMoved(pos));
         if phase != egui::TouchPhase::Move {
             events.push(egui::Event::PointerButton {
@@ -157,7 +172,7 @@ impl<A: App> Harness<A> {
                 modifiers: egui::Modifiers::NONE,
             });
         }
-        if phase == egui::TouchPhase::End {
+        if finger && phase == egui::TouchPhase::End {
             events.push(egui::Event::PointerGone);
         }
         self.run_steps(steps);

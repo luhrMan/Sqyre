@@ -52,6 +52,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A section's count shows as a weak `(n)` after its title, its help is a tooltip on the title, and its actions sit at the right end of the title row.
 - A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach.
+- Whatever scrolls also scrolls by dragging it with the mouse or a finger: it follows, slides on when let go while moving, and springs back when pulled past its end. A drag that begins on a button or a row presses and selects nothing. What has a drag of its own keeps it: a grip, text being selected, a number, a preview image, a grid of cells, a panel's edge.
 - A framed group is one card; nothing frames a group any other way. A card may take the colour of what it groups (a tag filter's items).
 - A preview image has a hairline border around what shows of it, so its edges are plain at every zoom. This holds wherever one shows: a form, a tool, a place's screen, a log, an icon grid or a tooltip. An icon beside a name has none.
 - A preview of an icon or a mask in a form or a tooltip is no larger than a cell of the item grid, on its longer side; a smaller one is enlarged to that. A picture of the screen (a search area, a log, a tool) is shown larger, and so is the mask editor.
@@ -146,6 +147,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::a_finger_beside_a_button_presses_it`
 - the one where each side panel's edge is dragged across a wide window, then the window is made narrower → the panels go from 15 to 40 percent of it and stop, and the middle keeps 20 percent at either width
   `Test: crates/sqyre-ui/src/layout/mod.rs::side_panels_keep_to_their_share_of_the_window`
+- the one where a form and a row of tabs too wide for its panel are dragged with the mouse, the tabs from on a tab → each follows the mouse, and no tab opens
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_mouse_drags_a_form_and_the_tabs`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_is_bordered_at_every_zoom`
 - the one where a 32×32 icon, a 128×256 icon and a 720×540 search area picture show in a tooltip and a form → each icon stops at a grid cell's size, keeping its proportions, and the picture keeps its larger box

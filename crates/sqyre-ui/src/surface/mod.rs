@@ -220,6 +220,7 @@ impl<'a> Surface<'a> {
                             // form that has grown since.
                             ui.set_max_height(height);
                             egui::ScrollArea::vertical()
+                                .scroll_source(egui::scroll_area::ScrollSource::ALL)
                                 .max_height(height)
                                 .show(ui, contents)
                         })
@@ -236,6 +237,7 @@ impl<'a> Surface<'a> {
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show(|ui| {
                         egui::ScrollArea::vertical()
+                            .scroll_source(egui::scroll_area::ScrollSource::ALL)
                             .max_height(height)
                             .show(ui, contents)
                     })

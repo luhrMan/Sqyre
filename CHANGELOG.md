@@ -45,6 +45,8 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Save buttons glow yellow while there is something to save.
 - On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
 - On COSMIC, overlay buttons follow every program, not only those that run through X11.
+- Move an action by the grip at its right end. Dragging anywhere else in the action tree scrolls it.
+- Drag any list, form or menu with the mouse or a finger to scroll it.
 - What new actions start with is set in Settings, under Action defaults.
 - Searching Settings shows only the settings that match, not every setting of the sections they are in.
 - Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.
@@ -74,7 +76,6 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - On an Android phone held upright, the lists and forms each fill the screen, one at a time, so none of their buttons are cut off.
 - On Android, hold a finger on a button to read what it does, or on an action to open its menu.
 - On Android, small buttons are easier to press: a tap beside one counts.
-- On Android, you can scroll the macro list with a finger.
 - Items of the same size, or with the same tags, are listed by name whatever their capitals.
 - Choosing another macro or changing a setting no longer waits for the disk.
 - An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.

@@ -416,6 +416,36 @@ fn the_editor_tabs_scroll_sideways_on_one_row() {
     assert_eq!(harness.state().data.tab, DataTab::MatchCheck);
 }
 
+/// Dragging with the mouse scrolls whatever scrolls, a form and a row of
+/// tabs too (layout.md).
+#[test]
+fn the_mouse_drags_a_form_and_the_tabs() {
+    let (app, _dir, _macro_id, _find) = crate::test_support::app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 420.0]);
+    harness.run_steps(3);
+    let [_, top, right, _] = harness.label_rect("Matching").expect("a section");
+    harness.drag(false, [right + 40.0, top], [right + 40.0, top - 100.0]);
+    let [_, now, _, _] = harness.label_rect("Matching").expect("a section");
+    assert!((80.0..=100.0).contains(&(top - now)), "from {top} to {now}");
+
+    // Narrow enough that the tabs do not all fit.
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [500.0, 420.0]);
+    harness.run_steps(2);
+    harness.click_label("Data Editor");
+    harness.run_steps(6);
+    let [left, top, right, bottom] = harness.label_rect("Atlases").expect("a tab");
+    let from = [(left + right) / 2.0, (top + bottom) / 2.0];
+    let tab = harness.state().data.tab;
+    harness.drag(false, from, [from[0] - 20.0, from[1]]);
+    let [now, _, _, _] = harness.label_rect("Atlases").expect("a tab");
+    assert!(
+        (10.0..=20.0).contains(&(left - now)),
+        "from {left} to {now}"
+    );
+    assert_eq!(harness.state().data.tab, tab, "a drag opens no tab");
+}
+
 /// A tab opened from elsewhere scrolls into view once; the row then
 /// stays where the mouse wheel turns it (`shell.md`).
 #[test]

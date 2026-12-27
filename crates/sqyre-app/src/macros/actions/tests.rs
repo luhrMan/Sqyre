@@ -937,6 +937,59 @@ fn dragging_an_action_before_another_moves_it() {
     );
 }
 
+/// The grip at an action's right end moves it; a drag from anywhere else
+/// on the tree scrolls it and changes nothing (action-tree.md).
+#[test]
+fn an_action_moves_by_its_grip_and_the_tree_scrolls_under_any_other_drag() {
+    use sqyre_domain::ActionType::{Scroll, Wait};
+    for finger in [true, false] {
+        let (mut app, _dir) = fixture_app();
+        tagged_macro(&mut app, "Farm", &[]);
+        let farm = first_macro(&app);
+        app.macros.select_macro(&app.core, farm);
+        for index in 0..40 {
+            insert_action(&mut app, if index == 10 { Scroll } else { Wait });
+        }
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        harness.run_steps(3);
+        // Where Scroll stands among the actions, and its grip on screen.
+        let place = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+            let rows = &harness.state().macros.actions.open.rows;
+            rows.iter().position(|row| row.label.starts_with("Scroll"))
+        };
+        let grip = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+            let row = harness.rects_containing("Scroll")[0];
+            let grips = harness.label_rects("Drag to move");
+            let beside = |grip: &&[f32; 4]| grip[1] < row[3] && row[1] < grip[3];
+            let [left, top, right, bottom] = *grips.iter().find(beside).expect("its grip");
+            [(left + right) / 2.0, (top + bottom) / 2.0]
+        };
+        let selected = harness.state().macros.actions.selected();
+        // New actions scroll into view, so the tree starts at its end.
+        let [left, _, right, _] = harness.label_rects("Drag to move")[0];
+        let x = (left + right) / 2.0;
+        harness.drag(finger, [x - 60.0, 300.0], [x - 60.0, 750.0]);
+        // Dragged past its top, it springs back.
+        harness.run_steps(10);
+        let start = grip(&harness);
+        harness.drag(finger, [x - 60.0, 600.0], [x - 60.0, 450.0]);
+        let scrolled = grip(&harness);
+        let moved = start[1] - scrolled[1];
+        assert!(
+            (130.0..=150.0).contains(&moved),
+            "finger {finger}: by {moved}"
+        );
+        assert_eq!(place(&harness), Some(11), "no action moved");
+        assert_eq!(harness.state().macros.actions.selected(), selected);
+
+        harness.drag(finger, scrolled, [x, scrolled[1] + 100.0]);
+        let landed = place(&harness).expect("still in the tree");
+        assert!((13..=16).contains(&landed), "it moved down: {landed}");
+        let now = grip(&harness)[1] - scrolled[1];
+        assert!((60.0..=130.0).contains(&now), "and the tree stayed: {now}");
+    }
+}
+
 /// A left click on an action's name selects it, like one beside
 /// it (`action-tree.md`).
 #[test]

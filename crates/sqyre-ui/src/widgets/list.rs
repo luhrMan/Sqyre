@@ -3,6 +3,7 @@
 //! `New` in the search row, a row's commands in its row menu — the
 //! app hands over state and its kind, never a menu of its own.
 
+use egui::scroll_area::ScrollSource;
 use egui::AtomExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -26,6 +27,7 @@ use crate::view::RowOutcome;
 )]
 pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::ScrollArea::vertical()
+        .scroll_source(ScrollSource::ALL)
         .auto_shrink([false, false])
         .show(ui, add)
         .inner
@@ -41,6 +43,7 @@ pub(crate) fn scroll_horizontal<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui
     ui.scope(|ui| {
         ui.style_mut().always_scroll_the_only_direction = true;
         egui::ScrollArea::horizontal()
+            .scroll_source(ScrollSource::ALL)
             .auto_shrink([false, true])
             .show(ui, add)
             .inner
@@ -135,6 +138,7 @@ pub(crate) fn virtual_list(
     // the rows lay out, so the builder carries it this frame (the
     // selected row itself may be rows below the visible window).
     let mut area = egui::ScrollArea::vertical()
+        .scroll_source(ScrollSource::ALL)
         .id_salt(scroll_id)
         .auto_shrink([false, false]);
     if selected != prev_selected {

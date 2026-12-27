@@ -43,7 +43,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Selection and keys
 
-- A finger drawn along a list scrolls it and selects nothing; a tap selects.
+- Dragging a list with the mouse or a finger scrolls it ([layout.md](layout.md)) and selects nothing; a click or a tap selects.
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
 - ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag suggestions) wraps the same way.
 
@@ -126,8 +126,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Selection and keys
 
-- the one where a finger is drawn up a long macro list, then taps a row → the list follows the finger with the selection unchanged, and the tap selects its row
-  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_finger_scrolls_the_macro_list`
+- the one where a long macro list is dragged up with a finger, then with the mouse, and a row is tapped → the list follows with the selection unchanged, and the tap selects its row
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_drag_scrolls_the_macro_list`
 - the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
   `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo
