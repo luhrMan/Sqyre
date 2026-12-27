@@ -99,7 +99,7 @@ pub enum SearchError {
     Template {
         path: PathBuf,
         #[source]
-        source: VisionError,
+        source: Box<VisionError>,
     },
     #[error("cannot prepare the icon {}", path.display())]
     Prepare {
@@ -111,7 +111,7 @@ pub enum SearchError {
     PrepareCached {
         path: PathBuf,
         #[source]
-        source: VisionError,
+        source: Box<VisionError>,
     },
     /// Nothing of the icon would be compared, so it would match anywhere.
     #[error("the item's mask leaves nothing of the icon {} to look for", path.display())]
@@ -128,7 +128,7 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         get_cached_blurred_template(path, region.kernel, input.flip).map_err(|source| {
             SearchError::Template {
                 path: path.to_path_buf(),
-                source,
+                source: Box::new(source),
             }
         })?;
     let kept = input
@@ -180,7 +180,7 @@ pub fn search(input: SearchInput<'_>) -> Result<SearchOutput, SearchError> {
         )
         .map_err(|source| SearchError::PrepareCached {
             path: path.to_path_buf(),
-            source,
+            source: Box::new(source),
         })?;
         let prep = region.prep();
         if mask.is_none() {

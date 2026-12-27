@@ -158,7 +158,7 @@ fn search_error(e: crate::SearchError) -> SearchError {
     match e {
         crate::SearchError::Template { path, source } => SearchError::Template {
             path,
-            source: cause(source),
+            source: cause(*source),
         },
         crate::SearchError::MaskLeavesNothing { path } => SearchError::MaskLeavesNothing { path },
         other => SearchError::Backend {
