@@ -1446,7 +1446,7 @@ fn coordinate_geometries_come_from_the_library() {
         .expect("seeded General area has geometry");
     assert!(geometry.rect.2 > geometry.rect.0, "rect has width");
     assert!(geometry.rect.3 > geometry.rect.1, "rect has height");
-    assert!(geometry.monitor_size.0 > 0 && geometry.monitor_size.1 > 0);
+    assert!(geometry.on.monitor_size.0 > 0 && geometry.on.monitor_size.1 > 0);
 }
 
 /// Adding an action moves on from the one being edited, once its edits

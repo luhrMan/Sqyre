@@ -47,7 +47,7 @@ pub use view::{
 };
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, MonitorLook, MonitorPicture, PointEditor, PointGeometry,
-    SearchAreaEditor,
+    RecordedOn, SearchAreaEditor,
 };
 pub use widgets::icon::{glyph, ActionIconSpec};
 pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};

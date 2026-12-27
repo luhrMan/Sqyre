@@ -10,6 +10,7 @@ use sqyre_ui::Path;
 
 use super::list::commit_new_macro;
 use super::{MacroId, Selection};
+use crate::catalog::program_ref;
 use crate::confirms::PendingRename;
 use crate::core::{Core, Report};
 use crate::gate::Gate;
@@ -315,19 +316,19 @@ impl Builders {
         for (program_name, program) in library.programs().iter() {
             let mut entities: Vec<String> = Vec::new();
             for (name, _) in program.items.iter() {
-                entities.push(format!("{}~{}", program_name.as_str(), name.as_str()));
+                entities.push(program_ref(program_name, name));
             }
             let mut points: Vec<String> = Vec::new();
             let mut areas: Vec<String> = Vec::new();
             for coordinates in program.coordinates.values() {
                 for (name, _) in coordinates.points.iter() {
-                    let entity = format!("{}~{}", program_name.as_str(), name.as_str());
+                    let entity = program_ref(program_name, name);
                     if !points.contains(&entity) {
                         points.push(entity);
                     }
                 }
                 for (name, _) in coordinates.search_areas.iter() {
-                    let entity = format!("{}~{}", program_name.as_str(), name.as_str());
+                    let entity = program_ref(program_name, name);
                     if !areas.contains(&entity) {
                         areas.push(entity);
                     }

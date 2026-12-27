@@ -198,11 +198,19 @@ impl ImageKind {
     }
 
     /// The largest it gets in a tooltip.
-    pub(super) fn hover_box(self) -> egui::Vec2 {
+    fn hover_box(self) -> egui::Vec2 {
         match self {
             Self::Icon => egui::Vec2::splat(sqyre_theme::Size::GridCell.points()),
             Self::Screen => HOVER_BOX,
         }
+    }
+
+    /// The largest each of `count` gets in one tooltip, together no higher
+    /// than one screen picture.
+    pub(super) fn hover_share(self, count: usize) -> egui::Vec2 {
+        let mut max = self.hover_box();
+        max.y = max.y.min(HOVER_BOX.y / count as f32);
+        max
     }
 }
 
@@ -507,19 +515,44 @@ fn stroke_marks(
 /// hover box, in points.
 const HOVER_BOX: egui::Vec2 = egui::vec2(360.0, 270.0);
 
+/// Room in a tooltip for a picture of `size`, fitted to `max` and never
+/// wider than the tooltip offers.
+pub(super) fn allocate_fitted(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    max: egui::Vec2,
+) -> (egui::Rect, egui::Response) {
+    let width = max.x.min(ui.available_width());
+    let size = size * fit_scale(size.x, size.y, width, max.y);
+    ui.allocate_exact_size(size, egui::Sense::hover())
+}
+
+/// A tooltip's row for the saved image `tex`: the image, no larger than
+/// `max`, and its size in pixels.
+pub(super) fn saved_image_row(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    tex: &egui::TextureHandle,
+    max: egui::Vec2,
+) {
+    let [w, h] = tex.resolution();
+    crate::layout::centred_row(ui, |ui| {
+        paint_hover_texture(ui, textures, theme, tex, max);
+        ui.label(format!("{w}×{h} px"));
+    });
+}
+
 /// `tex` fitted to `max` (never wider than the tooltip offers),
 /// bordered: the one image a tooltip shows. Returns the painted rect.
-pub(super) fn paint_hover_texture(
+fn paint_hover_texture(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
     tex: &egui::TextureHandle,
     max: egui::Vec2,
 ) -> egui::Rect {
-    let size = tex.resolution_vec2();
-    let width = max.x.min(ui.available_width());
-    let size = size * fit_scale(size.x, size.y, width, max.y);
-    let (rect, _response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let (rect, _response) = allocate_fitted(ui, tex.resolution_vec2(), max);
     let pen = Pen::new(ui.painter());
     paint_checkered_image(&pen, textures, theme, rect, tex.id());
     paint_border(&pen, theme, rect, rect);

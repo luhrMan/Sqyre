@@ -194,15 +194,9 @@ pub(crate) fn image_tip(
         if let Some(name) = name {
             ui.label(name);
         }
-        let share = ImageKind::Screen.hover_box().y / shown.len() as f32;
-        let mut max = kind.hover_box();
-        max.y = max.y.min(share);
+        let max = kind.hover_share(shown.len());
         for tex in &shown {
-            let [w, h] = tex.resolution();
-            crate::layout::centred_row(ui, |ui| {
-                super::image_view::paint_hover_texture(ui, textures, theme, tex, max);
-                ui.label(format!("{w}×{h} px"));
-            });
+            super::image_view::saved_image_row(ui, textures, theme, tex, max);
         }
     });
 }

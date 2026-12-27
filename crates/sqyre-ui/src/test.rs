@@ -3156,9 +3156,11 @@ pub(crate) mod tests {
             &program,
             &EntityName::<kind::Point>::new("Spot"),
             crate::PointGeometry {
-                monitor: MonitorSlot::FIRST,
-                monitor_size,
-                scale: 1.0,
+                on: crate::RecordedOn {
+                    monitor: MonitorSlot::FIRST,
+                    monitor_size,
+                    scale: 1.0,
+                },
                 point: (1000, 500),
             },
         );
@@ -3167,9 +3169,11 @@ pub(crate) mod tests {
                 &program,
                 &EntityName::<kind::SearchArea>::new(name),
                 crate::AreaGeometry {
-                    monitor: MonitorSlot::FIRST,
-                    monitor_size,
-                    scale: 1.0,
+                    on: crate::RecordedOn {
+                        monitor: MonitorSlot::FIRST,
+                        monitor_size,
+                        scale: 1.0,
+                    },
                     rect: (800, 400, 1200, 600),
                     grid: (2, 4),
                     image: image.map(std::sync::Arc::from),
@@ -3442,9 +3446,11 @@ pub(crate) mod tests {
             &EntityName::<kind::Program>::new("Game"),
             &EntityName::<kind::SearchArea>::new("Grid"),
             crate::AreaGeometry {
-                monitor: sqyre_domain::MonitorSlot::FIRST,
-                monitor_size: (200, 100),
-                scale: 1.0,
+                on: crate::RecordedOn {
+                    monitor: sqyre_domain::MonitorSlot::FIRST,
+                    monitor_size: (200, 100),
+                    scale: 1.0,
+                },
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
                 image: None,
@@ -3504,9 +3510,11 @@ pub(crate) mod tests {
             &EntityName::<kind::Program>::new("Game"),
             &EntityName::<kind::SearchArea>::new("Grid"),
             crate::AreaGeometry {
-                monitor: sqyre_domain::MonitorSlot::FIRST,
-                monitor_size: (200, 100),
-                scale: 1.0,
+                on: crate::RecordedOn {
+                    monitor: sqyre_domain::MonitorSlot::FIRST,
+                    monitor_size: (200, 100),
+                    scale: 1.0,
+                },
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
                 image: None,

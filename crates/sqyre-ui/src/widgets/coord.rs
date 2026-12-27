@@ -62,29 +62,32 @@ impl MonitorPicture {
     }
 }
 
+/// The monitor a place was recorded on, its pixels, and the display
+/// scale it was recorded at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RecordedOn {
+    pub monitor: MonitorSlot,
+    pub monitor_size: (u32, u32),
+    pub scale: f64,
+}
+
 /// One search area's recorded geometry, as the app derived it for
-/// the walk's cell canvas: its monitor and that monitor's pixels,
-/// the display scale it was recorded at, the area rect
+/// the walk's cell canvas: where it was recorded, the area rect
 /// (left, top, right, bottom), its grid (rows, cols), and its
 /// saved example image's bytes when one is on disk — the grid
 /// paints over it (`data-editor-forms.md`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct AreaGeometry {
-    pub monitor: MonitorSlot,
-    pub monitor_size: (u32, u32),
-    pub scale: f64,
+    pub on: RecordedOn,
     pub rect: (i32, i32, i32, i32),
     pub grid: (u32, u32),
     pub image: Option<std::sync::Arc<[u8]>>,
 }
 
-/// One point's recorded geometry: its monitor and that monitor's
-/// pixels, and the display scale it was recorded at.
+/// One point's recorded geometry: where it was recorded, and the point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointGeometry {
-    pub monitor: MonitorSlot,
-    pub monitor_size: (u32, u32),
-    pub scale: f64,
+    pub on: RecordedOn,
     pub point: (i32, i32),
 }
 
@@ -192,15 +195,6 @@ pub(super) fn size_of(shown: Edges) -> egui::Vec2 {
     )
 }
 
-/// The monitor a place was recorded on, its pixels, and the display
-/// scale it was recorded at.
-#[derive(Clone, Copy)]
-pub(crate) struct RecordedOn {
-    pub monitor: MonitorSlot,
-    pub monitor_size: (u32, u32),
-    pub scale: f64,
-}
-
 /// A close-up ready to draw a place on: `painter` is clipped to the
 /// part of the monitor shown.
 struct CloseUp {
@@ -297,10 +291,10 @@ pub(super) fn paint_close_up(
 }
 
 /// The app's look at `monitor`, asked for while there is none.
-fn look_at(cx: &mut ShowCx<'_>, monitor: MonitorSlot) -> MonitorLook {
-    let look = cx.monitor_look(monitor);
+pub(super) fn look_at(rest: &mut Rest<'_>, monitor: MonitorSlot) -> MonitorLook {
+    let look = rest.cx.monitor_look(monitor);
     if look.is_none() {
-        cx.intent(Intent::Look(monitor));
+        rest.intents.push(Intent::Look(monitor));
     }
     look.unwrap_or_default()
 }
@@ -502,17 +496,12 @@ pub(crate) fn area_preview(
             .iter()
             .any(|(row, col)| !within(row, rows) || !within(col, cols))
     });
-    let look = look_at(cx, monitor);
-    let (
-        ui,
-        Rest {
-            theme, textures, ..
-        },
-    ) = cx.split();
+    let (ui, mut rest) = cx.split();
+    let look = look_at(&mut rest, monitor);
     let changed = area_canvas(
         ui,
-        textures,
-        theme,
+        rest.textures,
+        rest.theme,
         rect,
         canvas,
         look.picture.as_ref(),
@@ -737,14 +726,17 @@ fn update_cell_selection(
 /// The point canvas over a look at its monitor: a marker, placed by
 /// click or drag. Returns whether it moved.
 fn point_preview(cx: &mut ShowCx<'_>, on: RecordedOn, point: &mut (i32, i32), alt: &str) -> bool {
-    let look = look_at(cx, on.monitor);
-    let (
+    let (ui, mut rest) = cx.split();
+    let look = look_at(&mut rest, on.monitor);
+    let moved = point_canvas(
         ui,
-        Rest {
-            theme, textures, ..
-        },
-    ) = cx.split();
-    let moved = point_canvas(ui, textures, theme, on, point, look.picture.as_ref(), alt);
+        rest.textures,
+        rest.theme,
+        on,
+        point,
+        look.picture.as_ref(),
+        alt,
+    );
     look_again(cx, on.monitor, &look);
     moved
 }
@@ -1008,9 +1000,11 @@ mod tests {
             &EntityName::<kind::Program>::new("Game"),
             &EntityName::<kind::SearchArea>::new("Grid"),
             AreaGeometry {
-                monitor: MonitorSlot::FIRST,
-                monitor_size: (200, 100),
-                scale: 1.0,
+                on: RecordedOn {
+                    monitor: MonitorSlot::FIRST,
+                    monitor_size: (200, 100),
+                    scale: 1.0,
+                },
                 rect: (0, 0, 80, 60),
                 grid: (3, 4),
                 image: None,

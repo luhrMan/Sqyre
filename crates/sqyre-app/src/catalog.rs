@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, shared_spelling, EntityId, EntityKind, EntityName, Kind, NameKey, ProgramEntityKind,
+    kind, shared_spelling, EntityId, EntityKind, EntityName, NameKey, ProgramEntityKind,
     Resolution, TagKey, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{DataDir, Library};
@@ -163,11 +163,11 @@ pub fn item_icon(
 }
 
 /// The reference text of `name` in `program`: `Program~Name`.
-pub(crate) fn program_ref<K: Kind>(
+pub(crate) fn program_ref(
     program: &EntityName<kind::Program>,
-    name: &EntityName<K>,
+    name: impl std::fmt::Display,
 ) -> String {
-    format!("{}{PROGRAM_DELIMITER}{}", program.as_str(), name.as_str())
+    format!("{program}{PROGRAM_DELIMITER}{name}")
 }
 
 /// Every item's program, identity and reference text, by program and then
@@ -287,12 +287,16 @@ pub(crate) fn place_named(
     program: &EntityName<kind::Program>,
     name: &str,
 ) -> Option<sqyre_ui::PlaceRef> {
-    sqyre_ui::PlaceRef::parse(kind, &format!("{program}{PROGRAM_DELIMITER}{name}"))
+    sqyre_ui::PlaceRef::parse(kind, &program_ref(program, name))
 }
 
 /// The option of the point or search area `wire` names, pictured in its
 /// tooltip.
-fn named_place(kind: ProgramEntityKind, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
+pub(crate) fn named_place(
+    kind: ProgramEntityKind,
+    wire: String,
+    icon: Option<Arc<[u8]>>,
+) -> RefOption {
     let place = sqyre_ui::PlaceRef::parse(kind, &wire);
     stamped(wire.clone(), wire, icon).with_place(place)
 }
@@ -319,7 +323,7 @@ pub fn build_coord_geometries(
     primary: Option<Resolution>,
 ) -> sqyre_ui::CoordGeometries {
     use sqyre_domain::Coordinates;
-    use sqyre_ui::{AreaGeometry, PointGeometry};
+    use sqyre_ui::{AreaGeometry, PointGeometry, RecordedOn};
 
     fn pick<'a, T>(
         buckets: &'a std::collections::BTreeMap<Resolution, Coordinates>,
@@ -383,9 +387,11 @@ pub fn build_coord_geometries(
                 program_name,
                 area_name,
                 AreaGeometry {
-                    monitor: area.monitor,
-                    scale,
-                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    on: RecordedOn {
+                        monitor: area.monitor,
+                        monitor_size: (resolution.width.get(), resolution.height.get()),
+                        scale,
+                    },
                     rect: (l, t, r, b),
                     grid: (area.rows.get(), area.cols.get()),
                     image: image.map(|images| images[0].clone()),
@@ -411,9 +417,11 @@ pub fn build_coord_geometries(
                 program_name,
                 point_name,
                 PointGeometry {
-                    monitor: point.monitor,
-                    scale,
-                    monitor_size: (resolution.width.get(), resolution.height.get()),
+                    on: RecordedOn {
+                        monitor: point.monitor,
+                        monitor_size: (resolution.width.get(), resolution.height.get()),
+                        scale,
+                    },
                     point: (x, y),
                 },
             );

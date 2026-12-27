@@ -17,7 +17,7 @@ use sqyre_executor::{Launch, RunError};
 use sqyre_persist::{HotkeyWhileRunning, Library};
 use sqyre_ui::{JobId, Jobs, Path, RefOption, ViewCx as _};
 
-use crate::catalog::program_ref;
+use crate::catalog::{named_place, program_ref};
 use crate::core::Core;
 use crate::request::Request;
 use crate::services::PromptService;
@@ -306,21 +306,15 @@ fn build_prompt_questions(questions: &[PromptQuestion], core: &Core) -> Vec<Prom
 /// The answers a question of `kind` offers, each a `Program~Name`.
 fn prompt_options(kind: PromptQuestionKind, core: &Core) -> Vec<RefOption> {
     let library = core.library.handle.library();
-    let named_by_wire = |kind: ProgramEntityKind| {
-        move |wire: String| {
-            let place = sqyre_ui::PlaceRef::parse(kind, &wire);
-            RefOption::new(wire.clone(), wire).with_place(place)
-        }
-    };
     match kind {
         PromptQuestionKind::Text => Vec::new(),
         PromptQuestionKind::Point => recorded_refs(library, |at| &at.points)
             .into_iter()
-            .map(named_by_wire(ProgramEntityKind::Point))
+            .map(|wire| named_place(ProgramEntityKind::Point, wire, None))
             .collect(),
         PromptQuestionKind::SearchArea => recorded_refs(library, |at| &at.search_areas)
             .into_iter()
-            .map(named_by_wire(ProgramEntityKind::SearchArea))
+            .map(|wire| named_place(ProgramEntityKind::SearchArea, wire, None))
             .collect(),
         PromptQuestionKind::Item => core.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item)),
         PromptQuestionKind::Atlas => {

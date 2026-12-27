@@ -20,7 +20,7 @@ use crate::layout::{FieldColumns, FieldSpan};
 use crate::path::Segment;
 use crate::problem::ProblemMark;
 use crate::view::{RefOption, ShowCx};
-use crate::widgets::coord::{area_preview, AreaCanvas, AreaGeometry, RecordedOn};
+use crate::widgets::coord::{area_preview, AreaCanvas, AreaGeometry};
 use crate::widgets::icon::{glyph, ActionIconSpec};
 use crate::widgets::{self, Choice};
 
@@ -575,11 +575,7 @@ fn cells_edit(
         };
         let mut rect = geometry.rect;
         let canvas = AreaCanvas {
-            on: RecordedOn {
-                monitor: geometry.monitor,
-                monitor_size: geometry.monitor_size,
-                scale: geometry.scale,
-            },
+            on: geometry.on,
             grid: geometry.grid,
             cells: Some(cells),
             image: geometry.image.as_deref(),

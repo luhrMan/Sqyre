@@ -5,11 +5,10 @@
 use sqyre_domain::{kind, AreaTarget, CellSelection, CoordRef, PointTarget, ProgramEntityKind};
 
 use super::coord::{
-    close_up, marker_shows, paint_area, paint_close_up, paint_point, size_of, AreaDrawn, Edges,
-    MonitorLook, RecordedOn,
+    close_up, look_at, marker_shows, paint_area, paint_close_up, paint_point, size_of, AreaDrawn,
+    Edges, MonitorLook, RecordedOn,
 };
-use super::image_view::{fit_scale, paint_hover_texture, ImageKind};
-use crate::intent::Intent;
+use super::image_view::{allocate_fitted, saved_image_row, ImageKind};
 use crate::view::{Rest, ViewCx};
 
 /// A reference to a point or a search area, for the picture in the
@@ -48,11 +47,7 @@ impl PlaceRef {
             Self::Point(point) => {
                 let geometry = cx.point_geometry(point)?;
                 Some(Recorded {
-                    on: RecordedOn {
-                        monitor: geometry.monitor,
-                        monitor_size: geometry.monitor_size,
-                        scale: geometry.scale,
-                    },
+                    on: geometry.on,
                     mark: Mark::Point(geometry.point),
                 })
             }
@@ -63,11 +58,7 @@ impl PlaceRef {
                     CoordRef::Unset | CoordRef::Var(_) | CoordRef::Malformed(_) => None,
                 };
                 Some(Recorded {
-                    on: RecordedOn {
-                        monitor: geometry.monitor,
-                        monitor_size: geometry.monitor_size,
-                        scale: geometry.scale,
-                    },
+                    on: geometry.on,
                     mark: Mark::Area {
                         rect: geometry.rect,
                         grid: geometry.grid,
@@ -111,27 +102,20 @@ impl Pictured {
         self.image.as_ref().filter(|_| whole)
     }
 
-    /// Its picture, no higher than `height`, and its size or place in words.
-    fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, height: f32) {
-        let mut max = ImageKind::Screen.hover_box();
-        max.y = max.y.min(height);
+    /// Its picture, no larger than `max`, and its size or place in words.
+    fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, max: egui::Vec2) {
+        if let Some(tex) = self.whole_image() {
+            saved_image_row(ui, rest.textures, rest.theme, tex, max);
+            return;
+        }
         crate::layout::centred_row(ui, |ui| {
-            if let Some(tex) = self.whole_image() {
-                let [w, h] = tex.resolution();
-                paint_hover_texture(ui, rest.textures, rest.theme, tex, max);
-                ui.label(format!("{w}×{h} px"));
-                return;
-            }
             let Recorded { on, mark } = &self.recorded;
             let place = match mark {
                 Mark::Point((x, y)) => (*x, *y, *x, *y),
                 Mark::Area { rect, .. } => *rect,
             };
             let shown = close_up(place, on.monitor_size);
-            let size = size_of(shown);
-            let width = max.x.min(ui.available_width());
-            let size = size * fit_scale(size.x, size.y, width, max.y);
-            let (canvas, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+            let (canvas, response) = allocate_fitted(ui, size_of(shown), max);
             let screen = self.look.picture.as_ref();
             let (map, painter) =
                 paint_close_up(ui, rest.textures, rest.theme, canvas, shown, *on, screen);
@@ -161,9 +145,7 @@ impl Pictured {
                 }
             }
         });
-        if let (None, None, Some(error)) =
-            (self.whole_image(), &self.look.picture, &self.look.error)
-        {
+        if let (None, Some(error)) = (&self.look.picture, &self.look.error) {
             ui.label(error);
         }
     }
@@ -176,8 +158,9 @@ impl PlacePictures {
     /// Those of `places`. A monitor there is no look at yet is asked for,
     /// when a picture needs it.
     pub(crate) fn of(ctx: &egui::Context, rest: &mut Rest<'_>, places: &[PlaceRef]) -> Self {
+        let cx = rest.cx;
         let mut pictures = Vec::new();
-        for recorded in places.iter().filter_map(|place| place.recorded(rest.cx)) {
+        for recorded in places.iter().filter_map(|place| place.recorded(cx)) {
             let image = match &recorded.mark {
                 Mark::Area {
                     image: Some(bytes), ..
@@ -185,15 +168,13 @@ impl PlacePictures {
                 Mark::Area { image: None, .. } | Mark::Point(_) => None,
             };
             let monitor = recorded.on.monitor;
-            let look = rest.cx.monitor_look(monitor);
-            let unseen = look.is_none();
-            let pictured = Pictured {
+            let mut pictured = Pictured {
                 recorded,
                 image,
-                look: look.unwrap_or_default(),
+                look: MonitorLook::default(),
             };
-            if unseen && pictured.whole_image().is_none() {
-                rest.intents.push(Intent::Look(monitor));
+            if pictured.whole_image().is_none() {
+                pictured.look = look_at(rest, monitor);
             }
             pictures.push(pictured);
         }
@@ -207,9 +188,9 @@ impl PlacePictures {
     /// Show them under each other, together no higher than one screen
     /// picture.
     pub(crate) fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>) {
-        let share = ImageKind::Screen.hover_box().y / self.0.len() as f32;
+        let max = ImageKind::Screen.hover_share(self.0.len());
         for pictured in &self.0 {
-            pictured.show(ui, rest, share);
+            pictured.show(ui, rest, max);
         }
     }
 }
