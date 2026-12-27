@@ -100,7 +100,8 @@ pub(crate) fn app_with_macro() -> (
     app.refresh_derived();
     app.macros.select_macro(&app.core, macro_id);
     let action_id = macros_view(&mut app).rows[1].node.owner();
-    app.macros.select_actions(vec![action_id]);
+    app.macros
+        .select_rows(vec![sqyre_ui::TreeNode::Action(action_id)]);
     app.sync_forms();
     (app, dir, macro_id, action_id)
 }

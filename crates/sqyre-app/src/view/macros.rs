@@ -6,7 +6,7 @@ use sqyre_persist::Draft;
 use sqyre_theme::Space;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent, Path,
-    ProblemMark, RefOption, Segment, ShowCx, TreeRow, View,
+    ProblemMark, RefOption, Segment, ShowCx, TreeNode, TreeRow, View,
 };
 
 /// What the macro page's middle shows (`shell.md`): one of the
@@ -483,8 +483,8 @@ pub fn broken_path() -> Path {
 /// its one command.
 pub struct MacroCenterView<'a> {
     pub rows: &'a [TreeRow],
-    /// The selected actions, the form's first.
-    pub selected_actions: Vec<EntityId<kind::Action>>,
+    /// The selected rows, the form's first.
+    pub selected_rows: Vec<TreeNode>,
     /// What a run of this macro highlights.
     pub run: sqyre_ports::HighlightSnapshot,
     pub macro_path: Path,
@@ -825,8 +825,8 @@ impl View for MacroCenterView<'_> {
             let popup = &mut *self.popup;
             let meta = &mut self.meta;
             let dirty = self.meta_dirty;
-            let base = match self.selected_actions.first() {
-                Some(id) => Path::action(*id),
+            let base = match self.selected_rows.first() {
+                Some(row) => row.path(),
                 None => macro_path.clone(),
             };
             cx.panel_foot(Segment::Field("tree-actions"), |cx| {
@@ -869,22 +869,22 @@ impl View for MacroCenterView<'_> {
             });
         }
         let rows = self.rows;
-        let outcome = cx.tree_view(rows, &self.selected_actions, &self.run);
+        let outcome = cx.tree_view(rows, &self.selected_rows, &self.run);
         match outcome.selected[..] {
             [] => {}
             // The selected one too: its form may stand behind the
             // macro's settings (`shell.md`).
-            [id] => cx.intent(Intent::Select(Path::action(id))),
-            _ => cx.intent(Intent::SelectActions(outcome.selected)),
+            [row] => cx.intent(Intent::Select(row.path())),
+            _ => cx.intent(Intent::SelectRows(outcome.selected)),
         }
         if let Some(moved) = outcome.moved {
             cx.intent(Intent::MoveActions(moved));
         }
-        if let (Some(down), Some(id)) = (outcome.nudge, self.selected_actions.first()) {
+        if let (Some(down), Some(row)) = (outcome.nudge, self.selected_rows.first()) {
             // The keyboard twin of a drag: the same Move command the
             // dispatch gates and applies everywhere else.
             let direction = if down { "move-down" } else { "move-up" };
-            let path = Path::action(*id).child(Segment::Field(direction));
+            let path = row.path().child(Segment::Field(direction));
             cx.intent(Intent::Run(path, Command::Move));
         }
         if let Some(pick) = outcome.menu {

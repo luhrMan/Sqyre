@@ -23,7 +23,8 @@ use sqyre_domain::{
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
-use sqyre_ui::{Command, Path, TreeMove, TreeRow};
+use sqyre_ui::{Command, Path, Problem, Segment, TreeMove, TreeNode, TreeRow};
+use sqyre_validate::{FieldWarning, WarningSeg};
 
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform, Report};
@@ -145,9 +146,9 @@ pub(crate) enum Saving {
 pub(crate) struct Shown<'a> {
     pub(crate) center: MacroCenterKind,
     pub(crate) list: MacroListView<'a>,
-    /// The tree's rows, and the actions selected in it.
+    /// The tree's rows, and the ones selected in it.
     pub(crate) rows: &'a [TreeRow],
-    pub(crate) selected_actions: Vec<ActionId>,
+    pub(crate) selected_rows: Vec<TreeNode>,
     pub(crate) action_form: ActionFormView<'a>,
     /// The name field over the selected macro's tree.
     pub(crate) name: &'a mut String,
@@ -673,9 +674,9 @@ impl MacroPage {
         self.actions.edit_open(change);
     }
 
-    /// Select several actions of the tree.
-    pub(crate) fn select_actions(&mut self, ids: Vec<ActionId>) {
-        self.actions.select(ids);
+    /// Select several rows of the tree.
+    pub(crate) fn select_rows(&mut self, rows: Vec<TreeNode>) {
+        self.actions.select(rows);
     }
 
     /// Add `action` at the selected place, picked in the toolbar's popup.
@@ -903,7 +904,7 @@ impl MacroPage {
         let inside = if self.center == MacroCenterKind::Variables {
             self.variables.shortcut_path()
         } else {
-            self.actions.selected().map(Path::action)
+            self.actions.selected_row().map(TreeNode::path)
         };
         inside.or_else(|| self.selection.loaded.map(Path::macro_))
     }
@@ -922,14 +923,14 @@ impl MacroPage {
         let (list, name) = self
             .list
             .view(&self.selection, self.center, hotkey_tags, compact);
-        let (rows, selected_actions, action_form) = self.actions.view();
+        let (rows, selected_rows, action_form) = self.actions.view();
         let (variables, variable_form) = self.variables.view();
         let (yaml, ai) = self.builders.view(gate);
         Shown {
             center: self.center,
             list,
             rows,
-            selected_actions,
+            selected_rows,
             action_form,
             name,
             popup: &mut self.popup,
@@ -949,6 +950,32 @@ impl MacroPage {
 fn name_of(library: &Library, id: Option<MacroId>) -> &str {
     let found = id.and_then(|id| library.macros().by_id(id));
     found.map_or("", |(name, _)| name.as_str())
+}
+
+/// The walk path of the field of action `id` that `warning` is on, and what
+/// it says.
+fn warning_at(id: ActionId, warning: &FieldWarning) -> (Path, String) {
+    let steps = warning.path.iter().map(|step| match step {
+        WarningSeg::Field(key) => Segment::Field(key),
+        WarningSeg::Row(index) => Segment::Index(*index),
+    });
+    let path = steps.fold(Path::action(id), |path, step| path.child(step));
+    (path, warning.unknown.to_string())
+}
+
+/// What is wrong with the saved actions of macro `id`, found when the
+/// library last checked it: what the macro's list row and its tree both mark.
+fn saved_problems(library: &Library, id: MacroId) -> Vec<Problem> {
+    let Some(found) = library.action_findings(id) else {
+        return Vec::new();
+    };
+    let errors = found.errors.iter();
+    let errors = errors.map(|(id, error)| Problem::error(Path::action(*id), error.to_string()));
+    let warnings = found.warnings.iter().map(|(id, warning)| {
+        let (path, message) = warning_at(*id, warning);
+        Problem::warning(path, message)
+    });
+    errors.chain(warnings).collect()
 }
 
 /// The macro `id` in `library`, when it is there.

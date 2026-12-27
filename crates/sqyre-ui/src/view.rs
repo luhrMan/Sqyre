@@ -2157,7 +2157,7 @@ impl<'a> ShowCx<'a> {
     pub fn tree_view(
         &mut self,
         rows: &[widgets::tree::TreeRow],
-        selected: &[sqyre_domain::EntityId<sqyre_domain::kind::Action>],
+        selected: &[widgets::tree::TreeNode],
         run: &sqyre_ports::HighlightSnapshot,
     ) -> widgets::tree::TreeOutcome {
         let path = self.path.clone();

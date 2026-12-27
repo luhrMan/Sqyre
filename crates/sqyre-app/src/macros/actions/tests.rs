@@ -2,9 +2,11 @@
 
 use std::path::PathBuf;
 
-use sqyre_domain::{kind, Action, ActionKind, EntityId, EntityName, ImageSearch, MacroMeta};
+use sqyre_domain::{
+    kind, Action, ActionKind, ActionType, EntityId, EntityName, ImageSearch, MacroMeta,
+};
 use sqyre_persist::Op;
-use sqyre_ui::{App, Command, Intent, Path, Segment, Severity};
+use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, TreeNode};
 
 use super::root_in;
 use crate::macros::MacroEdits;
@@ -71,7 +73,7 @@ fn editing_and_saving_an_action_is_one_commit() {
     assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     let action_id = app.macros.actions.open.rows[1].node.owner();
-    app.macros.actions.open.selected = Some(action_id);
+    app.macros.actions.open.selected = Some(TreeNode::Action(action_id));
     app.sync_forms();
     {
         let draft = app.macros.actions.open.draft.get_mut().expect("draft");
@@ -346,7 +348,7 @@ fn tree_rows_carry_field_pills_and_tips() {
             .open
             .rows
             .iter()
-            .find(|row| row.node == sqyre_ui::TreeNode::Action(action_id))
+            .find(|row| row.node == TreeNode::Action(action_id))
             .expect("image search row");
         assert!(
             row.tip
@@ -377,8 +379,7 @@ fn tree_rows_carry_field_pills_and_tips() {
         .state()
         .macros
         .actions
-        .open
-        .selected
+        .selected()
         .expect("move inserted");
     {
         let state = harness.state();
@@ -388,7 +389,7 @@ fn tree_rows_carry_field_pills_and_tips() {
             .open
             .rows
             .iter()
-            .find(|row| row.node == sqyre_ui::TreeNode::Action(move_id))
+            .find(|row| row.node == TreeNode::Action(move_id))
             .expect("move row");
         assert_eq!(row.pills, ["(unset)"], "the unset point pills");
         assert!(
@@ -578,7 +579,7 @@ fn brace_completion_replaces_just_the_token() {
         Command::New,
     )]);
     state.sync_forms();
-    let action_id = state.macros.actions.open.selected.expect("set inserted");
+    let action_id = state.macros.actions.selected().expect("set inserted");
     {
         let draft = state.macros.actions.open.draft.get_mut().expect("draft");
         match &mut draft.value.kind {
@@ -1001,10 +1002,7 @@ fn clicking_an_actions_name_selects_it() {
     harness.run_steps(2);
     harness.pointer_click_largest_label_containing("Find");
     harness.run_steps(6);
-    assert_eq!(
-        harness.state().macros.actions.open.selected,
-        Some(action_id)
-    );
+    assert_eq!(harness.state().macros.actions.selected(), Some(action_id));
     assert!(harness.has_label("Save action"), "its form shows");
     let root = harness.state().macros.actions.open.rows[0].label.clone();
     assert!(!harness.has_label(&root), "the root is not a row");
@@ -1041,7 +1039,7 @@ fn alt_arrow_moves_the_selected_action() {
     assert!(app.core.commit(vec![insert], &scope));
     app.refresh_derived();
     app.macros.selection.loaded = Some(macro_id);
-    app.macros.actions.open.selected = Some(first_id);
+    app.macros.actions.open.selected = Some(TreeNode::Action(first_id));
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.alt_arrow(true);
@@ -1084,8 +1082,7 @@ fn add_action_picker_inserts_a_mouse_move_and_saves_it() {
     let move_id = state
         .macros
         .actions
-        .open
-        .selected
+        .selected()
         .expect("new action selected");
     {
         let state = harness.state_mut();
@@ -1159,12 +1156,7 @@ fn flow_actions_insert_edit_and_save() {
         );
     }
     // The last inserted (Run Macro) edits and saves as one commit.
-    let action_id = app
-        .macros
-        .actions
-        .open
-        .selected
-        .expect("run macro selected");
+    let action_id = app.macros.actions.selected().expect("run macro selected");
     {
         let draft = app.macros.actions.open.draft.get_mut().expect("draft");
         if let ActionKind::RunMacro(run) = &mut draft.value.kind {
@@ -1213,7 +1205,7 @@ fn detection_actions_insert_edit_and_save() {
     let path = Path::root().child(Segment::Named("OCR"));
     app.apply(vec![Intent::Run(path, Command::New)]);
     app.sync_forms();
-    let action_id = app.macros.actions.open.selected.expect("ocr selected");
+    let action_id = app.macros.actions.selected().expect("ocr selected");
     {
         let draft = app.macros.actions.open.draft.get_mut().expect("draft");
         if let ActionKind::Ocr(ocr) = &mut draft.value.kind {
@@ -1264,7 +1256,7 @@ fn iteration_actions_insert_edit_and_save() {
     let path = Path::root().child(Segment::Named("Nav Key"));
     app.apply(vec![Intent::Run(path, Command::New)]);
     app.sync_forms();
-    let action_id = app.macros.actions.open.selected.expect("navkey selected");
+    let action_id = app.macros.actions.selected().expect("navkey selected");
     {
         let draft = app.macros.actions.open.draft.get_mut().expect("draft");
         if let ActionKind::NavigateKey(key) = &mut draft.value.kind {
@@ -1469,10 +1461,10 @@ fn adding_an_action_over_an_unsaved_draft_warns_of_nothing() {
         Path::root().child(Segment::Named("Set")),
         Command::New,
     )]);
-    assert_eq!(app.macros.actions.open.selected, Some(find), "asks first");
+    assert_eq!(app.macros.actions.selected(), Some(find), "asks first");
     crate::test_support::answer(&mut app, crate::unsaved::Answer::Discard);
     assert_ne!(
-        app.macros.actions.open.selected,
+        app.macros.actions.selected(),
         Some(find),
         "the new one is selected"
     );
@@ -1510,7 +1502,7 @@ fn app_with_actions(names: &[&str]) -> (SqyreApp, tempfile::TempDir, Vec<EntityI
             ..Default::default()
         })));
         // With nothing selected, at the macro's end.
-        app.macros.select_actions(Vec::new());
+        app.macros.select_rows(Vec::new());
         let macro_ = app.macros.selected().expect("the macro");
         let actions = &mut app.macros.actions;
         assert!(actions.insert(&mut app.core, macro_, Vec::new(), vec![action]));
@@ -1522,7 +1514,7 @@ fn app_with_actions(names: &[&str]) -> (SqyreApp, tempfile::TempDir, Vec<EntityI
         .collect();
     assert_eq!(ids.len(), names.len());
     assert_eq!(names[0], "Find", "app_with_macro's own");
-    app.macros.select_actions(vec![ids[0]]);
+    app.macros.select_rows(vec![TreeNode::Action(ids[0])]);
     (app, dir, ids)
 }
 
@@ -1550,11 +1542,11 @@ fn a_new_action_goes_right_after_the_selected_one() {
             .collect()
     };
     let (mut app, _dir, _ids) = app_with_actions(&["Find"]);
-    app.macros.select_actions(Vec::new());
+    app.macros.select_rows(Vec::new());
     insert_action(&mut app, Wait);
-    let wait = app.macros.actions.open.selected.expect("the new one");
+    let wait = app.macros.actions.selected().expect("the new one");
     insert_action(&mut app, Loop);
-    app.macros.select_actions(vec![wait]);
+    app.macros.select_rows(vec![TreeNode::Action(wait)]);
     insert_action(&mut app, Move);
     assert_eq!(types(&app), [Wait, Move, Loop]);
     insert_action(&mut app, LoopJump);
@@ -1570,9 +1562,12 @@ fn several_actions_are_copied_pasted_and_cut_with_the_keys() {
     harness.pointer_click_largest_label_containing(": B");
     harness.command_click_largest_label_containing(": D");
     harness.run_steps(2);
-    assert_eq!(harness.state().macros.actions.selection(), [ids[1], ids[3]]);
     assert_eq!(
-        harness.state().macros.actions.open.selected,
+        harness.state().macros.actions.selection(),
+        [ids[1], ids[3]].map(TreeNode::Action)
+    );
+    assert_eq!(
+        harness.state().macros.actions.selected(),
         Some(ids[1]),
         "the form stays"
     );
@@ -1608,6 +1603,106 @@ fn several_actions_are_copied_pasted_and_cut_with_the_keys() {
     assert_eq!(names(app).len(), 6, "one undo brings both back");
 }
 
+/// `app_with_actions` of Find, with a Wait in its Else, then B; the Wait.
+fn app_with_an_else() -> (SqyreApp, tempfile::TempDir, [EntityId<kind::Action>; 3]) {
+    let (mut app, dir, ids) = app_with_actions(&["Find", "B"]);
+    let add = super::RowChange::AddElse;
+    let actions = &mut app.macros.actions;
+    actions.change_row(&mut app.core, ids[0], add, false);
+    app.refresh_derived();
+    app.apply(vec![Intent::Select(TreeNode::Else(ids[0]).path())]);
+    insert_action(&mut app, ActionType::Wait);
+    app.refresh_derived();
+    let wait = app.macros.actions.selected().expect("the new one");
+    (app, dir, [ids[0], wait, ids[1]])
+}
+
+/// An Else is selected as any row is, by a click and by the arrows, with
+/// its action's form beside it (`action-tree.md`).
+#[test]
+fn the_arrows_step_onto_an_else_and_past_it() {
+    use sqyre_ui::test::TestKey::{ArrowDown, ArrowUp};
+    let (app, _dir, [find, wait, b]) = app_with_an_else();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    harness.pointer_click_largest_label_containing("Else (1)");
+    harness.run_steps(6);
+    let shown = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let actions = &harness.state().macros.actions;
+        let form = actions.edited_action().map(|action| action.id);
+        (actions.selection(), form)
+    };
+    let on_else = (vec![TreeNode::Else(find)], Some(find));
+    assert_eq!(shown(&harness), on_else, "a click selects it");
+    for (key, node) in [
+        (ArrowDown, TreeNode::Action(wait)),
+        (ArrowDown, TreeNode::Action(b)),
+        (ArrowDown, TreeNode::Action(find)),
+        (ArrowDown, TreeNode::Else(find)),
+        (ArrowUp, TreeNode::Action(find)),
+        (ArrowUp, TreeNode::Action(b)),
+        (ArrowUp, TreeNode::Action(wait)),
+        (ArrowUp, TreeNode::Else(find)),
+    ] {
+        harness.press_test_key(key);
+        harness.run_steps(4);
+        assert_eq!(shown(&harness), (vec![node], Some(node.owner())));
+    }
+}
+
+/// New actions go into a selected Else, and no key takes or moves its
+/// action (`action-tree.md`).
+#[test]
+fn a_selected_else_takes_new_actions_and_gives_none() {
+    let (mut app, _dir, [find, wait, b]) = app_with_an_else();
+    let on_else = TreeNode::Else(find).path();
+    app.apply(vec![Intent::Select(on_else.clone())]);
+    insert_action(&mut app, ActionType::Move);
+    let library = app.core.library.handle.library();
+    let root = root_in(library, app.macros.selected()).expect("macro");
+    let inside = root.find_by_id(find).and_then(Action::else_children);
+    let types: Vec<_> = inside
+        .expect("its Else")
+        .iter()
+        .map(Action::action_type)
+        .collect();
+    assert_eq!(types, [ActionType::Wait, ActionType::Move]);
+
+    app.apply(vec![Intent::Select(on_else.clone())]);
+    app.sync_forms();
+    assert_eq!(app.shortcut_path(), Some(on_else.clone()));
+    for command in [Command::Copy, Command::Cut, Command::Delete] {
+        assert!(!app.command_enabled(&on_else, command), "{command:?}");
+    }
+    let down = on_else.child(Segment::Field("move-down"));
+    assert!(!app.command_enabled(&down, Command::Move));
+    // With others selected, those are what the keys act on.
+    let rows = [
+        TreeNode::Else(find),
+        TreeNode::Action(wait),
+        TreeNode::Action(b),
+    ];
+    app.apply(vec![Intent::SelectRows(rows.to_vec())]);
+    app.apply(vec![Intent::Run(on_else, Command::Delete)]);
+    let asked = app.pending_delete.as_ref().expect("asks").message.clone();
+    assert_eq!(asked, "Delete 2 actions?");
+}
+
+/// The selection of an Else that is hidden goes to its action, whose form
+/// was beside it.
+#[test]
+fn hiding_a_selected_else_selects_its_action() {
+    let (mut app, _dir, [find, _, b]) = app_with_an_else();
+    let rows = [TreeNode::Else(find), TreeNode::Action(b)];
+    app.apply(vec![Intent::SelectRows(rows.to_vec())]);
+    let hide = super::RowChange::HideElse;
+    let actions = &mut app.macros.actions;
+    actions.change_row(&mut app.core, find, hide, false);
+    app.refresh_derived();
+    let selection = app.macros.actions.selection();
+    assert_eq!(selection, [TreeNode::Action(find)]);
+}
+
 #[test]
 fn text_that_is_no_action_is_refused_and_a_misplaced_action_too() {
     let misplaced = Action::blank(sqyre_domain::ActionType::NavigateKey);
@@ -1623,7 +1718,8 @@ fn text_that_is_no_action_is_refused_and_a_misplaced_action_too() {
 #[test]
 fn selected_actions_move_and_delete_together() {
     let (mut app, _dir, ids) = app_with_actions(&["Find", "B", "C", "D"]);
-    app.macros.select_actions(vec![ids[2], ids[1]]);
+    app.macros
+        .select_rows(vec![TreeNode::Action(ids[2]), TreeNode::Action(ids[1])]);
     let first = Path::action(ids[2]);
     let up = first.child(Segment::Field("move-up"));
     app.apply(vec![Intent::Run(up.clone(), Command::Move)]);
@@ -1635,7 +1731,7 @@ fn selected_actions_move_and_delete_together() {
     app.apply(vec![Intent::Confirm(first)]);
     assert_eq!(names(&app), ["Find", "D"]);
     // Another action's row menu acts on that action alone.
-    app.macros.select_actions(vec![ids[0]]);
+    app.macros.select_rows(vec![TreeNode::Action(ids[0])]);
     app.apply(vec![Intent::Run(Path::action(ids[3]), Command::Cut)]);
     assert_eq!(names(&app), ["Find"]);
 }
@@ -1657,13 +1753,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         )]);
         state.sync_forms();
     }
-    let action_id = harness
-        .state()
-        .macros
-        .actions
-        .open
-        .selected
-        .expect("inserted");
+    let action_id = harness.state().macros.actions.selected().expect("inserted");
     let value_path = Path::action(action_id)
         .child(Segment::Field("assignments"))
         .child(Segment::Index(0))
@@ -1767,6 +1857,12 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
             "the warning stays on the saved field"
         );
     }
+    let rows = macros_view(harness.state_mut()).rows;
+    let marked = rows.iter().filter(|row| {
+        let mark = row.problem.as_ref();
+        mark.is_some_and(|m| m.severity() == Severity::Warning && m.text().contains("missing"))
+    });
+    assert_eq!(marked.count(), 2, "the action's row and the root's warn");
     set_value(&mut harness, "plain text");
     assert!(
         harness
@@ -1779,6 +1875,67 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
             .all(|p| p.scope != value_path),
         "fixing the text clears the warning"
     );
+}
+
+/// Every action that keeps its macro from running is marked with why, and so
+/// is each row it is under, but no other (`lists.md`).
+#[test]
+fn each_action_that_keeps_its_macro_from_running_is_marked_with_its_ancestors() {
+    let (mut app, _dir, macro_id, _) = app_with_macro();
+    let mut search = Action::blank(ActionType::Ocr);
+    let then = search.children_mut().expect("then");
+    then.push(Action::blank(ActionType::Wait));
+    let other = search.else_children_mut().expect("else");
+    other.push(Action::blank(ActionType::Move));
+    let library = app.core.library.handle.library();
+    let root = root_in(library, Some(macro_id)).expect("Farm").id;
+    let place = sqyre_persist::InTree {
+        parent: sqyre_domain::TreeNodeRef::Action(root),
+        slot: sqyre_domain::InsertSlot::Last,
+    };
+    let insert = Op::create::<Action>(place, search);
+    assert!(app.core.commit(vec![insert], &Path::root()));
+    app.refresh_derived();
+
+    let library = app.core.library.handle.library();
+    assert!(matches!(library.runnable(macro_id), Some(Err(_))));
+    let marks = |app: &mut SqyreApp| -> Vec<String> {
+        let rows = macros_view(app).rows.iter();
+        let marks = rows.map(|row| row.problem.as_ref().map_or("", |mark| mark.text()));
+        marks.map(str::to_string).collect()
+    };
+    let no_area = "Error: Image Search: set Search area";
+    let no_point = "Error: Mouse Move: set Point";
+    let both = format!("{no_area}\n{no_point}");
+    // The root, the Image Search, then the OCR with the Mouse Move it starts
+    // with, its Wait, its Else and the Mouse Move in there.
+    let expected = [&both, no_area, no_point, "", "", no_point, no_point];
+    assert_eq!(marks(&mut app), expected);
+
+    // Hiding the Else leaves the Mouse Move without a row.
+    let ocr = macros_view(&mut app).rows[2].node.owner();
+    let hide = super::RowChange::HideElse;
+    let actions = &mut app.macros.actions;
+    actions.change_row(&mut app.core, ocr, hide, false);
+    app.refresh_derived();
+    assert_eq!(marks(&mut app), [&both, no_area, no_point, "", ""]);
+}
+
+/// What is wrong with an action itself is on its row, not on its Else row.
+#[test]
+fn an_else_row_does_not_take_its_own_actions_problem() {
+    let (mut app, _dir, _, find) = app_with_macro();
+    let add = super::RowChange::AddElse;
+    let actions = &mut app.macros.actions;
+    actions.change_row(&mut app.core, find, add, false);
+    app.refresh_derived();
+    let rows = macros_view(&mut app).rows;
+    let marked = |node: TreeNode| {
+        let row = rows.iter().find(|row| row.node == node).expect("a row");
+        row.problem.is_some()
+    };
+    assert!(marked(TreeNode::Action(find)));
+    assert!(!marked(TreeNode::Else(find)));
 }
 
 /// A problem marks its action's row whenever its macro shows (`lists.md`),

@@ -115,7 +115,7 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
 fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
     use sqyre_domain::HotkeyTrigger;
     let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
-    app.macros.select_actions(Vec::new());
+    app.macros.select_rows(Vec::new());
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.click_button_label("Hotkey");
@@ -178,7 +178,7 @@ fn a_tree_popup_outlives_its_own_choices_and_asks_when_closed() {
 
     // A form that grows while open grows its popup.
     let state = harness.state_mut();
-    state.macros.select_actions(Vec::new());
+    state.macros.select_rows(Vec::new());
     harness.run_steps(2);
     harness.click_button_label("Tags");
     harness.run_steps(3);

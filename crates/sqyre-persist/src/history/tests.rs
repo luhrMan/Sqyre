@@ -459,8 +459,13 @@ fn clearing_a_reference_a_macro_needs_makes_it_unrunnable_until_undone() {
             .map(|(name, _)| name.as_str().to_string())
             .collect::<Vec<_>>()
     };
+    let errors = |writer: &Writer| {
+        let findings = writer.library().action_findings(farm);
+        findings.expect("Farm was checked").errors.len()
+    };
     assert!(matches!(writer.library().runnable(farm), Some(Ok(_))));
     assert!(unrunnable(writer).is_empty());
+    assert_eq!(errors(writer), 0);
 
     let game = writer.library().program(&key("Game")).unwrap();
     let close = game
@@ -472,11 +477,38 @@ fn clearing_a_reference_a_macro_needs_makes_it_unrunnable_until_undone() {
     assert!(commit(writer, &mut filters, Op::delete(close)));
     assert!(matches!(writer.library().runnable(farm), Some(Err(_))));
     assert_eq!(unrunnable(writer), ["Farm"]);
+    assert_eq!(errors(writer), 1);
 
     writer.undo(live(&mut filters)).unwrap();
     assert!(matches!(writer.library().runnable(farm), Some(Ok(_))));
     assert!(unrunnable(writer).is_empty());
+    assert_eq!(errors(writer), 0);
 
     writer.redo(live(&mut filters)).unwrap();
     assert_eq!(unrunnable(writer), ["Farm"]);
+}
+
+/// A commit checks only the macros it changed: the others keep what was found.
+#[test]
+fn a_commit_checks_only_the_macros_it_changed() {
+    let mut handle = handle();
+    let writer = handle.writer().unwrap();
+    let mut filters = Vec::new();
+    let farm = writer.library().macros().id(&key("Farm")).unwrap();
+    let new = Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("New"), MacroMeta::default());
+    let before = writer.library().clone();
+    assert!(commit(writer, &mut filters, new));
+    let found = |library: &crate::Library| {
+        std::ptr::from_ref(library.action_findings(farm).expect("checked"))
+    };
+    assert_eq!(found(&before), found(writer.library()), "New is another");
+
+    let farm_target = writer.library().target(farm).unwrap();
+    assert!(commit(writer, &mut filters, Op::duplicate(farm_target)));
+    assert_eq!(found(&before), found(writer.library()), "a copy is another");
+    let ids: Vec<_> = writer.library().macros().entries().map(|e| e.0).collect();
+    assert_eq!(ids.len(), before.macros().len() + 2);
+    assert!(ids
+        .iter()
+        .all(|id| writer.library().action_findings(*id).is_some()));
 }

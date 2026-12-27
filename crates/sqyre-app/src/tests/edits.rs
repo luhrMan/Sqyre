@@ -471,7 +471,7 @@ fn open_logs(app: &mut SqyreApp, ids: &Ids) {
 /// Ask about edits nobody made, with nothing to do after.
 fn ask_unsaved(app: &mut SqyreApp, _: &Ids) {
     let lost = vec![Edits::Data(DataEdits::VariantName)];
-    assert!(app.ask_first(lost, Then::Do(Intent::SelectActions(Vec::new()))));
+    assert!(app.ask_first(lost, Then::Do(Intent::SelectRows(Vec::new()))));
 }
 
 fn ask_yaml(app: &mut SqyreApp, _: &Ids) {
@@ -548,7 +548,8 @@ fn install_update(app: &mut SqyreApp, ids: &Ids) {
 }
 
 fn show_wait(app: &mut SqyreApp, ids: &Ids) {
-    app.macros.select_actions(vec![ids.wait]);
+    app.macros
+        .select_rows(vec![sqyre_ui::TreeNode::Action(ids.wait)]);
     app.sync_forms();
 }
 

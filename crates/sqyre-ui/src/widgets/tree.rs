@@ -19,7 +19,7 @@ use super::drawn::{Pen, Points};
 use super::list::MenuItem;
 use super::pill::PillRun;
 use super::place_tip::PlacePictures;
-use crate::path::Path;
+use crate::path::{Path, Segment};
 use crate::shell::to_egui_color;
 use crate::view::Rest;
 use crate::widgets::icon::{self, glyph, ActionIconSpec};
@@ -37,6 +37,33 @@ impl TreeNode {
         match self {
             Self::Action(id) | Self::Else(id) => id,
         }
+    }
+
+    /// The action this node is; none for an Else, which is never acted on
+    /// by itself.
+    pub fn action(self) -> Option<EntityId<kind::Action>> {
+        match self {
+            Self::Action(id) => Some(id),
+            Self::Else(_) => None,
+        }
+    }
+
+    /// Where the walk names this node.
+    pub fn path(self) -> Path {
+        match self {
+            Self::Action(id) => Path::action(id),
+            Self::Else(id) => Path::action(id).child(Segment::Else),
+        }
+    }
+
+    /// The node that `path` goes through.
+    pub fn at(path: &Path) -> Option<Self> {
+        let id = path.action_id()?;
+        Some(if path.segments().contains(&Segment::Else) {
+            Self::Else(id)
+        } else {
+            Self::Action(id)
+        })
     }
 
     /// The list this node names when dropped onto: an action's
@@ -127,9 +154,8 @@ pub enum TreeMenuPick {
 /// What one tree frame produced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TreeOutcome {
-    /// The selection changed to these actions, never none (an Else row
-    /// selects its owner).
-    pub selected: Vec<EntityId<kind::Action>>,
+    /// The selection changed to these rows, never none.
+    pub selected: Vec<TreeNode>,
     /// A drop completed.
     pub moved: Option<TreeMove>,
     /// Alt+Arrow asked to move the selected actions one place: down, or
@@ -260,8 +286,8 @@ struct Rows {
     /// The selected macro's known variable names: a pill
     /// reference chips known or unknown against them.
     known: sqyre_domain::KnownVariableNames,
-    /// The action whose form shows, for Shift+F10 on its row.
-    selected: Option<EntityId<kind::Action>>,
+    /// The main selected row, for Shift+F10 on it.
+    selected: Option<TreeNode>,
     /// A context-menu pick made inside a row's `label_ui`.
     menu_pick: std::rc::Rc<std::cell::RefCell<Option<TreeMenuPick>>>,
     /// Whether the pointer is on a row's grip, made in its `label_ui`.
@@ -300,7 +326,7 @@ impl Rows {
         let problem = row.problem.clone();
         let node = row.node;
         let menu_items = menu_items(row);
-        let is_selected = self.selected == Some(node.owner());
+        let is_selected = self.selected == Some(node);
         let menu_pick = self.menu_pick.clone();
         let over_grip = self.on_grip.clone();
         let pills = row.pills.clone();
@@ -1020,15 +1046,15 @@ fn paint_mark(ui: &egui::Ui, part: f32, color: egui::Color32) {
 /// The action tree's rows and what colours them.
 pub(crate) struct TreeShown<'a> {
     pub rows: &'a [TreeRow],
-    /// The selected actions, the one whose form shows first.
-    pub selected: &'a [EntityId<kind::Action>],
+    /// The selected rows, the one whose form shows first.
+    pub selected: &'a [TreeNode],
     pub known: &'a sqyre_domain::KnownVariableNames,
     /// What a run of this macro highlights.
     pub run: &'a HighlightSnapshot,
 }
 
 /// Show the action tree in a vertical scroll area. `selected` syncs
-/// the tree view's selection to the app's, the action whose form shows
+/// the tree view's selection to the app's, the row whose form shows
 /// first; the outcome reports changes.
 pub(crate) fn tree_view(
     ui: &mut egui::Ui,
@@ -1099,13 +1125,12 @@ pub(crate) fn tree_view(
         .map(|index| rows[index].node);
     // Only a drag that began on a grip moves a row.
     let grip_held = ui.make_persistent_id((path, "grip-held"));
-    let selected_nodes: Vec<TreeNode> = selected.iter().copied().map(TreeNode::Action).collect();
     let shell = tree_shell(
         ui,
         path,
         ShellRows {
             rows: &shell_rows,
-            selected: &selected_nodes,
+            selected,
             follow: running.as_ref(),
         },
         ShellConfig {
@@ -1126,12 +1151,10 @@ pub(crate) fn tree_view(
     if ui.input(|i| i.pointer.any_pressed()) {
         super::temp::set_temp_state(ui.ctx(), grip_held, view.on_grip.get());
     }
-    let mut outcome = TreeOutcome::default();
-    for node in shell.selected {
-        if !outcome.selected.contains(&node.owner()) {
-            outcome.selected.push(node.owner());
-        }
-    }
+    let mut outcome = TreeOutcome {
+        selected: shell.selected,
+        ..Default::default()
+    };
     for action in &shell.actions {
         match action {
             TreeAction::Move(dnd) => {
@@ -1197,14 +1220,8 @@ fn map_move(
     by_node: &HashMap<TreeNode, usize>,
 ) -> Option<TreeMove> {
     // An Else moves only with its action, which holds it.
-    let sources: Vec<EntityId<kind::Action>> = dnd
-        .source
-        .iter()
-        .filter_map(|node| match node {
-            TreeNode::Action(id) => Some(*id),
-            TreeNode::Else(_) => None,
-        })
-        .collect();
+    let sources: Vec<EntityId<kind::Action>> =
+        dnd.source.iter().filter_map(|node| node.action()).collect();
     if sources.is_empty() {
         return None;
     }
@@ -1244,7 +1261,10 @@ fn is_invalid_drop(
 ) -> bool {
     let target = dnd.target.owner();
     dnd.source.iter().any(|source| {
-        let source = source.owner();
+        // An Else among the dragged rows stays with its action.
+        let Some(source) = source.action() else {
+            return false;
+        };
         if source == target {
             return true;
         }
@@ -1280,6 +1300,17 @@ mod tests {
             TreeNodeRef::ElseFolder { parent_id: owner }
         );
         assert_eq!(TreeNode::Else(owner).owner(), owner);
+    }
+
+    #[test]
+    fn a_node_is_found_at_its_path_and_below_it() {
+        let id = EntityId::new();
+        for node in [TreeNode::Action(id), TreeNode::Else(id)] {
+            assert_eq!(TreeNode::at(&node.path()), Some(node));
+            let below = node.path().child(Segment::Field("move-up"));
+            assert_eq!(TreeNode::at(&below), Some(node));
+        }
+        assert_eq!(TreeNode::at(&Path::root()), None);
     }
 
     /// A hidden root holding: loop (search (move, wait), set).

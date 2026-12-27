@@ -67,6 +67,7 @@ impl Control {
             Segment::Field(field) => Self::of_field(field),
             Segment::Macro(_)
             | Segment::Action(_)
+            | Segment::Else
             | Segment::Variable(_)
             | Segment::Program(_)
             | Segment::Item(_)

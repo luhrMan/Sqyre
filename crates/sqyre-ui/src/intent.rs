@@ -1,9 +1,9 @@
 //! Intents the walk emits and commands they dispatch.
 
 use crate::path::Path;
-use sqyre_domain::{kind, EntityId, EntityKind, MonitorSlot};
+use sqyre_domain::{EntityKind, MonitorSlot};
 
-use crate::widgets::tree::TreeMove;
+use crate::widgets::tree::{TreeMove, TreeNode};
 
 /// Where a node's view sits in the shell (I15 depth → place). A view
 /// type's `#[derive(View)]` fields say their place; the walk switches
@@ -57,8 +57,8 @@ pub enum Intent {
     /// A widget changed a draft at `path`; derived data recomputes
     /// before the next frame.
     Edited(Path),
-    /// Several of the tree's actions are selected, never none.
-    SelectActions(Vec<EntityId<kind::Action>>),
+    /// Several of the action tree's rows are selected, never none.
+    SelectRows(Vec<TreeNode>),
     /// Add the actions this clipboard text holds.
     Paste(String),
     /// The pointer is on this option, by its wire text, in an open menu

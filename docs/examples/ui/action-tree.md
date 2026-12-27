@@ -22,12 +22,14 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Ctrl (Cmd) with a click adds an action to the selection or takes it out, and Shift with a click or an arrow selects a range. The form stays on its action while that is still selected.
 - Copy, Cut, Delete and Alt+↑/↓ act on every selected action, with what is inside each; from the row menu of an action outside the selection, on that one. Alt+↑/↓ moves them only when they share a list.
 - Copy puts the actions on the clipboard as YAML text, so they paste into any macro. Cut puts them there too, then deletes them without asking. Paste adds the clipboard's actions where Add action would and selects them; text that holds none is refused with why.
-- A new or pasted action goes inside the selected action when that can hold others, else right after the last selected one, or at the macro's end with none selected.
+- A new or pasted action goes inside the selected action when that can hold others, or inside the selected Else, else right after the last selected one, or at the macro's end with none selected.
 
 ### Else and Disable
 
 - A disabled action's row is dimmed and its text struck through.
 - Else is a branch that starts disabled. If, Image Search, OCR and Find Pixel have one; other actions do not. Its Enable reads **Add else**, and while disabled it is hidden rather than shown disabled. Its menu offers Disable but not Delete; its actions stay until its action is deleted, and a saved action whose Else already has actions stays enabled.
+
+- An Else's row is selected as an action's is, by a click or the arrows, with its action's form in the right panel. Copy, Cut, Delete and Alt+↑/↓ do nothing for an Else: they act on the actions selected with it, if any. When a selected Else is hidden, its action is selected instead.
 
 ### Where actions go
 
@@ -117,6 +119,12 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-domain/src/action/children.rs::only_conditionals_and_detections_have_an_else_branch`
 - the one where an Image Search row is right-clicked → its menu offers Edit, Add else, Disable and Delete; Add else shows the Else folder, whose own menu offers Disable but not Delete, and Disable on the row marks the action disabled
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_row_menu_adds_else_and_toggles_disabled`
+- the one where an Else holding a Wait is clicked, then ↓ and ↑ are pressed around the whole tree → the Else is selected with its action's form beside it; each press goes one row on, the Else included, and none jumps back
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::the_arrows_step_onto_an_else_and_past_it`
+- the one where an Else is selected and a Move is added, then Copy, Cut, Delete or Alt+↓ pressed → the Move is last in the Else, and the keys do nothing; with two actions selected too, Delete asks about those two
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_selected_else_takes_new_actions_and_gives_none`
+- the one where a selected Else is hidden → its action is selected
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::hiding_a_selected_else_selects_its_action`
 - the one where a saved conditional's Else already holds an action, and a conditional holding one is deleted → the saved one's Else folder shows enabled; the deleted one's Else actions go with it
   `Test: crates/sqyre-domain/src/action/children.rs::else_folder_hidden_until_enabled_and_disable_keeps_children`
   `Test: crates/sqyre-domain/src/action/tree.rs::deleting_a_parent_takes_its_else_children_with_it`

@@ -80,7 +80,7 @@ impl ProblemMark {
     }
 
     /// The one mark for several.
-    pub fn merged(marks: impl IntoIterator<Item = Self>) -> Option<Self> {
+    fn merged(marks: impl IntoIterator<Item = Self>) -> Option<Self> {
         let mut marks: Vec<Self> = marks.into_iter().collect();
         marks.sort_by_key(|mark| std::cmp::Reverse(mark.severity));
         let severity = marks.first()?.severity;

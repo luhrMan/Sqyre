@@ -19,6 +19,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The markers on points and search areas blink, in Sqyre and on the desktop, so they are easier to spot.
 - On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
 - A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
+- Every action that keeps a macro from running, or names an unknown variable, is marked in the action list with the reason, and so are each action it is inside and its macro in the macro list.
 - Undo and Redo say what they did in the toolbar's status line, and their tooltips say what they would do.
 - What's new: these notes show in Settings, under Data, and with every update before you install it.
 
@@ -50,6 +51,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Save buttons glow yellow while there is something to save.
 - On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
 - On COSMIC, overlay buttons follow every program, not only those that run through X11.
+- An Else in the action tree can be selected, with a click or the arrow keys. Actions you add or paste then go inside it.
 - Move an action by the grip at its right end. Dragging anywhere else in the action tree scrolls it.
 - Drag any list, form or menu with the mouse or a finger to scroll it.
 - Every scrollbar stands at the very edge of its panel, menu or window.

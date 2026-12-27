@@ -8,7 +8,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Rows
 
-- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
+- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A macro's row and its action tree mark the same saved problems, errors and unknown variables alike, whichever macro is selected; only the tree also marks what the open form's unsaved edits bring. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
 - A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
 - The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows its icon variants, as any tooltip shows images. A cell selects, and opens its row menu, as a row does.
 - A row or picker option for something with saved images (a program, an item, an icon variant) shows them in its tooltip, each with its size in pixels and as large as a preview of it may be ([layout.md](layout.md)). One without has no such tooltip.
@@ -57,6 +57,17 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
 - the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too, its tooltip saying each reason
   `Test: crates/sqyre-app/src/tests.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
+- the one where Farm cannot run because its Image Search has no search area and a Mouse Move under another action's Else has no point → each of the two rows is marked with its own reason, the Else row and every row above with the reasons below it, and no other row is; with that Else hidden, the action that hides it is marked instead
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::each_action_that_keeps_its_macro_from_running_is_marked_with_its_ancestors`
+  `Test: crates/sqyre-validate/src/lib.rs::action_findings_name_every_failing_action`
+- the one where an action with an Else has a problem of its own → its row is marked and its Else row is not
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_else_row_does_not_take_its_own_actions_problem`
+- the one where a Set names a variable the macro does not know → its row in the tree warns, as its field does
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
+- the one where Barn's saved action names an unknown variable → Barn's list row warns, also while Farm is selected and after the warnings are dismissed, until a save fixes the action; before it was saved, the row had no mark
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::every_macro_is_marked_with_its_unknown_variables_whichever_is_selected`
+- the one where a new macro is saved → only it is checked, and what was found in the others stands
+  `Test: crates/sqyre-persist/src/history/tests.rs::a_commit_checks_only_the_macros_it_changed`
 - the one where an action of Farm has a problem, and Barn then Farm is selected while the settings cannot be saved → the action's row is marked again
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved`
 - the one where saving point Close fails, and the points are then searched for "clo" → its row is still marked

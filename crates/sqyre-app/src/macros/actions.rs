@@ -9,12 +9,14 @@ mod targets;
 
 pub(crate) use targets::target_groups;
 
+use std::collections::HashMap;
+
 use sqyre_domain::{kind, Action, ActionKind, EntityId, InsertSlot, Macro, NameKey, TreeNodeRef};
 use sqyre_persist::{InTree, Library, Op};
-use sqyre_ui::{Command, Path, Problem, ProblemMark, Problems, Segment, TreeMove, TreeRow};
-use sqyre_validate::{ValidateError, WarningSeg};
+use sqyre_ui::{Command, Path, Problem, ProblemMark, TreeMove, TreeNode, TreeRow};
+use sqyre_validate::{FieldWarning, ValidateError, VariableWarnings};
 
-use super::{macro_in, MacroId};
+use super::{macro_in, saved_problems, warning_at, MacroId};
 use crate::core::{Core, Report};
 use crate::draft_slot::DraftSlot;
 use crate::forms::ACTION_FORM;
@@ -33,15 +35,20 @@ pub(super) struct Actions {
 /// What belongs to the loaded library; a reload starts it anew.
 #[derive(Default)]
 struct Open {
-    /// The action whose form shows.
-    selected: Option<ActionId>,
-    /// The actions last selected together, which count while the form's is
+    /// The row whose form shows: an Else shows its action's.
+    selected: Option<TreeNode>,
+    /// The rows last selected together, which count while the form's is
     /// one of them.
-    together: Vec<ActionId>,
+    together: Vec<TreeNode>,
     /// The selected action being edited, while its form shows.
     draft: DraftSlot<Action>,
     /// The macro's tree, listed again when it changes.
     rows: Vec<TreeRow>,
+    /// What is wrong with its actions as saved, listed with `rows`.
+    saved: Vec<Problem>,
+    /// The action whose row stands for each action that has none, for being
+    /// inside a hidden Else.
+    hidden_in: HashMap<ActionId, ActionId>,
     /// The problems generation the marks of `rows` are from, once they
     /// have any.
     marked: Option<u64>,
@@ -50,8 +57,8 @@ struct Open {
 /// What is selected in the tree, to come back to.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Place {
-    selected: Option<ActionId>,
-    together: Vec<ActionId>,
+    selected: Option<TreeNode>,
+    together: Vec<TreeNode>,
 }
 
 impl Place {
@@ -68,9 +75,32 @@ fn action_ids(root: &Action) -> Vec<ActionId> {
     ids
 }
 
+/// The actions among `rows` that are inside no other of them.
+fn outermost<'a>(root: &'a Action, rows: &[TreeNode]) -> Vec<&'a Action> {
+    let actions = rows.iter().filter_map(|row| row.action());
+    root.outermost(&actions.collect::<Vec<_>>())
+}
+
 /// The root of `macro_`, its first action.
 fn root_in(library: &Library, macro_: Option<MacroId>) -> Option<&Action> {
     macro_in(library, macro_).map(|macro_| &macro_.root)
+}
+
+/// Every action of `macro_` inside a hidden Else, with the outermost action
+/// that hides it.
+fn hidden_in(macro_: &Macro) -> HashMap<ActionId, ActionId> {
+    let mut hidden = HashMap::new();
+    macro_.root.walk(&mut |action| {
+        if action.else_folder_visible() {
+            return;
+        }
+        for kid in action.else_children().unwrap_or(&[]) {
+            for id in action_ids(kid) {
+                hidden.entry(id).or_insert(action.id);
+            }
+        }
+    });
+    hidden
 }
 
 fn validate(value: &Action, macro_: Option<&Macro>) -> Result<(), ValidateError> {
@@ -123,17 +153,35 @@ impl Actions {
         self.open.rows = found
             .map(|macro_| targets::tree_rows(macro_, &core.library))
             .unwrap_or_default();
+        self.open.saved = macro_
+            .map(|id| saved_problems(core.library.handle.library(), id))
+            .unwrap_or_default();
+        self.open.hidden_in = found.map(hidden_in).unwrap_or_default();
         self.open.marked = None;
     }
 
     /// Follow a library change. A selected action that `macro_` no longer
-    /// has is dropped; edits of one that changed elsewhere stay.
+    /// has is dropped, and an Else that no longer shows gives way to its
+    /// action; edits of one that changed elsewhere stay.
     pub(super) fn refresh(&mut self, core: &Core, macro_: Option<MacroId>) {
         self.rebuild_rows(core, macro_);
+        let Open {
+            rows,
+            selected,
+            together,
+            ..
+        } = &mut self.open;
+        let hidden = |node: &TreeNode| {
+            matches!(node, TreeNode::Else(_)) && !rows.iter().any(|row| row.node == *node)
+        };
+        together.retain(|node| !hidden(node));
+        if let Some(node) = selected.as_mut().filter(|node| hidden(node)) {
+            *node = TreeNode::Action(node.owner());
+        }
         let library = core.library.handle.library();
         let root = root_in(library, macro_);
         let gone = |id| root.is_none_or(|root| root.find_by_id(id).is_none());
-        if self.open.selected.is_some_and(gone) {
+        if self.selected().is_some_and(gone) {
             self.deselect(&core.report);
         }
         if self.open.draft.rebase(library) {
@@ -146,12 +194,12 @@ impl Actions {
         }
     }
 
-    /// Mark the rows with the problems at their actions and below them
-    /// (I17), when those changed or the rows are new.
+    /// Mark the rows with the problems at their actions, on any field of
+    /// them and below them (I17), when those changed or the rows are new.
     pub(super) fn mark_problems(&mut self, core: &Core) {
         fn rollup<'a>(
             rows: &mut [TreeRow],
-            problems: &'a Problems,
+            problems: &[(ActionId, &'a Problem)],
             pos: &mut usize,
             depth: usize,
         ) -> Vec<&'a Problem> {
@@ -159,8 +207,15 @@ impl Actions {
             while *pos < rows.len() && rows[*pos].depth == depth {
                 let index = *pos;
                 *pos += 1;
-                let own = Path::action(rows[index].node.owner());
-                let mut here: Vec<_> = problems.iter().filter(|p| p.scope == own).collect();
+                // An Else row has only what is below it: what is wrong
+                // with its action is on the action's row.
+                let mut here: Vec<_> = match rows[index].node {
+                    TreeNode::Action(id) => {
+                        let at = problems.iter().filter(|(at, _)| *at == id);
+                        at.map(|(_, problem)| *problem).collect()
+                    }
+                    TreeNode::Else(_) => Vec::new(),
+                };
                 if *pos < rows.len() && rows[*pos].depth > depth {
                     here.extend(rollup(rows, problems, pos, rows[*pos].depth));
                 }
@@ -175,38 +230,56 @@ impl Actions {
             return;
         }
         self.open.marked = generation;
-        if let Some(depth) = self.open.rows.first().map(|row| row.depth) {
-            rollup(&mut self.open.rows, &problems, &mut 0, depth);
+        let Open {
+            rows,
+            saved,
+            hidden_in,
+            ..
+        } = &mut self.open;
+        let of_actions: Vec<(ActionId, &Problem)> = saved
+            .iter()
+            .chain(problems.iter())
+            .filter_map(|problem| {
+                let id = problem.scope.action_id()?;
+                Some((hidden_in.get(&id).copied().unwrap_or(id), problem))
+            })
+            .collect();
+        if let Some(depth) = rows.first().map(|row| row.depth) {
+            rollup(rows, &of_actions, &mut 0, depth);
         }
     }
 
-    /// Select several actions; the form stays on its action while that
-    /// is one of them.
-    pub(super) fn select(&mut self, ids: Vec<ActionId>) {
-        if !self.open.selected.is_some_and(|id| ids.contains(&id)) {
-            self.open.selected = ids.first().copied();
+    /// Select several rows; the form stays on its row while that is one
+    /// of them.
+    pub(super) fn select(&mut self, rows: Vec<TreeNode>) {
+        if !self.open.selected.is_some_and(|row| rows.contains(&row)) {
+            self.open.selected = rows.first().copied();
         }
-        self.open.together = ids;
+        self.open.together = rows;
     }
 
     /// The action whose form shows.
     pub(super) fn selected(&self) -> Option<ActionId> {
+        self.open.selected.map(TreeNode::owner)
+    }
+
+    /// The row whose form shows.
+    pub(super) fn selected_row(&self) -> Option<TreeNode> {
         self.open.selected
     }
 
-    /// Every selected action, the form's first. The list counts only
-    /// while it holds the form's action: whatever else selects an action
-    /// selects it alone.
-    fn selection(&self) -> Vec<ActionId> {
+    /// Every selected row, the form's first. The list counts only while it
+    /// holds the form's row: whatever else selects a row selects it alone.
+    fn selection(&self) -> Vec<TreeNode> {
         let Some(form) = self.open.selected else {
             return Vec::new();
         };
-        let mut ids = vec![form];
+        let mut rows = vec![form];
         if self.open.together.contains(&form) {
             let rest = self.open.together.iter().copied();
-            ids.extend(rest.filter(|id| *id != form));
+            rows.extend(rest.filter(|row| *row != form));
         }
-        ids
+        rows
     }
 
     pub(super) fn place(&self) -> Place {
@@ -230,8 +303,8 @@ impl Actions {
             return;
         }
         let library = core.library.handle.library();
-        let open = &mut self.open;
-        if !open.selected.is_some_and(|id| open.draft.open(library, id)) {
+        let selected = self.selected();
+        if !selected.is_some_and(|id| self.open.draft.open(library, id)) {
             self.deselect(&core.report);
         }
     }
@@ -305,7 +378,7 @@ impl Actions {
             }
             true
         };
-        if self.open.selected == Some(id) && shown && self.edit_open(change) {
+        if self.selected() == Some(id) && shown && self.edit_open(change) {
             return;
         }
         let library = core.library.handle.library();
@@ -342,7 +415,7 @@ impl Actions {
 
     /// Whether the form is still the selected action's.
     pub(super) fn form_is_selected(&self) -> bool {
-        self.open.draft.is_of(self.open.selected)
+        self.open.draft.is_of(self.selected())
     }
 
     /// Whether `library` no longer holds the action being edited.
@@ -382,24 +455,24 @@ impl Actions {
         }
     }
 
-    /// The actions a command at `path` acts on: the whole selection when
-    /// the path's action is in it, else that action. Each brings what is
-    /// inside it.
+    /// The actions a command at `path` acts on: every selected one when the
+    /// path's row is selected, else that row's. Each brings what is inside
+    /// it. An Else is none: it stays with its action.
     fn actions_at<'a>(
         &self,
         library: &'a Library,
         macro_: Option<MacroId>,
         path: &Path,
     ) -> Vec<&'a Action> {
-        let id = path.action_id();
-        let (Some(id), Some(root)) = (id, root_in(library, macro_)) else {
+        let row = TreeNode::at(path);
+        let (Some(row), Some(root)) = (row, root_in(library, macro_)) else {
             return Vec::new();
         };
-        let mut ids = self.selection();
-        if !ids.contains(&id) {
-            ids = vec![id];
+        let mut rows = self.selection();
+        if !rows.contains(&row) {
+            rows = vec![row];
         }
-        root.outermost(&ids)
+        outermost(root, &rows)
     }
 
     /// The keyboard move `path` names: an action plus a
@@ -486,11 +559,11 @@ impl Actions {
         core.report.error(scope, refused);
     }
 
-    /// Where new actions go: into the selected branch, after the last
-    /// selected action in its list, or at the macro's end when nothing
+    /// Where new actions go: into the selected branch or Else, after the
+    /// last selected action in its list, or at the macro's end when nothing
     /// is selected.
     fn insert_place(&self, root: &Action) -> (TreeNodeRef, InsertSlot) {
-        let selected = root.outermost(&self.selection());
+        let selected = outermost(root, &self.selection());
         match selected[..] {
             [branch] if branch.is_branch() => (TreeNodeRef::Action(branch.id), InsertSlot::Last),
             [.., last] => (
@@ -498,7 +571,12 @@ impl Actions {
                     .unwrap_or(TreeNodeRef::Action(root.id)),
                 InsertSlot::After(last.id),
             ),
-            [] => (TreeNodeRef::Action(root.id), InsertSlot::Last),
+            [] => {
+                let row = self.open.selected;
+                let branch = row.filter(|row| matches!(row, TreeNode::Else(_)));
+                let list = branch.map_or(TreeNodeRef::Action(root.id), TreeNode::list);
+                (list, InsertSlot::Last)
+            }
         }
     }
 
@@ -541,36 +619,37 @@ impl Actions {
         };
         let mut made = action_ids(root);
         made.retain(|id| !before.contains(id));
-        let made = root.outermost(&made).iter().map(|a| a.id).collect();
-        self.select(made);
+        let made = root
+            .outermost(&made)
+            .into_iter()
+            .map(|a| TreeNode::Action(a.id));
+        self.select(made.collect());
     }
 
     /// Unknown-variable warnings on the fields of the macro's actions
     /// (fields.md: shown on the field, never blocking a
-    /// save), synced like the settings problems: the desired set
-    /// comes from the selected action's draft where there is one
-    /// and from the saved tree elsewhere, diffed against what was
-    /// reported. Runs on commits and intent batches, never per
-    /// frame.
+    /// save), synced like the settings problems: those of the saved
+    /// actions were found when the macro was last checked, and only the
+    /// action with unsaved edits is checked here. Runs on commits and
+    /// intent batches, never per frame.
     pub(super) fn warn_unknown_variables(&self, core: &mut Core, macro_: Option<MacroId>) {
         let mut desired: Vec<(Path, String)> = Vec::new();
-        if let Some(macro_) = macro_in(core.library.handle.library(), macro_) {
-            let warnings = sqyre_validate::VariableWarnings::new(macro_);
-            macro_.root.walk(&mut |action| {
-                let edited = self.edited_action();
-                let edited = edited.filter(|_| Some(action.id) == self.open.selected);
-                let value = edited.unwrap_or(action);
-                for warning in warnings.of_action(value) {
-                    let mut path = Path::action(action.id);
-                    for seg in warning.path {
-                        path = path.child(match seg {
-                            WarningSeg::Field(key) => Segment::Field(key),
-                            WarningSeg::Row(index) => Segment::Index(index),
-                        });
-                    }
-                    desired.push((path, warning.unknown.to_string()));
+        let library = core.library.handle.library();
+        if let Some((id, macro_)) = macro_.zip(macro_in(library, macro_)) {
+            let edited = self.edited_action().filter(|_| self.is_dirty());
+            let edited = edited.zip(self.selected());
+            let mut warn = |id, warning: &FieldWarning| desired.push(warning_at(id, warning));
+            let saved = library.action_findings(id).map(|found| &found.warnings);
+            for (id, warning) in saved.into_iter().flatten() {
+                if edited.is_none_or(|(_, edited)| edited != *id) {
+                    warn(*id, warning);
                 }
-            });
+            }
+            if let Some((action, id)) = edited {
+                for warning in VariableWarnings::new(macro_).of_action(action) {
+                    warn(id, &warning);
+                }
+            }
         }
         core.report.sync_variables(desired);
     }
@@ -589,7 +668,7 @@ impl Actions {
         let names = macro_in(library, macro_).map(variable_names);
         // From the form where one shows, else the saved action.
         let form = self.form_on_show(default);
-        let saved = || root_in(library, macro_)?.find_by_id(self.open.selected?);
+        let saved = || root_in(library, macro_)?.find_by_id(self.selected()?);
         let groups = |action: &Action| match &action.kind {
             ActionKind::ImageSearch(search) => Some(target_groups(search, &core.library)),
             _ => None,
@@ -599,12 +678,12 @@ impl Actions {
         core.cx.set_target_groups(groups.unwrap_or_default());
     }
 
-    /// The tree's rows, its selected actions, and the form beside it.
-    pub(super) fn view(&mut self) -> (&[TreeRow], Vec<ActionId>, ActionFormView<'_>) {
+    /// The tree's rows, the selected ones, and the form beside it.
+    pub(super) fn view(&mut self) -> (&[TreeRow], Vec<TreeNode>, ActionFormView<'_>) {
         let selection = self.selection();
         let dirty = self.is_dirty();
         let form = ActionFormView {
-            action_id: self.open.selected,
+            action_id: self.selected(),
             draft: self.open.draft.get_mut(),
             dirty,
         };

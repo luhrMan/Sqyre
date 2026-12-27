@@ -9,7 +9,7 @@ use crate::DataDir;
 use sqyre_domain::{
     kind, Entities, EntityId, EntityKind, EntityName, Item, Macro, NameKey, Program,
 };
-use sqyre_validate::{is_safe_fs_entity_name, RunnableMacro, ValidateError};
+use sqyre_validate::{is_safe_fs_entity_name, ActionFindings, RunnableMacro, ValidateError};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -17,6 +17,28 @@ use std::sync::Arc;
 /// the library is cloned for each preview and `ValidateError` is not
 /// `Clone`.
 pub type MacroCheck = std::result::Result<RunnableMacro, Arc<ValidateError>>;
+
+/// All that was checked of one macro.
+#[derive(Debug, Clone)]
+pub(crate) struct CheckedMacro {
+    runnable: MacroCheck,
+    /// Shared, as the error of a [`MacroCheck`] is.
+    findings: Arc<ActionFindings>,
+}
+
+impl CheckedMacro {
+    fn of(macro_: &Macro) -> Self {
+        let runnable = RunnableMacro::check(macro_).map_err(Arc::new);
+        let findings = match &runnable {
+            Ok(sound) => ActionFindings::of_runnable(sound),
+            Err(_) => ActionFindings::of(macro_),
+        };
+        Self {
+            runnable,
+            findings: Arc::new(findings),
+        }
+    }
+}
 
 /// The macros and programs, each kind's names unique by [`NameKey`]: two
 /// spellings of one name are one name, and only one entity holds it, loaded
@@ -31,7 +53,7 @@ pub struct Library {
     pub(crate) variants: BTreeMap<EntityId<kind::Item>, Entities<kind::Variant, ()>>,
     /// Each loaded macro as checked, kept true by every change that saves
     /// it differently.
-    pub(crate) runnable: BTreeMap<EntityId<kind::Macro>, MacroCheck>,
+    pub(crate) checked: BTreeMap<EntityId<kind::Macro>, CheckedMacro>,
 }
 
 impl Library {
@@ -118,7 +140,13 @@ impl Library {
 
     /// Macro `id` as checked; `None` when the library holds no such macro.
     pub fn runnable(&self, id: EntityId<kind::Macro>) -> Option<&MacroCheck> {
-        self.runnable.get(&id)
+        Some(&self.checked.get(&id)?.runnable)
+    }
+
+    /// What is wrong with the actions of macro `id`; `None` when the library
+    /// holds no such macro.
+    pub fn action_findings(&self, id: EntityId<kind::Macro>) -> Option<&ActionFindings> {
+        Some(&self.checked.get(&id)?.findings)
     }
 
     /// Each macro that loaded but cannot run, in name order, with why:
@@ -126,7 +154,7 @@ impl Library {
     pub fn unrunnable(&self) -> impl Iterator<Item = (&EntityName<kind::Macro>, &ValidateError)> {
         self.macros
             .entries()
-            .filter_map(|(id, name, _)| match self.runnable.get(&id) {
+            .filter_map(|(id, name, _)| match self.runnable(id) {
                 Some(Err(e)) => Some((name, &**e)),
                 _ => None,
             })
@@ -138,11 +166,10 @@ impl Library {
         for id in ids {
             match self.macros.by_id(id) {
                 Some((_, m)) => {
-                    self.runnable
-                        .insert(id, RunnableMacro::check(m).map_err(Arc::new));
+                    self.checked.insert(id, CheckedMacro::of(m));
                 }
                 None => {
-                    self.runnable.remove(&id);
+                    self.checked.remove(&id);
                 }
             }
         }

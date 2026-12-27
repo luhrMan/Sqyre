@@ -69,10 +69,11 @@ use std::time::{Instant, SystemTime};
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
-use sqyre_domain::{kind, EntityId};
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
-use sqyre_ui::{App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity};
+use sqyre_ui::{
+    App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity, TreeNode,
+};
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
 use backups::BackupState;
@@ -774,7 +775,9 @@ impl SqyreApp {
         match (*last, self.page) {
             (Segment::Named(name), _) => self.show_named(name, path),
             (Segment::Macro(id), _) => self.macros.select_macro(&self.core, id),
-            (Segment::Action(id), _) => self.select_actions(vec![id]),
+            (Segment::Action(_) | Segment::Else, _) => {
+                self.select_rows(TreeNode::at(path).into_iter().collect());
+            }
             (Segment::Variable(id), _) => {
                 self.macros.select_variable(id);
                 settings::open_right_panel(&mut self.core);
@@ -825,9 +828,9 @@ impl SqyreApp {
         }
     }
 
-    /// Select actions of the tree, with their form on show.
-    fn select_actions(&mut self, ids: Vec<EntityId<kind::Action>>) {
-        self.macros.select_actions(ids);
+    /// Select rows of the tree, with their form on show.
+    fn select_rows(&mut self, rows: Vec<TreeNode>) {
+        self.macros.select_rows(rows);
         settings::open_right_panel(&mut self.core);
     }
 
@@ -962,7 +965,7 @@ impl SqyreApp {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);
             }
-            Intent::SelectActions(ids) => self.select_actions(ids),
+            Intent::SelectRows(rows) => self.select_rows(rows),
             Intent::Paste(text) => {
                 let gate = self.gate();
                 self.macros.paste(&mut self.core, &gate, &text);

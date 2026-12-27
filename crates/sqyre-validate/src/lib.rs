@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use sqyre_domain::{kind, EntityName};
+use sqyre_domain::{kind, EntityId, EntityName};
 
 use sqyre_domain::SaveVariable;
 use sqyre_domain::Wait;
@@ -14,6 +14,7 @@ use sqyre_domain::{
 };
 use sqyre_domain::{ForEachCell, ForEachRow};
 use std::cell::OnceCell;
+use std::ops::ControlFlow;
 use thiserror::Error;
 
 mod runnable;
@@ -958,6 +959,52 @@ pub fn validate_action_tree_persist(action: &Action, macro_: Option<&Macro>) -> 
     validate_action_tree_with(action, macro_, ActionValidationMode::Persist)
 }
 
+/// What is wrong with a macro's actions as saved, each with the action it is
+/// at, in tree order.
+#[derive(Debug, Default, PartialEq)]
+pub struct ActionFindings {
+    /// What keeps an action from running. [`validate_macro`] refuses the
+    /// macro for the first.
+    pub errors: Vec<(EntityId<kind::Action>, ValidateError)>,
+    /// The references to variables the macro does not know.
+    pub warnings: Vec<(EntityId<kind::Action>, FieldWarning)>,
+}
+
+impl ActionFindings {
+    /// What there is to find in a macro that can run: its actions passed
+    /// their check, so only warnings.
+    pub fn of_runnable(macro_: &RunnableMacro) -> Self {
+        Self {
+            errors: Vec::new(),
+            warnings: Self::warnings_of(macro_),
+        }
+    }
+
+    /// Check every action of `macro_`, not only up to its first error.
+    pub fn of(macro_: &Macro) -> Self {
+        let mut errors = Vec::new();
+        let mode = ActionValidationMode::Complete;
+        let _ = check_each_action(&macro_.root, None, Some(macro_), mode, &mut |id, error| {
+            errors.push((id, error));
+            ControlFlow::Continue(())
+        });
+        Self {
+            errors,
+            warnings: Self::warnings_of(macro_),
+        }
+    }
+
+    fn warnings_of(macro_: &Macro) -> Vec<(EntityId<kind::Action>, FieldWarning)> {
+        let mut found = Vec::new();
+        let unknown = VariableWarnings::new(macro_);
+        macro_.root.walk(&mut |action| {
+            let warnings = unknown.of_action(action).into_iter();
+            found.extend(warnings.map(|w| (action.id, w)));
+        });
+        found
+    }
+}
+
 fn check_child_placement(parent: ActionType, child: ActionType) -> Result<()> {
     if sqyre_domain::placement_allows(parent, child) {
         Ok(())
@@ -971,18 +1018,35 @@ fn validate_action_tree_with(
     macro_: Option<&Macro>,
     mode: ActionValidationMode,
 ) -> Result<()> {
-    validate_action_with(action, macro_, mode)?;
-    for child in action.children() {
-        check_child_placement(action.action_type(), child.action_type())?;
-        validate_action_tree_with(child, macro_, mode)?;
+    let mut first = Ok(());
+    let _ = check_each_action(action, None, macro_, mode, &mut |_, error| {
+        first = Err(error);
+        ControlFlow::Break(())
+    });
+    first
+}
+
+/// Check `action`, under `parent` when it has one, and every descendant in
+/// tree order, giving `found` each error until it breaks.
+fn check_each_action(
+    action: &Action,
+    parent: Option<ActionType>,
+    macro_: Option<&Macro>,
+    mode: ActionValidationMode,
+    found: &mut dyn FnMut(EntityId<kind::Action>, ValidateError) -> ControlFlow<()>,
+) -> ControlFlow<()> {
+    let own = action.action_type();
+    if let Some(Err(error)) = parent.map(|parent| check_child_placement(parent, own)) {
+        found(action.id, error)?;
     }
-    if let Some(else_kids) = action.else_children() {
-        for child in else_kids {
-            check_child_placement(action.action_type(), child.action_type())?;
-            validate_action_tree_with(child, macro_, mode)?;
-        }
+    if let Err(error) = validate_action_with(action, macro_, mode) {
+        found(action.id, error)?;
     }
-    Ok(())
+    let else_kids = action.else_children().unwrap_or(&[]);
+    for child in action.children().iter().chain(else_kids) {
+        check_each_action(child, Some(own), macro_, mode, found)?;
+    }
+    ControlFlow::Continue(())
 }
 
 /// `name` checked as a name of `kind`, the error naming it and keeping the
@@ -1412,6 +1476,26 @@ mod tests {
         assert!(validate_action(&root, None).is_ok());
         let err = validate_action_tree(&root, None).unwrap_err();
         assert_eq!(err.to_string(), "Wait: record Continue keys");
+    }
+
+    /// Every action that fails is named, not only the first, under Then and
+    /// under Else.
+    #[test]
+    fn action_findings_name_every_failing_action() {
+        let mut search = Action::blank(ActionType::Ocr);
+        let (then, other) = (continue_key_wait(&[]), continue_key_wait(&[]));
+        let last = Action::blank(ActionType::Move);
+        let expected = [then.id, other.id, last.id];
+        search.children_mut().expect("then").push(then);
+        search.else_children_mut().expect("else").push(other);
+        let mut macro_ = Macro::new(0, Vec::new());
+        assert_eq!(ActionFindings::of(&macro_), ActionFindings::default());
+        let steps = macro_.root.children_mut().expect("the root's");
+        steps.extend([key(Key::A), search, last]);
+        let errors = ActionFindings::of(&macro_).errors;
+        let ids: Vec<_> = errors.iter().map(|(id, _)| *id).collect();
+        assert_eq!(ids, expected);
+        assert_eq!(validate_macro(&macro_).as_ref(), Err(&errors[0].1));
     }
 
     #[test]

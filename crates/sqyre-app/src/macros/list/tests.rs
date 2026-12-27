@@ -3,13 +3,16 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sqyre_domain::{kind, EntityName, MacroMeta, NameKey, ProgramMeta, TagName};
+use sqyre_domain::{
+    kind, ActionKind, ActionType, EntityName, MacroMeta, NameKey, ProgramMeta, TagName,
+};
 use sqyre_persist::{DataDir, ListSort, Op, Retained};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, first_macro, fixture_app, insert_action, macro_named,
-    macro_names, macros_view, saved_settings, tagged_macro, ONE_PIXEL_PNG,
+    app_with_macro, commit_bound_program, edit_action, first_macro, fixture_app, form_action,
+    insert_action, macro_named, macro_names, macro_rows, macros_view, saved_settings, tagged_macro,
+    ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{env, view, SqyreApp};
@@ -24,6 +27,85 @@ fn sort_toggle_persists_the_choice() {
     let state = harness.state();
     let loaded = saved_settings(state);
     assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
+}
+
+/// Every macro is marked with its unknown variables whichever is selected,
+/// and stays so when another is or the warnings are dismissed; a save
+/// changes the marks, an edit not yet saved does not (`lists.md`).
+#[test]
+fn every_macro_is_marked_with_its_unknown_variables_whichever_is_selected() {
+    let (mut app, _dir) = fixture_app();
+    for name in ["Farm", "Barn"] {
+        tagged_macro(&mut app, name, &[]);
+        let id = macro_named(&app, name);
+        app.macros.select_macro(&app.core, id);
+        insert_action(&mut app, ActionType::Type);
+        app.refresh_derived();
+    }
+    let text = |app: &mut SqyreApp, text: &str| {
+        app.sync_forms();
+        edit_action(app, |action| match &mut action.kind {
+            ActionKind::Type(typed) => typed.text = text.to_string(),
+            other => panic!("expected Type, got {other:?}"),
+        });
+        app.apply(vec![]);
+        app.frame();
+    };
+    let save = |app: &mut SqyreApp| {
+        let id = form_action(app).id;
+        app.apply(vec![Intent::Run(Path::action(id), Command::Save)]);
+        app.frame();
+    };
+    let marks = |app: &mut SqyreApp| -> Vec<(String, String)> {
+        let rows = macro_rows(app).iter();
+        rows.filter_map(|row| match row {
+            MacroListRow::Macro {
+                name,
+                problem: Some(mark),
+                ..
+            } => Some((name.clone(), mark.text().to_string())),
+            _ => None,
+        })
+        .collect()
+    };
+    let barn = (
+        "Barn".to_string(),
+        "Warning: unknown variable \"gone\"".to_string(),
+    );
+
+    text(&mut app, "{gone}");
+    assert_eq!(marks(&mut app), [], "not saved yet");
+    save(&mut app);
+    assert_eq!(marks(&mut app), std::slice::from_ref(&barn));
+
+    let farm = macro_named(&app, "Farm");
+    app.macros.select_macro(&app.core, farm);
+    app.apply(vec![]);
+    app.frame();
+    assert_eq!(
+        marks(&mut app),
+        std::slice::from_ref(&barn),
+        "Farm is selected"
+    );
+    assert!(
+        app.core.report.problems.lock().is_empty(),
+        "the status line has only the open macro's"
+    );
+
+    let id = macro_named(&app, "Barn");
+    app.macros.select_macro(&app.core, id);
+    app.apply(vec![]);
+    app.core.report.problems.lock().dismiss_warnings();
+    app.frame();
+    assert_eq!(marks(&mut app), [barn]);
+    let tree = macros_view(&mut app).rows;
+    assert!(tree.iter().all(|row| row.problem.is_some()), "as the list");
+
+    let typed = tree[1].node;
+    app.macros.select_rows(vec![typed]);
+    text(&mut app, "plain");
+    save(&mut app);
+    assert_eq!(marks(&mut app), []);
 }
 
 /// Empty the search, as its clear button does.

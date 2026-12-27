@@ -5,7 +5,7 @@ mod edits;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sqyre_domain::{kind, ActionKind, EntityName, MacroMeta, NameKey};
+use sqyre_domain::{kind, ActionKind, CoordRef, EntityName, ItemRef, MacroMeta, NameKey};
 use sqyre_persist::{DataDir, LibraryHandle, Op};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, SortDir};
@@ -378,7 +378,11 @@ fn selecting_a_row_opens_the_right_panel_when_it_fills_it() {
         (&macros, Intent::Select(Path::macro_(farm)), false),
         (&macros, Intent::Select(Path::action(action)), true),
         (&macros, Intent::Select(Path::action(action)), true),
-        (&macros, Intent::SelectActions(vec![action]), true),
+        (
+            &macros,
+            Intent::SelectRows(vec![sqyre_ui::TreeNode::Action(action)]),
+            true,
+        ),
         (
             &macros,
             Intent::Select(MacroCenterKind::Variables.path()),
@@ -470,7 +474,15 @@ fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
 /// macro's list row; clearing it unmarks both (I17).
 #[test]
 fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
-    let (app, _dir, macro_id, action_id) = app_with_macro();
+    let (mut app, _dir, macro_id, action_id) = app_with_macro();
+    // An action that can run has no mark of its own.
+    edit_action(&mut app, |action| {
+        if let ActionKind::ImageSearch(search) = &mut action.kind {
+            search.targets = vec![ItemRef::parse("Game~Bag")];
+            search.detection.search_area = CoordRef::area("Game", "Box");
+        }
+    });
+    app.apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     app.core
         .report
         .problems

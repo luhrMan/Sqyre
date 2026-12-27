@@ -10,9 +10,9 @@ use std::sync::Arc;
 use sqyre_domain::{kind, shared_spelling, EntityName, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, ListSort, Op, Retained, Settings, UiSettings};
-use sqyre_ui::{name_matches, Path, ProblemMark, SortDir};
+use sqyre_ui::{name_matches, Path, Problem, ProblemMark, SortDir};
 
-use super::{MacroId, Selection};
+use super::{saved_problems, MacroId, Selection};
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
@@ -393,8 +393,8 @@ impl MacroList {
         self.open.marked = None;
     }
 
-    /// Mark the rows with the problems at their macros (I17), when those
-    /// changed or the rows are new.
+    /// Mark the rows with the problems at their macros and at their actions
+    /// as saved (I17), when those changed or the rows are new.
     pub(super) fn mark_problems(&mut self, core: &Core) {
         let problems = core.report.problems.lock();
         let generation = Some(problems.generation());
@@ -406,12 +406,12 @@ impl MacroList {
         for row in &mut self.open.rows {
             if let MacroListRow::Macro { id, problem, .. } = row {
                 // Why it cannot run stands beside what was reported.
-                let unrunnable = match library.runnable(*id) {
-                    Some(Err(error)) => Some(ProblemMark::error(&error.to_string())),
-                    Some(Ok(_)) | None => None,
-                };
-                let reported = ProblemMark::of(problems.at(&Path::macro_(*id)));
-                *problem = ProblemMark::merged(unrunnable.into_iter().chain(reported));
+                let path = Path::macro_(*id);
+                let mut saved = saved_problems(library, *id);
+                if let Some(Err(error)) = library.runnable(*id) {
+                    saved.push(Problem::error(path.clone(), error.to_string()));
+                }
+                *problem = ProblemMark::of(saved.iter().chain(problems.at(&path)));
             }
         }
     }

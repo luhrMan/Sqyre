@@ -14,6 +14,8 @@ pub enum Segment {
     Named(&'static str),
     Macro(EntityId<kind::Macro>),
     Action(EntityId<kind::Action>),
+    /// The Else of the action the path names so far.
+    Else,
     Variable(EntityId<kind::Variable>),
     Program(EntityId<kind::Program>),
     Item(EntityId<kind::Item>),
