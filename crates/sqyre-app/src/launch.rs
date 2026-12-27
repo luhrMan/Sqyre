@@ -188,12 +188,14 @@ impl SqyreApp {
     }
 
     /// Follow the Prompt a run waits on: a screen pick its answers asked
-    /// for goes with it.
+    /// for goes with it. A new one brings the window to the front, wherever
+    /// it was (`waiting-actions.md`).
     pub(crate) fn sync_prompt(&mut self) {
         match self.run.sync_prompt(&self.core) {
             PromptChange::Asked => {
                 self.macros.drop_prompt_pick(&self.core);
                 self.opening(Surface::RunPrompt, None);
+                self.set_tray_visible(true);
             }
             PromptChange::Unchanged => {}
             PromptChange::Nothing => self.macros.drop_prompt_pick(&self.core),

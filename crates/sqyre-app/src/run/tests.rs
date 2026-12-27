@@ -393,6 +393,44 @@ fn prompt_pickers_answer_every_kind() {
     );
 }
 
+/// The dialog sizes to its questions and does not grow from frame to
+/// frame; many of them scroll above the buttons (waiting-actions.md).
+#[test]
+fn a_prompt_keeps_its_size_and_its_buttons_in_view() {
+    use sqyre_ports::RunPrompt as _;
+    for count in [4, 40] {
+        let (app, _dir, _macro_id, _action_id) = app_with_macro();
+        let questions: Vec<_> = (0..count)
+            .map(|index| sqyre_domain::PromptQuestion {
+                label: format!("Ask {index}"),
+                variable_name: EntityName::new(format!("v{index}")),
+                kind: PromptQuestionKind::Text,
+            })
+            .collect();
+        let prompt = app.core.platform.prompts.clone();
+        app.core
+            .platform
+            .jobs
+            .spawn(move || prompt.ask("Pick all", &questions, &sqyre_ports::StopSignal::never()));
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+        crate::test_support::wait_for(harness.state_mut(), "the prompt", |app| {
+            app.core.platform.prompts.pending().is_some()
+        });
+        harness.run_steps(5);
+        let placed = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+            ["Pick all", "Confirm"].map(|label| harness.label_rect(label).expect("shows"))
+        };
+        let settled = placed(&harness);
+        harness.run_steps(30);
+        assert_eq!(placed(&harness), settled, "{count} questions");
+        let [title, confirm] = settled;
+        assert!(title[1] >= 0.0 && confirm[3] <= 800.0, "{settled:?}");
+        let pending = harness.state().core.platform.prompts.pending();
+        let id = pending.expect("still asked").id;
+        harness.state().core.platform.prompts.cancel(id);
+    }
+}
+
 /// A run's Prompt asking for a search area, answered Game~Grid, with its
 /// cells pick open.
 fn prompt_picking_cells() -> (

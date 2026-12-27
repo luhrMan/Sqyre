@@ -14,6 +14,7 @@ use sqyre_ports::{
 use sqyre_validate::RunnableMacro;
 use std::any::Any;
 use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// Where a run goes after an action. Break, Continue and a stop are flow,
@@ -27,6 +28,14 @@ pub(crate) enum Flow {
 }
 
 pub(crate) type Step = Result<Flow, Failure>;
+
+/// How a wait's polling ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Polled {
+    Done,
+    TimedOut,
+    Stopped,
+}
 
 /// The macro running now: its name, settings and variables.
 pub(crate) struct Frame<'m> {
@@ -126,6 +135,35 @@ impl<'k> Runner<'k> {
         }
         let s = &self.kit.services;
         s.clock.sleep(Duration::from_millis(ms), &s.stop)
+    }
+
+    /// Look again every `interval` until `done`, the time limit or a stop,
+    /// which `done` answers with `None`.
+    pub(crate) fn poll(
+        &mut self,
+        limit: Option<Duration>,
+        interval: Duration,
+        mut done: impl FnMut(&mut Self) -> Option<bool>,
+    ) -> Polled {
+        let clock = Arc::clone(&self.kit.services.clock);
+        let deadline = limit.map(|l| clock.now() + l);
+        loop {
+            let pause = match deadline {
+                Some(d) => interval.min(d.saturating_duration_since(clock.now())),
+                None => interval,
+            };
+            if clock.sleep(pause, &self.kit.services.stop) {
+                return Polled::Stopped;
+            }
+            if deadline.is_some_and(|d| clock.now() >= d) {
+                return Polled::TimedOut;
+            }
+            match done(self) {
+                None => return Polled::Stopped,
+                Some(true) => return Polled::Done,
+                Some(false) => {}
+            }
+        }
     }
 
     pub(crate) fn progress(&self, frame: &Frame<'_>, action: EntityId<kind::Action>, fill: f64) {
@@ -400,6 +438,9 @@ impl<'k> Runner<'k> {
         let message =
             crate::text::expand(&p.message, &frame.vars).unwrap_or_else(|_| p.message.clone());
         let s = &self.kit.services;
+        // Asking brings Sqyre to the front. Where the desktop does not
+        // tell what was there, there is nothing to return to.
+        let before = s.windows.active().ok().flatten();
         let answers = match s.prompt.ask(&message, &p.questions, &s.stop)? {
             PromptOutcome::Answered(answers) => answers,
             PromptOutcome::Cancelled => {
@@ -424,6 +465,9 @@ impl<'k> Runner<'k> {
             frame
                 .vars
                 .set(q.variable_name.clone(), ScalarValue::String(answer));
+        }
+        if before.is_some_and(|window| self.return_to(id, &window)) {
+            return Ok(Flow::Stopped);
         }
         Ok(Flow::Next)
     }

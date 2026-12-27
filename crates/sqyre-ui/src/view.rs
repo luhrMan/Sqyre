@@ -1073,6 +1073,14 @@ impl<'a> ShowCx<'a> {
         widgets::list::scroll_vertical(ui, |ui| f(&mut rest.at(ui, path)))
     }
 
+    /// Run `f` in a prompt's or popup's vertical scroll area: as tall as
+    /// what it holds, where [`Self::scroll_vertical`] fills its panel.
+    pub fn scroll_to_fit(&mut self, f: impl FnOnce(&mut ShowCx<'_>)) {
+        let path = self.path.clone();
+        let (ui, mut rest) = self.split();
+        crate::surface::scroll_to_fit(ui, |ui| f(&mut rest.at(ui, path)));
+    }
+
     /// [`Self::horizontal`] that scrolls sideways when the row is wider
     /// than the panel.
     pub fn horizontal_scrolled<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {

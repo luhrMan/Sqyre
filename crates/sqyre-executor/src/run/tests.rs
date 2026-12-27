@@ -6,8 +6,10 @@ use sqyre_domain::{
     PressInput, PressState, Prompt, PromptQuestion, RunMacro, ScalarValue, Scroll, ScrollDirection,
     SetVariable, Type, VariableAssignment, Wait, WaitMode,
 };
-use sqyre_ports::test_support::Sent;
-use sqyre_ports::{LookupError, Motion, PromptOutcome, Stroke, WaitOutcome};
+use sqyre_ports::test_support::{window, Sent};
+use sqyre_ports::{
+    FocusError, LookupError, Motion, PromptOutcome, Stroke, WaitOutcome, WindowFocuser, WindowInfo,
+};
 use sqyre_validate::{RunnableMacro, ValidateError};
 use std::num::NonZeroU32;
 use std::sync::atomic::Ordering;
@@ -480,6 +482,109 @@ fn a_prompt_stopped_or_answered_short_does_not_write() {
     h.run(vec![prompt(), set("After", ScalarValue::Int(1))])
         .expect("stopped");
     assert_eq!(h.var("After"), None);
+}
+
+/// A desktop where Sqyre comes to the front to ask, and a window asked
+/// to the front gets there `after` that many looks.
+struct Desk {
+    front: parking_lot::Mutex<WindowInfo>,
+    coming: parking_lot::Mutex<Option<(WindowInfo, usize)>>,
+    after: usize,
+    refuses: bool,
+    answer: PromptOutcome,
+}
+
+impl WindowFocuser for Desk {
+    fn list(&self) -> Result<Vec<WindowInfo>, FocusError> {
+        Ok(Vec::new())
+    }
+
+    fn active(&self) -> Result<Option<WindowInfo>, FocusError> {
+        let mut coming = self.coming.lock();
+        match coming.take() {
+            Some((window, 0)) => *self.front.lock() = window,
+            Some((window, looks)) => *coming = Some((window, looks - 1)),
+            None => {}
+        }
+        Ok(Some(self.front.lock().clone()))
+    }
+
+    fn activate(&self, window: &WindowInfo) -> Result<(), FocusError> {
+        if self.refuses {
+            return Err(FocusError::Unsupported);
+        }
+        *self.coming.lock() = Some((window.clone(), self.after));
+        Ok(())
+    }
+}
+
+impl sqyre_ports::RunPrompt for Desk {
+    fn ask(
+        &self,
+        _message: &str,
+        _questions: &[PromptQuestion],
+        _stop: &sqyre_ports::StopSignal,
+    ) -> Result<PromptOutcome, sqyre_ports::PromptError> {
+        *self.front.lock() = window("Sqyre", "sqyre", "/opt/sqyre");
+        Ok(self.answer.clone())
+    }
+}
+
+/// Run a Prompt, then set After, with the game in front of `desk`: the
+/// window in front at the end, and what the Prompt logged.
+fn asked_over_a_game(h: &Harness, after: usize, refuses: bool, cancel: bool) -> (String, String) {
+    let desk = Arc::new(Desk {
+        front: parking_lot::Mutex::new(window("Game", "game", "/games/game")),
+        coming: parking_lot::Mutex::default(),
+        after,
+        refuses,
+        answer: if cancel {
+            PromptOutcome::Cancelled
+        } else {
+            PromptOutcome::Answered(vec!["Game~Spot".into()])
+        },
+    });
+    let mut kit = h.kit();
+    kit.services.windows = desk.clone();
+    kit.services.prompt = desk.clone();
+    let asks = prompt();
+    let actions = checked(vec![asks.clone(), set("After", ScalarValue::Int(1))]);
+    crate::run(&EntityName::new("Test"), &actions, &kit).expect("runs");
+    let front = desk.front.lock().title.clone();
+    (front, h.lines(&asks).join("; "))
+}
+
+/// The window a Prompt took the front from is there again before the next
+/// action (waiting-actions.md), and stays behind when it is cancelled.
+#[test]
+fn an_answered_prompt_returns_to_the_window_before_it() {
+    let h = Harness::new();
+    let (front, log) = asked_over_a_game(&h, 3, false, false);
+    assert_eq!(front, "Game", "waited for");
+    assert!(log.contains("Returned to Game"), "{log}");
+    assert_eq!(h.var("After").as_deref(), Some("1"));
+
+    let h = Harness::new();
+    let (front, _) = asked_over_a_game(&h, 0, false, true);
+    assert_eq!(front, "Sqyre", "cancelled");
+    assert_eq!(h.var("After"), None);
+}
+
+#[test]
+fn a_window_that_does_not_return_is_logged_and_the_run_goes_on() {
+    for (after, refuses, says) in [
+        (usize::MAX, false, "did not come to the front"),
+        (0, true, "Could not return to Game"),
+    ] {
+        let h = Harness::new();
+        let (_, log) = asked_over_a_game(&h, after, refuses, false);
+        assert!(log.contains(says), "{log}");
+        assert_eq!(h.var("After").as_deref(), Some("1"));
+    }
+    let h = Harness::new();
+    h.stop_after_sleeps(2);
+    asked_over_a_game(&h, usize::MAX, false, false);
+    assert_eq!(h.var("After"), None, "a stop ends the wait");
 }
 
 #[test]

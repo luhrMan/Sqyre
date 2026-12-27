@@ -273,13 +273,13 @@ impl RunPromptView<'_> {
             .questions
             .iter()
             .position(|question| question.kind == PromptQuestionKind::Text);
-        for (index, question) in self.questions.iter().enumerate() {
-            let label = if question.label.trim().is_empty() {
-                format!("Question {}", index + 1)
-            } else {
-                question.label.clone()
-            };
-            cx.scroll_vertical(|cx| {
+        cx.scroll_to_fit(|cx| {
+            for (index, question) in self.questions.iter().enumerate() {
+                let label = if question.label.trim().is_empty() {
+                    format!("Question {}", index + 1)
+                } else {
+                    question.label.clone()
+                };
                 cx.text(&label);
                 cx.variable_line("→", &question.variable, "");
                 let answer = &mut self.answers[index];
@@ -331,8 +331,8 @@ impl RunPromptView<'_> {
                         }
                     }
                 }
-            });
-        }
+            }
+        });
         let ready = self.answers.len() == self.questions.len()
             && self.answers.iter().all(|answer| !answer.trim().is_empty());
         // Enter confirms once every answer stands, while no
@@ -745,7 +745,7 @@ pub(crate) fn push_listed(text: &mut String, lines: &[String]) {
 /// What a recording made: the actions to add of it, and what to call the
 /// points they move to. After the buttons, so a long one hides neither.
 fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
-    cx.scroll_vertical(|cx| {
+    cx.scroll_to_fit(|cx| {
         for (index, action) in review.actions.iter_mut().enumerate() {
             let label = format!("{}. {}", index + 1, action.label);
             cx.checkbox(&label, &mut action.keep);

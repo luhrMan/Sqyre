@@ -258,7 +258,7 @@ impl SqyreApp {
                 adapters,
                 shared,
                 bridges,
-                prompts: PromptService::new(),
+                prompts: PromptService::new(jobs.clone()),
                 jobs,
             },
             report: Report::new(problems),

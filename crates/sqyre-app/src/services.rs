@@ -201,11 +201,16 @@ struct PromptState {
 pub struct PromptService {
     state: Arc<Mutex<PromptState>>,
     wake: Arc<Condvar>,
+    /// Wakes the window to a new question.
+    jobs: sqyre_ui::Jobs,
 }
 
 impl PromptService {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(jobs: sqyre_ui::Jobs) -> Self {
+        Self {
+            jobs,
+            ..Self::default()
+        }
     }
 
     /// The prompt waiting now, if any.
@@ -270,6 +275,7 @@ impl RunPrompt for PromptService {
             state.outcome = None;
             id
         };
+        self.jobs.wake();
         loop {
             if stop.is_stopped() {
                 let mut state = self.state.lock();
@@ -388,7 +394,7 @@ mod tests {
 
     #[test]
     fn an_answer_reaches_the_waiting_run() {
-        let service = PromptService::new();
+        let service = PromptService::default();
         let (id, pending, jobs) = ask_pending(&service, &StopSignal::never());
         assert!(service.answer(pending.id, vec!["Game~Spot".into()]));
         assert_eq!(
@@ -400,7 +406,7 @@ mod tests {
 
     #[test]
     fn a_cancel_stops_the_waiting_run_without_answers() {
-        let service = PromptService::new();
+        let service = PromptService::default();
         let (id, pending, jobs) = ask_pending(&service, &StopSignal::never());
         assert!(service.cancel(pending.id));
         assert_eq!(finish(&jobs, id).expect("asked"), PromptOutcome::Cancelled);
@@ -408,7 +414,7 @@ mod tests {
 
     #[test]
     fn a_stop_ends_the_wait_promptly() {
-        let service = PromptService::new();
+        let service = PromptService::default();
         let flag = Arc::new(AtomicBool::new(false));
         let stop = StopSignal::of(flag.clone());
         let (id, _pending, jobs) = ask_pending(&service, &stop);

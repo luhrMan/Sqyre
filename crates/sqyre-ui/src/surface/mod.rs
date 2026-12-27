@@ -202,9 +202,7 @@ impl<'a> Surface<'a> {
                 let Some(anchor) = self.anchor else {
                     return false;
                 };
-                // egui's popup does not scroll, so a menu taller than
-                // half the window does.
-                let height = ui.ctx().content_rect().height() / 2.0;
+                let height = fitted_height(ui);
                 if let Some(open) = self.open.as_deref_mut() {
                     let covered = egui::Popup::is_any_open(ui.ctx())
                         || ui.memory(|m| m.top_modal_layer().is_some());
@@ -219,7 +217,7 @@ impl<'a> Surface<'a> {
                             // The popup's last height would cap a
                             // form that has grown since.
                             ui.set_max_height(height);
-                            scroll_menu(ui, height, contents);
+                            scroll_to_fit(ui, contents);
                         })
                         .is_some();
                     if !covered {
@@ -233,7 +231,7 @@ impl<'a> Surface<'a> {
                     .id(id)
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show(|ui| {
-                        scroll_menu(ui, height, contents);
+                        scroll_to_fit(ui, contents);
                     })
                     .is_some();
                 note_menu(ui, shown);
@@ -249,8 +247,11 @@ impl<'a> Surface<'a> {
                 // content, so every allocation inside is stable
                 // whatever the modal does.
                 let cap = content_cap(ui);
+                let height = ui.ctx().content_rect().height();
                 egui::Modal::new(id).show(ui.ctx(), |ui| {
                     ui.set_max_width(cap);
+                    // As in a form's popup, its last height is no cap.
+                    ui.set_max_height(height);
                     contents(ui);
                 });
                 true
@@ -269,13 +270,21 @@ impl<'a> Surface<'a> {
     }
 }
 
-/// A popup's `contents`, scrolling once taller than `height`.
+/// The tallest the scrolling part of a popup or prompt gets: half the
+/// window. egui scrolls neither itself.
+fn fitted_height(ui: &egui::Ui) -> f32 {
+    ui.ctx().content_rect().height() / 2.0
+}
+
+/// A popup's or prompt's `contents`, as tall as they are and scrolling
+/// past [`fitted_height`]. A scroll area that fills its room would make
+/// a surface that sizes to its contents taller every frame.
 #[expect(
     clippy::disallowed_methods,
     reason = "raw egui containers belong to surface/ (a permitted site)"
 )]
-fn scroll_menu(ui: &mut egui::Ui, height: f32, contents: impl FnOnce(&mut egui::Ui)) {
-    let area = egui::ScrollArea::vertical().max_height(height);
+pub(crate) fn scroll_to_fit(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
+    let area = egui::ScrollArea::vertical().max_height(fitted_height(ui));
     crate::widgets::list::scroll_at_edge(ui, area, |ui, area| area.show(ui, contents));
 }
 

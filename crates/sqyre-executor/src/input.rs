@@ -1,12 +1,19 @@
 //! The actions that send input or focus a window
 //! (`docs/examples/runtime/playback-input.md`, `window-focus.md`).
 
-use crate::run::{Flow, Frame, Runner, Step};
+use crate::run::{Flow, Frame, Polled, Runner, Step};
 use crate::ActionError;
 use sqyre_domain::{
     kind, EntityId, FocusWindow, Move, Press, PressInput, PressState, ScrollDirection, Type,
 };
-use sqyre_ports::{focus, Motion, Stroke, WindowBinding};
+use sqyre_ports::{focus, Motion, Stroke, WindowBinding, WindowInfo};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How long a run waits for the window it returns to, and how often it
+/// looks whether that is in front.
+const RETURN_WAIT: Duration = Duration::from_secs(1);
+const RETURN_LOOK: Duration = Duration::from_millis(20);
 
 impl Runner<'_> {
     pub(crate) fn move_to(
@@ -124,6 +131,30 @@ impl Runner<'_> {
         }
         self.screen_changed = true;
         Ok(Flow::Next)
+    }
+
+    /// Bring back `window`, in front before a Prompt was, and wait for it
+    /// to be there: the desktop answers a request to activate one later.
+    /// One that does not come is logged, and the run goes on. Returns
+    /// whether the run was stopped.
+    pub(crate) fn return_to(&mut self, id: EntityId<kind::Action>, window: &WindowInfo) -> bool {
+        self.screen_changed = true;
+        let windows = Arc::clone(&self.kit.services.windows);
+        let in_front = || matches!(windows.active(), Ok(Some(now)) if now == *window);
+        if in_front() {
+            return self.stopped();
+        }
+        let label = window.label();
+        if let Err(error) = windows.activate(window) {
+            self.log(id, format!("Could not return to {label}: {error}"));
+            return self.stopped();
+        }
+        match self.poll(Some(RETURN_WAIT), RETURN_LOOK, |_| Some(in_front())) {
+            Polled::Done => self.log(id, format!("Returned to {label}")),
+            Polled::TimedOut => self.log(id, format!("{label} did not come to the front")),
+            Polled::Stopped => return true,
+        }
+        self.stopped()
     }
 }
 

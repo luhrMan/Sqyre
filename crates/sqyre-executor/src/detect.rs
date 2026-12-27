@@ -12,7 +12,7 @@ mod ocr;
 mod pixel;
 
 use crate::coords::{rect, Coords, Grid};
-use crate::run::{Flow, Frame, Runner, Step};
+use crate::run::{Flow, Frame, Polled, Runner, Step};
 use crate::CoordError;
 use sqyre_domain::{
     cell_containing, kind, Action, AreaTarget, CellSelection, CoordinateOutputs, DetectionBranch,
@@ -271,14 +271,6 @@ enum Pass {
     Final,
 }
 
-/// How a wait's polling ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Polled {
-    Done,
-    TimedOut,
-    Stopped,
-}
-
 /// One detection action's looks: its area, its searcher, the frame memo.
 struct Looks<'a, 's> {
     action: EntityId<kind::Action>,
@@ -381,35 +373,6 @@ impl Runner<'_> {
                 finds,
             },
         );
-    }
-
-    /// Look again every `interval` until `done`, the time limit or a stop,
-    /// which `done` answers with `None`.
-    fn poll(
-        &mut self,
-        limit: Option<Duration>,
-        interval: Duration,
-        mut done: impl FnMut(&mut Self) -> Option<bool>,
-    ) -> Polled {
-        let clock = Arc::clone(&self.kit.services.clock);
-        let deadline = limit.map(|l| clock.now() + l);
-        loop {
-            let pause = match deadline {
-                Some(d) => interval.min(d.saturating_duration_since(clock.now())),
-                None => interval,
-            };
-            if clock.sleep(pause, &self.kit.services.stop) {
-                return Polled::Stopped;
-            }
-            if deadline.is_some_and(|d| clock.now() >= d) {
-                return Polled::TimedOut;
-            }
-            match done(self) {
-                None => return Polled::Stopped,
-                Some(true) => return Polled::Done,
-                Some(false) => {}
-            }
-        }
     }
 
     /// Run a detection action: look, wait or repeat as its wait says, then

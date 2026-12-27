@@ -12,7 +12,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Added
 
-- Prompt: an action that asks you for a point, search area, item, atlas or text during a run and saves the answers in variables.
+- Prompt: an action that asks you for a point, search area, item, atlas or text during a run and saves the answers in variables. Sqyre comes to the front to ask, and brings back the window you were in once you confirm.
 - Pick a search area's cells right on the screen, in an action or when a Prompt asks: click or drag over them, and press Esc when done. Picked cells are filled in see-through gold.
 - Scroll: turning the mouse wheel is an action of its own.
 - Point at a point or a search area anywhere it is named, in a list, a field or an action, to see where it is on the screen.
