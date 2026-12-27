@@ -2328,6 +2328,26 @@ pub(crate) mod tests {
         assert_eq!(harness.state().clicks, 1, "holding is no press");
     }
 
+    /// A press beside a button is the button's within a finger's reach on
+    /// a phone, and only within egui's few points elsewhere (`layout.md`).
+    #[test]
+    fn a_finger_beside_a_button_presses_it() {
+        for (phone, clicks) in [(true, 1), (false, 0)] {
+            let mut harness = if phone {
+                Harness::on_phone(counter_app())
+            } else {
+                Harness::with_size(counter_app(), [411.0, 914.0])
+            };
+            harness.run_steps(2);
+            let [left, _, _, _] = harness.label_rect("Stop here").expect("the button");
+            let [_, y] = centre(&harness, "Stop here");
+            let beside = [left - 8.0, y];
+            harness.finger_down(beside, 1);
+            harness.finger_lifts(beside);
+            assert_eq!(harness.state().clicks, clicks, "phone: {phone}");
+        }
+    }
+
     struct MenuRoot {
         id: sqyre_domain::EntityId<sqyre_domain::kind::Macro>,
     }

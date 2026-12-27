@@ -184,7 +184,13 @@ pub(crate) fn install(ctx: &egui::Context, theme: &Theme) {
     ctx.set_visuals_of(egui::Theme::Dark, build_visuals(theme));
     ctx.set_fonts(build_fonts(theme.mono_ui()));
     ctx.set_zoom_factor(theme.zoom());
-    ctx.set_global_style(build_style(theme));
+    let mut style = build_style(theme);
+    if ctx.os() == egui::os::OperatingSystem::Android {
+        // A finger is less exact than a pointer: a press between two
+        // buttons is the nearer one's (`layout.md`).
+        style.interaction.interact_radius = Size::IconMark.points();
+    }
+    ctx.set_global_style(style);
 }
 
 /// What the shell remembers between frames.
