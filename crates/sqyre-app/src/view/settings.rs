@@ -597,10 +597,7 @@ impl View for PermissionsView<'_> {
             }
         });
         if self.probing {
-            cx.horizontal(|cx| {
-                cx.spinner();
-                cx.text("Checking permissions…");
-            });
+            cx.loading("Checking permissions…");
         }
         if let Some(error) = self.error {
             cx.text(error);
@@ -739,6 +736,8 @@ pub struct UpdateView {
     /// The version that is running.
     pub version: &'static str,
     pub status: String,
+    /// Looking for an update, or installing one, is under way.
+    pub working: bool,
     pub can_check: bool,
     pub can_install: bool,
     pub can_restart: bool,
@@ -750,7 +749,11 @@ pub struct UpdateView {
 impl UpdateView {
     fn show(&self, cx: &mut ShowCx<'_>) {
         cx.text(&format!("Sqyre {}", self.version));
-        cx.text(&self.status);
+        if self.working {
+            cx.loading(&self.status);
+        } else {
+            cx.text(&self.status);
+        }
         cx.horizontal(|cx| {
             let icon = glyph::ARROW_CLOCKWISE;
             if self.can_check {
@@ -789,14 +792,14 @@ pub struct DataToolsView {
     /// The backups folder is one the user chose.
     pub folder_chosen: bool,
     pub last_backup: String,
-    /// A backup, or a dialog of this section's, is under way.
-    pub busy: bool,
+    /// The backup, or the dialog of this section's, that is under way.
+    pub busy: Option<&'static str>,
     pub running: bool,
 }
 
 impl DataToolsView {
     fn show(&self, cx: &mut ShowCx<'_>) {
-        let busy = self.busy.then_some("Wait for the one under way");
+        let busy = self.busy.map(|_| "Wait for the one under way");
         let running = self.running.then_some("Stop the run first");
         cx.text(&format!("Data folder: {}", self.data_folder));
         cx.horizontal(|cx| {
@@ -816,7 +819,10 @@ impl DataToolsView {
             );
         });
         cx.text(&format!("Backups folder: {}", self.backups_folder));
-        cx.text(&self.last_backup);
+        match self.busy {
+            Some(busy) => cx.loading(busy),
+            None => cx.text(&self.last_backup),
+        }
         cx.horizontal(|cx| {
             tool_button(cx, glyph::ARCHIVE, "Back up now", busy, "backup-now");
             tool_button(

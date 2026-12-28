@@ -337,15 +337,7 @@ fn window_options(
         widgets::list::list_row_icon_response(ui, &row.label, current, icon, None)
     });
     if picker.loading {
-        crate::layout::centred_row(ui, |ui| {
-            widgets::spinner::spinner(
-                ui,
-                textures,
-                widgets::drawn::Points::from(sqyre_theme::Size::Icon),
-                crate::shell::to_egui_color(theme.palette().accent),
-            );
-            ui.label("Loading windows…");
-        });
+        widgets::spinner::loading_row(ui, textures, theme, "Loading windows…");
     }
     if let Some(error) = picker.error {
         ui.label(error);
@@ -978,17 +970,10 @@ impl<'a> ShowCx<'a> {
         crate::widgets::temp::set_temp_state(&response.ctx, pop_id, fresh);
     }
 
-    /// The brand loading spinner at icon size, in the theme accent:
-    /// busy chrome (a running macro, a loading list). While it
-    /// shows it keeps asking for frames at its pace.
-    pub fn spinner(&mut self) {
-        let accent = crate::shell::to_egui_color(self.theme.palette().accent);
-        widgets::spinner::spinner(
-            self.ui,
-            self.textures,
-            widgets::drawn::Points::from(sqyre_theme::Size::Icon),
-            accent,
-        );
+    /// The brand loading spinner beside `message`, which says what is under
+    /// way. While it shows it keeps asking for frames at its pace.
+    pub fn loading(&mut self, message: &str) {
+        widgets::spinner::loading_row(self.ui, self.textures, self.theme, message);
     }
 
     /// The brand button at the toolbar's left end: the Sqyre

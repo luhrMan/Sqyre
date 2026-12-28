@@ -64,6 +64,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Forms have no Revert button. Leaving a form with unsaved changes, or quitting, asks whether to save or discard them.
 - The YAML builder has a Save button in place of Apply, and always shows the macro as it is saved.
 - Save buttons glow yellow while there is something to save.
+- Everything that loads or waits shows the same moving Sqyre S as the shield, with words for what is under way.
 - On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
 - On COSMIC, overlay buttons follow every program, not only those that run through X11.
 - An Else in the action tree can be selected, with a click or the arrow keys. Actions you add or paste then go inside it.
@@ -90,6 +91,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Fixed
 
+- On Wayland, the S on a running macro's overlay button moves.
 - A horizontal scrollbar shows only when what it scrolls is too wide for its panel.
 - A horizontal scrollbar at the bottom of a panel stands on the window's bottom edge.
 - A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.

@@ -77,6 +77,7 @@ impl DataPage {
                         rename_enabled,
                     }),
                     pick_enabled: image_actions_enabled,
+                    picking: shown.picking_image,
                     image_bytes: shown.images.item,
                     zoom: shown.images.item_zoom,
                     confirm_delete: asked(is_variant),

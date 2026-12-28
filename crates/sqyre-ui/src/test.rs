@@ -2307,10 +2307,7 @@ pub(crate) mod tests {
 
     impl View for SpinnerRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.horizontal(|cx| {
-                cx.spinner();
-                cx.text("Loading windows");
-            });
+            cx.loading("Loading windows");
         }
     }
 

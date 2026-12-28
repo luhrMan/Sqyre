@@ -29,6 +29,11 @@ pub const GLYPH_H: f32 = 84.0;
 /// callers using `time * SWEEP_PER_SEC` stay in step.
 pub const SWEEP_PER_SEC: f32 = 0.6;
 
+/// The sweep's phase `seconds` into a clock, for painters that read one.
+pub fn sweep_at(seconds: f64) -> f32 {
+    (seconds * f64::from(SWEEP_PER_SEC)).rem_euclid(1.0) as f32
+}
+
 /// Fraction of a square button face the S glyph occupies — shared by the
 /// native raster spinner and egui busy chrome so both draw it the same size.
 pub const FACE_FILL: f32 = 0.80;

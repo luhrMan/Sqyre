@@ -329,11 +329,11 @@ pub(crate) fn hold_screen(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::hub_fan::is_hub_satellite_id;
 
-    fn spec() -> OverlayButtonSpec {
+    pub(crate) fn spec() -> OverlayButtonSpec {
         OverlayButtonSpec {
             id: "b1".into(),
             macro_name: "m".into(),

@@ -118,6 +118,8 @@ impl MonitorLooks {
         let jobs = &core.platform.jobs;
         let job = jobs.spawn(move || picture(&*capturer, rect, freshness));
         self.taking.push((monitor, job));
+        // Why the last one failed is not why this one does.
+        self.of(monitor).error = None;
     }
 
     /// Take the pictures that are done.

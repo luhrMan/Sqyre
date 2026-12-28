@@ -6,7 +6,7 @@ use sqyre_domain::NameKey;
 use sqyre_ports::test_support::ScriptedSearch;
 use sqyre_ports::{Hit, TemplateSearch};
 use sqyre_ui::test::Harness;
-use sqyre_ui::Path;
+use sqyre_ui::{Path, Segment};
 
 use super::*;
 use crate::test_support::{
@@ -217,6 +217,30 @@ fn match_check_looks_again_and_again_until_held() {
         3,
         "a new setting, on the held picture"
     );
+}
+
+#[test]
+fn match_check_says_only_of_its_first_look_that_it_is_under_way() {
+    let (mut app, _search, _dir) = matching(vec![Ok(one_hit()); 2]);
+    run_tools(&mut app);
+    assert!(app.data.tools.check.first_look());
+    check(&mut app);
+    run_tools(&mut app);
+    assert!(app.data.tools.check.running.is_some(), "looks again");
+    assert!(!app.data.tools.check.first_look());
+}
+
+#[test]
+fn screen_cap_says_what_is_under_way() {
+    let (mut harness, _dir) = with_a_shot();
+    let app = harness.state_mut();
+    assert_eq!(app.data.tools.cap.working(), None);
+    app.edited(&screen_cap_path().child(Segment::Field("save")));
+    let saving = app.data.tools.cap.working();
+    assert_eq!(saving, Some("Saving the picture…"));
+    app.edited(&screen_cap_path().child(Segment::Field("take")));
+    let taking = app.data.tools.cap.working();
+    assert_eq!(taking, Some("Taking the picture…"));
 }
 
 #[test]

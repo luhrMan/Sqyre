@@ -59,10 +59,19 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A preview of an icon or a mask in a form or a tooltip is no larger than a cell of the item grid, on its longer side; a smaller one is enlarged to that. A picture of the screen (a search area, a log, a tool) is shown larger, and so is the mask editor.
 - While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.
 - A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
+- Everything that loads or that Sqyre waits for shows the Sqyre S that animates in the shield while a macro runs ([shell.md](shell.md)), in the accent colour, beside words for what is under way: the window list, the permissions, looking for or installing an update, a backup, the dialogs for a backup, a folder or an icon image, Screen Cap's picture, Match Check's first look and a canvas's or a place tooltip's look at its monitor (the tooltip shows the S alone, in its picture's corner). No other loading mark is used. Looks that only replace a picture that shows are not marked.
 - Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
 
 ## Examples
 
+- the one where something loads → the S and what is under way show, and the S keeps moving
+  `Test: crates/sqyre-ui/src/test.rs::spinner_shows_and_keeps_repainting`
+- the one where updates are looked for → that is under way until it ends
+  `Test: crates/sqyre-app/src/updates/tests.rs::looking_for_updates_is_under_way_until_it_ends`
+- the one where Screen Cap saves its picture, then takes another → it says which is under way
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::screen_cap_says_what_is_under_way`
+- the one where Match Check looks, then looks again → only the first look is marked
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::match_check_says_only_of_its_first_look_that_it_is_under_way`
 - the one where a form is clean, then edited, with a blue accent → Save does not glow, then glows yellow
   `Test: crates/sqyre-ui/src/widgets/button.rs::save_glows_yellow_only_while_it_can_save`
 - the one where theme steps are measured as points → each step of the spacing, size and radius scales converts to its one point value, and steps add and subtract as points

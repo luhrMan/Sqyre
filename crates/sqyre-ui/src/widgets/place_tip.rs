@@ -8,6 +8,7 @@ use super::coord::{
     close_up, look_at, marker_shows, paint_area, paint_close_up, paint_point, size_of, AreaDrawn,
     Edges, MonitorLook, PointGeometry, RecordedOn,
 };
+use super::drawn::Points;
 use super::image_view::{allocate_fitted, saved_image_row, ImageKind};
 use crate::view::{Rest, ViewCx};
 
@@ -97,7 +98,8 @@ struct Pictured {
     recorded: Recorded,
     /// A search area's saved example image, when it decodes.
     image: Option<egui::TextureHandle>,
-    look: MonitorLook,
+    /// None while it needs none, or there is none.
+    look: Option<MonitorLook>,
 }
 
 impl Pictured {
@@ -122,9 +124,16 @@ impl Pictured {
             };
             let shown = close_up(place, on.monitor_size);
             let (canvas, response) = allocate_fitted(ui, size_of(shown), max);
-            let screen = self.look.picture.as_ref();
+            let look = self.look.as_ref();
+            let screen = look.and_then(|look| look.picture.as_ref());
             let (map, painter) =
                 paint_close_up(ui, rest.textures, rest.theme, canvas, shown, *on, screen);
+            if look.is_some_and(MonitorLook::under_way) {
+                // In the picture's corner, so the tooltip keeps its size.
+                let side = Points::from(sqyre_theme::Size::Icon).get();
+                let corner = egui::Rect::from_min_size(canvas.min, egui::Vec2::splat(side));
+                super::spinner::spin_in(ui, rest.textures, rest.theme, corner);
+            }
             let marked = marker_shows(ui.ctx(), response.id, place);
             match mark {
                 Mark::Point(point) => {
@@ -151,7 +160,11 @@ impl Pictured {
                 }
             }
         });
-        if let (None, Some(error)) = (&self.look.picture, &self.look.error) {
+        if let Some(MonitorLook {
+            picture: None,
+            error: Some(error),
+        }) = &self.look
+        {
             ui.label(error);
         }
     }
@@ -177,7 +190,7 @@ impl PlacePictures {
             let mut pictured = Pictured {
                 recorded,
                 image,
-                look: MonitorLook::default(),
+                look: None,
             };
             if pictured.whole_image().is_none() {
                 pictured.look = look_at(rest, monitor);

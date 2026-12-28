@@ -260,6 +260,15 @@ impl Tools {
 }
 
 impl ScreenCap {
+    /// What is under way.
+    pub(crate) fn working(&self) -> Option<&'static str> {
+        match (&self.taking, &self.saving) {
+            (Some(_), _) => Some("Taking the picture…"),
+            (None, Some(_)) => Some("Saving the picture…"),
+            (None, None) => None,
+        }
+    }
+
     /// Take the selected search area's picture.
     fn take(&mut self, core: &Core, selection: &Selection) {
         let Some(DataSelection::SearchArea(id)) = selection.entity else {
@@ -381,6 +390,12 @@ impl ScreenCap {
 }
 
 impl MatchCheck {
+    /// Whether the first result is still to come. The looks after it only
+    /// replace what shows.
+    pub(crate) fn first_look(&self) -> bool {
+        self.running.is_some() && self.checked.is_none()
+    }
+
     fn poll(&mut self, jobs: &Jobs) {
         let Some((asked, job)) = self.running.take_if(|(_, job)| jobs.is_done(*job)) else {
             return;

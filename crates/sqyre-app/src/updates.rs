@@ -50,6 +50,13 @@ enum Step {
     Failed(String),
 }
 
+impl Step {
+    /// Looking for an update, or installing one, is under way.
+    fn under_way(&self) -> bool {
+        matches!(self, Self::Checking(_) | Self::Installing(..))
+    }
+}
+
 type Checked = Result<Option<Arc<dyn Release>>, BackendCause>;
 type Installed = Result<PathBuf, BackendCause>;
 
@@ -143,10 +150,7 @@ impl UpdateState {
 
     /// Look for a newer release on a job, unless one is under way.
     fn check(&mut self, core: &Core) {
-        let busy = matches!(
-            self.step,
-            Step::Checking(_) | Step::Installing(..) | Step::Installed { .. }
-        );
+        let busy = self.step.under_way() || matches!(self.step, Step::Installed { .. });
         let Some(updates) = core.platform.adapters.updates.clone() else {
             return;
         };
@@ -272,11 +276,9 @@ impl UpdateState {
         UpdateView {
             version: crate::VERSION,
             status,
+            working: unavailable.is_none() && self.step.under_way(),
             can_check: unavailable.is_none()
-                && !matches!(
-                    self.step,
-                    Step::Checking(_) | Step::Installing(..) | Step::Installed { .. }
-                ),
+                && !(self.step.under_way() || matches!(self.step, Step::Installed { .. })),
             can_install: matches!(self.step, Step::Found(_)),
             can_restart: matches!(self.step, Step::Installed { .. }),
             running: gate.running,

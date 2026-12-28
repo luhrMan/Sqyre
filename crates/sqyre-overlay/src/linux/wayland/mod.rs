@@ -10,7 +10,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use thiserror::Error;
 use wayland_client::protocol::{wl_pointer, wl_surface};
 use wayland_client::Proxy;
@@ -43,6 +43,8 @@ pub fn start(
 struct WlButton {
     surface: wl_surface::WlSurface,
     layer: zwlr_layer_surface_v1::ZwlrLayerSurfaceV1,
+    /// The surface's size, in logical pixels, as it was last placed.
+    logical: (u32, u32),
 }
 
 struct TipSurface {
@@ -72,6 +74,8 @@ struct HostState {
     drag: Option<RelocateDrag>,
     last_ptr: (i32, i32),
     outputs: Vec<OutputGeom>,
+    /// The clock the busy spinner's sweep is read from.
+    started: Instant,
 }
 
 /// Where on the desktop a point of the surface at `face` is. Surfaces measure
@@ -98,8 +102,14 @@ struct ArgbImage<'a> {
     data: &'a [u8],
 }
 
-fn paint_button_pixels(spec: &OverlayButtonSpec, hovered: bool, busy: bool) -> (u32, u32, Vec<u8>) {
-    let paint = ButtonPaint::from_face(&spec.face, hovered, busy, 0.0);
+/// `sweep` is the busy spinner's phase, `None` for a button that is not busy.
+fn paint_button_pixels(
+    spec: &OverlayButtonSpec,
+    hovered: bool,
+    sweep: Option<f32>,
+) -> (u32, u32, Vec<u8>) {
+    let phase = sweep.unwrap_or(0.0);
+    let paint = ButtonPaint::from_face(&spec.face, hovered, sweep.is_some(), phase);
     let w = paint.face.w;
     let h = paint.face.h;
     let rgba = raster::rasterize_argb(&paint);
@@ -172,6 +182,14 @@ mod tests {
         assert_eq!(at(1, false), (1904, 531));
         assert_eq!(at(2, false), (1904, 531), "a logical desktop");
         assert_eq!(at(2, true), (1915, 535), "a physical desktop at 200%");
+    }
+
+    #[test]
+    fn a_busy_buttons_spinner_moves() {
+        let spec = crate::host_common::tests::spec();
+        let frame = |sweep| paint_button_pixels(&spec, false, sweep).2;
+        assert_ne!(frame(Some(0.0)), frame(Some(0.5)));
+        assert_ne!(frame(Some(0.0)), frame(None), "idle shows its icon");
     }
 
     /// One distinct pixel per position so misplaced rows show up.

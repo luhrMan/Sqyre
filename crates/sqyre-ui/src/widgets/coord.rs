@@ -43,6 +43,13 @@ pub struct MonitorLook {
     pub error: Option<String>,
 }
 
+impl MonitorLook {
+    /// Whether it is still to come to something.
+    pub(super) fn under_way(&self) -> bool {
+        self.picture.is_none() && self.error.is_none()
+    }
+}
+
 /// One monitor's screen.
 #[derive(Clone, Debug)]
 pub struct MonitorPicture {
@@ -290,17 +297,19 @@ pub(super) fn paint_close_up(
     (map, painter)
 }
 
-/// The app's look at `monitor`, asked for while there is none.
-pub(super) fn look_at(rest: &mut Rest<'_>, monitor: MonitorSlot) -> MonitorLook {
+/// The app's look at `monitor`, asked for while there is none, as there is
+/// none while a run has the screen.
+pub(super) fn look_at(rest: &mut Rest<'_>, monitor: MonitorSlot) -> Option<MonitorLook> {
     let look = rest.cx.monitor_look(monitor);
     if look.is_none() {
         rest.intents.push(Intent::Look(monitor));
     }
-    look.unwrap_or_default()
+    look
 }
 
-/// The button for another look, and why the last gave no picture.
-fn look_again(cx: &mut ShowCx<'_>, monitor: MonitorSlot, look: &MonitorLook) {
+/// The button for another look, and that the first is under way or why the
+/// last gave no picture.
+fn look_again(cx: &mut ShowCx<'_>, monitor: MonitorSlot, look: Option<&MonitorLook>) {
     cx.horizontal(|cx| {
         if cx.icon_button(
             ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
@@ -308,7 +317,10 @@ fn look_again(cx: &mut ShowCx<'_>, monitor: MonitorSlot, look: &MonitorLook) {
         ) {
             cx.intent(Intent::Look(monitor));
         }
-        if let Some(error) = &look.error {
+        if look.is_some_and(MonitorLook::under_way) {
+            cx.loading("Looking at the screen…");
+        }
+        if let Some(error) = look.and_then(|look| look.error.as_ref()) {
             cx.text(error);
         }
     });
@@ -504,10 +516,10 @@ pub(crate) fn area_preview(
         rest.theme,
         rect,
         canvas,
-        look.picture.as_ref(),
+        look.as_ref().and_then(|look| look.picture.as_ref()),
         alt,
     );
-    look_again(cx, monitor, &look);
+    look_again(cx, monitor, look.as_ref());
     if strays {
         cx.text(&format!(
             "Some selected cells are outside this search area's {rows} × {cols} grid"
@@ -734,10 +746,10 @@ fn point_preview(cx: &mut ShowCx<'_>, on: RecordedOn, point: &mut (i32, i32), al
         rest.theme,
         on,
         point,
-        look.picture.as_ref(),
+        look.as_ref().and_then(|look| look.picture.as_ref()),
         alt,
     );
-    look_again(cx, on.monitor, &look);
+    look_again(cx, on.monitor, look.as_ref());
     moved
 }
 

@@ -481,9 +481,7 @@ pub(crate) fn brand_button(
                     icon_rect.height() * (104.25 / 128.0),
                 ),
         );
-        let accent = crate::shell::to_egui_color(theme.palette().accent);
-        super::spinner::paint_trace_spinner(ui, textures, s_rect, accent);
-        crate::Repaint::At(super::spinner::SPINNER_TICK).apply(ui.ctx());
+        super::spinner::spin_in(ui, textures, theme, s_rect);
     }
     let stop = running.map(|name| format!("Stop {name}"));
     let (label, tip) = match &stop {

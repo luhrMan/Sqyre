@@ -110,6 +110,15 @@ fn updates_are_looked_for_once_a_launch_or_as_often_as_the_setting_says() {
 }
 
 #[test]
+fn looking_for_updates_is_under_way_until_it_ends() {
+    let (mut app, _feed, _dir) = app_with(quiet());
+    app.update.poll(&mut app.core, at(0));
+    assert!(view(&app).working, "looking");
+    poll(&mut app, at(0));
+    assert!(!view(&app).working, "looked");
+}
+
+#[test]
 fn a_check_that_fails_is_quiet_and_tried_again_an_hour_later() {
     let (mut app, feed, _dir) = app_with(Feed {
         broken: true,

@@ -753,6 +753,9 @@ impl View for ScreenCapView<'_> {
         if !self.area {
             cx.text("Select a search area, or pick two corners on the screen");
         }
+        if let Some(working) = self.cap.working() {
+            cx.loading(working);
+        }
         if !self.cap.said.is_empty() {
             cx.text(&self.cap.said);
         }
@@ -801,10 +804,15 @@ impl View for MatchCheckToolView<'_> {
         } else {
             (glyph::PAUSE, "Hold the picture", "pause")
         };
-        if cx.icon_button(ActionIconSpec::Glyph(icon), label) {
-            let path = match_check_path().child(Segment::Field(field));
-            cx.intent(Intent::Edited(path));
-        }
+        cx.horizontal(|cx| {
+            if cx.icon_button(ActionIconSpec::Glyph(icon), label) {
+                let path = match_check_path().child(Segment::Field(field));
+                cx.intent(Intent::Edited(path));
+            }
+            if self.check.first_look() {
+                cx.loading("Looking for matches…");
+            }
+        });
         cx.scroll_vertical(|cx| {
             if self.variants.is_empty() {
                 cx.text("Select an item with an icon");
@@ -863,6 +871,8 @@ pub struct ItemFormView<'a> {
     pub variant_name: Option<NameRowView<'a>>,
     /// Whether picking a new variant's image may run.
     pub pick_enabled: bool,
+    /// Whether a picked image is on its way.
+    pub picking: bool,
     /// The selected variant's image bytes, when its file reads.
     pub image_bytes: Option<std::sync::Arc<[u8]>>,
     pub zoom: &'a mut ImageViewState,
@@ -906,16 +916,21 @@ impl View for ItemFormView<'_> {
             if let Some(name) = &mut self.variant_name {
                 name.show(cx);
             }
-            if cx.icon_button_kind(
-                ActionIconSpec::Glyph(glyph::PLUS),
-                "Pick variant image",
-                sqyre_ui::ButtonKind::Create,
-                self.pick_enabled,
-                CHANGE_BLOCKED,
-            ) {
-                let path = cx.child_path(Segment::Field("variant-pick"));
-                cx.intent(Intent::Edited(path));
-            }
+            cx.horizontal(|cx| {
+                if cx.icon_button_kind(
+                    ActionIconSpec::Glyph(glyph::PLUS),
+                    "Pick variant image",
+                    sqyre_ui::ButtonKind::Create,
+                    self.pick_enabled,
+                    CHANGE_BLOCKED,
+                ) {
+                    let path = cx.child_path(Segment::Field("variant-pick"));
+                    cx.intent(Intent::Edited(path));
+                }
+                if self.picking {
+                    cx.loading("Picking an image…");
+                }
+            });
             if let Some((path, message)) = &self.confirm_delete {
                 if matches!(path.segments().last(), Some(Segment::Variant(_))) {
                     cx.delete_prompt(path, message);

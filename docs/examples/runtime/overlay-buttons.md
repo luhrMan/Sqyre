@@ -12,6 +12,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - What a button press does: stop the run when a macro is running and press-to-stop is on; nothing on the busy button; otherwise fire the button's macro.
 - Input repeated before the app drains the queue collapses to one entry (hub toggles, fan dismisses); a menu closes once per outside press.
 - A button's context menu offers Disable and Open settings for that button. Cancel and Esc (Windows) close a menu without a pick.
+- The button of the running macro shows the moving Sqyre S, the app's loading spinner, in place of its icon, on every desktop.
 - The running mark follows the macro that started the run; selecting another macro in the list does not move or clear it.
 
 ### Hub fan
@@ -53,6 +54,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/sqyre-overlay/src/host_core.rs::the_press_decides_stop_busy_or_fire`
 - the one where Farm is running while Idle is selected in the list → Farm stays marked and Idle does not; resyncing with the same selection changes nothing, and only the run session itself moving the mark moves it  
   `Test: crates/sqyre-overlay/src/macro_overlay.rs::the_running_mark_follows_the_run_session_not_a_selection`
+- the one where a button's macro runs on Wayland → the S on it moves
+  `Test: crates/sqyre-overlay/src/linux/wayland/mod.rs::a_busy_buttons_spinner_moves`
 - the one where a press lands outside an open fan or menu → it dismisses once, and a press on the menu title does nothing
   `Test: crates/sqyre-overlay/src/host_core.rs::an_outside_press_dismisses_the_open_fan_once`  
   `Test: crates/sqyre-overlay/src/popup_menu.rs::the_cancel_row_and_outside_presses_dismiss`

@@ -13,12 +13,12 @@ use sqyre_theme::brand_s;
 
 /// Repaint cadence of the brand trace spinner (~20 fps). A bare
 /// tick can be dropped on an idle window, freezing the sweep.
-pub(super) const SPINNER_TICK: Duration = Duration::from_millis(50);
+const SPINNER_TICK: Duration = Duration::from_millis(50);
 
 /// The brand spinner at `side`: allocates its square, paints the
 /// sweeping S, keeps repainting at [`SPINNER_TICK`]. Its frame
 /// texture lives in `textures` (one handle, re-imaged each frame).
-pub(crate) fn spinner(
+fn spinner(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     side: Points,
@@ -37,15 +37,44 @@ pub(crate) fn spinner(
     response
 }
 
+/// What everything that loads or waits shows: the spinner at icon size in
+/// the theme's accent, and what is under way.
+pub(crate) fn loading_row(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
+    message: &str,
+) {
+    crate::layout::centred_row(ui, |ui| {
+        let accent = crate::shell::to_egui_color(theme.palette().accent);
+        let side = Points::from(sqyre_theme::Size::Icon);
+        spinner(ui, textures, side, accent);
+        ui.label(message);
+    });
+}
+
+/// The moving S over what is already laid out at `rect`, in the theme's
+/// accent.
+pub(super) fn spin_in(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &sqyre_theme::Theme,
+    rect: egui::Rect,
+) {
+    let accent = crate::shell::to_egui_color(theme.palette().accent);
+    paint_trace_spinner(ui, textures, rect, accent);
+    crate::Repaint::At(SPINNER_TICK).apply(ui.ctx());
+}
+
 /// Draw the S from `ui`'s clock into `rect` (letterboxed to keep
 /// the S's aspect — callers control the margin).
-pub(crate) fn paint_trace_spinner(
+fn paint_trace_spinner(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     rect: egui::Rect,
     color: egui::Color32,
 ) {
-    let phase = ui.input(|i| i.time) as f32 * brand_s::SWEEP_PER_SEC;
+    let phase = brand_s::sweep_at(ui.input(|i| i.time));
     let tex = trace_frame_texture(ui, textures, phase);
     ui.painter()
         .image(tex.id(), s_rect(rect), super::image_view::full_uv(), color);

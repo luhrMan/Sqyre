@@ -303,7 +303,11 @@ impl BackupState {
             backups_folder: backups_of(core).folder().display().to_string(),
             folder_chosen: !data.backup_dir.trim().is_empty(),
             last_backup: last_backup(data.last_backup_unix, unix_secs(SystemTime::now())),
-            busy: self.job.is_some(),
+            busy: self.job.as_ref().map(|job| match job {
+                BackupJob::Make(_) => "Backing up…",
+                BackupJob::Open(_) => "Opening a backup…",
+                BackupJob::ChooseFolder(_) => "Choosing a folder…",
+            }),
             running: gate.running,
         }
     }

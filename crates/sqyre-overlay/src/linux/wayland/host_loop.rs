@@ -10,7 +10,7 @@ use crate::host_core::{
 };
 use crate::hub_fan::HUB_FAN_TICK_MS;
 use sqyre_ports::diag::{event_log, note};
-use std::time::Instant;
+use sqyre_theme::brand_s::sweep_at;
 
 pub(super) fn host_loop(
     cmd_rx: Receiver<HostCmd>,
@@ -55,6 +55,7 @@ pub(super) fn host_loop(
         drag: None,
         last_ptr: (0, 0),
         outputs,
+        started: Instant::now(),
     };
 
     event_log("SQYRE_OVERLAY", &[("backend", "wayland-layer-shell")]);
@@ -286,7 +287,7 @@ fn create_button(
     // Closed hub satellites stay created-but-unmapped (warm for the next open).
     // Attaching pixels then hiding via input-only left ghosts on KWin.
     if show {
-        let (pw, ph, pixels) = paint_button_pixels(&spec, false, false);
+        let (pw, ph, pixels) = paint_button_pixels(&spec, false, None);
         let image = ArgbImage {
             w: pw,
             h: ph,
@@ -296,7 +297,14 @@ fn create_button(
     }
     let sid = surface.id().protocol_id();
     state.surface_to_button.insert(sid, spec.id.clone());
-    let mut live = Live::new(spec, WlButton { surface, layer });
+    let mut live = Live::new(
+        spec,
+        WlButton {
+            surface,
+            layer,
+            logical: (lw, lh),
+        },
+    );
     live.mapped = show;
     state.core.buttons.insert(live.spec.id.clone(), live);
     state.conn.flush();
@@ -316,38 +324,58 @@ fn reposition_button(state: &mut HostState, id: &str) {
         btn.spec.face.w.max(1) as i32,
         btn.spec.face.h.max(1) as i32,
     );
-    let hovered = btn.hovered;
-    let spec = btn.spec.clone();
+    let input_enabled = btn.spec.input_enabled;
     let Ok(geom) = pick_output(state, x, y) else {
         return;
     };
     let Some(btn) = state.core.buttons.get_mut(id) else {
         return;
     };
-    if spec.input_enabled {
+    if input_enabled {
         let _ = state.conn.set_input_full(&btn.surface);
     } else {
         let _ = state.conn.set_input_empty(&btn.surface);
     }
     let rect = crate::host::KeptDesktopRect { x, y, w, h };
-    let (lw, lh) = LayerShellConn::position_layer(&btn.layer, rect, &geom);
+    btn.logical = LayerShellConn::position_layer(&btn.layer, rect, &geom);
     if !state.conn.configure(&btn.surface, &btn.layer, 8) {
         return;
     }
+    paint_placed(state, id, &geom);
+}
+
+/// Paint a shown button where it is. Nothing about the surface changes, so
+/// there is no configure to wait for: the busy spinner's frames come here.
+fn repaint_button(state: &mut HostState, id: &str) {
+    let Some(btn) = state.core.buttons.get(id).filter(|btn| btn.mapped) else {
+        return;
+    };
+    let Ok(geom) = pick_output(state, btn.spec.face.x, btn.spec.face.y) else {
+        return;
+    };
+    paint_placed(state, id, &geom);
+}
+
+fn paint_placed(state: &mut HostState, id: &str, geom: &OutputGeom) {
+    let Some(btn) = state.core.buttons.get(id) else {
+        return;
+    };
     let busy = state
         .core
         .queues
         .running_macro
         .lock()
         .as_ref()
-        .is_some_and(|n| n.key() == &sqyre_domain::NameKey::of(&spec.macro_name));
-    let (pw, ph, pixels) = paint_button_pixels(&spec, hovered, busy);
+        .is_some_and(|n| n.key() == &sqyre_domain::NameKey::of(&btn.spec.macro_name));
+    let sweep = busy.then(|| sweep_at(state.started.elapsed().as_secs_f64()));
+    let (pw, ph, pixels) = paint_button_pixels(&btn.spec, btn.hovered, sweep);
+    let (lw, lh) = btn.logical;
     let image = ArgbImage {
         w: pw,
         h: ph,
         data: &pixels,
     };
-    let _ = attach_face(&mut state.conn, &btn.surface, &geom, lw, lh, image);
+    let _ = attach_face(&mut state.conn, &btn.surface, geom, lw, lh, image);
     state.conn.flush();
 }
 
@@ -396,7 +424,7 @@ fn refresh_busy(state: &mut HostState) {
         .map(|(id, _)| id.clone())
         .collect();
     for id in ids {
-        reposition_button(state, &id);
+        repaint_button(state, &id);
     }
 }
 
