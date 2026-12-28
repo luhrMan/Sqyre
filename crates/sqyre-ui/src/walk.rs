@@ -496,12 +496,11 @@ impl FieldSpan {
             FieldRef::Positive(value) => number(&NumberRef::Positive(*value), None),
             FieldRef::OptionalPositive(value) => number(&NumberRef::OptionalPositive(*value), None),
             FieldRef::NumberExpr(_) | FieldRef::Count(_) => Self::Columns(pair_width(ui, text, 0)),
-            FieldRef::Color(_) => Self::Columns(pair_width(ui, text, 2)),
             FieldRef::FixedColor(_) => Self::Columns(pair_width(ui, set_toggle + text, 1)),
-            FieldRef::HexColor(_) => Self::Columns(pair_width(ui, text, 1)),
+            FieldRef::Color(_) | FieldRef::HexColor(_) => Self::Columns(pair_width(ui, text, 1)),
             FieldRef::Key(_) | FieldRef::OptionalKey(_) => {
                 let names = Key::ALL.iter().map(|key| key.as_str());
-                Self::Columns(pair_width(ui, choice_width(ui, names), 1) + mark)
+                Self::Columns(pair_width(ui, choice_width(ui, names), 0) + mark)
             }
             FieldRef::Monitor(_) => {
                 let widest = choice_width(ui, [WIDEST_MONITOR].into_iter());
@@ -1100,7 +1099,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
-            let reserve = widgets::bare_icon_width(cx.ui()) * 2.0;
+            let reserve = widgets::bare_icon_width(cx.ui());
             let mut changed = variable_text(cx, spec, &mut text, reserve);
             if changed {
                 *value = ColorSource::parse(&text);
@@ -1109,12 +1108,14 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 ColorSource::Rgb(rgb) => Some(*rgb),
                 ColorSource::Unset | ColorSource::Var(_) | ColorSource::Malformed(_) => None,
             };
-            if let Some(picked) = widgets::color_slot(cx.ui(), spec.label, current) {
+            let name = format!("Sample {} on screen", spec.label);
+            let mut sampled = false;
+            let sample = Some((name.as_str(), &mut sampled));
+            if let Some(picked) = widgets::color_slot(cx.ui(), spec.label, current, sample) {
                 *value = picked.into();
                 changed = true;
             }
-            let label = format!("Sample {} on screen", spec.label);
-            if cx.icon_button(ActionIconSpec::Glyph(glyph::MAP_PIN), &label) {
+            if sampled {
                 cx.intent(pick_on_screen(cx));
             }
             changed
@@ -1298,34 +1299,34 @@ fn make_option(
         Ok((Intent::Make(made), tip))
     };
     Some(widgets::AddOption {
+        by: widgets::AddBy::New,
         label,
         ask: Box::new(ask),
     })
 }
 
-/// A key's picker and its Record button: the wire text picked.
+/// The record circle in the picker of the keys at `cx`.
+fn record_option(cx: &ShowCx<'_>, spec: &FieldSpec) -> widgets::AddOption<'static> {
+    let label = format!("Record {}", spec.label);
+    let record = Intent::Edited(cx.child_path(Segment::Field("record")));
+    let record = (record, label.clone());
+    widgets::AddOption {
+        by: widgets::AddBy::Record,
+        label,
+        ask: Box::new(move |_| Ok(record.clone())),
+    }
+}
+
+/// A key's picker, which records one too: the wire text picked.
 fn recorded_key(
     cx: &mut ShowCx<'_>,
     spec: &FieldSpec,
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
+    let add = Some(record_option(cx, spec));
     let (ui, mut rest) = cx.split();
-    let picked = ui
-        .scope(|ui| {
-            // In a pair that fills its columns the button stands at
-            // the end, so the picker leaves it its room.
-            let room = crate::layout::fill_width(ui) - widgets::bare_icon_width(ui);
-            if room > 0.0 {
-                ui.set_max_width(room);
-            }
-            widgets::picker_frameless(ui, &mut rest, spec.label, current, options, None)
-        })
-        .inner;
-    if cx.record_button(&format!("Record {}", spec.label), true, "") {
-        cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
-    }
-    picked
+    widgets::picker_frameless(ui, &mut rest, spec.label, current, options, add)
 }
 
 fn coord_edit(
@@ -1365,6 +1366,7 @@ fn coord_edit(
     let label = format!("Pick {} on screen", spec.label);
     let pick = (pick_on_screen(cx), label.clone());
     let add = widgets::AddOption {
+        by: widgets::AddBy::New,
         label,
         ask: Box::new(move |_| Ok(pick.clone())),
     };
@@ -1478,7 +1480,7 @@ fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Ite
 fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Key>) -> bool {
     let mut changed = false;
     let mut remove_at = None;
-    let mut record = false;
+    let add = Some(record_option(cx, spec));
     {
         let (ui, mut rest) = cx.split();
         widgets::keys_row(ui, |ui| {
@@ -1489,21 +1491,17 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                 }
             }
             let options = key_options();
-            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", &options, None) {
+            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", &options, add) {
                 if let Some(key) = Key::try_parse(&wire) {
                     value.push(key);
                     changed = true;
                 }
             }
-            record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
         });
     }
     if let Some(index) = remove_at {
         value.remove(index);
         changed = true;
-    }
-    if record {
-        cx.intent(Intent::Edited(cx.child_path(Segment::Field("record"))));
     }
     changed
 }
@@ -1512,7 +1510,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
 fn hex_edit(ui: &mut egui::Ui, label: &str, text: &mut String) -> bool {
     let reserve = widgets::bare_icon_width(ui);
     let typed = widgets::singleline_bounded_frameless(ui, label, text, reserve);
-    let picked = widgets::color_slot(ui, label, Rgb::parse(text));
+    let picked = widgets::color_slot(ui, label, Rgb::parse(text), None);
     if let Some(picked) = picked {
         *text = picked.to_string();
     }
@@ -1532,7 +1530,7 @@ fn fixed_color_edit(ui: &mut egui::Ui, spec: &'static FieldSpec, value: &mut Opt
                 *rgb = Rgb::parse(&text).unwrap_or(*rgb);
             }
         } else {
-            *value = widgets::color_slot(ui, spec.label, None);
+            *value = widgets::color_slot(ui, spec.label, None, None);
         }
     });
     *value != before

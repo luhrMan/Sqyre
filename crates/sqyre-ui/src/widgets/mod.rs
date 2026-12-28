@@ -42,7 +42,8 @@ pub(crate) use checkbox::checkbox;
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
     at_completion_menu, filter_tag_start, grid_picker, name_completion_menu, picker,
-    picker_frameless, picker_slot, searched_rows, var_completion_menu, AddOption, Asked, Searched,
+    picker_frameless, picker_slot, searched_rows, var_completion_menu, AddBy, AddOption, Asked,
+    Searched,
 };
 pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{
@@ -144,7 +145,8 @@ pub(crate) fn form_pair_frame<R>(
     .inner
 }
 
-/// The most icon buttons a form field's pair holds.
+/// How many icon buttons the widest pair of a form, and so its popup, has
+/// room for.
 pub(crate) const FORM_PAIR_BUTTONS: usize = 2;
 
 /// The widest a pair with `buttons` icon buttons gets.

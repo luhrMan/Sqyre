@@ -257,9 +257,18 @@ pub(super) fn keep_width(ui: &mut egui::Ui, width: f32) {
 /// What a picker's button asks for and its hover tip, or why it cannot.
 pub(crate) type Asked = Result<(Intent, String), String>;
 
-/// The button at the top right of a picker's popup, after its search: a
-/// `+` that makes a new option.
+/// What a picker's button gets a new option by.
+#[derive(Clone, Copy)]
+pub(crate) enum AddBy {
+    /// Making or picking one: a `+`.
+    New,
+    /// Recording a key: the record circle.
+    Record,
+}
+
+/// The button at the top right of a picker's popup, after its search.
 pub(crate) struct AddOption<'a> {
+    pub(crate) by: AddBy,
     /// Its accessible name.
     pub(crate) label: String,
     /// What a click asks for with this text in the search.
@@ -272,7 +281,13 @@ impl AddOption<'_> {
         let asked = (self.ask)(typed);
         let tip = asked.as_ref().map(|(_, tip)| tip.as_str());
         let tip = tip.map_err(String::as_str);
-        let clicked = super::list::add_button(ui, theme, &self.label, tip);
+        let clicked = match self.by {
+            AddBy::New => super::list::add_button(ui, theme, &self.label, tip),
+            AddBy::Record => {
+                let (enabled, tip) = (tip.is_ok(), tip.unwrap_or_else(|why| why));
+                super::record_button(ui, &self.label, enabled, tip)
+            }
+        };
         asked.ok().map(|(intent, _)| intent).filter(|_| clicked)
     }
 }

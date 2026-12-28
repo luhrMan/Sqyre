@@ -128,7 +128,7 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
     harness.run_steps(2);
     for (button, inside) in [
         ("Add action", "Mouse Move"),
-        ("Hotkey", "Record Hotkey"),
+        ("Hotkey", "Save macro"),
         ("Tags", "Save macro"),
         ("Delays", "Increase Global delay"),
     ] {

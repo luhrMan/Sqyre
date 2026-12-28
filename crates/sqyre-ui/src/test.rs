@@ -5670,12 +5670,6 @@ pub(crate) mod tests {
                 "{what} left the hotkey row centre: {rect:?} vs {pair:?}"
             );
         };
-        on_centre(
-            harness
-                .label_rect("Record Hotkey")
-                .expect("Record Hotkey renders"),
-            "Record Hotkey",
-        );
         let picker = harness
             .inner
             .query_all_by_role_and_label(egui::accesskit::Role::ComboBox, "Hotkey")
@@ -5686,6 +5680,74 @@ pub(crate) mod tests {
             [picker.min.x, picker.min.y, picker.max.x, picker.max.y],
             "the add picker",
         );
+    }
+
+    /// A key's picker records it, from the circle where another picker has
+    /// its `+` (`fields.md`).
+    #[test]
+    fn a_key_is_recorded_from_its_picker() {
+        use sqyre_domain::{Key, MacroMeta, Press, PressInput, PressState};
+
+        fn record<T: sqyre_domain::Visit>(value: T, label: &str) {
+            let mut harness = Harness::with_size(form_app(value), [500.0, 500.0]);
+            harness.run_steps(3);
+            let record = format!("Record {label}");
+            assert!(!harness.has_label(&record), "{label}: none beside it");
+            harness.open_picker(label);
+            harness.audit_shot(&format!("picker-record-{label}"));
+            let search = harness.text_box_rect(&format!("Search {label}"));
+            let circle = harness.label_rect(&record).expect("in the picker");
+            assert!(circle[0] >= search[2], "{label}: right of the search");
+            harness.click_label(&record);
+            harness.run_steps(3);
+            assert!(!harness.has_label(&record), "{label}: it closed");
+            let asked = harness.state().intents.iter().filter(|intent| {
+                matches!(intent, Intent::Edited(path)
+                    if path.segments().last() == Some(&crate::Segment::Field("record")))
+            });
+            assert_eq!(asked.count(), 1, "{label}: asked to record");
+        }
+
+        let hotkey = vec![Key::Ctrl, Key::Shift, Key::A];
+        record(
+            MacroMeta {
+                hotkey,
+                ..MacroMeta::default()
+            },
+            "Hotkey",
+        );
+        let press = Press::new(PressInput::Key(Key::A), PressState::Tap);
+        record(press, "Key");
+    }
+
+    /// A colour is sampled off the screen from its picker, where that is
+    /// offered (`fields.md`).
+    #[test]
+    fn a_colour_is_sampled_from_its_picker() {
+        let find = sqyre_domain::FindPixel::default();
+        let mut harness = Harness::with_size(form_app(find), [900.0, 900.0]);
+        harness.run_steps(3);
+        let sample = "Sample Target color on screen";
+        assert!(!harness.has_label(sample), "none beside the field");
+        harness.click_label("Pick Target color");
+        harness.run_steps(4);
+        harness.audit_shot("color-picker-dropper");
+        harness.click_label(sample);
+        harness.run_steps(3);
+        assert!(!harness.has_label(sample), "the picker closed");
+        let asked = harness.state().intents.iter().filter(|intent| {
+            matches!(intent, Intent::Edited(path)
+                if path.segments().last() == Some(&crate::Segment::Field("pick-screen")))
+        });
+        assert_eq!(asked.count(), 1, "asked to sample");
+
+        let button = sqyre_domain::OverlayButton::default();
+        let mut harness = Harness::with_size(form_app(button), [900.0, 1600.0]);
+        harness.run_steps(3);
+        harness.open_advanced();
+        harness.click_label("Pick Border color");
+        harness.run_steps(4);
+        assert!(!harness.has_label_contains("Sample "), "no dropper there");
     }
 
     /// A key is plain text in a pair only as wide as its name and
