@@ -9,6 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::time::Instant;
 
 use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey, NewValues};
 use sqyre_ports::Monitor;
@@ -201,6 +202,12 @@ pub trait ViewCx: Send + Sync {
     fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
         let _ = monitor;
         None
+    }
+
+    /// Take note that a place's marker shows this frame and has blinked
+    /// since `since`, for its outline on the desktop to blink with it.
+    fn marker_blinks(&self, since: Instant) {
+        let _ = since;
     }
 
     /// The monitors connected now, in the desktop's order.
@@ -459,6 +466,8 @@ struct WindowCx {
     /// The layer that held keyboard focus at this frame's
     /// start, snapshotted by the root `ShowCx` (`snapshot_focus`).
     focus_layer: Option<egui::LayerId>,
+    /// Since when the newest place marker on show has blinked.
+    marker_since: Option<Instant>,
 }
 
 impl FrameCx {
@@ -579,6 +588,12 @@ impl FrameCx {
         std::mem::take(&mut self.window.lock().closed)
     }
 
+    /// Take since when the place marker that came last, of those drawn
+    /// since this was last asked, has blinked.
+    pub fn take_marker_since(&self) -> Option<Instant> {
+        self.window.lock().marker_since.take()
+    }
+
     /// Ask the shell to focus the main window on its next frame.
     pub fn request_focus(&self) {
         self.window.lock().focus_requested = true;
@@ -685,6 +700,11 @@ impl ViewCx for FrameCx {
 
     fn focus_layer_at_frame_start(&self) -> Option<egui::LayerId> {
         self.window.lock().focus_layer
+    }
+
+    fn marker_blinks(&self, since: Instant) {
+        let newest = &mut self.window.lock().marker_since;
+        *newest = (*newest).max(Some(since));
     }
 
     fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {

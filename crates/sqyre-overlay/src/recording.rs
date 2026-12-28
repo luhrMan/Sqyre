@@ -48,6 +48,9 @@ pub struct RecordingSync<'a> {
     pub recording: Option<&'a Recording>,
     /// Tooltip/selection preview rectangle (desktop pixels).
     pub preview: Option<DesktopRect>,
+    /// Since when the marker in the window's picture of a place has
+    /// blinked, when one was drawn: the preview blinks with it.
+    pub pictured_since: Option<Instant>,
     /// A pinned log find to outline (desktop pixels).
     pub pinned_find: Option<DesktopRect>,
     /// Recorded points to mark (desktop pixels).
@@ -82,8 +85,18 @@ impl MarkBlink {
         }
     }
 
-    /// At `now` on the clock, with `outlined` and `points` marked.
-    fn at(&mut self, now: Duration, outlined: Option<DesktopRect>, points: &[(i32, i32)]) -> Lit {
+    /// At `now` on the clock, with `outlined` and `points` marked. The
+    /// outline blinks with what has blinked `since` then, when given.
+    fn at(
+        &mut self,
+        now: Duration,
+        outlined: Option<DesktopRect>,
+        since: Option<Duration>,
+        points: &[(i32, i32)],
+    ) -> Lit {
+        if let (Some(rect), Some(since)) = (outlined, since) {
+            self.outline.join(rect, since);
+        }
         let outline = outlined.map(|rect| self.outline.at(now, rect));
         if outline.is_none() {
             self.outline = Blink::default();
@@ -345,7 +358,10 @@ impl RecordingOverlay {
         let marked = input.preview.or(input.pinned_find);
         let blinking = marked.filter(|_| selection.is_none());
         let now = self.blink.clock.elapsed();
-        let lit = self.blink.at(now, blinking, input.recorded_points);
+        let clock = self.blink.clock;
+        let pictured = input.pictured_since.filter(|_| input.preview.is_some());
+        let since = pictured.map(|since| since.saturating_duration_since(clock));
+        let lit = self.blink.at(now, blinking, since, input.recorded_points);
         let rect = selection.or(marked);
 
         #[cfg(target_os = "linux")]
@@ -836,6 +852,7 @@ mod tests {
             screen_click,
             recording,
             preview: None,
+            pictured_since: None,
             pinned_find: None,
             recorded_points: &[],
             filled: &[],
@@ -929,16 +946,49 @@ mod tests {
             left: left.map(ms),
         };
         let place = Some(DesktopRect::new(10, 20, 100, 200));
-        assert_eq!(blink.at(ms(0), None, &[]), lit(true, true, None));
-        assert_eq!(blink.at(ms(100), place, &[]), lit(true, true, Some(500)));
+        assert_eq!(blink.at(ms(0), None, None, &[]), lit(true, true, None));
+        assert_eq!(
+            blink.at(ms(100), place, None, &[]),
+            lit(true, true, Some(500))
+        );
         let one = [(5, 6)];
-        assert_eq!(blink.at(ms(400), place, &one), lit(true, true, Some(200)));
-        assert_eq!(blink.at(ms(700), place, &one), lit(false, true, Some(200)));
+        assert_eq!(
+            blink.at(ms(400), place, None, &one),
+            lit(true, true, Some(200))
+        );
+        assert_eq!(
+            blink.at(ms(700), place, None, &one),
+            lit(false, true, Some(200))
+        );
         let two = [(5, 6), (7, 8)];
-        assert_eq!(blink.at(ms(1000), place, &two), lit(false, true, Some(100)));
+        assert_eq!(
+            blink.at(ms(1000), place, None, &two),
+            lit(false, true, Some(100))
+        );
         // The place leaves while it is out, and comes back showing.
-        assert_eq!(blink.at(ms(1050), None, &[]), lit(true, true, None));
-        assert_eq!(blink.at(ms(1060), place, &[]), lit(true, true, Some(500)));
+        assert_eq!(blink.at(ms(1050), None, None, &[]), lit(true, true, None));
+        assert_eq!(
+            blink.at(ms(1060), place, None, &[]),
+            lit(true, true, Some(500))
+        );
+    }
+
+    #[test]
+    fn the_outline_blinks_with_the_picture_in_the_window() {
+        let ms = Duration::from_millis;
+        let mut blink = MarkBlink::new();
+        let place = Some(DesktopRect::new(10, 20, 100, 200));
+        let mut outline = |now, since: Option<u64>| {
+            let lit = blink.at(ms(now), place, since.map(ms), &[]);
+            (lit.outline, lit.left)
+        };
+        assert_eq!(outline(0, None), (true, Some(ms(500))), "pointed at");
+        assert_eq!(outline(600, None), (false, Some(ms(400))));
+        // The tooltip opens, its marker showing.
+        assert_eq!(outline(710, Some(700)), (true, Some(ms(490))));
+        assert_eq!(outline(1200, Some(700)), (false, Some(ms(500))));
+        // The window is covered, so nothing is drawn in it.
+        assert_eq!(outline(1700, None), (true, Some(ms(500))), "goes on");
     }
 
     #[test]

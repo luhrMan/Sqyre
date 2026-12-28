@@ -209,6 +209,7 @@ impl OverlaySync {
             screen_click: &bridges.screen_click,
             recording: Some(&bridges.recording),
             preview: marks.place,
+            pictured_since: core.cx.take_marker_since(),
             pinned_find: marks.find,
             recorded_points: &points,
             filled: &marks.picked,

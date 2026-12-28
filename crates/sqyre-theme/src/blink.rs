@@ -32,6 +32,16 @@ impl<P: PartialEq> Blink<P> {
         let into = Duration::from_nanos((gone % half) as u64);
         ((gone / half).is_multiple_of(2), HALF - into)
     }
+
+    /// When the blink last started over, on the clock given to [`Self::at`].
+    pub fn since(&self) -> Option<Duration> {
+        self.marked.as_ref().map(|(_, since)| *since)
+    }
+
+    /// Mark `place` in step with a marker that has blinked since `since`.
+    pub fn join(&mut self, place: P, since: Duration) {
+        self.marked = Some((place, since));
+    }
 }
 
 #[cfg(test)]
@@ -48,5 +58,17 @@ mod tests {
         assert_eq!(blink.at(ms(1700), 'a'), (true, ms(500)));
         assert_eq!(blink.at(ms(2300), 'a'), (false, ms(400)));
         assert_eq!(blink.at(ms(2350), 'b'), (true, ms(500)), "moved");
+    }
+
+    #[test]
+    fn a_marker_that_joins_another_goes_on_and_off_with_it() {
+        let ms = Duration::from_millis;
+        let (mut first, mut second) = (Blink::default(), Blink::default());
+        first.at(ms(700), 'a');
+        assert_eq!(second.at(ms(400), 'b'), (true, ms(500)));
+        second.join('b', first.since().expect("it blinks"));
+        for now in [700, 1100, 1200, 1700, 2300].map(ms) {
+            assert_eq!(second.at(now, 'b'), first.at(now, 'a'), "{now:?}");
+        }
     }
 }

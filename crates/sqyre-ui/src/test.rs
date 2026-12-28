@@ -4286,6 +4286,29 @@ pub(crate) mod tests {
         assert_eq!(opened, Some(1), "it opens showing again");
     }
 
+    /// The app hears since when the marker that came last has blinked, for
+    /// the outline on the desktop to blink with it (desktop-marks.md).
+    #[test]
+    fn the_app_hears_since_when_the_newest_marker_blinks() {
+        let mut places = places_harness();
+        let since = |harness: &Harness<TestApp<PlacesRoot>>| harness.state().cx.take_marker_since();
+        assert_eq!(since(&places), None, "nothing is pictured");
+        places.hover_label("Game~Zone");
+        places.run();
+        let zone = since(&places).expect("its tooltip shows");
+        // Through an on and an off half.
+        for _ in 0..5 {
+            places.run_steps(1);
+            assert_eq!(since(&places), Some(zone), "one blink");
+        }
+        places.hover_label("Game~Zone@1,1-1,2");
+        places.run();
+        assert!(since(&places).expect("another tooltip shows") > zone);
+
+        let (form, _) = area_harness((800, 400, 1200, 600), (1920, 1080));
+        assert!(form.state().cx.take_marker_since().is_some(), "a form's");
+    }
+
     /// A look that failed says why under the place, drawn without a screen.
     #[test]
     fn a_place_tooltip_says_why_there_is_no_screen() {

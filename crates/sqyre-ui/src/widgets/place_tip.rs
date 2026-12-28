@@ -134,7 +134,7 @@ impl Pictured {
                 let corner = egui::Rect::from_min_size(canvas.min, egui::Vec2::splat(side));
                 super::spinner::spin_in(ui, rest.textures, rest.theme, corner);
             }
-            let marked = marker_shows(ui.ctx(), response.id, place);
+            let marked = marker_shows(ui.ctx(), rest.cx, response.id, place);
             match mark {
                 Mark::Point(point) => {
                     if marked {

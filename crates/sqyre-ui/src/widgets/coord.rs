@@ -9,7 +9,7 @@
 //! widget state ([`super::temp`]).
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use sqyre_domain::{
     cell_containing, grid_cell_rect, kind, CellSelection, EntityName, MonitorSlot, NameKey, Point,
@@ -23,7 +23,7 @@ use super::image_view::{fit_scale, full_uv, paint_border};
 use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
-use crate::view::{Rest, ShowCx, View};
+use crate::view::{Rest, ShowCx, View, ViewCx};
 use crate::widgets::icon::{glyph, ActionIconSpec};
 
 /// `(left, top, right, bottom)` in recorded pixels.
@@ -242,17 +242,31 @@ fn show_close_up(
 }
 
 /// Whether the marker of `place` on canvas `id` shows now: it blinks, from
-/// when the canvas opens or the place changes.
-pub(super) fn marker_shows(ctx: &egui::Context, id: egui::Id, place: Edges) -> bool {
+/// when the canvas opens or the place changes. `cx` hears since when.
+pub(super) fn marker_shows(
+    ctx: &egui::Context,
+    cx: &dyn ViewCx,
+    id: egui::Id,
+    place: Edges,
+) -> bool {
     let id = id.with("blink");
     let pass = ctx.cumulative_pass_nr();
-    let (painted, blink) = temp_state::<(u64, Blink<Edges>)>(ctx, id);
+    let (painted, blink, began) = temp_state::<(u64, Blink<Edges>, Option<Instant>)>(ctx, id);
     // A canvas that was away opens with its marker showing.
     let there = pass <= painted + 1;
     let mut blink = if there { blink } else { Blink::default() };
     let now = Duration::from_secs_f64(ctx.input(|i| i.time).max(0.0));
+    let before = blink.since();
     let (shows, left) = blink.at(now, place);
-    set_temp_state(ctx, id, (pass, blink));
+    let began = began
+        .filter(|_| blink.since() == before)
+        .unwrap_or_else(|| {
+            // The app hears of it when it is next polled.
+            crate::Repaint::Tick.apply(ctx);
+            Instant::now()
+        });
+    cx.marker_blinks(began);
+    set_temp_state(ctx, id, (pass, blink, Some(began)));
     crate::Repaint::At(left).apply(ctx);
     shows
 }
@@ -512,8 +526,7 @@ pub(crate) fn area_preview(
     let look = look_at(&mut rest, monitor);
     let changed = area_canvas(
         ui,
-        rest.textures,
-        rest.theme,
+        &mut rest,
         rect,
         canvas,
         look.as_ref().and_then(|look| look.picture.as_ref()),
@@ -594,8 +607,7 @@ pub(super) fn paint_area(
 /// collection picker semantics). Returns whether anything changed.
 fn area_canvas(
     ui: &mut egui::Ui,
-    textures: &mut super::texture::TextureStore,
-    theme: &Theme,
+    rest: &mut Rest<'_>,
     rect: &mut Edges,
     canvas: AreaCanvas<'_>,
     screen: Option<&MonitorPicture>,
@@ -607,18 +619,19 @@ fn area_canvas(
         cells,
         image,
     } = canvas;
+    let theme = rest.theme;
     let CloseUp {
         map,
         response,
         painter,
-    } = show_close_up(ui, textures, theme, *rect, on, screen);
-    let image = image.and_then(|bytes| textures.bytes(ui.ctx(), "search-area", bytes));
+    } = show_close_up(ui, rest.textures, theme, *rect, on, screen);
+    let image = image.and_then(|bytes| rest.textures.bytes(ui.ctx(), "search-area", bytes));
     let drawn = AreaDrawn {
         rect: *rect,
         grid,
         cells: cells.as_deref(),
         image: image.as_ref(),
-        boxed: marker_shows(ui.ctx(), response.id, *rect),
+        boxed: marker_shows(ui.ctx(), rest.cx, response.id, *rect),
     };
     paint_area(&painter, theme, &map, &drawn, screen.is_some());
     let changed = match cells {
@@ -742,8 +755,7 @@ fn point_preview(cx: &mut ShowCx<'_>, on: RecordedOn, point: &mut (i32, i32), al
     let look = look_at(&mut rest, on.monitor);
     let moved = point_canvas(
         ui,
-        rest.textures,
-        rest.theme,
+        &mut rest,
         on,
         point,
         look.as_ref().and_then(|look| look.picture.as_ref()),
@@ -783,8 +795,7 @@ pub(super) fn paint_point(
 
 fn point_canvas(
     ui: &mut egui::Ui,
-    textures: &mut super::texture::TextureStore,
-    theme: &Theme,
+    rest: &mut Rest<'_>,
     on: RecordedOn,
     point: &mut (i32, i32),
     screen: Option<&MonitorPicture>,
@@ -795,9 +806,9 @@ fn point_canvas(
         map,
         response,
         painter,
-    } = show_close_up(ui, textures, theme, place, on, screen);
-    if marker_shows(ui.ctx(), response.id, place) {
-        paint_point(&painter, theme, &map, *point);
+    } = show_close_up(ui, rest.textures, rest.theme, place, on, screen);
+    if marker_shows(ui.ctx(), rest.cx, response.id, place) {
+        paint_point(&painter, rest.theme, &map, *point);
     }
     super::labeled(&response, egui::Role::Label, true, alt);
     if response.clicked() || response.dragged() {

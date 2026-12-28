@@ -8,7 +8,7 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
 
 - The search-area outline and the recorded-point markers are gold rectangles drawn by one surface per session: layer-shell surfaces on Wayland (X11 windows when the compositor has no layer-shell), X11 windows on X11, popups on Windows.
 - While cells are picked, the outline goes around the block being dragged, else the whole search area, and every picked cell is filled edge to edge in see-through gold. Neighbouring cells are filled as one block, up to the marker limit of blocks. Where nothing blends windows (X11 without a compositor), a block is outlined instead.
-- The outline and the recorded-point markers blink, half a second on and half a second off, covered or minimized as Sqyre may be. They start on, and start over when they change, so one that moves stays in sight. The rectangle being dragged out and the fill of picked cells do not blink.
+- The outline and the recorded-point markers blink, half a second on and half a second off, covered or minimized as Sqyre may be. They start on, and start over when they change, so one that moves stays in sight. While the window pictures a place, in a form or a tooltip, the outline goes on and off together with the marker in the picture that opened or changed last. The rectangle being dragged out and the fill of picked cells do not blink.
 - Both are click-through and topmost, so markers show on Wayland as the outline does.
 - With the preview setting on, the outline goes around the point or search area being edited in the Data Editor, as its form has it, unsaved edits included. One under the pointer, in that list, in any picker of places (an action's, Match Check's search area) or in the prompt about a recording, comes first, on any page. There is none while a macro runs, a place is being recorded or Sqyre is hidden, nor for the area Screen Cap has selected, whose picture it would be in.
 
@@ -22,6 +22,12 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
   `Test: crates/sqyre-overlay/src/marks.rs::a_blinking_outline_goes_out_and_comes_back`
 - the one where a place is outlined at 0.1 s and points are recorded at 0.4 s and 1 s → the outline goes out at 0.6 s, and the markers stay on while points come in
   `Test: crates/sqyre-overlay/src/recording.rs::marks_blink_apart_and_say_when_they_change`
+- the one where a place is outlined at 0 s, its tooltip opens at 0.7 s and Sqyre is then covered → the outline is out at 0.6 s, on at 0.71 s, out at 1.2 s with the tooltip's marker, and goes on blinking at that pace
+  `Test: crates/sqyre-overlay/src/recording.rs::the_outline_blinks_with_the_picture_in_the_window`
+- the one where an area is pointed at for over a second, and then another → the window says since when the first one's marker has blinked, the same time throughout, then a later one
+  `Test: crates/sqyre-ui/src/test.rs::the_app_hears_since_when_the_newest_marker_blinks`
+- the one where a marker joins one that started at another time → they go on and off together
+  `Test: crates/sqyre-theme/src/blink.rs::a_marker_that_joins_another_goes_on_and_off_with_it`
 - the one where a marker is watched for two seconds, then moves while it is out → on, off, on, off, then on at once
   `Test: crates/sqyre-theme/src/blink.rs::a_marker_goes_on_and_off_and_shows_while_it_moves`
 - the one where nothing is marked and a pick shows its first marker, then three, then one → each is drawn as it comes, and only the two no longer used are put away  

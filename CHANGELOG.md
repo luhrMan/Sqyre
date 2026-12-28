@@ -17,7 +17,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Scroll: turning the mouse wheel is an action of its own.
 - Point at a point or a search area anywhere it is named, in a list, a field or an action, to see where it is on the screen.
 - After recording a macro, point at a recorded move or point, or at the nearby point offered instead, to see where it is, in a close-up and on the desktop.
-- The markers on points and search areas blink, in Sqyre and on the desktop, so they are easier to spot.
+- The markers on points and search areas blink, in Sqyre and on the desktop together, so they are easier to spot.
 - On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
 - A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
 - Every action that keeps a macro from running, or names an unknown variable, is marked with the reason, once: at its field or its row in the action list, or, while that is hidden, at the closed row, macro or group it is in.
