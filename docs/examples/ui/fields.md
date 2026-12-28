@@ -145,6 +145,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
 - the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre
   `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_centre`
+- the one where a macro hotkey holds Ctrl, Shift and Alt, in panels from 200 to 420 wide → the add picker and Record are always on one line, on the last key's while both fit there
+  `Test: crates/sqyre-ui/src/layout/wrapping_tests.rs::a_keys_picker_and_record_wrap_together`
 - the one where a macro hotkey holds Ctrl, Shift and A → each key is plain text with no entry box, its remove stands right after it, and A's pair is narrower than Shift's
   `Test: crates/sqyre-ui/src/test.rs::a_hotkeys_keys_are_text_as_wide_as_their_names`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"

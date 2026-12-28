@@ -525,6 +525,9 @@ fn place_title(path: &Path) -> String {
 }
 
 #[cfg(test)]
+mod wrapping_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

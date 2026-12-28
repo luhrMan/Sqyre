@@ -1,6 +1,7 @@
 //! Tests that cross areas: startup, the shell, commands and surfaces.
 
 mod edits;
+mod wrapping;
 
 use std::sync::Arc;
 

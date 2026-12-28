@@ -92,6 +92,21 @@ pub struct Harness<A: App> {
     inner: egui_kittest::Harness<'static, Fixture<A>>,
 }
 
+/// Whether a line of `galley` ends inside a word that a line `width` wide
+/// would hold.
+fn breaks_a_word(galley: &egui::Galley, width: f32) -> bool {
+    galley.rows.windows(2).any(|lines| {
+        let [line, next] = lines else { return false };
+        let (before, after) = (line.text(), next.text());
+        let part = |text: &str| text.chars().all(|letter| letter.is_alphanumeric());
+        let last = before.rsplit(' ').next().unwrap_or("");
+        let first = after.split(' ').next().unwrap_or("");
+        let first = first.trim_end_matches('\u{2026}');
+        let whole = !last.is_empty() && !first.is_empty() && part(last) && part(first);
+        !line.ends_with_newline && whole && line.size.x + next.size.x < width
+    })
+}
+
 impl<A: App> Harness<A> {
     pub fn new(app: A) -> Self {
         Self::with_size(app, [960.0, 640.0])
@@ -268,6 +283,17 @@ impl<A: App> Harness<A> {
             self.click_label(&title);
             self.run_steps(2);
         }
+    }
+
+    /// [`Self::open_advanced`] for every group that shows.
+    pub fn open_all_advanced(&mut self) {
+        let groups = self
+            .inner
+            .query_all_by_label_contains(crate::walk::ADVANCED);
+        for group in groups {
+            group.click_accesskit();
+        }
+        self.run_steps(3);
     }
 
     /// Click the largest node whose label contains `needle`
@@ -743,6 +769,103 @@ impl<A: App> Harness<A> {
                 [r.min.x, r.min.y, r.max.x, r.max.y]
             })
             .collect()
+    }
+
+    /// Where the widget of `role` named exactly `label` stands.
+    pub(crate) fn rect_of(&self, role: egui::Role, label: &str) -> egui::Rect {
+        self.inner.get_by_role_and_label(role, label).rect()
+    }
+
+    /// The bordered pairs of the last frame, in drawing order.
+    pub(crate) fn pair_frames(&self) -> Vec<egui::Rect> {
+        let brand = sqyre_theme::Theme::brand();
+        let fill = crate::shell::to_egui_color(brand.palette().control);
+        let line = crate::shell::to_egui_color(brand.palette().accent_line);
+        let shapes = self.inner.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == fill && rect.stroke.color == line => {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Where the value of the field named `label` starts, on its line.
+    pub fn value_left(&self, label: &str) -> f32 {
+        let icon = self.rect_of(egui::Role::Label, label);
+        let pairs = self.pair_frames().into_iter();
+        let after = pairs
+            .filter(|pair| pair.y_range().contains(icon.center().y) && pair.left() > icon.right());
+        after.map(|pair| pair.left()).fold(f32::INFINITY, f32::min)
+    }
+
+    /// What the last frame's layout got wrong (`layout.md`): text or a
+    /// pair cut off at the side of what it stands in, a word broken that
+    /// fits a line, one text over another, and pairs closer than a gap.
+    /// Ask while no surface stands over the page.
+    pub fn layout_faults(&self) -> Vec<String> {
+        let mut faults = Vec::new();
+        let pairs = self.pair_frames();
+        // An editor scrolls its own text.
+        let role = egui::accesskit::Role::TextInput;
+        let editors: Vec<_> = self.inner.query_all_by_role(role).collect();
+        let editors: Vec<_> = editors.iter().map(|node| node.rect().expand(2.0)).collect();
+        let mut texts: Vec<(egui::Rect, String)> = Vec::new();
+        for clipped in &self.inner.output().shapes {
+            let clip = clipped.clip_rect;
+            let leaves = |rect: egui::Rect| {
+                rect.left() < clip.left() - 1.0 || rect.right() > clip.right() + 1.0
+            };
+            match &clipped.shape {
+                egui::Shape::Rect(shape) if pairs.contains(&shape.rect) => {
+                    if shape.rect.intersects(clip) && leaves(shape.rect) {
+                        faults.push(format!("a pair at {:?} is cut off", shape.rect));
+                    }
+                }
+                egui::Shape::Text(text) => {
+                    let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+                    let edited = editors.iter().any(|editor| editor.contains_rect(clip));
+                    if edited || !rect.is_positive() || !rect.intersects(clip) {
+                        continue;
+                    }
+                    let what = text.galley.text();
+                    if leaves(rect) {
+                        faults.push(format!("{what:?} at {rect:?} is cut off"));
+                    }
+                    if breaks_a_word(&text.galley, clip.width()) {
+                        faults.push(format!("{what:?} at {rect:?} breaks a word"));
+                    }
+                    // Each line by itself: a text may start after another.
+                    for row in &text.galley.rows {
+                        let line = row.visuals.mesh_bounds;
+                        let line = line.translate(row.pos.to_vec2() + text.pos.to_vec2());
+                        let line = line.intersect(clip).shrink(1.0);
+                        if !line.is_positive() {
+                            continue;
+                        }
+                        let under = texts.iter().filter(|(other, _)| line.intersects(*other));
+                        faults.extend(
+                            under.map(|(_, under)| {
+                                format!("{what:?} at {line:?} is over {under:?}")
+                            }),
+                        );
+                        texts.push((line, what.to_owned()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let gap = self.inner.ctx.global_style().spacing.item_spacing - egui::Vec2::splat(0.5);
+        for (index, pair) in pairs.iter().enumerate() {
+            let near = pair.expand2(gap);
+            let close = pairs[index + 1..]
+                .iter()
+                .filter(|other| near.intersects(**other));
+            faults.extend(close.map(|other| format!("pairs {pair:?} and {other:?} are too close")));
+        }
+        faults
     }
 
     /// Keep the last frame as the audit scene `name` in `target/audit`,
@@ -2484,7 +2607,7 @@ pub(crate) mod tests {
                 continue;
             };
             named.push(*ty);
-            for other in pair_frames(&harness) {
+            for other in harness.pair_frames() {
                 assert!(
                     other == *name || name.bottom() <= other.top(),
                     "{ty:?}: {other:?} is not under the name {name:?}"
@@ -2537,27 +2660,11 @@ pub(crate) mod tests {
         forms
     }
 
-    /// The frames of the fields' pairs drawn in the last frame.
-    fn pair_frames<A: App>(harness: &Harness<A>) -> Vec<egui::Rect> {
-        let palette = Theme::brand();
-        let fill = crate::shell::to_egui_color(palette.palette().control);
-        let line = crate::shell::to_egui_color(palette.palette().accent_line);
-        let shapes = harness.inner.output().shapes.iter();
-        shapes
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(rect) if rect.fill == fill && rect.stroke.color == line => {
-                    Some(rect.rect)
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The pairs of the fields `label` names, in the form's order.
     fn field_pair_frames<A: App>(harness: &Harness<A>, label: &str) -> Vec<egui::Rect> {
         let role = egui::accesskit::Role::Label;
         let icons = harness.inner.query_all_by_role_and_label(role, label);
-        let frames = pair_frames(harness);
+        let frames = harness.pair_frames();
         icons
             .filter_map(|icon| {
                 // Around the icon where the field shows it alone, else the
@@ -2651,7 +2758,7 @@ pub(crate) mod tests {
                 if name == "Overlay button" {
                     harness.audit_shot(&format!("form-overlay-button-{width}"));
                 }
-                let pairs = pair_frames(&harness);
+                let pairs = harness.pair_frames();
                 for (index, pair) in pairs.iter().enumerate() {
                     assert!(pair.right() <= width, "{what}: {pair:?} leaves the panel");
                     for other in &pairs[index + 1..] {
@@ -2803,7 +2910,7 @@ pub(crate) mod tests {
         if let Some(shot) = shot {
             harness.audit_shot(shot);
         }
-        let pairs = pair_frames(&harness);
+        let pairs = harness.pair_frames();
         assert!(pairs.iter().all(|pair| pair.right() <= width), "{pairs:?}");
         names
             .retain(|name| harness.has_label(name) && field_pair_frames(&harness, name).is_empty());
