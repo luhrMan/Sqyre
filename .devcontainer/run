@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Runs a command in the devcontainer, in the checkout this script belongs to: the main
+# one or a worktree inside it. Cargo then builds to that checkout's own target/.
+# A script, not a sqyre-dev command: the host it runs on has no Rust.
+set -euo pipefail
+
+kind=desktop
+if [ "${1:-}" = --android ]; then
+  kind=android
+  shift
+fi
+if [ $# -eq 0 ]; then
+  echo "usage: .devcontainer/run [--android] <command> [<argument>...]" >&2
+  exit 2
+fi
+
+fail() {
+  echo ".devcontainer/run: $*" >&2
+  exit 1
+}
+
+unset GIT_DIR GIT_WORK_TREE
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+
+# Already in a devcontainer: devcontainer.json sets this.
+if [ -n "${LOCAL_WORKSPACE_FOLDER:-}" ]; then
+  cd "$root"
+  exec "$@"
+fi
+
+main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")
+case "$root" in
+  "$main") workdir=/workspace ;;
+  "$main"/*) workdir=$root ;;
+  *) fail "$root is outside $main, so the container cannot see it; put worktrees in $main/.claude/worktrees" ;;
+esac
+
+config=$main/.devcontainer/$kind/devcontainer.json
+container=$(docker ps -aq --filter "label=devcontainer.config_file=$config" | head -n 1)
+[ -n "$container" ] || fail "no $kind devcontainer; open it once from $main"
+docker start "$container" >/dev/null
+docker exec "$container" test -e "$workdir/Makefile" ||
+  fail "the $kind devcontainer does not mount $workdir; run Rebuild Container"
+
+terminal=()
+if [ -t 0 ] && [ -t 1 ]; then
+  terminal=(-it)
+fi
+exec docker exec "${terminal[@]}" -u vscode -w "$workdir" "$container" "$@"

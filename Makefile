@@ -12,6 +12,7 @@ CARGO_FLAGS ?=
 export CARGO_FLAGS
 # The commands behind the build targets (crates/sqyre-dev).
 DEV = $(CARGO) run -q -p sqyre-dev --
+
 # Honor CARGO_TARGET_DIR when set (CI / local); otherwise ./target.
 # A sandbox-injected tmpfs target under /tmp/cursor-sandbox-cache is not usable
 # here; drop it so cargo uses the home volume.
@@ -99,6 +100,11 @@ all: sqyre ## same as sqyre [default]
 $(BIN):
 	mkdir -p $(BIN)
 
+# Each of these uses every CPU, so one runs at a time over all the worktrees of a
+# repository. What they do is in their `-now` targets.
+check test test-windows coverage coverage-floors:
+	@$(DEV) queued $(MAKE) --no-print-directory $@-now
+
 # `windows`, `flatpak`, `android` and `android-check` fetch the models themselves.
 sqyre probe release dev release-bundle test test-windows x11-test doctest coverage \
 	coverage-floors bench run docs-media appimage clippy: $(OCR_MODELS)
@@ -160,8 +166,9 @@ dev: $(BIN) ## Linux: fast release-bundle prototype -> bin/sqyre-dev/ (no LTO / 
 windows: release-gate ## fmt + check, then Windows release -> bin/sqyre.exe (Docker MinGW cross on Linux; native on Windows)
 	$(LIMIT_JOBS) $(DEV) windows
 
-.PHONY: test
+.PHONY: test test-now
 test: ## cargo nextest (fallback: cargo test) + x11-test (needs xvfb-run) + doctest
+test-now:
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
 		$(CARGO) nextest run --workspace $(CARGO_FLAGS); \
 	else \
@@ -183,8 +190,9 @@ test: ## cargo nextest (fallback: cargo test) + x11-test (needs xvfb-run) + doct
 # `--tests` gives the launched binaries the features, and so the build, of the tests.
 WINDOWS_TARGET = --target x86_64-pc-windows-gnu
 WINDOWS_BIN = $(TARGET_DIR)/x86_64-pc-windows-gnu/debug
-.PHONY: test-windows
+.PHONY: test-windows test-windows-now
 test-windows: ## clippy, the tests and a launch for Windows, under Wine (Desktop devcontainer)
+test-windows-now:
 	$(CARGO) clippy --workspace --all-targets $(WINDOWS_TARGET) $(CARGO_FLAGS) -- -D warnings
 	wineboot --init
 	$(CARGO) nextest run --workspace --profile wine $(WINDOWS_TARGET) $(CARGO_FLAGS)
@@ -286,15 +294,17 @@ AGENT_LOGS ?= $(HOME)/.claude/projects
 agent-tokens: ## tokens each agent in .claude/agents has used on this checkout
 	@$(DEV) agent-tokens "$(AGENT_LOGS)"
 
-.PHONY: check
-check: diff-quality check-fmt clippy deny machete ## diff-quality + check-fmt + clippy + deny + machete
+.PHONY: check check-now
+check: ## diff-quality + check-fmt + clippy + deny + machete
+check-now: diff-quality check-fmt clippy deny machete
 	@$(MAKE) --no-print-directory clean-sweep
 
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.
 # CI uses this instead of a separate `make test` to avoid compiling twice.
-.PHONY: coverage
+.PHONY: coverage coverage-now
 coverage: ## llvm-cov nextest -> HTML + lcov + summary.json (install: cargo-llvm-cov)
+coverage-now:
 	$(call require-cargo-tool,llvm-cov,rustup component add llvm-tools-preview)
 	@mkdir -p $(TARGET_DIR)/coverage
 	$(CARGO) llvm-cov clean --workspace
@@ -316,8 +326,9 @@ endif
 
 # Optional floors for pure crates/modules only (not OS crates). Requires cargo-llvm-cov.
 # Set COVERAGE_REPORT_LCOV to a prior `llvm-cov report --lcov` file to skip re-instrumenting.
-.PHONY: coverage-floors
+.PHONY: coverage-floors coverage-floors-now
 coverage-floors: ## line-coverage gates for pure crates (see scripts/coverage-floors.json)
+coverage-floors-now:
 	$(DEV) coverage-floors $(if $(COVERAGE_REPORT_LCOV),--report "$(COVERAGE_REPORT_LCOV)")
 
 .PHONY: run

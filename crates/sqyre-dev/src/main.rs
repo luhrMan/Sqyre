@@ -28,6 +28,7 @@ usage: sqyre-dev <command>
   agent-review [<base> [<head>]]            have the agent CLI review commits (default: since main)
   agent-tokens <projects dir>               tokens each .claude/agents agent has used
   clean-sweep [--dry-run] <target dir>...   delete superseded builds of our crates
+  queued <program> [<args>...]              run it when no other checkout runs a queued one
   release-plan [--dry-run]                  whether CI releases, and as which version
   release-notes <version>                   print a version's notes from CHANGELOG.md
   ocr-models                                download the OCR models that are missing
@@ -67,6 +68,7 @@ fn main() -> ExitCode {
         )),
         ["clean-sweep", "--dry-run", targets @ ..] => exit(clean_sweep::run(targets, true)),
         ["clean-sweep", targets @ ..] => exit(clean_sweep::run(targets, false)),
+        ["queued", program, args @ ..] => done(build::queue::run(&root, program, args)),
         ["release-plan"] => exit(release_plan::run(&git, false)),
         ["release-plan", "--dry-run"] => exit(release_plan::run(&git, true)),
         ["release-notes", version] => done(build::print_notes(&root, version)),
