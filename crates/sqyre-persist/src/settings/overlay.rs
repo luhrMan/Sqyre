@@ -7,7 +7,9 @@
 //! creation that bypasses the named-after-a-macro check.
 
 use serde::{Deserialize, Serialize};
-use sqyre_domain::{Bounded, CoordRef, Millis, OverlayButton, Rgb, QUICK_ACCESS_HUB_ICON};
+use sqyre_domain::{
+    Bounded, CoordRef, Millis, OverlayButton, Rgb, ShowWhenFound, QUICK_ACCESS_HUB_ICON,
+};
 
 /// Hub icon opacity at seed time (today's `DEFAULT_QUICK_ACCESS_OPACITY`).
 const HUB_OPACITY: u8 = 220;
@@ -104,11 +106,14 @@ impl Default for OverlaySettings {
 impl sqyre_domain::Unused for OverlaySettings {}
 
 impl OverlaySettings {
-    /// The time between looks a button starts with once it shows only
-    /// when an item is found.
-    pub fn gate_interval(&self) -> Millis<i32> {
+    /// What a button looks for, and how, once it shows only when an item
+    /// is found.
+    pub fn new_gate(&self) -> ShowWhenFound {
         let ms = Bounded::GATE_INTERVAL.clamp(f64::from(self.default_gate_interval_ms));
-        Millis(ms as i32)
+        ShowWhenFound {
+            interval: Millis(ms as i32),
+            ..ShowWhenFound::default()
+        }
     }
 
     /// A new button, as the New buttons settings say.

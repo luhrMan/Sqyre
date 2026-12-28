@@ -217,7 +217,7 @@ fn accessible_names_over_the_root_and_macros_page() {
         "Search macros",
         "Sorted macros A to Z",
         "New macros",
-        "Blur",
+        "Advanced",
         "Decrease Tolerance",
         "Increase Tolerance",
         "Search area",
@@ -270,20 +270,20 @@ fn side_panels_close_and_their_open_state_is_saved() {
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
     assert!(
-        !harness.label_rects("Blur").is_empty(),
+        !harness.label_rects("Tolerance").is_empty(),
         "the action form shows on the right"
     );
     harness.click_label("Hide right panel");
     harness.run_steps(2);
     assert!(
-        harness.label_rects("Blur").is_empty(),
+        harness.label_rects("Tolerance").is_empty(),
         "the right panel closed"
     );
     assert!(!harness.state().core.settings.value.ui.right_panel_open);
     harness.state_mut().refresh_derived();
     harness.run_steps(2);
     assert!(
-        harness.label_rects("Blur").is_empty(),
+        harness.label_rects("Tolerance").is_empty(),
         "the closed panel stays closed across a derived refresh"
     );
     let loaded = saved_settings(harness.state());

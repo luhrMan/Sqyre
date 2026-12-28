@@ -60,7 +60,7 @@ pub struct OverlayButton {
         default = "CornerRadius::value",
         skip_serializing_if = "CornerRadius::is"
     )]
-    #[field(kind = Bounded(Bounded::CORNER_RADIUS))]
+    #[field(advanced, kind = Bounded(Bounded::CORNER_RADIUS))]
     pub corner_radius: f64,
     /// The border's width, in points; 0 for none.
     #[serde(
@@ -68,7 +68,7 @@ pub struct OverlayButton {
         default = "BorderWidth::value",
         skip_serializing_if = "BorderWidth::is"
     )]
-    #[field(kind = Bounded(Bounded::BORDER_WIDTH), section = "Border")]
+    #[field(advanced, kind = Bounded(Bounded::BORDER_WIDTH), section = "Border")]
     pub border_width: f64,
     /// The border's colour; unset for Sqyre gold.
     #[serde(
@@ -76,6 +76,7 @@ pub struct OverlayButton {
         default,
         skip_serializing_if = "Option::is_none"
     )]
+    #[field(advanced)]
     pub border_color: Option<Rgb>,
     /// The border's opacity, 0 to 255.
     #[serde(
@@ -83,19 +84,19 @@ pub struct OverlayButton {
         default = "Opaque::value",
         skip_serializing_if = "Opaque::is"
     )]
-    #[field(kind = Bounded(Bounded::OPACITY))]
+    #[field(advanced, kind = Bounded(Bounded::OPACITY))]
     pub border_alpha: u8,
     /// The background's colour; unset for black.
     #[serde(rename = "bgcolor", default, skip_serializing_if = "Option::is_none")]
-    #[field(label = "Background color", section = "Background")]
+    #[field(advanced, label = "Background color", section = "Background")]
     pub bg_color: Option<Rgb>,
     /// The background's opacity, 0 to 255; 0 for no background.
     #[serde(rename = "bgalpha", default, skip_serializing_if = "crate::is_default")]
-    #[field(label = "Background alpha", kind = Bounded(Bounded::OPACITY))]
+    #[field(advanced, label = "Background alpha", kind = Bounded(Bounded::OPACITY))]
     pub bg_alpha: u8,
     /// The icon's colour; unset for cream.
     #[serde(rename = "iconcolor", default, skip_serializing_if = "Option::is_none")]
-    #[field(section = "Icon tint")]
+    #[field(advanced, section = "Icon tint")]
     pub icon_color: Option<Rgb>,
     /// The icon's opacity, 0 to 255.
     #[serde(
@@ -103,7 +104,7 @@ pub struct OverlayButton {
         default = "Opaque::value",
         skip_serializing_if = "Opaque::is"
     )]
-    #[field(kind = Bounded(Bounded::OPACITY))]
+    #[field(advanced, kind = Bounded(Bounded::OPACITY))]
     pub icon_alpha: u8,
     /// The icon's colour under the pointer; unset for Sqyre gold.
     #[serde(
@@ -111,7 +112,7 @@ pub struct OverlayButton {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    #[field(label = "Icon hover color")]
+    #[field(advanced, label = "Icon hover color")]
     pub icon_hover_color: Option<Rgb>,
     /// Show the button only while one of these items is on screen.
     #[serde(flatten, default, with = "show_when_found")]
@@ -170,7 +171,7 @@ pub struct ShowWhenFound {
         default = "crate::ImageBlur::value",
         skip_serializing_if = "crate::ImageBlur::is"
     )]
-    #[field(kind = Bounded(Bounded::BLUR))]
+    #[field(advanced, kind = Bounded(Bounded::BLUR))]
     pub blur: i32,
     /// How much of the search crop's resolution is used for matching.
     #[serde(
@@ -178,7 +179,7 @@ pub struct ShowWhenFound {
         default = "crate::MatchScalePercent::value",
         skip_serializing_if = "crate::MatchScalePercent::is"
     )]
-    #[field(label = "Match scale", kind = Bounded(Bounded::MATCH_SCALE_PERCENT))]
+    #[field(advanced, label = "Match scale", kind = Bounded(Bounded::MATCH_SCALE_PERCENT))]
     pub match_scale_percent: Percent<i32>,
     /// The comparison used to score a match.
     #[serde(
@@ -186,14 +187,14 @@ pub struct ShowWhenFound {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(label = "Method")]
+    #[field(advanced, label = "Method")]
     pub match_method: MatchMethod,
     /// The time between looks.
     #[serde(
         default = "GateInterval::value",
         skip_serializing_if = "GateInterval::is"
     )]
-    #[field(kind = Bounded(Bounded::GATE_INTERVAL))]
+    #[field(advanced, kind = Bounded(Bounded::GATE_INTERVAL))]
     pub interval: Millis<i32>,
 }
 

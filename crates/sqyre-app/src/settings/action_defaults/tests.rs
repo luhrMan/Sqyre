@@ -72,6 +72,37 @@ fn a_new_action_starts_as_the_default_of_its_type() {
     assert_eq!(*tolerance(&mut added(&mut app)), usual, "blank again");
 }
 
+/// A form's Advanced counts against the type's default, for actions made
+/// before it was set too; the default's own form counts against blank.
+#[test]
+fn advanced_counts_against_the_default_of_the_type() {
+    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+    open(&mut app, ActionType::ImageSearch);
+    match &mut app.settings.defaults.form.as_mut().expect("the form").kind {
+        ActionKind::ImageSearch(search) => search.blur = 9,
+        other => panic!("expected ImageSearch, got {other:?}"),
+    }
+    app.apply(vec![edited("blur")]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(3);
+    assert!(harness.has_label("Advanced (1 changed)"), "not blank");
+
+    added(harness.state_mut());
+    harness.run_steps(3);
+    assert!(harness.has_label("Advanced"), "a new one is as the default");
+
+    open(harness.state_mut(), ActionType::ImageSearch);
+    harness.state_mut().apply(vec![edited("default-reset")]);
+    harness
+        .state_mut()
+        .apply(vec![Intent::Select(PageKind::Macros.path())]);
+    harness.run_steps(3);
+    assert!(
+        harness.has_label("Advanced (1 changed)"),
+        "the one made before now differs"
+    );
+}
+
 /// Setting a field back by hand is as good as Reset to blank.
 #[test]
 fn a_default_like_the_blank_one_is_not_kept() {

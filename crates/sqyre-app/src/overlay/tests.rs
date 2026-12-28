@@ -273,6 +273,46 @@ fn hub_button_can_be_disabled() {
     assert!(!hub.enabled, "Save landed the disable");
 }
 
+/// A button made as Settings has new ones counts nothing as changed, until
+/// Settings changes (layout.md).
+#[test]
+fn a_new_buttons_advanced_counts_against_the_settings_look() {
+    use crate::test_support::{commit_program, open_data_editor, select_program, tagged_macro};
+
+    let (mut app, _dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    tagged_macro(&mut app, "Farm", &[]);
+    select_program(&mut app, game);
+    let overlay = &mut app.core.settings.value.overlay;
+    overlay.default_corner_radius = 20.0;
+    overlay.default_gate_interval_ms = 900;
+    app.apply(vec![]);
+    let mut harness = open_data_editor(app);
+    harness.click_label("Overlay Buttons");
+    harness.run_steps(2);
+    harness.click_label("New overlay buttons");
+    harness.run_steps(3);
+    harness.click_checkbox_label("Show when found");
+    harness.run_steps(3);
+    assert!(
+        !harness.has_label_contains("changed)"),
+        "neither its look nor Show when found's interval"
+    );
+    harness
+        .state_mut()
+        .core
+        .settings
+        .value
+        .overlay
+        .default_corner_radius = 30.0;
+    harness.state_mut().apply(vec![]);
+    harness.run_steps(2);
+    assert!(
+        harness.has_label("Advanced (1 changed)"),
+        "a new look since"
+    );
+}
+
 /// The button being edited shows on the desktop as its form has it,
 /// unsaved edits included (`OverlaySnapshot::preview`).
 #[test]
@@ -301,6 +341,7 @@ fn the_previewed_button_follows_its_form() {
     assert_eq!(previewed(&harness), in_form(&harness), "as it was made");
 
     let before = in_form(&harness);
+    harness.open_advanced();
     for field in ["X", "Size", "Corner radius"] {
         harness.click_button_label(&format!("Increase {field}"));
         harness.run_steps(3);

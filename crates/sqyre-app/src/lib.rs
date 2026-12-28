@@ -330,6 +330,7 @@ impl SqyreApp {
         app.feedback.follow_settings(&mut app.core);
         app.macros.restore_last(&app.core);
         app.overlay.follow_settings(&app.core);
+        settings::offer_new_values(&mut app.core);
         settings::sync_problems(&mut app.core);
         app.refresh_derived();
         Ok(app)
@@ -1204,6 +1205,7 @@ impl App for SqyreApp {
         if !self.shell_events.kit_is_current(&self.core.settings.value) {
             self.refresh_shell();
         }
+        settings::offer_new_values(&mut self.core);
         settings::sync_problems(&mut self.core);
     }
 

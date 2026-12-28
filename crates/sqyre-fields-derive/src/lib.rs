@@ -21,7 +21,10 @@
 //! Each saved field also gets an id, a `FieldId<Self>` constant named after
 //! it in capitals (`WaitTilFoundConfig::MAX_ITERATIONS`). `Visit::ignores`
 //! asks the type's `Unused` rule about its own fields and or-s in the rules
-//! of its flattened members.
+//! of its flattened members. `Differs` compares its advanced fields, and
+//! `Visit::changed` asks it against what new values of the type start as:
+//! the one `NewValues` has, else the type's `Default`, which a type with
+//! advanced fields of its own must have.
 //!
 //! On an enum whose variants each hold one value, it derives the
 //! alternatives a `OneOf` field is written under (one entry per variant,
@@ -393,6 +396,9 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
     let mut member_ignores = Vec::new();
     let mut ids = Vec::new();
     let mut own_unused = Vec::new();
+    let mut own_differs = Vec::new();
+    let mut member_differs = Vec::new();
+    let mut member_changed = Vec::new();
     for f in &wire {
         let ident = &f.ident;
         let ty = &f.ty;
@@ -402,6 +408,10 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
             visits.push(quote!(<#ty as #p::Visit>::visit(#ident, visitor);));
             visits_mut.push(quote!(<#ty as #p::Visit>::visit_mut(#ident, visitor);));
             member_ignores.push(quote!(<#ty as #p::Visit>::ignores(#ident, field)));
+            member_differs.push(quote! {
+                <#ty as #p::Differs>::differs(&self.#ident, &new.#ident, field)
+            });
+            member_changed.push(quote!(<#ty as #p::Visit>::changed(&self.#ident, field, new)));
             offset = quote!(#offset + #len);
             lens.push(len);
         } else {
@@ -427,6 +437,13 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     return <Self as #p::Unused>::unused(self, Self::#id);
                 }
             });
+            if f.advanced {
+                own_differs.push(quote! {
+                    if field.key == Self::#id.key {
+                        return self.#ident != new.#ident;
+                    }
+                });
+            }
             offset = quote!(#offset + 1usize);
             lens.push(quote!(1usize));
         }
@@ -438,6 +455,18 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
         .map(|f| &f.ident)
         .collect();
     let unused: Vec<&Ident> = fields.iter().filter(|f| f.skip).map(|f| &f.ident).collect();
+    let changed = if own_differs.is_empty() {
+        quote! {
+            let _ = (field, new);
+            false #(|| #member_changed)*
+        }
+    } else {
+        quote! {
+            static NEW: ::std::sync::LazyLock<#name> =
+                ::std::sync::LazyLock::new(<#name as ::core::default::Default>::default);
+            <Self as #p::Differs>::differs(self, new.get().unwrap_or(&NEW), field)
+        }
+    };
 
     Ok(quote! {
         /// One id per field, named after it.
@@ -473,6 +502,18 @@ fn expand(input: &DeriveInput) -> syn::Result<TokenStream2> {
                 #(#own_unused)*
                 let #name { #(#flattened,)* .. } = self;
                 false #(|| #member_ignores)*
+            }
+
+            fn changed(&self, field: &#p::FieldSpec, new: &#p::NewValues) -> bool {
+                #changed
+            }
+        }
+
+        impl #p::Differs for #name {
+            fn differs(&self, new: &Self, field: &#p::FieldSpec) -> bool {
+                let _ = (new, field);
+                #(#own_differs)*
+                false #(|| #member_differs)*
             }
         }
     })

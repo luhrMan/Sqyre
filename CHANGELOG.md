@@ -39,6 +39,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Tooltips in the action tree and the command palette line up what follows each name too.
 - Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.
 - An action's name is the first field of its form, above Disabled and Else.
+- Fields you rarely need are under Advanced, which starts closed and says how many of them differ from your defaults in Settings: in Image Search, OCR, Find Pixel, Navigate Select, a smooth Mouse Move and overlay buttons. In Settings, run limits, the log image size and how often updates are checked for are now in the right panel.
 - Search boxes, a Prompt's questions, a search area's edges, a point's X and Y and the action tree's toolbar popups show an icon for each field; point at it for its name. They stand side by side, as many as there is room for.
 - The side panels can no longer be widened until they cover the middle of the window.
 - A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.

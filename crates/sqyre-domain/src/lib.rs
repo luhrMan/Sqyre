@@ -32,6 +32,7 @@ mod match_map;
 mod match_method;
 mod names;
 mod native_keys;
+mod new_values;
 mod ocr_match;
 mod overlay_button;
 mod plane_flip;
@@ -57,8 +58,9 @@ pub use sqyre_fields_derive::Fields;
 pub mod __private {
     pub use crate::action::fields::concat;
     pub use crate::{
-        AsName, AsNumber, AsScalar, AsText, BindingRole, Bounded, Chosen, FieldId, FieldKind,
-        FieldMut, FieldRef, FieldSpec, FieldType, Fields, Show, Unused, Visit,
+        AsName, AsNumber, AsScalar, AsText, BindingRole, Bounded, Chosen, Differs, FieldId,
+        FieldKind, FieldMut, FieldRef, FieldSpec, FieldType, Fields, NewValues, Show, Unused,
+        Visit,
     };
 }
 pub use action::meta::{
@@ -100,6 +102,7 @@ pub use names::{
 pub use native_keys::{
     evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,
 };
+pub use new_values::NewValues;
 pub use ocr_match::OcrMatchMode;
 pub use overlay_button::{OverlayButton, ShowWhenFound};
 pub use plane_flip::PlaneFlip;

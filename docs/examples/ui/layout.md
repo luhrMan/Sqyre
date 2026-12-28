@@ -64,7 +64,9 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.
 - A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
 - Everything that loads or that Sqyre waits for shows the Sqyre S that animates in the shield while a macro runs ([shell.md](shell.md)), in the accent colour, beside words for what is under way: the window list, the permissions, looking for or installing an update, a backup, the dialogs for a backup, a folder or an icon image, Screen Cap's picture, Match Check's first look and a canvas's or a place tooltip's look at its monitor (the tooltip shows the S alone, in its picture's corner). No other loading mark is used. Looks that only replace a picture that shows are not marked.
-- Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group.
+- Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group. The fields a switch turns on, as Show when found's, are a form of their own, with their own Advanced group.
+- An Advanced group's title counts the fields in it that a new one has otherwise, as "Advanced (2 changed)", and none when there are none. A new one is as Settings has it: its type's default in Action defaults, or a new overlay button's look and time between looks. Changing those can change the count on what was made before. The forms in Action defaults compare with a blank action. Fields the form hides as unused are not counted. In Settings the advanced settings are in the right panel, with no title or count.
+- A section with fields on both sides shows its title on both, once each.
 
 ## Examples
 
@@ -90,7 +92,15 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::pill_renders_its_text_at_a_measured_size`
 - the one where a form holds common fields beside a rarely needed one → the common fields show first, the rare one sits collapsed under Advanced below them until Advanced is opened
   `Test: crates/sqyre-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
-- the one where every action type's form is shown → each section's title shows once over its fields
+- the one where a new Image Search's Advanced is opened, and its Blur and Match scale are changed and put back → its title counts 1, then 2, then none, and it stays open throughout
+  `Test: crates/sqyre-ui/src/test.rs::advanced_counts_the_fields_changed_from_a_new_value`
+- the one where an action of each type is new → none of its advanced fields counts as changed, Navigate Select's variables included
+  `Test: crates/sqyre-domain/src/action/fields.rs::an_advanced_field_is_changed_when_a_blank_has_it_otherwise`
+- the one where Image Search's default is given another Blur, one is added, and the default is reset → the default's form counts 1, the added one none, then 1 after the reset
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::advanced_counts_against_the_default_of_the_type`
+- the one where Settings gives new overlay buttons another corner radius and time between looks, and a button is made and shown when found → neither Advanced group counts any, until the radius in Settings changes again
+  `Test: crates/sqyre-app/src/overlay/tests.rs::a_new_buttons_advanced_counts_against_the_settings_look`
+- the one where every action type's form is shown → each section's title shows once over its common fields, and once over those under Advanced
   `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
 - the one where the form of every action type is shown → an action that has a name shows it once, above Disabled, Add else and every other field
   `Test: crates/sqyre-ui/src/test.rs::an_actions_name_is_the_first_field_of_its_form`

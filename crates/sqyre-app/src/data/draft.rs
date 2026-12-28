@@ -227,13 +227,13 @@ impl Form {
     }
 
     /// A field changed. An overlay button newly shown when an image is
-    /// found looks for it as often as `core`'s settings say.
+    /// found looks for it as `core`'s settings say new ones do.
     pub(super) fn edited(&mut self, core: &Core, path: &Path) {
         if let (Some(Segment::Field("show_when_found")), Some(DataDraft::OverlayButton(open))) =
             (path.segments().last(), &mut self.draft)
         {
             if let Some(gate) = &mut open.draft.value.show_when_found {
-                gate.interval = core.settings.value.overlay.gate_interval();
+                *gate = core.settings.value.overlay.new_gate();
             }
         }
         self.measure();

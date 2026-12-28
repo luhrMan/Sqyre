@@ -1403,7 +1403,7 @@ fn form_rows_fit_the_window() {
     harness.run();
     for label in [
         "Name",
-        "Blur",
+        "Tolerance",
         "Search area",
         "Save action",
         "Disabled",

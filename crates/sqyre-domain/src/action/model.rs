@@ -395,7 +395,7 @@ pub struct WaitTilFoundConfig {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(label = "Interval ms", kind = Bounded(Bounded::WAIT_INTERVAL))]
+    #[field(advanced, label = "Interval ms", kind = Bounded(Bounded::WAIT_INTERVAL))]
     pub wait_til_found_interval_ms: Millis<Option<NonZeroU32>>,
     /// How many times to look; unset for the run's loop limit.
     #[serde(
@@ -403,7 +403,7 @@ pub struct WaitTilFoundConfig {
         default,
         skip_serializing_if = "Option::is_none"
     )]
-    #[field(kind = Bounded(Bounded::MAX_ITERATIONS))]
+    #[field(advanced, kind = Bounded(Bounded::MAX_ITERATIONS))]
     pub max_iterations: Option<NonZeroU32>,
 }
 
@@ -510,7 +510,7 @@ pub struct CoordinateOutputs {
         default = "FoundX::value",
         skip_serializing_if = "FoundX::is"
     )]
-    #[field(label = "Output X", output = OutputX, section = "Outputs")]
+    #[field(advanced, label = "Output X", output = OutputX, section = "Outputs")]
     pub output_x_variable: EntityName<kind::Variable>,
     /// The variable each match's Y position is written to.
     #[serde(
@@ -518,7 +518,7 @@ pub struct CoordinateOutputs {
         default = "FoundY::value",
         skip_serializing_if = "FoundY::is"
     )]
-    #[field(label = "Output Y", output = OutputY)]
+    #[field(advanced, label = "Output Y", output = OutputY)]
     pub output_y_variable: EntityName<kind::Variable>,
 }
 
@@ -558,13 +558,15 @@ crate::string_enum! {
 pub struct MatchOrder {
     /// Whether matches are taken in rows or in columns.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(section = "Match order")]
+    #[field(advanced, section = "Match order")]
     pub grouping: MatchGrouping,
     /// Which way matches in one band are taken across.
     #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(advanced)]
     pub horizontal: HorizontalOrder,
     /// Which way matches in one band are taken down.
     #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(advanced)]
     pub vertical: VerticalOrder,
 }
 
@@ -592,7 +594,7 @@ pub struct ImageSearch {
     pub tolerance: f64,
     /// How much the screen and items are blurred before matching.
     #[serde(default = "ImageBlur::value", skip_serializing_if = "ImageBlur::is")]
-    #[field(kind = Bounded(Bounded::BLUR), summary = tip)]
+    #[field(advanced, kind = Bounded(Bounded::BLUR), summary = tip)]
     pub blur: i32,
     /// How much of the search crop's resolution is used for matching.
     #[serde(
@@ -600,7 +602,7 @@ pub struct ImageSearch {
         default = "MatchScalePercent::value",
         skip_serializing_if = "MatchScalePercent::is"
     )]
-    #[field(label = "Match scale", kind = Bounded(Bounded::MATCH_SCALE_PERCENT))]
+    #[field(advanced, label = "Match scale", kind = Bounded(Bounded::MATCH_SCALE_PERCENT))]
     pub match_scale_percent: Percent<i32>,
     /// The comparison used to score a match.
     #[serde(
@@ -608,7 +610,7 @@ pub struct ImageSearch {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(label = "Method", summary = tip)]
+    #[field(advanced, label = "Method", summary = tip)]
     pub match_method: MatchMethod,
     /// Mirror the items before matching.
     #[serde(
@@ -616,10 +618,11 @@ pub struct ImageSearch {
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(advanced)]
     pub plane_flip: crate::PlaneFlip,
     /// The order matching items are taken in, and shown in the Items grid.
     #[serde(rename = "sortby", default, skip_serializing_if = "crate::is_default")]
-    #[field(section = "Search order")]
+    #[field(advanced, section = "Search order")]
     pub sort_by: ItemSortBy,
     /// The order within a group after Sort by; unused when sorting by hand.
     #[serde(
@@ -627,10 +630,11 @@ pub struct ImageSearch {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(label = "Then")]
+    #[field(advanced, label = "Then")]
     pub sort_then: ItemSortThen,
     /// Which tags come first when sorting by tags.
     #[serde(rename = "tagpriority", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(advanced)]
     pub tag_priority: Vec<TagName>,
     #[serde(flatten)]
     pub detection: DetectionBranch,
@@ -705,7 +709,7 @@ pub struct Ocr {
     pub case_sensitive: bool,
     /// How much the screen is blurred before reading.
     #[serde(default = "OcrBlur::value", skip_serializing_if = "OcrBlur::is")]
-    #[field(kind = Bounded(Bounded::BLUR), section = "Image cleanup")]
+    #[field(advanced, kind = Bounded(Bounded::BLUR), section = "Image cleanup")]
     pub blur: i32,
     /// The brightness below which a pixel reads as dark.
     #[serde(
@@ -713,14 +717,15 @@ pub struct Ocr {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(kind = Bounded(Bounded::OCR_THRESHOLD))]
+    #[field(advanced, kind = Bounded(Bounded::OCR_THRESHOLD))]
     pub min_threshold: i32,
     /// How much the screen is scaled before reading.
     #[serde(default = "Resize::value", skip_serializing_if = "Resize::is")]
-    #[field(kind = Bounded(Bounded::OCR_RESIZE))]
+    #[field(advanced, kind = Bounded(Bounded::OCR_RESIZE))]
     pub resize: f64,
     /// Read the screen in shades of gray.
     #[serde(default = "On::value", skip_serializing_if = "On::is")]
+    #[field(advanced)]
     pub grayscale: bool,
     /// Pick the dark/light cutoff from the screen itself.
     #[serde(
@@ -728,7 +733,7 @@ pub struct Ocr {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(label = "Auto black/white cutoff")]
+    #[field(advanced, label = "Auto black/white cutoff")]
     pub threshold_otsu: bool,
     /// Swap light and dark before reading.
     #[serde(
@@ -736,7 +741,7 @@ pub struct Ocr {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(label = "Invert light/dark")]
+    #[field(advanced, label = "Invert light/dark")]
     pub threshold_invert: bool,
     #[serde(flatten)]
     pub detection: DetectionBranch,
@@ -1020,7 +1025,7 @@ pub struct NavOptions {
         default = "On::value",
         skip_serializing_if = "On::is"
     )]
-    #[field(section = "Options")]
+    #[field(advanced, section = "Options")]
     pub wrap_edges: bool,
     /// The mouse follows the current cell.
     #[serde(
@@ -1028,9 +1033,11 @@ pub struct NavOptions {
         default = "On::value",
         skip_serializing_if = "On::is"
     )]
+    #[field(advanced)]
     pub move_cursor_with_nav: bool,
     /// The mouse glides to each cell rather than jumping.
     #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(advanced)]
     pub smooth: bool,
     /// Holding a navigation key keeps moving.
     #[serde(
@@ -1038,6 +1045,7 @@ pub struct NavOptions {
         default,
         skip_serializing_if = "crate::is_default"
     )]
+    #[field(advanced)]
     pub hold_repeat: bool,
 }
 
@@ -1074,7 +1082,7 @@ pub struct NavInputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(label = "In atlas", kind = Text, section = "Inputs")]
+    #[field(advanced, label = "In atlas", kind = Text, section = "Inputs")]
     pub atlas: EntityName<kind::Variable>,
     /// The variable holding the row to start on.
     #[serde(
@@ -1082,7 +1090,7 @@ pub struct NavInputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(label = "In row", kind = Text)]
+    #[field(advanced, label = "In row", kind = Text)]
     pub row: EntityName<kind::Variable>,
     /// The variable holding the column to start on.
     #[serde(
@@ -1090,7 +1098,7 @@ pub struct NavInputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(label = "In col", kind = Text)]
+    #[field(advanced, label = "In col", kind = Text)]
     pub col: EntityName<kind::Variable>,
     /// The variable holding the collection within the atlas to start in.
     #[serde(
@@ -1098,7 +1106,7 @@ pub struct NavInputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(label = "In collection", kind = Text)]
+    #[field(advanced, label = "In collection", kind = Text)]
     pub collection: EntityName<kind::Variable>,
 }
 
@@ -1125,7 +1133,7 @@ pub struct NavOutputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(output = Ref, section = "Outputs")]
+    #[field(advanced, output = Ref, section = "Outputs")]
     pub output_ref: EntityName<kind::Variable>,
     /// The variable the current atlas is written to.
     #[serde(
@@ -1133,7 +1141,7 @@ pub struct NavOutputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(output = Atlas)]
+    #[field(advanced, output = Atlas)]
     pub output_atlas: EntityName<kind::Variable>,
     /// The variable the current row is written to.
     #[serde(
@@ -1141,7 +1149,7 @@ pub struct NavOutputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(output = Row)]
+    #[field(advanced, output = Row)]
     pub output_row: EntityName<kind::Variable>,
     /// The variable the current column is written to.
     #[serde(
@@ -1149,7 +1157,7 @@ pub struct NavOutputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(output = Col)]
+    #[field(advanced, output = Col)]
     pub output_col: EntityName<kind::Variable>,
     /// The variable the current collection within the atlas is written to.
     #[serde(
@@ -1157,7 +1165,7 @@ pub struct NavOutputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(output = Collection)]
+    #[field(advanced, output = Collection)]
     pub output_collection: EntityName<kind::Variable>,
 }
 
@@ -1429,7 +1437,7 @@ pub struct Move {
         default = "SmoothLow::value",
         skip_serializing_if = "SmoothLow::is"
     )]
-    #[field(kind = Bounded(Bounded::SMOOTH_LOW), summary = tip)]
+    #[field(advanced, kind = Bounded(Bounded::SMOOTH_LOW), summary = tip)]
     pub smooth_low: f64,
     /// The fastest a glide's step may be.
     #[serde(
@@ -1437,7 +1445,7 @@ pub struct Move {
         default = "SmoothHigh::value",
         skip_serializing_if = "SmoothHigh::is"
     )]
-    #[field(kind = Bounded(Bounded::SMOOTH_HIGH), summary = tip)]
+    #[field(advanced, kind = Bounded(Bounded::SMOOTH_HIGH), summary = tip)]
     pub smooth_high: f64,
     /// The pause between a glide's steps.
     #[serde(
@@ -1446,6 +1454,7 @@ pub struct Move {
         skip_serializing_if = "SmoothDelay::is"
     )]
     #[field(
+        advanced,
         label = "Smooth delay ms",
         kind = Bounded(Bounded::SMOOTH_DELAY),
         summary = tip

@@ -2,7 +2,8 @@
 //! field by field, one exhaustive match over the kind-carrying
 //! [`FieldMut`]. Ignored fields are hidden (checked against the
 //! type's own `Unused` rule before any() editing); advanced fields
-//! gather in one Advanced block; every edit emits `Edited`.
+//! gather in one Advanced block, whose title counts those that differ
+//! from a new value's; every edit emits `Edited`.
 
 use std::collections::HashSet;
 use std::num::NonZeroU32;
@@ -360,17 +361,34 @@ fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
     });
 }
 
+/// The title of the group a form's advanced fields are in.
+pub(crate) const ADVANCED: &str = "Advanced";
+
 /// A form that leaves out the fields whose keys are `ignored`.
 fn show_form_without(cx: &mut ShowCx<'_>, value: &mut dyn Visit, ignored: &HashSet<&'static str>) {
     show_form_filtered(cx, value, ignored, false);
+    let new = cx.split().1.cx.new_values();
     let mut has_advanced = false;
-    value.visit(&mut |spec, _| has_advanced |= is_shown(spec, ignored, true));
+    let mut changed = 0;
+    value.visit(&mut |spec, _| {
+        if is_shown(spec, ignored, true) {
+            has_advanced = true;
+            changed += usize::from(value.changed(spec, new));
+        }
+    });
     if has_advanced {
+        let title = match changed {
+            0 => ADVANCED.to_owned(),
+            changed => format!("{ADVANCED} ({changed} changed)"),
+        };
         let path = cx.path().clone();
         let (ui, mut rest) = cx.split();
-        ui.collapsing("Advanced", |ui| {
-            show_form_filtered(&mut rest.at(ui, path), value, ignored, true);
-        });
+        // Its id is not its title, which an edit inside it changes.
+        egui::CollapsingHeader::new(title)
+            .id_salt(ADVANCED)
+            .show(ui, |ui| {
+                show_form_filtered(&mut rest.at(ui, path), value, ignored, true);
+            });
     }
 }
 

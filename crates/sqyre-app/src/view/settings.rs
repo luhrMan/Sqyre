@@ -2,7 +2,9 @@
 
 use std::iter::once;
 
-use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, Visit};
+use sqyre_domain::{
+    Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, NewValues, Visit,
+};
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, FormPart, Intent, Path, ProblemMark,
     Segment, ShowCx, View,
@@ -505,6 +507,12 @@ impl Visit for ShownFields<'_> {
 
     fn ignores(&self, field: &FieldSpec) -> bool {
         self.fields.ignores(field)
+    }
+
+    /// What new values start with is what is edited here, so it is
+    /// compared with Sqyre's own start.
+    fn changed(&self, field: &FieldSpec, _: &NewValues) -> bool {
+        self.fields.changed(field, NewValues::built_in())
     }
 }
 

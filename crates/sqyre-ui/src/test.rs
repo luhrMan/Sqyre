@@ -257,6 +257,19 @@ impl<A: App> Harness<A> {
         self.with_node(label, |node| node.click_accesskit());
     }
 
+    /// Open the form's first Advanced group, when it has one, whatever
+    /// its title counts as changed.
+    pub fn open_advanced(&mut self) {
+        let title = self
+            .inner
+            .query_all_by_label_contains(crate::walk::ADVANCED)
+            .find_map(|node| egui_kittest::kittest::NodeT::accesskit_node(&node).label());
+        if let Some(title) = title {
+            self.click_label(&title);
+            self.run_steps(2);
+        }
+    }
+
     /// Click the largest node whose label contains `needle`
     /// (scrolling it into view first); panics when absent. For a
     /// captioned image, whose caption text node shares its words
@@ -2415,10 +2428,7 @@ pub(crate) mod tests {
         expected: &std::collections::HashMap<String, usize>,
         what: &str,
     ) {
-        if harness.has_label("Advanced") {
-            harness.click_label("Advanced");
-            harness.run_steps(2);
-        }
+        harness.open_advanced();
         for (label, count) in expected {
             assert_eq!(
                 label_node_count(harness, label),
@@ -2612,10 +2622,7 @@ pub(crate) mod tests {
                 });
                 let mut harness = Harness::with_size(TestApp::new(AnyForm(form)), [width, 2000.0]);
                 harness.run_steps(2);
-                if harness.has_label("Advanced") {
-                    harness.click_label("Advanced");
-                    harness.run();
-                }
+                harness.open_advanced();
                 let what = format!("{name} at {width}");
                 let pairs_of = |labels: &[&'static str]| -> Vec<(&'static str, egui::Rect)> {
                     let found = labels
@@ -2671,6 +2678,7 @@ pub(crate) mod tests {
         ) -> T {
             let mut harness = Harness::with_size(form_app(value.clone()), [900.0, 1600.0]);
             harness.run_steps(3);
+            harness.open_advanced();
             let button = format!("Pick {label}");
             harness.click_label(&button);
             harness.run_steps(4);
@@ -2998,7 +3006,7 @@ pub(crate) mod tests {
         let mut harness = Harness::with_size(app, [600.0, 900.0]);
         harness.run_steps(3);
         let pairs = |harness: &Harness<_>| {
-            ["Tolerance", "Blur"].map(|label| field_pair_frame(harness, label).expect(label))
+            ["Tolerance", "Search area"].map(|label| field_pair_frame(harness, label).expect(label))
         };
         let clean = pairs(&harness);
         let field = Path::root().child(crate::path::Segment::Field("tolerance"));
@@ -3311,10 +3319,7 @@ pub(crate) mod tests {
         let blank = ActionKind::blank(ActionType::ImageSearch);
         let mut harness = Harness::new(form_app(blank));
         harness.run_steps(2);
-        if harness.has_label("Advanced") {
-            harness.click_label("Advanced");
-            harness.run_steps(2);
-        }
+        harness.open_advanced();
         let by_role = |role: egui::accesskit::Role, label: &str| {
             let node = harness
                 .inner
@@ -3326,10 +3331,10 @@ pub(crate) mod tests {
         };
         let stepper = by_role(egui::accesskit::Role::SpinButton, "Tolerance");
         let first_icon = by_role(egui::accesskit::Role::Label, "Tolerance");
-        let sort_icon = by_role(egui::accesskit::Role::Label, "Sort by");
+        let area_icon = by_role(egui::accesskit::Role::Label, "Search area");
         assert!(
-            (first_icon[0] - sort_icon[0]).abs() < 1.0,
-            "sections start at one x: {first_icon:?} vs {sort_icon:?}"
+            (first_icon[0] - area_icon[0]).abs() < 1.0,
+            "sections start at one x: {first_icon:?} vs {area_icon:?}"
         );
         assert!(
             stepper[0] > first_icon[2],
@@ -3399,10 +3404,7 @@ pub(crate) mod tests {
         let blank = ActionKind::blank(ActionType::ImageSearch);
         let mut harness = Harness::new(form_app(blank));
         harness.run_steps(2);
-        if harness.has_label("Advanced") {
-            harness.click_label("Advanced");
-            harness.run_steps(2);
-        }
+        harness.open_advanced();
         let blur = |harness: &Harness<TestApp<FormRoot<ActionKind>>>| match &harness.state().value {
             ActionKind::ImageSearch(search) => search.blur,
             other => panic!("unexpected {other:?}"),
@@ -4920,9 +4922,7 @@ pub(crate) mod tests {
     }
 
     /// A form value with one rarely-needed field, for the walk's
-    /// Advanced group (no shipped action type marks a field
-    /// advanced today; the Settings types render theirs in the
-    /// right panel instead).
+    /// Advanced group.
     #[derive(Debug, Default, sqyre_domain::Fields)]
     struct AdvancedFixture {
         /// The common name.
@@ -4935,6 +4935,63 @@ pub(crate) mod tests {
     }
 
     impl sqyre_domain::Unused for AdvancedFixture {}
+
+    /// Advanced's title counts its shown fields that a new value has
+    /// otherwise, as they are edited, and stays open meanwhile
+    /// (layout.md).
+    #[test]
+    fn advanced_counts_the_fields_changed_from_a_new_value() {
+        use sqyre_domain::{ActionKind, ActionType, OverlayButton, ShowWhenFound};
+
+        let blank = ActionKind::blank(ActionType::ImageSearch);
+        let mut harness = Harness::with_size(form_app(blank), [600.0, 1600.0]);
+        harness.run_steps(2);
+        assert!(harness.has_label("Advanced"), "a new action counts none");
+        harness.open_advanced();
+        harness.click_button_label("Increase Blur");
+        harness.run_steps(2);
+        assert!(harness.has_label("Advanced (1 changed)"));
+        harness.click_button_label("Increase Match scale");
+        harness.click_button_label("Increase Tolerance");
+        harness.run_steps(2);
+        assert!(
+            harness.has_label("Advanced (1 changed)"),
+            "the scale is at its most, and Tolerance is not in the group"
+        );
+        harness.click_button_label("Decrease Match scale");
+        harness.run_steps(2);
+        assert!(harness.has_label("Advanced (2 changed)"));
+        assert!(harness.has_label("Decrease Blur"), "the group stays open");
+        harness.click_button_label("Decrease Blur");
+        harness.click_button_label("Increase Match scale");
+        harness.run_steps(2);
+        assert!(harness.has_label("Advanced"), "all are back");
+
+        // A limit the wait mode does not use is not shown, so not counted.
+        let mut kind = ActionKind::blank(ActionType::FindPixel);
+        let ActionKind::FindPixel(find) = &mut kind else {
+            unreachable!("a blank Find Pixel")
+        };
+        find.detection.wait.max_iterations = std::num::NonZeroU32::new(3);
+        let mut harness = Harness::with_size(form_app(kind), [600.0, 1600.0]);
+        harness.run_steps(2);
+        assert!(harness.has_label("Advanced"), "an unused field");
+
+        let button = OverlayButton {
+            show_when_found: Some(ShowWhenFound {
+                blur: 9,
+                ..ShowWhenFound::default()
+            }),
+            ..OverlayButton::default()
+        };
+        let mut harness = Harness::with_size(form_app(button), [600.0, 1600.0]);
+        harness.run_steps(2);
+        assert!(harness.has_label("Advanced"), "the button's own");
+        assert!(
+            harness.has_label("Advanced (1 changed)"),
+            "Show when found's"
+        );
+    }
 
     /// Common fields come first; the rarely needed ones sit in one
     /// Advanced group, collapsed until opened, below them
@@ -4973,8 +5030,7 @@ pub(crate) mod tests {
                 "common field {label} sits above Advanced"
             );
         }
-        harness.click_label("Advanced");
-        harness.run_steps(2);
+        harness.open_advanced();
         assert!(
             label_node_count(&harness, "Knob") == 1,
             "opening Advanced shows the rarely needed field once"
@@ -5231,6 +5287,7 @@ pub(crate) mod tests {
     ) -> [Vec<String>; 2] {
         let mut harness = Harness::with_size(form_app(value), [900.0, 1600.0]);
         harness.run_steps(3);
+        harness.open_advanced();
         for key in "+Big Farm,+Big Farm, -raid night".chars() {
             harness.type_into_text_box(label, &key.to_string());
             harness.run_steps(2);
@@ -5488,10 +5545,7 @@ pub(crate) mod tests {
     ) {
         let mut harness = Harness::with_size(app, [1100.0, 900.0]);
         harness.run_steps(3);
-        if harness.has_label("Advanced") {
-            harness.click_label("Advanced");
-            harness.run_steps(2);
-        }
+        harness.open_advanced();
         use egui_kittest::kittest::NodeT as _;
         let removes: Vec<(String, [f32; 4])> = harness
             .inner

@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{Action, ActionType, ActionTypeMeta};
+use sqyre_domain::{Action, ActionType, ActionTypeMeta, NewValues};
 use sqyre_persist::Settings;
 use sqyre_ui::{Path, Segment};
 
@@ -37,19 +37,45 @@ pub(crate) fn type_named_in(segments: &[Segment]) -> Option<ActionType> {
 /// What Add action adds: the type's default, or blank. A default that
 /// cannot be read is reported and left; the action is blank then.
 pub(crate) fn new_action(core: &Core, action_type: ActionType) -> Action {
-    let blank = Action::blank(action_type);
-    let saved = &core.settings.value.runtime.action_defaults;
-    let Some(text) = saved.get(action_type.key()) else {
-        return blank;
-    };
+    match saved_default(&core.settings.value, action_type) {
+        Some(Ok(action)) => action,
+        Some(Err(problem)) => {
+            core.report.error(Path::root(), problem);
+            Action::blank(action_type)
+        }
+        None => Action::blank(action_type),
+    }
+}
+
+/// The default `settings` hold for the type, or why it cannot be used.
+fn saved_default(settings: &Settings, action_type: ActionType) -> Option<Result<Action, String>> {
+    let text = settings.runtime.action_defaults.get(action_type.key())?;
     let label = action_type.label();
-    let problem = match sqyre_serialize::decode_actions(text).map(|mut held| held.pop()) {
-        Ok(Some(action)) if action.action_type() == action_type => return action,
-        Ok(_) => format!("The saved default for {label} is for something else"),
-        Err(error) => format!("The saved default for {label} cannot be read: {error}"),
-    };
-    core.report.error(Path::root(), problem);
-    blank
+    Some(
+        match sqyre_serialize::decode_actions(text).map(|mut held| held.pop()) {
+            Ok(Some(action)) if action.action_type() == action_type => Ok(action),
+            Ok(_) => Err(format!(
+                "The saved default for {label} is for something else"
+            )),
+            Err(error) => Err(format!(
+                "The saved default for {label} cannot be read: {error}"
+            )),
+        },
+    )
+}
+
+/// What new actions and overlay buttons start with, as `settings` say. A
+/// default that cannot be used is left out: [`new_action`] reports it.
+pub(super) fn new_values(settings: &Settings) -> NewValues {
+    let mut new = NewValues::default();
+    for &action_type in ActionType::ALL {
+        if let Some(Ok(action)) = saved_default(settings, action_type) {
+            new.set_action(action.kind);
+        }
+    }
+    new.set(settings.overlay.new_button());
+    new.set(settings.overlay.new_gate());
+    new
 }
 
 /// The names of the types that have fields to set.

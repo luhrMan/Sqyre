@@ -37,22 +37,23 @@ pub struct RuntimeSettings {
     pub click_flash_ms: i32,
     /// The most passes a loop or repeating detection makes when it sets no limit.
     #[serde(default = "default_loop_limit")]
-    #[field(kind = Bounded(Bounded::LOOP_LIMIT), section = "Runs")]
+    #[field(advanced, kind = Bounded(Bounded::LOOP_LIMIT), section = "Runs")]
     pub loop_limit: i32,
     /// How deep Run Macro may nest, the running macro included.
     #[serde(default = "default_run_macro_depth")]
-    #[field(kind = Bounded(Bounded::RUN_MACRO_DEPTH))]
+    #[field(advanced, kind = Bounded(Bounded::RUN_MACRO_DEPTH))]
     pub run_macro_depth: i32,
     /// Matches within this many pixels of each other are one match; 0 for the matcher's own distance.
-    #[field(kind = Bounded(bounds::CLOSE_MATCH_DISTANCE))]
+    #[field(advanced, kind = Bounded(bounds::CLOSE_MATCH_DISTANCE))]
     pub close_match_distance: i32,
     /// Stop trying an item's other images once one is found.
+    #[field(advanced)]
     pub variant_exit_early: bool,
     /// Release keys and buttons still held when a macro ends.
     pub release_held_inputs: bool,
     /// The longest edge of an image kept in the action log, in pixels.
     #[serde(default = "default_log_image_edge")]
-    #[field(kind = Bounded(Bounded::LOG_IMAGE_EDGE), section = "Logs")]
+    #[field(advanced, kind = Bounded(Bounded::LOG_IMAGE_EDGE), section = "Logs")]
     pub log_image_edge: i32,
     /// Active macro hotkey tag filters (empty entry means untagged).
     #[field(skip)]

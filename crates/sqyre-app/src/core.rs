@@ -1,7 +1,7 @@
 //! What every area shares: the library and what derives from it. Nothing a
 //! page selects, types, filters or opens belongs here.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -342,6 +342,9 @@ pub(crate) struct SettingsStore {
     /// The settings as last handed to `file`. A failed write is not tried
     /// again until the settings change again.
     settled: Settings,
+    /// The action defaults and overlay settings that the forms' new values
+    /// were last made of.
+    pub(crate) offered: Option<(BTreeMap<String, String>, sqyre_persist::OverlaySettings)>,
     /// Whether saving is blocked (the file did not load).
     blocked: bool,
     file: SettingsFile,
@@ -354,6 +357,7 @@ impl SettingsStore {
         Self {
             settled: value.clone(),
             value,
+            offered: None,
             blocked,
             file: SettingsFile::new(data_dir.clone()),
         }

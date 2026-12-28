@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
 
-use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey};
+use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey, NewValues};
 use sqyre_ports::Monitor;
 use sqyre_theme::Theme;
 
@@ -162,6 +162,12 @@ pub trait ViewCx: Send + Sync {
     /// (`fields.md`). Default: none.
     fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {
         std::sync::Arc::default()
+    }
+
+    /// What new values start with, which a form's Advanced group counts
+    /// its changed fields against (`layout.md`). Default: Sqyre's own.
+    fn new_values(&self) -> &NewValues {
+        NewValues::built_in()
     }
 
     /// Every tag that something of `kind` has, for the completion of a
@@ -391,6 +397,8 @@ pub struct FrameCx {
     variables: Vec<String>,
     /// The items of the open form's items field, as they are grouped.
     target_groups: std::sync::Arc<[crate::TargetGroup]>,
+    /// What new values start with, as the settings say.
+    new_values: NewValues,
     /// The app's looks at monitors, for the canvases drawn over them.
     monitor_looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
     /// The connected monitors, for the fields that name one.
@@ -464,6 +472,7 @@ impl FrameCx {
             field_marks: FieldMarks::default(),
             variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
+            new_values: NewValues::default(),
             monitor_looks: Vec::new(),
             monitors: Vec::new(),
             window: parking_lot::Mutex::default(),
@@ -537,6 +546,11 @@ impl FrameCx {
     /// grouped (the app's derived data).
     pub fn set_target_groups(&mut self, groups: std::sync::Arc<[crate::TargetGroup]>) {
         self.target_groups = groups;
+    }
+
+    /// Set what new values start with.
+    pub fn set_new_values(&mut self, new: NewValues) {
+        self.new_values = new;
     }
 
     /// Set whether the window hides for an armed capture.
@@ -675,6 +689,10 @@ impl ViewCx for FrameCx {
 
     fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {
         self.target_groups.clone()
+    }
+
+    fn new_values(&self) -> &NewValues {
+        &self.new_values
     }
 
     fn known_tags(&self, kind: EntityKind) -> &[String] {

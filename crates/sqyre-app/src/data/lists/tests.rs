@@ -417,9 +417,11 @@ fn the_mouse_drags_a_form_and_the_tabs() {
     let (app, _dir, _macro_id, _find) = crate::test_support::app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 420.0]);
     harness.run_steps(3);
-    let [_, top, right, _] = harness.label_rect("Matching").expect("a section");
+    // Long enough to scroll.
+    harness.open_advanced();
+    let [_, top, right, _] = harness.label_rect("Area").expect("a section");
     harness.drag(false, [right + 40.0, top], [right + 40.0, top - 100.0]);
-    let [_, now, _, _] = harness.label_rect("Matching").expect("a section");
+    let [_, now, _, _] = harness.label_rect("Area").expect("a section");
     assert!((80.0..=100.0).contains(&(top - now)), "from {top} to {now}");
 
     // Narrow enough that the tabs do not all fit.

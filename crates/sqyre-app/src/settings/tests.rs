@@ -134,7 +134,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
         assert!(harness.has_label(label), "section {label} in nav");
     }
     assert!(
-        !harness.rects_containing("Loop limit").is_empty(),
+        !harness.rects_containing("Release held inputs").is_empty(),
         "basic field in the centre"
     );
     assert!(
@@ -165,7 +165,7 @@ fn settings_page_edits_live_and_saves_when_settled() {
         panic!("a panic key is set: {panic_key:?}");
     };
     let shown = harness.label_rect(key.as_str()).expect("the key");
-    let above = harness.rects_containing("Loop limit");
+    let above = harness.rects_containing("Click flash");
     assert!(
         above.iter().any(|rect| (rect[0] - shown[0]).abs() < 1.0),
         "{shown:?} vs {above:?}"

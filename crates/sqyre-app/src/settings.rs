@@ -297,6 +297,20 @@ pub(crate) fn show_panels(core: &mut Core) {
     core.cx.set_panels(ui.left_panel_open, ui.right_panel_open);
 }
 
+/// Give the forms what new actions and overlay buttons start with, but
+/// only when the settings that say so changed.
+pub(crate) fn offer_new_values(core: &mut Core) {
+    let store = &mut core.settings;
+    let defaults = &store.value.runtime.action_defaults;
+    let overlay = &store.value.overlay;
+    if matches!(&store.offered, Some((d, o)) if d == defaults && o == overlay) {
+        return;
+    }
+    store.offered = Some((defaults.clone(), overlay.clone()));
+    core.cx
+        .set_new_values(action_defaults::new_values(&store.value));
+}
+
 /// Keep the settings problems in sync with the stored values:
 /// one problem per unusable row, at its field's walk path,
 /// removed when the value is fixed.

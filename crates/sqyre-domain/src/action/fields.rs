@@ -34,6 +34,7 @@ use std::fmt::Debug;
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
 use std::ops::Deref;
+use std::sync::LazyLock;
 
 use super::model::{
     Action, ActionKind, ConditionOperator, FindPixel, HorizontalOrder, ImageSearch, ItemSortBy,
@@ -44,8 +45,8 @@ use super::press::Press;
 use crate::variables::VariableType;
 use crate::{
     kind, ActionType, BindingRole, Bounded, ColorSource, CoordRef, Count, EntityKind, EntityName,
-    ItemRef, Key, Kind, MonitorSlot, NameMut, OcrMatchMode, PlaneFlip, ProgramEntityKind, Rgb,
-    ScalarValue, TagFilter, TagName,
+    ItemRef, Key, Kind, MonitorSlot, NameMut, NewValues, OcrMatchMode, PlaneFlip,
+    ProgramEntityKind, Rgb, ScalarValue, TagFilter, TagName,
 };
 
 /// One field of an action (or of a nested row, or of the macro document).
@@ -347,6 +348,20 @@ pub trait Visit: Debug {
     /// `field` is unused in this value: its own [`Unused`] rule, or one of
     /// its flattened members'.
     fn ignores(&self, field: &FieldSpec) -> bool;
+    /// `field`, an advanced one, holds something else than in a new value
+    /// of this type, as `new` has it. Always `false` for a field that is not
+    /// advanced. Ask an action through its [`ActionKind`], which knows what a
+    /// new one has.
+    fn changed(&self, field: &FieldSpec, new: &NewValues) -> bool;
+}
+
+/// Compares two values of one type by an advanced field.
+/// `#[derive(Fields)]` implements it.
+pub trait Differs {
+    /// `field`, an advanced one, holds something else here than in `new`;
+    /// a name in another case is the same name.
+    /// Always `false` for a field that is not advanced.
+    fn differs(&self, new: &Self, field: &FieldSpec) -> bool;
 }
 
 /// The rows of a [`FieldKind::Rows`] field.
@@ -913,6 +928,23 @@ macro_rules! action_fields {
                     $(ActionKind::$Variant(data) => <$T as Visit>::ignores(data, field),)+
                 }
             }
+
+            /// Where `new` has none, a new action is a blank one, not its
+            /// struct's `Default`: that is what a file without the field
+            /// reads as.
+            fn changed(&self, field: &FieldSpec, new: &NewValues) -> bool {
+                match self {
+                    $(ActionKind::$Variant(data) => {
+                        static BLANK: LazyLock<ActionKind> =
+                            LazyLock::new(|| ActionKind::blank(ActionType::$Variant));
+                        let new = new.action(ActionType::$Variant).unwrap_or(&BLANK);
+                        let ActionKind::$Variant(new) = new else {
+                            unreachable!("a new action is of the type asked for")
+                        };
+                        <$T as Differs>::differs(data, new, field)
+                    })+
+                }
+            }
         }
     };
 }
@@ -1066,6 +1098,46 @@ mod tests {
                 PressState::Up
             ))
         );
+    }
+
+    /// A new action's advanced fields count as unchanged, and each counts
+    /// once it holds something else.
+    #[test]
+    fn an_advanced_field_is_changed_when_a_blank_has_it_otherwise() {
+        for &t in ActionType::ALL {
+            let blank = ActionKind::blank(t);
+            for field in t.fields() {
+                assert!(
+                    !blank.changed(field, NewValues::built_in()),
+                    "{t:?} {}",
+                    field.key
+                );
+            }
+        }
+        let mut kind = ActionKind::blank(ActionType::NavigateSelect);
+        kind.visit_mut(&mut |f, v| match (f.key, v) {
+            ("inrow", FieldMut::Name(mut name)) => name.set(""),
+            ("wrapedges", FieldMut::Bool(on)) => *on = false,
+            ("program", FieldMut::Ref(mut name, _)) => name.set("Game"),
+            _ => {}
+        });
+        let changed: Vec<_> = ActionType::NavigateSelect
+            .fields()
+            .iter()
+            .filter(|field| kind.changed(field, NewValues::built_in()))
+            .map(|field| field.key)
+            .collect();
+        assert_eq!(changed, ["wrapedges", "inrow"], "program is not advanced");
+
+        // Against a new one that starts like it, a blank one is changed.
+        let mut new = NewValues::default();
+        new.set_action(kind.clone());
+        let blank = ActionKind::blank(ActionType::NavigateSelect);
+        for field in ActionType::NavigateSelect.fields() {
+            assert!(!kind.changed(field, &new), "{}", field.key);
+            let differs = changed.contains(&field.key);
+            assert_eq!(blank.changed(field, &new), differs, "{}", field.key);
+        }
     }
 
     #[test]

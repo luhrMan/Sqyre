@@ -39,7 +39,7 @@ pub struct DataSettings {
     #[field(skip)]
     pub backup_dir: String,
     /// Hours between update checks (0 = every launch).
-    #[field(kind = Bounded(bounds::UPDATE_CHECK_INTERVAL_HOURS), section = "Updates")]
+    #[field(advanced, kind = Bounded(bounds::UPDATE_CHECK_INTERVAL_HOURS), section = "Updates")]
     pub update_check_interval_hours: i32,
     /// Include prerelease builds in update checks.
     #[field(advanced)]

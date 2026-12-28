@@ -276,6 +276,9 @@ impl Visit for Twice {
     fn ignores(&self, _: &FieldSpec) -> bool {
         false
     }
+    fn changed(&self, _: &FieldSpec, _: &sqyre_domain::NewValues) -> bool {
+        false
+    }
 }
 
 #[test]
