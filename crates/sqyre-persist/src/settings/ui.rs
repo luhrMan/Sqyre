@@ -44,8 +44,6 @@ pub struct UiSettings {
     pub window_border: bool,
     /// The window's OS title bar and resize borders.
     pub window_decorations: bool,
-    /// Halo behind the Run button while a macro can run.
-    pub run_button_glow: bool,
     /// Hide the main window while recording.
     #[field(section = "Recording")]
     pub hide_app_during_recording: bool,
@@ -93,7 +91,6 @@ impl Default for UiSettings {
             show_empty_program_headers: false,
             window_border: true,
             window_decorations: true,
-            run_button_glow: true,
             hide_app_during_recording: true,
             ui_font_size: 12,
             ui_scale: 1.0,

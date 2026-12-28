@@ -125,7 +125,6 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Release held inputs" => regular::HAND_ARROW_UP,
         "Resize" => regular::ARROWS_OUT_SIMPLE,
         "Right" => regular::ARROW_LINE_RIGHT,
-        "Run button glow" => regular::LIGHTBULB,
         "Run macro depth" => regular::TREE_STRUCTURE,
         "Search area" => regular::SELECTION,
         "Shape" => regular::SHAPES,

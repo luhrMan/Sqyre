@@ -498,8 +498,6 @@ pub struct RunButton {
     /// A macro runs, this one or another.
     pub running: bool,
     pub can_run: bool,
-    /// Run has a halo while it can be pressed (a setting).
-    pub glow: bool,
 }
 
 impl RunButton {
@@ -510,10 +508,7 @@ impl RunButton {
             (stop, Command::StopRun)
         } else {
             let tip = "Select a runnable macro";
-            (
-                cx.run_button(self.can_run, self.glow, tip),
-                Command::RunMacro,
-            )
+            (cx.run_button(self.can_run, tip), Command::RunMacro)
         };
         if pressed {
             cx.intent(Intent::Run(path.clone(), command));

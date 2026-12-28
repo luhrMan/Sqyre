@@ -312,8 +312,8 @@ fn settings_search_hides_the_settings_it_does_not_find() {
     let volume = labelled(Sound, "sound_volume");
     let finish = labelled(Sound, "play_finish_sound");
     let limit = labelled(General, "loop_limit");
-    let glow = labelled(Appearance, "run_button_glow");
     let border = labelled(Appearance, "window_border");
+    let decorations = labelled(Appearance, "window_decorations");
     let scale = labelled(Appearance, "ui_scale");
     let colours = labelled(Appearance, "action_colors");
     let running: &str = &format!("Sqyre {}", crate::VERSION);
@@ -323,9 +323,9 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         // Its title: all of it.
         ("sound", Sound, &[volume, finish], &[]),
         // A word of its help.
-        ("halo", Appearance, &[glow], &[border, scale]),
+        ("gold", Appearance, &[border], &[decorations, scale]),
         // The title of a group: all of the group.
-        ("window", Appearance, &[border, glow], &[scale]),
+        ("window", Appearance, &[border, decorations], &[scale]),
         // A setting inside another, under Advanced.
         ("control flow", Appearance, &[colours], &[border]),
         // Only a keyword: all of the section.

@@ -24,8 +24,6 @@ pub(crate) struct Around<'a> {
     pub(crate) selected: Selected,
     /// What a run highlights in the tree.
     pub(crate) run: HighlightSnapshot,
-    /// Run has a halo while it can be pressed (a setting).
-    pub(crate) run_glow: bool,
     pub(crate) gate: &'a Gate,
     /// What Undo and Redo would do now.
     pub(crate) undo: UndoState,
@@ -72,7 +70,6 @@ impl<'a> Shown<'a> {
                 run_button: RunButton {
                     running: around.gate.running,
                     can_run,
-                    glow: around.run_glow,
                 },
                 may_change: around.gate.may_change(),
                 undo: around.undo,

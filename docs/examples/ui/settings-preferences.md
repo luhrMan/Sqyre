@@ -30,7 +30,6 @@ A preference the user changes is saved once it settles and comes back next time,
 - The font setting puts all text in the monospace font. An action colour that is empty, or is not a colour, is the built-in one.
 - With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
-- Run's halo shows only while Run can be pressed. It stands still, so an idle window draws nothing.
 
 ### Panic key
 

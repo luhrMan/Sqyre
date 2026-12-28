@@ -65,6 +65,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The YAML builder has a Save button in place of Apply, and always shows the macro as it is saved.
 - Save buttons glow yellow while there is something to save.
 - Everything that loads or waits shows the same moving Sqyre S as the shield, with words for what is under way.
+- Run is green while a macro can run. The Run button glow setting is gone.
 - On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
 - On COSMIC, overlay buttons follow every program, not only those that run through X11.
 - An Else in the action tree can be selected, with a click or the arrow keys. Actions you add or paste then go inside it.

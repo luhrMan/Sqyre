@@ -9,8 +9,10 @@
 //! What a button *does* tints its icon ([`ButtonKind`]): a
 //! delete/clear paints danger red, an add/create paints the
 //! palette's success green, everything else the text colour.
-//! The tint is part of the one widget, so call sites cannot
-//! pick a presentation of their own.
+//! Save and Run are their own widgets: Save's icon is yellow
+//! while there is something to save, and Run's is green while
+//! it can be pressed. The tint is part of the one widget, so
+//! call sites cannot pick a presentation of their own.
 
 use sqyre_theme::{Line, Size, Theme};
 
@@ -94,34 +96,11 @@ pub(crate) fn icon_button_kind(
     icon_button_tinted(ui, icon, label, kind.color(ui, theme), enabled, tip)
 }
 
-/// Run, with a halo behind it while it can be pressed and `glow`: a steady
-/// one, stronger under the pointer, so that an idle window draws nothing.
-pub(crate) fn run_button(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    enabled: bool,
-    glow: bool,
-    tip: &str,
-) -> bool {
-    let under = ui.painter().add(egui::Shape::Noop);
+/// Run: green while it can be pressed (`layout.md`).
+pub(crate) fn run_button(ui: &mut egui::Ui, theme: &Theme, enabled: bool, tip: &str) -> bool {
     let icon = ActionIconSpec::Glyph(super::icon::glyph::PLAY);
-    let color = enabled_color(ui);
-    let response = icon_row(
-        ui,
-        RowIcon::Spec(icon.clone()),
-        "Run",
-        enabled,
-        false,
-        color,
-    );
-    if enabled && glow {
-        let green = crate::shell::to_egui_color(theme.palette().run_start);
-        let peak = if response.hovered() { 0.14 } else { 0.08 };
-        let halo = crate::window_frame::halo(response.rect, green, peak);
-        ui.painter().set(under, halo);
-    }
-    finish_tip(ui, &response, "Run", enabled, tip);
-    response.clicked()
+    let color = crate::shell::to_egui_color(theme.palette().run_start);
+    icon_button_tinted(ui, &icon, "Run", color, enabled, tip)
 }
 
 /// A button that saves: while there is something to save, its icon is yellow
@@ -606,6 +585,62 @@ mod tests {
         for ring in rings {
             assert!(ring.r() > ring.b() && ring.g() > ring.b(), "{ring:?}");
         }
+    }
+
+    /// Run's play icon is green while it can be pressed, and gray while
+    /// it cannot (`layout.md`).
+    #[test]
+    fn run_is_green_only_while_it_can_run() {
+        let theme = Theme::brand();
+        let icon_colors = |enabled: bool| {
+            let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
+                run_button(ui, &theme, enabled, "");
+            });
+            let mut colors = Vec::new();
+            fn walk(shape: &egui::Shape, colors: &mut Vec<egui::Color32>) {
+                match shape {
+                    egui::Shape::Vec(shapes) => {
+                        for shape in shapes {
+                            walk(shape, colors);
+                        }
+                    }
+                    egui::Shape::Mesh(mesh) => {
+                        colors.extend(mesh.vertices.iter().map(|vertex| vertex.color));
+                    }
+                    egui::Shape::Text(text) => colors.push(text.fallback_color),
+                    egui::Shape::Rect(_)
+                    | egui::Shape::Circle(_)
+                    | egui::Shape::Ellipse(_)
+                    | egui::Shape::LineSegment { .. }
+                    | egui::Shape::Path(_)
+                    | egui::Shape::QuadraticBezier(_)
+                    | egui::Shape::CubicBezier(_)
+                    | egui::Shape::Callback(_)
+                    | egui::Shape::Band(_)
+                    | egui::Shape::Clear(_)
+                    | egui::Shape::Noop => {}
+                }
+            }
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut colors);
+            }
+            output.drop_without_applying_deltas();
+            colors
+        };
+        let green = crate::shell::to_egui_color(theme.palette().run_start);
+        let enabled = icon_colors(true);
+        assert!(enabled.contains(&green), "Run can be pressed: {enabled:?}");
+        let disabled = icon_colors(false);
+        assert!(
+            !disabled.contains(&green),
+            "Run cannot be pressed: {disabled:?}"
+        );
+        assert!(
+            disabled
+                .iter()
+                .any(|color| color.r() == color.g() && color.g() == color.b()),
+            "disabled Run is gray: {disabled:?}"
+        );
     }
 
     #[test]

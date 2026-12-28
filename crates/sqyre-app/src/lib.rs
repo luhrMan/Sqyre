@@ -1146,7 +1146,6 @@ impl App for SqyreApp {
             PageKind::Macros => PageView::Macros(Box::new(macros.into_page(Around {
                 selected,
                 run: run_highlight,
-                run_glow: ui.run_button_glow,
                 gate: &gate,
                 undo,
                 confirm_delete: asking.map(PendingDelete::question),

@@ -1047,9 +1047,9 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button_tipped(self.ui, &icon, label, kind, self.theme, enabled, tip)
     }
 
-    /// Run, with a halo behind it while it can be pressed and `glow`.
-    pub fn run_button(&mut self, enabled: bool, glow: bool, tip: &str) -> bool {
-        widgets::run_button(self.ui, self.theme, enabled, glow, tip)
+    /// Run: green while it can be pressed. `tip` says why it is off, or is empty.
+    pub fn run_button(&mut self, enabled: bool, tip: &str) -> bool {
+        widgets::run_button(self.ui, self.theme, enabled, tip)
     }
 
     /// A button that saves: it glows while there is something to save.
