@@ -116,6 +116,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - An Image Search with Match scale below 100% is about twice as fast when it looks for several icons.
 - An Image Search for icons of many sizes needs less memory.
 - On Wayland, taking a picture of the screen no longer waits for a large search to finish.
+- On Wayland, the picture of the screen behind a point or a search area no longer stays black after Sqyre has not looked at the screen for a while, or when the desktop is slow to share it.
 - Deleting a macro or program that cannot be loaded leaves another one alone whose name differs only in capitals.
 - Changing only the capitals of a name no longer replaces a different file on Linux.
 - An update never replaces another program's AppImage when Sqyre was started from it.

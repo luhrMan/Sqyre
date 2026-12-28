@@ -3,8 +3,8 @@
 use super::frame_slot::{
     cache_crop_geom, copy_cache_rgb, copy_cache_rgba, ensure_cache_contains,
     fresh_region_stuck_while_others_advance, kick_damage_rect, note_region_copy, note_starved_kick,
-    note_streaming, region_generation, rest, shrink_cpu_frame_cache, wait_until_region_after, wake,
-    FrameSlot,
+    note_streaming, overlapping_stream_dest, region_generation, rest, shrink_cpu_frame_cache,
+    wait_until_held, wait_until_region_after, wake, FrameSlot,
 };
 use super::pw_thread::screencast_stream_props;
 use super::spa_params::{
@@ -27,7 +27,7 @@ fn empty_slot(generation: u64) -> FrameSlot {
             height: 0,
             stride: 0,
             pixels: Vec::new(),
-            ready: false,
+            filled: Vec::new(),
         },
         generation,
         region_gen: Vec::new(),
@@ -60,7 +60,7 @@ fn looked_slot() -> FrameSlot {
     let mut slot = empty_slot(1);
     slot.looked = true;
     ensure_cache_contains(&mut slot.cache, monitor_rect(0, 8, 8));
-    slot.cache.ready = true;
+    slot.cache.filled = vec![monitor_rect(0, 8, 8)];
     slot
 }
 
@@ -73,7 +73,7 @@ fn the_screen_is_recorded_only_until_nobody_looks_any_more() {
         rest(&mut slot, false, looked_at + ms(500)),
         Some(LINGER - ms(500))
     );
-    assert!(slot.awake && slot.cache.ready);
+    assert!(slot.awake && !slot.cache.filled.is_empty());
 
     // Another look puts the sleep off.
     assert!(!wake(&mut slot, looked_at + ms(1500)));
@@ -81,7 +81,10 @@ fn the_screen_is_recorded_only_until_nobody_looks_any_more() {
 
     assert_eq!(rest(&mut slot, false, looked_at + LINGER * 2), None);
     assert!(!slot.awake && !slot.buffering);
-    assert!(!slot.cache.ready, "no later look gets the old picture");
+    assert!(
+        slot.cache.filled.is_empty(),
+        "no later look gets the old picture"
+    );
     assert!(slot.cache.pixels.is_empty());
     assert_eq!(rest(&mut slot, false, looked_at + LINGER * 3), None);
 
@@ -90,12 +93,24 @@ fn the_screen_is_recorded_only_until_nobody_looks_any_more() {
 }
 
 #[test]
+fn a_slow_opening_does_not_rest_before_its_first_frame() {
+    let mut slot = empty_slot(0);
+    let granted = slot.last_demand + LINGER * 2;
+    assert_eq!(rest(&mut slot, false, granted), Some(LINGER));
+    assert!(slot.awake && slot.buffering, "the first frame still comes");
+
+    note_region_copy(&mut slot, monitor_rect(0, 8, 8));
+    assert_eq!(rest(&mut slot, false, granted + LINGER), None);
+    assert!(!slot.awake, "after it, nobody looked");
+}
+
+#[test]
 fn a_held_screen_stays_on_and_is_copied_only_for_looks() {
     // A run that captures keeps its mirror through long waits.
     let mut looked = looked_slot();
     let late = looked.last_demand + LINGER * 10;
     assert_eq!(rest(&mut looked, true, late), None);
-    assert!(looked.awake && looked.buffering && looked.cache.ready);
+    assert!(looked.awake && looked.buffering && !looked.cache.filled.is_empty());
     // The hold ends long after the last look: straight to sleep.
     assert_eq!(rest(&mut looked, false, late), None);
     assert!(!looked.awake);
@@ -211,6 +226,30 @@ fn kick_damage_rect_clamps_to_overlapping_monitor() {
     assert_eq!(kick.h, 50);
 }
 
+/// One monitor's frame does not pass for another's, which is still blank.
+#[test]
+fn a_monitor_without_its_frame_is_not_shown_black() {
+    let (left, right) = (monitor_rect(0, 8, 8), monitor_rect(8, 8, 8));
+    let both = left.union(right);
+    let mut slot = empty_slot(1);
+    slot.cache.monitor_rects = vec![left, right];
+    ensure_cache_contains(&mut slot.cache, both);
+    note_region_copy(&mut slot, left);
+    assert!(cache_crop_geom(&slot.cache, left).is_ok());
+    for rect in [right, both] {
+        assert!(matches!(
+            cache_crop_geom(&slot.cache, rect),
+            Err(CaptureError::NotReady(crate::NotReady::NoFrameYet))
+        ));
+        assert_eq!(overlapping_stream_dest(&slot, rect), right, "it is asked");
+    }
+    let frame = (Mutex::new(slot), Condvar::new());
+    let held = |rect| wait_until_held(&frame.0, &frame.1, rect, Duration::ZERO);
+    assert!(held(left) && !held(both));
+    note_region_copy(&mut frame.0.lock(), right);
+    assert!(held(both));
+}
+
 #[test]
 fn starved_kicks_reset_when_stream_copies() {
     let mut slot = empty_slot(1);
@@ -274,7 +313,7 @@ fn ensure_cache_grows_from_empty() {
         height: 0,
         stride: 0,
         pixels: Vec::new(),
-        ready: false,
+        filled: Vec::new(),
     };
     ensure_cache_contains(
         &mut cache,
@@ -290,7 +329,7 @@ fn ensure_cache_grows_from_empty() {
     assert_eq!(cache.pixels.len(), 10 * 4 * 4);
     shrink_cpu_frame_cache(&mut cache);
     assert!(cache.pixels.is_empty());
-    assert!(!cache.ready);
+    assert!(cache.filled.is_empty());
     assert_eq!(cache.width, 0);
 }
 
@@ -329,7 +368,7 @@ fn ready_cache(w: u32, h: u32, pixels: Vec<u8>) -> FrameCache {
         height: h,
         stride: w as usize * 4,
         pixels,
-        ready: true,
+        filled: vec![monitor_rect(0, w as i32, h as i32)],
     }
 }
 
@@ -390,7 +429,7 @@ fn ensure_cache_does_not_invent_monitors() {
         height: 0,
         stride: 0,
         pixels: Vec::new(),
-        ready: false,
+        filled: Vec::new(),
     };
     ensure_cache_contains(
         &mut cache,

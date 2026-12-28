@@ -145,6 +145,13 @@ fn video_format_to_src(format: VideoFormat) -> Result<RgbaSrcFormat, CaptureErro
     }
 }
 
+/// Whether the desktop sent a buffer it never drew in. COSMIC does so for
+/// the first frame after a pause of some seconds. A screen is opaque, so
+/// one that is black still has its alpha; without alpha there is no telling.
+pub(super) fn is_unwritten(bytes: &[u8], format: VideoFormat) -> bool {
+    matches!(format, VideoFormat::RGBA | VideoFormat::BGRA) && bytes.iter().all(|b| *b == 0)
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "src frame + dest rect in one blit"
@@ -276,6 +283,14 @@ mod tests {
         assert_eq!(out, [2, 1, 0, 9, 12, 11, 10, 8]);
         swizzle_row_to_rgba(&[1, 2, 3, 4, 5, 6, 7, 8], 2, RgbaSrcFormat::Rgba, &mut out);
         assert_eq!(out, [1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn a_frame_nobody_drew_is_told_from_a_black_screen() {
+        assert!(is_unwritten(&[0; 8], VideoFormat::BGRA));
+        assert!(is_unwritten(&[0; 8], VideoFormat::RGBA));
+        assert!(!is_unwritten(&[0, 0, 0, 255], VideoFormat::BGRA));
+        assert!(!is_unwritten(&[0; 8], VideoFormat::BGRx));
     }
 
     #[test]

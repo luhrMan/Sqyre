@@ -44,7 +44,16 @@ pub(super) struct FrameCache {
     pub(super) height: u32,
     pub(super) stride: usize,
     pub(super) pixels: Vec<u8>,
-    pub(super) ready: bool,
+    /// The monitors whose picture `pixels` holds; the others are blank in it.
+    pub(super) filled: Vec<DesktopRect>,
+}
+
+impl FrameCache {
+    /// Whether every monitor that `rect` touches has its picture here.
+    pub(super) fn holds(&self, rect: DesktopRect) -> bool {
+        let mut touched = self.monitor_rects.iter().filter(|m| m.overlaps(rect));
+        !self.filled.is_empty() && touched.all(|m| self.filled.contains(m))
+    }
 }
 
 pub(super) fn shrink_cpu_frame_cache(cache: &mut FrameCache) {
@@ -53,7 +62,7 @@ pub(super) fn shrink_cpu_frame_cache(cache: &mut FrameCache) {
     cache.width = 0;
     cache.height = 0;
     cache.stride = 0;
-    cache.ready = false;
+    cache.filled.clear();
 }
 
 pub(super) fn release_slot_cache(slot: &mut FrameSlot) {
@@ -90,10 +99,15 @@ pub(super) fn wake(slot: &mut FrameSlot, now: Instant) -> bool {
 /// and the screen is not `held`. Returns when to look again; `None` when only
 /// a new demand or the end of the hold can change anything.
 ///
-/// Held streams stay up, and keep copying only when something looks.
+/// Held streams stay up, and keep copying only when something looks. So do
+/// streams that are only opening: whoever opened them waits for their first
+/// frame, however long the desktop took to grant them.
 pub(super) fn rest(slot: &mut FrameSlot, held: bool, now: Instant) -> Option<Duration> {
     if !slot.awake {
         return None;
+    }
+    if slot.generation == 0 {
+        slot.last_demand = now;
     }
     let left = LINGER.saturating_sub(now.saturating_duration_since(slot.last_demand));
     if !left.is_zero() {
@@ -110,6 +124,9 @@ pub(super) fn rest(slot: &mut FrameSlot, held: bool, now: Instant) -> Option<Dur
 }
 
 pub(super) fn note_region_copy(slot: &mut FrameSlot, dest: DesktopRect) {
+    if !slot.cache.filled.contains(&dest) {
+        slot.cache.filled.push(dest);
+    }
     LOGGED_FRAME_DROUGHT.store(false, Ordering::Relaxed);
     slot.generation = slot.generation.saturating_add(1);
     let gen = slot.generation;
@@ -177,12 +194,14 @@ pub(super) fn region_generation(slot: &FrameSlot, rect: DesktopRect) -> u64 {
         .unwrap_or(0)
 }
 
+/// The monitor `rect` lies on; of several, one that still lacks its picture.
 pub(super) fn overlapping_stream_dest(slot: &FrameSlot, rect: DesktopRect) -> DesktopRect {
     slot.cache
         .monitor_rects
         .iter()
         .copied()
-        .find(|d| d.overlaps(rect))
+        .filter(|d| d.overlaps(rect))
+        .min_by_key(|d| slot.cache.filled.contains(d))
         .unwrap_or(rect)
 }
 
@@ -225,7 +244,7 @@ pub(super) fn cache_crop_geom(
     if rect.is_empty() {
         return Err(CaptureError::EmptyRect);
     }
-    if !cache.ready {
+    if !cache.holds(rect) {
         return Err(crate::NotReady::NoFrameYet.into());
     }
 
@@ -330,16 +349,23 @@ pub(super) fn wait_until_region_after(
     min_gen: u64,
     timeout: Duration,
 ) -> u64 {
-    let deadline = Instant::now() + timeout;
     let mut slot = lock.lock();
-    while region_generation(&slot, rect) <= min_gen {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        cvar.wait_for(&mut slot, remaining);
-    }
+    let old = |slot: &mut FrameSlot| region_generation(slot, rect) <= min_gen;
+    cvar.wait_while_for(&mut slot, old, timeout);
     region_generation(&slot, rect)
+}
+
+/// Wait until the cache holds all of `rect`. Whether it does.
+pub(super) fn wait_until_held(
+    lock: &Mutex<FrameSlot>,
+    cvar: &Condvar,
+    rect: DesktopRect,
+    timeout: Duration,
+) -> bool {
+    let mut slot = lock.lock();
+    let missing = |slot: &mut FrameSlot| !slot.cache.holds(rect);
+    cvar.wait_while_for(&mut slot, missing, timeout);
+    slot.cache.holds(rect)
 }
 
 pub(super) fn ensure_cache_contains(cache: &mut FrameCache, rect: DesktopRect) {

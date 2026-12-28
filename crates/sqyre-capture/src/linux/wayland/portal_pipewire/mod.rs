@@ -152,7 +152,7 @@ impl PortalCapturer {
                     height: 0,
                     stride: 0,
                     pixels: Vec::new(),
-                    ready: false,
+                    filled: Vec::new(),
                 },
                 generation: 0,
                 region_gen: Vec::new(),
@@ -546,12 +546,20 @@ impl PortalCapturer {
             .then(|| crate::NotReady::StreamRestarting.into())
     }
 
-    /// Capture after waiting for a new PipeWire frame on the overlapping stream.
-    pub fn capture_rect_fresh_ref(&self, rect: DesktopRect) -> Result<RgbaImage, CaptureError> {
+    /// Wait for a new frame of `rect`.
+    fn ensure_fresh_frame(&self, rect: DesktopRect) -> Result<(), CaptureError> {
         if let Some(e) = self.dead_err() {
             return Err(e);
         }
         self.wait_for_overlapping_stream_frame(rect);
+        // Its other monitors may be a moment behind the first.
+        self.wait_until_held(rect, QUIET_CAPTURE_WAIT);
+        Ok(())
+    }
+
+    /// Capture after waiting for a new PipeWire frame on the overlapping stream.
+    pub fn capture_rect_fresh_ref(&self, rect: DesktopRect) -> Result<RgbaImage, CaptureError> {
+        self.ensure_fresh_frame(rect)?;
         self.crop_cached_rgba_ready(rect)
     }
 
@@ -573,10 +581,7 @@ impl PortalCapturer {
         &self,
         rect: DesktopRect,
     ) -> Result<RgbCapture, CaptureError> {
-        if let Some(e) = self.dead_err() {
-            return Err(e);
-        }
-        self.wait_for_overlapping_stream_frame(rect);
+        self.ensure_fresh_frame(rect)?;
         self.crop_cached_rgb_ready(rect)
     }
 
@@ -594,12 +599,16 @@ impl PortalCapturer {
         Ok((self.crop_cached_rgb_ready(rect)?, fresh))
     }
 
+    fn wait_until_held(&self, rect: DesktopRect, timeout: Duration) -> bool {
+        frame_slot::wait_until_held(&self.frame.0, &self.frame.1, rect, timeout)
+    }
+
     /// Ensure the CPU cache has a frame before a non-fresh crop.
     ///
     /// The cache is empty once the streams slept, and OCR / Find Pixel / editor
     /// paths that crop without `*_fresh` would hit `NotReady`. Wake the streams and
     /// wait quietly (no compositor kick) so search keeps working. Hot path: if the
-    /// cache is already `ready`, this is a single lock check.
+    /// cache already holds `rect`, this is a single lock check.
     ///
     /// Emit-on-damage streams (COSMIC; Mutter on a fully idle output) emit no
     /// spontaneous frames, so an empty cache would starve forever: fall back to
@@ -612,17 +621,7 @@ impl PortalCapturer {
             return Err(e);
         }
         let min_gen = self.demand(rect).min_gen;
-        if self.frame.0.lock().cache.ready {
-            return Ok(());
-        }
-        let _ = frame_slot::wait_until_region_after(
-            &self.frame.0,
-            &self.frame.1,
-            rect,
-            min_gen,
-            QUIET_CAPTURE_WAIT,
-        );
-        if self.frame.0.lock().cache.ready {
+        if self.wait_until_held(rect, QUIET_CAPTURE_WAIT) {
             return Ok(());
         }
 
@@ -632,20 +631,15 @@ impl PortalCapturer {
                 frame_slot::kick_damage_rect(&slot, rect)
             };
             self.pulse_compositor_kick(kick_rect);
-            let after = frame_slot::wait_until_region_after(
-                &self.frame.0,
-                &self.frame.1,
-                rect,
-                min_gen,
-                QUIET_KICK_WAIT,
-            );
+            let held = self.wait_until_held(rect, QUIET_KICK_WAIT);
+            let mut slot = self.frame.0.lock();
+            let after = frame_slot::region_generation(&slot, rect);
             cap_log(
                 "PORTAL",
                 "wait",
-                &format!("result=quiet-kick gen={min_gen}->{after}"),
+                &format!("result=quiet-kick gen={min_gen}->{after} held={held}"),
             );
-            let mut slot = self.frame.0.lock();
-            if slot.cache.ready {
+            if held {
                 return Ok(());
             }
             // Damage was pulsed on a focus-safe surface and nothing copied —
@@ -653,7 +647,7 @@ impl PortalCapturer {
             let dest = frame_slot::overlapping_stream_dest(&slot, rect);
             frame_slot::note_starved_kick(&mut slot, dest);
         }
-        if self.frame.0.lock().cache.ready {
+        if self.frame.0.lock().cache.holds(rect) {
             return Ok(());
         }
         if !LOGGED_FRAME_DROUGHT.swap(true, Ordering::SeqCst) {

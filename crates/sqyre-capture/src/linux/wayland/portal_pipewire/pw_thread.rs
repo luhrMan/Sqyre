@@ -3,7 +3,9 @@
 use super::frame_slot::FrameSlot;
 use super::*;
 use crate::error::CaptureError;
-use crate::linux::wayland::portal_dma::{copy_pw_frame_into_rect, with_spa_chunk_bytes};
+use crate::linux::wayland::portal_dma::{
+    copy_pw_frame_into_rect, is_unwritten, with_spa_chunk_bytes,
+};
 use crate::linux::wayland::portal_session::{
     forget_portal_cursor, note_portal_cursor, open_portal_session, stop_eis_thread,
     LOGGED_CURSOR_META, REMOTE_DESKTOP_GRANTED,
@@ -341,6 +343,10 @@ pub(super) fn portal_pw_thread(
                     }
                     let dest = user_data.monitor_rect;
                     let copy_result = with_spa_chunk_bytes(data, offset, size, |bytes| {
+                        if is_unwritten(bytes, format) {
+                            skip_once(16, "unwritten");
+                            return Ok(());
+                        }
                         let src_stride = if row_stride > 0 {
                             row_stride
                         } else {
@@ -373,7 +379,6 @@ pub(super) fn portal_pw_thread(
                             dest.h.max(1) as u32,
                         );
                         if copied.is_ok() {
-                            cache.ready = true;
                             if !first_ready_stream.swap(true, Ordering::SeqCst) {
                                 let _ = ready_stream.send(Ok(()));
                             }
