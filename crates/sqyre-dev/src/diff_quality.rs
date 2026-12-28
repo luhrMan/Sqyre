@@ -192,6 +192,11 @@ pub(crate) fn check(git: &Git, range: &Range) -> Result<Vec<Finding>, DiffError>
                 .iter()
                 .any(|line| cites_a_test(line));
         }
+        // A deleted file needs no citation: when it was in use, the file that
+        // declared it changes too, and that one needs it.
+        if change.new.is_none() {
+            continue;
+        }
         let sides: BTreeSet<String> = [change.old, change.new].into_iter().flatten().collect();
         for side in sides {
             let changed = |side: &str| match change.tracked {
@@ -570,6 +575,24 @@ mod tests {
             ]),
             []
         );
+    }
+
+    #[test]
+    fn a_deleted_file_needs_no_citation_but_its_declaration_does() {
+        const PAGE: &str = "crates/sqyre-app/src/page.rs";
+        for (declared, want) in [("", vec![]), ("mod page;\n", no_citation(&[APP]))] {
+            let (repo, _) = repo();
+            repo.write(APP, &format!("{declared}fn ui() {{}}\n"));
+            repo.write(PAGE, "fn page() {}\n");
+            let base = repo.commit("page");
+            repo.git
+                .bytes(&["rm", "-q", PAGE])
+                .expect("git removes the file");
+            repo.write(APP, "fn ui() {}\n");
+            assert_eq!(check_range(&repo, Some(&base), None), want);
+            repo.commit("page gone");
+            assert_eq!(check_range(&repo, Some(&base), Some("HEAD")), want);
+        }
     }
 
     #[test]

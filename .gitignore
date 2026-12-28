@@ -10,7 +10,6 @@ notes.md
 # Local db.yaml conversion scratch (one-shot; do not commit)
 /db.yaml
 /db.yaml.bak
-/crates/sqyre-persist/examples/convert_db.rs
 
 # OCR model data (downloaded; not committed)
 /assets/ocr-models/*.onnx
@@ -20,9 +19,6 @@ notes.md
 /out/
 /AppDir/
 /target/
-# Standalone sqyre-lite crate: own target dir + own lockfile (not a workspace member)
-crates/sqyre-lite/target/
-crates/sqyre-lite/Cargo.lock
 **/*.rs.bk
 *.profraw
 
@@ -64,7 +60,6 @@ docs/images/**/*.diff.png
 docs/images/**/*.new.png
 **/tests/snapshots/**/*.diff.png
 **/tests/snapshots/**/*.new.png
-db.migrated.yaml
 
 # Local update-signing private key (never commit)
 .secrets/
