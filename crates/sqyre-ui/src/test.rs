@@ -2659,6 +2659,56 @@ pub(crate) mod tests {
         assert!(checked > 200, "the forms' pairs were found: {checked}");
     }
 
+    /// The items a field holds use the whole width of its form, and its
+    /// entry box stays beside its picker while there is room
+    /// (`fields.md`).
+    #[test]
+    fn held_items_fill_the_width_of_their_form() {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        for width in [290.0, 420.0, 600.0] {
+            let mut app = form_app(ActionKind::blank(ActionType::ImageSearch));
+            let cells = (0..12).map(|index| {
+                let name = format!("Item {index}");
+                let cell = crate::TargetCell {
+                    name: name.clone(),
+                    tint: crate::TargetTint::None,
+                    variants: Default::default(),
+                };
+                (sqyre_domain::ItemRef::parse(&format!("Game~{name}")), cell)
+            });
+            let group = crate::TargetGroup {
+                title: "Items".into(),
+                tint: crate::TargetTint::None,
+                cells: cells.collect(),
+                others: Vec::new(),
+            };
+            app.cx.set_target_groups(vec![group].into());
+            let mut harness = Harness::with_size(app, [width, 2000.0]);
+            harness.run_steps(3);
+            harness.audit_shot(&format!("form-items-{width}"));
+            let rects: Vec<[f32; 4]> = (0..12)
+                .map(|index| {
+                    harness
+                        .label_rect(&format!("Item {index}"))
+                        .expect("a cell")
+                })
+                .collect();
+            let on_first = rects.iter().filter(|rect| rect[1] == rects[0][1]);
+            let end = on_first.map(|rect| rect[2]).fold(0.0, f32::max);
+            let cell = rects[0][2] - rects[0][0];
+            assert!(rects[0][0] < cell / 2.0, "at {width}: {:?}", rects[0]);
+            assert!(
+                rects[11][1] == rects[0][1] || width - end < cell * 1.5,
+                "at {width}: the first row ends at {end}"
+            );
+            let entry = harness.text_box_rect("Items by name");
+            let tags = harness.text_box_rect("Tags");
+            assert!(entry[0] > tags[0] + 10.0, "at {width}: under its picker");
+            assert!(entry[2] <= width, "at {width}: {entry:?}");
+        }
+    }
+
     /// Where a panel has no room for a column of names, each stands on a
     /// line above its value rather than broken up (`layout.md`).
     #[test]

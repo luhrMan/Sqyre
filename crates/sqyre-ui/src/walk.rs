@@ -696,10 +696,16 @@ fn generic_edit(
             }
             changed
         }
-        field @ (FieldMut::Keys(_) | FieldMut::ItemRefs(_)) => {
-            led(cx, spec.label, spec.help, problem, |cx| {
-                edit_value(cx, spec, field)
-            })
+        FieldMut::Keys(value) => led(cx, spec.label, spec.help, problem, |cx| {
+            key_list_edit(cx, spec, value)
+        }),
+        FieldMut::ItemRefs(value) => {
+            let added = led(cx, spec.label, spec.help, problem, |cx| {
+                item_entry(cx, spec, value)
+            });
+            // Under the name too: the grid has the form's whole width.
+            let groups = cx.split().1.cx.target_groups();
+            added | held_items(cx, &groups, value)
         }
         field @ (FieldMut::Rows(_) | FieldMut::Keyed(_) | FieldMut::Action(_)) => {
             // Its entries are forms: under a name they have the width.
@@ -1049,7 +1055,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             changed
         }
-        FieldMut::ItemRefs(value) => item_refs_edit(cx, spec, value),
+        FieldMut::ItemRefs(value) => item_entry(cx, spec, value),
         FieldMut::Tags(value) => tags_edit(cx, spec.label, spec.help, None, tags_of(spec), value),
         FieldMut::TagFilters(value) => tag_filters_edit(cx, spec, None, value),
         FieldMut::Enum(value) => {
@@ -1280,11 +1286,10 @@ fn held_items(
     changed
 }
 
-/// A field that holds items: its picker and the entry box for what is
-/// typed instead, then the items as icons.
-fn item_refs_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<ItemRef>) -> bool {
+/// What adds to a field that holds items: its picker, and the entry box
+/// for what is typed instead.
+fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<ItemRef>) -> bool {
     let mut changed = false;
-    let groups = cx.split().1.cx.target_groups();
     let names = cx.variable_names();
     let theme = cx.theme();
     cx.horizontal_wrapped(|cx| {
@@ -1304,7 +1309,7 @@ fn item_refs_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec
         })
         .inner;
     });
-    changed | held_items(cx, &groups, value)
+    changed
 }
 
 fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Key>) -> bool {

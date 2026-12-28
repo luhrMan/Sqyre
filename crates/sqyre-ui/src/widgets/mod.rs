@@ -73,6 +73,20 @@ pub(crate) fn painted_text(ui: &mut egui::Ui, text: &str) -> egui::Response {
     response
 }
 
+/// The width a pair may take, up to `cap`: in a wrapping row what is left
+/// of the line while a pair with `buttons` icon buttons fits there. Asked
+/// for all of `cap`, egui would start a new line for a narrow pair too.
+fn pair_room(ui: &egui::Ui, buttons: usize, cap: f32) -> f32 {
+    let left = ui.available_size_before_wrap().x;
+    let least = pair_width(ui, sqyre_theme::Size::EditorMin.points(), buttons);
+    let room = if left < least {
+        ui.available_width()
+    } else {
+        left
+    };
+    room.min(cap)
+}
+
 /// A bordered pair (`layout.md`): an editor and its trailing icon
 /// buttons inside one hairline frame, so the pair reads as one
 /// control. The editor inside paints frameless
@@ -106,7 +120,7 @@ pub(crate) fn form_pair_frame<R>(
 ) -> R {
     let mark_width = problem_mark::problem_mark_width(ui, mark);
     let cap = pair_cap(ui, FORM_PAIR_BUTTONS);
-    let width = ui.available_width().min(cap + mark_width);
+    let width = pair_room(ui, FORM_PAIR_BUTTONS, cap + mark_width);
     let height = pair_height(ui);
     let row = egui::Layout::left_to_right(egui::Align::Center);
     ui.allocate_ui_with_layout(egui::vec2(width, height), row, |ui| {
@@ -139,7 +153,7 @@ fn pair_frame_buttons<R>(
     buttons: usize,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let width = ui.available_width().min(pair_cap(ui, buttons));
+    let width = pair_room(ui, buttons, pair_cap(ui, buttons));
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 

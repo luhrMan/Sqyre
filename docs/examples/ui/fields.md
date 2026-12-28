@@ -19,7 +19,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - Every field is its icon and name, then one bordered pair around its value; which fields show their icon alone, and how the names line up, is in [layout.md](layout.md). The problem mark stands after the pair. Trailing icon buttons stay inside the same pair.
 - An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have, an items field the items by name.
 - A keys field leads its row with that field's icon and name, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
-- An items field leads with that field's icon and name, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them its items show only as icons, in cells of the item grid ([lists.md](lists.md)); a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
+- An items field leads with that field's icon and name, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them, and under its name, its items show only as icons, in cells of the item grid ([lists.md](lists.md)) as wide as the form; a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
 
 ### Checks
 
@@ -148,6 +148,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/view/summary/tests.rs::an_empty_list_reads_not_set_or_is_left_out`
 - the one where an Image Search's Items picker is open over Bag and Rope, and Bag, Rope and Bag again are clicked → the grid stays open throughout, and only Rope is picked
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_is_a_grid_that_toggles_and_stays_open`
+- the one where an Image Search holds twelve items in a narrow, a middling and a wide panel → their icons start at the form's left edge and fill its rows, and the entry box stands beside the picker
+  `Test: crates/sqyre-ui/src/test.rs::held_items_fill_the_width_of_their_form`
 - the one where an Image Search holds Bag, `{loot}` and an item that is gone → Bag is an icon and the others are chips, a click on each drops it, and typing `{loot}` adds it again
   `Test: crates/sqyre-app/src/data/lists/tests.rs::a_click_on_a_target_drops_it_and_a_variable_is_a_chip`
 - the one where an overlay button shows while Gem is on screen → its form shows Gem's icon, and none of the selected action's items
