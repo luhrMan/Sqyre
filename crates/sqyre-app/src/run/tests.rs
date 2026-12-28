@@ -539,6 +539,29 @@ fn a_prompts_options_show_their_place() {
     harness.audit_shot("run-prompt-picker");
 }
 
+/// Every answer fills the width, a picker's as a text's (layout.md).
+#[test]
+fn a_prompts_answers_are_equally_wide() {
+    let mut asked = vec![("Say", PromptQuestionKind::Text)];
+    asked.extend(EVERY_PICKER);
+    let (mut harness, _job, _dir) = prompt_over_game(&asked);
+    harness.run_steps(3);
+    // The question's own text has its label too: the answer is the widest.
+    let edges = |label: &str| {
+        let rects = harness.label_rects(label).into_iter();
+        let widest = rects.max_by(|a, b| (a[2] - a[0]).total_cmp(&(b[2] - b[0])));
+        let [left, _, right, _] = widest.expect("it shows");
+        [left, right]
+    };
+    let text = edges("Answer for Say");
+    for (label, _) in EVERY_PICKER {
+        let shown = edges(label);
+        let off = (shown[0] - text[0]).abs().max((shown[1] - text[1]).abs());
+        assert!(off < 1.0, "{label}: {shown:?}, not {text:?}");
+    }
+    harness.audit_shot("run-prompt-answers");
+}
+
 /// The dialog sizes to its questions and does not grow from frame to
 /// frame; many of them scroll above the buttons (waiting-actions.md).
 #[test]

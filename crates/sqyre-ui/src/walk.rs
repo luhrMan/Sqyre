@@ -84,7 +84,8 @@ impl ShowCx<'_> {
         let chosen = options.iter().find(|option| option.wire == current);
         let shown = chosen.map_or(current, |option| &option.label);
         let (ui, mut rest) = self.split();
-        widgets::picker(ui, &mut rest, label, shown, options)
+        let width = ui.available_width();
+        widgets::picker(ui, &mut rest, label, shown, options, width)
     }
 
     /// The picker of a question answered with several items, then those of
@@ -97,7 +98,8 @@ impl ShowCx<'_> {
         groups: &[crate::TargetGroup],
         value: &mut Vec<ItemRef>,
     ) -> bool {
-        let picked = item_picker(self, label, options, value);
+        let width = self.ui().available_width();
+        let picked = item_picker(self, label, options, value, width);
         picked | held_items(self, groups, value)
     }
 
@@ -1420,11 +1422,12 @@ fn item_picker(
     label: &str,
     options: &[RefOption],
     value: &mut Vec<ItemRef>,
+    width: f32,
 ) -> bool {
     let (ui, mut rest) = cx.split();
     let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
     let holds = |option: &RefOption| value.contains(&item_of(option));
-    let picked = widgets::grid_picker(ui, &mut rest, label, options, holds);
+    let picked = widgets::grid_picker(ui, &mut rest, label, options, holds, width);
     let Some(item) = picked.map(item_of) else {
         return false;
     };
@@ -1473,7 +1476,7 @@ fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Ite
     let theme = cx.theme();
     cx.horizontal_wrapped(|cx| {
         let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
-        changed = item_picker(cx, spec.label, &options, value);
+        changed = item_picker(cx, spec.label, &options, value, 0.0);
         let label = format!("{} by name", spec.label);
         let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
         changed |= widgets::pair_frame(cx.ui(), theme, |ui| {
@@ -1506,7 +1509,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
             }
             let options = key_options();
             let picked = widgets::picker_unit(ui, |ui| {
-                let picked = widgets::picker(ui, &mut rest, spec.label, "", &options);
+                let picked = widgets::picker(ui, &mut rest, spec.label, "", &options, 0.0);
                 record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
                 picked
             });

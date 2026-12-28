@@ -804,6 +804,23 @@ impl<A: App> Harness<A> {
         [pair.left(), pair.right()]
     }
 
+    /// How far into `pair` its text starts, if it holds any beside its
+    /// icons.
+    #[cfg(test)]
+    pub(crate) fn text_inset(&self, pair: egui::Rect) -> Option<f32> {
+        let texts = self.inner.output().shapes.iter();
+        let starts = texts.filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => {
+                let icon = |c: char| ('\u{e000}'..='\u{f8ff}').contains(&c);
+                let written = !text.galley.text().chars().all(icon);
+                let rect = text.galley.rect.translate(text.pos.to_vec2());
+                (written && pair.contains(rect.left_center())).then(|| rect.left() - pair.left())
+            }
+            _ => None,
+        });
+        starts.min_by(f32::total_cmp)
+    }
+
     /// Where the one open popup stands.
     #[cfg(test)]
     pub(crate) fn popup_rect(&self) -> egui::Rect {
@@ -1881,7 +1898,7 @@ pub(crate) mod tests {
             if let Some(wire) = slot {
                 self.slot = wire;
             }
-            let framed = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options);
+            let framed = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options, 0.0);
             if let Some(wire) = framed {
                 self.framed = wire;
             }
@@ -1890,7 +1907,7 @@ pub(crate) mod tests {
                 self.bare = wire;
             }
             let held = |option: &RefOption| self.several.contains(&option.wire);
-            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, held);
+            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, held, 0.0);
             if let Some(option) = picked {
                 self.several.push(option.wire.clone());
             }
@@ -2728,6 +2745,10 @@ pub(crate) mod tests {
                 // all end. One under its name starts with that.
                 let mut edges: Option<egui::Rangef> = None;
                 let mut right: Option<f32> = None;
+                // How far in the texts beside a name start, and by an icon.
+                let mut insets: [Option<f32>; 2] = [None; 2];
+                let ticks = harness.inner.query_all_by_role(egui::Role::CheckBox);
+                let ticks: Vec<_> = ticks.map(|tick| tick.rect().center()).collect();
                 for (group, by_icon) in groups.iter().zip(by_icon) {
                     let what = format!("{name} at {width}: {group:?}");
                     let pairs: Vec<egui::Rect> = group
@@ -2750,6 +2771,13 @@ pub(crate) mod tests {
                     for pair in &pairs {
                         let off = (pair.width() - first.width()).abs();
                         assert!(off < 1.0, "{what} is not in equal parts: {pairs:?}");
+                        // What is set by a tick starts after it.
+                        let ticked = ticks.iter().any(|tick| pair.contains(*tick));
+                        if let Some(inset) = harness.text_inset(*pair).filter(|_| !ticked) {
+                            let same = *insets[usize::from(by_icon)].get_or_insert(inset);
+                            let off = (inset - same).abs();
+                            assert!(off < 0.6, "{what}: its text is {inset} in, not {same}");
+                        }
                     }
                     assert_eq!(pairs.len() % line.len(), 0, "{what}: {pairs:?}");
                     checked += pairs.len();
@@ -3150,6 +3178,37 @@ pub(crate) mod tests {
         let mark = harness.label_rects("Error: bad tolerance")[0];
         assert!(mark[0] >= marked[0].right(), "{mark:?}");
         assert!((mark[2] - clean[0].right()).abs() < 1.0, "{mark:?}");
+    }
+
+    /// A number starts at the left of its pair, and at the same place while
+    /// it is dragged and typed (`layout.md`).
+    #[test]
+    fn a_number_keeps_its_place_while_it_is_changed() {
+        let search = sqyre_domain::ActionKind::blank(sqyre_domain::ActionType::ImageSearch);
+        let mut harness = Harness::with_size(form_app(search), [600.0, 900.0]);
+        harness.run_steps(3);
+        let pair = field_pair_frame(&harness, "Tolerance").expect("its pair");
+        let shown = harness.text_inset(pair).expect("the number");
+        assert!(shown < 20.0, "it starts at the left: {shown}");
+        let at = [pair.left() + 60.0, pair.center().y];
+        harness.press(false, egui::TouchPhase::Start, at, 1);
+        for step in 1..4 {
+            let to = [at[0] - 8.0 * step as f32, at[1]];
+            harness.press(false, egui::TouchPhase::Move, to, 1);
+            harness.run_steps(1);
+            assert_eq!(harness.text_inset(pair), Some(shown), "dragged");
+            harness.audit_shot("form-number-dragged");
+        }
+        harness.press(false, egui::TouchPhase::End, at, 1);
+        harness.run_steps(2);
+        harness.click_at(at);
+        harness.run_steps(3);
+        let mut numbers = harness.inner.query_all_by_label("Tolerance");
+        assert!(numbers.any(|node| node.is_focused()), "it is typed in");
+        drop(numbers);
+        harness.audit_shot("form-number-typed");
+        let typed = harness.text_inset(pair).expect("the number");
+        assert!((typed - shown).abs() < 0.6, "typed: {typed}, not {shown}");
     }
 
     /// Typing in a field moves none of the others, and its box keeps its
