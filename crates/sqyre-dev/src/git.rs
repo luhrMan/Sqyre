@@ -106,6 +106,12 @@ impl Git {
         Ok(None)
     }
 
+    /// The repository's own directory, one for all its worktrees.
+    pub(crate) fn shared_dir(&self) -> Result<PathBuf, GitError> {
+        self.text(&["rev-parse", "--path-format=absolute", "--git-common-dir"])
+            .map(PathBuf::from)
+    }
+
     /// The content of `path` in commit `rev`, if it is there.
     pub(crate) fn blob(&self, rev: &str, path: &str) -> Result<Option<Vec<u8>>, GitError> {
         self.answer(&["cat-file", "blob", &format!("{rev}:{path}")])
@@ -168,6 +174,21 @@ mod tests {
             Some(b"one\n".to_vec())
         );
         assert_eq!(repo.git.blob("HEAD", "b.txt").expect("git runs"), None);
+    }
+
+    #[test]
+    fn worktrees_share_one_directory() {
+        let repo = TestRepo::new();
+        repo.write("a.txt", "one\n");
+        repo.commit("one");
+        repo.git
+            .bytes(&["worktree", "add", "-q", "tree"])
+            .expect("git worktree");
+        let tree = Git::at(&repo.git.dir().join("tree"));
+        assert_eq!(
+            tree.shared_dir().expect("git runs"),
+            repo.git.shared_dir().expect("git runs")
+        );
     }
 
     #[test]

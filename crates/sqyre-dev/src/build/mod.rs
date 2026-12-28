@@ -11,6 +11,7 @@ pub(crate) mod emulator;
 mod fetch;
 pub(crate) mod flatpak;
 pub(crate) mod ocr_models;
+pub(crate) mod queue;
 mod release;
 pub(crate) mod smoke;
 mod tool;
@@ -21,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use crate::files::{FileContext, FileError};
+use crate::git::GitError;
 
 pub(crate) use docker::host_path;
 pub(crate) use release::print_notes;
@@ -37,6 +39,8 @@ pub(crate) enum BuildError {
     Failed { command: String, status: ExitStatus },
     #[error(transparent)]
     File(#[from] FileError),
+    #[error(transparent)]
+    Git(#[from] GitError),
     #[error("cannot download {url}")]
     Download {
         url: &'static str,

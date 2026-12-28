@@ -9,18 +9,24 @@ Do not add a second implementation language or build stack.
 
 Run every build, gate, `cargo`/`make` command and tool or version check in the devcontainer.
 Do not probe the host for toolchains, libraries or packages, try there first, or fall back to it: what the host has is irrelevant.
-From a host shell at the main checkout's root:
+From a host shell, in the main checkout or a worktree:
 
 ```bash
-C=$(docker ps -aq --filter label=devcontainer.config_file="$PWD/.devcontainer/desktop/devcontainer.json" | head -1)
-docker start "$C" && docker exec -u vscode -w /workspace "$C" bash -lc 'make check'
+.devcontainer/run make check
 ```
 
-- Use `android/devcontainer.json` in the filter for `make android-check` and `make android`; the desktop image has no NDK.
-- `$C` empty → ask the user to open the devcontainer; do not build on the host.
+- It runs the command in the checkout it belongs to, so call the copy in your own worktree. Each checkout has its own `target/`: do not set `CARGO_TARGET_DIR`.
+- `.devcontainer/run --android` for `make android-check` and `make android`; the desktop image has no NDK.
+- It says there is no devcontainer, or that it needs a rebuild → ask the user; do not build on the host or start a container of your own.
 - Tool missing in the container → add it to `.devcontainer/Dockerfile`; do not install it on the host.
-- Already in `/workspace` → run commands directly.
+- Already in the container → run commands directly.
 - File reads, edits, searches and git need no container.
+
+## Several agents at once
+
+- One writer per checkout. Take a free worktree of `.claude/worktrees/agent-1` to `agent-3`, unless your tool already gave you one: [`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Agent worktrees.
+- While working, check only the crate you change (`cargo check -p`, `cargo nextest run -p`); run the full gates once, at the end.
+- `make check`, `test`, `test-windows`, `coverage` and `coverage-floors` wait for each other over all worktrees. Run them in the background, with the output in a file, and read only the errors.
 
 ## Done
 

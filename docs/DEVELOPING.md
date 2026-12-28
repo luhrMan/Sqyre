@@ -10,6 +10,23 @@ If Cursor reports **“container is not running”** during attach, stale contai
 
 `shutdownAction` is set to `none` so Cursor does not stop the container when an Agents window closes or a secondary attach ends (a known Cursor Dev Containers bug). Stop it yourself when finished: `docker stop <id>` or Docker Desktop. After pulling this change, **Rebuild Container** once so the setting takes effect.
 
+From a host shell, `.devcontainer/run <command>` runs a command in the Desktop container, and `.devcontainer/run --android <command>` in the Android one. It works in the main checkout and in any worktree inside it. The container has the repository twice: as `/workspace`, and at its host path, which is where git looks for a worktree's repository. After pulling this change, **Rebuild Container** once to get that mount and the sccache volume.
+
+### Agent worktrees
+
+`.claude/worktrees/agent-1`, `agent-2` and `agent-3` are always there, so their `target/` stays warm. One is free when it is on no branch and has no changes:
+
+```bash
+git worktree list                  # free ones say "(detached HEAD)"
+git -C .claude/worktrees/agent-1 status --short
+```
+
+Take a free one by starting your branch in it, from the branch the work builds on: `git switch -c <branch> <base>`. When the work is committed, free it with `git switch --detach`; the branch stays. If none is free, ask instead of adding a fourth: each `target/` grows to tens of GB. To make a missing one: `git worktree add --detach --lock .claude/worktrees/agent-1`; the lock keeps Claude Code's clean-up of old worktrees away from it.
+
+In Claude Desktop, open the worktree's folder as the project and leave the Worktree toggle off: the toggle is for a worktree the app makes for that one session.
+
+Compiled dependencies come from sccache, which all checkouts share. The workspace's own crates are built in each. `check`, `test`, `test-windows`, `coverage` and `coverage-floors` run one at a time over all checkouts: a second one says which checkout it is waiting for.
+
 ### Host permissions / SELinux / git
 
 On Fedora, Bazzite, and other SELinux-enforcing hosts, a plain bind mount of the repo often yields **Permission denied** on files and broken git (“dubious ownership”) inside the container. The devcontainer sets `--security-opt=label=disable`, remaps the `vscode` user to the host UID (`updateRemoteUserUID`), marks `/workspace` as a git `safe.directory`, and re-owns writable caches (`target/`, `.cache/`, cargo home, rustup home) on each attach. Nested `make windows` / `make flatpak` Docker binds use the `:z` SELinux label.
@@ -59,6 +76,7 @@ Build caches (all gitignored):
 | `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Trimmed by `make clean-sweep`. |
 | `.cargo-home/` | Optional workspace-local cargo/rustup install |
 | `.cache/cargo/` | Cargo registry/git cache used by CI and `make windows` |
+| Dev container volume `sqyre-sccache` | Compiled dependencies, shared by all worktrees and both devcontainers (up to 20 GB) |
 | `.cache/sccache/` | sccache disk fallback in CI containers (primary cache is the GitHub Actions backend) |
 | Dev container volume `sqyre-cargo-home` | Persistent `/home/vscode/.cargo` in the container |
 
