@@ -410,7 +410,12 @@ pub(crate) fn scroll_within(ui: &mut egui::Ui, height: f32, contents: impl FnOnc
     let area = egui::ScrollArea::vertical()
         .max_height(height.max(least))
         .min_scrolled_height(least);
-    crate::widgets::list::scroll_at_edge(ui, area, |ui, area| area.show(ui, contents));
+    crate::widgets::list::scroll_at_edge(ui, area, |ui, area| {
+        area.show(ui, |ui| {
+            crate::widgets::list::fit_to_viewport(ui);
+            contents(ui);
+        })
+    });
 }
 
 /// A hover tip on `anchor` that only says `text`. egui's own

@@ -354,6 +354,20 @@ pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut 
     );
 }
 
+/// A scroll area keeps its content's margin in a frame of its own.
+fn scroll_content_frame(level: &egui::UiStack) -> bool {
+    level.kind() == Some(egui::UiKind::Frame)
+        && level.parent.as_ref().and_then(|parent| parent.kind()) == Some(egui::UiKind::ScrollArea)
+}
+
+/// The margin a scroll area keeps around its content. Zero outside one.
+pub(crate) fn scroll_content_margin(ui: &egui::Ui) -> egui::Margin {
+    ui.stack()
+        .iter()
+        .find(|level| scroll_content_frame(level))
+        .map_or(egui::Margin::ZERO, |level| level.frame().inner_margin)
+}
+
 /// The padding between `ui` and the edges of the panel, popup, prompt or
 /// window it sits in, for what crosses it to stand on the edge itself.
 /// None inside a scroll area, whose own bar stands there.
@@ -362,11 +376,7 @@ pub(crate) fn container_padding(ui: &egui::Ui) -> egui::Margin {
         .iter()
         .take_while(|level| level.kind() != Some(egui::UiKind::ScrollArea))
         .find(|level| level.kind() == Some(egui::UiKind::Frame))
-        // A scroll area keeps its content's margin in a frame of its own.
-        .filter(|level| {
-            let parent = level.parent.as_ref().and_then(|parent| parent.kind());
-            parent != Some(egui::UiKind::ScrollArea)
-        })
+        .filter(|level| !scroll_content_frame(level))
         .map_or(egui::Margin::ZERO, |level| level.frame().inner_margin)
 }
 

@@ -88,6 +88,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Fixed
 
+- A horizontal scrollbar shows only when what it scrolls is too wide for its panel.
 - A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.
 - A key or button held down while recording is held as long when the macro plays.
 - The close match distance can be set back to 0, the matcher's own distance.

@@ -156,6 +156,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::the_entries_of_a_rows_block_wrap_inside_the_panel`
 - the one where a panel holds something three times its width, and the wheel is turned sideways over it → it scrolls sideways; something that fits does not  
   `Test: crates/sqyre-ui/src/test.rs::only_content_too_wide_for_its_panel_scrolls_sideways`
+- the one where a row fills its panel, and a form fills its panel, on a display whose scale is not a whole number → neither shows a horizontal scrollbar; a row wider than the panel still does  
+  `Test: crates/sqyre-ui/src/test.rs::a_fitting_panel_shows_no_horizontal_bar_at_a_fractional_scale`
 - the one where a form and a row of tabs too wide for its panel are dragged with the mouse, the tabs from on a tab → each follows the mouse, and no tab opens
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_mouse_drags_a_form_and_the_tabs`
 - the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box

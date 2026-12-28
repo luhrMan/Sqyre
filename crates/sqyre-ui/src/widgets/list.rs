@@ -48,6 +48,19 @@ pub(crate) fn scroll_at_edge<R>(
     output
 }
 
+/// Keep a scroll area's content laid out to the viewport (`layout.md`).
+///
+/// egui rounds the inner layout rect out to whole pixels. A row or form
+/// that fills that rect can then be a fraction of a point wider than the
+/// viewport, and a horizontal bar shows though the content fits.
+pub(crate) fn fit_to_viewport(ui: &mut egui::Ui) {
+    let margin = crate::layout::scroll_content_margin(ui);
+    let room = (ui.clip_rect().width() - f32::from(margin.left) - f32::from(margin.right)).max(0.0);
+    if ui.max_rect().width() > room {
+        ui.set_max_width(room);
+    }
+}
+
 /// A vertical scroll area with no shrinking: the panel owns the
 /// height, the list owns the overflow. Contents are laid out to the
 /// panel's width, and what cannot get that narrow scrolls sideways.
@@ -57,7 +70,13 @@ pub(crate) fn scroll_at_edge<R>(
 )]
 pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let area = egui::ScrollArea::both().auto_shrink([false, false]);
-    scroll_at_edge(ui, area, |ui, area| area.show(ui, add)).inner
+    scroll_at_edge(ui, area, |ui, area| {
+        area.show(ui, |ui| {
+            fit_to_viewport(ui);
+            add(ui)
+        })
+    })
+    .inner
 }
 
 /// A row's horizontal scroll area, as wide as the panel and as tall
@@ -72,7 +91,10 @@ pub(crate) fn scroll_horizontal<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui
         egui::ScrollArea::horizontal()
             .scroll_source(ScrollSource::ALL)
             .auto_shrink([false, true])
-            .show(ui, add)
+            .show(ui, |ui| {
+                fit_to_viewport(ui);
+                add(ui)
+            })
             .inner
     })
     .inner
@@ -179,6 +201,7 @@ pub(crate) fn virtual_list(
     let mut any_focused = false;
     let output = scroll_at_edge(ui, area, |ui, area| {
         area.show_rows(ui, row_height.get(), total_rows, |ui, range| {
+            fit_to_viewport(ui);
             for index in range {
                 if render_row(ui, index) {
                     any_focused = true;

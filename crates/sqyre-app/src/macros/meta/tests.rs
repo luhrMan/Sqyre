@@ -71,6 +71,26 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     assert!(!harness.has_label("Paste"), "Paste is in the tree's menus");
 
     let (app, _dir, _, _) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1346.0, 640.0]);
+    harness.set_pixels_per_point(1.25);
+    harness.run_steps(6);
+    let rects = order.map(|label| in_foot(&harness, label));
+    let gap = rects[3][0] - rects[2][2];
+    assert!(gap > 100.0, "the settings still stand apart: {rects:?}");
+    let run = rects[0];
+    let toolbar_bars: Vec<_> = harness
+        .scrollbar_rects()
+        .into_iter()
+        .filter(|bar| bar[2] - bar[0] > bar[3] - bar[1])
+        .filter(|bar| bar[1] < run[3] && run[1] < bar[3])
+        .collect();
+    assert!(
+        toolbar_bars.is_empty(),
+        "a fitting toolbar shows no horizontal bar: {toolbar_bars:?}"
+    );
+    harness.audit_shot("tree-toolbar-fitting-ppp125");
+
+    let (app, _dir, _, _) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [420.0, 800.0]);
     harness.run_steps(2);
     let rects = order.map(|label| in_foot(&harness, label));
@@ -78,6 +98,17 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
         assert!(pair[0][2] <= pair[1][0], "none on another: {rects:?}");
         assert!((pair[0][1] - pair[1][1]).abs() < 1.0, "one row: {rects:?}");
     }
+    let run = rects[0];
+    let toolbar_bars: Vec<_> = harness
+        .scrollbar_rects()
+        .into_iter()
+        .filter(|bar| bar[2] - bar[0] > bar[3] - bar[1])
+        .filter(|bar| bar[1] < run[3] && run[1] < bar[3])
+        .collect();
+    assert!(
+        !toolbar_bars.is_empty(),
+        "a toolbar too narrow for its buttons still scrolls: {rects:?}"
+    );
 }
 
 /// Each of the tree toolbar's buttons opens its own popup, one at

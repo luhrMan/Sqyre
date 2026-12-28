@@ -117,6 +117,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_applies_the_edited_document`
+- the one where the action tree's bottom toolbar stands in a middle wide enough for every button, on a display whose scale is not a whole number → Run, Add action, Record, Delays, Hotkey and Tags all show, and the row has no horizontal scrollbar; in a middle too narrow for them, the row still scrolls sideways  
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
 - the one where the Data Editor opens → the program list with New program in its search row is left, the nine editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
   `Test: crates/sqyre-app/src/data/lists/tests.rs::data_editor_new_program_and_tabs_render`
 - the one where the nine editor tabs stand in their row → one separator stands between Programs and Items and one between Overlay Buttons and Screen Cap, none between any other two

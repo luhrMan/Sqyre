@@ -822,6 +822,7 @@ where
     // the painter is shared behind a cell and borrowed per row.
     let paint = std::rc::Rc::new(std::cell::RefCell::new(paint));
     let show_rows = |ui: &mut egui::Ui| {
+        super::list::fit_to_viewport(ui);
         // A finite max width (the scroll width) so row labels are
         // laid out — and cut short — against the panel, not an
         // infinite one (`surfaces.md` elision).

@@ -714,6 +714,22 @@ impl<A: App> Harness<A> {
             .collect()
     }
 
+    /// Draw at `ppp` pixels per point, as a scaled display does.
+    pub fn set_pixels_per_point(&mut self, ppp: f32) {
+        self.inner.ctx.set_pixels_per_point(ppp);
+    }
+
+    /// Every scrollbar on the last frame: left, top, right, bottom.
+    pub fn scrollbar_rects(&self) -> Vec<[f32; 4]> {
+        self.inner
+            .query_all_by_role(egui::accesskit::Role::ScrollBar)
+            .map(|node| {
+                let r = node.rect();
+                [r.min.x, r.min.y, r.max.x, r.max.y]
+            })
+            .collect()
+    }
+
     /// Keep the last frame as the audit scene `name` in `target/audit`,
     /// when asked to (`SQYRE_AUDIT=1`; rendering needs a GPU adapter).
     pub fn audit_shot(&mut self, name: &str) {
@@ -2609,6 +2625,59 @@ pub(crate) mod tests {
             }
             assert_eq!(left < 0.0, scrolls, "{content} wide: left edge at {left}");
         }
+    }
+
+    /// A row or form that fills its panel shows no horizontal bar, even
+    /// when the display scale is not a whole number (`layout.md`). A row
+    /// wider than the panel still does.
+    #[test]
+    fn a_fitting_panel_shows_no_horizontal_bar_at_a_fractional_scale() {
+        struct FitRoot {
+            wide: bool,
+        }
+        impl View for FitRoot {
+            fn show(&mut self, cx: &mut ShowCx<'_>) {
+                cx.scroll_vertical(|cx| {
+                    cx.horizontal_scrolled(|cx| {
+                        let width = if self.wide {
+                            2000.0
+                        } else {
+                            cx.ui().available_width()
+                        };
+                        cx.ui().allocate_space(egui::vec2(width, 20.0));
+                    });
+                    let width = cx.ui().available_width();
+                    cx.ui().allocate_space(egui::vec2(width, 20.0));
+                });
+            }
+        }
+
+        let horizontal = |harness: &Harness<TestApp<FitRoot>>| {
+            harness
+                .scrollbar_rects()
+                .into_iter()
+                .filter(|r| r[2] - r[0] > r[3] - r[1])
+                .count()
+        };
+
+        let mut fitting = Harness::new(TestApp::new(FitRoot { wide: false }));
+        fitting.set_pixels_per_point(1.25);
+        fitting.run_steps(6);
+        assert_eq!(
+            horizontal(&fitting),
+            0,
+            "a fitting panel shows no horizontal bar: {:?}",
+            fitting.scrollbar_rects()
+        );
+
+        let mut wide = Harness::new(TestApp::new(FitRoot { wide: true }));
+        wide.set_pixels_per_point(1.25);
+        wide.run_steps(6);
+        assert!(
+            horizontal(&wide) > 0,
+            "a row wider than the panel still scrolls: {:?}",
+            wide.scrollbar_rects()
+        );
     }
 
     /// A section's small fields fill the columns the panel has room
