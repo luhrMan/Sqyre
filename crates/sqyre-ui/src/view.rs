@@ -980,7 +980,7 @@ impl<'a> ShowCx<'a> {
         let (ui, mut rest) = self.split();
         rest.place = place;
         let raised = rest.intents.len();
-        layout::show_place(ui, place, &path, &mut open, |ui| {
+        layout::show_place(ui, place, &path, rest.theme, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| {
                 let mut child = rest.at(ui, path.clone());
                 view.show(&mut child);
@@ -990,8 +990,8 @@ impl<'a> ShowCx<'a> {
             rest.intents.push(side.toggle());
         }
         if place == Place::Left && layout::one_panel(ui.ctx()) {
-            // One panel shows at a time: the one opened last, or the middle
-            // once something is selected or renamed that shows there. A
+            // One side panel is open at a time: the one opened last, or none
+            // once something is selected or renamed that shows elsewhere. A
             // macro is renamed in the list itself.
             let was_shown = ui.make_persistent_id("left-panel-was-shown");
             let elsewhere = |intent: &Intent| match intent {

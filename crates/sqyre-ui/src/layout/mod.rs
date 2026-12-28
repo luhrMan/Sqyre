@@ -9,6 +9,7 @@
 
 use crate::intent::Place;
 use crate::path::{Path, Segment};
+use crate::shell::to_egui_color;
 use crate::surface;
 use crate::widgets::drawn::{Pen, Points};
 use crate::widgets::temp::{set_temp_state, temp_state};
@@ -236,8 +237,9 @@ pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&m
     set_temp_state(ui.ctx(), key, now);
 }
 
-/// Whether the page shows one panel at a time (`layout.md`): on a phone
-/// held upright, whose width three panels cannot share.
+/// Whether the side panels slide over the middle, one at a time
+/// (`layout.md`): on a phone held upright, whose width three panels
+/// cannot share.
 pub(crate) fn one_panel(ctx: &egui::Context) -> bool {
     let window = ctx.viewport_rect();
     ctx.os() == egui::os::OperatingSystem::Android && window.height() > window.width()
@@ -254,6 +256,7 @@ pub(crate) fn show_place(
     ui: &mut egui::Ui,
     place: Place,
     path: &Path,
+    theme: &sqyre_theme::Theme,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
@@ -263,15 +266,14 @@ pub(crate) fn show_place(
                 .frame(panel_frame(ui))
                 .show(ui, contents);
         }
-        Place::Left => side_panel(ui, "sqyre-left", egui::Panel::left, None, open, contents),
-        Place::Right => side_panel(
-            ui,
-            "sqyre-right",
-            egui::Panel::right,
-            Some(sqyre_theme::Size::FormPanel),
-            open,
-            contents,
-        ),
+        Place::Left => {
+            let side = egui::Panel::left;
+            side_panel(ui, "sqyre-left", side, None, theme, open, contents);
+        }
+        Place::Right => {
+            let (side, first) = (egui::Panel::right, Some(sqyre_theme::Size::FormPanel));
+            side_panel(ui, "sqyre-right", side, first, theme, open, contents);
+        }
         Place::Center => {
             // The side panels' frame, so the three panels' heads and
             // feet stand on the same lines (`layout.md`).
@@ -287,18 +289,22 @@ pub(crate) fn show_place(
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "renderer-owned panel placement (layout is a permitted site)"
-)]
+/// The left or right panel, beside the middle or, on a phone held
+/// upright, a [`drawer`] over it.
 fn side_panel(
     ui: &mut egui::Ui,
     name: &str,
     side: fn(egui::Id) -> egui::Panel,
     first: Option<sqyre_theme::Size>,
+    theme: &sqyre_theme::Theme,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
+    let id = ui.make_persistent_id(name);
+    if one_panel(ui.ctx()) {
+        drawer(ui, id, side, theme, open, contents);
+        return;
+    }
     // Sizing is egui's: the panel's `first` width (else egui's default)
     // and persisted panel state decide, within a share of the window that leaves the centre a
     // fifth of it with both panels at their widest. Neither side
@@ -307,31 +313,81 @@ fn side_panel(
     // foot via [`foot`], so navigation and form actions stay
     // visible (`layout.md`).
     let window = ui.max_rect().width();
-    let salt = ui.make_persistent_id(name);
-    let id = ui.scope_id().with_salt(egui::IdSalt::new(salt));
-    // An upright phone's width is not one the user chose.
-    let beside_the_middle = egui::PanelState::load(ui.ctx(), id);
-    let one_panel = one_panel(ui.ctx());
-    let panel = if one_panel {
-        side(salt).exact_size(window).resizable(false)
-    } else {
-        let mut panel = side(salt);
-        if let Some(first) = first {
-            panel = panel.default_size(first.points());
-        }
-        panel.size_range(window * 0.15..=window * 0.4)
+    let mut panel = side(id);
+    if let Some(first) = first {
+        panel = panel.default_size(first.points());
     }
-    .frame(panel_frame(ui));
-    panel.show_collapsible(ui, open, |ui| {
-        // egui remembers a panel at its content's width. The contents get
-        // a `Ui` of their own that the panel does not measure, so only
-        // the user sets its width (`layout.md`).
-        ui.take_available_width();
-        let room = ui.available_rect_before_wrap();
-        contents(&mut ui.new_child(egui::UiBuilder::new().max_rect(room)));
+    panel
+        .size_range(window * 0.15..=window * 0.4)
+        .frame(panel_frame(ui))
+        .show_collapsible(ui, open, |ui| side_contents(ui, id, contents));
+}
+
+/// A side panel's `contents`, under `id` whether it stands beside the
+/// middle or slides over it, so what is typed in keeps the keyboard when
+/// a phone is turned (`layout.md`).
+fn side_contents(ui: &mut egui::Ui, id: egui::Id, contents: impl FnOnce(&mut egui::Ui)) {
+    // egui remembers a panel at its content's width. The contents get
+    // a `Ui` of their own that the panel does not measure, so only
+    // the user sets its width (`layout.md`).
+    ui.take_available_width();
+    let room = ui.available_rect_before_wrap();
+    let builder = egui::UiBuilder::new().max_rect(room).scope_id(id);
+    contents(&mut ui.new_child(builder));
+}
+
+/// How much of the window's width a [`drawer`] takes.
+const DRAWER_SHARE: f32 = 0.85;
+
+/// A side panel over the middle, on a phone held upright (`layout.md`).
+/// The strip it leaves free is dimmed, and a tap there closes it.
+fn drawer(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    side: fn(egui::Id) -> egui::Panel,
+    theme: &sqyre_theme::Theme,
+    open: &mut bool,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    let page = ui.available_rect_before_wrap();
+    // Still the page's own order, so menus, windows and prompts stand
+    // above it, but over the panels.
+    let layer = egui::LayerId::new(egui::Order::Background, id.with("layer"));
+    let builder = egui::UiBuilder::new()
+        .id_salt("drawer")
+        .layer_id(layer)
+        .max_rect(page);
+    let mut over = ui.new_child(builder);
+    let widest = page.width() * DRAWER_SHARE;
+    let shown = side(id)
+        .exact_size(widest)
+        .resizable(false)
+        .frame(panel_frame(ui))
+        .show_collapsible(&mut over, open, |ui| side_contents(ui, id, contents));
+    if shown.is_none() {
+        // Closed, there is no layer to catch what is meant for the middle.
+        return;
+    }
+    ui.memory_mut(|memory| {
+        let state = egui::AreaState {
+            pivot_pos: Some(page.min),
+            size: Some(page.size()),
+            ..Default::default()
+        };
+        memory.areas_mut().set_state(layer, state);
+        memory.areas_mut().move_to_top(layer);
     });
-    if let Some(state) = beside_the_middle.filter(|_| one_panel) {
-        ui.data_mut(|data| data.insert_persisted(id, state));
+    // What the panel left, down to the window's edge. It dims as the
+    // panel slides in.
+    let beside = over
+        .available_rect_before_wrap()
+        .with_max_y(ui.ctx().viewport_rect().bottom());
+    let slid = ((page.width() - beside.width()) / widest).clamp(0.0, 1.0);
+    let dim = to_egui_color(theme.palette().scrim).gamma_multiply(slid);
+    Pen::new(over.painter()).rect_filled(beside, Points::measured(0.0), dim);
+    let tapped = over.interact(beside, id.with("beside"), egui::Sense::click());
+    if tapped.clicked() {
+        *open = false;
     }
 }
 
@@ -458,14 +514,21 @@ mod tests {
                     (Place::Right, "right"),
                     (Place::Center, "centre"),
                 ] {
-                    show_place(ui, place, &Path::root(), &mut true, |ui| {
-                        // A view's node nests its own `Ui` in the panel's.
-                        ui.push_id("node", |ui| {
-                            foot(ui, &ui.make_persistent_id(name), |ui| {
-                                centred_row(ui, |ui| ui.label(name));
+                    show_place(
+                        ui,
+                        place,
+                        &Path::root(),
+                        &sqyre_theme::Theme::default(),
+                        &mut true,
+                        |ui| {
+                            // A view's node nests its own `Ui` in the panel's.
+                            ui.push_id("node", |ui| {
+                                foot(ui, &ui.make_persistent_id(name), |ui| {
+                                    centred_row(ui, |ui| ui.label(name));
+                                });
                             });
-                        });
-                    });
+                        },
+                    );
                 }
             });
             output.textures_delta.clear();
@@ -517,13 +580,20 @@ mod tests {
             widths = [0.0; 3];
             ctx.run_ui(input, |ui| {
                 for (place, slot) in [(Place::Left, 0), (Place::Right, 2), (Place::Center, 1)] {
-                    show_place(ui, place, &Path::root(), &mut true, |ui| {
-                        // A panel clips its contents to its own rect.
-                        widths[slot] = ui.clip_rect().width();
-                        if place != Place::Center {
-                            ui.allocate_space(egui::vec2(content, 10.0));
-                        }
-                    });
+                    show_place(
+                        ui,
+                        place,
+                        &Path::root(),
+                        &sqyre_theme::Theme::default(),
+                        &mut true,
+                        |ui| {
+                            // A panel clips its contents to its own rect.
+                            widths[slot] = ui.clip_rect().width();
+                            if place != Place::Center {
+                                ui.allocate_space(egui::vec2(content, 10.0));
+                            }
+                        },
+                    );
                 }
             })
             .textures_delta
@@ -548,6 +618,77 @@ mod tests {
             vec![button(to, false)],
             vec![],
         ]
+    }
+
+    /// What is typed in a side panel keeps the keyboard when a phone is
+    /// turned, over the middle and beside it (`layout.md`).
+    #[test]
+    fn a_field_in_a_side_panel_keeps_the_keyboard_when_the_phone_turns() {
+        for side in [Place::Left, Place::Right] {
+            let ctx = egui::Context::default();
+            ctx.set_os(egui::os::OperatingSystem::Android);
+            let upright = egui::vec2(411.0, 914.0);
+            for (frame, size) in [upright, upright, upright.yx(), upright.yx(), upright]
+                .into_iter()
+                .enumerate()
+            {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let mut typed_in = false;
+                ctx.run_ui(input, |ui| {
+                    let theme = sqyre_theme::Theme::default();
+                    show_place(ui, side, &Path::root(), &theme, &mut true, |ui| {
+                        let field =
+                            crate::widgets::singleline_response(ui, "Name", &mut String::new());
+                        if frame == 0 {
+                            field.request_focus();
+                        }
+                        typed_in = field.has_focus();
+                    });
+                })
+                .textures_delta
+                .clear();
+                assert!(typed_in, "{side:?}, frame {frame}, {size:?}");
+            }
+        }
+    }
+
+    /// A drawer slides in the first time it opens too, and dims the middle
+    /// as it does (`layout.md`).
+    #[test]
+    fn a_drawer_slides_in_the_first_time_it_opens() {
+        let ctx = egui::Context::default();
+        ctx.set_os(egui::os::OperatingSystem::Android);
+        let theme = sqyre_theme::Theme::default();
+        let mut widths = Vec::new();
+        for frame in 0..40_u8 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 900.0),
+                )),
+                time: Some(f64::from(frame) / 60.0),
+                ..Default::default()
+            };
+            let mut width = 0.0;
+            ctx.run_ui(input, |ui| {
+                let mut open = frame > 1;
+                show_place(ui, Place::Left, &Path::root(), &theme, &mut open, |ui| {
+                    width = ui.clip_rect().width();
+                });
+            })
+            .textures_delta
+            .clear();
+            widths.push(width);
+        }
+        assert_eq!(widths[..2], [0.0, 0.0], "closed");
+        assert!(
+            widths.iter().any(|width| (1.0..330.0).contains(width)),
+            "it slides: {widths:?}"
+        );
+        assert!((widths[39] - 340.0).abs() <= 1.0, "{widths:?}");
     }
 
     /// Each side panel stays within 15 and 40 percent of the window

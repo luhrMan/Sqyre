@@ -295,10 +295,11 @@ fn side_panels_close_and_their_open_state_is_saved() {
     );
 }
 
-/// A phone held upright shows one panel at a time, the one opened last,
-/// and the middle once something is selected for it (`layout.md`).
+/// On a phone held upright a side panel slides over the middle, one at a
+/// time, and closes once something is selected that shows in the middle or
+/// the strip beside it is tapped (`layout.md`).
 #[test]
-fn a_phone_held_upright_shows_one_panel_at_a_time() {
+fn a_phone_held_upright_slides_one_panel_over_the_middle() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::on_phone(app);
     let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
@@ -308,7 +309,8 @@ fn a_phone_held_upright_shows_one_panel_at_a_time() {
     harness.run_steps(4);
     assert_eq!(open(&harness), (true, false), "the list, to begin with");
     let [_, _, right, _] = harness.label_rect("New macros").expect("New macros");
-    assert!(right <= 411.0, "the list's buttons are in the window");
+    assert!(right <= 350.0, "the list leaves a strip free: {right}");
+    harness.audit_shot("phone-left-drawer");
 
     harness.click_label("Variables");
     harness.run_steps(4);
@@ -318,12 +320,33 @@ fn a_phone_held_upright_shows_one_panel_at_a_time() {
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(4);
     assert_eq!(open(&harness), (false, true), "an action shows its form");
+    let [left, ..] = harness.label_rect("Select a variable").expect("the form");
+    assert!(left >= 61.0, "the form leaves a strip free: {left}");
+    harness.audit_shot("phone-right-drawer");
     harness.click_label("Show left panel");
     harness.run_steps(4);
     assert_eq!(open(&harness), (true, false), "the list in its place");
     harness.click_label("Show right panel");
     harness.run_steps(4);
     assert_eq!(open(&harness), (false, true), "and the form in its place");
+
+    harness.finger_down([200.0, 880.0], 1);
+    harness.finger_lifts([200.0, 880.0]);
+    assert_eq!(
+        open(&harness),
+        (false, true),
+        "a tap in the form is its own"
+    );
+    harness.finger_down([20.0, 450.0], 1);
+    harness.finger_lifts([20.0, 450.0]);
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (false, false), "a tap beside it closes it");
+    harness.click_label("Show left panel");
+    harness.run_steps(4);
+    harness.finger_down([390.0, 450.0], 1);
+    harness.finger_lifts([390.0, 450.0]);
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (false, false), "and beside the list");
 }
 
 /// Selecting a row opens a closed right panel when the panel has something
