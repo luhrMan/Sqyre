@@ -1755,7 +1755,7 @@ pub(crate) mod tests {
                 self.bare = wire;
             }
             let held = |option: &RefOption| self.several.contains(&option.wire);
-            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, None, held);
+            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, None, true, held);
             if let Some(option) = picked {
                 self.several.push(option.wire.clone());
             }
@@ -2853,10 +2853,9 @@ pub(crate) mod tests {
                 rects[11][1] == rects[0][1] || width - end < cell * 1.5,
                 "at {width}: the first row ends at {end}"
             );
-            let entry = harness.text_box_rect("Items by name");
-            let tags = harness.text_box_rect("Tags");
-            assert!(entry[0] > tags[0] + 10.0, "at {width}: under its picker");
-            assert!(entry[2] <= width, "at {width}: {entry:?}");
+            assert!(!harness.has_label("Items by name"), "no entry box");
+            let picker = harness.nth_picker("Items", 0).rect();
+            assert!(picker.right() <= width, "at {width}: {picker:?}");
         }
     }
 

@@ -174,13 +174,6 @@ fn a_click_on_a_target_drops_it_and_a_variable_is_a_chip() {
         let wires: Vec<_> = search.targets.iter().map(ItemRef::to_wire).collect();
         assert_eq!(wires, left, "after a click on {target}");
     }
-    for key in "{loot}".chars() {
-        harness.type_into_text_box("Items by name", &key.to_string());
-        harness.run_steps(2);
-    }
-    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
-    harness.run_steps(2);
-    assert!(harness.has_label("{loot}"), "a typed variable is a chip");
 }
 
 /// Typing a tag filter offers the tags items have; picking one adds it
@@ -686,35 +679,6 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
     harness.type_into_text_box("Search points", "nothing like it");
     harness.run_steps(3);
     assert!(on_game(&mut harness), "the search hides the point's row");
-}
-
-/// Typing an item's name into an items field's box offers the items it does
-/// not hold (`fields.md`).
-#[test]
-fn an_items_box_suggests_the_items_by_name() {
-    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
-    commit_item(&mut app, game, "Bag");
-    commit_item(&mut app, game, "Rope");
-    app.apply(vec![Intent::Select(Path::action(action_id))]);
-    app.sync_forms();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.type_into_text_box("Items by name", "ro");
-    harness.run_steps(3);
-    assert!(!harness.has_label("Game~Bag"));
-    harness.click_label("Game~Rope");
-    harness.run_steps(3);
-    let held = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
-        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
-            panic!("expected Image Search");
-        };
-        search.targets.clone()
-    };
-    assert_eq!(held(&mut harness), [ItemRef::parse("Game~Rope")]);
-    harness.type_into_text_box("Items by name", "ro");
-    harness.run_steps(3);
-    assert!(!harness.has_label("Game~Rope"), "it is held already");
 }
 
 /// What each page's search suggests comes from its whole list, however it

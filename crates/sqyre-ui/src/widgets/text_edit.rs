@@ -110,9 +110,6 @@ pub(crate) enum Offers<'a> {
     Tags(&'a [String]),
     /// Known tags, after a filter's sign.
     TagFilters(&'a [String]),
-    /// The known variables after a `{`, else the known items the list does
-    /// not hold yet. A comma is part of the entry.
-    Items(Variables<'a>, &'a [String]),
 }
 
 /// The entry box of a list shown as pills (`fields.md`): Enter, a
@@ -130,12 +127,8 @@ pub(crate) fn list_entry<T: PartialEq>(
 ) -> bool {
     let id = ui.next_auto_id().with("list-entry");
     let mut text: String = temp_state(ui.ctx(), id);
-    let (variables, commas) = match offers {
-        Offers::Items(variables, _) => (Some(variables), false),
-        Offers::Tags(_) | Offers::TagFilters(_) => (None, true),
-    };
     let width = Width::Hug(0.0);
-    let response = singleline_sized(ui, label, &mut text, width, Some(hint), variables, false);
+    let response = singleline_sized(ui, label, &mut text, width, Some(hint), None, false);
     let missing = |name: &str| {
         let new = parse(name);
         !new.is_some_and(|new| value.iter().any(|held| same(held, &new)))
@@ -149,26 +142,16 @@ pub(crate) fn list_entry<T: PartialEq>(
             let start = super::filter_tag_start(&text);
             super::name_completion_menu(ui, &response, &mut text, start, known, tag, |_| true)
         }
-        Offers::Items(variables, items) => {
-            let key = NameKey::of;
-            super::name_completion_menu(ui, &response, &mut text, 0, items, key, missing)
-                || super::var_completion_menu(ui, &response, &mut text, variables.names)
-        }
     };
     let whole = picked || !response.has_focus();
-    let unfinished = match text.rfind(',').filter(|_| commas) {
+    let unfinished = match text.rfind(',') {
         _ if whole => String::new(),
         Some(comma) => text[comma + 1..].to_string(),
         None => text.clone(),
     };
     let finished = &text[..text.len() - unfinished.len()];
-    let parts: Vec<&str> = if commas {
-        finished.split(',').collect()
-    } else {
-        vec![finished]
-    };
     let mut changed = false;
-    for entry in parts.into_iter().filter_map(|part| parse(part.trim())) {
+    for entry in finished.split(',').filter_map(|part| parse(part.trim())) {
         match value.iter().position(|held| same(held, &entry)) {
             Some(at) if value[at] == entry => continue,
             Some(at) => value[at] = entry,

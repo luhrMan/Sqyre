@@ -98,7 +98,7 @@ impl ShowCx<'_> {
         groups: &[crate::TargetGroup],
         value: &mut Vec<ItemRef>,
     ) -> bool {
-        let picked = item_picker(self, label, options, None, value);
+        let picked = item_picker(self, (label, true), options, None, value);
         picked | held_items(self, groups, value)
     }
 
@@ -773,7 +773,7 @@ fn generic_edit(
             key_list_edit(cx, spec, value)
         }),
         FieldMut::ItemRefs(value) => {
-            let added = led(cx, spec.label, spec.help, problem, |cx| {
+            let added = form_pair(cx, spec.label, spec.help, problem, |cx| {
                 item_entry(cx, spec, value)
             });
             // Under the name too: the grid has the form's whole width.
@@ -1392,7 +1392,7 @@ fn coord_edit(
 /// or drops it when it is there. Returns whether one was picked.
 fn item_picker(
     cx: &mut ShowCx<'_>,
-    label: &str,
+    (label, framed): (&str, bool),
     options: &[RefOption],
     add: Option<widgets::AddOption<'_>>,
     value: &mut Vec<ItemRef>,
@@ -1400,7 +1400,7 @@ fn item_picker(
     let (ui, mut rest) = cx.split();
     let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
     let holds = |option: &RefOption| value.contains(&item_of(option));
-    let picked = widgets::grid_picker(ui, &mut rest, label, options, add, holds);
+    let picked = widgets::grid_picker(ui, &mut rest, label, options, add, framed, holds);
     let Some(item) = picked.map(item_of) else {
         return false;
     };
@@ -1441,40 +1441,18 @@ fn held_items(
     changed
 }
 
-/// What adds to a field that holds items: its picker, and the entry box
-/// for what is typed instead.
+/// What adds to a field that holds items: its picker, whose `+` makes one.
 fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<ItemRef>) -> bool {
-    let mut changed = false;
-    let names = cx.variable_names();
-    let theme = cx.theme();
-    cx.horizontal_wrapped(|cx| {
-        let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
-        let kind = EntityKind::Of(ProgramEntityKind::Item);
-        let held = value.iter().rev().find_map(|held| match held {
-            ItemRef::Item(target) => Some(target.item.program.as_str()),
-            ItemRef::Var(_) | ItemRef::Malformed(_) => None,
-        });
-        let add = make_option(cx, kind, held);
-        changed = item_picker(cx, spec.label, &options, add, value);
-        if let Some(made) = take_made(cx) {
-            value.push(ItemRef::parse(&made));
-            changed = true;
-        }
-        let label = format!("{} by name", spec.label);
-        let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
-        changed |= widgets::pair_frame(cx.ui(), theme, |ui| {
-            let variables = widgets::Variables {
-                names: &names,
-                theme,
-            };
-            let items: Vec<String> = options.iter().map(|option| option.wire.clone()).collect();
-            let offers = widgets::Offers::Items(variables, &items);
-            let hint = "Add item or {variable}\u{2026}";
-            widgets::list_entry(ui, &label, hint, value, offers, parse, ItemRef::eq)
-        })
-        .inner;
+    let kind = EntityKind::Of(ProgramEntityKind::Item);
+    let options = cx.ref_options(kind);
+    let held = value.iter().rev().find_map(|held| match held {
+        ItemRef::Item(target) => Some(target.item.program.as_str()),
+        ItemRef::Var(_) | ItemRef::Malformed(_) => None,
     });
-    changed
+    let add = make_option(cx, kind, held);
+    let picked = item_picker(cx, (spec.label, false), &options, add, value);
+    let made = take_made(cx).map(|made| ItemRef::parse(&made));
+    picked | made.map(|made| value.push(made)).is_some()
 }
 
 fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Key>) -> bool {

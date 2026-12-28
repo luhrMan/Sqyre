@@ -18,10 +18,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Alignment
 
 - Every field is its icon and name, then one bordered pair around its value; which fields show their icon alone, and how the names line up, is in [layout.md](layout.md). The problem mark stands after the pair. Trailing icon buttons stay inside the same pair.
-- An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have, an items field the items by name.
+- An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have.
 - A keys field leads its row with that field's icon and name, then each key as its own pair, then the field's add picker. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs and the picker sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
 - The picker of a field that holds a key or keys has the red record circle at its top right, where another picker has its **+** ([lists.md](lists.md)). It closes the picker and records ([recording-input.md](recording-input.md)); nothing beside the field does. The panic key's setting keeps its Record key button, as it has no picker until that is pressed.
-- An items field leads with that field's icon and name, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them, and under its name, its items show only as icons, in cells of the item grid ([lists.md](lists.md)) as wide as the form; a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
+- An items field leads with that field's icon and name, then the field's picker, the one way to add to it. A `{variable}`, or a reference that names no item, is not typed there: one a macro already holds, or its YAML names, stays until it is dropped. Under the picker, and under its name, its items show only as icons, in cells of the item grid ([lists.md](lists.md)) as wide as the form; a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
 
 ### Checks
 
@@ -67,8 +67,6 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_macros_tags_suggest_those_of_other_macros`
 - the one where macros have the tags "Farm/Raid" and "Farm / Raids", and "farm / raid" is typed into another's tags → it is the whole tag Farm/Raid, so nothing is suggested and Enter adds it
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_whole_tag_spelled_another_way_is_not_completed`
-- the one where "ro" is typed into an Image Search's items by name → Game~Rope is suggested, and picking it adds it, after which it is suggested no more
-  `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_box_suggests_the_items_by_name`
 - the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
   `Test: crates/sqyre-app/src/data/draft/tests.rs::enter_adds_each_of_a_programs_tags`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
@@ -158,9 +156,9 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/view/summary/tests.rs::an_empty_list_reads_not_set_or_is_left_out`
 - the one where an Image Search's Items picker is open over Bag and Rope, and Bag, Rope and Bag again are clicked → the grid stays open throughout, and only Rope is picked
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_is_a_grid_that_toggles_and_stays_open`
-- the one where an Image Search holds twelve items in a narrow, a middling and a wide panel → their icons start at the form's left edge and fill its rows, and the entry box stands beside the picker
+- the one where an Image Search holds twelve items in a narrow, a middling and a wide panel → their icons start at the form's left edge and fill its rows, and the field has its picker and no entry box
   `Test: crates/sqyre-ui/src/test.rs::held_items_fill_the_width_of_their_form`
-- the one where an Image Search holds Bag, `{loot}` and an item that is gone → Bag is an icon and the others are chips, a click on each drops it, and typing `{loot}` adds it again
+- the one where an Image Search holds Bag, `{loot}` and an item that is gone → Bag is an icon and the others are chips, a click on each drops it
   `Test: crates/sqyre-app/src/data/lists/tests.rs::a_click_on_a_target_drops_it_and_a_variable_is_a_chip`
 - the one where an overlay button shows while Gem is on screen → its form shows Gem's icon, and none of the selected action's items
   `Test: crates/sqyre-app/src/data/draft/tests.rs::an_overlay_buttons_items_are_icons`

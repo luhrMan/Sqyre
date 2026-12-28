@@ -401,16 +401,18 @@ pub(crate) fn picker_frameless(
 }
 
 /// [`picker`] of several: its options are an icon grid that stays open,
-/// those `selected` lit. Returns the option picked, to add or remove.
+/// those `selected` lit. `framed` is off inside a field's pair. Returns the
+/// option picked, to add or remove.
 pub(crate) fn grid_picker<'o>(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     label: &str,
     options: &'o [RefOption],
     add: Option<AddOption<'_>>,
+    framed: bool,
     selected: impl Fn(&RefOption) -> bool,
 ) -> Option<&'o RefOption> {
-    let anchor = picker_button(ui, label, "Pick\u{2026}", true);
+    let anchor = picker_button(ui, label, "Pick\u{2026}", framed);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
     let asked = Cell::new(None);
