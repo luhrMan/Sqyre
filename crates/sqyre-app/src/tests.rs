@@ -4,7 +4,9 @@ mod edits;
 
 use std::sync::Arc;
 
-use sqyre_domain::{kind, ActionKind, CoordRef, EntityName, ItemRef, MacroMeta, NameKey};
+use sqyre_domain::{
+    kind, Action, ActionKind, ActionType, CoordRef, EntityName, ItemRef, MacroMeta, NameKey,
+};
 use sqyre_persist::{DataDir, LibraryHandle, Op};
 use sqyre_ports::{Tray, TrayCommand};
 use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, SortDir};
@@ -460,10 +462,10 @@ fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
     assert!(status[0][2] <= undo[0], "{status:?} before {undo:?}");
 }
 
-/// A problem at a deep action marks its tree ancestors and its
-/// macro's list row; clearing it unmarks both (I17).
+/// A problem at an action marks its tree row, not the macro's list row, which
+/// has only the macro's own; clearing them unmarks both (I17).
 #[test]
-fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
+fn a_problem_marks_the_nearest_row_that_shows() {
     let (mut app, _dir, macro_id, action_id) = app_with_macro();
     // An action that can run has no mark of its own.
     edit_action(&mut app, |action| {
@@ -485,26 +487,14 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
         .error(Path::macro_(macro_id), "cannot run");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    let state = harness.state_mut();
-    let flagged = macros_view(state)
-        .rows
-        .iter()
-        .filter(|r| r.problem.is_some())
-        .count();
-    assert!(
-        flagged >= 2,
-        "the action row and its ancestors are marked ({flagged})"
-    );
-    assert!(
-        macro_rows(state).iter().any(|row| matches!(
-            row,
-            MacroListRow::Macro { id, problem: Some(_), .. } if *id == macro_id
-        )),
-        "the macro's list row is marked"
-    );
-    assert!(
-        harness.rects_containing("Error: bad blur").len() >= 2,
-        "the marks render in the tree"
+    let rows = macros_view(harness.state_mut()).rows.iter();
+    let marked = rows.filter(|row| row.problem.is_some());
+    let marked: Vec<_> = marked.map(|row| row.node.owner()).collect();
+    assert_eq!(marked, [action_id]);
+    assert_eq!(
+        harness.label_rects("Error: bad blur").len(),
+        1,
+        "once in the tree; the status line lists it with the other"
     );
     // The mark follows the row's name, not in it, and its own tip says
     // each reason.
@@ -516,7 +506,7 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
             MacroListRow::Group { .. } | MacroListRow::Broken { .. } => None,
         })
         .expect("the list row's mark");
-    assert!(rows_mark.text().contains("Error: cannot run"));
+    assert_eq!(rows_mark.text(), "Error: cannot run");
     let before = harness.label_rects(rows_mark.text()).len();
     harness.hover_label(rows_mark.text());
     harness.run();
@@ -557,6 +547,44 @@ fn problems_roll_up_to_tree_ancestors_and_the_list_row() {
             .all(|r| r.problem.is_none()),
         "clearing the problems unmarks the tree"
     );
+}
+
+/// Closing a row in the tree puts what is wrong below it on that row, and
+/// opening it takes that off again (`lists.md`).
+#[test]
+fn a_closed_tree_row_is_marked_for_what_it_hides() {
+    let (mut app, _dir, _, find) = app_with_macro();
+    let place = sqyre_persist::InTree {
+        parent: sqyre_domain::TreeNodeRef::Action(find),
+        slot: sqyre_domain::InsertSlot::Last,
+    };
+    let wait = Action::blank(ActionType::Wait);
+    let insert = Op::create::<Action>(place, wait);
+    assert!(app.core.commit(vec![insert], &Path::root()));
+    app.refresh_derived();
+    let wait = macros_view(&mut app).rows[2].node.owner();
+    app.core.report.error(Path::action(wait), "too long");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let label = "Image Search: Find";
+    let row = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let row = harness.label_rect(label).expect("the Image Search's row");
+        (row[1], row[3])
+    };
+    let on_row = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let (top, bottom) = row(harness);
+        let marks = harness.rects_containing("too long");
+        let mut middles = marks.iter().map(|mark| (mark[1] + mark[3]) / 2.0);
+        middles.any(|y| (top..=bottom).contains(&y))
+    };
+    assert!(!on_row(&harness), "the Wait's own row has it");
+    for (hidden, why) in [(true, "closed"), (false, "open again")] {
+        let at = harness.label_rect(label).expect("the row");
+        // The row's arrow, before its type's icon.
+        harness.click_at([at[0] - 33.0, (at[1] + at[3]) / 2.0]);
+        harness.run_steps(3);
+        assert_eq!(on_row(&harness), hidden, "{why}");
+    }
 }
 
 /// Warnings dismiss from the status line; errors stay.

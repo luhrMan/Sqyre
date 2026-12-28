@@ -246,7 +246,10 @@ impl MacroPage {
 
     /// Mark the list and the tree with the problems at their rows.
     pub(crate) fn mark_problems(&mut self, core: &Core) {
-        self.list.mark_problems(core);
+        // The tree marks what is wrong with the actions it shows.
+        let in_tree = self.selection.loaded;
+        let in_tree = in_tree.filter(|_| self.shows(MacroCenterKind::Tree));
+        self.list.mark_problems(core, in_tree);
         self.actions.mark_problems(core);
     }
 

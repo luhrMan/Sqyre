@@ -190,11 +190,14 @@ pub enum MacroListRow {
         /// The header's hotkey switch; none on a group that holds only
         /// macros that do not load.
         hotkeys: Option<HotkeySwitch>,
+        /// What is wrong with the macros it hides while it is closed.
+        problem: Option<ProblemMark>,
     },
     Macro {
         id: EntityId<kind::Macro>,
         name: String,
-        /// Why it cannot run, and what was reported at it.
+        /// Why it cannot run and what was reported at it, unless that is
+        /// marked nearer to it.
         problem: Option<ProblemMark>,
         depth: usize,
     },
@@ -304,6 +307,7 @@ impl View for MacroListView<'_> {
                     collapsed,
                     icons,
                     hotkeys,
+                    problem,
                 } => GroupedListRow {
                     switch: hotkeys.as_ref().map(|switch| switch.button(label)),
                     id: MacroListNode::Group(key.clone()),
@@ -312,7 +316,7 @@ impl View for MacroListView<'_> {
                     count: Some(*count),
                     group: true,
                     open: !collapsed,
-                    problem: None,
+                    problem: problem.clone(),
                     menu: None,
                     icons: icons.clone(),
                     compact: self.compact_headers,

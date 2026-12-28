@@ -18,7 +18,7 @@ use sqyre_ui::{Command, Path, Problem, ProblemMark, TreeMove, TreeNode, TreeRow}
 use sqyre_validate::{FieldWarning, ValidateError, VariableWarnings};
 
 use super::{macro_in, saved_problems, warning_at, MacroId};
-use crate::core::{Core, Report};
+use crate::core::{Core, MarkedFrom, Report};
 use crate::draft_slot::DraftSlot;
 use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
@@ -50,9 +50,8 @@ struct Open {
     /// The action whose row stands for each action that has none, for being
     /// inside a hidden Else.
     hidden_in: HashMap<ActionId, ActionId>,
-    /// The problems generation the marks of `rows` are from, once they
-    /// have any.
-    marked: Option<u64>,
+    /// What the marks of `rows` are from, once they have any.
+    marked: Option<MarkedFrom>,
     /// Where a paste asked for in one of the tree's menus goes, till it
     /// comes.
     paste_at: Option<PasteAt>,
@@ -206,8 +205,9 @@ impl Actions {
         }
     }
 
-    /// Mark the rows with the problems at their actions, on any field of
-    /// them and below them (I17), when those changed or the rows are new.
+    /// Mark the rows with the problems at their actions and on any field of
+    /// them, but those that the open form marks (I17), when those changed or
+    /// the rows are new.
     pub(super) fn mark_problems(&mut self, core: &Core) {
         /// Mark the row at `pos` and every row below it, its Else and
         /// that one's included; what it is marked with.
@@ -227,16 +227,17 @@ impl Actions {
                 .filter(|(at, _)| Some(*at) == action)
                 .map(|(_, problem)| *problem)
                 .collect();
+            rows[index].problem = ProblemMark::of(here.iter().copied());
             while rows.get(*pos).is_some_and(|row| {
                 row.depth > depth || (action.is_some() && row.depth == depth && row.continues())
             }) {
                 here.extend(mark_row(rows, problems, pos));
             }
-            rows[index].problem = ProblemMark::of(here.iter().copied());
+            rows[index].closed_problem = ProblemMark::of(here.iter().copied());
             here
         }
         let problems = core.report.problems.lock();
-        let generation = Some(problems.generation());
+        let generation = Some(MarkedFrom::now(core, &problems));
         if self.open.marked == generation {
             return;
         }
@@ -250,6 +251,7 @@ impl Actions {
         let of_actions: Vec<(ActionId, &Problem)> = saved
             .iter()
             .chain(problems.iter())
+            .filter(|problem| !core.cx.is_field_marked(&problem.scope))
             .filter_map(|problem| {
                 let id = problem.scope.action_id()?;
                 Some((hidden_in.get(&id).copied().unwrap_or(id), problem))

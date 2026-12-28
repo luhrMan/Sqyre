@@ -94,10 +94,12 @@ pub struct TreeRow {
     pub depth: usize,
     pub disabled: bool,
     pub is_dir: bool,
-    /// The problems at this row's action or below it (I17: the
-    /// mark rolls up the tree). Derived by the app per problems
-    /// generation, never computed by the walk.
+    /// The problems at this row's action that no field on show marks
+    /// (I17). Derived by the app, never computed by the walk.
     pub problem: Option<crate::ProblemMark>,
+    /// Those and the ones on the rows that closing this one hides: its
+    /// mark while it is closed.
+    pub closed_problem: Option<crate::ProblemMark>,
     /// The row's action has an Else branch (its menu offers
     /// "Add else" while the branch is hidden).
     pub has_else: bool,
@@ -339,6 +341,7 @@ impl Rows {
     fn label_ui(
         &self,
         row: &TreeRow,
+        open: bool,
         tree_focused: bool,
     ) -> impl FnMut(&mut egui::Ui, &mut Rest<'_>) {
         let icon = row.icon.clone();
@@ -348,7 +351,11 @@ impl Rows {
         let pastels = self.pastels;
         let text = self.text_color;
         let disabled = row.disabled;
-        let problem = row.problem.clone();
+        let problem = if open {
+            row.problem.clone()
+        } else {
+            row.closed_problem.clone()
+        };
         let node = row.node;
         let menu_lines = row_menu_lines(row, self.blocked);
         let is_selected = self.selected == Some(node);
@@ -665,6 +672,14 @@ pub(crate) struct ShellRow<Id> {
     pub guide: Color,
 }
 
+impl<Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static> ShellRow<Id> {
+    /// Whether the row is open, by the view's `state` where the caller does
+    /// not say.
+    fn is_open(&self, state: &TreeViewState<Id>) -> bool {
+        self.open.or(state.is_open(&self.id)).unwrap_or(true)
+    }
+}
+
 /// What one shell frame produced: the selected selectable row, the
 /// dirs opened or closed, and the raw drag actions for the caller
 /// that allows drag-and-drop to map.
@@ -740,10 +755,6 @@ where
         .map(|(index, row)| (row.id.clone(), index))
         .collect();
     let selectable = |node: &Id| by_id.get(node).is_some_and(|&index| rows[index].selectable);
-    let open_of = |state: &TreeViewState<Id>, row: &ShellRow<Id>| {
-        row.open
-            .unwrap_or_else(|| state.is_open(&row.id).unwrap_or(true))
-    };
     let mut outcome = ShellOutcome {
         selected: Vec::new(),
         toggled: Vec::new(),
@@ -786,7 +797,7 @@ where
                 crate::view::take_key(&mut i.events, egui::Key::ArrowDown);
                 crate::view::take_key(&mut i.events, egui::Key::ArrowUp);
             });
-            let visible = visible_selectable(rows, &|row| open_of(&state, row));
+            let visible = visible_selectable(rows, &|row| row.is_open(&state));
             let current = main
                 .and_then(|sel| visible.iter().position(|node| node == sel))
                 .or_else(|| {
@@ -811,7 +822,7 @@ where
         .id_salt(id)
         .auto_shrink([false, false]);
     if let Some(target) = &reveal {
-        let visible_index = visible_rows(rows, &|row| open_of(&state, row))
+        let visible_index = visible_rows(rows, &|row| row.is_open(&state))
             .iter()
             .position(|&index| &rows[index].id == target);
         if let Some(visible_index) = visible_index {
@@ -840,7 +851,7 @@ where
         // The guides are the shell's own: the view draws every
         // level's in one colour.
         let origin = ui.cursor().min;
-        let shown = visible_rows(rows, &|row| open_of(&state, row));
+        let shown = visible_rows(rows, &|row| row.is_open(&state));
         let height = shown.len() as f32 * stride;
         // The view fills a panel taller than this, so only one that the
         // rows fill scrolls for it.
@@ -1251,9 +1262,7 @@ pub(crate) fn tree_view(
         .collect();
     let state =
         TreeViewState::<TreeNode>::load(ui, ui.make_persistent_id(path)).unwrap_or_default();
-    let shown = visible_rows(&shell_rows, &|row| {
-        row.open.or(state.is_open(&row.id)).unwrap_or(true)
-    });
+    let shown = visible_rows(&shell_rows, &|row| row.is_open(&state));
     view.marks = run_marks(rows, &shown, run);
     let running = run
         .running
@@ -1281,7 +1290,8 @@ pub(crate) fn tree_view(
             if let Some(part) = view.marks.get(&index) {
                 paint_mark(ui, *part, view.success_color);
             }
-            let mut label = view.label_ui(&rows[index], tree_focused);
+            let open = shell_rows[index].is_open(&state);
+            let mut label = view.label_ui(&rows[index], open, tree_focused);
             label(ui, rest);
         },
     );
@@ -1428,6 +1438,7 @@ pub(crate) fn tree_row(
         disabled: false,
         is_dir,
         problem: None,
+        closed_problem: None,
         has_else: false,
         else_visible: false,
         pills: Vec::new(),

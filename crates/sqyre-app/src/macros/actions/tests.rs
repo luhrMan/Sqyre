@@ -1853,12 +1853,21 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
             "the warning stays on the saved field"
         );
     }
-    let rows = macros_view(harness.state_mut()).rows;
-    let marked = rows.iter().filter(|row| {
-        let mark = row.problem.as_ref();
-        mark.is_some_and(|m| m.severity() == Severity::Warning && m.text().contains("missing"))
-    });
-    assert_eq!(marked.count(), 2, "the action's row and the root's warn");
+    let rows_that_warn = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let rows = macros_view(harness.state_mut()).rows.iter();
+        let marked = rows.filter(|row| {
+            let mark = row.problem.as_ref();
+            mark.is_some_and(|m| m.severity() == Severity::Warning && m.text().contains("missing"))
+        });
+        marked.map(|row| row.node.owner()).collect::<Vec<_>>()
+    };
+    assert_eq!(rows_that_warn(&mut harness), [], "its field has the mark");
+    harness.click_label("Hide right panel");
+    harness.run_steps(3);
+    assert_eq!(rows_that_warn(&mut harness), [action_id]);
+    harness.click_label("Show right panel");
+    harness.run_steps(3);
+    assert_eq!(rows_that_warn(&mut harness), [], "the field is back");
     set_value(&mut harness, "plain text");
     assert!(
         harness
@@ -1873,10 +1882,10 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
     );
 }
 
-/// Every action that keeps its macro from running is marked with why, and so
-/// is each row it is under, but no other (`lists.md`).
+/// Every action that keeps its macro from running is marked with why, and a
+/// row it is under only while that is closed (`lists.md`).
 #[test]
-fn each_action_that_keeps_its_macro_from_running_is_marked_with_its_ancestors() {
+fn each_action_that_keeps_its_macro_from_running_is_marked_where_it_shows() {
     let (mut app, _dir, macro_id, _) = app_with_macro();
     let mut search = Action::blank(ActionType::Ocr);
     let then = search.children_mut().expect("then");
@@ -1895,18 +1904,24 @@ fn each_action_that_keeps_its_macro_from_running_is_marked_with_its_ancestors() 
 
     let library = app.core.library.handle.library();
     assert!(matches!(library.runnable(macro_id), Some(Err(_))));
-    let marks = |app: &mut SqyreApp| -> Vec<String> {
+    let marks = |app: &mut SqyreApp, open: bool| -> Vec<String> {
         let rows = macros_view(app).rows.iter();
-        let marks = rows.map(|row| row.problem.as_ref().map_or("", |mark| mark.text()));
-        marks.map(str::to_string).collect()
+        let marks = rows.map(|row| match open {
+            true => &row.problem,
+            false => &row.closed_problem,
+        });
+        let texts = marks.map(|mark| mark.as_ref().map_or("", |mark| mark.text()));
+        texts.map(str::to_string).collect()
     };
     let no_area = "Error: Image Search: set Search area";
     let no_point = "Error: Mouse Move: set Point";
     let both = format!("{no_area}\n{no_point}");
     // The root, the Image Search, then the OCR with the Mouse Move it starts
     // with, its Wait, its Else and the Mouse Move in there.
-    let expected = [&both, no_area, no_point, "", "", no_point, no_point];
-    assert_eq!(marks(&mut app), expected);
+    let open = ["", no_area, "", "", "", "", no_point];
+    assert_eq!(marks(&mut app, true), open);
+    let closed = [&both, no_area, no_point, "", "", no_point, no_point];
+    assert_eq!(marks(&mut app, false), closed);
 
     // Hiding the Else leaves the Mouse Move without a row.
     let ocr = macros_view(&mut app).rows[2].node.owner();
@@ -1914,7 +1929,7 @@ fn each_action_that_keeps_its_macro_from_running_is_marked_with_its_ancestors() 
     let actions = &mut app.macros.actions;
     actions.change_row(&mut app.core, ocr, hide, false);
     app.refresh_derived();
-    assert_eq!(marks(&mut app), [&both, no_area, no_point, "", ""]);
+    assert_eq!(marks(&mut app, true), ["", no_area, no_point, "", ""]);
 }
 
 /// What is wrong with an action itself is on its row, not on its Else row.

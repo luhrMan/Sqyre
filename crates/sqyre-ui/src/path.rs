@@ -104,6 +104,11 @@ impl Path {
         self.segments.is_empty()
     }
 
+    /// Whether this path is `around` or goes through it.
+    pub fn is_within(&self, around: &Self) -> bool {
+        self.segments.starts_with(&around.segments)
+    }
+
     /// Whether any step of this path is the field `name`.
     pub fn has_field(&self, name: &str) -> bool {
         self.segments

@@ -87,6 +87,25 @@ impl LibraryData {
     }
 }
 
+/// What the marks on rows depend on beside the rows: they are made again
+/// when it is another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct MarkedFrom {
+    problems: u64,
+    /// The generation of what the fields on show mark.
+    fields: u64,
+}
+
+impl MarkedFrom {
+    /// As it is now, with `problems` being those of `core`.
+    pub(crate) fn now(core: &Core, problems: &Problems) -> Self {
+        Self {
+            problems: problems.generation(),
+            fields: core.cx.field_marks_generation(),
+        }
+    }
+}
+
 impl Core {
     /// Preview and commit `ops` as one step, reporting any refusal or
     /// save failure as a problem at `scope`. Whether the commit landed.

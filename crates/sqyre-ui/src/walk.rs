@@ -293,9 +293,8 @@ fn show_section(
         value.visit_mut(&mut |spec, field| {
             if spec.section == section && is_shown(spec, ignored, advanced) {
                 let path = cx.path().clone();
+                let problem = cx.field_problem(&path.child(Segment::Field(spec.key)));
                 let (ui, mut rest) = cx.split();
-                let at = path.child(Segment::Field(spec.key));
-                let problem = ProblemMark::of(&rest.cx.problems_at(&at));
                 let span = field_span(ui, spec, &field, problem.as_ref());
                 columns.place(ui, span, |ui| {
                     edit_field(&mut rest.at(ui, path), spec, field, problem);

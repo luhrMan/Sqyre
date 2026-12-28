@@ -124,7 +124,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/data/window_picker/tests.rs::window_picker_rows_carry_the_window_icon`
 - the one where bound Game's folder, whose tooltip is /games/farm, is clicked → the revealer receives /games/farm and no problem stands at the row
   `Test: crates/sqyre-app/src/data/window_picker/tests.rs::running_program_folder_reveals_the_bound_path`
-- the one where revealing /games/farm fails → the attempting path is recorded and the failure is a problem at the row, with Game's list row marked too
+- the one where revealing /games/farm fails → the attempting path is recorded and the failure is a problem at the row, and Game's list row is marked instead once another tab shows
   `Test: crates/sqyre-app/src/data/window_picker/tests.rs::running_program_reveal_failure_is_reported_at_the_row`
 - the one where Game's path is the package com.example.game, as Android bindings hold it → the folder is labelled with the package and clicking it hands that package unchanged to the revealer, for its App info screen
   `Test: crates/sqyre-app/src/data/window_picker/tests.rs::running_program_android_package_reveals_as_app_info_path`

@@ -49,7 +49,7 @@ impl RefPicker {
     /// Whether `path` is in the open picker.
     pub(super) fn holds(&self, path: &Path) -> bool {
         let open = self.open.as_ref();
-        open.is_some_and(|open| path.segments().starts_with(open.path.segments()))
+        open.is_some_and(|open| path.is_within(&open.path))
     }
 
     /// What the pick at `path` writes into `form`: the index under the

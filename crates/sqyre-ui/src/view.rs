@@ -7,6 +7,7 @@
 //! after the frame.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey};
@@ -74,6 +75,13 @@ pub trait ViewCx: Send + Sync {
     fn problems_at(&self, path: &Path) -> Vec<Problem> {
         let _ = path;
         Vec::new()
+    }
+
+    /// Take note that a field marks `problems` this frame. Whether one of
+    /// them had no such mark in the last frame.
+    fn mark_at_field(&self, problems: &[Problem]) -> bool {
+        let _ = problems;
+        false
     }
 
     fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
@@ -378,6 +386,7 @@ pub struct FrameCx {
     /// Where the form on show is walked, and the path of what it edits,
     /// which its problems are reported at.
     form_scope: Option<(Path, Path)>,
+    field_marks: FieldMarks,
     /// The selected macro's known variable spellings, for completion.
     variables: Vec<String>,
     /// The items of the open form's items field, as they are grouped.
@@ -389,6 +398,18 @@ pub struct FrameCx {
     /// Locked, not borrowed: the shell takes requests from it through
     /// the `&dyn ViewCx` a frame lends out.
     window: parking_lot::Mutex<WindowCx>,
+}
+
+/// Where the problems are that the fields on show mark. What a field marks
+/// is not marked again on the rows that lead to it (I17).
+#[derive(Default)]
+struct FieldMarks {
+    /// What the frame being drawn has marked so far.
+    drawing: parking_lot::Mutex<HashSet<Path>>,
+    /// What the last frame marked.
+    drawn: HashSet<Path>,
+    /// Bumps when `drawn` changes.
+    generation: u64,
 }
 
 /// What the walk reads that comes from the library alone: rebuilt
@@ -440,6 +461,7 @@ impl FrameCx {
             library: LibraryCx::default(),
             panels: (true, true),
             form_scope: None,
+            field_marks: FieldMarks::default(),
             variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
             monitor_looks: Vec::new(),
@@ -469,6 +491,27 @@ impl FrameCx {
     /// problems reported at the same field of what it edits.
     pub fn set_form_scope(&mut self, scope: Option<(Path, Path)>) {
         self.form_scope = scope;
+    }
+
+    /// Begin a frame: what the fields marked in the last one is what
+    /// [`Self::is_field_marked`] answers from now on.
+    pub fn follow_field_marks(&mut self) {
+        let marks = &mut self.field_marks;
+        let drawn = std::mem::take(marks.drawing.get_mut());
+        if marks.drawn != drawn {
+            marks.drawn = drawn;
+            marks.generation += 1;
+        }
+    }
+
+    /// Whether a field on show marks the problems reported at `scope`.
+    pub fn is_field_marked(&self, scope: &Path) -> bool {
+        self.field_marks.drawn.contains(scope)
+    }
+
+    /// Bumps when [`Self::is_field_marked`] may answer otherwise.
+    pub fn field_marks_generation(&self) -> u64 {
+        self.field_marks.generation
     }
 
     /// Set the selected macro's known variable spellings (the
@@ -561,6 +604,15 @@ impl ViewCx for FrameCx {
             .filter(|p| p.scope == *path || Some(&p.scope) == edited.as_ref())
             .cloned()
             .collect()
+    }
+
+    fn mark_at_field(&self, problems: &[Problem]) -> bool {
+        if problems.is_empty() {
+            return false;
+        }
+        let mut drawing = self.field_marks.drawing.lock();
+        drawing.extend(problems.iter().map(|problem| problem.scope.clone()));
+        problems.iter().any(|p| !self.is_field_marked(&p.scope))
     }
 
     fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
@@ -822,9 +874,15 @@ impl<'a> ShowCx<'a> {
         repaint.apply(self.ui.ctx());
     }
 
-    /// Problems reported exactly at `path`.
-    pub fn problems_at(&self, path: &Path) -> Vec<Problem> {
-        self.cx.problems_at(path)
+    /// The mark that the field at `path` shows beside it, for the problems
+    /// reported exactly there. The rows that lead to the field then go
+    /// without it, from the next frame on.
+    pub(crate) fn field_problem(&self, path: &Path) -> Option<crate::ProblemMark> {
+        let problems = self.cx.problems_at(path);
+        if self.cx.mark_at_field(&problems) {
+            self.repaint(crate::Repaint::Tick);
+        }
+        crate::ProblemMark::of(&problems)
     }
 
     /// Reference options of `kind` for a picker.
@@ -1974,7 +2032,7 @@ impl<'a> ShowCx<'a> {
         icon: Option<ProcessIconView<'_>>,
         picker: Option<&WindowPickerView<'_>>,
     ) -> RunningProgramOutcome {
-        let problem = crate::ProblemMark::of(&self.cx.problems_at(row_path));
+        let problem = self.field_problem(row_path);
         let path = process_path.trim();
         let title = window_title.trim();
         let name = if path.is_empty() {

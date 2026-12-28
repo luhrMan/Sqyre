@@ -530,9 +530,9 @@ impl SqyreApp {
     }
 
     /// Recompute the tree and list problem flags when the problems
-    /// generation moved (I17: a problem marks its path, every tree
-    /// ancestor and its entity's list row). Gated on the generation,
-    /// so a frame without a problems change computes nothing.
+    /// generation moved, or what the fields on show mark did (I17: a
+    /// problem is marked once, at the nearest place that shows). Gated on
+    /// both, so a frame without a change computes nothing.
     fn refresh_problem_flags(&mut self) {
         self.macros.mark_problems(&self.core);
         self.data.mark_problems(&self.core);
@@ -547,6 +547,7 @@ impl SqyreApp {
         // The drafts that the forms opened or dropped.
         self.core.cx.set_ask_before_close(self.any_unsaved());
         // After the forms, which can report problems.
+        self.core.cx.follow_field_marks();
         self.refresh_problem_flags();
         self.data.follow_moved_selection(&mut self.core);
         // The followed selection is what the tools look for.

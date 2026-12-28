@@ -8,7 +8,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Rows
 
-- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A macro's row and its action tree mark the same saved problems, errors and unknown variables alike, whichever macro is selected; only the tree also marks what the open form's unsaved edits bring. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
+- A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A macro's row and its action tree know the same saved problems, errors and unknown variables alike, whichever macro is selected; only the tree also knows what the open form's unsaved edits bring. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
+- **One mark for a problem.** A problem is marked once in the lists, trees and forms on show, at the place nearest to it: its field, else its action's or entity's row, else the outermost closed row that hides that one, else the macro's or program's list row, else the outermost closed group around that. A place is hidden while its row, group, Advanced group, panel, view, tab or page is closed or a search leaves it out, and not while it is only scrolled away. A macro in several groups is marked in the first that shows it. An item's cell has no mark, so its program's row has it. The status line sums up every problem all the same ([shell.md](shell.md)).
 - A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
 - The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows its icon variants, as any tooltip shows images. A cell selects, and opens its row menu, as a row does. The icon variants in an item's form are such a grid too, as tall as its cells, each cell showing its own image.
 - A row or picker option for something with saved images (a program, an item, an icon variant) shows them in its tooltip, each with its size in pixels and as large as a preview of it may be ([layout.md](layout.md)). One without has no such tooltip.
@@ -58,22 +59,26 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
   `Test: crates/sqyre-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
-- the one where an action deep in a macro has a problem → the action row and each of its tree ancestors are marked, and the macro's list row carries the mark too, its tooltip saying each reason
-  `Test: crates/sqyre-app/src/tests.rs::problems_roll_up_to_tree_ancestors_and_the_list_row`
-- the one where Farm cannot run because its Image Search has no search area and a Mouse Move under another action's Else has no point → each of the two rows is marked with its own reason, the Else row and every row above with the reasons below it, and no other row is; with that Else hidden, the action that hides it is marked instead
-  `Test: crates/sqyre-app/src/macros/actions/tests.rs::each_action_that_keeps_its_macro_from_running_is_marked_with_its_ancestors`
+- the one where Farm and one of its actions each have a problem → the action's row has the one and Farm's list row only the other, each tooltip saying its reason
+  `Test: crates/sqyre-app/src/tests.rs::a_problem_marks_the_nearest_row_that_shows`
+- the one where a Wait inside an Image Search has a problem and the Image Search's row is closed → that row is marked, and no longer once it is open again
+  `Test: crates/sqyre-app/src/tests.rs::a_closed_tree_row_is_marked_for_what_it_hides`
+- the one where Barley, in Crops and in Farm/Fields, and Wheat, in Farm/Fields, each have a problem → each is marked once; with Crops and Farm closed, Crops is marked for Barley and Farm for Wheat
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_problem_marks_one_row_of_the_macro_list`
+- the one where Farm cannot run because its Image Search has no search area and a Mouse Move under another action's Else has no point → each of the two rows is marked with its own reason and no other open row is, while the Else row or any row above, when closed, has the reasons below it; with that Else hidden, the action that hides it is marked instead
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::each_action_that_keeps_its_macro_from_running_is_marked_where_it_shows`
   `Test: crates/sqyre-validate/src/lib.rs::action_findings_name_every_failing_action`
 - the one where an action with an Else has a problem of its own → its row is marked and its Else row is not
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_else_row_does_not_take_its_own_actions_problem`
-- the one where a Set names a variable the macro does not know → its row in the tree warns, as its field does
+- the one where a Set names a variable the macro does not know → its field warns, and its row in the tree does instead while the right panel is closed
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
-- the one where Barn's saved action names an unknown variable → Barn's list row warns, also while Farm is selected and after the warnings are dismissed, until a save fixes the action; before it was saved, the row had no mark
-  `Test: crates/sqyre-app/src/macros/list/tests.rs::every_macro_is_marked_with_its_unknown_variables_whichever_is_selected`
+- the one where Barn's saved action names an unknown variable → Barn's list row warns while Farm is selected or the Variables view shows, and the action's row in the tree does instead while that shows, also after the warnings are dismissed, until a save fixes the action; before it was saved, Barn's row had no mark
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_macro_is_marked_with_its_unknown_variables_while_its_tree_does_not_show`
 - the one where a new macro is saved → only it is checked, and what was found in the others stands
   `Test: crates/sqyre-persist/src/history/tests.rs::a_commit_checks_only_the_macros_it_changed`
 - the one where an action of Farm has a problem, and Barn then Farm is selected while the settings cannot be saved → the action's row is marked again
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved`
-- the one where saving point Close fails, and the points are then searched for "close" → its row is still marked
+- the one where saving point Close fails, and the points are then searched for "close" → its row is still marked and its program's is not; a search that leaves Close out marks the program's row
   `Test: crates/sqyre-app/src/data/lists/tests.rs::searching_a_list_keeps_the_problem_marks_of_its_rows`
 - the one where Game has a saved icon → its program list row leads with it (the lookup answers by name in any case), the row keeps its name, and clicking it still selects Game
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_saved_program_icon_reaches_the_program_list_row`

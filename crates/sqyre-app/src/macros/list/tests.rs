@@ -28,11 +28,11 @@ fn sort_toggle_persists_the_choice() {
     assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
 }
 
-/// Every macro is marked with its unknown variables whichever is selected,
-/// and stays so when another is or the warnings are dismissed; a save
-/// changes the marks, an edit not yet saved does not (`lists.md`).
+/// A macro is marked with its unknown variables while its action tree, which
+/// marks them itself, does not show, also after the warnings are dismissed;
+/// a save changes the marks, an edit not yet saved does not (`lists.md`).
 #[test]
-fn every_macro_is_marked_with_its_unknown_variables_whichever_is_selected() {
+fn a_macro_is_marked_with_its_unknown_variables_while_its_tree_does_not_show() {
     let (mut app, _dir) = fixture_app();
     for name in ["Farm", "Barn"] {
         tagged_macro(&mut app, name, &[]);
@@ -75,7 +75,15 @@ fn every_macro_is_marked_with_its_unknown_variables_whichever_is_selected() {
     text(&mut app, "{gone}");
     assert_eq!(marks(&mut app), [], "not saved yet");
     save(&mut app);
+    assert_eq!(marks(&mut app), [], "the tree marks its action");
+    let show = |app: &mut SqyreApp, center: MacroCenterKind| {
+        app.macros.center = center;
+        app.frame();
+    };
+    show(&mut app, MacroCenterKind::Variables);
     assert_eq!(marks(&mut app), std::slice::from_ref(&barn));
+    show(&mut app, MacroCenterKind::Tree);
+    assert_eq!(marks(&mut app), []);
 
     let farm = macro_named(&app, "Farm");
     app.macros.select_macro(&app.core, farm);
@@ -96,15 +104,63 @@ fn every_macro_is_marked_with_its_unknown_variables_whichever_is_selected() {
     app.apply(vec![]);
     app.core.report.problems.lock().dismiss_warnings();
     app.frame();
-    assert_eq!(marks(&mut app), [barn]);
+    assert_eq!(marks(&mut app), []);
     let tree = macros_view(&mut app).rows;
-    assert!(tree.iter().all(|row| row.problem.is_some()), "as the list");
+    let mark = tree[1].problem.as_ref().expect("the action's mark");
+    assert_eq!(mark.text(), barn.1, "as the list said");
 
     let typed = tree[1].node;
     app.macros.select_rows(vec![typed]);
     text(&mut app, "plain");
     save(&mut app);
     assert_eq!(marks(&mut app), []);
+}
+
+/// A closed group is marked for the macros it hides, a macro in several
+/// groups is marked once, and what does not load counts too (`lists.md`).
+#[test]
+fn a_problem_marks_one_row_of_the_macro_list() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barley", &["Crops", "Farm/Fields"]);
+    tagged_macro(&mut app, "Wheat", &["Farm/Fields"]);
+    tagged_macro(&mut app, "Solo", &[]);
+    for (name, problem) in [("Barley", "too dry"), ("Wheat", "too wet")] {
+        let path = Path::macro_(macro_named(&app, name));
+        app.core.report.error(path, problem);
+    }
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let marks = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| -> Vec<(String, String)> {
+        let rows = macro_rows(harness.state_mut()).iter();
+        rows.filter_map(|row| match row {
+            MacroListRow::Group { label, problem, .. } => Some((label, problem.as_ref()?)),
+            MacroListRow::Macro { name, problem, .. } => Some((name, problem.as_ref()?)),
+            MacroListRow::Broken { .. } => None,
+        })
+        .map(|(row, mark)| (row.clone(), mark.text().to_string()))
+        .collect()
+    };
+    let on = |row: &str, text: &str| (row.to_string(), text.to_string());
+    let barley = on("Barley", "Error: too dry");
+    let wheat = on("Wheat", "Error: too wet");
+    assert_eq!(marks(&mut harness), [barley.clone(), wheat.clone()]);
+
+    // Barley still has its row under Farm, open.
+    harness.click_label("Crops (1)");
+    harness.run_steps(2);
+    assert_eq!(marks(&mut harness), [barley, wheat]);
+
+    // With both closed, the first has Barley's; Farm, not Fields inside it,
+    // has Wheat's.
+    harness.click_label("Farm (2)");
+    harness.run_steps(2);
+    let closed = [on("Crops", "Error: too dry"), on("Farm", "Error: too wet")];
+    assert_eq!(marks(&mut harness), closed);
+    assert_eq!(
+        harness.label_rects("Error: too wet").len(),
+        1,
+        "it is drawn"
+    );
 }
 
 /// Empty the search, as its clear button does.

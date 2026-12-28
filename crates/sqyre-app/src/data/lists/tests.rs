@@ -609,7 +609,13 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
     harness.run_steps(2);
     let path = DataSelection::Point(close).path(game);
     assert_eq!(problems_at(harness.state(), &path).len(), 1);
-    // Whether a mark stands in the row of Close, not only in Game's.
+    let on_game = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let rows = data_view(harness.state_mut()).lists.programs.programs;
+        rows.iter().any(
+            |row| matches!(row, ProgramListRow::Loaded { id, problem: Some(_), .. } if *id == game),
+        )
+    };
+    // Whether a mark stands in the row of Close.
     let marked = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let row = harness.label_rect("Close").expect("the row of Close");
         let marks = harness.rects_containing("Error: ");
@@ -627,6 +633,10 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
         "the problem is still there"
     );
     assert!(marked(&harness), "and its row is still marked");
+    assert!(!on_game(&mut harness), "the point's row has it");
+    harness.type_into_text_box("Search points", "nothing like it");
+    harness.run_steps(3);
+    assert!(on_game(&mut harness), "the search hides the point's row");
 }
 
 /// Typing an item's name into an items field's box offers the items it does

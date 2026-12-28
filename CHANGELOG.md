@@ -20,7 +20,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The markers on points and search areas blink, in Sqyre and on the desktop, so they are easier to spot.
 - On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
 - A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
-- Every action that keeps a macro from running, or names an unknown variable, is marked in the action list with the reason, and so are each action it is inside and its macro in the macro list.
+- Every action that keeps a macro from running, or names an unknown variable, is marked with the reason, once: at its field or its row in the action list, or, while that is hidden, at the closed row, macro or group it is in.
 - Right-click the empty space in the action tree, or hold a finger on it, to add an action, paste, undo or redo. What you add or paste there goes to the end of the macro.
 - Undo and Redo say what they did in the toolbar's status line, and their tooltips say what they would do.
 - Search boxes suggest the names in their list as you type.

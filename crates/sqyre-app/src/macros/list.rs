@@ -4,18 +4,18 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use sqyre_domain::{kind, shared_spelling, EntityName, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, ListSort, Op, Retained, Settings, UiSettings};
-use sqyre_ui::{name_matches, Path, Problem, ProblemMark, SortDir};
+use sqyre_ui::{name_matches, Path, Problem, ProblemMark, Problems, SortDir};
 
-use super::{saved_problems, MacroId, Selection};
+use super::{macro_in, saved_problems, MacroId, Selection};
 use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
-use crate::core::{Core, LibraryData};
+use crate::core::{Core, LibraryData, MarkedFrom};
 use crate::name_edit::NameEdit;
 use crate::view::macros::{HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView};
 
@@ -38,11 +38,88 @@ struct Open {
     /// `macros` filtered, grouped by tag path and ordered, with the ones
     /// that do not load.
     rows: Vec<MacroListRow>,
-    /// The problems generation the marks of `rows` are from, once they
-    /// have any.
-    marked: Option<u64>,
+    /// What the marks of `rows` are from, and the macro whose action tree
+    /// showed then, once they have any.
+    marked: Option<(MarkedFrom, Option<MacroId>)>,
     /// The selected macro's name being typed, in its row.
     name: NameEdit<MacroId>,
+}
+
+/// The problems of macro `id` that nothing nearer to them marks: neither a
+/// field on show nor, for the macro `in_tree`, its action tree.
+fn unmarked_problems(
+    core: &Core,
+    reported: &Problems,
+    id: MacroId,
+    in_tree: Option<MacroId>,
+) -> Vec<Problem> {
+    let library = core.library.handle.library();
+    let Some(macro_) = macro_in(library, Some(id)) else {
+        return Vec::new();
+    };
+    let path = Path::macro_(id);
+    let mut found = saved_problems(library, id);
+    if let Some(Err(error)) = library.runnable(id) {
+        // Why an action cannot run is among what is wrong with it.
+        let findings = library.action_findings(id);
+        let of_action =
+            findings.is_some_and(|found| found.errors.iter().any(|(_, of)| *of == **error));
+        if !of_action {
+            found.push(Problem::error(path.clone(), error.to_string()));
+        }
+    }
+    let here = |problem: &&Problem| {
+        let action = problem.scope.action_id();
+        problem.scope == path || action.is_some_and(|id| macro_.root.contains_id(id))
+    };
+    found.extend(reported.iter().filter(here).cloned());
+    found.retain(|problem| {
+        // The root has no row in the tree.
+        let action = problem.scope.action_id();
+        let has_row = in_tree == Some(id) && action.is_some_and(|id| id != macro_.root.id);
+        !has_row && !core.cx.is_field_marked(&problem.scope)
+    });
+    found
+}
+
+/// The row that marks what is wrong with each macro in `rows`, by its place
+/// among them: the macro's first row in no closed group, else the outermost
+/// closed group around its first. A macro has a row for each of its tags.
+fn marking_rows(rows: &[MacroListRow]) -> BTreeMap<usize, usize> {
+    let mut closed: Option<(usize, usize)> = None;
+    let mut marking = BTreeMap::new();
+    let mut first: HashMap<MacroId, (usize, bool)> = HashMap::new();
+    for (at, row) in rows.iter().enumerate() {
+        let (MacroListRow::Group { depth, .. }
+        | MacroListRow::Macro { depth, .. }
+        | MacroListRow::Broken { depth, .. }) = row;
+        closed = closed.filter(|(_, around)| depth > around);
+        let on = closed.map_or(at, |(group, _)| group);
+        match row {
+            MacroListRow::Group { collapsed, .. } => {
+                if *collapsed && closed.is_none() {
+                    closed = Some((at, *depth));
+                }
+            }
+            MacroListRow::Macro { id, .. } => {
+                let shows = closed.is_none();
+                match first.get(id) {
+                    Some((_, true)) => continue,
+                    Some(_) if !shows => continue,
+                    Some((hidden, _)) => {
+                        marking.remove(hidden);
+                    }
+                    None => {}
+                }
+                first.insert(*id, (at, shows));
+                marking.insert(at, on);
+            }
+            MacroListRow::Broken { .. } => {
+                marking.insert(at, on);
+            }
+        }
+    }
+    marking
 }
 
 /// A macro that loads.
@@ -160,7 +237,6 @@ impl MacroList {
     /// commit, a search-row edit and a group toggle, never per frame.
     pub(super) fn rebuild_rows(&mut self, data: &LibraryData) {
         use sqyre_domain::NameKey;
-        use std::collections::BTreeMap;
         struct Node {
             label: String,
             here: Vec<usize>,
@@ -331,6 +407,7 @@ impl MacroList {
                     count: child.count(),
                     collapsed,
                     icons,
+                    problem: None,
                 });
                 // Every row is listed, collapsed or not: the tree
                 // view hides a closed group's subtree, and a filter
@@ -377,6 +454,7 @@ impl MacroList {
                 count: untagged.len() + broken.len(),
                 collapsed: untagged_collapsed,
                 icons: Vec::new(),
+                problem: None,
             });
             for index in untagged {
                 let listed = &self.open.macros[index];
@@ -399,25 +477,39 @@ impl MacroList {
         self.open.marked = None;
     }
 
-    /// Mark the rows with the problems at their macros and at their actions
-    /// as saved (I17), when those changed or the rows are new.
-    pub(super) fn mark_problems(&mut self, core: &Core) {
+    /// Mark the rows with the problems of their macros that nothing nearer
+    /// marks (I17), when those changed or the rows are new. `in_tree` is the
+    /// macro whose action tree shows. A closed group is marked for the
+    /// macros it hides.
+    pub(super) fn mark_problems(&mut self, core: &Core, in_tree: Option<MacroId>) {
         let problems = core.report.problems.lock();
-        let generation = Some(problems.generation());
-        if self.open.marked == generation {
+        let from = Some((MarkedFrom::now(core, &problems), in_tree));
+        if self.open.marked == from {
             return;
         }
-        self.open.marked = generation;
-        let library = core.library.handle.library();
-        for row in &mut self.open.rows {
-            if let MacroListRow::Macro { id, problem, .. } = row {
-                // Why it cannot run stands beside what was reported.
-                let path = Path::macro_(*id);
-                let mut saved = saved_problems(library, *id);
-                if let Some(Err(error)) = library.runnable(*id) {
-                    saved.push(Problem::error(path.clone(), error.to_string()));
+        self.open.marked = from;
+        let rows = &mut self.open.rows;
+        let mut found: HashMap<usize, Vec<Problem>> = HashMap::new();
+        for (at, on) in marking_rows(rows) {
+            let of_row = match &rows[at] {
+                MacroListRow::Macro { id, .. } => unmarked_problems(core, &problems, *id, in_tree),
+                MacroListRow::Broken { name, .. } => {
+                    let library = core.library.handle.library();
+                    let broken = library.broken_macro(&EntityName::new(name.clone()));
+                    let error = broken.map(|b| Problem::error(Path::root(), b.error().to_string()));
+                    error.into_iter().collect()
                 }
-                *problem = ProblemMark::of(saved.iter().chain(problems.at(&path)));
+                MacroListRow::Group { .. } => Vec::new(),
+            };
+            found.entry(on).or_default().extend(of_row);
+        }
+        for (at, row) in rows.iter_mut().enumerate() {
+            match row {
+                MacroListRow::Group { problem, .. } | MacroListRow::Macro { problem, .. } => {
+                    *problem = found.get(&at).and_then(ProblemMark::of);
+                }
+                // Why it does not load never changes.
+                MacroListRow::Broken { .. } => {}
             }
         }
     }

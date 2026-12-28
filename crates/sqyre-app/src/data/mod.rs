@@ -187,7 +187,7 @@ impl DataPage {
 
     /// Mark the lists with the problems at their rows.
     pub(crate) fn mark_problems(&mut self, core: &Core) {
-        self.lists.mark_problems(core);
+        self.lists.mark_problems(core, self.tab);
     }
 
     pub(crate) fn tab(&self) -> DataTab {
