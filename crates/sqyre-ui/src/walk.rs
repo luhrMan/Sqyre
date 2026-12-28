@@ -1471,7 +1471,7 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
                     remove_at = Some(index);
                 }
                 // The fields wrap beside the button, not under it.
-                row.horizontal_wrapped(|cx| show_form_dyn(cx, value.row_mut(index)));
+                row.horizontal(|cx| show_form_dyn(cx, value.row_mut(index)));
             });
         });
     }

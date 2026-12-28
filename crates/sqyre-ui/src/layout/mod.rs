@@ -103,8 +103,14 @@ pub(crate) struct FieldColumns {
     step: f32,
     gap: f32,
     count: usize,
-    /// The first free column of the row being filled.
+    /// The first free column of the row being filled, or how many fields
+    /// an entry's line holds.
     next: usize,
+    /// The right edge of the entry's room, where its line goes on, and how
+    /// far down its fields reach.
+    right: f32,
+    after: f32,
+    bottom: f32,
 }
 
 impl FieldColumns {
@@ -119,6 +125,9 @@ impl FieldColumns {
             gap,
             count: crate::widgets::icon_grid::columns(room.width(), column, gap),
             next: 0,
+            right: room.right(),
+            after: room.left(),
+            bottom: room.top(),
         }
     }
 
@@ -137,14 +146,10 @@ impl FieldColumns {
         span: FieldSpan,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> R {
-        let mut place = ui.available_rect_before_wrap();
         if ui.layout().is_horizontal() {
-            if self.next > 0 && place.width() < span.pair() {
-                ui.end_row();
-            }
-            self.next += 1;
-            return add(ui);
+            return self.place_in_line(ui, span, add);
         }
+        let mut place = ui.available_rect_before_wrap();
         let taken = match span {
             FieldSpan::Columns(pair) => ((pair + self.gap) / self.step).ceil() as usize,
             FieldSpan::Row(_) => self.count,
@@ -167,6 +172,34 @@ impl FieldColumns {
             .layout(egui::Layout::top_down(egui::Align::Min))
             .ui_stack_info(info);
         ui.scope_builder(builder, add).inner
+    }
+
+    /// Show a field after the last one on the entry's line, or on the next
+    /// line, one gap under the pairs of this one.
+    fn place_in_line<R>(
+        &mut self,
+        ui: &mut egui::Ui,
+        span: FieldSpan,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
+        if self.next > 0 && self.right - self.after < span.pair() {
+            self.next = 0;
+            self.top = self.bottom + ui.spacing().item_spacing.y;
+        }
+        if self.next == 0 {
+            self.after = self.left;
+        }
+        self.next += 1;
+        let size = egui::vec2(self.right - self.after, crate::widgets::pair_height(ui));
+        let place = egui::Rect::from_min_size(egui::pos2(self.after, self.top), size);
+        let builder = egui::UiBuilder::new()
+            .max_rect(place)
+            .layout(egui::Layout::left_to_right(egui::Align::Center));
+        let shown = ui.scope_builder(builder, add);
+        let shown_in = shown.response.rect;
+        self.after = shown_in.right() + self.gap;
+        self.bottom = self.bottom.max(shown_in.bottom());
+        shown.inner
     }
 }
 
