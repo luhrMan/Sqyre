@@ -1215,6 +1215,7 @@ impl App for SqyreApp {
 
     fn exit(&mut self) {
         self.end_run_for_good();
+        macros::temporary::clear_unused(&mut self.core.library, &self.core.settings.value);
         self.core.settings.file().write_now();
     }
 }

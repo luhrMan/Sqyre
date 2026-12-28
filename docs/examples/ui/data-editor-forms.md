@@ -82,6 +82,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - Screen Cap lists the program's search areas. Selecting one takes its picture, and Take again takes it anew. Picking two corners on the screen makes a Temporary search area and selects it.
 - Save picture keeps the picture as a file in the data folder, named by the time and the typed name; two pictures never share a file. The folder button opens where they are.
 - New item from picture makes an item in the selected program with the picture as its Original icon, as one undo step.
+- While something in the Temporary program is selected, New and New item from picture make theirs in the program selected before it. A tab that does not list the selected thing shows that program, and so does the page once the thing is gone.
 - A search area with a variable for an edge has no place here: that is said, and no picture is taken.
 
 ### Match Check
@@ -259,8 +260,10 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/data/tools/tests.rs::a_picture_is_saved_beside_the_data`
 - the one where two pictures named "a/b: c" are saved in one second → both are kept, under a name a file can have  
   `Test: crates/sqyre-persist/src/dirs.rs::a_screen_cap_keeps_every_picture_under_a_name_a_file_can_have`
-- the one where an item is made of the picture → it has one variant, Original, and one undo takes the item back  
+- the one where Game is selected, an area is picked and an item is made of the picture → the item is in Game with one variant, Original, and one undo takes it back  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::an_item_made_of_a_picture_is_one_undo_step`
+- the one where Game is selected and an area is picked, then a search area is made on the Search Areas tab, the Items tab is opened, or the pick is undone → each time Game is selected  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::a_new_entity_after_a_pick_goes_in_the_program_selected_before`
 
 ### Match Check
 

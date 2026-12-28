@@ -336,7 +336,7 @@ impl ScreenCap {
     /// Make an item of the picture: its Original icon, in one step.
     fn make_item(&mut self, core: &mut Core, gate: &Gate, selection: &Selection) {
         let library = core.library.handle.library();
-        let program = selection.program;
+        let program = selection.makes_in();
         let target = program.and_then(|id| library.target(id));
         let (Some(shot), Some(target)) = (&self.shot, target) else {
             return;

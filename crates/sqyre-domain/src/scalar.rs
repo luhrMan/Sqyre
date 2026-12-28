@@ -143,7 +143,8 @@ pub const QUICK_ACCESS_HUB_NAME: &str = "Quick Access Hub";
 /// hub button's locked face).
 pub const QUICK_ACCESS_HUB_ICON: &str = "sqyre-brand";
 
-/// Scratch program for macro-recording temp points; overwritten each recording.
+/// Program holding the points and search areas that recordings and screen
+/// picks make; closing the app removes the ones nothing names.
 pub const TEMPORARY_PROGRAM: &str = "temporary";
 
 /// The icon variant every item starts with: its first image.
