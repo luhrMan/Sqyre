@@ -5,13 +5,13 @@
 //! gather in one Advanced block, whose title counts those that differ
 //! from a new value's; every edit emits `Edited`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::num::NonZeroU32;
 
 use sqyre_domain::{
     kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
     FieldMut, FieldRef, FieldSpec, ItemRef, Key, KeyedRows, MonitorSlot, NameKey, NumberMut,
-    ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
+    NumberRef, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
 };
 use sqyre_ports::Monitor;
 use sqyre_theme::Size;
@@ -58,7 +58,10 @@ impl ShowCx<'_> {
         help: &str,
         edit: impl FnOnce(&mut ShowCx<'_>) -> R,
     ) -> R {
-        form_pair(self, label, help, None, edit)
+        let names = self.names;
+        let ui = self.ui();
+        let names = names.beside(ui, lone_pair(ui));
+        self.sharing(names, |cx| form_pair(cx, label, help, None, edit))
     }
 
     /// The cells of the search area `value` names (the walk's cell
@@ -151,14 +154,10 @@ impl ShowCx<'_> {
         value: &dyn Visit,
         part: FormPart,
     ) -> FieldNames {
-        let ignored = ignored_keys(value);
-        let mut column = NameColumn::new(self.ui());
-        for name in beside {
-            let ui = self.ui();
-            column.add(ui, name, least_text_pair(ui), 0.0);
-        }
-        column.add_form(self.ui(), value, &ignored, part, 0.0);
-        column.names()
+        let ui = self.ui();
+        let pair = lone_pair(ui);
+        let beside = beside.iter().map(|name| (*name, pair));
+        names_with(ui, beside, value, part)
     }
 
     /// Run `f` with its fields' names in the column `names`.
@@ -182,10 +181,24 @@ pub enum FieldNames {
     Column(f32),
     /// Beside its icon, in a column of its own: no form holds the field.
     Own,
-    /// On a line above the value: the panel is too narrow for a column.
+    /// On a line above the value, which does not fit beside it.
     Above,
     /// On the icon's tooltip alone.
     IconOnly,
+}
+
+impl FieldNames {
+    /// How a field shown next in `ui` shows its name, when its pair is
+    /// `pair` wide, its icon outside it: above where that does not fit
+    /// beside the column. The form's other names stay in theirs.
+    fn beside(self, ui: &egui::Ui, pair: f32) -> Self {
+        let right = ui.available_rect_before_wrap().right();
+        let slack = sqyre_theme::Line::Hairline.width();
+        match self {
+            Self::Column(values) if values + pair > right + slack => Self::Above,
+            names => names,
+        }
+    }
 }
 
 /// Which of a form's fields are shown.
@@ -200,8 +213,9 @@ pub enum FormPart {
 /// closed Advanced too, so opening that moves nothing.
 struct NameColumn {
     left: f32,
-    /// How far right the values start at most, so the narrowest pair fits.
-    most: f32,
+    /// How far right the values start at most, for each field's pair to
+    /// fit beside its name.
+    most: Vec<f32>,
     /// How far right the names measured so far reach.
     reach: f32,
     /// How far right they reach at least, broken between words.
@@ -212,7 +226,7 @@ impl NameColumn {
     fn new(ui: &egui::Ui) -> Self {
         Self {
             left: ui.available_rect_before_wrap().left(),
-            most: f32::INFINITY,
+            most: Vec::new(),
             reach: 0.0,
             least: 0.0,
         }
@@ -232,7 +246,7 @@ impl NameColumn {
         self.reach = self.reach.max(reach(whole));
         self.least = self.least.max(reach(word));
         let right = ui.available_rect_before_wrap().right() - inset;
-        self.most = self.most.min(right - pair);
+        self.most.push(right - pair);
     }
 
     /// Hold the names `part` of `value`'s form shows in this column.
@@ -278,38 +292,50 @@ impl NameColumn {
                 FieldRef::Rows(_) | FieldRef::Keyed(_) | FieldRef::Action(_) => return,
                 _ => None,
             };
-            self.add(ui, spec.label, least_pair(ui, spec), inset);
+            let pair = FieldSpan::of(ui, spec, &field, None).pair();
+            self.add(ui, spec.label, beside_name(ui, pair), inset);
             if let Some(inner) = inner {
                 self.add_form(ui, inner, &ignored_keys(inner), FormPart::Whole, inset);
             }
         });
     }
 
+    /// The names break between words where that keeps a pair beside them.
+    /// One too wide even then stands under its own name
+    /// ([`FieldNames::beside`]) and moves no other.
     fn names(&self) -> FieldNames {
-        if self.left + self.least > self.most {
-            return FieldNames::Above;
-        }
-        FieldNames::Column((self.left + self.reach).min(self.most))
+        let least = self.left + self.least;
+        let fitting = self.most.iter().copied().filter(|most| *most >= least);
+        FieldNames::Column(fitting.fold(self.left + self.reach, f32::min))
     }
 }
 
-/// How narrow a text field's pair gets, its icon outside it.
-fn least_text_pair(ui: &egui::Ui) -> f32 {
-    widgets::least_pair_width(ui) - widgets::pair_lead_width(ui)
+/// How `part` of `value`'s form shows its names in one column with the
+/// fields `beside` it, each a name and how narrow its pair gets.
+fn names_with<'a>(
+    ui: &egui::Ui,
+    beside: impl Iterator<Item = (&'a str, f32)>,
+    value: &dyn Visit,
+    part: FormPart,
+) -> FieldNames {
+    let mut column = NameColumn::new(ui);
+    for (name, pair) in beside {
+        column.add(ui, name, pair, 0.0);
+    }
+    column.add_form(ui, value, &ignored_keys(value), part, 0.0);
+    column.names()
 }
 
-/// How narrow the pair of `spec`'s field gets, its icon outside it: a
-/// choice does not shrink below its widest label.
-fn least_pair(ui: &egui::Ui, spec: &FieldSpec) -> f32 {
-    let choice = match spec.kind {
-        FieldKind::Enum(choices) => {
-            widgets::choice_width(ui, choices.iter().map(|choice| choice.label))
-        }
-        FieldKind::Monitor => widgets::choice_width(ui, [WIDEST_MONITOR].into_iter()),
-        _ => return least_text_pair(ui),
-    };
-    let pair = widgets::pair_width(ui, choice, 0) - widgets::pair_lead_width(ui);
-    pair.max(least_text_pair(ui))
+/// How wide a pair `width` wide is with its icon outside it, beside the
+/// field's name.
+fn beside_name(ui: &egui::Ui, width: f32) -> f32 {
+    width - widgets::pair_lead_width(ui)
+}
+
+/// How narrow the pair of a field outside any form gets, its icon outside
+/// it: a text box or a choice, with one button at most.
+fn lone_pair(ui: &egui::Ui) -> f32 {
+    beside_name(ui, widgets::pair_width(ui, Size::EditorMin.points(), 1))
 }
 
 /// Run `f` with `part` of `value`'s form's names in one column: the one
@@ -415,91 +441,84 @@ fn show_form_filtered(
 /// The longest text a monitor's field shows (see [`monitor_edit`]).
 const WIDEST_MONITOR: &str = "Monitor 10 (not connected)";
 
-/// How much of a form's width `field` takes (`layout.md`): one that
-/// shows its name a line; of those shown by icon alone, one with a
-/// short value as many columns as hold the widest it gets, and the
-/// problem mark it has; one whose value may be long, or which shows
-/// more below itself, the whole row.
-#[deny(clippy::wildcard_enum_match_arm)]
-fn field_span(
-    ui: &egui::Ui,
-    spec: &FieldSpec,
-    field: &FieldMut<'_>,
-    problem: Option<&ProblemMark>,
-    names: FieldNames,
-) -> FieldSpan {
-    use widgets::{choice_width, number_width, pair_width};
+impl FieldSpan {
+    /// How much of a form's width `field` takes where it shows its icon
+    /// alone (`layout.md`): one with a short value the columns that hold
+    /// the widest it gets, and the problem mark it has; one whose value may
+    /// be long, or which shows more below itself, the whole row.
+    #[deny(clippy::wildcard_enum_match_arm)]
+    fn of(
+        ui: &egui::Ui,
+        spec: &FieldSpec,
+        field: &FieldRef<'_>,
+        problem: Option<&ProblemMark>,
+    ) -> Self {
+        use widgets::{choice_width, number_width, pair_width};
 
-    // A field that shows its name has a line of its own.
-    if names != FieldNames::IconOnly {
-        return FieldSpan::Row;
-    }
-    let mark = widgets::problem_mark::problem_mark_width(ui, problem);
-    let text = Size::EditorMin.points();
-    let toggle = widgets::toggle_width(ui);
-    // An optional number's checkbox, and the gap after it.
-    let set_toggle = toggle + ui.spacing().item_spacing.x;
-    let number = |ui, value: &NumberMut<'_>, range| {
-        let number = number_width(ui, spec, value.get(), range);
-        let before = match value {
-            NumberMut::Int(_)
-            | NumberMut::Float(_)
-            | NumberMut::Byte(_)
-            | NumberMut::Positive(_) => 0.0,
-            NumberMut::OptionalPositive(_) | NumberMut::OptionalFloat(_) => set_toggle,
+        let mark = widgets::problem_mark::problem_mark_width(ui, problem);
+        let text = Size::EditorMin.points();
+        let toggle = widgets::toggle_width(ui);
+        // An optional number's checkbox, and the gap after it.
+        let set_toggle = toggle + ui.spacing().item_spacing.x;
+        let number = |value: &NumberRef, range| {
+            let number = number_width(ui, spec, value.get(), range);
+            let before = match value {
+                NumberRef::Int(_)
+                | NumberRef::Float(_)
+                | NumberRef::Byte(_)
+                | NumberRef::Positive(_) => 0.0,
+                NumberRef::OptionalPositive(_) | NumberRef::OptionalFloat(_) => set_toggle,
+            };
+            Self::Columns(pair_width(ui, before + number, 0) + mark)
         };
-        pair_width(ui, before + number, 0) + mark
-    };
-    let width = match field {
-        // No check is about a yes or no.
-        FieldMut::Bool(_) => pair_width(ui, toggle, 0),
-        FieldMut::OptionalBool(_) => pair_width(ui, toggle, 1),
-        FieldMut::Number(value) => number(ui, value, None),
-        FieldMut::Bounded(value, range) => number(ui, value, Some(range)),
-        FieldMut::Positive(value) => {
-            let value = Some(f64::from(value.get()));
-            pair_width(ui, number_width(ui, spec, value, None), 0) + mark
-        }
-        FieldMut::OptionalPositive(value) => {
-            let value = value.map(|value| f64::from(value.get()));
-            pair_width(ui, set_toggle + number_width(ui, spec, value, None), 0) + mark
-        }
         // Text gives way to the mark, and scrolls.
-        FieldMut::NumberExpr(_) | FieldMut::Count(_) => pair_width(ui, text, 0),
-        FieldMut::Color(_) => pair_width(ui, text, 2),
-        FieldMut::FixedColor(_) => pair_width(ui, set_toggle + text, 1),
-        FieldMut::HexColor(_) => pair_width(ui, text, 1),
-        FieldMut::Key(_) | FieldMut::OptionalKey(_) => {
-            let names = Key::ALL.iter().map(|key| key.as_str());
-            pair_width(ui, choice_width(ui, names), 1) + mark
+        let row = |buttons| Self::Row(pair_width(ui, text, buttons));
+        match field {
+            // No check is about a yes or no.
+            FieldRef::Bool(_) => Self::Columns(pair_width(ui, toggle, 0)),
+            FieldRef::OptionalBool(_) => Self::Columns(pair_width(ui, toggle, 1)),
+            FieldRef::Number(value) => number(value, None),
+            FieldRef::Bounded(value, range) => number(value, Some(range)),
+            FieldRef::Positive(value) => number(&NumberRef::Positive(*value), None),
+            FieldRef::OptionalPositive(value) => number(&NumberRef::OptionalPositive(*value), None),
+            FieldRef::NumberExpr(_) | FieldRef::Count(_) => Self::Columns(pair_width(ui, text, 0)),
+            FieldRef::Color(_) => Self::Columns(pair_width(ui, text, 2)),
+            FieldRef::FixedColor(_) => Self::Columns(pair_width(ui, set_toggle + text, 1)),
+            FieldRef::HexColor(_) => Self::Columns(pair_width(ui, text, 1)),
+            FieldRef::Key(_) | FieldRef::OptionalKey(_) => {
+                let names = Key::ALL.iter().map(|key| key.as_str());
+                Self::Columns(pair_width(ui, choice_width(ui, names), 1) + mark)
+            }
+            FieldRef::Monitor(_) => {
+                let widest = choice_width(ui, [WIDEST_MONITOR].into_iter());
+                Self::Columns(pair_width(ui, widest, 0) + mark)
+            }
+            FieldRef::Enum(value) => {
+                let labels = value.choices().iter().map(|choice| choice.label);
+                Self::Columns(pair_width(ui, choice_width(ui, labels), 0) + mark)
+            }
+            FieldRef::Point(_) | FieldRef::Area(_) => row(2),
+            FieldRef::Ref(..) => row(1),
+            FieldRef::OneOf(value) => {
+                let (spec, field) = value.chosen();
+                Self::Row(Self::of(ui, spec, &field, problem).pair())
+            }
+            FieldRef::Toggle(_) => Self::Row(pair_width(ui, toggle, 0)),
+            FieldRef::Text(_)
+            | FieldRef::Name(_)
+            | FieldRef::Output(..)
+            | FieldRef::Value(_)
+            | FieldRef::ItemRefs(_)
+            | FieldRef::Keys(_)
+            | FieldRef::Tags(_)
+            | FieldRef::TagFilters(_)
+            | FieldRef::Rows(_)
+            | FieldRef::Keyed(_)
+            | FieldRef::Nested(_)
+            | FieldRef::Action(_)
+            | FieldRef::Actions(_) => row(0),
         }
-        FieldMut::Monitor(_) => {
-            pair_width(ui, choice_width(ui, [WIDEST_MONITOR].into_iter()), 0) + mark
-        }
-        FieldMut::Enum(value) => {
-            let labels = value.choices().iter().map(|choice| choice.label);
-            pair_width(ui, choice_width(ui, labels), 0) + mark
-        }
-        FieldMut::Text(_)
-        | FieldMut::Name(_)
-        | FieldMut::Output(..)
-        | FieldMut::Value(_)
-        | FieldMut::Ref(..)
-        | FieldMut::Point(_)
-        | FieldMut::Area(_)
-        | FieldMut::ItemRefs(_)
-        | FieldMut::Keys(_)
-        | FieldMut::Tags(_)
-        | FieldMut::TagFilters(_)
-        | FieldMut::Rows(_)
-        | FieldMut::Keyed(_)
-        | FieldMut::Nested(_)
-        | FieldMut::OneOf(_)
-        | FieldMut::Toggle(_)
-        | FieldMut::Action(_)
-        | FieldMut::Actions(_) => return FieldSpan::Row,
-    };
-    FieldSpan::holding(ui, width)
+    }
 }
 
 /// One section's fields in a card under its title, or bare when they
@@ -513,15 +532,31 @@ fn show_section(
 ) {
     let mut fields = |cx: &mut ShowCx<'_>| {
         let mut columns = FieldColumns::new(cx.ui());
-        value.visit_mut(&mut |spec, field| {
+        let mut spans = HashMap::new();
+        value.visit(&mut |spec, field| {
             if spec.section == section && is_shown(spec, ignored, advanced) {
+                let problem = cx.field_problem(&cx.child_path(Segment::Field(spec.key)));
+                let span = FieldSpan::of(cx.ui(), spec, &field, problem.as_ref());
+                spans.insert(spec.key, (span, problem));
+            }
+        });
+        value.visit_mut(&mut |spec, field| {
+            if let Some((span, problem)) = spans.remove(spec.key) {
                 let path = cx.path().clone();
-                let problem = cx.field_problem(&path.child(Segment::Field(spec.key)));
                 let (ui, mut rest) = cx.split();
                 if spec.icon_only {
                     rest.names = FieldNames::IconOnly;
                 }
-                let span = field_span(ui, spec, &field, problem.as_ref(), rest.names);
+                // A field that shows its name has a line of its own.
+                let span = match rest.names {
+                    FieldNames::IconOnly => span,
+                    _ => FieldSpan::Row(span.pair()),
+                };
+                // A nested group's name is its heading; its fields decide
+                // for themselves.
+                if !matches!(field, FieldMut::Nested(_)) {
+                    rest.names = rest.names.beside(ui, beside_name(ui, span.pair()));
+                }
                 columns.place(ui, span, |ui| {
                     edit_field(&mut rest.at(ui, path), spec, field, problem);
                 });
@@ -554,14 +589,19 @@ fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) {
     // hidden (`action-tree.md`).
     let mut on = action.else_folder_visible();
     let else_label = if on { "Else" } else { "Add else" };
-    let mut beside = vec![DISABLED];
-    beside.extend(action.has_else().then_some(else_label));
-    let names = cx.shared_names(&beside, &action.kind, FormPart::Whole);
+    let ui = cx.ui();
+    let flag = widgets::pair_width(ui, widgets::toggle_width(ui), 0);
+    let flag = beside_name(ui, flag);
+    let beside = [Some(DISABLED), action.has_else().then_some(else_label)];
+    let beside = beside.into_iter().flatten().map(|name| (name, flag));
+    let names = names_with(ui, beside, &action.kind, FormPart::Whole);
     cx.sharing(names, |cx| {
         action.kind.visit_mut(&mut |spec, field| {
             if spec.is_name() && shown_or_ignored.insert(spec.key) {
                 let problem = cx.field_problem(&cx.child_path(Segment::Field(spec.key)));
-                edit_field(cx, spec, field, problem);
+                let ui = cx.ui();
+                let names = names.beside(ui, lone_pair(ui));
+                cx.sharing(names, |cx| edit_field(cx, spec, field, problem));
             }
         });
         flag_edit(cx, "disabled", DISABLED, &mut action.flags.disabled);
@@ -627,8 +667,9 @@ fn led<R>(
     let (ui, mut rest) = cx.split();
     if rest.names == FieldNames::Own {
         let mut column = NameColumn::new(ui);
-        column.add(ui, label, least_text_pair(ui), 0.0);
-        rest.names = column.names();
+        let pair = lone_pair(ui);
+        column.add(ui, label, pair, 0.0);
+        rest.names = column.names().beside(ui, pair);
     }
     let theme = rest.theme;
     let gap = ui.spacing().item_spacing.x;

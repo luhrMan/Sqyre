@@ -58,21 +58,22 @@ pub(crate) fn wrapped_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) 
     centred_wrapped_row(ui, add)
 }
 
-/// How much of a form's width a field takes (`layout.md`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// How much of a form's width a field takes (`layout.md`), with how
+/// narrow its pair gets.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum FieldSpan {
-    /// This many columns, beside the small fields around it.
-    Columns(usize),
+    /// The columns that hold its pair, beside the small fields around it.
+    Columns(f32),
     /// The whole row.
-    Row,
+    Row(f32),
 }
 
 impl FieldSpan {
-    /// The columns that hold `width`.
-    pub(crate) fn holding(ui: &egui::Ui, width: f32) -> Self {
-        let gap = ui.spacing().item_spacing.x;
-        let step = sqyre_theme::Size::FieldColumn.points() + gap;
-        Self::Columns(((width + gap) / step).ceil() as usize)
+    /// How narrow the field's pair gets.
+    pub(crate) fn pair(self) -> f32 {
+        match self {
+            Self::Columns(pair) | Self::Row(pair) => pair,
+        }
     }
 }
 
@@ -137,19 +138,15 @@ impl FieldColumns {
     ) -> R {
         let mut place = ui.available_rect_before_wrap();
         if ui.layout().is_horizontal() {
-            let least = match span {
-                FieldSpan::Columns(columns) => self.width_of(columns),
-                FieldSpan::Row => crate::widgets::least_pair_width(ui),
-            };
-            if self.next > 0 && place.width() < least {
+            if self.next > 0 && place.width() < span.pair() {
                 ui.end_row();
             }
             self.next += 1;
             return add(ui);
         }
         let taken = match span {
-            FieldSpan::Columns(columns) => columns,
-            FieldSpan::Row => self.count,
+            FieldSpan::Columns(pair) => ((pair + self.gap) / self.step).ceil() as usize,
+            FieldSpan::Row(_) => self.count,
         };
         if self.next + taken > self.count {
             self.next = 0;

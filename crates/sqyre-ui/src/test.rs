@@ -2775,36 +2775,66 @@ pub(crate) mod tests {
         }
     }
 
-    /// Where a panel has no room for a column of names, each stands on a
-    /// line above its value rather than broken up (`layout.md`).
+    /// The names `form` shows beside one pair, those of its nested groups'
+    /// fields too.
+    fn shown_names(form: &dyn sqyre_domain::Visit, names: &mut Vec<&'static str>) {
+        use sqyre_domain::FieldRef;
+
+        form.visit(&mut |spec, field| match field {
+            FieldRef::Nested(inner) => shown_names(inner, names),
+            // A pair for each entry they hold, or their entries' forms.
+            FieldRef::Keys(_) | FieldRef::Rows(_) | FieldRef::Keyed(_) | FieldRef::Action(_) => {}
+            _ => names.extend((!spec.icon_only).then_some(spec.label)),
+        });
+    }
+
+    /// The names of `form` with no value on their line in a panel `width`
+    /// wide. No value leaves the panel.
+    fn values_under_names(
+        form: Box<dyn sqyre_domain::Visit>,
+        width: f32,
+        shot: Option<&str>,
+    ) -> Vec<&'static str> {
+        let mut names = Vec::new();
+        shown_names(&*form, &mut names);
+        let mut harness = Harness::with_size(TestApp::new(AnyForm(form)), [width, 1200.0]);
+        harness.run_steps(2);
+        harness.open_advanced();
+        if let Some(shot) = shot {
+            harness.audit_shot(shot);
+        }
+        let pairs = pair_frames(&harness);
+        assert!(pairs.iter().all(|pair| pair.right() <= width), "{pairs:?}");
+        names
+            .retain(|name| harness.has_label(name) && field_pair_frames(&harness, name).is_empty());
+        names
+    }
+
+    /// In a panel a little narrower than it starts, every value but the one
+    /// too wide for it stands beside its name (`layout.md`).
     #[test]
-    fn a_name_too_wide_for_its_panel_stands_above_its_value() {
+    fn only_a_value_too_wide_for_its_panel_stands_under_its_name() {
+        let width = sqyre_theme::Size::FormPanel.points() - 10.0;
+        let mut under = Vec::new();
+        for (form_name, form) in widest_forms() {
+            let shot = (form_name == "ImageSearch").then_some("form-start-width");
+            let names = values_under_names(form, width, shot);
+            under.extend(names.into_iter().map(|name| (form_name.clone(), name)));
+        }
+        assert_eq!(under, [("ImageSearch".to_owned(), "Method")]);
+    }
+
+    /// Where a value has no room beside its name it stands on the line
+    /// under it, and the narrower ones stay beside theirs (`layout.md`).
+    #[test]
+    fn a_value_with_no_room_beside_its_name_stands_under_it() {
         use sqyre_domain::{ActionKind, ActionType};
 
-        let mut harness = Harness::with_size(
-            form_app(ActionKind::blank(ActionType::ImageSearch)),
-            [180.0, 2000.0],
-        );
-        harness.run_steps(3);
-        let role = egui::accesskit::Role::Label;
-        let name = harness
-            .inner
-            .query_all_by_role_and_label(role, "Tolerance")
-            .next()
-            .expect("its icon")
-            .rect();
-        let stepper = harness
-            .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::SpinButton, "Tolerance")
-            .next()
-            .expect("its number")
-            .rect();
-        assert!(
-            stepper.top() >= name.bottom(),
-            "{stepper:?} is under {name:?}"
-        );
-        assert!(stepper.right() <= 180.0, "{stepper:?} leaves the panel");
-        harness.audit_shot("form-names-above");
+        let form = Box::new(ActionKind::blank(ActionType::ImageSearch));
+        let under = values_under_names(form, 180.0, Some("form-names-above"));
+        for (name, is_under) in [("Search area", true), ("Tolerance", false), ("Blur", false)] {
+            assert_eq!(under.contains(&name), is_under, "{name}: {under:?}");
+        }
     }
 
     /// A Prompt's questions stand one below the other, and a question's
@@ -2813,7 +2843,7 @@ pub(crate) mod tests {
     fn the_entries_of_a_rows_block_wrap_inside_the_panel() {
         use sqyre_domain::{ActionKind, Prompt, PromptQuestion};
 
-        for (width, lines) in [(260.0, 3), (340.0, 2), (1200.0, 1)] {
+        for (width, lines) in [(200.0, 3), (260.0, 2), (1200.0, 1)] {
             let questions = vec![PromptQuestion::default(); 3];
             let prompt = ActionKind::Prompt(Prompt {
                 questions,

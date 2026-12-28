@@ -76,11 +76,10 @@ pub(crate) fn painted_text(ui: &mut egui::Ui, text: &str) -> egui::Response {
 }
 
 /// The width a pair may take, up to `cap`: in a wrapping row what is left
-/// of the line while a pair with `buttons` icon buttons fits there. Asked
-/// for all of `cap`, egui would start a new line for a narrow pair too.
-fn pair_room(ui: &egui::Ui, buttons: usize, cap: f32) -> f32 {
+/// of the line while a pair `least` wide fits there. Asked for all of
+/// `cap`, egui would start a new line for a narrow pair too.
+fn pair_room(ui: &egui::Ui, least: f32, cap: f32) -> f32 {
     let left = ui.available_size_before_wrap().x;
-    let least = pair_width(ui, sqyre_theme::Size::EditorMin.points(), buttons);
     let room = if left < least {
         ui.available_width()
     } else {
@@ -122,7 +121,11 @@ pub(crate) fn form_pair_frame<R>(
 ) -> R {
     let mark_width = problem_mark::problem_mark_width(ui, mark);
     let cap = pair_cap(ui, FORM_PAIR_BUTTONS);
-    let width = pair_room(ui, FORM_PAIR_BUTTONS, cap + mark_width);
+    // The form has put the field where its own pair fits
+    // ([`crate::layout::FieldColumns::place`]): no pair is narrower than a
+    // checkbox's.
+    let least = pair_width(ui, toggle_width(ui), 0);
+    let width = pair_room(ui, least, cap + mark_width);
     let height = pair_height(ui);
     let row = egui::Layout::left_to_right(egui::Align::Center);
     ui.allocate_ui_with_layout(egui::vec2(width, height), row, |ui| {
@@ -155,7 +158,9 @@ fn pair_frame_buttons<R>(
     buttons: usize,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    let width = pair_room(ui, buttons, pair_cap(ui, buttons));
+    // A text box alone in its frame.
+    let least = pair_width(ui, sqyre_theme::Size::EditorMin.points(), 0) - pair_lead_width(ui);
+    let width = pair_room(ui, least, pair_cap(ui, buttons));
     allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 
@@ -209,12 +214,6 @@ pub(crate) fn pair_width(ui: &egui::Ui, editor: f32, buttons: usize) -> f32 {
 pub(crate) fn pair_lead_width(ui: &egui::Ui) -> f32 {
     pair_width(ui, 0.0, 0)
         - (ui.spacing().item_spacing.x + sqyre_theme::Line::Hairline.width()) * 2.0
-}
-
-/// The narrowest a form field's pair around a text box gets.
-pub(crate) fn least_pair_width(ui: &egui::Ui) -> f32 {
-    let editor = sqyre_theme::Size::EditorMin.points();
-    pair_width(ui, editor, FORM_PAIR_BUTTONS)
 }
 
 /// How wide a checkbox with no words is.
