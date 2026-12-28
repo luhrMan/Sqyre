@@ -868,6 +868,15 @@ pub struct AtlasMember {
 
 impl Unused for AtlasMember {}
 
+impl Default for AtlasMember {
+    fn default() -> Self {
+        Self {
+            target: AtlasTarget::Point(EntityName::default()),
+            enabled: crate::On::value(),
+        }
+    }
+}
+
 /// What an atlas member is: a point or a search area of the program,
 /// written `point: Name` or `searcharea: Name`, since a point and a search
 /// area may share a name.

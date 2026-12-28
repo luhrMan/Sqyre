@@ -14,6 +14,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A colour is typed or picked, wherever it is a field. Its button is a swatch of the colour it holds, or a palette while it holds none (empty, a variable, or text that is no colour), and opens a colour picker over the form, which stays open while colours are tried and writes each into the field. Opening it changes nothing. Picking replaces a variable, and turns on a colour that was off.
 - A field that holds tags is an entry box followed by one pill for each tag ([layout.md](layout.md)), wrapping when the row is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
 - A tag filter field is the same, but its pills say what they do: green with a `+` for a tag it includes, red with a `−` for one it excludes. Clicking a pill turns one into the other; its menu (right-click or Shift+F10) does too, or removes it. A tag is filtered on once: typing it again with the other sign changes its pill. While a tag is typed, the tags items have are offered below the box.
+- A field that holds rows (an If's or a Loop's clauses, a Set's assignments, a For Each Row's sources, a Prompt's questions) shows each row after its own remove button, and a green + under the last row, or under the field's name while there are none. The + adds an empty row at the end.
 
 ### Alignment
 
@@ -60,6 +61,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::every_tags_field_takes_several_tags_as_pills`
 - the one where "+Big Farm", "-holy" and "-big farm" are typed as tag filters → there is one pill for each tag, both excluding; a click on holy includes it, and big farm's menu removes it
   `Test: crates/sqyre-ui/src/test.rs::a_tag_filters_pill_flips_and_its_menu_removes_it`
+- the one where the + of an If's clauses, a Loop's, a Set's assignments, a For Each Row's sources or a Prompt's questions is clicked twice, then the last row's remove → two empty rows are added at the end, with the + under them, then the last one goes
+  `Test: crates/sqyre-ui/src/test.rs::every_rows_field_adds_and_removes_rows`
 - the one where "-ra" is typed as a tag filter and items are tagged "rare" and "Rare" → "Rare" is offered once, and picking it excludes it
   `Test: crates/sqyre-app/src/data/lists/tests.rs::a_tag_filter_offers_the_items_tags`
 - the one where macro Farm has the tag "crops" and macro Barn "crates", and "cr" is typed into Farm's tags → "crates" is suggested and "crops" is not, and picking it adds it

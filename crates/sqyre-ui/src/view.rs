@@ -1107,6 +1107,11 @@ impl<'a> ShowCx<'a> {
         widgets::icon_button_kind(self.ui, &icon, label, kind, self.theme, enabled, tip)
     }
 
+    /// The green `+` that adds to a list, named `label`.
+    pub fn add_button(&mut self, label: &str) -> bool {
+        widgets::list::add_button(self.ui, self.theme, label)
+    }
+
     /// An icon-only toggle tab (a page tab): keeps its frame while
     /// `selected`, and its accessible name says so. `true` when clicked.
     pub fn tab_button(&mut self, icon: ActionIconSpec, label: &str, selected: bool) -> bool {

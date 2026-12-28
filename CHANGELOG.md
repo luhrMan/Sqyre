@@ -99,6 +99,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Fixed
 
+- An If's or a Loop's clauses, a Set's assignments, a For Each Row's sources and a Prompt's questions can be added again: click the + under them.
 - On Wayland, the S on a running macro's overlay button moves.
 - A horizontal scrollbar shows only when what it scrolls is too wide for its panel.
 - A horizontal scrollbar at the bottom of a panel stands on the window's bottom edge.

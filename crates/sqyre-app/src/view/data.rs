@@ -1073,13 +1073,7 @@ impl View for AtlasFormView<'_> {
             for candidate in self.candidates {
                 cx.horizontal(|cx| {
                     cx.place_text(&candidate.label, candidate.place.as_ref());
-                    if cx.icon_button_kind(
-                        ActionIconSpec::Glyph(glyph::PLUS),
-                        &format!("Add {}", candidate.label),
-                        sqyre_ui::ButtonKind::Create,
-                        true,
-                        "",
-                    ) {
+                    if cx.add_button(&format!("Add {}", candidate.label)) {
                         added = Some(candidate.target.clone());
                     }
                     if cx.icon_button(
@@ -1093,7 +1087,7 @@ impl View for AtlasFormView<'_> {
             if let Some(target) = added {
                 draft.value.members.push(sqyre_domain::AtlasMember {
                     target,
-                    enabled: true,
+                    ..Default::default()
                 });
                 let path = cx.child_path(Segment::Field("atlas-add"));
                 cx.intent(Intent::Edited(path));

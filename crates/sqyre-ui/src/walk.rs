@@ -1474,6 +1474,10 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
         value.remove(index);
         changed = true;
     }
+    if cx.add_button(&format!("Add {}", spec.label)) {
+        value.add();
+        changed = true;
+    }
     changed
 }
 

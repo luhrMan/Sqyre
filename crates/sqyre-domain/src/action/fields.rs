@@ -372,11 +372,13 @@ pub trait RowList: Debug {
     }
     fn row(&self, i: usize) -> &dyn Visit;
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit;
+    /// Adds an empty row at the end.
+    fn add(&mut self);
     /// Takes row `i` out.
     fn remove(&mut self, i: usize);
 }
 
-impl<T: Visit> RowList for Vec<T> {
+impl<T: Visit + Default> RowList for Vec<T> {
     fn len(&self) -> usize {
         <[T]>::len(self)
     }
@@ -385,6 +387,9 @@ impl<T: Visit> RowList for Vec<T> {
     }
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit {
         &mut self[i]
+    }
+    fn add(&mut self) {
+        self.push(T::default());
     }
     fn remove(&mut self, i: usize) {
         Vec::remove(self, i);
@@ -491,7 +496,7 @@ impl<K: crate::Referable> FieldType for EntityName<K> {
 }
 
 #[diagnostic::do_not_recommend]
-impl<T: Fields + Visit> FieldType for Vec<T> {
+impl<T: Fields + Visit + Default> FieldType for Vec<T> {
     const KIND: FieldKind = FieldKind::Rows(T::FIELDS);
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Rows(self)

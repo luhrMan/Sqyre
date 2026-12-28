@@ -2837,6 +2837,60 @@ pub(crate) mod tests {
         }
     }
 
+    /// The + under every field of rows adds an empty one at the end, and
+    /// a row's own remove takes it out (`fields.md`).
+    #[test]
+    fn every_rows_field_adds_and_removes_rows() {
+        use sqyre_domain::{ActionKind, Condition, FieldRef, Loop, Visit as _};
+
+        fn rows(kind: &ActionKind, label: &str) -> usize {
+            let mut count = None;
+            let mut find = |spec: &sqyre_domain::FieldSpec, field: FieldRef<'_>| {
+                if let (true, FieldRef::Rows(rows)) = (spec.label == label, field) {
+                    count = Some(rows.len());
+                }
+            };
+            kind.visit(&mut |spec, field| match field {
+                FieldRef::Nested(inner) | FieldRef::Toggle(Some(inner)) => inner.visit(&mut find),
+                field => find(spec, field),
+            });
+            count.expect("the kind has the field")
+        }
+
+        let looped = ActionKind::Loop(Loop {
+            condition: Some(Condition::default()),
+            ..Loop::default()
+        });
+        for (kind, label) in [
+            (ActionKind::Conditional(Default::default()), "Clauses"),
+            (looped, "Clauses"),
+            (ActionKind::SetVariable(Default::default()), "Assignments"),
+            (ActionKind::ForEachRow(Default::default()), "Sources"),
+            (ActionKind::Prompt(Default::default()), "Questions"),
+        ] {
+            let mut harness = Harness::with_size(form_app(kind), [500.0, 900.0]);
+            harness.run_steps(3);
+            let add = format!("Add {label}");
+            let before = rows(&harness.state().view.value, label);
+            for added in 1..=2 {
+                harness.click_label(&add);
+                harness.run_steps(2);
+                assert_eq!(rows(&harness.state().view.value, label), before + added);
+            }
+            let edits = harness.state().intents.iter();
+            let edits = edits.filter(|intent| matches!(intent, Intent::Edited(_)));
+            assert_eq!(edits.count(), 2, "{label}: each row added is an edit");
+            let last = format!("Remove {label} {}", before + 2);
+            let last_row = harness.label_rect(&last).expect("the last row's remove");
+            let plus = harness.label_rect(&add).expect("the +");
+            assert!(plus[1] >= last_row[3], "{label}: the + is under the rows");
+            harness.audit_shot(&format!("form-rows-{label}"));
+            harness.click_label(&last);
+            harness.run_steps(2);
+            assert_eq!(rows(&harness.state().view.value, label), before + 1);
+        }
+    }
+
     /// A Prompt's questions stand one below the other, and a question's
     /// fields wrap where the panel has no room for them (`layout.md`).
     #[test]

@@ -499,8 +499,9 @@ pub(crate) fn search_row(
     outcome
 }
 
-/// The `+` after a search field, named `label`.
-pub(super) fn add_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> bool {
+/// The `+` that adds to a list, after its search field or its last row,
+/// named `label`.
+pub(crate) fn add_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> bool {
     let icon = ActionIconSpec::Glyph(glyph::PLUS);
     super::icon_button_kind(ui, &icon, label, ButtonKind::Create, theme, true, "")
 }
