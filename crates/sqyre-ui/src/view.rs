@@ -1724,6 +1724,7 @@ impl<'a> ShowCx<'a> {
                         rows: &shell_rows,
                         selected: selected.as_slice(),
                         follow: None,
+                        widths: None,
                     },
                     widgets::tree::ShellConfig {
                         allow_drag_and_drop: false,

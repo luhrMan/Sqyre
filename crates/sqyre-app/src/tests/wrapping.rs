@@ -2,7 +2,7 @@
 
 use sqyre_domain::{kind, Atlas, AtlasMember, AtlasTarget, EntityName, Mask, ProgramMeta};
 use sqyre_persist::{InProgram, Op};
-use sqyre_ui::test::Harness;
+use sqyre_ui::test::{Harness, TestKey};
 use sqyre_ui::{App, Intent, Path};
 
 use crate::test_support::*;
@@ -157,5 +157,67 @@ fn an_entitys_name_starts_where_its_forms_values_do() {
         let name = harness.value_left("Name");
         let other = harness.value_left(other);
         assert!((name - other).abs() < 1.0, "{tab:?}: {name} and {other}");
+    }
+}
+
+/// A tree too deep for its panel scrolls sideways: each row is whole, its
+/// grip after all it shows, and an arrow key brings the row it selects into
+/// view; dragging a row scrolls the tree. One that fits does not scroll
+/// (`action-tree.md`).
+#[test]
+fn a_tree_too_deep_for_its_panel_scrolls_sideways() {
+    use sqyre_domain::ActionType;
+
+    let sideways = |harness: &Harness<SqyreApp>| {
+        let bars = harness.scrollbar_rects().into_iter();
+        let tree = |bar: &[f32; 4]| bar[2] - bar[0] > bar[3] - bar[1] && bar[3] < 970.0;
+        bars.filter(tree).count()
+    };
+    for (levels, scrolls) in [(2, [false; 4]), (16, [true, true, false, false])] {
+        for (width, scrolls) in WIDTHS.into_iter().zip(scrolls) {
+            let (mut app, _dir, ..) = app_with_macro();
+            for _ in 0..levels {
+                insert_action(&mut app, ActionType::Loop);
+            }
+            insert_action(&mut app, ActionType::Wait);
+            let mut harness = Harness::with_size(app, [width, 1000.0]);
+            harness.run_steps(6);
+            harness.audit_shot(&format!("tree-{levels}-{width}"));
+            let what = format!("{levels} deep at {width}");
+            assert_eq!(sideways(&harness) > 0, scrolls, "{what}");
+            let grips = harness.label_rects("Drag to move");
+            assert_eq!(grips.len(), levels + 2, "{what}: {grips:?}");
+            for grip in &grips {
+                assert_eq!(grip[2], grips[0][2], "{what}: {grips:?}");
+            }
+            let last = grips[grips.len() - 1];
+            // The last action added is selected, so it is in view.
+            let row = |harness: &Harness<SqyreApp>| {
+                let rows = harness.rects_containing("Wait").into_iter();
+                rows.filter(|row| row[1] < last[3] && last[1] < row[3])
+                    .min_by(|a, b| a[2].total_cmp(&b[2]))
+                    .expect("the Wait's row")
+            };
+            let wait = row(&harness);
+            assert!(wait[2] <= last[0] + 1.0, "{what}: {wait:?} under {last:?}");
+            if !scrolls {
+                continue;
+            }
+            let panel = harness.label_rect("Run").expect("the tree's foot")[0];
+            assert!(wait[0] > panel, "{what}: {wait:?} is out of view");
+            // The first row is wide enough to stand where it is dragged.
+            let y = (grips[0][1] + grips[0][3]) / 2.0;
+            harness.drag(false, [panel + 60.0, y], [panel + 160.0, y]);
+            harness.run_steps(20);
+            let dragged = row(&harness);
+            assert!(dragged[0] > wait[0] + 20.0, "{what}: {dragged:?}, {wait:?}");
+            // From the last row to the first, and back.
+            harness.press_test_key(TestKey::ArrowDown);
+            harness.run_steps(4);
+            assert!(row(&harness)[0] >= dragged[0], "{what}: the first row");
+            harness.press_test_key(TestKey::ArrowUp);
+            harness.run_steps(4);
+            assert_eq!(row(&harness), wait, "{what}: the last row");
+        }
     }
 }
