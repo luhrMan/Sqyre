@@ -15,7 +15,12 @@ const QUEUED: &str = "SQYRE_QUEUED";
 /// Runs `program` once no other checkout is running a queued command.
 pub(crate) fn run(root: &Path, program: &str, args: &[&str]) -> Result<(), BuildError> {
     let mut command = Command::new(program);
-    command.args(args).current_dir(root).env(QUEUED, "1");
+    command
+        .args(args)
+        .current_dir(root)
+        .env(QUEUED, "1")
+        // `cargo run` sets it, and cargo-machete then misreads its arguments.
+        .env_remove("CARGO_PKG_NAME");
     if std::env::var_os(QUEUED).is_some() {
         return tool::run(&mut command);
     }
