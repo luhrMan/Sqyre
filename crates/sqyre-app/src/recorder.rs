@@ -6,10 +6,11 @@
 use sqyre_bridges::RecordEvent;
 use sqyre_domain::{
     Action, ActionKind, CoordRef, Millis, Press, PressInput, PressState, ScalarValue,
-    TEMPORARY_PROGRAM,
 };
 use std::collections::HashSet;
 use std::time::Instant;
+
+use crate::macros::temporary::wire_name;
 
 /// The settings' recording thresholds.
 #[derive(Debug, Clone, Copy)]
@@ -139,7 +140,7 @@ impl Written {
             ActionKind::Move(move_) => move_,
             other => unreachable!("blank Move is a Move, got {other:?}"),
         };
-        move_.point = CoordRef::parse(&format!("{TEMPORARY_PROGRAM}~{name}"));
+        move_.point = CoordRef::parse(&wire_name(&name));
         move_.smooth = true;
         self.points.push(TempPoint { name, x, y });
         self.write(ActionKind::Move(move_), at);

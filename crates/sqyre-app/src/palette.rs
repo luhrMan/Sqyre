@@ -6,7 +6,7 @@ mod tests;
 use sqyre_domain::ProgramEntityKind;
 use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
 
-use crate::catalog::{item_icon, place_named};
+use crate::catalog::{item_icon, place_named, shown_programs};
 use crate::core::LibraryData;
 use crate::data::entities::entities_of;
 use crate::data::lists::active_bucket;
@@ -145,7 +145,6 @@ impl Palette {
                 }
             }
         }
-        let temporary = sqyre_domain::NameKey::of(sqyre_domain::TEMPORARY_PROGRAM);
         for (id, name, _) in library.macros().entries() {
             entries.push(Entry {
                 row: PaletteRowView {
@@ -159,10 +158,7 @@ impl Palette {
                 jump: true,
             });
         }
-        for (program_id, program_name, program) in library.programs().entries() {
-            if *program_name.key() == temporary {
-                continue;
-            }
+        for (program_id, program_name, program) in shown_programs(library) {
             let program_icon = data.program_icons.get(program_name.key()).cloned();
             entries.push(Entry {
                 row: PaletteRowView {

@@ -97,7 +97,8 @@ pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
 pub use names::{
-    kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey, TagName,
+    case_folded, kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey,
+    TagName,
 };
 pub use native_keys::{
     evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,

@@ -13,7 +13,7 @@ use sqyre_ui::{name_matches, Path, Problem, ProblemMark, SortDir};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
-use crate::catalog::{place_named, suggestions};
+use crate::catalog::{place_named, shown_programs, suggestions};
 use crate::core::{Core, MarkedFrom};
 use crate::view::data::{
     program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
@@ -36,7 +36,7 @@ pub(super) struct Lists {
 struct Open {
     /// Filtered and ordered, the programs that do not load last.
     programs: Vec<ProgramListRow>,
-    /// Every program's name, for the search to suggest.
+    /// The names of all that the list could show, for the search to suggest.
     program_names: Vec<String>,
     entities: Vec<DataEntityRow>,
     /// The names of all that the tab could list.
@@ -156,13 +156,11 @@ impl Lists {
         // A search finds any program, and the selected one stays.
         let all = searching || core.settings.value.ui.show_empty_program_headers;
         let primary = core.library.primary;
-        let programs = library.programs();
-        let names = programs.entries().map(|(_, name, _)| name.as_str());
+        let names = shown_programs(library).map(|(_, name, _)| name.as_str());
         let broken = library.broken_programs().iter();
         let broken = broken.map(|b| b.name().as_str());
         self.open.program_names = suggestions(names.chain(broken));
-        let mut loaded: Vec<ProgramListRow> = programs
-            .entries()
+        let mut loaded: Vec<ProgramListRow> = shown_programs(library)
             .filter(|(_, name, _)| !searching || name_matches(&self.program_query, name.as_str()))
             .map(|(id, name, program)| (id, name, tab_count(program, tab, primary)))
             .filter(|(id, _, count)| all || selected == Some(*id) || *count != Some(0))

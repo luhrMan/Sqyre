@@ -18,6 +18,12 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::{EntityKind, ProgramEntityKind};
 
+/// `text` with what [`NameKey`] takes for one spelling written one way: for
+/// finding names inside a longer text. Two names compare by their key.
+pub fn case_folded(text: &str) -> String {
+    text.chars().nfd().default_case_fold().nfd().collect()
+}
+
 /// The comparison key of a name: the name trimmed, then compared by Unicode
 /// canonical caseless matching (default case folding over NFD, with no
 /// locale tailoring). "Farm", " farm " and "FARM" share a key; so do "ß" and
@@ -31,14 +37,7 @@ pub struct NameKey(Box<str>);
 impl NameKey {
     /// The key of `name`.
     pub fn of(name: &str) -> Self {
-        Self(
-            name.trim()
-                .chars()
-                .nfd()
-                .default_case_fold()
-                .nfd()
-                .collect(),
-        )
+        Self(case_folded(name.trim()).into())
     }
 
     /// Whether the name was empty or only whitespace.
