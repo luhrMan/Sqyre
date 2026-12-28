@@ -350,8 +350,8 @@ fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
     }
 }
 
-/// A line stands after Programs and before Screen Cap, and between no
-/// other two editor tabs (`shell.md`).
+/// A line stands after Programs, after Masks and before Screen Cap, and
+/// between no other two editor tabs (`shell.md`).
 #[test]
 fn separators_part_the_editor_tabs_by_group() {
     let (app, _dir) = fixture_app();
@@ -382,6 +382,7 @@ fn separators_part_the_editor_tabs_by_group() {
         parted,
         [
             (DataTab::Programs, DataTab::Items),
+            (DataTab::Masks, DataTab::Points),
             (DataTab::OverlayButtons, DataTab::ScreenCap),
         ]
     );

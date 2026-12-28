@@ -18,14 +18,14 @@ use super::{draft_form, CHANGE_BLOCKED};
 use crate::name_edit::NameField;
 
 /// One Data Editor tab (`shell.md`): Programs, one tab per
-/// program-entity kind, then the two tools.
+/// program-entity kind, then the two tools, in tab-bar order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataTab {
     Programs,
     Items,
+    Masks,
     Points,
     SearchAreas,
-    Masks,
     Atlases,
     OverlayButtons,
     ScreenCap,
@@ -37,9 +37,9 @@ impl DataTab {
     pub const ALL: &'static [DataTab] = &[
         DataTab::Programs,
         DataTab::Items,
+        DataTab::Masks,
         DataTab::Points,
         DataTab::SearchAreas,
-        DataTab::Masks,
         DataTab::Atlases,
         DataTab::OverlayButtons,
         // A phone shows one app at a time: they would only see Sqyre.
@@ -110,10 +110,11 @@ impl DataTab {
         matches!(self, DataTab::ScreenCap | DataTab::MatchCheck)
     }
 
-    /// Whether a separator stands before this tab: the entity tabs
-    /// stand between the programs' own and the tools (`shell.md`).
+    /// Whether a separator stands before this tab: the programs' own,
+    /// what is searched for, what has a place on screen, and the tools
+    /// (`shell.md`).
     fn starts_group(self) -> bool {
-        matches!(self, DataTab::Items | DataTab::ScreenCap)
+        matches!(self, DataTab::Items | DataTab::Points | DataTab::ScreenCap)
     }
 
     /// Whether this tab lists `selection`.
