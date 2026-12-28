@@ -11,7 +11,7 @@ use sqyre_ui::{Path, Segment};
 use super::*;
 use crate::test_support::{
     commit_item, commit_mask, commit_program, commit_variant, fixture_app, open_data_editor,
-    select_program, settle, wait_for, ONE_PIXEL_PNG,
+    program_named, select_program, settle, wait_for, ONE_PIXEL_PNG,
 };
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -87,8 +87,8 @@ fn an_item_made_of_a_picture_is_one_undo_step() {
     let library = app.core.library.handle.library();
     let (_, program) = library
         .programs()
-        .by_id(app.data.selection.program.expect("a program"))
-        .expect("it is there");
+        .by_id(program_named(app, "Game"))
+        .expect("the program selected before the pick");
     let id = program
         .items
         .id(&NameKey::of("Rec001"))
@@ -106,6 +106,32 @@ fn an_item_made_of_a_picture_is_one_undo_step() {
         before,
         "one undo takes it back"
     );
+}
+
+/// The Temporary program the picked area is in is not listed, so nothing
+/// new goes there (`data-editor-forms.md`).
+#[test]
+fn a_new_entity_after_a_pick_goes_in_the_program_selected_before() {
+    let (mut harness, _dir) = with_a_shot();
+    let app = harness.state_mut();
+    let game = program_named(app, "Game");
+    app.data.show_tab(&app.core, DataTab::SearchAreas);
+    assert!(app.data.selection.entity.is_some(), "the area stays");
+    app.data.new_entity(&mut app.core, &Path::root());
+    assert_eq!(app.data.selection.program, Some(game), "a search area");
+
+    let (mut harness, _dir) = with_a_shot();
+    let app = harness.state_mut();
+    let game = program_named(app, "Game");
+    app.data.show_tab(&app.core, DataTab::Items);
+    assert_eq!(app.data.selection.program, Some(game), "another tab");
+
+    let (mut harness, _dir) = with_a_shot();
+    let game = program_named(harness.state(), "Game");
+    harness.state_mut().core.undo();
+    harness.run_steps(1);
+    let selected = &harness.state().data.selection;
+    assert_eq!((selected.program, selected.entity), (Some(game), None));
 }
 
 #[test]

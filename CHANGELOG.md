@@ -34,6 +34,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - An item's icon variants show as a grid of icons. The field under them names the selected one: type there and press Enter to rename it, or pick Rename in its right-click menu.
 - Rename in a program's or entity's menu, or a double click on its row, opens its form with the name ready to type. Enter still saves the name.
 - A running macro's Prompt asks with the same searchable pickers as everywhere else, and shows the items you picked as icons.
+- The program that holds recorded points and picked areas no longer shows in the Data Editor, and the ones no macro uses are removed when you close Sqyre.
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
 - Every field in a form and in Settings shows its icon and name, one field to a line, with the values lined up in one column. Point at the name for help. The right panel starts wider to fit them; in a narrow one, only a value too wide to fit beside its name moves under it.
 - Tooltips in the action tree and the command palette line up what follows each name too.

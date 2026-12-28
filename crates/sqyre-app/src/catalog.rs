@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, shared_spelling, EntityId, EntityKind, EntityName, NameKey, ProgramEntityKind,
+    kind, shared_spelling, EntityId, EntityKind, EntityName, NameKey, Program, ProgramEntityKind,
     Resolution, TagKey, TagName, PROGRAM_DELIMITER,
 };
 use sqyre_persist::{DataDir, Library};
@@ -80,6 +80,22 @@ impl RunCatalog for LibraryCatalog {
         };
         self.library.variant_files(&self.data_dir, item_id)
     }
+}
+
+/// The programs shown as such, in name order: all but the Temporary one,
+/// which only holds what recordings and screen picks make.
+pub fn shown_programs(
+    library: &Library,
+) -> impl Iterator<
+    Item = (
+        EntityId<kind::Program>,
+        &EntityName<kind::Program>,
+        &Program,
+    ),
+> {
+    let temporary = NameKey::of(sqyre_domain::TEMPORARY_PROGRAM);
+    let programs = library.programs().entries();
+    programs.filter(move |(_, name, _)| *name.key() != temporary)
 }
 
 /// The saved images of every program entity that has any, by its

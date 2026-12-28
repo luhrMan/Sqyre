@@ -57,7 +57,8 @@ impl From<sqyre_persist::SeedHubError> for SeedError {
 
 type SeedResult<T> = Result<T, SeedError>;
 
-fn commit(writer: &mut Writer, ops: Vec<Op>, live: &mut Vec<TagName>) -> SeedResult<()> {
+/// Preview and commit `ops` as one step.
+pub(crate) fn commit(writer: &mut Writer, ops: Vec<Op>, live: &mut Vec<TagName>) -> SeedResult<()> {
     let live = LiveHolders {
         hotkey_tag_filters: live,
     };
@@ -355,14 +356,22 @@ impl<'a> Seeding<'a> {
         held: impl Fn(&Coordinates) -> &Entities<K, E>,
         count: usize,
     ) {
-        let entries = self.coordinates().map(held).into_iter();
-        for (id, name, _) in entries.flat_map(Entities::entries) {
-            if is_generated_beyond(name.as_str(), count) {
-                let target = self.library.target(id);
-                self.ops.extend(target.map(Op::delete));
-            }
+        if let Some(held) = self.coordinates().map(held) {
+            let beyond = |name: &str| is_generated_beyond(name, count);
+            self.ops.extend(deletes(self.library, held, beyond));
         }
     }
+}
+
+/// What deletes each of `held` whose name `goes`.
+pub(crate) fn deletes<K: Held + Deletable, E>(
+    library: &Library,
+    held: &Entities<K, E>,
+    goes: impl Fn(&str) -> bool,
+) -> Vec<Op> {
+    let gone = held.entries().filter(|(_, name, _)| goes(name.as_str()));
+    let targets = gone.filter_map(|(id, _, _)| library.target(id));
+    targets.map(Op::delete).collect()
 }
 
 fn is_generated_beyond(name: &str, monitor_count: usize) -> bool {

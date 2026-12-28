@@ -1,5 +1,6 @@
 //! The Temporary program's points and search areas, made from places on
-//! the desktop: what recordings and screen picks save.
+//! the desktop: what recordings and screen picks save, and closing the app
+//! clears of what nothing uses.
 
 #[cfg(test)]
 mod tests;
@@ -7,13 +8,15 @@ mod tests;
 use std::collections::HashSet;
 
 use sqyre_domain::{
-    kind, Coordinates, Entities, EntityName, Kind, MonitorSlot, NameKey, Point, Resolution,
-    ScalarValue, SearchArea,
+    case_folded, kind, Coordinates, Entities, EntityChange, EntityName, EntityTarget, Kind,
+    MonitorSlot, NameKey, Point, ProgramEntityKind, RefHolder, Resolution, ScalarValue, SearchArea,
+    PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
 };
-use sqyre_persist::{InProgram, Library, OfProgram, Op};
+use sqyre_persist::{InProgram, Library, OfProgram, Op, Settings};
 use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::{Path, PointGeometry, RecordedOn};
 
+use crate::catalog::program_ref;
 use crate::core::{Core, LibraryData};
 use crate::placement::PlaceCtx;
 use crate::{recorder, seed};
@@ -103,7 +106,12 @@ pub(super) fn create_area(core: &mut Core, rect: DesktopRect) -> Option<String> 
 /// it landed.
 fn commit(core: &mut Core, op: Op, name: &str) -> Option<String> {
     core.commit(vec![op], &Path::root())
-        .then(|| format!("{}~{name}", sqyre_domain::TEMPORARY_PROGRAM))
+        .then(|| wire_name(name))
+}
+
+/// The reference to the Temporary entity called `name`.
+pub(crate) fn wire_name(name: &str) -> String {
+    program_ref(&EntityName::new(TEMPORARY_PROGRAM), name)
 }
 
 /// Where a new Temporary point or search area called `name` goes:
@@ -115,7 +123,7 @@ pub(super) fn place<K: OfProgram<At = Resolution>>(
 ) -> Option<InProgram<K>> {
     let library = data.handle.library();
     let programs = library.programs();
-    let id = programs.id(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM))?;
+    let id = programs.id(&NameKey::of(TEMPORARY_PROGRAM))?;
     Some(InProgram {
         program: library.target::<kind::Program>(id)?,
         at: data
@@ -131,11 +139,85 @@ pub(super) fn names<K: Kind, T>(
     library: &Library,
     held: impl Fn(&Coordinates) -> &Entities<K, T>,
 ) -> HashSet<String> {
-    let program = library.program(&NameKey::of(sqyre_domain::TEMPORARY_PROGRAM));
+    let program = library.program(&NameKey::of(TEMPORARY_PROGRAM));
     program
         .into_iter()
         .flat_map(|program| program.coordinates.values())
         .flat_map(|at| held(at).entries())
         .map(|(_, name, _)| name.as_str().to_string())
         .collect()
+}
+
+/// Remove the Temporary program's points and search areas that nothing
+/// saved names (`recording-input.md`). The app is closing, so a failure is
+/// only logged: they stay until the next close.
+pub(crate) fn clear_unused(data: &mut LibraryData, settings: &Settings) {
+    let cleared = unused(data.handle.library(), settings).and_then(|ops| {
+        let writer = data.handle.writer().filter(|_| !ops.is_empty());
+        writer.map_or(Ok(()), |writer| {
+            let done = seed::commit(writer, ops, &mut data.live_filters);
+            done.map_err(|error| error.to_string())
+        })
+    });
+    if let Err(error) = cleared {
+        sqyre_ports::diag::note(&format!("temporary: could not clear unused: {error}"));
+    }
+}
+
+/// What deletes the Temporary points and search areas that nothing names.
+/// A name in any saved text counts: a variable may hold a reference, and an
+/// entry that does not load keeps its own. Text does not say which kind it
+/// names, so a point and a search area of one name stay together.
+fn unused(library: &Library, settings: &Settings) -> Result<Vec<Op>, String> {
+    let Some(program) = library.program(&NameKey::of(TEMPORARY_PROGRAM)) else {
+        return Ok(Vec::new());
+    };
+    let mut texts = Vec::new();
+    let saved = library.to_yaml().map_err(|error| error.to_string())?;
+    let defaults = settings.runtime.action_defaults.values();
+    for yaml in defaults.chain([&saved]) {
+        // Text that does not read still names what it names.
+        let value = serde_yaml::from_str(yaml);
+        let value = value.unwrap_or_else(|_| serde_yaml::Value::String(yaml.clone()));
+        collect_texts(&value, &mut texts);
+    }
+    let is_unused = |kind, name: &str| {
+        let wire = comparable(&wire_name(name));
+        let deleted = EntityChange::Deleted(EntityTarget::of(kind, TEMPORARY_PROGRAM, name));
+        !texts.iter().any(|text| text.contains(&wire))
+            && library.macros().preview(&deleted).is_empty()
+            && library.programs().preview(&deleted).is_empty()
+    };
+    let mut ops = Vec::new();
+    for held in program.coordinates.values() {
+        ops.extend(seed::deletes(library, &held.points, |name| {
+            is_unused(ProgramEntityKind::Point, name)
+        }));
+        ops.extend(seed::deletes(library, &held.search_areas, |name| {
+            is_unused(ProgramEntityKind::SearchArea, name)
+        }));
+    }
+    Ok(ops)
+}
+
+/// `text` without its case and spaces, which references may differ in.
+fn comparable(text: &str) -> String {
+    case_folded(&text.split_whitespace().collect::<String>())
+}
+
+/// Every text in `value` that names a program, made [`comparable`].
+fn collect_texts(value: &serde_yaml::Value, texts: &mut Vec<String>) {
+    use serde_yaml::Value;
+    match value {
+        Value::String(text) if text.contains(PROGRAM_DELIMITER) => texts.push(comparable(text)),
+        Value::Sequence(values) => values.iter().for_each(|value| collect_texts(value, texts)),
+        Value::Mapping(entries) => {
+            for (key, value) in entries {
+                collect_texts(key, texts);
+                collect_texts(value, texts);
+            }
+        }
+        Value::Tagged(tagged) => collect_texts(&tagged.value, texts),
+        Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
 }
