@@ -30,6 +30,7 @@ pub enum TestKey {
     ArrowUp,
     ArrowDown,
     ArrowRight,
+    ArrowLeft,
     Equals,
     Minus,
     Num0,
@@ -48,6 +49,7 @@ impl TestKey {
             TestKey::ArrowUp => egui::Key::ArrowUp,
             TestKey::ArrowDown => egui::Key::ArrowDown,
             TestKey::ArrowRight => egui::Key::ArrowRight,
+            TestKey::ArrowLeft => egui::Key::ArrowLeft,
             TestKey::Equals => egui::Key::Equals,
             TestKey::Minus => egui::Key::Minus,
             TestKey::Num0 => egui::Key::Num0,
@@ -2548,8 +2550,14 @@ pub(crate) mod tests {
         let frames = pair_frames(harness);
         icons
             .filter_map(|icon| {
+                // Around the icon where the field shows it alone, else the
+                // next one on its line.
                 let centre = icon.rect().center();
-                frames.iter().copied().find(|frame| frame.contains(centre))
+                let on_line = frames
+                    .iter()
+                    .copied()
+                    .filter(|frame| frame.y_range().contains(centre.y) && frame.right() > centre.x);
+                on_line.min_by(|a, b| a.left().total_cmp(&b.left()))
             })
             .collect()
     }
@@ -2569,25 +2577,37 @@ pub(crate) mod tests {
         sqyre_theme::Size::FieldColumn.points() + theme.space(sqyre_theme::Space::Sm)
     }
 
-    /// In every form at every width, each section's fields start on
-    /// its columns and stay in the panel, and no pair reaches into
-    /// another (`layout.md`).
+    /// In every form at every width, the fields that show their names
+    /// each have a line, with their values starting at one x; those shown
+    /// by icon alone start on columns. All stay in the panel, and no pair
+    /// reaches into another (`layout.md`).
     #[test]
-    fn small_fields_stand_on_columns_at_every_width() {
+    fn a_forms_values_start_at_one_x_at_every_width() {
         use sqyre_domain::FieldKind;
 
         let mut checked = 0;
         for width in [260.0, 600.0, 1200.0] {
             for (name, form) in widest_forms() {
-                let mut small = std::collections::BTreeMap::<_, Vec<&str>>::new();
+                let (mut named, mut by_icon) = (Vec::new(), Vec::new());
                 form.visit(&mut |spec, _| {
-                    let row = matches!(
+                    let one_pair = !matches!(
                         spec.kind,
-                        FieldKind::OneOf(_) | FieldKind::Nested(_) | FieldKind::Toggle(_)
+                        FieldKind::OneOf(_)
+                            | FieldKind::Nested(_)
+                            | FieldKind::Rows(_)
+                            | FieldKind::Keyed(..)
+                            | FieldKind::Action
+                            | FieldKind::Actions
+                            | FieldKind::Keys
+                            | FieldKind::Refs(_)
                     );
-                    if !row {
-                        let section = small.entry((spec.section, spec.advanced)).or_default();
-                        section.push(spec.label);
+                    if one_pair {
+                        let fields = if spec.icon_only {
+                            &mut by_icon
+                        } else {
+                            &mut named
+                        };
+                        fields.push(spec.label);
                     }
                 });
                 let mut harness = Harness::with_size(TestApp::new(AnyForm(form)), [width, 2000.0]);
@@ -2597,28 +2617,36 @@ pub(crate) mod tests {
                     harness.run();
                 }
                 let what = format!("{name} at {width}");
-                for (section, labels) in small {
-                    let pairs: Vec<_> = labels
+                let pairs_of = |labels: &[&'static str]| -> Vec<(&'static str, egui::Rect)> {
+                    let found = labels
                         .iter()
-                        .filter_map(|label| Some((label, field_pair_frame(&harness, label)?)))
-                        .collect();
-                    let lefts = pairs.iter().map(|(_, pair)| pair.left());
-                    let left = lefts.fold(f32::INFINITY, f32::min);
-                    for (label, pair) in &pairs {
-                        let columns = (pair.left() - left) / column_step();
-                        assert!(
-                            (columns - columns.round()).abs() < 0.02,
-                            "{what}: {label} of {section:?} starts {columns} columns in"
-                        );
-                        assert!(pair.right() <= width, "{what}: {label} leaves the panel");
-                        checked += 1;
-                    }
+                        .filter_map(|label| Some((*label, field_pair_frame(&harness, label)?)));
+                    found.collect()
+                };
+                let named = pairs_of(&named);
+                for (label, pair) in &named {
+                    let first = named[0].1;
+                    assert!(
+                        (pair.left() - first.left()).abs() < 1.0,
+                        "{what}: {label} starts at {pair:?}, not {first:?}"
+                    );
+                    checked += 1;
+                }
+                let by_icon = pairs_of(&by_icon);
+                for (label, pair) in &by_icon {
+                    let columns = (pair.left() - by_icon[0].1.left()) / column_step();
+                    assert!(
+                        (columns - columns.round()).abs() < 0.02,
+                        "{what}: {label} starts {columns} columns in"
+                    );
+                    checked += 1;
                 }
                 if name == "Overlay button" {
                     harness.audit_shot(&format!("form-overlay-button-{width}"));
                 }
                 let pairs = pair_frames(&harness);
                 for (index, pair) in pairs.iter().enumerate() {
+                    assert!(pair.right() <= width, "{what}: {pair:?} leaves the panel");
                     for other in &pairs[index + 1..] {
                         assert!(
                             !pair.shrink(1.0).intersects(other.shrink(1.0)),
@@ -2631,13 +2659,45 @@ pub(crate) mod tests {
         assert!(checked > 200, "the forms' pairs were found: {checked}");
     }
 
+    /// Where a panel has no room for a column of names, each stands on a
+    /// line above its value rather than broken up (`layout.md`).
+    #[test]
+    fn a_name_too_wide_for_its_panel_stands_above_its_value() {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        let mut harness = Harness::with_size(
+            form_app(ActionKind::blank(ActionType::ImageSearch)),
+            [180.0, 2000.0],
+        );
+        harness.run_steps(3);
+        let role = egui::accesskit::Role::Label;
+        let name = harness
+            .inner
+            .query_all_by_role_and_label(role, "Tolerance")
+            .next()
+            .expect("its icon")
+            .rect();
+        let stepper = harness
+            .inner
+            .query_all_by_role_and_label(egui::accesskit::Role::SpinButton, "Tolerance")
+            .next()
+            .expect("its number")
+            .rect();
+        assert!(
+            stepper.top() >= name.bottom(),
+            "{stepper:?} is under {name:?}"
+        );
+        assert!(stepper.right() <= 180.0, "{stepper:?} leaves the panel");
+        harness.audit_shot("form-names-above");
+    }
+
     /// A Prompt's questions stand one below the other, and a question's
     /// fields wrap where the panel has no room for them (`layout.md`).
     #[test]
     fn the_entries_of_a_rows_block_wrap_inside_the_panel() {
         use sqyre_domain::{ActionKind, Prompt, PromptQuestion};
 
-        for (width, lines) in [(260.0, 3), (400.0, 2), (1200.0, 1)] {
+        for (width, lines) in [(260.0, 3), (340.0, 2), (1200.0, 1)] {
             let questions = vec![PromptQuestion::default(); 3];
             let prompt = ActionKind::Prompt(Prompt {
                 questions,
@@ -2761,21 +2821,15 @@ pub(crate) mod tests {
         );
     }
 
-    /// A section's small fields fill the columns the panel has room
+    /// A section's fields that show their icons alone fill the columns the panel has room
     /// for, and stack where it has room for one (`layout.md`).
     #[test]
     fn a_wider_panel_puts_more_small_fields_on_a_row() {
-        use sqyre_domain::{ActionKind, ActionType};
-
-        let fields = ["Tolerance", "Blur", "Match scale", "Method", "Plane flip"];
-        for (width, rows) in [(260.0, 4), (600.0, 2), (1200.0, 1)] {
-            let blank = ActionKind::blank(ActionType::ImageSearch);
-            let mut harness = Harness::with_size(form_app(blank), [width, 2000.0]);
+        let fields = ["Left", "Top", "Right", "Bottom"];
+        for (width, rows) in [(200.0, 4), (260.0, 2), (600.0, 1)] {
+            let area = sqyre_domain::SearchArea::default();
+            let mut harness = Harness::with_size(form_app(area), [width, 2000.0]);
             harness.run_steps(2);
-            if harness.has_label("Advanced") {
-                harness.click_label("Advanced");
-                harness.run();
-            }
             let mut tops: Vec<i32> = fields
                 .iter()
                 .map(|label| field_pair_frame(&harness, label).expect(label).top() as i32)
@@ -2824,10 +2878,10 @@ pub(crate) mod tests {
         );
     }
 
-    /// A number is as narrow as its range allows, and keeps that width
-    /// with a problem mark, which takes a column more (`layout.md`).
+    /// A field that shows its name keeps its place and width with a
+    /// problem mark, which stands after its pair (`layout.md`).
     #[test]
-    fn a_marked_number_keeps_its_width_and_takes_a_column_more() {
+    fn a_marked_number_keeps_its_width_and_moves_no_other() {
         use sqyre_domain::{ActionKind, ActionType};
 
         let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
@@ -2835,32 +2889,16 @@ pub(crate) mod tests {
         app.cx = FrameCx::new(problems.clone());
         let mut harness = Harness::with_size(app, [600.0, 900.0]);
         harness.run_steps(3);
-        if harness.has_label("Advanced") {
-            harness.click_label("Advanced");
-            harness.run();
-        }
         let pairs = |harness: &Harness<_>| {
             ["Tolerance", "Blur"].map(|label| field_pair_frame(harness, label).expect(label))
         };
-        let [clean, next] = pairs(&harness);
-        assert!(clean.width() < column_step() * 4.0, "{clean:?}");
+        let clean = pairs(&harness);
         let field = Path::root().child(crate::path::Segment::Field("tolerance"));
         problems.lock().error(field, "bad tolerance");
         harness.run_steps(3);
-        let [marked, after] = pairs(&harness);
-        assert!(
-            marked.width() >= clean.width() - 1.0,
-            "{marked:?} vs {clean:?}"
-        );
-        assert!(
-            (after.left() - next.left() - column_step()).abs() < 1.0,
-            "{after:?}"
-        );
+        assert_eq!(pairs(&harness), clean);
         let mark = harness.label_rects("Error: bad tolerance")[0];
-        assert!(
-            mark[0] >= marked.right() && mark[2] <= after.left(),
-            "{mark:?}"
-        );
+        assert!(mark[0] >= clean[0].right(), "{mark:?}");
     }
 
     /// Typing in a field moves none of the others, and its box stays
@@ -3202,41 +3240,34 @@ pub(crate) mod tests {
     /// and in the search field alike (`layout.md`).
     #[test]
     fn a_separator_stands_between_a_pairs_icon_and_its_editor() {
-        use sqyre_domain::{ActionKind, ActionType};
-
         let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
 
-        let blank = ActionKind::blank(ActionType::ImageSearch);
-        let mut form = Harness::new(form_app(blank));
+        let mut form = Harness::new(form_app(sqyre_domain::SearchArea::default()));
         form.run_steps(2);
-        if form.has_label("Advanced") {
-            form.click_label("Advanced");
-            form.run_steps(2);
-        }
         let icon = form
             .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::Label, "Blur")
+            .query_all_by_role_and_label(egui::accesskit::Role::Label, "Left")
             .next()
-            .expect("the blur icon renders")
+            .expect("the Left icon renders")
             .rect();
-        let stepper = form
+        let entry = form
             .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::SpinButton, "Blur")
+            .query_all_by_role_and_label(egui::accesskit::Role::TextInput, "Left")
             .next()
-            .expect("the blur stepper renders")
+            .expect("the Left entry renders")
             .rect();
-        let stepper = [stepper.min.x, stepper.min.y, stepper.max.x, stepper.max.y];
-        let lines = form.lines_across(stepper);
+        let entry = [entry.min.x, entry.min.y, entry.max.x, entry.max.y];
+        let lines = form.lines_across(entry);
         let between: Vec<f32> = lines
             .into_iter()
-            .filter(|x| (icon.max.x..stepper[0]).contains(x))
+            .filter(|x| (icon.max.x..entry[0]).contains(x))
             .collect();
         let [line] = between[..] else {
             panic!("one separator between icon and editor: {between:?}");
         };
         assert!(
-            (line - icon.max.x - gap).abs() <= 1.0 && (stepper[0] - line - gap).abs() <= 1.0,
-            "one gap each side: {icon:?} | {line} | {stepper:?}"
+            (line - icon.max.x - gap).abs() <= 1.0 && (entry[0] - line - gap).abs() <= 1.0,
+            "one gap each side: {icon:?} | {line} | {entry:?}"
         );
 
         let mut search = Harness::new(search_app(None));

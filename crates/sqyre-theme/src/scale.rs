@@ -73,6 +73,9 @@ pub enum Size {
     ScrollMin,
     /// Soft floor for editor panes needing more than a short scroll strip.
     EditorMin,
+    /// The width the panel that holds the forms starts at: a field's name
+    /// and its editor stand side by side in it.
+    FormPanel,
 }
 
 impl Size {
@@ -88,6 +91,7 @@ impl Size {
             Self::GridCell => 64.0,
             Self::ScrollMin => 40.0,
             Self::EditorMin => 80.0,
+            Self::FormPanel => 300.0,
         }
     }
 }
@@ -156,6 +160,7 @@ const _: () = assert!(Size::Icon.points() < Size::FieldColumn.points());
 const _: () = assert!(Size::FieldColumn.points() < Size::BrandIcon.points());
 const _: () = assert!(Size::BrandIcon.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
+const _: () = assert!(Size::EditorMin.points() < Size::FormPanel.points());
 const _: () = assert!(Line::Hairline.width() < Line::Mark.width());
 const _: () = assert!(Line::Mark.width() < Line::Focus.width());
 const _: () = assert!(Radius::Xs.points() < Radius::Sm.points());
@@ -186,6 +191,7 @@ mod tests {
             Size::BrandIcon,
             Size::ScrollMin,
             Size::EditorMin,
+            Size::FormPanel,
         ];
         assert!(sizes.windows(2).all(|w| w[0].points() < w[1].points()));
     }

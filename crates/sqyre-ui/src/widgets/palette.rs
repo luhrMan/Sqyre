@@ -5,6 +5,7 @@
 
 use super::drawn::Points;
 use super::icon::{action_icon, texture_icon};
+use super::names::{aligned_text, most_width, widest};
 use crate::view::{PaletteRowView, Rest};
 
 /// Rows shown at once, in the palette and in a completion menu (the rest
@@ -31,13 +32,19 @@ pub(crate) fn palette_rows(
         .saturating_sub(VISIBLE_ROWS / 2)
         .min(rows.len().saturating_sub(VISIBLE_ROWS));
     let end = (start + VISIBLE_ROWS).min(rows.len());
+    // Every row's name counts, painted or not, so the hints stay where
+    // they are while the list scrolls.
+    let button = egui::TextStyle::Button;
+    let hinted = rows.iter().filter(|row| !row.hint.is_empty());
+    let column = widest(ui, button, hinted.map(|row| row.label.as_str()))
+        .min(most_width(ui.available_width()));
     let mut picked = None;
     for (index, row) in rows[start..end].iter().enumerate() {
         let index = start + index;
         let label = if row.hint.is_empty() {
-            row.label.clone()
+            egui::WidgetText::from(row.label.as_str())
         } else {
-            format!("{} — {}", row.label, row.hint)
+            aligned_text(ui, &row.label, &format!(" — {}", row.hint), column).into()
         };
         crate::layout::centred_row(ui, |ui| {
             // A jump leads with its item's or program's saved icon
@@ -60,7 +67,7 @@ pub(crate) fn palette_rows(
                     );
                 }
             }
-            let shown = ui.selectable_label(index == selected, &label);
+            let shown = ui.selectable_label(index == selected, label);
             super::place_tip::place_tip(ui, rest, &shown, row.place.as_ref());
             if shown.clicked() {
                 picked = Some(index);

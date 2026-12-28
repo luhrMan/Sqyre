@@ -152,6 +152,25 @@ fn settings_page_edits_live_and_saves_when_settled() {
     assert_eq!(saved_settings(state).runtime.loop_limit, 5);
     // The panic row shows the stored key and can turn it off.
     assert!(harness.has_label_contains("Panic key"));
+    // Its value stands in the settings' own column (`layout.md`).
+    let panic_key = harness
+        .state()
+        .core
+        .settings
+        .value
+        .runtime
+        .panic_key
+        .clone();
+    let Some(sqyre_persist::PanicKey::Key(key)) = panic_key else {
+        panic!("a panic key is set: {panic_key:?}");
+    };
+    let shown = harness.label_rect(key.as_str()).expect("the key");
+    let above = harness.rects_containing("Loop limit");
+    assert!(
+        above.iter().any(|rect| (rect[0] - shown[0]).abs() < 1.0),
+        "{shown:?} vs {above:?}"
+    );
+    harness.audit_shot("settings-general");
     harness.click_label("Turn off");
     harness.run_steps(2);
     let state = harness.state();

@@ -34,10 +34,11 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Rename in a program's or entity's menu, or a double click on its row, opens its form with the name ready to type. Enter still saves the name.
 - A running macro's Prompt asks with the same searchable pickers as everywhere else, and shows the items you picked as icons.
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
-- Every field in a form is marked by an icon for what it does; point at it for its name and help.
+- Every field in a form and in Settings shows its icon and name, one field to a line, with the values lined up in one column. Point at the name for help. The right panel starts wider to fit them.
+- Tooltips in the action tree and the command palette line up what follows each name too.
 - Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.
 - An action's name is the first field of its form, above Disabled and Else.
-- Short fields in a form (numbers, checkboxes, choices, colors) stand side by side in columns, as many as the panel has room for.
+- Search boxes, a Prompt's questions, a search area's edges, a point's X and Y and the action tree's toolbar popups show an icon for each field; point at it for its name. They stand side by side, as many as there is room for.
 - The side panels can no longer be widened until they cover the middle of the window.
 - A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.
 - Selecting something whose details show on the right opens the right panel if it is closed.

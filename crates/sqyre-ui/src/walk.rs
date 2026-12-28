@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 
 use sqyre_domain::{
     kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
-    FieldMut, FieldSpec, ItemRef, Key, KeyedRows, MonitorSlot, NameKey, NumberMut,
+    FieldMut, FieldRef, FieldSpec, ItemRef, Key, KeyedRows, MonitorSlot, NameKey, NumberMut,
     ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
 };
 use sqyre_ports::Monitor;
@@ -34,14 +34,18 @@ impl ShowCx<'_> {
     /// basic panel; advanced fields gather on the right).
     pub fn form_basic(&mut self, value: &mut dyn Visit) {
         let ignored = ignored_keys(value);
-        show_form_filtered(self, value, &ignored, false);
+        in_name_column(self, value, FormPart::Basic, |cx, value| {
+            show_form_filtered(cx, value, &ignored, false);
+        });
     }
 
     /// Render only the advanced fields (the Settings page's right
     /// panel), without the collapsing wrapper `form` gives them.
     pub fn form_advanced(&mut self, value: &mut dyn Visit) {
         let ignored = ignored_keys(value);
-        show_form_filtered(self, value, &ignored, true);
+        in_name_column(self, value, FormPart::Advanced, |cx, value| {
+            show_form_filtered(cx, value, &ignored, true);
+        });
     }
 
     /// A field's bordered pair (`layout.md`), for a field no form
@@ -130,16 +134,196 @@ impl ShowCx<'_> {
     }
 
     /// Render only `section` of a saved value's form (a button's
-    /// popup holds one section, `shell.md`).
+    /// popup holds one section, `shell.md`), its fields by icon alone.
     pub fn form_section(&mut self, value: &mut dyn Visit, section: &str) {
         let ignored = ignored_keys(value);
-        show_section(self, value, &ignored, section, false);
+        self.sharing(FieldNames::IconOnly, |cx| {
+            show_section(cx, value, &ignored, section, false);
+        });
+    }
+
+    /// The column that `part` of `value`'s form and the fields named
+    /// `beside`, shown around it, share for their names ([`Self::sharing`]).
+    pub fn shared_names(
+        &mut self,
+        beside: &[&str],
+        value: &dyn Visit,
+        part: FormPart,
+    ) -> FieldNames {
+        let ignored = ignored_keys(value);
+        let mut column = NameColumn::new(self.ui());
+        for name in beside {
+            let ui = self.ui();
+            column.add(ui, name, least_text_pair(ui), 0.0);
+        }
+        column.add_form(self.ui(), value, &ignored, part, 0.0);
+        column.names()
+    }
+
+    /// Run `f` with its fields' names in the column `names`.
+    pub fn sharing<R>(&mut self, names: FieldNames, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path().clone();
+        let (ui, mut rest) = self.split();
+        rest.names = names;
+        f(&mut rest.at(ui, path))
     }
 
     /// Render one macro action: its flags, then its kind's fields.
     pub fn action_form(&mut self, action: &mut Action) {
         show_action_form(self, action);
     }
+}
+
+/// How the fields of a form show their names (`layout.md`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FieldNames {
+    /// Each beside its icon, with the values starting at this x.
+    Column(f32),
+    /// Beside its icon, in a column of its own: no form holds the field.
+    Own,
+    /// On a line above the value: the panel is too narrow for a column.
+    Above,
+    /// On the icon's tooltip alone.
+    IconOnly,
+}
+
+/// Which of a form's fields are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FormPart {
+    Whole,
+    Basic,
+    Advanced,
+}
+
+/// The column of a form's names being measured. It holds the names under a
+/// closed Advanced too, so opening that moves nothing.
+struct NameColumn {
+    left: f32,
+    /// How far right the values start at most, so the narrowest pair fits.
+    most: f32,
+    /// How far right the names measured so far reach.
+    reach: f32,
+    /// How far right they reach at least, broken between words.
+    least: f32,
+}
+
+impl NameColumn {
+    fn new(ui: &egui::Ui) -> Self {
+        Self {
+            left: ui.available_rect_before_wrap().left(),
+            most: f32::INFINITY,
+            reach: 0.0,
+            least: 0.0,
+        }
+    }
+
+    /// Hold `name`, whose field stands `inset` in from the form's edges
+    /// and whose pair is at least `pair` wide.
+    fn add(&mut self, ui: &egui::Ui, name: &str, pair: f32, inset: f32) {
+        let gap = ui.spacing().item_spacing.x;
+        let reach = |widest: f32| {
+            let cell = widgets::names::cell_width(ui, widest);
+            inset + Size::Icon.points() + gap + cell + gap
+        };
+        let body = egui::TextStyle::Body;
+        let whole = widgets::names::widest(ui, body.clone(), [name]);
+        let word = widgets::names::widest(ui, body, name.split_whitespace());
+        self.reach = self.reach.max(reach(whole));
+        self.least = self.least.max(reach(word));
+        let right = ui.available_rect_before_wrap().right() - inset;
+        self.most = self.most.min(right - pair);
+    }
+
+    /// Hold the names `part` of `value`'s form shows in this column.
+    fn add_form(
+        &mut self,
+        ui: &egui::Ui,
+        value: &dyn Visit,
+        ignored: &HashSet<&'static str>,
+        part: FormPart,
+        inset: f32,
+    ) {
+        let card = widgets::card::card_inset(ui);
+        value.visit(&mut |spec, field| {
+            let shown = match part {
+                FormPart::Whole => is_shown(spec, ignored, spec.advanced),
+                FormPart::Basic => is_shown(spec, ignored, false),
+                FormPart::Advanced => is_shown(spec, ignored, true),
+            };
+            if !shown || spec.icon_only {
+                return;
+            }
+            let mut inset = inset;
+            if spec.advanced && part == FormPart::Whole {
+                inset += ui.spacing().indent;
+            }
+            if !spec.section.is_empty() {
+                inset += card;
+            }
+            let inner = match &field {
+                FieldRef::Nested(inner) => {
+                    // Its name is the heading above its card.
+                    self.add_form(
+                        ui,
+                        *inner,
+                        &ignored_keys(*inner),
+                        FormPart::Whole,
+                        inset + card,
+                    );
+                    return;
+                }
+                FieldRef::Toggle(inner) => *inner,
+                // These stand under their name.
+                FieldRef::Rows(_) | FieldRef::Keyed(_) | FieldRef::Action(_) => return,
+                _ => None,
+            };
+            self.add(ui, spec.label, least_pair(ui, spec), inset);
+            if let Some(inner) = inner {
+                self.add_form(ui, inner, &ignored_keys(inner), FormPart::Whole, inset);
+            }
+        });
+    }
+
+    fn names(&self) -> FieldNames {
+        if self.left + self.least > self.most {
+            return FieldNames::Above;
+        }
+        FieldNames::Column((self.left + self.reach).min(self.most))
+    }
+}
+
+/// How narrow a text field's pair gets, its icon outside it.
+fn least_text_pair(ui: &egui::Ui) -> f32 {
+    widgets::least_pair_width(ui) - widgets::pair_lead_width(ui)
+}
+
+/// How narrow the pair of `spec`'s field gets, its icon outside it: a
+/// choice does not shrink below its widest label.
+fn least_pair(ui: &egui::Ui, spec: &FieldSpec) -> f32 {
+    let choice = match spec.kind {
+        FieldKind::Enum(choices) => {
+            widgets::choice_width(ui, choices.iter().map(|choice| choice.label))
+        }
+        FieldKind::Monitor => widgets::choice_width(ui, [WIDEST_MONITOR].into_iter()),
+        _ => return least_text_pair(ui),
+    };
+    let pair = widgets::pair_width(ui, choice, 0) - widgets::pair_lead_width(ui);
+    pair.max(least_text_pair(ui))
+}
+
+/// Run `f` with `part` of `value`'s form's names in one column: the one
+/// around it when it stands in one.
+fn in_name_column(
+    cx: &mut ShowCx<'_>,
+    value: &mut dyn Visit,
+    part: FormPart,
+    f: impl FnOnce(&mut ShowCx<'_>, &mut dyn Visit),
+) {
+    let names = match cx.names {
+        FieldNames::Own => cx.shared_names(&[], value, part),
+        names => names,
+    };
+    cx.sharing(names, |cx| f(cx, value));
 }
 
 /// Run `f` on a descendant context scoped by `segment` in egui's id
@@ -171,7 +355,9 @@ fn is_shown(spec: &FieldSpec, ignored: &HashSet<&'static str>, advanced: bool) -
 
 fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
     let ignored = ignored_keys(value);
-    show_form_without(cx, value, &ignored);
+    in_name_column(cx, value, FormPart::Whole, |cx, value| {
+        show_form_without(cx, value, &ignored);
+    });
 }
 
 /// A form that leaves out the fields whose keys are `ignored`.
@@ -211,7 +397,8 @@ fn show_form_filtered(
 /// The longest text a monitor's field shows (see [`monitor_edit`]).
 const WIDEST_MONITOR: &str = "Monitor 10 (not connected)";
 
-/// How much of a form's width `field` takes (`layout.md`): one with a
+/// How much of a form's width `field` takes (`layout.md`): one that
+/// shows its name a line; of those shown by icon alone, one with a
 /// short value as many columns as hold the widest it gets, and the
 /// problem mark it has; one whose value may be long, or which shows
 /// more below itself, the whole row.
@@ -221,9 +408,14 @@ fn field_span(
     spec: &FieldSpec,
     field: &FieldMut<'_>,
     problem: Option<&ProblemMark>,
+    names: FieldNames,
 ) -> FieldSpan {
     use widgets::{choice_width, number_width, pair_width};
 
+    // A field that shows its name has a line of its own.
+    if names != FieldNames::IconOnly {
+        return FieldSpan::Row;
+    }
     let mark = widgets::problem_mark::problem_mark_width(ui, problem);
     let text = Size::EditorMin.points();
     let toggle = widgets::toggle_width(ui);
@@ -306,7 +498,10 @@ fn show_section(
                 let path = cx.path().clone();
                 let problem = cx.field_problem(&path.child(Segment::Field(spec.key)));
                 let (ui, mut rest) = cx.split();
-                let span = field_span(ui, spec, &field, problem.as_ref());
+                if spec.icon_only {
+                    rest.names = FieldNames::IconOnly;
+                }
+                let span = field_span(ui, spec, &field, problem.as_ref(), rest.names);
                 columns.place(ui, span, |ui| {
                     edit_field(&mut rest.at(ui, path), spec, field, problem);
                 });
@@ -335,28 +530,34 @@ fn card(cx: &mut ShowCx<'_>, f: impl FnOnce(&mut ShowCx<'_>)) {
 /// fields.
 fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) {
     let mut shown_or_ignored = ignored_keys(&action.kind);
-    action.kind.visit_mut(&mut |spec, field| {
-        if spec.is_name() && shown_or_ignored.insert(spec.key) {
-            let problem = cx.field_problem(&cx.child_path(Segment::Field(spec.key)));
-            edit_field(cx, spec, field, problem);
-        }
-    });
-    flag_edit(cx, "disabled", "Disabled", &mut action.flags.disabled);
-    if action.has_else() {
-        // Enabling the branch reads "Add else" while it is
-        // hidden (`action-tree.md`).
-        let mut on = action.else_folder_visible();
-        let label = if on { "Else" } else { "Add else" };
-        if flag_edit(cx, "elseenabled", label, &mut on) {
+    // Enabling the branch reads "Add else" while it is
+    // hidden (`action-tree.md`).
+    let mut on = action.else_folder_visible();
+    let else_label = if on { "Else" } else { "Add else" };
+    let mut beside = vec![DISABLED];
+    beside.extend(action.has_else().then_some(else_label));
+    let names = cx.shared_names(&beside, &action.kind, FormPart::Whole);
+    cx.sharing(names, |cx| {
+        action.kind.visit_mut(&mut |spec, field| {
+            if spec.is_name() && shown_or_ignored.insert(spec.key) {
+                let problem = cx.field_problem(&cx.child_path(Segment::Field(spec.key)));
+                edit_field(cx, spec, field, problem);
+            }
+        });
+        flag_edit(cx, "disabled", DISABLED, &mut action.flags.disabled);
+        if action.has_else() && flag_edit(cx, "elseenabled", else_label, &mut on) {
             if on {
                 action.enable_else_folder();
             } else {
                 action.disable_else_folder();
             }
         }
-    }
-    show_form_without(cx, &mut action.kind, &shown_or_ignored);
+        show_form_without(cx, &mut action.kind, &shown_or_ignored);
+    });
 }
+
+/// The flag every action has.
+const DISABLED: &str = "Disabled";
 
 /// One flag as a checkbox in a field's pair. Emits
 /// `Edited` at the flag, as [`edit_field`] does at a field, and
@@ -380,14 +581,78 @@ pub(crate) fn flag_edit(
 
 /// The field's icon (`layout.md`): the field name is its
 /// accessible name and tooltip, with help on the same tip.
-fn field_mark(row: &mut ShowCx<'_>, text: &str, help: &str) {
+/// Returns that tip.
+fn field_mark(row: &mut ShowCx<'_>, text: &str, help: &str) -> String {
     let response = widgets::icon::field_icon(row.ui(), text);
     let mut tip = text.to_string();
     if !help.is_empty() {
         tip.push_str("\n\n");
         tip.push_str(help);
     }
-    crate::surface::tip(row.ui(), &response, tip);
+    crate::surface::tip(row.ui(), &response, &tip);
+    tip
+}
+
+/// A field's icon, and its name where the form shows names, then
+/// `contents`: more than one pair, or a pair with more after it. The
+/// problem mark stands beside the icon.
+fn led<R>(
+    cx: &mut ShowCx<'_>,
+    label: &str,
+    help: &str,
+    problem: Option<&ProblemMark>,
+    contents: impl FnOnce(&mut ShowCx<'_>) -> R,
+) -> R {
+    let path = cx.path().clone();
+    let (ui, mut rest) = cx.split();
+    if rest.names == FieldNames::Own {
+        let mut column = NameColumn::new(ui);
+        column.add(ui, label, least_text_pair(ui), 0.0);
+        rest.names = column.names();
+    }
+    let theme = rest.theme;
+    let gap = ui.spacing().item_spacing.x;
+    let lead = Size::Icon.points() + gap + widgets::problem_mark::problem_mark_width(ui, problem);
+    let above = rest.names == FieldNames::Above;
+    let name = match rest.names {
+        FieldNames::Column(values) => {
+            let left = ui.available_rect_before_wrap().left() + lead;
+            Some((values - gap - left).max(0.0))
+        }
+        FieldNames::Above => {
+            let name = widgets::names::widest(ui, egui::TextStyle::Body, [label]);
+            let room = (ui.available_width() - lead).max(0.0);
+            Some(widgets::names::cell_width(ui, name).min(room))
+        }
+        FieldNames::Own | FieldNames::IconOnly => None,
+    };
+    let name = name.map(|width| widgets::names::NameCell::new(ui, label, width));
+    let line = widgets::pair_height(ui);
+    let height = name.as_ref().map_or(line, widgets::names::NameCell::height);
+    let lead_path = path.clone();
+    // The lead and the contents show one after the other.
+    let rest = std::cell::RefCell::new(rest);
+    let lead = |ui: &mut egui::Ui| {
+        let mut rest = rest.borrow_mut();
+        let tip = field_mark(&mut rest.at(ui, lead_path), label, help);
+        if let Some(problem) = problem {
+            widgets::problem_mark::problem_mark(ui, theme, problem);
+        }
+        if let Some(name) = name {
+            let name = name.show(ui);
+            crate::surface::tip(ui, &name, tip);
+        }
+    };
+    let contents = |ui: &mut egui::Ui| contents(&mut rest.borrow_mut().at(ui, path));
+    if above {
+        ui.vertical(|ui| {
+            crate::layout::centred_row(ui, lead);
+            contents(ui)
+        })
+        .inner
+    } else {
+        widgets::names::led_row(ui, height, line, lead, contents)
+    }
 }
 
 /// A nested struct's label titles its group (`layout.md`): bold
@@ -431,26 +696,25 @@ fn generic_edit(
             }
             changed
         }
-        field @ (FieldMut::Keys(_)
-        | FieldMut::ItemRefs(_)
-        | FieldMut::Rows(_)
-        | FieldMut::Keyed(_)
-        | FieldMut::Action(_)) => cx.horizontal(|row| {
-            // The field's icon stands beside its first pair, its
-            // problem mark between them.
-            let path = row.path().clone();
-            let (ui, mut rest) = row.split();
-            let theme = rest.theme;
-            let height = widgets::pair_height(ui);
-            ui.allocate_ui(egui::vec2(0.0, height), |ui| {
-                let mut lead = rest.at(ui, path);
-                field_mark(&mut lead, spec.label, spec.help);
-                if let Some(problem) = problem {
-                    widgets::problem_mark::problem_mark(lead.ui(), theme, problem);
-                }
-            });
-            row.vertical(|cx| edit_value(cx, spec, field))
-        }),
+        field @ (FieldMut::Keys(_) | FieldMut::ItemRefs(_)) => {
+            led(cx, spec.label, spec.help, problem, |cx| {
+                edit_value(cx, spec, field)
+            })
+        }
+        field @ (FieldMut::Rows(_) | FieldMut::Keyed(_) | FieldMut::Action(_)) => {
+            // Its entries are forms: under a name they have the width.
+            if cx.names == FieldNames::IconOnly {
+                return led(cx, spec.label, spec.help, problem, |cx| {
+                    edit_value(cx, spec, field)
+                });
+            }
+            led(cx, spec.label, spec.help, problem, |_| ());
+            let names = match field {
+                FieldMut::Action(_) => FieldNames::Own,
+                _ => FieldNames::IconOnly,
+            };
+            cx.sharing(names, |cx| edit_value(cx, spec, field))
+        }
         FieldMut::Tags(value) => {
             tags_edit(cx, spec.label, spec.help, problem, tags_of(spec), value)
         }
@@ -480,9 +744,9 @@ pub(crate) fn tags_edit(
     value: &mut Vec<TagName>,
 ) -> bool {
     let parse = |part: &str| Some(TagName::new(part)).filter(|tag| !tag.key().is_empty());
-    cx.horizontal_wrapped(|row| {
+    wrapping_pair(cx, label, help, |row| {
         let theme = row.theme();
-        let added = form_pair(row, label, help, problem, |row| {
+        let added = pair(row, label, help, problem, |row| {
             let (ui, rest) = row.split();
             let offers = widgets::Offers::Tags(rest.cx.known_tags(kind));
             widgets::list_entry(ui, label, TAG_HINT, value, offers, parse, TagName::eq)
@@ -505,9 +769,9 @@ fn tag_filters_edit(
     let parse = |part: &str| Some(TagFilter::new(part)).filter(|filter| !filter.is_blank());
     let same = |held: &TagFilter, new: &TagFilter| held.tag() == new.tag();
     let items = EntityKind::Of(ProgramEntityKind::Item);
-    cx.horizontal_wrapped(|row| {
+    wrapping_pair(cx, spec.label, spec.help, |row| {
         let theme = row.theme();
-        let added = form_pair(row, spec.label, spec.help, problem, |row| {
+        let added = pair(row, spec.label, spec.help, problem, |row| {
             let (ui, rest) = row.split();
             let offers = widgets::Offers::TagFilters(rest.cx.known_tags(items));
             widgets::list_entry(ui, spec.label, TAG_HINT, value, offers, parse, same)
@@ -516,9 +780,26 @@ fn tag_filters_edit(
     })
 }
 
-/// One form field's bordered pair: the field icon, the pair's
-/// separator, then `edit`; its problem mark stands after it.
+/// One form field: its icon and name, then its bordered pair around
+/// `edit`, with its problem mark after that. Where the form shows no
+/// names the icon stands inside the pair, before a separator.
 fn form_pair<R>(
+    cx: &mut ShowCx<'_>,
+    label: &str,
+    help: &str,
+    problem: Option<&ProblemMark>,
+    edit: impl FnOnce(&mut ShowCx<'_>) -> R,
+) -> R {
+    if cx.names == FieldNames::IconOnly {
+        return pair(cx, label, help, problem, edit);
+    }
+    led(cx, label, help, None, |cx| {
+        pair(cx, label, help, problem, edit)
+    })
+}
+
+/// The pair of [`form_pair`], without the name before it.
+fn pair<R>(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
@@ -531,11 +812,26 @@ fn form_pair<R>(
     widgets::form_pair_frame(ui, theme, problem, |ui| {
         crate::layout::centred_row(ui, |ui| {
             let mut row = rest.at(ui, path);
-            field_mark(&mut row, label, help);
-            widgets::row_separator(row.ui(), theme);
+            if row.names == FieldNames::IconOnly {
+                field_mark(&mut row, label, help);
+                widgets::row_separator(row.ui(), theme);
+            }
             edit(&mut row)
         })
     })
+}
+
+/// [`form_pair`] with more after its pair, wrapping under the pair.
+fn wrapping_pair<R>(
+    cx: &mut ShowCx<'_>,
+    label: &str,
+    help: &str,
+    contents: impl FnOnce(&mut ShowCx<'_>) -> R,
+) -> R {
+    if cx.names == FieldNames::IconOnly {
+        return cx.horizontal_wrapped(contents);
+    }
+    led(cx, label, help, None, |cx| cx.horizontal_wrapped(contents))
 }
 
 /// Label, problem mark, and the one editor for a field. Emits

@@ -505,9 +505,24 @@ impl Rows {
                 };
                 let pictures = PlacePictures::of(ui.ctx(), rest, named);
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
+                    let names = tip.iter().map(|(label, _)| label.as_str());
+                    let names = super::names::widest(ui, egui::TextStyle::Body, names);
+                    let names = names.min(super::names::most_width(ui.available_width()));
+                    let width = super::names::cell_width(ui, names);
                     for (label, value) in &tip {
-                        let line = format!("{label}: {value}");
-                        super::pill::chip_line(ui, theme, &super::pill::pill_runs(&line, &known));
+                        let runs = super::pill::pill_runs(value, &known);
+                        let name = super::names::NameCell::new(ui, label, width);
+                        let line = ui.text_style_height(&egui::TextStyle::Body);
+                        super::names::led_row(
+                            ui,
+                            name.height(),
+                            line,
+                            |ui| {
+                                let shown = name.show(ui);
+                                super::labeled(&shown, egui::Role::Label, true, label);
+                            },
+                            |ui| super::pill::chip_line(ui, theme, &runs),
+                        );
                     }
                     pictures.show(ui, rest);
                     // One cell size for every grid, by the longest.

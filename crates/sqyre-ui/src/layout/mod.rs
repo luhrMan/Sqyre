@@ -266,8 +266,15 @@ pub(crate) fn show_place(
                 .frame(panel_frame(ui))
                 .show(ui, contents);
         }
-        Place::Left => side_panel(ui, "sqyre-left", egui::Panel::left, open, contents),
-        Place::Right => side_panel(ui, "sqyre-right", egui::Panel::right, open, contents),
+        Place::Left => side_panel(ui, "sqyre-left", egui::Panel::left, None, open, contents),
+        Place::Right => side_panel(
+            ui,
+            "sqyre-right",
+            egui::Panel::right,
+            Some(sqyre_theme::Size::FormPanel),
+            open,
+            contents,
+        ),
         Place::Center => {
             // The side panels' frame, so the three panels' heads and
             // feet stand on the same lines (`layout.md`).
@@ -291,11 +298,12 @@ fn side_panel(
     ui: &mut egui::Ui,
     name: &str,
     side: fn(egui::Id) -> egui::Panel,
+    first: Option<sqyre_theme::Size>,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
-    // Sizing is egui's: its default width and persisted panel state
-    // decide, within a share of the window that leaves the centre a
+    // Sizing is egui's: the panel's `first` width (else egui's default)
+    // and persisted panel state decide, within a share of the window that leaves the centre a
     // fifth of it with both panels at their widest. Neither side
     // panel scrolls as a whole: each view owns its scrolling (a
     // list's virtual rows, a form's scroll area) above its pinned
@@ -310,7 +318,11 @@ fn side_panel(
     let panel = if one_panel {
         side(salt).exact_size(window).resizable(false)
     } else {
-        side(salt).size_range(window * 0.15..=window * 0.4)
+        let mut panel = side(salt);
+        if let Some(first) = first {
+            panel = panel.default_size(first.points());
+        }
+        panel.size_range(window * 0.15..=window * 0.4)
     }
     .frame(panel_frame(ui));
     panel.show_collapsible(ui, open, |ui| {

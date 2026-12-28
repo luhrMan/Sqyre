@@ -252,7 +252,7 @@ fn an_items_icon_variants_are_a_grid_with_the_selected_ones_name_under_it() {
     for (key, onto) in [
         (TestKey::ArrowRight, original),
         (TestKey::ArrowRight, silver),
-        (TestKey::ArrowUp, gold),
+        (TestKey::ArrowLeft, original),
     ] {
         harness.press_test_key(key);
         harness.run_steps(2);

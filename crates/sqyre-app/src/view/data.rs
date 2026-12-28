@@ -6,9 +6,10 @@ use sqyre_domain::{
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, HeatmapStampMap, ImageKind, ImageView, ImageViewState, Intent,
-    MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, ProcessIconView,
-    RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View, WindowPickerView,
+    glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, ImageKind, ImageView,
+    ImageViewState, Intent, MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark,
+    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View,
+    WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -782,7 +783,12 @@ pub struct MatchCheckToolView<'a> {
 impl View for MatchCheckToolView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let areas = EntityKind::Of(ProgramEntityKind::SearchArea);
-        if let Some(area) = cx.ref_choice("Search area", &self.check.area, areas) {
+        let beside = ["Search area", "Icon variant"];
+        let names = cx.shared_names(&beside, &self.check.settings, FormPart::Whole);
+        let picked = cx.sharing(names, |cx| {
+            cx.ref_choice("Search area", &self.check.area, areas)
+        });
+        if let Some(area) = picked {
             self.check.area = area;
         }
         let variants: Vec<RefOption> = self
@@ -793,7 +799,8 @@ impl View for MatchCheckToolView<'_> {
         let shown = |row: &&VariantRow| Some(row.id) == self.selected_variant;
         let current = self.variants.iter().find(shown);
         let current = current.map_or("", |row| row.name.as_str());
-        if let Some(name) = cx.choice("Icon variant", current, &variants) {
+        let picked = cx.sharing(names, |cx| cx.choice("Icon variant", current, &variants));
+        if let Some(name) = picked {
             if let Some(row) = self.variants.iter().find(|row| row.name == name) {
                 cx.intent(Intent::Select(row.path.clone()));
             }
@@ -843,7 +850,7 @@ impl View for MatchCheckToolView<'_> {
                 };
                 view.show(cx);
             }
-            cx.form(&mut self.check.settings);
+            cx.sharing(names, |cx| cx.form(&mut self.check.settings));
         });
     }
 }
@@ -882,9 +889,10 @@ pub struct ItemFormView<'a> {
 
 impl View for ItemFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        self.name.show(cx);
+        let names = cx.shared_names(&[self.name.label], &self.draft.value, FormPart::Whole);
+        cx.sharing(names, |cx| self.name.show(cx));
         draft_form(cx, &self.name.path, "item", self.dirty, |cx| {
-            cx.form(&mut self.draft.value);
+            cx.sharing(names, |cx| cx.form(&mut self.draft.value));
             if let Some(bytes) = &self.image_bytes {
                 let mut image = ImageView {
                     bytes,
@@ -969,9 +977,10 @@ pub struct MaskFormView<'a> {
 
 impl View for MaskFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        self.name.show(cx);
+        let names = cx.shared_names(&[self.name.label], &*self.editor.mask, FormPart::Whole);
+        cx.sharing(names, |cx| self.name.show(cx));
         draft_form(cx, &self.name.path, "mask", self.dirty, |cx| {
-            self.editor.show(cx);
+            cx.sharing(names, |cx| self.editor.show(cx));
         });
     }
 }
@@ -1109,12 +1118,15 @@ pub struct OverlayButtonFormView<'a> {
 impl View for OverlayButtonFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         draft_form(cx, &self.path, "overlay button", self.dirty, |cx| {
-            if let Some(wire) = cx.ref_choice("Macro", &self.current_macro, EntityKind::Macro) {
-                *self.macro_pick = Some(wire);
-                let path = cx.child_path(Segment::Field("overlay-macro"));
-                cx.intent(Intent::Edited(path));
-            }
-            cx.form(&mut self.draft.value);
+            let names = cx.shared_names(&["Macro"], &self.draft.value, FormPart::Whole);
+            cx.sharing(names, |cx| {
+                if let Some(wire) = cx.ref_choice("Macro", &self.current_macro, EntityKind::Macro) {
+                    *self.macro_pick = Some(wire);
+                    let path = cx.child_path(Segment::Field("overlay-macro"));
+                    cx.intent(Intent::Edited(path));
+                }
+                cx.form(&mut self.draft.value);
+            });
         });
     }
 }

@@ -4,8 +4,8 @@ use std::iter::once;
 
 use sqyre_domain::{Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, Visit};
 use sqyre_ui::{
-    glyph, name_matches, text_matches, ActionIconSpec, Intent, Path, ProblemMark, Segment, ShowCx,
-    View,
+    glyph, name_matches, text_matches, ActionIconSpec, FormPart, Intent, Path, ProblemMark,
+    Segment, ShowCx, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -700,10 +700,19 @@ impl View for SettingsSectionFormView<'_> {
             if search.finds_only_advanced() {
                 cx.text("What you searched for is in the advanced settings.");
             }
-            cx.form_basic(&mut fields);
-            if let Some(panic) = self.panic.as_mut() {
-                panic.show(cx);
-            }
+            let panic_key = [PANIC_KEY];
+            let beside: &[&str] = if self.panic.is_some() {
+                &panic_key
+            } else {
+                &[]
+            };
+            let names = cx.shared_names(beside, &fields, FormPart::Basic);
+            cx.sharing(names, |cx| {
+                cx.form_basic(&mut fields);
+                if let Some(panic) = self.panic.as_mut() {
+                    panic.show(cx);
+                }
+            });
             if let Some((data, update)) = self.data {
                 if search.shows_part(DATA_TOOLS_WORDS) {
                     data.show(cx);
@@ -854,6 +863,9 @@ impl DataToolsView {
     }
 }
 
+/// The name of the panic key's field.
+const PANIC_KEY: &str = "Panic key";
+
 /// The panic-key row (General, basic): the stored key or why there
 /// is none, record by key choice, or turn it off.
 pub struct PanicKeyRowView<'a> {
@@ -868,7 +880,7 @@ impl View for PanicKeyRowView<'_> {
             Some(sqyre_persist::PanicKey::Unknown(word)) => Some(word),
             _ => None,
         };
-        cx.field_pair("Panic key", "", |cx| {
+        cx.field_pair(PANIC_KEY, "", |cx| {
             cx.text(match &self.setting {
                 None => "N/A",
                 Some(sqyre_persist::PanicKey::Key(key)) => key.as_str(),
@@ -876,7 +888,7 @@ impl View for PanicKeyRowView<'_> {
             });
             if *self.capturing {
                 let current = self.captured.as_deref().unwrap_or("");
-                if let Some(wire) = cx.key_choice("Panic key", current) {
+                if let Some(wire) = cx.key_choice(PANIC_KEY, current) {
                     *self.captured = Some(wire);
                 }
                 if cx.save_button(

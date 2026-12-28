@@ -37,7 +37,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
 - While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. A prompt that was already waiting stays, and answering it with a change is refused until the run ends. When a shortcut may act at all is in [surfaces.md](surfaces.md).
-- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. A jump to a program or into one leads with that program's saved icon when it has one, and a jump to an item with the item's own icon.
+- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. What follows a name, "— Macro", starts at one x in every row, set by the longest name listed; a name wider than half the palette pushes only its own. A jump to a program or into one leads with that program's saved icon when it has one, and a jump to an item with the item's own icon.
 
 ### Starting
 
@@ -69,7 +69,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/confirms/tests.rs::a_run_refuses_the_answer_to_a_waiting_delete_or_rename`
 - the one where the palette opens with no query, then queries → commands A–Z with mutating ones out while a macro runs, jumps joining with a query, and Enter picking by the same path as a tab  
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_rows_are_commands_then_jumps_a_to_z`  
-  `Test: crates/sqyre-app/src/palette/tests.rs::palette_opens_filters_and_picks`
+  `Test: crates/sqyre-app/src/palette/tests.rs::palette_opens_filters_and_picks`  
+- the one where the palette lists a short name, a longer one and one too long for the column → "— Macro" starts at one x after the first two, and only the last pushes its own
+  `Test: crates/sqyre-ui/src/widgets/names.rs::what_follows_a_name_starts_at_the_column`
 - the one where Delete is pressed on the selected action, then Ctrl/Cmd+Z → the delete asks first, Cancel keeps it, and undo undoes the last change  
   `Test: crates/sqyre-app/src/tests.rs::shell_shortcuts_delete_and_undo`
 - the one where a declared Number variable starts with a non-number → its row is marked, the macro does not run, and saving elsewhere does not rewrite it; an empty start is allowed  

@@ -515,14 +515,22 @@ fn a_problem_marks_the_nearest_row_that_shows() {
         "hovering the mark says why"
     );
     // In the action tree the mark's tip shows alone, without the row's.
-    let row_tip = "Search area: ";
+    let row_tip = "Search area";
+    let named = harness.label_rects(row_tip).len();
     harness.hover_label("Error: bad blur");
     harness.run();
     assert!(harness.label_rects("Error: bad blur").len() >= 2);
-    assert!(!harness.has_label_contains(row_tip), "only the mark's tip");
+    assert_eq!(
+        harness.label_rects(row_tip).len(),
+        named,
+        "only the mark's tip"
+    );
     harness.hover_label("Image Search: Find");
     harness.run();
-    assert!(harness.has_label_contains(row_tip), "the row's own tip");
+    assert!(
+        harness.label_rects(row_tip).len() > named,
+        "the row's own tip"
+    );
     harness.audit_shot("problem-mark-rows");
 
     harness

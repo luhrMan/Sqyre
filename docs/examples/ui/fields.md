@@ -16,10 +16,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Alignment
 
-- Every field is one bordered pair led by that field's icon; the field's name is the icon's accessible name and tooltip, and the problem mark stands after the pair ([layout.md](layout.md)). Trailing icon buttons stay inside the same pair.
+- Every field is its icon and name, then one bordered pair around its value; which fields show their icon alone, and how the names line up, is in [layout.md](layout.md). The problem mark stands after the pair. Trailing icon buttons stay inside the same pair.
 - An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have, an items field the items by name.
-- A keys field leads its row with that field's icon, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
-- An items field leads with that field's icon, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them its items show only as icons, in cells of the item grid ([lists.md](lists.md)); a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
+- A keys field leads its row with that field's icon and name, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
+- An items field leads with that field's icon and name, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them its items show only as icons, in cells of the item grid ([lists.md](lists.md)); a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
 
 ### Checks
 
@@ -40,6 +40,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Pills and tips
 
 - A row's pills and its tooltip show its fields as the form labels them, in the form's order: a choice by its label ("Right", "Tap"), a checked box by its own label ("Append"), a number with its unit ("250 ms", "12%").
+- In a tooltip the colons after the names stand at one x, set by the longest name, and a value too long for its line goes on under its own start.
 - An empty field the thing needs shows "Not set"; an unset point, search area or cell range shows "(unset)" instead; other empty fields are left out.
 
 ### Variables in fields
@@ -131,8 +132,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - the one where a field references a variable the macro does not know → the field warns, a mark after it in its row says why on hover, saving still lands, and fixing the text clears the warning
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::unknown_variable_warnings_show_on_the_field_and_never_block_save`
   `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
-- the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips "Point: (unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
+- the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips Point as "(unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_carry_field_pills_and_tips`
+- the one where a tooltip names a short field and a long one → their values start at the same x
+  `Test: crates/sqyre-ui/src/widgets/names.rs::values_led_by_names_start_at_one_x`
 - the one where a form's fields are measured across name lengths → the pairs that begin two sections start at the same x, and the field's icon names the field
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
 - the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre

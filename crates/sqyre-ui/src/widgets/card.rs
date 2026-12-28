@@ -28,6 +28,11 @@ pub(crate) fn tinted_card(
         .show(ui, contents);
 }
 
+/// How far a [`card`]'s contents stand in from its edge.
+pub(crate) fn card_inset(ui: &egui::Ui) -> f32 {
+    f32::from(ui.spacing().window_margin.left) + Line::Hairline.width()
+}
+
 fn card_frame(ui: &egui::Ui, theme: &Theme) -> egui::Frame {
     let p = theme.palette();
     egui::Frame::group(ui.style())

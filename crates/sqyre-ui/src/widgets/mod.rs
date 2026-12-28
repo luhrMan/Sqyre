@@ -20,6 +20,7 @@ pub mod image_view;
 pub mod list;
 pub mod mask;
 pub mod match_check;
+pub(crate) mod names;
 pub mod num_entry;
 pub mod palette;
 pub mod pill;
@@ -188,6 +189,12 @@ pub(crate) fn pair_width(ui: &egui::Ui, editor: f32, buttons: usize) -> f32 {
     icon + editor + bare_icon_width(ui) * buttons as f32 + (gap + line) * 2.0
 }
 
+/// How much of a pair its leading icon and the separator take.
+pub(crate) fn pair_lead_width(ui: &egui::Ui) -> f32 {
+    pair_width(ui, 0.0, 0)
+        - (ui.spacing().item_spacing.x + sqyre_theme::Line::Hairline.width()) * 2.0
+}
+
 /// The narrowest a form field's pair around a text box gets.
 pub(crate) fn least_pair_width(ui: &egui::Ui) -> f32 {
     let editor = sqyre_theme::Size::EditorMin.points();
@@ -201,13 +208,7 @@ pub(crate) fn toggle_width(ui: &egui::Ui) -> f32 {
 
 /// How wide a button showing the widest of `labels` is.
 pub(crate) fn choice_width<'a>(ui: &egui::Ui, labels: impl Iterator<Item = &'a str>) -> f32 {
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let color = ui.visuals().text_color();
-    let widths = labels.map(|label| {
-        let text = drawn::Measured::text(ui, label, font.clone(), color);
-        text.width().get()
-    });
-    widths.fold(0.0, f32::max) + ui.spacing().button_padding.x * 2.0
+    names::widest(ui, egui::TextStyle::Button, labels) + ui.spacing().button_padding.x * 2.0
 }
 
 /// How tall a pair is: a control and the frame's two lines. The

@@ -741,6 +741,7 @@ pub struct ShowCx<'a> {
     theme: &'a Theme,
     place: Place,
     textures: &'a mut crate::widgets::texture::TextureStore,
+    pub(crate) names: crate::walk::FieldNames,
 }
 
 /// What a [`ShowCx`] holds beside its `Ui` and path: this frame's
@@ -751,6 +752,7 @@ pub(crate) struct Rest<'a> {
     pub(crate) theme: &'a Theme,
     pub(crate) place: Place,
     pub(crate) textures: &'a mut crate::widgets::texture::TextureStore,
+    pub(crate) names: crate::walk::FieldNames,
 }
 
 impl Rest<'_> {
@@ -764,6 +766,7 @@ impl Rest<'_> {
             theme: self.theme,
             place: self.place,
             textures: self.textures,
+            names: self.names,
         }
     }
 }
@@ -794,6 +797,7 @@ impl<'a> ShowCx<'a> {
             theme,
             place: Place::Center,
             textures,
+            names: crate::walk::FieldNames::Own,
         }
     }
 
@@ -823,6 +827,7 @@ impl<'a> ShowCx<'a> {
             theme: self.theme,
             place: self.place,
             textures: self.textures,
+            names: self.names,
         };
         (self.ui, rest)
     }

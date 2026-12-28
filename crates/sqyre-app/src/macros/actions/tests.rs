@@ -400,14 +400,11 @@ fn tree_rows_carry_field_pills_and_tips() {
             row.tip
         );
     }
-    assert!(
-        !harness.has_label("Point: (unset)"),
-        "no tip before the hover"
-    );
+    let named = harness.label_rects("Point").len();
     harness.hover_largest_label_containing("Move");
     harness.run();
     assert!(
-        harness.has_label("Point: (unset)"),
+        harness.label_rects("Point").len() > named,
         "hovering the row shows its fields tip"
     );
 }
