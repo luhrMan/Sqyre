@@ -405,18 +405,18 @@ impl Rows {
                     // A long name is cut short in its row, with its
                     // whole text as its accessible name and on hover
                     // (`surfaces.md`).
-                    let room = (ui.available_width() - mark_w - grip_w).max(0.0);
-                    let body = egui::TextStyle::Body.resolve(ui.style());
-                    let shown = super::elide::elided_shown(ui, &label, &body, room);
-                    let mut name = egui::RichText::new(&shown);
-                    if disabled {
-                        name = name.strikethrough();
-                    }
-                    // Not selectable: selecting its text would keep the
-                    // row's own clicks and drags from the tree.
-                    let response = ui.add(egui::Label::new(name).selectable(false));
-                    super::labeled(&response, egui::Role::Label, true, &label);
-                    if shown != label {
+                    let room = ui.available_width() - mark_w - grip_w;
+                    let body = egui::TextStyle::Body;
+                    let look = |mut name: egui::RichText| {
+                        if disabled {
+                            name = name.strikethrough();
+                        }
+                        // Not selectable: selecting its text would keep the
+                        // row's own clicks and drags from the tree.
+                        egui::Label::new(name).selectable(false)
+                    };
+                    let (response, cut) = super::elide::elided_label(ui, &label, body, room, look);
+                    if cut {
                         crate::surface::tip(ui, &response, &label);
                     }
                 } else {

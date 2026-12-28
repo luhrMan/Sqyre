@@ -1047,7 +1047,7 @@ impl View for AtlasFormView<'_> {
                 let edit_path = row.and_then(|row| row.entity_path.clone());
                 let place = row.and_then(|row| row.place.as_ref());
                 cx.horizontal(|cx| {
-                    cx.place_text(&label, place);
+                    cx.row_text(&label, 2 + usize::from(edit_path.is_some()), place);
                     let toggle = if member.enabled { "Disable" } else { "Enable" };
                     if cx.icon_button(ActionIconSpec::Glyph(glyph::CHECK), toggle) {
                         member.enabled = !member.enabled;
@@ -1085,7 +1085,7 @@ impl View for AtlasFormView<'_> {
             let mut added: Option<AtlasTarget> = None;
             for candidate in self.candidates {
                 cx.horizontal(|cx| {
-                    cx.place_text(&candidate.label, candidate.place.as_ref());
+                    cx.row_text(&candidate.label, 2, candidate.place.as_ref());
                     if cx.icon_button_kind(
                         ActionIconSpec::Glyph(glyph::PLUS),
                         &format!("Add {}", candidate.label),
