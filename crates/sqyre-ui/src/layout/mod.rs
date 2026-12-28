@@ -262,7 +262,9 @@ pub(crate) fn show_place(
 ) {
     match place {
         Place::Toolbar => {
-            egui::Panel::top(ui.make_persistent_id("sqyre-toolbar")).show(ui, contents);
+            egui::Panel::top(ui.make_persistent_id("sqyre-toolbar"))
+                .frame(panel_frame(ui))
+                .show(ui, contents);
         }
         Place::Left => side_panel(ui, "sqyre-left", egui::Panel::left, open, contents),
         Place::Right => side_panel(ui, "sqyre-right", egui::Panel::right, open, contents),
@@ -270,7 +272,7 @@ pub(crate) fn show_place(
             // The side panels' frame, so the three panels' heads and
             // feet stand on the same lines (`layout.md`).
             egui::CentralPanel::default()
-                .frame(egui::Frame::side_top_panel(ui.style()))
+                .frame(panel_frame(ui))
                 .show(ui, contents);
         }
         Place::Window => {
@@ -309,7 +311,8 @@ fn side_panel(
         side(salt).exact_size(window).resizable(false)
     } else {
         side(salt).size_range(window * 0.15..=window * 0.4)
-    };
+    }
+    .frame(panel_frame(ui));
     panel.show_collapsible(ui, open, |ui| {
         // egui remembers a panel at its content's width. The contents get
         // a `Ui` of their own that the panel does not measure, so only
@@ -336,7 +339,7 @@ fn side_panel(
 pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut egui::Ui)) {
     // egui's own line stops at the padding of the panel the foot
     // sits in, so the foot draws its line itself.
-    let mut frame = egui::Frame::side_top_panel(ui.style());
+    let mut frame = foot_frame(ui);
     frame.inner_margin.left = 0;
     frame.inner_margin.right = 0;
     let strip = egui::Panel::bottom(*id)
@@ -352,6 +355,21 @@ pub(crate) fn foot(ui: &mut egui::Ui, id: &egui::Id, contents: impl FnOnce(&mut 
         strip.top() + stroke.width / 2.0,
         stroke,
     );
+}
+
+/// The panel frame: the foot's fill and window margin on the sides
+/// and top (`layout.md`). The bottom is the zero step, so a panel's
+/// foot meets the window.
+fn panel_frame(ui: &egui::Ui) -> egui::Frame {
+    let mut frame = foot_frame(ui);
+    frame.inner_margin.bottom = ui.spacing().scroll.bar_outer_margin as i8;
+    frame
+}
+
+/// A foot keeps the window margin above and below its buttons. The
+/// panel itself has no bottom margin, so this strip meets the window.
+fn foot_frame(ui: &egui::Ui) -> egui::Frame {
+    egui::Frame::side_top_panel(ui.style()).inner_margin(ui.spacing().window_margin)
 }
 
 /// A scroll area keeps its content's margin in a frame of its own.
@@ -372,12 +390,32 @@ pub(crate) fn scroll_content_margin(ui: &egui::Ui) -> egui::Margin {
 /// window it sits in, for what crosses it to stand on the edge itself.
 /// None inside a scroll area, whose own bar stands there.
 pub(crate) fn container_padding(ui: &egui::Ui) -> egui::Margin {
+    container_frame(ui).map_or(egui::Margin::ZERO, |level| level.frame().inner_margin)
+}
+
+/// The bottom padding, when `ui` sits on the container's bottom content
+/// edge so a horizontal bar can stand on the container's outer edge.
+/// Zero when something else, such as a panel's foot, is below.
+pub(crate) fn padding_below_at_container_bottom(ui: &egui::Ui) -> i8 {
+    let pad = container_padding(ui).bottom;
+    if pad == 0 {
+        return 0;
+    }
+    let room = ui.available_rect_before_wrap();
+    let edge = ui.clip_rect().bottom();
+    if (edge - room.bottom() - f32::from(pad)).abs() <= 1.5 {
+        pad
+    } else {
+        0
+    }
+}
+
+fn container_frame(ui: &egui::Ui) -> Option<&egui::UiStack> {
     ui.stack()
         .iter()
         .take_while(|level| level.kind() != Some(egui::UiKind::ScrollArea))
         .find(|level| level.kind() == Some(egui::UiKind::Frame))
         .filter(|level| !scroll_content_frame(level))
-        .map_or(egui::Margin::ZERO, |level| level.frame().inner_margin)
 }
 
 /// A window's title from its path's last named segment.

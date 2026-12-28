@@ -31,6 +31,7 @@ pub(crate) fn tinted_card(
 fn card_frame(ui: &egui::Ui, theme: &Theme) -> egui::Frame {
     let p = theme.palette();
     egui::Frame::group(ui.style())
+        .inner_margin(ui.spacing().window_margin)
         .fill(to_egui_color(p.accent_wash))
         .stroke(egui::Stroke::new(
             Line::Hairline.width(),

@@ -19,9 +19,9 @@ use crate::path::Path;
 use crate::surface;
 use crate::view::RowOutcome;
 
-/// Show the vertical scroll `area` with its bar hard against the edge of
-/// the panel, popup, prompt or window `ui` sits in (`layout.md`). Every
-/// vertical scroll area shows through here. The area reaches across the
+/// Show the scroll `area` with its bars hard against the edge of the
+/// panel, popup, prompt or window `ui` sits in (`layout.md`). Every
+/// scroll area shows through here. The area reaches across the
 /// container's padding and gives it back as its content's margin, so the
 /// content stays where it was and the bar covers none of it at rest.
 pub(crate) fn scroll_at_edge<R>(
@@ -29,21 +29,25 @@ pub(crate) fn scroll_at_edge<R>(
     area: egui::ScrollArea,
     show: impl FnOnce(&mut egui::Ui, egui::ScrollArea) -> ScrollAreaOutput<R>,
 ) -> ScrollAreaOutput<R> {
-    let padding = crate::layout::container_padding(ui).right;
+    let padding = crate::layout::container_padding(ui);
+    let bottom = crate::layout::padding_below_at_container_bottom(ui);
     let mut room = ui.available_rect_before_wrap();
-    room.max.x += f32::from(padding);
+    room.max.x += f32::from(padding.right);
+    room.max.y += f32::from(bottom);
     let mut wide = ui.new_child(egui::UiBuilder::new().max_rect(room));
     let area = area
         .scroll_source(ScrollSource::ALL)
         .content_margin(egui::Margin {
-            right: padding,
+            right: padding.right,
+            bottom,
             ..egui::Margin::ZERO
         });
     let output = show(&mut wide, area);
     // The container pads its content itself: counting the padding again
     // would widen one that sizes to what it holds.
     let mut used = wide.min_rect();
-    used.max.x -= f32::from(padding);
+    used.max.x -= f32::from(padding.right);
+    used.max.y -= f32::from(bottom);
     ui.advance_cursor_after_rect(used);
     output
 }
@@ -88,14 +92,14 @@ pub(crate) fn scroll_vertical<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::
 pub(crate) fn scroll_horizontal<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.scope(|ui| {
         ui.style_mut().always_scroll_the_only_direction = true;
-        egui::ScrollArea::horizontal()
-            .scroll_source(ScrollSource::ALL)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
+        let area = egui::ScrollArea::horizontal().auto_shrink([false, true]);
+        scroll_at_edge(ui, area, |ui, area| {
+            area.show(ui, |ui| {
                 fit_to_viewport(ui);
                 add(ui)
             })
-            .inner
+        })
+        .inner
     })
     .inner
 }

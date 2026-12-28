@@ -91,7 +91,7 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     harness.audit_shot("tree-toolbar-fitting-ppp125");
 
     let (app, _dir, _, _) = app_with_macro();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [420.0, 800.0]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [360.0, 800.0]);
     harness.run_steps(2);
     let rects = order.map(|label| in_foot(&harness, label));
     for pair in rects.windows(2) {
@@ -103,12 +103,19 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
         .scrollbar_rects()
         .into_iter()
         .filter(|bar| bar[2] - bar[0] > bar[3] - bar[1])
-        .filter(|bar| bar[1] < run[3] && run[1] < bar[3])
+        .filter(|bar| bar[1] >= run[1])
         .collect();
     assert!(
         !toolbar_bars.is_empty(),
         "a toolbar too narrow for its buttons still scrolls: {rects:?}"
     );
+    for bar in &toolbar_bars {
+        let gap = 800.0 - bar[3];
+        assert!(
+            (0.0..=1.5).contains(&gap),
+            "the toolbar's bar stands on the window bottom: {bar:?}"
+        );
+    }
 }
 
 /// Each of the tree toolbar's buttons opens its own popup, one at

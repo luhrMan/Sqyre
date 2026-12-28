@@ -78,7 +78,7 @@ pub enum Size {
 impl Size {
     pub const fn points(self) -> f32 {
         match self {
-            Self::ScrollBar => 8.0,
+            Self::ScrollBar => 4.0,
             Self::IconMark => 12.0,
             Self::ButtonIcon => 13.5,
             Self::Icon => 18.0,

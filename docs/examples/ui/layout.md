@@ -9,7 +9,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 ### Theme
 
 - Every pad, gap, margin and fixed size is a step of the theme's spacing or size scale, and every colour, stroke, radius and text style is the theme's. Only the theme makes them; no surface writes one as a number. The theme sets egui's style from them once, so egui's own widgets already follow it.
-- The spacing density is compact, normal, or spacious. The zero step stays zero. Every other space step is that density's one gap: compact 2 pt, normal 4 pt, spacious 6 pt. Horizontal and vertical gaps are the same value.
+- The spacing density is compact, normal, or spacious. The zero step stays zero. Every other space step is that density's one gap: compact 2 pt, normal 4 pt, spacious 6 pt. Horizontal and vertical gaps are the same value. A panel, window, menu and card keeps that gap around what it holds. A panel's bottom is the zero step, so its foot meets the window.
 - A checkbox's check and a group's open/closed arrow are one mark size, 12 pt in the 18 pt icon square, at every spacing density.
 - Two surfaces that show the same kind of thing use the same step. A new kind of thing is a new named step.
 - A number that is not a size or a space (a zoom, a rate, a hold time) has its own unit, so it can never be used as one.
@@ -53,7 +53,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach. What a page or panel holds is laid out to its width first, wrapping where it can; only what cannot get that narrow scrolls sideways.
 - Whatever scrolls also scrolls by dragging it with the mouse or a finger: it follows, slides on when let go while moving, and springs back when pulled past its end. A drag that begins on a button or a row presses and selects nothing. What has a drag of its own keeps it: a grip, text being selected, a number, a preview image, a grid of cells, a panel's edge.
-- A vertical scrollbar stands on the edge of the panel, popup or window it scrolls, in the padding beside the content, so it covers none of the content until it is pointed at.
+- A vertical scrollbar stands on the edge of the panel, popup or window it scrolls, in the padding beside the content, so it covers none of the content until it is pointed at. A horizontal scrollbar at the bottom of a panel, popup or window stands on that container's bottom edge the same way, including a panel's foot at the window's bottom.
 - A framed group is one card; nothing frames a group any other way. A card may take the colour of what it groups (a tag filter's items).
 - A preview image has a hairline border around what shows of it, so its edges are plain at every zoom. This holds wherever one shows: a form, a tool, a place's screen, a log, an icon grid or a tooltip. An icon beside a name has none.
 - A preview of an icon or a mask in a form or a tooltip is no larger than a cell of the item grid, on its longer side; a smaller one is enlarged to that. A picture of the screen (a search area, a log, a tool) is shown larger, and so is the mask editor.
@@ -94,6 +94,9 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/shell.rs::spacing_comes_from_theme_steps`
 - the one where a text too long for it is shown in each side panel, the middle, a window and a popup → its scrollbar stands on that container's right edge
   `Test: crates/sqyre-ui/src/test.rs::a_scrollbar_stands_on_its_containers_edge`
+- the one where a row too wide for its panel stands in the panel's foot → its horizontal scrollbar stands on the window's bottom edge
+  `Test: crates/sqyre-ui/src/test.rs::a_horizontal_scrollbar_stands_on_the_windows_bottom`
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
 - the one where spacing density is compact, normal, then spacious → the check and the open/closed arrow keep the one mark size
   `Test: crates/sqyre-ui/src/shell.rs::icon_marks_keep_their_size_at_every_density`
 - the one where a form's editor rows are measured → the pairs that begin two sections start at the same x, each field's icon sits inside its pair, and the icon shares its editor's vertical centre

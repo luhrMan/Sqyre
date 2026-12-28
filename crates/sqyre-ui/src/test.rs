@@ -2114,6 +2114,62 @@ pub(crate) mod tests {
         }
     }
 
+    struct WideFootRoot {
+        clip_bottom: f32,
+    }
+
+    impl View for WideFootRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.place(
+                crate::intent::Place::Center,
+                crate::path::Segment::Named("wide-foot"),
+                &mut WideFootBody {
+                    clip_bottom: &mut self.clip_bottom,
+                },
+            );
+        }
+    }
+
+    struct WideFootBody<'a> {
+        clip_bottom: &'a mut f32,
+    }
+
+    impl View for WideFootBody<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            *self.clip_bottom = cx.ui().clip_rect().bottom();
+            cx.panel_foot(crate::path::Segment::Field("foot"), |cx| {
+                cx.horizontal_scrolled(|cx| {
+                    cx.ui().allocate_space(egui::vec2(2000.0, 20.0));
+                });
+            });
+            cx.scroll_vertical(|cx| {
+                cx.ui().allocate_space(egui::vec2(10.0, 10.0));
+            });
+        }
+    }
+
+    /// A horizontal scrollbar at a panel's bottom stands on the window's
+    /// bottom edge (`layout.md`).
+    #[test]
+    fn a_horizontal_scrollbar_stands_on_the_windows_bottom() {
+        let mut harness = Harness::with_size(
+            TestApp::new(WideFootRoot { clip_bottom: 0.0 }),
+            [400.0, 300.0],
+        );
+        harness.run_steps(8);
+        let bar = harness
+            .scrollbar_rects()
+            .into_iter()
+            .find(|r| r[2] - r[0] > r[3] - r[1])
+            .expect("the foot scrolls sideways");
+        let gap = harness.state().clip_bottom - bar[3];
+        assert!(
+            (0.0..=1.5).contains(&gap),
+            "{gap} from the bottom: {bar:?} clip {}",
+            harness.state().clip_bottom
+        );
+    }
+
     struct SectionPopupRoot {
         meta: sqyre_domain::MacroMeta,
         section: &'static str,

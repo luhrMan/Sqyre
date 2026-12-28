@@ -517,6 +517,8 @@ mod tests {
         assert_eq!(spacing.button_padding.y, gap);
         assert_eq!(spacing.interact_size.y, Size::Icon.points() + gap * 2.0);
         assert_eq!(spacing.icon_width, Size::Icon.points());
+        assert_eq!(spacing.window_margin, egui::Margin::same(gap as i8));
+        assert_eq!(spacing.menu_margin, egui::Margin::same(gap as i8));
         assert_eq!(spacing.scroll.bar_width, Size::ScrollBar.points());
         assert_eq!(spacing.scroll.bar_inner_margin, gap);
         assert_eq!(spacing.scroll.bar_outer_margin, theme.space(Space::None));

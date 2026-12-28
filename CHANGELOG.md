@@ -29,6 +29,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Changed
 
+- Panels, cards, windows and menus keep a smaller margin around what they hold.
 - An item's icon variants show as a grid of icons. The field under them names the selected one: type there and press Enter to rename it, or pick Rename in its right-click menu.
 - Rename in a program's or entity's menu, or a double click on its row, opens its form with the name ready to type. Enter still saves the name.
 - A running macro's Prompt asks with the same searchable pickers as everywhere else, and shows the items you picked as icons.
@@ -69,6 +70,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Move an action by the grip at its right end. Dragging anywhere else in the action tree scrolls it.
 - Drag any list, form or menu with the mouse or a finger to scroll it.
 - Every scrollbar stands at the very edge of its panel, menu or window.
+- Scrollbars are thinner.
 - What new actions start with is set in Settings, under Action defaults.
 - Searching Settings shows only the settings that match, not every setting of the sections they are in.
 - Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.
@@ -89,6 +91,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Fixed
 
 - A horizontal scrollbar shows only when what it scrolls is too wide for its panel.
+- A horizontal scrollbar at the bottom of a panel stands on the window's bottom edge.
 - A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.
 - A key or button held down while recording is held as long when the macro plays.
 - The close match distance can be set back to 0, the matcher's own distance.
