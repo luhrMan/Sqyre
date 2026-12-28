@@ -1740,7 +1740,7 @@ pub(crate) mod tests {
                 })
                 .collect();
             let (ui, mut rest) = cx.split();
-            let slot = widgets::picker_slot(ui, &mut rest, "Slot", &self.slot, &options);
+            let slot = widgets::picker_slot(ui, &mut rest, "Slot", &self.slot, &options, None);
             if let Some(wire) = slot {
                 self.slot = wire;
             }

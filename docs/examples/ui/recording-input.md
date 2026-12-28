@@ -28,7 +28,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
   `Test: crates/sqyre-app/src/macros/key_record/tests.rs::cancelling_a_recording_with_the_saved_chord_held_gives_the_hotkeys_back`
 - the one where Record is double-clicked and the recording cancelled → hotkeys resume
   `Test: crates/sqyre-app/src/macros/key_record/tests.rs::a_quick_double_click_on_record_gives_the_hotkeys_back`
-- the one where a search-area field's pick button arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
+- the one where the **+** in a search-area field's picker arms a pick and two clicks land at (10, 20) and (110, 70) → the grab disarms, hotkeys resume, and the field holds the Temporary search area once saved; a point pick does the same with one click
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::screen_pick_area_writes_a_temporary_search_area`
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::screen_pick_point_writes_a_temporary_point`
 - the one where a cells pick drags out two blocks, then Esc is pressed before either is read → the pick stays open through both, and both are taken before it ends

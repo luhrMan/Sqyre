@@ -45,6 +45,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.
 - Selecting something whose details show on the right opens the right panel if it is closed.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
+- To pick a new point or search area on the screen for an action, open the field's list and click the + at its top right. It replaces the pin beside the field.
 - Every list you pick from opens as a small window with a search box, ready to type in. A Run macro's macro is picked this way too.
 - Tooltips, menus and other popups keep clear of the window's edges.
 - Add action has a search box, ready to type in, and lists every action by name and color, in groups: mouse and keyboard, detection and so on. Pick with the arrow keys and Enter, or a click.
