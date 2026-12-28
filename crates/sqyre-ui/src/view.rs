@@ -340,6 +340,7 @@ fn window_options(
         list: "windows",
         empty: (!waiting).then_some("No windows yet"),
         columns: 1,
+        add: None,
     };
     let find = |query: &str| -> Vec<&WindowPickerRow> {
         let found = |row: &&WindowPickerRow| {

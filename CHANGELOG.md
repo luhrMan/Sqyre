@@ -35,7 +35,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Rename in a program's or entity's menu, or a double click on its row, opens its form with the name ready to type. Enter still saves the name.
 - A running macro's Prompt asks with the same searchable pickers as everywhere else, and shows the items you picked as icons.
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
-- Every field in a form and in Settings shows its icon and name, one field to a line, with the values lined up in one column. Point at the name for help. The right panel starts wider to fit them.
+- Every field in a form and in Settings shows its icon and name, one field to a line, with the values lined up in one column. Point at the name for help. The right panel starts wider to fit them; in a narrow one, only a value too wide to fit beside its name moves under it.
 - Tooltips in the action tree and the command palette line up what follows each name too.
 - Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.
 - An action's name is the first field of its form, above Disabled and Else.
@@ -45,6 +45,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.
 - Selecting something whose details show on the right opens the right panel if it is closed.
 - Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
+- To pick a new point or search area on the screen for an action, open the field's list and click the + at its top right. It replaces the pin beside the field.
 - Every list you pick from opens as a small window with a search box, ready to type in. A Run macro's macro is picked this way too.
 - Tooltips, menus and other popups keep clear of the window's edges.
 - Add action has a search box, ready to type in, and lists every action by name and color, in groups: mouse and keyboard, detection and so on. Pick with the arrow keys and Enter, or a click.

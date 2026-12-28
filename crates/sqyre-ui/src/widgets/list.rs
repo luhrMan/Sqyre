@@ -492,21 +492,17 @@ pub(crate) fn search_row(
                 outcome.expand_clicked = true;
             }
         }
-        if show_new
-            && super::icon_button_kind(
-                ui,
-                &ActionIconSpec::Glyph(glyph::PLUS),
-                &format!("New {list}"),
-                ButtonKind::Create,
-                theme,
-                true,
-                "",
-            )
-        {
+        if show_new && add_button(ui, theme, &format!("New {list}")) {
             outcome.new_clicked = true;
         }
     });
     outcome
+}
+
+/// The `+` after a search field, named `label`.
+pub(super) fn add_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> bool {
+    let icon = ActionIconSpec::Glyph(glyph::PLUS);
+    super::icon_button_kind(ui, &icon, label, ButtonKind::Create, theme, true, "")
 }
 
 /// One entry of a row menu, built by the renderer from the row
