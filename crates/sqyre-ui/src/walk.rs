@@ -157,7 +157,15 @@ impl ShowCx<'_> {
         let ui = self.ui();
         let pair = lone_pair(ui);
         let beside = beside.iter().map(|name| (*name, pair));
-        names_with(ui, beside, value, part)
+        names_with(ui, beside, Some((value, part)))
+    }
+
+    /// The column that fields named `names` share, in a form written out
+    /// by hand.
+    pub fn shared_names_of(&mut self, names: &[&str]) -> FieldNames {
+        let ui = self.ui();
+        let pair = lone_pair(ui);
+        names_with(ui, names.iter().map(|name| (*name, pair)), None)
     }
 
     /// Run `f` with its fields' names in the column `names`.
@@ -313,19 +321,21 @@ impl NameColumn {
     }
 }
 
-/// How `part` of `value`'s form shows its names in one column with the
-/// fields `beside` it, each a name and how narrow its pair gets.
+/// How `form`, a value and the part of its form shown, shows its names in
+/// one column with the fields `beside` it, each a name and how narrow its
+/// pair gets.
 fn names_with<'a>(
     ui: &egui::Ui,
     beside: impl Iterator<Item = (&'a str, f32)>,
-    value: &dyn Visit,
-    part: FormPart,
+    form: Option<(&dyn Visit, FormPart)>,
 ) -> FieldNames {
     let mut column = NameColumn::new(ui);
     for (name, pair) in beside {
         column.add(ui, name, Some(pair), 0.0);
     }
-    column.add_form(ui, value, &ignored_keys(value), part, 0.0);
+    if let Some((value, part)) = form {
+        column.add_form(ui, value, &ignored_keys(value), part, 0.0);
+    }
     column.names()
 }
 
@@ -596,7 +606,7 @@ fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) {
     let flag = beside_name(ui, flag);
     let beside = [Some(DISABLED), action.has_else().then_some(else_label)];
     let beside = beside.into_iter().flatten().map(|name| (name, flag));
-    let names = names_with(ui, beside, &action.kind, FormPart::Whole);
+    let names = names_with(ui, beside, Some((&action.kind, FormPart::Whole)));
     cx.sharing(names, |cx| {
         action.kind.visit_mut(&mut |spec, field| {
             if spec.is_name() && shown_or_ignored.insert(spec.key) {

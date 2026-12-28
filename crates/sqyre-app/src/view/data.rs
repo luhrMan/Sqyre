@@ -2,7 +2,7 @@
 
 use sqyre_domain::{
     kind, Atlas, AtlasTarget, EntityId, EntityKind, Item, NameKey, OverlayButton,
-    ProgramEntityKind, ProgramMeta,
+    ProgramEntityKind, ProgramMeta, Visit,
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
@@ -588,6 +588,9 @@ impl View for NameRowView<'_> {
     }
 }
 
+/// The program form's tags field.
+const TAGS: &str = "Tags";
+
 /// Centre on the Programs tab: the selected program's name row,
 /// its running-program row and tags over its meta draft, with the
 /// Save strip. The binding itself is the row's picker and
@@ -610,7 +613,8 @@ impl View for ProgramFormView<'_> {
                 cx.update_strip(&self.name.path, "program", self.dirty);
             });
         }
-        self.name.show(cx);
+        let names = cx.shared_names_of(&[self.name.label, TAGS]);
+        cx.sharing(names, |cx| self.name.show(cx));
         match self.draft.as_deref_mut() {
             Some(draft) => {
                 let program = draft.target().id();
@@ -645,7 +649,8 @@ impl View for ProgramFormView<'_> {
                 if outcome.picker_closed {
                     cx.intent(Intent::Close(picker_path));
                 }
-                if cx.tags_edit("Tags", EntityKind::Macro, &mut draft.value.tags) {
+                let tags = &mut draft.value.tags;
+                if cx.sharing(names, |cx| cx.tags_edit(TAGS, EntityKind::Macro, tags)) {
                     cx.intent(Intent::Edited(cx.child_path(Segment::Field("tags"))));
                 }
             }
@@ -855,6 +860,9 @@ impl View for MatchCheckToolView<'_> {
     }
 }
 
+/// The name field of the item form's selected icon variant.
+pub const VARIANT_NAME: &str = "Variant name";
+
 /// One icon variant of the item form's grid.
 #[derive(Clone, Debug)]
 pub struct VariantRow {
@@ -889,7 +897,8 @@ pub struct ItemFormView<'a> {
 
 impl View for ItemFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let names = cx.shared_names(&[self.name.label], &self.draft.value, FormPart::Whole);
+        let beside = [self.name.label, VARIANT_NAME];
+        let names = cx.shared_names(&beside, &self.draft.value, FormPart::Whole);
         cx.sharing(names, |cx| self.name.show(cx));
         draft_form(cx, &self.name.path, "item", self.dirty, |cx| {
             cx.sharing(names, |cx| cx.form(&mut self.draft.value));
@@ -922,7 +931,7 @@ impl View for ItemFormView<'_> {
                 cx.intent(Intent::Select(rows[index].path.clone()));
             }
             if let Some(name) = &mut self.variant_name {
-                name.show(cx);
+                cx.sharing(names, |cx| name.show(cx));
             }
             cx.horizontal(|cx| {
                 if cx.icon_button_kind(
@@ -953,6 +962,8 @@ impl View for ItemFormView<'_> {
 pub struct PlaceFormView<'a, E> {
     pub name: NameRowView<'a>,
     pub editor: E,
+    /// The value whose form `editor` shows, for its names.
+    pub form: fn(&E) -> &dyn Visit,
     /// What the place is, for the strip.
     pub what: &'static str,
     pub dirty: bool,
@@ -960,9 +971,11 @@ pub struct PlaceFormView<'a, E> {
 
 impl<E: View> View for PlaceFormView<'_, E> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        self.name.show(cx);
+        let form = (self.form)(&self.editor);
+        let names = cx.shared_names(&[self.name.label], form, FormPart::Whole);
+        cx.sharing(names, |cx| self.name.show(cx));
         draft_form(cx, &self.name.path, self.what, self.dirty, |cx| {
-            self.editor.show(cx);
+            cx.sharing(names, |cx| self.editor.show(cx));
         });
     }
 }
