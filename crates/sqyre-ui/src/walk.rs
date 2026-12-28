@@ -232,9 +232,9 @@ impl NameColumn {
         }
     }
 
-    /// Hold `name`, whose field stands `inset` in from the form's edges
-    /// and whose pair is at least `pair` wide.
-    fn add(&mut self, ui: &egui::Ui, name: &str, pair: f32, inset: f32) {
+    /// Hold `name`, whose field stands `inset` in from the form's edges.
+    /// Its pair is at least `pair` wide, if one stands beside the name.
+    fn add(&mut self, ui: &egui::Ui, name: &str, pair: Option<f32>, inset: f32) {
         let gap = ui.spacing().item_spacing.x;
         let reach = |widest: f32| {
             let cell = widgets::names::cell_width(ui, widest);
@@ -246,7 +246,7 @@ impl NameColumn {
         self.reach = self.reach.max(reach(whole));
         self.least = self.least.max(reach(word));
         let right = ui.available_rect_before_wrap().right() - inset;
-        self.most.push(right - pair);
+        self.most.extend(pair.map(|pair| right - pair));
     }
 
     /// Hold the names `part` of `value`'s form shows in this column.
@@ -288,12 +288,15 @@ impl NameColumn {
                     return;
                 }
                 FieldRef::Toggle(inner) => *inner,
-                // These stand under their name.
-                FieldRef::Rows(_) | FieldRef::Keyed(_) | FieldRef::Action(_) => return,
+                // These stand under their name, which has the column's room.
+                FieldRef::Rows(_) | FieldRef::Keyed(_) | FieldRef::Action(_) => {
+                    self.add(ui, spec.label, None, inset);
+                    return;
+                }
                 _ => None,
             };
             let pair = FieldSpan::of(ui, spec, &field, None).pair();
-            self.add(ui, spec.label, beside_name(ui, pair), inset);
+            self.add(ui, spec.label, Some(beside_name(ui, pair)), inset);
             if let Some(inner) = inner {
                 self.add_form(ui, inner, &ignored_keys(inner), FormPart::Whole, inset);
             }
@@ -320,7 +323,7 @@ fn names_with<'a>(
 ) -> FieldNames {
     let mut column = NameColumn::new(ui);
     for (name, pair) in beside {
-        column.add(ui, name, pair, 0.0);
+        column.add(ui, name, Some(pair), 0.0);
     }
     column.add_form(ui, value, &ignored_keys(value), part, 0.0);
     column.names()
@@ -667,7 +670,7 @@ fn led<R>(
     if rest.names == FieldNames::Own {
         let mut column = NameColumn::new(ui);
         let pair = lone_pair(ui);
-        column.add(ui, label, pair, 0.0);
+        column.add(ui, label, Some(pair), 0.0);
         rest.names = column.names().beside(ui, pair);
     }
     let theme = rest.theme;
