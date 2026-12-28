@@ -73,12 +73,12 @@ fn a_typed_name_is_asked_about() {
     let game = commit_program(&mut app, "Game");
     let gem = commit_item(&mut app, game, "Gem");
     app.apply(vec![Intent::Select(DataSelection::Item(gem).path(game))]);
-    *data_view(&mut app).form.name = "Ruby".to_string();
+    *data_view(&mut app).form.name.text = "Ruby".to_string();
     app.apply(vec![Intent::Select(PageKind::Macros.path())]);
     assert_eq!(question(&app), "Save your changes to the name of “Gem”?");
     answer(&mut app, Answer::Discard);
     app.apply(vec![away]);
-    assert_eq!(data_view(&mut app).form.name, "Gem");
+    assert_eq!(data_view(&mut app).form.name.text, "Gem");
 }
 
 /// A space typed after a saved name stays, for the next word to follow.
@@ -104,9 +104,9 @@ fn a_space_after_a_saved_name_stays_and_is_no_edit() {
 
     app.apply(vec![Intent::Select(DataSelection::Item(gem).path(game))]);
     app.sync_forms();
-    data_view(&mut app).form.name.push(' ');
+    data_view(&mut app).form.name.text.push(' ');
     app.sync_forms();
-    assert_eq!(data_view(&mut app).form.name, "Gem ");
+    assert_eq!(data_view(&mut app).form.name.text, "Gem ");
     app.apply(vec![Intent::Select(PageKind::Macros.path())]);
     assert!(app.leaving.is_none(), "nothing to ask about");
     assert_eq!(app.page, PageKind::Macros);
@@ -479,7 +479,7 @@ fn saving_a_program_name_in_other_capitals_goes_on() {
     let game = commit_program(&mut app, "Game");
     select_program(&mut app, game);
     let mut harness = crate::test_support::open_data_editor(app);
-    data_view(harness.state_mut()).form.name.clear();
+    data_view(harness.state_mut()).form.name.text.clear();
     harness.run_steps(1);
     harness.type_into_text_box("Name", "GAME");
     harness.run_steps(1);

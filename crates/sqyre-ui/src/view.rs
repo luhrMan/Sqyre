@@ -897,11 +897,17 @@ impl<'a> ShowCx<'a> {
         }
         if place == Place::Left && layout::one_panel(ui.ctx()) {
             // One panel shows at a time: the one opened last, or the middle
-            // once something is selected for it.
+            // once something is selected or renamed that shows there. A
+            // macro is renamed in the list itself.
             let was_shown = ui.make_persistent_id("left-panel-was-shown");
-            let selected = |intent: &Intent| matches!(intent, Intent::Select(_));
-            if was_open && rest.intents[raised..].iter().any(selected) {
-                rest.intents.push(SidePanel::Left.toggle());
+            let elsewhere = |intent: &Intent| match intent {
+                Intent::Select(_) => true,
+                Intent::Run(path, Command::Rename) => path.program_id().is_some(),
+                _ => false,
+            };
+            if was_open && rest.intents[raised..].iter().any(elsewhere) {
+                // First, so that a question which the rest asks stays.
+                rest.intents.insert(raised, SidePanel::Left.toggle());
             } else if was_open && rest.cx.panel_open(SidePanel::Right) {
                 let earlier = if widgets::temp::temp_state(ui.ctx(), was_shown) {
                     SidePanel::Left
@@ -1599,10 +1605,7 @@ impl<'a> ShowCx<'a> {
         let menu_pick = Rc::new(RefCell::new(None));
         let focused = Rc::new(Cell::new(false));
         let renamed = Rc::new(Cell::new(None));
-        let rename_shown = ui.make_persistent_id((&path, "rename-shown"));
-        if rename.is_none() {
-            widgets::temp::set_temp_state(ui.ctx(), rename_shown, None::<egui::Id>);
-        }
+        let list_id = ui.make_persistent_id(&path);
         let painter = widgets::list::GroupedRows {
             switched: switched.clone(),
             rows,
@@ -1614,7 +1617,7 @@ impl<'a> ShowCx<'a> {
             menu_pick: menu_pick.clone(),
             focused: focused.clone(),
             rename: RefCell::new(rename),
-            rename_shown,
+            list_id,
             renamed: renamed.clone(),
         };
         let shell = ui

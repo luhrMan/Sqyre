@@ -277,8 +277,10 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/data/tools/tests.rs::loading_the_library_again_drops_screen_caps_picture`
 - the one where Match Check says that an icon cannot be read and the library is loaded again → it no longer says so
   `Test: crates/sqyre-app/src/data/tools/tests.rs::loading_the_library_again_drops_match_checks_failure`
-- the one where Screen Cap shows with a search area selected → there is no New Search Area, and Delete is off for its row  
+- the one where Screen Cap shows with a search area selected → there is no New Search Area, and Delete and Rename are off for its row  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::a_tool_lists_without_new_or_row_changes`
+- the one where Match Check lists Bag and Rename is asked for → the tab stays Match Check, and Bag's name is not asked for
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::rename_in_match_check_does_nothing`
 - the one where a macro runs, or Macros shows → Match Check does not look at the screen  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::no_tool_looks_at_the_screen_unshown_or_during_a_run`
 

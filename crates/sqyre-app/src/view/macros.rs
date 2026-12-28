@@ -368,6 +368,7 @@ impl View for MacroListView<'_> {
             label: "Macro name",
             help: super::rename_help(self.rename_enabled),
             value: &mut self.renaming.text,
+            asked_for: &mut self.renaming.asked_for,
         });
         let outcome = cx.grouped_rows(&grouped, selected_node, rename);
         if let Some((id, did)) = renamed.zip(outcome.renamed) {
@@ -375,7 +376,7 @@ impl View for MacroListView<'_> {
             match did {
                 RowRenameEvent::Changed => cx.intent(Intent::Edited(path)),
                 RowRenameEvent::Submitted if self.rename_enabled => {
-                    cx.intent(Intent::Run(path, Command::Rename));
+                    cx.intent(super::name_entered(&path));
                 }
                 RowRenameEvent::Cancelled => self.renaming.close(),
                 // With nothing typed there is nothing to come back to.

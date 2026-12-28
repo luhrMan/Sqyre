@@ -12,7 +12,7 @@ use crate::test_support::{
 };
 use crate::view::data::{program_path, DataSelection};
 use crate::view::overlays::replace_path;
-use crate::view::PageKind;
+use crate::view::{name_entered, PageKind};
 
 #[test]
 fn rename_keeps_selection() {
@@ -360,12 +360,14 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
     assert!(app.core.commit(inserts, &Path::root()));
     app.refresh_derived();
 
+    app.page = PageKind::Data;
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     {
         let state = harness.state_mut();
-        *data_view(state).form.name = "game".to_string();
         state.apply(vec![Intent::Run(program_path(other_id), Command::Rename)]);
+        *data_view(state).form.name.text = "game".to_string();
+        state.apply(vec![name_entered(&program_path(other_id))]);
     }
     harness.run_steps(2);
     let state = harness.state();
@@ -553,12 +555,12 @@ fn an_entity_rename_lands_after_a_commit_under_its_prompt() {
         app.page = PageKind::Data;
         app.select(&DataSelection::Item(sword).path(game));
         app.sync_forms();
-        *data_view(&mut app).form.name = "Gem".to_string();
-        app.run_command(&DataSelection::Item(sword).path(game), Command::Rename);
+        *data_view(&mut app).form.name.text = "Gem".to_string();
+        app.apply(vec![name_entered(&DataSelection::Item(sword).path(game))]);
         assert!(app.pending_replace.is_some(), "the taken name asks first");
 
         tagged_macro(&mut app, "Elsewhere", &[]);
-        assert_eq!(data_view(&mut app).form.name, "Gem", "still as typed");
+        assert_eq!(data_view(&mut app).form.name.text, "Gem", "still as typed");
 
         let intent = match answer {
             "Cancel" => Intent::Close(replace_path()),
@@ -621,7 +623,7 @@ fn a_name_typed_in_other_capitals_is_saved_with_them() {
         let library = app.core.library.handle.library();
         target.name(library).expect("still there")
     };
-    data_view(harness.state_mut()).form.name.clear();
+    data_view(harness.state_mut()).form.name.text.clear();
     enter(&mut harness, "Name", "GAME");
     let app = harness.state();
     entered.push((name_of(app, program), app.data.is_unsaved(DataEdits::Name)));
@@ -633,7 +635,7 @@ fn a_name_typed_in_other_capitals_is_saved_with_them() {
     harness.run_steps(2);
     harness.click_label("Bag");
     harness.run_steps(2);
-    data_view(harness.state_mut()).form.name.clear();
+    data_view(harness.state_mut()).form.name.text.clear();
     enter(&mut harness, "Name", "BAG");
     let app = harness.state();
     entered.push((name_of(app, item), app.data.is_unsaved(DataEdits::Name)));
@@ -641,7 +643,11 @@ fn a_name_typed_in_other_capitals_is_saved_with_them() {
     let rename = Intent::Run(variant.path(), Command::Rename);
     harness.state_mut().apply(vec![rename]);
     harness.run_steps(2);
-    data_view(harness.state_mut()).form.variant_name.0.clear();
+    data_view(harness.state_mut())
+        .form
+        .variant_name
+        .text
+        .clear();
     enter(&mut harness, "Variant name", "GOLD");
     let app = harness.state();
     let unsaved = app.data.is_unsaved(DataEdits::VariantName);

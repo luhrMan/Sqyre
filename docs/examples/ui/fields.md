@@ -112,6 +112,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/unsaved/tests.rs::removing_what_is_edited_asks_or_says_so`
 - the one where "Shiny" is typed for the variant Gold and Original is clicked, then Rename picked in Silver's row menu → each asks; Cancel stays with "Shiny", and Save renames Gold and goes on to Silver's name
   `Test: crates/sqyre-app/src/data/entities/tests.rs::an_icon_variants_typed_name_is_asked_about`
+- the one where "Half" is typed for item Bag and Rename is picked for another entry → it asks; Cancel stays with "Half", and Discard goes on to that entry's name
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::rename_asks_about_the_edits_it_would_hide`
 - the one where Delays is edited and a delete's prompt opens over it → the delete is answered first, then the question about Delays shows  
   `Test: crates/sqyre-app/src/unsaved/tests.rs::the_question_waits_for_a_prompt_in_front`
 - the one where an edited action's form stands beside the YAML builder → the edit is still there  

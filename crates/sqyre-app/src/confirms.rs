@@ -13,13 +13,14 @@ use sqyre_persist::{
 use sqyre_ui::{Command, Intent, Path};
 
 use crate::core::SettingsStore;
-use crate::data::entities::{selection_name, DataTarget};
+use crate::data::entities::{data_target_at, selection_name, DataTarget};
 use crate::data::DataEdits;
 use crate::macros::{MacroEdits, Saving, YamlName};
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
 use crate::view::overlays::{push_listed, replace_path, restore_path, ChoicePromptView};
+use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// A delete the user asked for, waiting on its confirm prompt. The ops
@@ -84,7 +85,7 @@ impl SqyreApp {
     pub(crate) fn save_macro_edits(&mut self, edits: MacroEdits) {
         match self.macros.save_edits(&mut self.core, edits) {
             Saving::Done => {}
-            Saving::Name(id) => self.rename_macro(id),
+            Saving::Name => self.save_macro_name(),
             Saving::Yaml => self.save_yaml(false),
         }
     }
@@ -155,26 +156,44 @@ impl SqyreApp {
         after.is_some_and(|after| self.ask_before_losing(&after, again))
     }
 
-    /// Rename macro `id` to the name typed in its list row, or make that
-    /// row a name field. The macro being renamed is the selected one, so
-    /// unsaved edits of another are asked about first.
+    /// Rename macro `id`: its list row becomes a field for the name to be
+    /// typed in. The macro being renamed is the selected one, so unsaved
+    /// edits of another are asked about first.
     pub(crate) fn rename_macro(&mut self, id: EntityId<kind::Macro>) {
-        let path = Path::macro_(id);
-        if self.macros.renamed() == Some(id) {
-            let library = self.core.library.handle.library();
-            match self.macros.renaming(library, id) {
-                Some(pending) => {
-                    self.commit_rename(&pending, &path);
-                }
-                None => self.macros.close_name(),
-            }
-            return;
-        }
         self.macros.select_macro(&self.core, id);
         self.sync_forms();
-        if !self.after_question(Then::Do(Intent::Run(path, Command::Rename))) {
+        let again = Intent::Run(Path::macro_(id), Command::Rename);
+        if !self.after_question(Then::Do(again)) {
             let library = self.core.library.handle.library();
             self.macros.open_name(library, id);
+        }
+    }
+
+    /// Give the macro being renamed the name typed in its list row, or
+    /// close the field when that is its name.
+    fn save_macro_name(&mut self) {
+        let Some(id) = self.macros.renamed() else {
+            return;
+        };
+        let library = self.core.library.handle.library();
+        match self.macros.renaming(library, id) {
+            Some(pending) => {
+                self.commit_rename(&pending, &Path::macro_(id));
+            }
+            None => self.macros.close_name(),
+        }
+    }
+
+    /// Enter was pressed in the field of the name of what `path` names, on
+    /// `page`.
+    pub(crate) fn save_entered_name(&mut self, page: PageKind, path: &Path) {
+        match (page, data_target_at(path)) {
+            (PageKind::Macros, _) => self.save_macro_edits(MacroEdits::Name),
+            (PageKind::Data, Some(DataTarget::Variant(_, _, _))) => {
+                self.save_data_edits(DataEdits::VariantName);
+            }
+            (PageKind::Data, _) => self.save_data_edits(DataEdits::Name),
+            (PageKind::Settings, _) => {}
         }
     }
 
@@ -187,18 +206,16 @@ impl SqyreApp {
         }
     }
 
-    /// Rename a program or one of its entities to the name typed for it. An
-    /// icon variant is selected for its name to be typed, once unsaved edits
-    /// of another were asked about.
+    /// Rename `target`: its form shows, and the field of its name takes the
+    /// keyboard for one to be typed. Unsaved edits of another are asked
+    /// about first.
     pub(crate) fn rename_data(&mut self, target: DataTarget) {
-        if !matches!(target, DataTarget::Variant(_, _, _)) {
-            return self.save_name(target);
-        }
-        let path = target.path();
-        self.data.select(&self.core, &path);
+        self.select_data(&target.path());
+        self.data.select_form_of(&self.core, target);
         self.sync_forms();
-        if !self.after_question(Then::Do(Intent::Run(path, Command::Rename))) {
-            self.data.ask_variant_name();
+        let again = Intent::Run(target.path(), Command::Rename);
+        if !self.after_question(Then::Do(again)) {
+            self.data.ask_name(target);
         }
     }
 

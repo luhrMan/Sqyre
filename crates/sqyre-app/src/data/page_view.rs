@@ -56,7 +56,12 @@ impl DataPage {
         let shown = self.view(library, &core.settings.value.ui);
         let image_actions_enabled = gate.may_change() && !shown.picking_image;
         let dirty = shown.form.dirty;
-        let name = NameRowView::new(shown.form.name, scope.clone(), rename_enabled);
+        let name = NameRowView {
+            label: "Name",
+            name: shown.form.name,
+            path: scope.clone(),
+            rename_enabled,
+        };
         let (body, program_form) = match shown.form.draft {
             Some(DataDraft::Item(open)) => (
                 DataFormBody::Item(Box::new(ItemFormView {
@@ -65,9 +70,11 @@ impl DataPage {
                     dirty,
                     variants: shown.images.variants,
                     selected_variant: shown.selected_variant,
-                    variant_name: variant.map(|(path, enabled)| {
-                        let (text, asked_for) = shown.form.variant_name;
-                        NameRowView::of_variant(text, path, enabled, asked_for)
+                    variant_name: variant.map(|(path, rename_enabled)| NameRowView {
+                        label: "Variant name",
+                        name: shown.form.variant_name,
+                        path,
+                        rename_enabled,
                     }),
                     pick_enabled: image_actions_enabled,
                     image_bytes: shown.images.item,

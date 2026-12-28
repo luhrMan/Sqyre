@@ -1194,19 +1194,22 @@ const EDITS: &[Edit] = &[
         reaches: &[],
     },
     Edit {
-        name: "an icon variant's name",
-        before: bind_game,
-        path: |_| data_form(&[Segment::Field("variant-name")]),
-        reaches: &[],
-    },
-    Edit {
         name: "Enter in an icon variant's name",
         before: |app, ids| {
             app.data.select(&app.core, &ids.gold.path());
             app.sync_forms();
-            *data_view(app).form.variant_name.0 = "Silver".into();
+            *data_view(app).form.variant_name.text = "Silver".into();
         },
-        path: |ids| ids.gold.path().child(Segment::Field("variant-rename")),
+        path: |ids| ids.gold.path().child(Segment::Field("name-enter")),
+        reaches: &[(DATA, &[Area::Library])],
+    },
+    Edit {
+        name: "Enter in an entity's name",
+        before: |app, ids| {
+            select_in_data(app, ids, ids.item);
+            *data_view(app).form.name.text = "Sack".into();
+        },
+        path: |ids| ids.item.path(ids.game).child(Segment::Field("name-enter")),
         reaches: &[(DATA, &[Area::Library])],
     },
     Edit {

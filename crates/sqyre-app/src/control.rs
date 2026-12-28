@@ -42,8 +42,8 @@ pub(crate) enum Control {
     Backup(BackupPress),
     ReloadLibrary,
     Restore(RestoreMode),
-    /// Enter in the field of an icon variant's name.
-    VariantName,
+    /// Enter in the field of a name.
+    NameEntered,
     /// An answer to a run's Prompt.
     PromptAnswer,
     /// The choice of an overlay button's macro.
@@ -115,7 +115,7 @@ impl Control {
             "settings-reload" => Self::ReloadLibrary,
             "restore-overwrite" => Self::Restore(RestoreMode::Overwrite),
             "restore-merge" => Self::Restore(RestoreMode::Merge),
-            "variant-rename" => Self::VariantName,
+            "name-enter" => Self::NameEntered,
             "prompt-answer" => Self::PromptAnswer,
             "overlay-macro" => Self::ButtonMacro,
             "record-start" => Self::StartRecording,

@@ -10,9 +10,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - The left and right panels are resizable, except on an Android screen held upright, which shows one panel at a time ([layout.md](layout.md)), and each closes and opens by its toolbar toggle or a double click on its edge, sliding either way. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
-- The toolbar is two rows with no line between them. The first holds the page tabs (icon buttons in the order Macros, Data Editor, Settings); the second has the left panel's toggle at its left end and, at its right end, Undo, Redo and the right panel's toggle, side by side in that order.
-- The status line stands in the space between them, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)).
-- The first row opens with the Sqyre shield at its left end: it opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
+- The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end. The second has the left panel's toggle at its left end, then a line, then the page tabs (icon buttons in the order Macros, Data Editor, Settings); at its right end, Undo, Redo, a line and the right panel's toggle, in that order.
+- The status line stands in the space between the page tabs and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)).
+- The shield opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
 
 ### Pages
 
@@ -109,7 +109,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::selecting_a_row_opens_the_right_panel_when_it_fills_it`
 - the one where each side panel's edge is double clicked → both panels close, their toggles offer to show them, and the saved settings have both closed
   `Test: crates/sqyre-app/src/tests.rs::a_double_click_on_a_side_panels_edge_closes_it`
-- the one where the newest problem's text is longer than the window → it is cut short between the left panel's toggle and Undo, and Undo, Redo and the right panel's toggle stay side by side at the row's right end
+- the one where the newest problem's text is longer than the window → it is cut short between the page tabs and Undo, and Undo, Redo and the right panel's toggle stay side by side at the row's right end
+  `Test: crates/sqyre-app/src/tests.rs::each_panel_toggle_stands_at_its_panels_end_of_the_command_row`
+- the one where a page shows → the left panel's toggle, a line and the page tabs stand at the command row's left end, and a line stands before the right panel's toggle
   `Test: crates/sqyre-app/src/tests.rs::each_panel_toggle_stands_at_its_panels_end_of_the_command_row`
 - the one where the Macros page's views are switched at the left panel's foot → the middle shows the action tree, the variables view or the YAML Macro Builder in turn
   `Test: crates/sqyre-app/src/tests.rs::slice_page_renders_and_save_round_trips`  
@@ -156,7 +158,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/unsaved/tests.rs::the_yaml_builder_offers_a_blank_macro_to_import`
 - the one where a change is made and the library is reloaded → history starts empty  
   `Test: crates/sqyre-app/src/tests.rs::reload_clears_undo`
-- the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on one row, and the status line in the row under them shows the newest problem
+- the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on the command row, and the status line on that row shows the newest problem
   `Test: crates/sqyre-app/src/tests.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`

@@ -98,7 +98,7 @@ fn palette_search_is_focused_when_it_appears() {
 }
 
 /// The toolbar opens with the brand shield at its left end,
-/// on the page tabs' row and larger than they are (layout.md);
+/// on the row above the page tabs and larger than they are (layout.md);
 /// clicking it opens the command palette (shell.md).
 #[test]
 fn brand_button_opens_the_palette() {
@@ -115,12 +115,12 @@ fn brand_button_opens_the_palette() {
     let brand = topmost("Sqyre");
     let macros = topmost("Macros");
     assert!(
-        brand[0] < macros[0],
-        "the brand stands left of the page tabs ({brand:?} vs {macros:?})"
+        brand[0] < 20.0,
+        "the brand stands at the toolbar's left end ({brand:?})"
     );
     assert!(
-        ((brand[1] + brand[3]) - (macros[1] + macros[3])).abs() < 2.0,
-        "the brand shares the tabs' centre ({brand:?} vs {macros:?})"
+        brand[3] <= macros[1],
+        "the brand stands on the row above the page tabs ({brand:?} vs {macros:?})"
     );
     assert!(
         brand[3] - brand[1] > macros[3] - macros[1],

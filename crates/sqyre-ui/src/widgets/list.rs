@@ -592,7 +592,18 @@ pub(crate) fn with_row_menu(
     items: &[MenuItem],
 ) -> RowOutcome {
     let picked = row_menu(ui, theme, path, response, response.has_focus(), items);
-    RowOutcome::of(response, picked)
+    RowOutcome::of(
+        response,
+        picked.or_else(|| rename_on_double_click(response, items)),
+    )
+}
+
+/// A double click on a row that can be renamed asks for Rename (`lists.md`).
+fn rename_on_double_click(response: &egui::Response, items: &[MenuItem]) -> Option<Command> {
+    let can = items
+        .iter()
+        .any(|item| item.command == Some(Command::Rename));
+    (response.double_clicked() && can).then_some(Command::Rename)
 }
 
 /// The menu of the row at `path`, opened as [`row_menu_open`] says:
@@ -719,6 +730,9 @@ pub struct RowRename<'a, Id> {
     /// The field's hover tip.
     pub help: &'a str,
     pub value: &'a mut String,
+    /// It was just asked for: it takes the keyboard with the whole name
+    /// selected, and clears this.
+    pub asked_for: &'a mut bool,
 }
 
 /// What a row's name field did this frame.
@@ -734,20 +748,23 @@ pub enum RowRenameEvent {
 }
 
 /// The name field of a row being renamed (`lists.md`), on the row's own
-/// line. It takes the keyboard with the whole name selected on the frame
-/// it first shows, as `shown_at` tells: where the last one shown is kept.
+/// line, whose id comes from the list's `list_id`.
 fn rename_field(
     ui: &mut egui::Ui,
     theme: &Theme,
-    shown_at: egui::Id,
+    list_id: egui::Id,
     path: &Path,
     rename: RowRename<'_, impl Sized>,
 ) -> Option<RowRenameEvent> {
     let RowRename {
-        label, help, value, ..
+        label,
+        help,
+        value,
+        asked_for,
+        ..
     } = rename;
     // Its own id, whatever rows stand above it.
-    let id = shown_at.with(path);
+    let id = list_id.with(path);
     let builder = egui::UiBuilder::new().scope_id(id);
     let (editor, cancelled) = ui
         .scope_builder(builder, |ui| {
@@ -764,9 +781,7 @@ fn rename_field(
         })
         .inner;
     crate::surface::tip(ui, &editor, help);
-    let last: Option<egui::Id> = super::temp::temp_state(ui.ctx(), shown_at);
-    if last != Some(id) {
-        super::temp::set_temp_state(ui.ctx(), shown_at, Some(id));
+    if std::mem::take(asked_for) {
         editor.request_focus();
         super::text_edit::select_all(ui.ctx(), &editor, value);
     }
@@ -807,8 +822,8 @@ pub(crate) struct GroupedRows<'a, Id> {
     /// The row being renamed, until it is painted: a leaf listed in several
     /// groups shows its field in the first.
     pub rename: RefCell<Option<RowRename<'a, Id>>>,
-    /// Where the last name field shown is kept.
-    pub(crate) rename_shown: egui::Id,
+    /// What the name field's id is made from.
+    pub(crate) list_id: egui::Id,
     pub renamed: Rc<Cell<Option<RowRenameEvent>>>,
 }
 
@@ -869,7 +884,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         if let Some(menu) = &row.menu {
             let rename = self.rename.borrow_mut().take_if(|r| r.id == row.id);
             if let Some(rename) = rename {
-                let did = rename_field(ui, self.theme, self.rename_shown, &menu.path, rename);
+                let did = rename_field(ui, self.theme, self.list_id, &menu.path, rename);
                 self.renamed.set(did);
                 return;
             }
@@ -887,8 +902,7 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
             let keyed_focus = response.has_focus() || tree_focused;
             let items = row_menu_items(menu.kind);
             let picked = row_menu(ui, self.theme, &menu.path, &response, keyed_focus, &items);
-            let renames = response.double_clicked() && menu.kind.ops().contains(&OpKind::Rename);
-            if let Some(command) = picked.or(renames.then_some(Command::Rename)) {
+            if let Some(command) = picked.or_else(|| rename_on_double_click(&response, &items)) {
                 *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
             }
         }

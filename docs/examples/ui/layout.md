@@ -26,7 +26,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - When the room a field scrolls in changes while it is typed in, as when Android's keyboard opens or closes or the phone is turned, the field keeps the keyboard and scrolls into view; an editor taller than the room shows its text cursor. Scrolling the field out of sight does not close the keyboard.
 - An on-screen keyboard that covers more than a quarter of a window wider than it is tall, as on a phone held sideways, leaves the page too little height. The page then keeps its height under the keyboard and slides up only as far as it takes to show the field being typed in, or its text cursor when the field is taller than the room; it is back in its place when the keyboard closes. While the page is touched it stays where it is, and the next key shows the field again. Upright, the whole page fits above the keyboard and nothing slides.
 - An open side panel takes 15 to 40 percent of the window's width, so the middle always has at least 20 percent. Only the user sets its width: what it holds, wide or narrow, never does.
-- On an Android screen held upright one panel shows at a time, as wide as the window: the side panel opened last, or the middle with both closed. Selecting something in the left panel closes that panel, so what was selected shows. Held sideways, the panels stand side by side again at the widths they had.
+- On an Android screen held upright one panel shows at a time, as wide as the window: the side panel opened last, or the middle with both closed. Selecting something in the left panel, or renaming something whose name shows in another panel, closes that panel, so what was selected or renamed shows. A question that rename asks stays up. Held sideways, the panels stand side by side again at the widths they had.
 - On Android a press up to 12 pt beside a button or a field is that button's or field's, the nearest one's; elsewhere it is 5 pt.
 - The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
 - Clusters in one area and the buttons within a cluster sit at the density's one gap.
@@ -144,6 +144,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/shell.rs::the_page_slides_up_to_what_is_typed_in_when_the_keyboard_leaves_no_room`
 - the one where a phone is held upright, a view tab is pressed, an action is selected, and each panel's toggle is pressed → the list fills the window first, then the view, then the action's form, then the list and the form in turn, never two at once
   `Test: crates/sqyre-app/src/tests.rs::a_phone_held_upright_shows_one_panel_at_a_time`
+- the one where a phone is held upright and Rename is picked for a program in the list, then for an item in the middle → the program's form fills the window, then the item's form; a question the rename asks stays up
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::rename_on_an_upright_phone_shows_the_panel_with_the_name`
 - the one where a finger lands 8 pt beside a button, on Android and elsewhere → on Android the button is pressed, elsewhere nothing is
   `Test: crates/sqyre-ui/src/test.rs::a_finger_beside_a_button_presses_it`
 - the one where each side panel's edge is dragged across a wide window, then the window is made narrower → the panels go from 15 to 40 percent of it and stop, and the middle keeps 20 percent at either width

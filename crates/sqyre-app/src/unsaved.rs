@@ -151,6 +151,11 @@ impl SqyreApp {
         }
         let to = self.place();
         self.go_to(self.shown.clone().unwrap_or_else(|| to.clone()));
+        // Going back may fill in what the restored selection shows, such as
+        // an item's first icon variant.
+        if self.shown.is_some() {
+            self.shown = Some(self.place());
+        }
         self.ask_about(lost, Then::Go(Box::new(to)));
     }
 

@@ -446,10 +446,12 @@ impl MacroList {
         self.rebuild_rows(data);
     }
 
-    /// Make the row of macro `id` a field with its name.
+    /// Make the row of macro `id` a field with its name, which takes the
+    /// keyboard. A name half typed in it stays.
     pub(super) fn open_name(&mut self, library: &Library, id: MacroId) {
         if let Some((name, _)) = library.macros().by_id(id) {
             self.open.name.follow(id, name.as_str());
+            self.open.name.ask();
         }
     }
 
@@ -462,9 +464,10 @@ impl MacroList {
     /// the list shows, and close it for any other.
     pub(super) fn sync_name(&mut self, library: &Library, shown: Option<MacroId>) {
         match self.renamed() {
-            Some(id) if shown == Some(id) && library.macros().by_id(id).is_some() => {
-                self.open_name(library, id);
-            }
+            Some(id) if shown == Some(id) => match library.macros().by_id(id) {
+                Some((name, _)) => self.open.name.follow(id, name.as_str()),
+                None => self.close_name(),
+            },
             _ => self.close_name(),
         }
     }

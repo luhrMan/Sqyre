@@ -134,7 +134,7 @@ pub(crate) enum Saving {
     Done,
     /// The macro's name may be taken, for which `MacroPage::renaming` has
     /// the rename.
-    Name(MacroId),
+    Name,
     /// The YAML may ask first, for which `MacroPage::read_yaml` reads it.
     Yaml,
 }
@@ -853,7 +853,7 @@ impl MacroPage {
     pub(crate) fn save_edits(&mut self, core: &mut Core, edits: MacroEdits) -> Saving {
         match edits {
             MacroEdits::Action => self.actions.save(core, self.selection.loaded),
-            MacroEdits::Name => return self.list.renamed().map_or(Saving::Done, Saving::Name),
+            MacroEdits::Name => return Saving::Name,
             MacroEdits::Settings => self.meta.save(core, self.selection.loaded),
             MacroEdits::Variable => self.variables.save(core),
             MacroEdits::Yaml => return Saving::Yaml,

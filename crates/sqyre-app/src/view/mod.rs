@@ -89,9 +89,9 @@ impl PageKind {
     }
 }
 
-/// Two rows of buttons: the page tabs, then the panel toggles with Undo
-/// and Redo beside the right one, and the status line in the space they
-/// leave.
+/// Two rows of buttons: the brand shield, then the panel toggles with
+/// the page tabs beside the left one and Undo and Redo beside the
+/// right one, and the status line in the space they leave.
 pub struct ToolbarView<'a> {
     /// Landed pages, in tab order.
     pub pages: &'a [PageKind],
@@ -134,18 +134,20 @@ impl View for ToolbarView<'_> {
                     None => Intent::Open(palette_path()),
                 });
             }
+            cx.window_buttons();
+        });
+        cx.horizontal(|cx| {
+            Self::panel_toggle(cx, SidePanel::Left, self.left_open);
+            cx.row_separator();
             for page in self.pages {
                 if cx.tab_button(page.icon(), page.label(), *page == self.current) {
                     cx.intent(Intent::Select(page.path()));
                 }
             }
-            cx.window_buttons();
-        });
-        cx.horizontal(|cx| {
-            Self::panel_toggle(cx, SidePanel::Left, self.left_open);
             cx.trailing(|cx| {
-                // From the right end, so these read Undo, Redo, toggle.
+                // From the right end, so these read Undo, Redo, line, toggle.
                 Self::panel_toggle(cx, SidePanel::Right, self.right_open);
+                cx.row_separator();
                 for (step, does) in history_steps(&self.undo).into_iter().rev() {
                     let icon = ActionIconSpec::Glyph(step.icon());
                     let tip = does.as_deref().unwrap_or(step.label());
@@ -304,6 +306,12 @@ fn show_broken(cx: &mut ShowCx<'_>, name: &str, error: &str, path: Path, may_del
     ) {
         cx.intent(Intent::Run(path, Command::Delete));
     }
+}
+
+/// Enter in the field of the name of what `path` names: save what was
+/// typed. Rename commanded at `path` opens that field instead.
+pub(crate) fn name_entered(path: &Path) -> Intent {
+    Intent::Edited(path.child(Segment::Field("name-enter")))
 }
 
 /// What a name field's icon says of renaming, which Enter in the

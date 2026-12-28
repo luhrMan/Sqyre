@@ -121,6 +121,7 @@ fn a_tool_lists_without_new_or_row_changes() {
         .map(|(selection, program)| selection.path(program))
         .expect("a selection");
     assert!(!app.command_enabled(&path, sqyre_ui::Command::Delete));
+    assert!(!app.command_enabled(&path, sqyre_ui::Command::Rename));
 }
 
 /// Match Check on item Ore of Game, with `answers` to its searches, and a

@@ -409,9 +409,10 @@ fn a_double_click_on_a_side_panels_edge_closes_it() {
     assert!(!loaded.ui.left_panel_open && !loaded.ui.right_panel_open);
 }
 
-/// The toolbar is two rows: the tabs, then the commands with each
-/// panel toggle at its panel's end, however long the status line's
-/// text is (shell.md).
+/// The toolbar is two rows: the shield, then the commands with each
+/// panel toggle at its panel's end, the page tabs beside the left
+/// one, and a line inside each toggle, however long the status
+/// line's text is (shell.md).
 #[test]
 fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
     let (app, _dir, _, _) = app_with_macro();
@@ -426,17 +427,36 @@ fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
     let (left, right) = (rect("Hide left panel"), rect("Hide right panel"));
     assert!(left[0] < 20.0 && right[2] > 1180.0, "{left:?} {right:?}");
     assert!((left[1] - right[1]).abs() < 1.0, "{left:?} {right:?}");
-    assert!(rect("Data Editor")[3] <= left[1], "the tabs stand above");
-    // Undo, Redo and the toggle side by side, whatever the status says.
+    let macros = rect("Macros");
+    assert!(
+        (macros[1] - left[1]).abs() < 1.0 && left[2] < macros[0],
+        "the tabs stand beside the left toggle ({macros:?} vs {left:?})"
+    );
+    assert!(rect("Sqyre")[3] <= left[1], "the shield stands above");
+    // A line stands one gap inside each panel toggle.
+    let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
+    let lines = harness.lines_across(left);
+    assert!(
+        lines.iter().any(|x| (x - left[2] - gap).abs() <= 1.0),
+        "a line inside the left toggle ({lines:?} vs {left:?})"
+    );
+    assert!(
+        lines.iter().any(|x| (x - (right[0] - gap)).abs() <= 1.0),
+        "a line inside the right toggle ({lines:?} vs {right:?})"
+    );
+    // Undo and Redo side by side, then the line and the toggle,
+    // whatever the status says.
     let (undo, redo) = (rect("Undo"), rect("Redo"));
     let width = undo[2] - undo[0];
-    for (before, after) in [(undo, redo), (redo, right)] {
-        assert!((before[1] - after[1]).abs() < 1.0, "{before:?} {after:?}");
-        let gap = after[0] - before[2];
-        assert!((0.0..width).contains(&gap), "{before:?} {after:?}");
-    }
+    assert!((undo[1] - redo[1]).abs() < 1.0, "{undo:?} {redo:?}");
+    let undo_gap = redo[0] - undo[2];
+    assert!((0.0..width).contains(&undo_gap), "{undo:?} {redo:?}");
+    assert!(
+        (redo[1] - right[1]).abs() < 1.0 && redo[2] < right[0],
+        "{redo:?} {right:?}"
+    );
     let status = harness.rects_containing("too long to fit");
-    assert!(left[2] <= status[0][0], "{status:?} after {left:?}");
+    assert!(macros[2] <= status[0][0], "{status:?} after {macros:?}");
     assert!(status[0][2] <= undo[0], "{status:?} before {undo:?}");
 }
 
@@ -881,8 +901,8 @@ fn empty_and_no_match_states_say_so() {
     );
 }
 
-/// The toolbar's page tabs stand in page order on one row,
-/// and the status line in the row under them shows the newest problem
+/// The toolbar's page tabs stand in page order on the command
+/// row, and the status line on that row shows the newest problem
 /// (shell.md).
 #[test]
 fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
@@ -915,14 +935,12 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
     let status = harness.rects_containing("problem(s): bad blur");
     assert_eq!(status.len(), 1, "the status line shows the newest problem");
     assert!(
-        status[0][1] > macros[3],
-        "the status line sits under the tabs"
+        (status[0][1] - macros[1]).abs() < 8.0,
+        "the status line sits on the tabs' row ({status:?} vs {macros:?})"
     );
     assert!(
-        status[0][3] < macros[3] + 40.0,
-        "the status line is in the row directly under the tabs, \
-         not a bottom panel ({status:?} vs tabs bottom {})",
-        macros[3]
+        macros[2] <= status[0][0],
+        "the status line sits after the tabs ({status:?} vs {macros:?})"
     );
 }
 

@@ -1,6 +1,6 @@
 //! Tests of programs and program entities as command targets: new, duplicate and
 
-use sqyre_domain::{kind, EntityName, Item, MacroMeta, NameKey};
+use sqyre_domain::{kind, EntityKind, EntityName, Item, MacroMeta, NameKey, OpKind};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::test::{Harness, TestKey};
 use sqyre_ui::{App, Command, Intent, Path};
@@ -9,12 +9,12 @@ use crate::data::draft::DataDraft;
 use crate::data::entities::DataTarget;
 use crate::data::DataEdits;
 use crate::test_support::{
-    answer, commit_bound_program, commit_item, commit_program, commit_variant, data_view,
-    edit_data, find_file, fixture_app, open_data_editor, program_named, tagged_macro,
-    ONE_PIXEL_PNG,
+    answer, commit_atlas_game, commit_bound_program, commit_item, commit_mask, commit_program,
+    commit_variant, data_view, edit_data, find_file, fixture_app, open_data_editor, program_named,
+    tagged_macro, ONE_PIXEL_PNG,
 };
 use crate::view::data::{program_path, DataFormBody, DataSelection, DataTab};
-use crate::view::PageKind;
+use crate::view::{name_entered, PageKind};
 use crate::SqyreApp;
 
 #[test]
@@ -212,7 +212,7 @@ fn bag_with_three_icons() -> (Harness<SqyreApp>, [DataTarget; 3], tempfile::Temp
 
 fn shown_variant(harness: &mut Harness<SqyreApp>) -> (Option<DataTarget>, String) {
     let app = harness.state_mut();
-    let text = data_view(app).form.variant_name.0.clone();
+    let text = data_view(app).form.variant_name.text.clone();
     (app.data.variant(), text)
 }
 
@@ -292,7 +292,7 @@ fn a_variants_menu_rename_goes_to_its_name_field() {
     assert!(!harness.state().any_unsaved());
 
     // Enter in the item's own name renames the item, with a variant shown.
-    data_view(harness.state_mut()).form.name.clear();
+    data_view(harness.state_mut()).form.name.text.clear();
     harness.type_into_text_box("Name", "Sack");
     harness.run_steps(1);
     harness.press_test_key(TestKey::Enter);
@@ -339,8 +339,8 @@ fn an_icon_variants_typed_name_is_asked_about() {
     let (mut harness, [original, gold, silver], _dir) = bag_with_three_icons();
     let app = harness.state_mut();
     app.apply(vec![Intent::Select(gold.path())]);
-    let kept = |app: &mut SqyreApp| data_view(app).form.variant_name.0.clone();
-    *data_view(app).form.variant_name.0 = "Shiny".into();
+    let kept = |app: &mut SqyreApp| data_view(app).form.variant_name.text.clone();
+    *data_view(app).form.variant_name.text = "Shiny".into();
     app.apply(vec![Intent::Select(original.path())]);
     assert!(app.leaving.is_some() && app.data.variant() == Some(gold));
     answer(app, Answer::Cancel);
@@ -354,12 +354,262 @@ fn an_icon_variants_typed_name_is_asked_about() {
     assert_eq!(gold.name(held).as_deref(), Some("Shiny"));
     assert_eq!(app.data.variant(), Some(silver), "then on to the other");
     let shown = data_view(app).form.variant_name;
-    assert_eq!((shown.0.as_str(), shown.1), ("Silver", true));
+    assert_eq!((shown.text.as_str(), *shown.asked_for), ("Silver", true));
 
-    *data_view(app).form.variant_name.0 = "shiny".into();
-    let enter = sqyre_ui::Segment::Field("variant-rename");
-    app.apply(vec![Intent::Edited(silver.path().child(enter))]);
+    *data_view(app).form.variant_name.text = "shiny".into();
+    app.apply(vec![name_entered(&silver.path())]);
     assert!(app.pending_replace.is_some(), "the name is taken");
+}
+
+/// Program Game with one entry of every kind the Data Editor renames, each
+/// with the tab it is listed on. The program comes last: its form is on a
+/// tab of its own.
+fn one_of_each(app: &mut SqyreApp) -> [(DataTarget, DataTab); 7] {
+    let (game, _, close, tiny) = commit_atlas_game(app);
+    let bag = commit_item(app, game, "Bag");
+    commit_variant(app, bag, "Original", &ONE_PIXEL_PNG);
+    commit_variant(app, bag, "Gold", &ONE_PIXEL_PNG);
+    let round = commit_mask(app, game, "Round", sqyre_domain::Mask::default());
+    let library = app.core.library.handle.library();
+    let gold = library.variants(bag).expect("Bag's icons");
+    let gold = gold.id(&NameKey::of("Gold")).expect("Gold");
+    let (_, program) = library.programs().by_id(game).expect("Game");
+    let grid = program.atlases.id(&NameKey::of("Grid")).expect("Grid");
+    let entity = |of: DataSelection| (DataTarget::Entity(game, of), of.tab());
+    [
+        entity(DataSelection::Item(bag)),
+        entity(DataSelection::Point(close)),
+        entity(DataSelection::SearchArea(tiny)),
+        entity(DataSelection::Mask(round)),
+        entity(DataSelection::Atlas(grid)),
+        (DataTarget::Variant(game, bag, gold), DataTab::Items),
+        (DataTarget::Program(game), DataTab::Items),
+    ]
+}
+
+/// The name typed for `target`.
+fn typed_for(app: &mut SqyreApp, target: DataTarget) -> &mut String {
+    let form = data_view(app).form;
+    match target {
+        DataTarget::Variant(_, _, _) => form.variant_name.text,
+        DataTarget::Program(_) | DataTarget::Entity(_, _) => form.name.text,
+    }
+}
+
+fn rename_in_menu(harness: &mut Harness<SqyreApp>, name: &str) {
+    harness.secondary_click_largest_label_containing(name);
+    harness.run_steps(3);
+    harness.click_button_label("Rename");
+    harness.run_steps(6);
+}
+
+/// Rename in the menu of every kind of entry shows its form, in a right
+/// panel that was closed too, and puts the keyboard in its name with all of
+/// it selected; Enter there renames it (`entities.md`).
+#[test]
+fn rename_in_any_menu_goes_to_the_name_field() {
+    let (mut app, _dir) = fixture_app();
+    let entries = one_of_each(&mut app);
+    // Every kind that can be renamed, but those of the Macros page.
+    let of_macros = [EntityKind::Macro, EntityKind::Variable];
+    let mut kinds: Vec<EntityKind> = EntityKind::ALL.to_vec();
+    kinds.retain(|kind| kind.ops().contains(&OpKind::Rename) && !of_macros.contains(kind));
+    let mut tried: Vec<EntityKind> = entries.map(|(target, _)| target.kind()).to_vec();
+    kinds.sort_by_key(|kind| kind.spec().noun);
+    tried.sort_by_key(|kind| kind.spec().noun);
+    assert_eq!(tried, kinds);
+
+    let mut harness = open_data_editor(app);
+    for (target, tab) in entries {
+        let DataTarget::Program(game) = entries[6].0 else {
+            panic!("the program is last");
+        };
+        let app = harness.state_mut();
+        app.apply(vec![
+            Intent::Select(program_path(game)),
+            Intent::Select(tab.path()),
+        ]);
+        if let DataTarget::Variant(program, item, _) = target {
+            // Its grid is in the item's form.
+            let item = DataSelection::Item(item).path(program);
+            app.apply(vec![Intent::Select(item)]);
+        } else if app.core.settings.value.ui.right_panel_open {
+            app.apply(vec![sqyre_ui::SidePanel::Right.toggle()]);
+        }
+        harness.run_steps(6);
+        let old = target.name(library(&harness)).expect("listed");
+        rename_in_menu(&mut harness, &old);
+        let app = harness.state_mut();
+        assert_eq!(*typed_for(app, target), old);
+        let in_panel = !matches!(target, DataTarget::Program(_));
+        assert_eq!(app.core.settings.value.ui.right_panel_open, in_panel);
+        harness.type_text("Half");
+        harness.run_steps(2);
+        assert_eq!(typed_for(harness.state_mut(), target), "Half", "{old}");
+
+        // Asked for again, what is typed stays, all of it selected.
+        rename_in_menu(&mut harness, &old);
+        assert!(harness.state().leaving.is_none(), "{old}: nothing is left");
+        assert_eq!(typed_for(harness.state_mut(), target), "Half", "{old}");
+        assert_eq!(target.name(library(&harness)), Some(old.clone()));
+        harness.type_text("Fresh");
+        harness.run_steps(2);
+        assert_eq!(typed_for(harness.state_mut(), target), "Fresh", "{old}");
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(2);
+        let name = target.name(library(&harness));
+        assert_eq!(name.as_deref(), Some("Fresh"), "{old}");
+        assert!(!harness.state().any_unsaved(), "{old}");
+    }
+}
+
+/// A double click on an item's cell selects it and puts the keyboard in
+/// its name, all of the name selected; Enter there renames it (`lists.md`).
+#[test]
+fn a_double_click_renames_an_item_in_its_form() {
+    let (mut app, _dir) = fixture_app();
+    let (item, _) = one_of_each(&mut app)[0];
+    app.apply(vec![
+        Intent::Select(PageKind::Data.path()),
+        Intent::Select(item.path()),
+        Intent::Select(DataTab::Items.path()),
+    ]);
+    let mut harness = open_data_editor(app);
+    harness.run_steps(4);
+    let cell = harness.label_rect("Bag").expect("Bag's cell");
+    let middle = [(cell[0] + cell[2]) / 2.0, (cell[1] + cell[3]) / 2.0];
+    harness.double_click_at(middle);
+    harness.run_steps(4);
+    harness.type_text("Sack");
+    harness.run_steps(2);
+    assert_eq!(typed_for(harness.state_mut(), item), "Sack");
+    harness.press_test_key(TestKey::Enter);
+    harness.run_steps(2);
+    assert_eq!(item.name(library(&harness)).as_deref(), Some("Sack"));
+}
+
+/// Rename of another entry asks about unsaved edits first, then goes on to
+/// its name; Cancel stays (`fields.md`).
+#[test]
+fn rename_asks_about_the_edits_it_would_hide() {
+    use crate::unsaved::Answer;
+    let (mut app, _dir) = fixture_app();
+    let entries = one_of_each(&mut app);
+    app.apply(vec![Intent::Select(PageKind::Data.path())]);
+    let edited = entries[0].0;
+    for (target, _) in entries.into_iter().skip(1) {
+        if matches!(target, DataTarget::Variant(_, _, _)) {
+            // It shows in the edited item's own form.
+            continue;
+        }
+        app.apply(vec![Intent::Select(edited.path())]);
+        *typed_for(&mut app, edited) = "Half".into();
+        let rename = Intent::Run(target.path(), Command::Rename);
+        app.apply(vec![rename.clone()]);
+        assert!(app.leaving.is_some(), "{target:?} asks");
+        answer(&mut app, Answer::Cancel);
+        assert_eq!(typed_for(&mut app, edited), "Half", "{target:?}");
+        app.apply(vec![rename]);
+        answer(&mut app, Answer::Discard);
+        let saved = target.name(app.core.library.handle.library());
+        let name = data_view(&mut app).form.name;
+        assert_eq!((Some(name.text.clone()), *name.asked_for), (saved, true));
+        assert!(app.leaving.is_none(), "{target:?} is asked once");
+    }
+}
+
+/// Match Check lists the items without changing them: Rename there does
+/// nothing (`data-editor-forms.md`).
+#[test]
+fn rename_in_match_check_does_nothing() {
+    let (mut app, _dir) = fixture_app();
+    let (item, _) = one_of_each(&mut app)[0];
+    app.apply(vec![
+        Intent::Select(PageKind::Data.path()),
+        Intent::Select(item.path()),
+        Intent::Select(DataTab::MatchCheck.path()),
+        Intent::Run(item.path(), Command::Rename),
+    ]);
+    assert_eq!(app.data.tab(), DataTab::MatchCheck);
+    assert!(!app.command_enabled(&item.path(), Command::Rename));
+    assert!(!*data_view(&mut app).form.name.asked_for);
+}
+
+/// What keeps its name, and anything while a macro runs, is not even
+/// selected by Rename.
+#[test]
+fn rename_does_nothing_where_a_name_is_kept() {
+    let (mut app, _dir) = fixture_app();
+    let entries = one_of_each(&mut app);
+    app.apply(vec![
+        Intent::Select(PageKind::Data.path()),
+        Intent::Select(entries[1].0.path()),
+    ]);
+    let before = app.place();
+    let general = program_path(program_named(&app, "General"));
+    app.apply(vec![Intent::Run(general, Command::Rename)]);
+    assert_eq!(app.place(), before, "General");
+    crate::test_support::pretend_run(&mut app);
+    for (target, _) in entries {
+        app.apply(vec![Intent::Run(target.path(), Command::Rename)]);
+        assert_eq!(app.place(), before, "{target:?} during a run");
+    }
+    assert!(!*data_view(&mut app).form.name.asked_for);
+}
+
+/// On a phone held upright Rename leads to the panel with the name: the
+/// middle for a program in the list, the right one for an entry in the
+/// middle. A question it asks stays up (`layout.md`).
+#[test]
+fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
+    use crate::unsaved::Answer;
+    let (mut app, _dir) = fixture_app();
+    let entries = one_of_each(&mut app);
+    let other = commit_program(&mut app, "Other");
+    let (item, game) = (entries[0].0, entries[6].0);
+    app.apply(vec![Intent::Select(PageKind::Data.path())]);
+    let mut harness = Harness::on_phone(app);
+    let open = |harness: &Harness<SqyreApp>| {
+        let ui = &harness.state().core.settings.value.ui;
+        (ui.left_panel_open, ui.right_panel_open)
+    };
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (true, false), "the list, to begin with");
+    rename_in_menu(&mut harness, "Game");
+    assert_eq!(open(&harness), (false, false), "the program's form");
+    harness.type_text("Half");
+    harness.run_steps(2);
+    assert_eq!(typed_for(harness.state_mut(), game), "Half");
+
+    harness.click_label("Show left panel");
+    harness.run_steps(6);
+    rename_in_menu(&mut harness, "Other");
+    assert!(
+        harness.state().leaving.is_some(),
+        "Game's name is asked about"
+    );
+    answer(harness.state_mut(), Answer::Discard);
+    harness.run_steps(6);
+    assert_eq!(open(&harness), (false, false));
+    harness.type_text("Fresh");
+    harness.run_steps(2);
+    let other = DataTarget::Program(other);
+    assert_eq!(typed_for(harness.state_mut(), other), "Fresh");
+    harness.press_test_key(TestKey::Enter);
+    harness.run_steps(2);
+
+    let app = harness.state_mut();
+    app.apply(vec![
+        Intent::Select(game.path()),
+        Intent::Select(DataTab::Items.path()),
+    ]);
+    harness.run_steps(6);
+    assert_eq!(open(&harness), (false, false), "the items");
+    rename_in_menu(&mut harness, "Bag");
+    assert_eq!(open(&harness), (false, true), "the item's form");
+    harness.type_text("Sack");
+    harness.run_steps(2);
+    assert_eq!(typed_for(harness.state_mut(), item), "Sack");
 }
 
 #[test]

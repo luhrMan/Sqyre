@@ -49,7 +49,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - Dragging a list with the mouse or a finger scrolls it ([layout.md](layout.md)) and selects nothing; a click or a tap selects.
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
 - ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, through every section of a grid that has them, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag, item and search suggestions, pickers) wraps the same way.
-- A double click on a macro's row, or Rename in its menu, turns the row into a text field with the whole name selected. While it stands it has the keyboard: the arrows, Delete and the clipboard's keys act on its text, not on the list or the action tree. Enter saves the name, Esc and its Cancel button put the row back, and so does leaving it with nothing typed. A macro listed in several groups has the field in the first. Where the macro cannot be renamed no field opens. A double click on a group's header opens and closes it as two clicks do.
+- A double click on a row that can be renamed, or Rename in its menu, starts that rename ([entities.md](entities.md#names)). A macro's row becomes a text field with the whole name selected. While it stands it has the keyboard: the arrows, Delete and the clipboard's keys act on its text, not on the list or the action tree. Enter saves the name, Esc and its Cancel button put the row back, and so does leaving it with nothing typed. A macro listed in several groups has the field in the first. Where the macro cannot be renamed no field opens. Any other kind shows its form and puts the keyboard in its name field, all of the name selected. A double click on a group's header opens and closes it as two clicks do.
 
 ## Examples
 
@@ -161,6 +161,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - the one where Barn's row is double-clicked, "Silo" typed and Enter pressed → Barn is selected, its row is a field with the keyboard on the same line, and the row then reads Silo; a double click on a group's header opens no field
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_double_click_renames_a_macro_in_its_row`
+- the one where Bag's cell is double-clicked, "Sack" typed and Enter pressed → Bag is selected, its name field has the keyboard with all of the name selected, and the item is then Sack
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::a_double_click_renames_an_item_in_its_form`
 - the one where Rename is picked in Barn's menu and a name typed, then Esc or Cancel rename pressed → Barn keeps its name and nothing is asked
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_rename_from_the_menu_is_cancelled_by_esc_and_by_its_button`
 - the one where the arrows, Delete, Cut and Paste are pressed in the field with an action selected → the selections stay, the action is not cut or deleted, and the text is pasted into the name

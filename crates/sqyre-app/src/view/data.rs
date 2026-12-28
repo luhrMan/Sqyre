@@ -14,6 +14,7 @@ use sqyre_ui::{
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
 
 use super::{draft_form, CHANGE_BLOCKED};
+use crate::name_edit::NameField;
 
 /// One Data Editor tab (`shell.md`): Programs, one tab per
 /// program-entity kind, then the two tools.
@@ -562,62 +563,26 @@ impl DataCenterView<'_> {
 /// (`entities.md`). Renaming is an op, not a field edit (the name is the
 /// entity's key, not a field).
 pub struct NameRowView<'a> {
-    label: &'static str,
-    pub text: &'a mut String,
+    /// The field's accessible name.
+    pub label: &'static str,
+    pub name: NameField<'a>,
     /// Where Rename is commanded (the entity's path).
     pub path: Path,
     /// Whether Rename may run (the app's enablement table).
     pub rename_enabled: bool,
-    /// The field that typing edits.
-    edited: Segment,
-    /// What Enter asks for.
-    enter: Intent,
-    /// It was just asked for, so it takes the keyboard.
-    asked_for: bool,
-}
-
-impl<'a> NameRowView<'a> {
-    pub fn new(text: &'a mut String, path: Path, rename_enabled: bool) -> Self {
-        Self {
-            label: "Name",
-            text,
-            enter: Intent::Run(path.clone(), Command::Rename),
-            path,
-            rename_enabled,
-            edited: Segment::Field("entity-name"),
-            asked_for: false,
-        }
-    }
-
-    /// The name of the icon variant at `path`. Rename in its menu asks for
-    /// this field, so Enter in it is told apart.
-    pub fn of_variant(
-        text: &'a mut String,
-        path: Path,
-        rename_enabled: bool,
-        asked_for: bool,
-    ) -> Self {
-        Self {
-            label: "Variant name",
-            text,
-            enter: Intent::Edited(path.child(Segment::Field("variant-rename"))),
-            path,
-            rename_enabled,
-            edited: Segment::Field("variant-name"),
-            asked_for,
-        }
-    }
 }
 
 impl View for NameRowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let help = super::rename_help(self.rename_enabled);
-        let entry = cx.text_edit(self.label, help, self.text, self.asked_for);
+        let asked_for = std::mem::take(self.name.asked_for);
+        let entry = cx.text_edit(self.label, help, self.name.text, asked_for);
         if entry.changed {
-            cx.intent(Intent::Edited(cx.child_path(self.edited)));
+            let name = cx.child_path(Segment::Field("entity-name"));
+            cx.intent(Intent::Edited(name));
         }
         if entry.submitted && self.rename_enabled {
-            cx.intent(self.enter.clone());
+            cx.intent(super::name_entered(&self.path));
         }
     }
 }

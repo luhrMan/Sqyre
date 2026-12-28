@@ -60,9 +60,9 @@ fn data_editor_new_program_and_tabs_render() {
         programs.contains(&NameKey::of("New Program")),
         "New in the search row made a program"
     );
-    let name = data_view(harness.state_mut()).form.name;
+    let name = data_view(harness.state_mut()).form.name.text;
     assert_eq!(
-        name, "New Program",
+        *name, "New Program",
         "the new program is selected, its name in the row"
     );
 }

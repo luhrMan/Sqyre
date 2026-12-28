@@ -1063,6 +1063,25 @@ fn the_keys_of_a_row_being_renamed_are_its_own() {
     assert_eq!(rows.selected(), Some(action), "the action is still there");
 }
 
+/// Rename asked for again, as in the macro's row in another group, renames
+/// nothing yet: what is typed stays, all of it selected (`lists.md`).
+#[test]
+fn rename_asked_for_twice_keeps_what_is_typed() {
+    let (mut harness, _dir) = farm_and_barn();
+    let farm = macro_named(harness.state(), "Farm");
+    open_rename(harness.state_mut(), farm);
+    harness.run_steps(2);
+    harness.type_text("Silo");
+    harness.run_steps(2);
+    open_rename(harness.state_mut(), farm);
+    harness.run_steps(2);
+    assert_eq!(macro_names(harness.state()), ["Barn", "Farm"]);
+    assert_eq!(typed_name(harness.state_mut()), "Silo");
+    harness.type_text("Field");
+    harness.run_steps(2);
+    assert_eq!(typed_name(harness.state_mut()), "Field");
+}
+
 /// Where a macro may not be renamed no field opens.
 #[test]
 fn a_running_macro_keeps_rows_from_being_renamed() {

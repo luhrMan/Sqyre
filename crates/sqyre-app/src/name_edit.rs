@@ -6,6 +6,15 @@ pub struct NameEdit<T> {
     of: Option<T>,
     pub(crate) saved: String,
     pub text: String,
+    /// Rename asked for its field, which has not taken the keyboard yet.
+    pub asked_for: bool,
+}
+
+/// A name as its field edits it.
+pub struct NameField<'a> {
+    pub text: &'a mut String,
+    /// Whether it takes the keyboard now; the field clears this.
+    pub asked_for: &'a mut bool,
 }
 
 impl<T> Default for NameEdit<T> {
@@ -14,6 +23,7 @@ impl<T> Default for NameEdit<T> {
             of: None,
             saved: String::new(),
             text: String::new(),
+            asked_for: false,
         }
     }
 }
@@ -25,12 +35,27 @@ impl<T: Copy + PartialEq> NameEdit<T> {
     pub(crate) fn follow(&mut self, of: T, name: &str) {
         let typed_over = self.is_dirty() && self.text.trim() != name;
         let keep = self.of == Some(of) && (self.saved == name || typed_over);
+        self.asked_for &= self.of == Some(of);
         self.of = Some(of);
         if self.saved != name {
             self.saved = name.to_string();
         }
         if !keep && self.text != name {
             self.text = name.to_string();
+        }
+    }
+
+    /// Have its field take the keyboard when it next shows, the whole name
+    /// selected.
+    pub(crate) fn ask(&mut self) {
+        self.asked_for = true;
+    }
+
+    /// The name as its field edits it.
+    pub(crate) fn field(&mut self) -> NameField<'_> {
+        NameField {
+            text: &mut self.text,
+            asked_for: &mut self.asked_for,
         }
     }
 

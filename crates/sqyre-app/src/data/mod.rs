@@ -436,6 +436,20 @@ impl DataPage {
         }
     }
 
+    /// Select `target` on the tab that has its form: a list may show it
+    /// beside another's.
+    pub(crate) fn select_form_of(&mut self, core: &Core, target: DataTarget) {
+        self.select(core, &target.path());
+        let tab = match target {
+            DataTarget::Program(_) => DataTab::Programs,
+            DataTarget::Entity(_, entity) => entity.tab(),
+            DataTarget::Variant(_, _, _) => DataTab::Items,
+        };
+        if self.tab != tab {
+            self.show_tab(core, tab);
+        }
+    }
+
     fn select_program(&mut self, id: ProgramId) {
         self.selection = Selection {
             program: Some(id),
@@ -630,7 +644,7 @@ impl DataPage {
             }
             return;
         }
-        if path.has_field("entity-name") || path.has_field("variant-name") {
+        if path.has_field("entity-name") {
             return;
         }
         self.form.edited(core, path);
@@ -655,9 +669,10 @@ impl DataPage {
         }
     }
 
-    /// Have the field of the shown icon variant's name take the keyboard.
-    pub(crate) fn ask_variant_name(&mut self) {
-        self.form.ask_variant_name();
+    /// Have the field of the name of `target`, which is on show, take the
+    /// keyboard.
+    pub(crate) fn ask_name(&mut self, target: DataTarget) {
+        self.form.ask_name(target);
     }
 
     /// The rename of `target` to the name typed for it, unless that is its

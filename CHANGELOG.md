@@ -30,6 +30,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Changed
 
 - An item's icon variants show as a grid of icons. The field under them names the selected one: type there and press Enter to rename it, or pick Rename in its right-click menu.
+- Rename in a program's or entity's menu, or a double click on its row, opens its form with the name ready to type. Enter still saves the name.
 - A running macro's Prompt asks with the same searchable pickers as everywhere else, and shows the items you picked as icons.
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
 - Every field in a form is marked by an icon for what it does; point at it for its name and help.
@@ -55,7 +56,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Focus Window waits until its window is really in front before the macro goes on.
 - Pause is now part of Wait, and While is now part of Loop.
 - With no hotkey tag chosen, every macro hotkey works.
-- The toolbar is two rows: pages, then a button at each end for the panel on that side, with Undo and Redo beside the right one. The side panels slide open and shut, and a double click on a panel's edge closes it.
+- The toolbar is two rows: the Sqyre shield, then a button at each end for the panel on that side, with the pages beside the left one and Undo and Redo beside the right one. A line parts each panel button from the rest of that row. The side panels slide open and shut, and a double click on a panel's edge closes it.
 - Run is on the action tree's own toolbar, at its left end; Delays, Hotkey and Tags are at its right end. While a macro runs, clicking the Sqyre shield stops it from any page.
 - Cut, Paste and Copy stand side by side in the right-click menu of an action. Paste there goes by the action you clicked. The Paste button is gone from the toolbar.
 - Rename a macro right in the macro list: double-click it, or right-click it and pick Rename. A new macro is ready to be named the same way.

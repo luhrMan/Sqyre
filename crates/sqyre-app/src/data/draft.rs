@@ -15,7 +15,7 @@ use super::{DataEdits, ProgramId};
 use crate::confirms::PendingRename;
 use crate::core::Core;
 use crate::draft_slot::{OpenDraft, Rebased};
-use crate::name_edit::NameEdit;
+use crate::name_edit::{NameEdit, NameField};
 use crate::view::data::{program_path, DataSelection};
 
 /// The Data Editor's one open draft: a program's meta or one program
@@ -134,18 +134,15 @@ pub(super) struct Form {
     name: NameEdit<DataDesired>,
     /// The name of the icon variant that is shown of an item.
     variant_name: NameEdit<DataTarget>,
-    /// The variant's name was asked for: its field takes the keyboard when
-    /// it next shows.
-    asks_variant_name: bool,
 }
 
 /// The form's parts as the page shows them.
 pub(crate) struct Shown<'a> {
     pub(crate) draft: Option<&'a mut DataDraft>,
     pub(crate) dirty: bool,
-    pub(crate) name: &'a mut String,
-    /// The shown icon variant's name, and whether it was just asked for.
-    pub(crate) variant_name: (&'a mut String, bool),
+    pub(crate) name: NameField<'a>,
+    /// The shown icon variant's name.
+    pub(crate) variant_name: NameField<'a>,
 }
 
 impl Form {
@@ -300,9 +297,13 @@ impl Form {
         self.variant_name.of()
     }
 
-    /// Have the field of the shown icon variant's name take the keyboard.
-    pub(super) fn ask_variant_name(&mut self) {
-        self.asks_variant_name = true;
+    /// Have the field of the name of `target`, which is on show, take the
+    /// keyboard.
+    pub(super) fn ask_name(&mut self, target: DataTarget) {
+        match target {
+            DataTarget::Program(_) | DataTarget::Entity(_, _) => self.name.ask(),
+            DataTarget::Variant(_, _, _) => self.variant_name.ask(),
+        }
     }
 
     /// The rename of `target` to the name typed, unless that is its name,
@@ -380,11 +381,8 @@ impl Form {
         Shown {
             dirty: self.is_dirty(),
             draft: self.draft.as_mut(),
-            name: &mut self.name.text,
-            variant_name: (
-                &mut self.variant_name.text,
-                std::mem::take(&mut self.asks_variant_name),
-            ),
+            name: self.name.field(),
+            variant_name: self.variant_name.field(),
         }
     }
 }
