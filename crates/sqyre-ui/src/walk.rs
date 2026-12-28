@@ -992,7 +992,7 @@ fn cells_edit(
         );
         if toggled {
             let (rows, cols) = geometry.grid;
-            let whole = CellSelection::from_range(1, 1, rows as i32, cols as i32);
+            let whole = CellSelection::whole(rows as i32, cols as i32);
             target.cells = (!cells_on).then_some(whole);
         }
         let Some(cells) = &mut target.cells else {
@@ -1314,12 +1314,7 @@ fn make_option(
 fn record_option(cx: &ShowCx<'_>, spec: &FieldSpec) -> widgets::AddOption<'static> {
     let label = format!("Record {}", spec.label);
     let record = Intent::Edited(cx.child_path(Segment::Field("record")));
-    let record = (record, label.clone());
-    widgets::AddOption {
-        by: widgets::AddBy::Record,
-        label,
-        ask: Box::new(move |_| Ok(record.clone())),
-    }
+    widgets::AddOption::fixed(widgets::AddBy::Record, label, record)
 }
 
 /// A key's picker, which records one too: the wire text picked.
@@ -1369,12 +1364,7 @@ fn coord_edit(
     let editor = variable_text_response(cx, spec, &mut text, reserve);
     changed = editor.changed();
     let label = format!("Pick {} on screen", spec.label);
-    let pick = (pick_on_screen(cx), label.clone());
-    let add = widgets::AddOption {
-        by: widgets::AddBy::New,
-        label,
-        ask: Box::new(move |_| Ok(pick.clone())),
-    };
+    let add = widgets::AddOption::fixed(widgets::AddBy::New, label, pick_on_screen(cx));
     {
         let (ui, mut rest) = cx.split();
         // What the box names now, typed or not, is what it pictures.

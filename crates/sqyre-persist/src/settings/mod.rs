@@ -309,6 +309,17 @@ impl<E: RetainedChoice> Retained<E> {
             Self::Unknown(_) => E::default(),
         }
     }
+
+    /// Store `value`, unless it is acted on already: an unknown word then
+    /// stays as written.
+    pub fn keep(&mut self, value: E)
+    where
+        E: PartialEq,
+    {
+        if self.effective() != value {
+            *self = Self::Known(value);
+        }
+    }
 }
 
 impl<E: RetainedChoice> Serialize for Retained<E> {
@@ -456,6 +467,17 @@ mod tests {
 
     fn data_dir(dir: &tempfile::TempDir) -> crate::DataDir {
         crate::DataDir::at(dir.path().join("data"))
+    }
+
+    #[test]
+    fn keeping_the_value_acted_on_leaves_an_unknown_word() {
+        use sqyre_domain::ListSort;
+        let unknown = Retained::Unknown("sideways".to_string());
+        let mut sort = unknown.clone();
+        sort.keep(ListSort::default());
+        assert_eq!(sort, unknown);
+        sort.keep(ListSort::Descending);
+        assert_eq!(sort, Retained::Known(ListSort::Descending));
     }
 
     #[test]

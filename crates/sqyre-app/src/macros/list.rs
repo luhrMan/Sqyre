@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use sqyre_domain::{kind, shared_spelling, EntityName, ListSort, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
-use sqyre_persist::{Library, Op, Retained, Settings, UiSettings};
+use sqyre_persist::{Library, Op, Settings, UiSettings};
 use sqyre_ui::{name_matches, Path, Problem, ProblemMark, Problems};
 
 use super::{macro_in, saved_problems, MacroId, Selection};
@@ -137,11 +137,11 @@ pub(super) fn commit_new_macro(core: &mut Core, op: Op, scope: &Path) -> Option<
     })
 }
 
-/// Make a macro `named` so, or as New names one, with the settings'
+/// Make a macro `name`, or as New names one when that is blank, with the settings'
 /// defaults. When it cannot be made, `scope` says why.
-pub(super) fn new_macro(core: &mut Core, scope: &Path, named: Option<&str>) -> Option<MacroId> {
+pub(super) fn new_macro(core: &mut Core, scope: &Path, name: &str) -> Option<MacroId> {
     let created = Op::create::<MacroMeta>(
-        EntityName::<kind::Macro>::new(named.unwrap_or("New Macro")),
+        EntityName::<kind::Macro>::new(name),
         new_macro_meta(&core.settings.value),
     );
     commit_new_macro(core, created, scope)
@@ -186,9 +186,7 @@ impl MacroList {
 
     /// Put the order into the settings, when the search changed it.
     pub(super) fn keep_sort(&self, ui: &mut UiSettings) {
-        if ui.macro_sort.effective() != self.sort {
-            ui.macro_sort = Retained::Known(self.sort);
-        }
+        ui.macro_sort.keep(self.sort);
     }
 
     /// List the macros of `library` again. The rows follow with

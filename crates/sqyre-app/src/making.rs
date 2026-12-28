@@ -24,14 +24,6 @@ fn program_field(action: &Action) -> Option<String> {
     named
 }
 
-/// The program `name` as it is spelled.
-fn program_named(library: &Library, name: &str) -> Option<String> {
-    let key = NameKey::of(name);
-    let mut programs = library.programs().iter();
-    let found = programs.find(|(name, _)| *name.key() == key);
-    found.map(|(name, _)| name.as_str().to_string())
-}
-
 /// What the pickers of the form on show may make: the form of `action`, or
 /// else one of something in the program `of_form`, where one is known.
 pub(crate) fn making(
@@ -53,8 +45,9 @@ fn makes_in(
     of_form: Option<&EntityName<kind::Program>>,
 ) -> Result<String, String> {
     if let Some(named) = action.and_then(program_field) {
-        let gone = || format!("There is no program {named}");
-        return program_named(library, &named).ok_or_else(gone);
+        let program = library.programs().name(&NameKey::of(&named));
+        let program = program.map(|name| name.as_str().to_string());
+        return program.ok_or_else(|| format!("There is no program {named}"));
     }
     let only = || {
         let mut programs = shown_programs(library);

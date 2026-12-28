@@ -319,7 +319,7 @@ impl MacroPage {
 
     /// Make a new macro and select it.
     pub(crate) fn new_macro(&mut self, core: &mut Core) -> Option<MacroId> {
-        let id = list::new_macro(core, &Path::root(), None)?;
+        let id = list::new_macro(core, &Path::root(), "")?;
         self.select_macro(core, id);
         Some(id)
     }
@@ -332,10 +332,7 @@ impl MacroPage {
         let (_, macro_) = library.macros().by_id(self.selection.loaded?)?;
         macro_.meta.tags.iter().find_map(|tag| {
             let program = tag.key().segments().first()?;
-            let mut programs = library.programs().iter();
-            programs
-                .find(|(name, _)| name.key() == program)
-                .map(|(name, _)| name)
+            library.programs().name(program)
         })
     }
 
@@ -957,7 +954,7 @@ impl MacroPage {
 
 /// Make the macro `new` for its field: its name.
 pub(crate) fn make_for_field(core: &mut Core, new: &NewEntity) -> Option<String> {
-    let id = list::new_macro(core, &new.field, new.named())?;
+    let id = list::new_macro(core, &new.field, &new.name)?;
     let (name, _) = core.library.handle.library().macros().by_id(id)?;
     Some(name.as_str().to_string())
 }

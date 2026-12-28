@@ -705,10 +705,12 @@ pub struct ScreenCapView<'a> {
 
 impl View for ScreenCapView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let edited = |field| Intent::Edited(screen_cap_path().child(Segment::Field(field)));
+        // On the picture where there is one, else beside the others.
+        let (again, take) = ("Take again", "take");
         let button = |cx: &mut ShowCx<'_>, icon, label, enabled, tip, field| {
             if cx.icon_button_enabled(ActionIconSpec::Glyph(icon), label, enabled, tip) {
-                let path = screen_cap_path().child(Segment::Field(field));
-                cx.intent(Intent::Edited(path));
+                cx.intent(edited(field));
             }
         };
         cx.panel_foot(Segment::Field("actions"), |cx| {
@@ -725,14 +727,13 @@ impl View for ScreenCapView<'_> {
                 let none = "Select a search area";
                 // With a picture showing, its refresh button does this.
                 if self.cap.shot.is_none() {
-                    button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
+                    button(cx, glyph::CAMERA, again, self.area, none, take);
                 }
                 let taken = self.cap.shot.is_some();
                 let none = "There is no picture yet";
                 let icon = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
                 if cx.save_button(icon, "Save picture", taken, none) {
-                    let path = screen_cap_path().child(Segment::Field("save"));
-                    cx.intent(Intent::Edited(path));
+                    cx.intent(edited("save"));
                 }
                 let make = taken && self.may_change;
                 button(
@@ -769,10 +770,7 @@ impl View for ScreenCapView<'_> {
                 alt: "Search area picture",
                 kind: ImageKind::Screen,
                 state: &mut self.cap.zoom,
-                refresh: Some((
-                    "Take again",
-                    Intent::Edited(screen_cap_path().child(Segment::Field("take"))),
-                )),
+                refresh: Some((again, edited(take))),
             };
             image.show(cx);
         }

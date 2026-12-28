@@ -595,7 +595,7 @@ impl DataPage {
 
     /// Make a program and select it.
     fn new_program(&mut self, core: &mut Core) {
-        if let Some(made) = entities::new_program(core, &Path::root(), None) {
+        if let Some(made) = entities::new_program(core, &Path::root(), "") {
             self.select_new(DataTarget::Program(made));
         }
     }
@@ -608,7 +608,7 @@ impl DataPage {
             return;
         };
         let kind = self.tab.entity_kind();
-        let made = kind.and_then(|kind| entities::new_entity(core, path, program, kind, None));
+        let made = kind.and_then(|kind| entities::new_entity(core, path, program, kind, ""));
         if let Some(made) = made {
             self.select_new(DataTarget::Entity(program, made));
         }

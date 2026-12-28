@@ -277,6 +277,13 @@ pub(crate) struct AddOption<'a> {
 }
 
 impl AddOption<'_> {
+    /// One that asks for `intent` whatever is typed.
+    pub(crate) fn fixed(by: AddBy, label: String, intent: Intent) -> Self {
+        let asked = (intent, label.clone());
+        let ask = Box::new(move |_: &str| Ok(asked.clone()));
+        Self { by, label, ask }
+    }
+
     /// Show it beside a search holding `typed`: what a click asks for.
     fn show(&self, ui: &mut egui::Ui, theme: &Theme, typed: &str) -> Option<Intent> {
         let asked = (self.ask)(typed);

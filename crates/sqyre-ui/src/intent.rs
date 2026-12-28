@@ -92,13 +92,6 @@ pub struct NewEntity {
     pub name: String,
 }
 
-impl NewEntity {
-    /// The name asked for, if one was.
-    pub fn named(&self) -> Option<&str> {
-        Some(self.name.as_str()).filter(|name| !name.is_empty())
-    }
-}
-
 /// What a frame asks the app to do, applied after the frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {

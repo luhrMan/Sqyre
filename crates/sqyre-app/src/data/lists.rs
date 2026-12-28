@@ -8,7 +8,7 @@ use sqyre_domain::{
     ordered_catalog_items, CatalogItemSort, EntityName, EntityRef, ItemRef, ItemSortInfo,
     ItemTarget, ListSort, Program, ProgramEntityKind, Resolution, TagName, WireEnum,
 };
-use sqyre_persist::{Retained, UiSettings};
+use sqyre_persist::UiSettings;
 use sqyre_ui::{name_matches, Path, Problem, ProblemMark};
 
 use super::entities::entities_of;
@@ -102,9 +102,7 @@ impl Lists {
 
     /// Put the items' order into the settings, when a search changed it.
     pub(super) fn keep_sort(&self, ui: &mut UiSettings) {
-        if ui.data_editor_items_sort.effective() != self.items_sort {
-            ui.data_editor_items_sort = Retained::Known(self.items_sort);
-        }
+        ui.data_editor_items_sort.keep(self.items_sort);
     }
 
     /// The program in row `index`, when it is one that does not load: it
