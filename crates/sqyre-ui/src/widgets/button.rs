@@ -98,7 +98,7 @@ pub(crate) fn icon_button_kind(
 
 /// A button over a preview: its glyph, its accessible name and tooltip,
 /// and what a click asks for.
-pub(super) struct OverlayButton {
+pub(super) struct PreviewButton {
     pub(super) glyph: &'static str,
     pub(super) label: String,
     pub(super) intent: crate::Intent,
@@ -109,21 +109,21 @@ pub(super) struct OverlayButton {
 /// light or a dark picture; hovered or focused, only the colour changes
 /// (`layout.md`). Each takes the pointer from the picture under it, a
 /// drag too.
-pub(super) fn overlay_buttons<const N: usize>(
+pub(super) fn preview_buttons<const N: usize>(
     ui: &mut egui::Ui,
     theme: &Theme,
     under: egui::Id,
     picture: egui::Rect,
     intents: &mut Vec<crate::Intent>,
-    buttons: [Option<OverlayButton>; N],
+    buttons: [Option<PreviewButton>; N],
 ) {
     let side = icon_button_size(ui);
-    let shown: Vec<OverlayButton> = buttons.into_iter().flatten().collect();
+    let shown: Vec<PreviewButton> = buttons.into_iter().flatten().collect();
     let left = picture.right() - side.x * shown.len() as f32;
     for (at, button) in shown.into_iter().enumerate() {
         let corner = egui::pos2(left + side.x * at as f32, picture.top());
         let rect = egui::Rect::from_min_size(corner, side);
-        let id = under.with(("overlay", &button.label));
+        let id = under.with(("preview-button", &button.label));
         let response = ui.interact(rect, id, egui::Sense::click_and_drag());
         let palette = theme.palette();
         let color = if response.hovered() || response.has_focus() {

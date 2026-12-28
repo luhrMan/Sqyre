@@ -18,7 +18,7 @@ use sqyre_domain::{
 use sqyre_ports::ImageBuf;
 use sqyre_theme::{Blink, Line, Radius, Size, Theme};
 
-use super::button::{overlay_buttons, OverlayButton};
+use super::button::{preview_buttons, PreviewButton};
 use super::drawn::{Pen, Points};
 use super::icon::glyph;
 use super::image_view::{fit_scale, full_uv, paint_border, Edge};
@@ -337,18 +337,18 @@ fn canvas_buttons(
     picture: egui::Rect,
     pick: Option<Intent>,
 ) {
-    let pick = pick.map(|intent| OverlayButton {
+    let pick = pick.map(|intent| PreviewButton {
         glyph: glyph::MAP_PIN,
         label: "Pick cells on screen".to_string(),
         intent,
     });
-    let again = OverlayButton {
+    let again = PreviewButton {
         glyph: glyph::ARROW_CLOCKWISE,
         label: "Look at the screen again".to_string(),
         intent: Intent::Look(monitor),
     };
     let buttons = [pick, Some(again)];
-    overlay_buttons(ui, rest.theme, under, picture, rest.intents, buttons);
+    preview_buttons(ui, rest.theme, under, picture, rest.intents, buttons);
 }
 
 /// That the first look is under way, or why the last gave no picture:

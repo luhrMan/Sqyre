@@ -3764,10 +3764,12 @@ pub(crate) mod tests {
                 textures,
                 &mut self.state,
                 &self.bytes,
-                egui::vec2(200.0, 150.0),
-                "Preview",
+                crate::widgets::image_view::PreviewBox {
+                    size: egui::vec2(200.0, 150.0),
+                    edge: crate::widgets::image_view::Edge::Checkered,
+                    alt: "Preview",
+                },
                 theme,
-                crate::widgets::image_view::Edge::Checkered,
             );
         }
     }

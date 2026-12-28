@@ -987,7 +987,7 @@ fn cells_edit(
             grid: geometry.grid,
             cells: Some(cells),
             image: geometry.image.as_deref(),
-            pick: PICKS_OVER_OTHER_APPS.then(|| Intent::Edited(pick)),
+            pick: PICKS_OVER_OTHER_APPS.then_some(Intent::Edited(pick)),
         };
         toggled | area_preview(cx, &mut rect, canvas, "Cell selection canvas")
     })

@@ -7,7 +7,7 @@
 use egui::emath::GuiRounding;
 use sqyre_theme::Theme;
 
-use super::button::{overlay_buttons, OverlayButton};
+use super::button::{preview_buttons, PreviewButton};
 use super::drawn::{Pen, Points};
 use super::texture::{TextureKey, TextureStore};
 use crate::shell::to_egui_color;
@@ -485,20 +485,28 @@ pub(crate) struct ShownImage {
     picture: egui::Rect,
 }
 
+/// The box a preview is shown in: its size, its border and its accessible
+/// name.
+#[derive(Clone, Copy)]
+pub(crate) struct PreviewBox<'a> {
+    pub(crate) size: egui::Vec2,
+    pub(crate) edge: Edge,
+    pub(crate) alt: &'a str,
+}
+
 /// What [`image_view`] and [`log_image_view`] share: allocate
-/// `box_size`, paint the image and what lies over it fitted and
-/// zoomed in it, take its input and name it `alt`.
+/// its box, paint the image and what lies over it fitted and
+/// zoomed in it, take its input and name it.
 pub(super) fn zoomable_image(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     state: &mut ImageViewState,
     layers: [Option<&egui::TextureHandle>; 2],
-    box_size: egui::Vec2,
-    alt: &str,
+    shape: PreviewBox<'_>,
     theme: &Theme,
-    edge: Edge,
 ) -> ShownImage {
-    let (viewport, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
+    let PreviewBox { size, edge, alt } = shape;
+    let (viewport, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
     let painter = ui.painter();
     let [content, picture] = paint_image(painter, textures, theme, viewport, layers, state, edge);
     if let Some(tex) = layers[0] {
@@ -513,23 +521,20 @@ pub(super) fn zoomable_image(
     }
 }
 
-/// The zoomable image preview widget: allocates `box_size`, paints
+/// The zoomable image preview widget: allocates its box, paints
 /// the decoded `bytes` (checkerboard when undecodable) fitted and
-/// zoomed, and takes wheel-zoom and pan-while-zoomed input. `alt`
-/// is its accessible name.
+/// zoomed, and takes wheel-zoom and pan-while-zoomed input.
 pub(crate) fn image_view(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     state: &mut ImageViewState,
     bytes: &[u8],
-    box_size: egui::Vec2,
-    alt: &str,
+    shape: PreviewBox<'_>,
     theme: &Theme,
-    edge: Edge,
 ) -> ShownImage {
     let tex = textures.bytes(ui.ctx(), "image-view", bytes);
     let layers = [tex.as_ref(), None];
-    zoomable_image(ui, textures, state, layers, box_size, alt, theme, edge)
+    zoomable_image(ui, textures, state, layers, shape, theme)
 }
 
 /// Stroke `marks` (rectangles in the image's own pixels) over the
@@ -697,10 +702,12 @@ pub(crate) fn log_image_view(
         textures,
         state,
         [tex.as_ref(), None],
-        box_size,
-        &image.label,
+        PreviewBox {
+            size: box_size,
+            edge: Edge::Checkered,
+            alt: &image.label,
+        },
         theme,
-        Edge::Checkered,
     );
     if let Some(tex) = &tex {
         stroke_marks(
@@ -741,23 +748,19 @@ impl crate::view::View for ImageView<'_> {
         ) = cx.split();
         let available = ui.available_width();
         let box_size = self.kind.preview_size(available);
-        let shown = image_view(
-            ui,
-            textures,
-            self.state,
-            self.bytes,
-            box_size,
-            self.alt,
-            theme,
-            self.kind.edge(),
-        );
-        let refresh = self.refresh.as_ref().map(|(label, intent)| OverlayButton {
+        let shape = PreviewBox {
+            size: box_size,
+            edge: self.kind.edge(),
+            alt: self.alt,
+        };
+        let shown = image_view(ui, textures, self.state, self.bytes, shape, theme);
+        let refresh = self.refresh.as_ref().map(|(label, intent)| PreviewButton {
             glyph: super::icon::glyph::ARROW_CLOCKWISE,
             label: (*label).to_string(),
             intent: intent.clone(),
         });
         let (under, picture) = (shown.response.id, shown.picture);
-        overlay_buttons(ui, theme, under, picture, intents, [refresh]);
+        preview_buttons(ui, theme, under, picture, intents, [refresh]);
     }
 }
 
