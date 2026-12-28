@@ -497,8 +497,7 @@ impl FieldSpan {
                 let labels = value.choices().iter().map(|choice| choice.label);
                 Self::Columns(pair_width(ui, choice_width(ui, labels), 0) + mark)
             }
-            FieldRef::Point(_) | FieldRef::Area(_) => row(2),
-            FieldRef::Ref(..) => row(1),
+            FieldRef::Point(_) | FieldRef::Area(_) | FieldRef::Ref(..) => row(1),
             FieldRef::OneOf(value) => {
                 let (spec, field) = value.chosen();
                 Self::Row(Self::of(ui, spec, &field, problem).pair())
