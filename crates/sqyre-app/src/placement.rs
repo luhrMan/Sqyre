@@ -1,8 +1,8 @@
 //! Where recorded places are on the desktop now.
 
 use sqyre_domain::{
-    cell_containing, kind, Coordinates, EntityRef, MonitorSlot, Point, PointTarget, Resolution,
-    SearchArea,
+    cell_containing, kind, CellSelection, Coordinates, EntityRef, MonitorSlot, Point, PointTarget,
+    Resolution, SearchArea,
 };
 use sqyre_persist::Library;
 use sqyre_ports::{DesktopRect, Monitor};
@@ -169,6 +169,11 @@ pub(crate) struct PlacedGrid {
 type Cell = (i32, i32);
 
 impl PlacedGrid {
+    /// Whether `cells` are the grid's, each of them.
+    pub(crate) fn is_every_cell(&self, cells: &CellSelection) -> bool {
+        *cells == CellSelection::from_range(1, 1, self.rows, self.cols)
+    }
+
     /// The whole area.
     pub(crate) fn whole(&self) -> DesktopRect {
         let (left, top, right, bottom) = self.edges;

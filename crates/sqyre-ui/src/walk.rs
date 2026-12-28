@@ -954,8 +954,9 @@ const PICKS_OVER_OTHER_APPS: bool = false;
 const PICKS_OVER_OTHER_APPS: bool = true;
 
 /// The cells of the known search area `value` names, whose grid is
-/// `geometry`'s (`data-editor-forms.md`): the grid control, the button
-/// that picks them on the desktop, and the canvas while some are chosen.
+/// `geometry`'s (`data-editor-forms.md`): the grid control, and the canvas
+/// while some are chosen, with the button over it that picks them on the
+/// desktop.
 fn cells_edit(
     cx: &mut ShowCx<'_>,
     value: &mut CoordRef<kind::SearchArea>,
@@ -966,22 +967,11 @@ fn cells_edit(
     };
     cx.vertical(|cx| {
         let cells_on = target.cells.is_some();
-        let toggled = cx.horizontal(|cx| {
-            let toggled = cx.tab_button(
-                ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
-                "Cells grid",
-                cells_on,
-            );
-            if PICKS_OVER_OTHER_APPS
-                && cx.icon_button(
-                    ActionIconSpec::Glyph(glyph::MAP_PIN),
-                    "Pick cells on screen",
-                )
-            {
-                cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-cells"))));
-            }
-            toggled
-        });
+        let toggled = cx.tab_button(
+            ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
+            "Cells grid",
+            cells_on,
+        );
         if toggled {
             let (rows, cols) = geometry.grid;
             let whole = CellSelection::from_range(1, 1, rows as i32, cols as i32);
@@ -991,11 +981,13 @@ fn cells_edit(
             return toggled;
         };
         let mut rect = geometry.rect;
+        let pick = cx.child_path(Segment::Field("pick-cells"));
         let canvas = AreaCanvas {
             on: geometry.on,
             grid: geometry.grid,
             cells: Some(cells),
             image: geometry.image.as_deref(),
+            pick: PICKS_OVER_OTHER_APPS.then(|| Intent::Edited(pick)),
         };
         toggled | area_preview(cx, &mut rect, canvas, "Cell selection canvas")
     })

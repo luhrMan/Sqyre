@@ -4842,6 +4842,36 @@ pub(crate) mod tests {
         }
     }
 
+    /// The pin that picks cells on the desktop lies over the cells
+    /// preview, left of its refresh button (`layout.md`).
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn the_cells_pin_lies_over_the_preview_left_of_refresh() {
+        let (mut harness, _) = cells_harness(None);
+        assert!(!harness.has_label("Pick cells on screen"), "no preview yet");
+        harness.click_label("Cells grid");
+        harness.run_steps(2);
+        let canvas = harness
+            .label_rect("Cell selection canvas")
+            .expect("the preview");
+        let pin = harness.label_rect("Pick cells on screen").expect("the pin");
+        let again = harness
+            .label_rect("Look at the screen again")
+            .expect("refresh");
+        assert_eq!(pin[2], again[0], "beside it");
+        assert_eq!((pin[1], pin[3]), (again[1], again[3]));
+        assert!(pin[0] >= canvas[0] && again[2] <= canvas[2] && pin[1] >= canvas[1]);
+        let before = selected_cells(&harness);
+        let at = egui::pos2((pin[0] + pin[2]) / 2.0, (pin[1] + pin[3]) / 2.0);
+        pointer_drag(&mut harness, at, at);
+        assert!(harness.state().intents.iter().any(|intent| {
+            matches!(intent, Intent::Edited(path)
+                if path.segments().last() == Some(&crate::Segment::Field("pick-cells")))
+        }));
+        assert_eq!(selected_cells(&harness), before, "no cell picked");
+        harness.audit_shot("cells-pin-overlay");
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TestApp::new(TooltipRoot));

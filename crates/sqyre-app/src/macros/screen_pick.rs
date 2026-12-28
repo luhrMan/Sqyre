@@ -30,6 +30,8 @@ struct Armed {
     asker: Asker,
     /// The full walk path of what asked, for error reports there.
     path: Path,
+    /// Whether no drag of a cells pick has landed yet.
+    fresh: bool,
 }
 
 /// What a pick was armed from.
@@ -114,6 +116,7 @@ impl ScreenPicker {
         self.armed = Some(Armed {
             asker,
             path: path.clone(),
+            fresh: true,
         });
     }
 
@@ -155,9 +158,11 @@ impl ScreenPicker {
 
     /// The area one drag of a cells pick leaves in its field: it adds its
     /// block of cells, or takes it away when it began on a cell already
-    /// picked. With none left the field holds the whole area.
+    /// picked. With none left the field holds the whole area. A pick that
+    /// begins with every cell picked begins from none: its grid stands
+    /// open on the whole area.
     fn dragged(
-        &self,
+        &mut self,
         core: &Core,
         form: Option<&Action>,
         answered: Option<AreaRef>,
@@ -167,6 +172,10 @@ impl ScreenPicker {
         let (mut target, grid) = self.cells(core, form, answered)?;
         let (from, to) = grid.block(press, release)?;
         let mut cells = target.cells.take().unwrap_or_default();
+        let fresh = std::mem::take(&mut self.armed.as_mut()?.fresh);
+        if fresh && grid.is_every_cell(&cells) {
+            cells = CellSelection::default();
+        }
         if cells.contains(from.0, from.1) {
             cells.subtract_rect(from.0, from.1, to.0, to.1);
         } else {
@@ -238,7 +247,7 @@ impl ScreenPicker {
                 }
                 continue;
             }
-            let Armed { asker, path } = self.armed.take()?;
+            let Armed { asker, path, .. } = self.armed.take()?;
             core.platform.bridges.chords.resume();
             if let Asker::Form { action, .. } = &asker {
                 if form.is_none_or(|form| form.id != *action) {

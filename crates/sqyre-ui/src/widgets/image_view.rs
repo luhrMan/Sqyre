@@ -7,6 +7,7 @@
 use egui::emath::GuiRounding;
 use sqyre_theme::Theme;
 
+use super::button::{overlay_buttons, OverlayButton};
 use super::drawn::{Pen, Points};
 use super::texture::{TextureKey, TextureStore};
 use crate::shell::to_egui_color;
@@ -750,12 +751,13 @@ impl crate::view::View for ImageView<'_> {
             theme,
             self.kind.edge(),
         );
-        if let Some((label, intent)) = &self.refresh {
-            let under = shown.response.id;
-            if super::button::refresh_overlay(ui, theme, under, shown.picture, label) {
-                intents.push(intent.clone());
-            }
-        }
+        let refresh = self.refresh.as_ref().map(|(label, intent)| OverlayButton {
+            glyph: super::icon::glyph::ARROW_CLOCKWISE,
+            label: (*label).to_string(),
+            intent: intent.clone(),
+        });
+        let (under, picture) = (shown.response.id, shown.picture);
+        overlay_buttons(ui, theme, under, picture, intents, [refresh]);
     }
 }
 

@@ -50,7 +50,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 ### Search-area cells
 
 - The grid is the search area's rows and columns over its preview. A name click on a search area still selects the whole rectangle; the grid control opens the cell picker.
-- The same grid control and canvas pick a run's Prompt's cells ([waiting-actions.md](../runtime/waiting-actions.md)). The button beside the control picks them on the desktop instead ([recording-input.md](recording-input.md)).
+- The same grid control and canvas pick a run's Prompt's cells ([waiting-actions.md](../runtime/waiting-actions.md)). The pin over the preview, left of its refresh button ([layout.md](layout.md)), picks them on the desktop instead ([recording-input.md](recording-input.md)).
 - Left click adds a cell and left drag unions the dragged rectangle with the selection; right click removes a cell and right drag subtracts the rectangle.
 - A drag works on the selection from when the pointer went down ([surfaces.md](surfaces.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
 - Each selected cell paints its own hairline stroke inside the cell.

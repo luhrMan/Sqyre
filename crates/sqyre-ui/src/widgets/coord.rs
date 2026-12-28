@@ -18,7 +18,9 @@ use sqyre_domain::{
 use sqyre_ports::ImageBuf;
 use sqyre_theme::{Blink, Line, Radius, Size, Theme};
 
+use super::button::{overlay_buttons, OverlayButton};
 use super::drawn::{Pen, Points};
+use super::icon::glyph;
 use super::image_view::{fit_scale, full_uv, paint_border, Edge};
 use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
@@ -324,19 +326,29 @@ pub(super) fn look_at(rest: &mut Rest<'_>, monitor: MonitorSlot) -> Option<Monit
     look
 }
 
-/// The refresh button over the canvas `under`, whose `picture` it takes
-/// another look at.
-fn look_again(
+/// The buttons over the canvas `under`, whose `picture` it takes another
+/// look at: before that one, `pick`, which picks the canvas's cells on
+/// the desktop instead.
+fn canvas_buttons(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     monitor: MonitorSlot,
     under: egui::Id,
     picture: egui::Rect,
+    pick: Option<Intent>,
 ) {
-    let label = "Look at the screen again";
-    if super::button::refresh_overlay(ui, rest.theme, under, picture, label) {
-        rest.intents.push(Intent::Look(monitor));
-    }
+    let pick = pick.map(|intent| OverlayButton {
+        glyph: glyph::MAP_PIN,
+        label: "Pick cells on screen".to_string(),
+        intent,
+    });
+    let again = OverlayButton {
+        glyph: glyph::ARROW_CLOCKWISE,
+        label: "Look at the screen again".to_string(),
+        intent: Intent::Look(monitor),
+    };
+    let buttons = [pick, Some(again)];
+    overlay_buttons(ui, rest.theme, under, picture, rest.intents, buttons);
 }
 
 /// That the first look is under way, or why the last gave no picture:
@@ -520,6 +532,8 @@ pub(crate) struct AreaCanvas<'a> {
     pub grid: (u32, u32),
     pub cells: Option<&'a mut CellSelection>,
     pub image: Option<&'a [u8]>,
+    /// What picks the cells on the desktop, where that can be done.
+    pub pick: Option<Intent>,
 }
 
 /// The search-area canvas over a look at its monitor, which it asks
@@ -635,6 +649,7 @@ fn area_canvas(
         grid,
         cells,
         image,
+        pick,
     } = canvas;
     let theme = rest.theme;
     let CloseUp {
@@ -665,7 +680,7 @@ fn area_canvas(
         }
     };
     super::labeled(&response, egui::Role::Label, true, alt);
-    look_again(ui, rest, on.monitor, response.id, picture);
+    canvas_buttons(ui, rest, on.monitor, response.id, picture, pick);
     changed
 }
 
@@ -831,7 +846,7 @@ fn point_canvas(
         paint_point(&painter, rest.theme, &map, *point);
     }
     super::labeled(&response, egui::Role::Label, true, alt);
-    look_again(ui, rest, on.monitor, response.id, picture);
+    canvas_buttons(ui, rest, on.monitor, response.id, picture, None);
     if response.clicked() || response.dragged() {
         if let Some(pos) = response.interact_pointer_pos() {
             let next = map.to_recorded(pos);
@@ -881,6 +896,7 @@ impl View for SearchAreaEditor<'_> {
                         },
                         grid,
                         cells: None,
+                        pick: None,
                         image: image.as_deref(),
                     },
                     "Search area",

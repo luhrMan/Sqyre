@@ -609,6 +609,8 @@ fn prompt_picking_cells() -> (
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     pick_by_keyboard(&mut harness, "Where", "grid");
+    harness.click_label_after_steps("Cells grid", 2);
+    harness.run_steps(2);
     harness.click_label_after_steps("Pick cells on screen", 2);
     harness.run_steps(2);
     let click = &harness.state().core.platform.bridges.screen_click;

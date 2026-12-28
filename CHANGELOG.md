@@ -8,7 +8,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - The Data Editor's tabs are grouped: items with masks, then points, search areas, atlases and overlay buttons, then the tools.
 - Pictures have a thin checkered border, so you can see where each one ends. Item icons look as before.
-- The button that refreshes a picture now lies over its top right corner: another look at the screen, and Screen Cap's Take again.
+- The button that refreshes a picture now lies over its top right corner: another look at the screen, and Screen Cap's Take again. The pin that picks a search area's cells on the screen sits beside it, once the cells grid is on.
 
 ## 3.0
 
