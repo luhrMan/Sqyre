@@ -53,7 +53,7 @@ pub(crate) fn number<N: Numeric>(
         let rest = &mut ui.visuals_mut().widgets.inactive;
         rest.weak_bg_fill = egui::Color32::TRANSPARENT;
         rest.bg_stroke = egui::Stroke::NONE;
-        let room = crate::layout::fill_width(ui) - split_s_width(ui);
+        let room = ui.available_width() - split_s_width(ui);
         let least = &mut ui.spacing_mut().interact_size.x;
         *least = least.max(room);
         let entry = ui.add(

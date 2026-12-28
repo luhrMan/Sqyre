@@ -53,6 +53,14 @@ pub(crate) use text_edit::{
     singleline_response, Offers, Variables,
 };
 
+/// Space that pushes the next `buttons` icon buttons to the row's right
+/// end; none in a row with no room to spare.
+pub(crate) fn space_before_last(ui: &mut egui::Ui, buttons: usize) {
+    let taken = bare_icon_width(ui) * buttons as f32 - ui.spacing().item_spacing.x;
+    let spare = ui.available_width() - taken;
+    ui.add_space(spare.max(0.0));
+}
+
 /// The width a bare icon-only button takes (its box and the gap
 /// before it), for bounding the text editor
 /// beside it.
@@ -76,64 +84,57 @@ pub(crate) fn painted_text(ui: &mut egui::Ui, text: &str) -> egui::Response {
     response
 }
 
-/// The width a pair may take, up to `cap`: in a wrapping row what is left
-/// of the line while a pair `least` wide fits there. Asked for all of
-/// `cap`, egui would start a new line for a narrow pair too.
-fn pair_room(ui: &egui::Ui, least: f32, cap: f32) -> f32 {
-    let left = ui.available_size_before_wrap().x;
-    let room = if left < least {
-        ui.available_width()
-    } else {
-        left
-    };
-    room.min(cap)
-}
-
 /// A bordered pair (`layout.md`): an editor and its trailing icon
 /// buttons inside one hairline frame, so the pair reads as one
 /// control. The editor inside paints frameless
 /// ([`text_edit::singleline_bounded_frameless`]); the frame owns
 /// the fill, stroke and padding.
 ///
-/// The pair is as wide as its contents, within an allocation of
-/// its own: the container's available width capped at the theme's
-/// widest editor plus its icon slots. An editor inside is bounded
-/// by that stable allocation, never by the container alone, so an
-/// auto-sized window, popup or modal feeds nothing back frame
-/// after frame.
+/// The pair fills an allocation of its own: the container's available
+/// width capped at the theme's widest editor plus its icon slot. In a
+/// wrapping row it is what is left of the line, while a text box fits
+/// there. What stands inside is bounded by that stable allocation, never
+/// by the container alone, so an auto-sized window, popup or modal feeds
+/// nothing back frame after frame.
 pub(crate) fn pair_frame<R>(
     ui: &mut egui::Ui,
     theme: &sqyre_theme::Theme,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
-    pair_frame_buttons(ui, theme, 1, contents)
+    // A text box alone in its frame.
+    let least = pair_width(ui, sqyre_theme::Size::EditorMin.points(), 0) - pair_lead_width(ui);
+    // Asked for more than is left, egui would start a new line.
+    let left = ui.available_size_before_wrap().x;
+    let room = if left < least {
+        ui.available_width()
+    } else {
+        left
+    };
+    let width = room.min(pair_cap(ui, 1));
+    allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 
-/// A form field's pair: the field icon, the editor, and up to
-/// two trailing icon buttons (`layout.md`). Its problem mark stands
+/// A form field's pair, `width` wide with its mark (`layout.md`): the
+/// editor and its trailing icon buttons. Its problem mark stands
 /// after the frame, in the same row. The nesting is the same with
 /// and without a mark: a field that gains one while it is typed in
 /// keeps the keyboard.
 pub(crate) fn form_pair_frame<R>(
     ui: &mut egui::Ui,
     theme: &sqyre_theme::Theme,
+    width: f32,
     mark: Option<&crate::ProblemMark>,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let mark_width = problem_mark::problem_mark_width(ui, mark);
-    let cap = pair_cap(ui, FORM_PAIR_BUTTONS);
-    // The form has put the field where its own pair fits
-    // ([`crate::layout::FieldColumns::place`]): no pair is narrower than a
-    // checkbox's.
-    let least = pair_width(ui, toggle_width(ui), 0);
-    let width = pair_room(ui, least, cap + mark_width);
+    let width = width.max(0.0);
     let height = pair_height(ui);
     let row = egui::Layout::left_to_right(egui::Align::Center);
     ui.allocate_ui_with_layout(egui::vec2(width, height), row, |ui| {
         let pair = egui::vec2((width - mark_width).max(0.0), height);
         let shown = ui
             .allocate_ui_with_layout(pair, egui::Layout::top_down(egui::Align::Min), |ui| {
-                pair_frame_buttons(ui, theme, FORM_PAIR_BUTTONS, contents)
+                allocate_pair(ui, pair.x, |ui| pair_frame_inner(ui, theme, contents))
             })
             .inner
             .inner;
@@ -151,18 +152,6 @@ pub(crate) const FORM_PAIR_BUTTONS: usize = 2;
 /// The widest a pair with `buttons` icon buttons gets.
 pub(crate) fn pair_cap(ui: &egui::Ui, buttons: usize) -> f32 {
     pair_width(ui, ui.spacing().text_edit_width, buttons)
-}
-
-fn pair_frame_buttons<R>(
-    ui: &mut egui::Ui,
-    theme: &sqyre_theme::Theme,
-    buttons: usize,
-    contents: impl FnOnce(&mut egui::Ui) -> R,
-) -> egui::InnerResponse<R> {
-    // A text box alone in its frame.
-    let least = pair_width(ui, sqyre_theme::Size::EditorMin.points(), 0) - pair_lead_width(ui);
-    let width = pair_room(ui, least, pair_cap(ui, buttons));
-    allocate_pair(ui, width, |ui| pair_frame_inner(ui, theme, contents))
 }
 
 /// One key of a keys field (`fields.md`): its name as plain text
@@ -291,7 +280,7 @@ fn pair_frame_inner<R>(
             theme.space(sqyre_theme::Space::None) as i8,
         ))
         .show(ui, |ui| {
-            ui.set_min_width(crate::layout::fill_width(ui));
+            ui.set_min_width(ui.available_width());
             contents(ui)
         })
 }

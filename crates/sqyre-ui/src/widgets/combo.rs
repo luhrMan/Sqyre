@@ -338,20 +338,23 @@ pub(crate) fn picker(
     current: &str,
     options: &[RefOption],
 ) -> Option<String> {
-    picker_sized(ui, rest, label, current, options, true)
+    picker_sized(ui, rest, label, current, options, None)
 }
 
 /// [`picker`] frameless, for a picker inside a bordered pair
 /// (a field's own, or a key field's record pair): the pair's frame
-/// owns the stroke, so the button paints none of its own.
+/// owns the stroke, so the button paints none of its own. It fills the
+/// pair but for the `reserve` for what follows it.
 pub(crate) fn picker_frameless(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     label: &str,
     current: &str,
     options: &[RefOption],
+    reserve: f32,
 ) -> Option<String> {
-    picker_sized(ui, rest, label, current, options, false)
+    let room = ui.available_width() - reserve;
+    picker_sized(ui, rest, label, current, options, Some(room))
 }
 
 /// [`picker`] of several: its options are an icon grid that stays open,
@@ -363,7 +366,7 @@ pub(crate) fn grid_picker<'o>(
     options: &'o [RefOption],
     selected: impl Fn(&RefOption) -> bool,
 ) -> Option<&'o RefOption> {
-    let anchor = picker_button(ui, label, "Pick\u{2026}", true);
+    let anchor = picker_button(ui, label, "Pick\u{2026}", None);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
     let mut picked = None;
@@ -406,9 +409,9 @@ fn picker_sized(
     label: &str,
     current: &str,
     options: &[RefOption],
-    framed: bool,
+    fills: Option<f32>,
 ) -> Option<String> {
-    let button = picker_button(ui, label, current, framed);
+    let button = picker_button(ui, label, current, fills);
     let picked = picker_popup(ui, rest, &button, label, current, options, None);
     let chosen = options.iter().find(|option| is_current(option, current));
     let place = chosen.and_then(|option| option.place.as_ref());
@@ -421,16 +424,22 @@ pub(crate) fn picker_width(ui: &egui::Ui, current: &str) -> f32 {
     super::choice_width(ui, std::iter::once(&*picker_button_text(current)))
 }
 
-/// A picker's button, showing `current`.
+/// A picker's button, showing `current`: framed and as wide as its text,
+/// or bare in the width it `fills`.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
-fn picker_button(ui: &mut egui::Ui, label: &str, current: &str, framed: bool) -> egui::Response {
+fn picker_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    current: &str,
+    fills: Option<f32>,
+) -> egui::Response {
     let response = ui.add(
         egui::Button::new(picker_button_text(current))
-            .frame(framed)
-            .min_size(egui::vec2(crate::layout::fill_width(ui), 0.0)),
+            .frame(fills.is_none())
+            .min_size(egui::vec2(fills.unwrap_or_default(), 0.0)),
     );
     super::labeled(&response, egui::Role::ComboBox, true, label);
     response

@@ -49,6 +49,7 @@ pub struct OverlayButton {
     pub x: f64,
     /// The button's top edge on the desktop, in points.
     #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(beside)]
     pub y: f64,
     /// The glyph's size, in points.
     #[serde(default = "ButtonSize::value", skip_serializing_if = "ButtonSize::is")]

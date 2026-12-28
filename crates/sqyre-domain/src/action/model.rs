@@ -518,7 +518,7 @@ pub struct CoordinateOutputs {
         default = "FoundY::value",
         skip_serializing_if = "FoundY::is"
     )]
-    #[field(advanced, label = "Output Y", output = OutputY)]
+    #[field(advanced, label = "Output Y", output = OutputY, beside)]
     pub output_y_variable: EntityName<kind::Variable>,
 }
 
@@ -1098,7 +1098,7 @@ pub struct NavInputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(advanced, label = "In col", kind = Text)]
+    #[field(advanced, label = "In col", kind = Text, beside)]
     pub col: EntityName<kind::Variable>,
     /// The variable holding the collection within the atlas to start in.
     #[serde(
@@ -1157,7 +1157,7 @@ pub struct NavOutputs {
         default,
         skip_serializing_if = "EntityName::<kind::Variable>::is_empty"
     )]
-    #[field(advanced, output = Col)]
+    #[field(advanced, output = Col, beside)]
     pub output_col: EntityName<kind::Variable>,
     /// The variable the current collection within the atlas is written to.
     #[serde(
@@ -1391,7 +1391,7 @@ pub struct ForEachRow {
         default,
         skip_serializing_if = "ScalarValue::is_null"
     )]
-    #[field(kind = NumberExpr, summary = tip)]
+    #[field(kind = NumberExpr, summary = tip, beside)]
     pub end_row: ScalarValue,
     /// The actions run for each row.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

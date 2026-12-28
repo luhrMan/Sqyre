@@ -677,7 +677,7 @@ pub struct Point {
     #[field(kind = NumberExpr, icon_only)]
     pub x: ScalarValue,
     /// Pixels from the monitor's top edge.
-    #[field(kind = NumberExpr, icon_only)]
+    #[field(kind = NumberExpr, icon_only, beside)]
     pub y: ScalarValue,
 }
 
@@ -706,15 +706,15 @@ pub struct SearchArea {
     pub left_x: ScalarValue,
     /// Pixels from the monitor's top edge to the area's.
     #[serde(rename = "topy")]
-    #[field(label = "Top", kind = NumberExpr, icon_only)]
+    #[field(label = "Top", kind = NumberExpr, icon_only, beside)]
     pub top_y: ScalarValue,
     /// Pixels from the monitor's left edge to the area's right edge.
     #[serde(rename = "rightx")]
-    #[field(label = "Right", kind = NumberExpr, icon_only)]
+    #[field(label = "Right", kind = NumberExpr, icon_only, beside)]
     pub right_x: ScalarValue,
     /// Pixels from the monitor's top edge to the area's bottom edge.
     #[serde(rename = "bottomy")]
-    #[field(label = "Bottom", kind = NumberExpr, icon_only)]
+    #[field(label = "Bottom", kind = NumberExpr, icon_only, beside)]
     pub bottom_y: ScalarValue,
     /// The grid's rows.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]
@@ -722,6 +722,7 @@ pub struct SearchArea {
     pub rows: GridSize,
     /// The grid's columns.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]
+    #[field(beside)]
     pub cols: GridSize,
 }
 
@@ -761,6 +762,7 @@ pub struct Item {
     pub rows: GridSize,
     /// The grid columns the item covers.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]
+    #[field(beside)]
     pub cols: GridSize,
     /// Tags Image Search can find the item by.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -793,7 +795,7 @@ pub struct Mask {
         default = "MaskCenter::value",
         skip_serializing_if = "MaskCenter::is"
     )]
-    #[field(label = "Centre y", kind = Bounded(Bounded::MASK_PERCENT))]
+    #[field(label = "Centre y", kind = Bounded(Bounded::MASK_PERCENT), beside)]
     pub center_y: Percent<i32>,
     /// The rectangle's width, in percent of the image's width.
     #[serde(default, skip_serializing_if = "crate::is_default")]
@@ -801,7 +803,7 @@ pub struct Mask {
     pub base: Percent<i32>,
     /// The rectangle's height, in percent of the image's height.
     #[serde(default, skip_serializing_if = "crate::is_default")]
-    #[field(kind = Bounded(Bounded::MASK_PERCENT))]
+    #[field(kind = Bounded(Bounded::MASK_PERCENT), beside)]
     pub height: Percent<i32>,
     /// The circle's radius, in percent of the image's shorter side.
     #[serde(default, skip_serializing_if = "crate::is_default")]

@@ -140,9 +140,9 @@ fn every_page_wraps_inside_its_panels_at_every_width() {
 }
 
 /// The names shown around an entity's form stand in its column, so every
-/// value starts at one x (`layout.md`).
+/// value has the same two edges (`layout.md`).
 #[test]
-fn an_entitys_name_starts_where_its_forms_values_do() {
+fn an_entitys_name_stands_where_its_forms_values_do() {
     let (app, _dir) = full_app();
     let mut harness = Harness::with_size(app, [1200.0, 1000.0]);
     harness.run_steps(3);
@@ -154,9 +154,11 @@ fn an_entitys_name_starts_where_its_forms_values_do() {
         (DataTab::Masks, "Round", "Shape"),
     ] {
         show_tab(&mut harness, tab, entity);
-        let name = harness.value_left("Name");
-        let other = harness.value_left(other);
-        assert!((name - other).abs() < 1.0, "{tab:?}: {name} and {other}");
+        let name = harness.value_edges("Name");
+        let other = harness.value_edges(other);
+        for (name, other) in name.into_iter().zip(other) {
+            assert!((name - other).abs() < 1.0, "{tab:?}: {name} and {other}");
+        }
     }
 }
 

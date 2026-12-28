@@ -1223,10 +1223,7 @@ impl<'a> ShowCx<'a> {
     /// Space that pushes the next `buttons` icon buttons to the row's right
     /// end; none in a row with no room to spare.
     pub fn space_before_last(&mut self, buttons: usize) {
-        let gap = self.ui.spacing().item_spacing.x;
-        let taken = widgets::bare_icon_width(self.ui) * buttons as f32 - gap;
-        let spare = self.ui.available_width() - taken;
-        self.ui.add_space(spare.max(0.0));
+        widgets::space_before_last(self.ui, buttons);
     }
 
     /// The line between two groups of buttons in a row (`layout.md`).
