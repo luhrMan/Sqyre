@@ -68,6 +68,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
 - On COSMIC, overlay buttons follow every program, not only those that run through X11.
 - An Else in the action tree can be selected, with a click or the arrow keys. Actions you add or paste then go inside it.
+- An Else in the action tree stands level with its action instead of inside it, joined to it by the action's colored line.
 - Move an action by the grip at its right end. Dragging anywhere else in the action tree scrolls it.
 - Drag any list, form or menu with the mouse or a finger to scroll it.
 - Every scrollbar stands at the very edge of its panel, menu or window.

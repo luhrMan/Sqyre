@@ -1350,12 +1350,13 @@ fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
 }
 
 /// The nested tree audit scene (`lists.md` nesting): each level
-/// stands in from the one holding it, by the same step.
+/// stands in from the one holding it, by the same step, and an Else
+/// is level with its action (`action-tree.md`).
 #[test]
 fn audit_scene_nested_tree_screenshot() {
     let (mut app, _dir, _, search) = app_with_macro();
     let wait = || Action::new(ActionKind::Wait(sqyre_domain::Wait::default()));
-    let test = Action::new(ActionKind::Conditional(sqyre_domain::Conditional {
+    let mut test = Action::new(ActionKind::Conditional(sqyre_domain::Conditional {
         name: "Bag full".to_string(),
         subactions: vec![
             Action::new(ActionKind::Loop(sqyre_domain::Loop {
@@ -1367,6 +1368,10 @@ fn audit_scene_nested_tree_screenshot() {
         ],
         ..Default::default()
     }));
+    test.enable_else_folder();
+    test.else_children_mut()
+        .expect("an If has one")
+        .push(wait());
     for action in [test, Action::new(ActionKind::Move(Default::default()))] {
         let insert = Op::create::<Action>(
             sqyre_persist::InTree {
@@ -1386,6 +1391,7 @@ fn audit_scene_nested_tree_screenshot() {
     let (find, test, repeat) = (left("Image Search"), left("Bag full"), left("Drop all"));
     assert!(test > find, "the test stands in from the search");
     assert!(repeat > test, "the loop stands in from the test");
+    assert_eq!(left("Else (1)"), test, "the Else is level with the test");
     harness.audit_shot("nested-tree");
 }
 

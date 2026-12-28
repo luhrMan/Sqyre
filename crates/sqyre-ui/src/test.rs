@@ -940,23 +940,11 @@ pub(crate) mod tests {
                    label: &str,
                    icon: Option<std::sync::Arc<[u8]>>|
          -> crate::widgets::tree::TreeRow {
-            crate::widgets::tree::TreeRow {
-                node: crate::widgets::tree::TreeNode::Action(id),
+            use crate::widgets::tree::{tree_row, TreeNode, TreeRow};
+            TreeRow {
                 label: label.to_string(),
-                icon: crate::widgets::icon::ActionIconSpec::Glyph(""),
-                category: None,
-                containing_list: TreeNodeRef::Action(root),
-                depth: 0,
-                disabled: false,
-                is_dir: false,
-                problem: None,
-                has_else: false,
-                else_visible: false,
-                pills: Vec::new(),
-                tip: Vec::new(),
-                places: Vec::new(),
-                targets_tip: Vec::new().into(),
                 program_icon: icon,
+                ..tree_row(TreeNode::Action(id), TreeNodeRef::Action(root), 0, false)
             }
         };
         TestApp::new(TreeRoot {

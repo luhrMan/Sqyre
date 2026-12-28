@@ -209,32 +209,31 @@ impl Actions {
     /// Mark the rows with the problems at their actions, on any field of
     /// them and below them (I17), when those changed or the rows are new.
     pub(super) fn mark_problems(&mut self, core: &Core) {
-        fn rollup<'a>(
+        /// Mark the row at `pos` and every row below it, its Else and
+        /// that one's included; what it is marked with.
+        fn mark_row<'a>(
             rows: &mut [TreeRow],
             problems: &[(ActionId, &'a Problem)],
             pos: &mut usize,
-            depth: usize,
         ) -> Vec<&'a Problem> {
-            let mut all = Vec::new();
-            while *pos < rows.len() && rows[*pos].depth == depth {
-                let index = *pos;
-                *pos += 1;
-                // An Else row has only what is below it: what is wrong
-                // with its action is on the action's row.
-                let mut here: Vec<_> = match rows[index].node {
-                    TreeNode::Action(id) => {
-                        let at = problems.iter().filter(|(at, _)| *at == id);
-                        at.map(|(_, problem)| *problem).collect()
-                    }
-                    TreeNode::Else(_) => Vec::new(),
-                };
-                if *pos < rows.len() && rows[*pos].depth > depth {
-                    here.extend(rollup(rows, problems, pos, rows[*pos].depth));
-                }
-                rows[index].problem = ProblemMark::of(here.iter().copied());
-                all.extend(here);
+            let index = *pos;
+            *pos += 1;
+            let depth = rows[index].depth;
+            // An Else row has only what is below it: what is wrong
+            // with its action is on the action's row.
+            let action = rows[index].node.action();
+            let mut here: Vec<_> = problems
+                .iter()
+                .filter(|(at, _)| Some(*at) == action)
+                .map(|(_, problem)| *problem)
+                .collect();
+            while rows.get(*pos).is_some_and(|row| {
+                row.depth > depth || (action.is_some() && row.depth == depth && row.continues())
+            }) {
+                here.extend(mark_row(rows, problems, pos));
             }
-            all
+            rows[index].problem = ProblemMark::of(here.iter().copied());
+            here
         }
         let problems = core.report.problems.lock();
         let generation = Some(problems.generation());
@@ -256,8 +255,9 @@ impl Actions {
                 Some((hidden_in.get(&id).copied().unwrap_or(id), problem))
             })
             .collect();
-        if let Some(depth) = rows.first().map(|row| row.depth) {
-            rollup(rows, &of_actions, &mut 0, depth);
+        // The first row is the root, which holds all the others.
+        if !rows.is_empty() {
+            mark_row(rows, &of_actions, &mut 0);
         }
     }
 

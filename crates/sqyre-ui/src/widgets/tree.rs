@@ -127,6 +127,12 @@ impl TreeRow {
     fn is_root(&self) -> bool {
         self.depth == 0
     }
+
+    /// Whether this row goes on from the one before it at its level, as
+    /// an Else does from its action (`action-tree.md`).
+    pub fn continues(&self) -> bool {
+        matches!(self.node, TreeNode::Else(_))
+    }
 }
 
 /// A completed drag move, ready to commit as one `Op::move_actions`.
@@ -651,6 +657,10 @@ pub(crate) struct ShellRow<Id> {
     /// Dirs only: the row itself is not shown, its children stand in
     /// its place (a macro's root loop).
     pub hidden: bool,
+    /// Dirs only: this row goes on from the dir before it at its own
+    /// level (an action's Else): it is hidden while that one is closed,
+    /// and that one's guide runs down to it.
+    pub continues: bool,
     /// Dirs only: the colour its guide is drawn in (`lists.md`).
     pub guide: Color,
 }
@@ -933,12 +943,14 @@ fn visible_rows<Id>(rows: &[ShellRow<Id>], open_of: &impl Fn(&ShellRow<Id>) -> b
     let mut visible = Vec::new();
     let mut enclosing: Vec<bool> = Vec::new();
     for (index, row) in rows.iter().enumerate() {
+        // At a row's own level still stands the dir it may go on from.
+        let continued_open = !row.continues || enclosing.get(row.depth).is_none_or(|open| *open);
         enclosing.truncate(row.depth);
-        if !row.hidden && enclosing.iter().all(|open| *open) {
+        if !row.hidden && continued_open && enclosing.iter().all(|open| *open) {
             visible.push(index);
         }
         if row.is_dir {
-            enclosing.push(open_of(row));
+            enclosing.push(continued_open && open_of(row));
         }
     }
     visible
@@ -950,14 +962,17 @@ fn indent() -> Points {
 }
 
 /// One open row's guide (`lists.md`): the line from its arrow to the
-/// rows directly inside it. Lines are places in the shown rows.
+/// rows directly inside it, and on to the row that continues it. Lines
+/// are places in the shown rows.
 #[derive(Debug, PartialEq)]
 struct Guide {
     line: usize,
     level: usize,
     color: Color,
-    /// The selected row is directly inside.
+    /// The selected row is directly inside, or continues it.
     selected: bool,
+    /// The line of the row that goes on from this one, at its level.
+    continued: Option<usize>,
     /// Each row directly inside: its line, and whether it leads with
     /// an arrow of its own.
     branches: Vec<(usize, bool)>,
@@ -974,10 +989,19 @@ fn guides<Id: PartialEq>(
     let mut around: Vec<(usize, usize)> = Vec::new();
     for (line, &index) in shown.iter().enumerate() {
         let row = &rows[index];
-        while around.pop_if(|(depth, _)| *depth >= row.depth).is_some() {}
-        if let Some(&(_, holder)) = around.last() {
+        while around.pop_if(|(depth, _)| *depth > row.depth).is_some() {}
+        let before = around.pop_if(|(depth, _)| *depth == row.depth);
+        let hangs_from = if let Some((_, before)) = before.filter(|_| row.continues) {
+            guides[before].continued = Some(line);
+            Some(before)
+        } else if let Some(&(_, holder)) = around.last() {
             guides[holder].branches.push((line, row.is_dir));
-            guides[holder].selected |= selected == Some(&row.id);
+            Some(holder)
+        } else {
+            None
+        };
+        if let Some(guide) = hangs_from {
+            guides[guide].selected |= selected == Some(&row.id);
         }
         if row.is_dir {
             let level = around.len();
@@ -987,11 +1011,12 @@ fn guides<Id: PartialEq>(
                 level,
                 color: row.guide,
                 selected: false,
+                continued: None,
                 branches: Vec::new(),
             });
         }
     }
-    guides.retain(|guide| !guide.branches.is_empty());
+    guides.retain(|guide| guide.continued.is_some() || !guide.branches.is_empty());
     guides
 }
 
@@ -1007,7 +1032,11 @@ fn paint_guides(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]
     for guide in guides {
         let x = left(guide.level) + arrow / 2.0;
         let top = middle(guide.line) + arrow / 2.0;
-        let bottom = guide.branches.last().map_or(top, |(line, _)| middle(*line));
+        let bottom = match (guide.continued, guide.branches.last()) {
+            (Some(line), _) => middle(line) - arrow / 2.0,
+            (None, Some(&(line, _))) => middle(line),
+            (None, None) => top,
+        };
         if bottom < clip.top() || top > clip.bottom() {
             continue;
         }
@@ -1083,8 +1112,12 @@ fn build_level<Id, F>(
                 build_level(builder, level, pos, depth + 1);
             } else {
                 // A closed dir's subtree is not built; skip past it
-                // so the siblings below it still are.
-                while *pos < rows.len() && rows[*pos].depth > depth {
+                // so the siblings below it still are. A row that goes
+                // on from it is closed with it.
+                while rows
+                    .get(*pos)
+                    .is_some_and(|row| row.depth > depth || (row.depth == depth && row.continues))
+                {
                     *pos += 1;
                 }
             }
@@ -1207,6 +1240,7 @@ pub(crate) fn tree_view(
             selectable: !row.is_root(),
             open: row.is_root().then_some(true),
             hidden: row.is_root(),
+            continues: row.continues(),
             guide: by_node
                 .get(&TreeNode::Action(row.node.owner()))
                 .and_then(|&owner| rows[owner].category)
@@ -1261,12 +1295,12 @@ pub(crate) fn tree_view(
     for action in &shell.actions {
         match action {
             TreeAction::Move(dnd) => {
-                if let Some(mv) = map_move(dnd, rows, &by_node) {
+                if let Some(mv) = map_move(&dnd.source, dnd.target, &dnd.position, rows, &by_node) {
                     outcome.moved = Some(mv);
                 }
             }
             TreeAction::Drag(dnd) => {
-                if is_invalid_drop(dnd, rows, &by_node) {
+                if map_move(&dnd.source, dnd.target, &dnd.position, rows, &by_node).is_none() {
                     dnd.remove_drop_marker(ui);
                 }
             }
@@ -1327,20 +1361,24 @@ fn containing_list(
     Some(rows[*index].containing_list)
 }
 
+/// The move a drop asks for; none when nothing would move, or when it
+/// would put an action beside or inside itself.
 fn map_move(
-    dnd: &egui_ltreeview::DragAndDrop<TreeNode>,
+    source: &[TreeNode],
+    target: TreeNode,
+    position: &DirPosition<TreeNode>,
     rows: &[TreeRow],
     by_node: &HashMap<TreeNode, usize>,
 ) -> Option<TreeMove> {
     // An Else moves only with its action, which holds it.
     let sources: Vec<EntityId<kind::Action>> =
-        dnd.source.iter().filter_map(|node| node.action()).collect();
+        source.iter().filter_map(|node| node.action()).collect();
     if sources.is_empty() {
         return None;
     }
-    let (to, slot) = match dnd.position {
-        DirPosition::First => (dnd.target.list(), InsertSlot::First),
-        DirPosition::Last => (dnd.target.list(), InsertSlot::Last),
+    let (to, slot) = match *position {
+        DirPosition::First => (target.list(), InsertSlot::First),
+        DirPosition::Last => (target.list(), InsertSlot::Last),
         DirPosition::Before(sibling) => match sibling {
             TreeNode::Action(id) => (
                 containing_list(sibling, rows, by_node)?,
@@ -1349,56 +1387,55 @@ fn map_move(
             // Before the Else folder row is the end of the owner's children.
             TreeNode::Else(owner) => (TreeNodeRef::Action(owner), InsertSlot::Last),
         },
-        DirPosition::After(sibling) => match sibling {
-            TreeNode::Action(id) => (
-                containing_list(sibling, rows, by_node)?,
-                InsertSlot::After(id),
-            ),
-            // After the Else folder row is the end of the Else list.
-            TreeNode::Else(owner) => (
-                TreeNodeRef::ElseFolder { parent_id: owner },
-                InsertSlot::Last,
-            ),
-        },
+        // After an action's Else, which stands level with it, is after
+        // the action.
+        DirPosition::After(sibling) => (
+            containing_list(TreeNode::Action(sibling.owner()), rows, by_node)?,
+            InsertSlot::After(sibling.owner()),
+        ),
     };
+    if let InsertSlot::Before(id) | InsertSlot::After(id) = slot {
+        if sources.contains(&id) {
+            return None;
+        }
+    }
+    let mut holders = std::iter::successors(Some(to.owner()), |&holder| {
+        let around = containing_list(TreeNode::Action(holder), rows, by_node)?.owner();
+        // The root is in no other action's list.
+        (around != holder).then_some(around)
+    });
+    if holders.any(|holder| sources.contains(&holder)) {
+        return None;
+    }
     Some(TreeMove { sources, to, slot })
 }
 
-/// True when dropping any source onto the target would nest a node
-/// into itself or a descendant (checked against row parentage; the
-/// Else folder's owner counts as its subtree root).
-fn is_invalid_drop(
-    dnd: &egui_ltreeview::DragAndDrop<TreeNode>,
-    rows: &[TreeRow],
-    by_node: &HashMap<TreeNode, usize>,
-) -> bool {
-    let target = dnd.target.owner();
-    dnd.source.iter().any(|source| {
-        // An Else among the dragged rows stays with its action.
-        let Some(source) = source.action() else {
-            return false;
-        };
-        if source == target {
-            return true;
-        }
-        // Walk the target's ancestors by depth: a row is inside the
-        // source when a shallower preceding row is the source.
-        let Some(&target_index) = by_node.get(&dnd.target) else {
-            return false;
-        };
-        let mut depth = rows[target_index].depth;
-        let mut index = target_index;
-        while index > 0 && depth > 0 {
-            index -= 1;
-            if rows[index].depth < depth {
-                if rows[index].node.owner() == source && rows[index].depth == depth - 1 {
-                    return true;
-                }
-                depth = rows[index].depth;
-            }
-        }
-        false
-    })
+/// A row with nothing to say, for tests.
+#[cfg(test)]
+pub(crate) fn tree_row(
+    node: TreeNode,
+    containing_list: TreeNodeRef,
+    depth: usize,
+    is_dir: bool,
+) -> TreeRow {
+    TreeRow {
+        node,
+        label: String::new(),
+        icon: ActionIconSpec::Glyph(""),
+        category: None,
+        containing_list,
+        depth,
+        disabled: false,
+        is_dir,
+        problem: None,
+        has_else: false,
+        else_visible: false,
+        pills: Vec::new(),
+        tip: Vec::new(),
+        places: Vec::new(),
+        targets_tip: Vec::new().into(),
+        program_icon: None,
+    }
 }
 
 #[cfg(test)]
@@ -1426,17 +1463,117 @@ mod tests {
         assert_eq!(TreeNode::at(&Path::root()), None);
     }
 
-    /// A hidden root holding: loop (search (move, wait), set).
-    fn nested(search_open: bool) -> Vec<ShellRow<&'static str>> {
-        let row = |id, depth, open: Option<bool>, guide| ShellRow {
+    fn shell_row(
+        id: &'static str,
+        depth: usize,
+        open: Option<bool>,
+        guide: Color,
+    ) -> ShellRow<&'static str> {
+        ShellRow {
             id,
             depth,
             is_dir: open.is_some(),
             selectable: true,
             open,
             hidden: id == "root",
+            continues: id == "else",
             guide,
+        }
+    }
+
+    /// `nested`, its search with an Else that holds a click.
+    fn nested_with_else(search_open: bool) -> Vec<ShellRow<&'static str>> {
+        let mut rows = nested(search_open);
+        let guide = rows[2].guide;
+        let added = [
+            shell_row("else", 2, Some(true), guide),
+            shell_row("click", 3, None, guide),
+        ];
+        rows.splice(5..5, added);
+        rows
+    }
+
+    #[test]
+    fn an_actions_guide_runs_on_to_its_else() {
+        let guides = guides_of(&nested_with_else(true), "else");
+        let lines: Vec<_> = guides
+            .iter()
+            .map(|guide| (guide.line, guide.level, guide.continued, guide.selected))
+            .collect();
+        assert_eq!(
+            lines,
+            [
+                (0, 0, None, false),
+                (1, 1, Some(4), true),
+                (4, 1, None, false),
+            ]
+        );
+        assert_eq!(guides[0].branches, [(1, true), (6, false)], "not the Else");
+        assert_eq!(guides[1].branches, [(2, false), (3, false)]);
+        assert_eq!(guides[2].branches, [(5, false)]);
+    }
+
+    #[test]
+    fn closing_an_action_hides_its_else() {
+        let rows = nested_with_else(false);
+        let shown = visible_rows(&rows, &|row| row.open.unwrap_or(true));
+        let ids: Vec<_> = shown.iter().map(|&index| rows[index].id).collect();
+        assert_eq!(ids, ["loop", "search", "set"]);
+    }
+
+    /// A drop beside an Else goes where its marker shows, and never puts
+    /// an action beside or inside itself.
+    #[test]
+    fn a_drop_after_an_else_goes_after_its_action() {
+        let [root, find, inside, last] = std::array::from_fn(|_| EntityId::new());
+        let list = TreeNodeRef::Action(root);
+        let in_else = TreeNodeRef::ElseFolder { parent_id: find };
+        let rows = [
+            tree_row(TreeNode::Action(root), list, 0, true),
+            tree_row(TreeNode::Action(find), list, 1, true),
+            tree_row(TreeNode::Else(find), TreeNodeRef::Action(find), 1, true),
+            tree_row(TreeNode::Action(inside), in_else, 2, false),
+            tree_row(TreeNode::Action(last), list, 1, false),
+        ];
+        let by_node = rows.iter().enumerate().map(|(i, row)| (row.node, i));
+        let by_node = by_node.collect();
+        let drop = |source, target, position| {
+            let to = map_move(
+                &[TreeNode::Action(source)],
+                target,
+                &position,
+                &rows,
+                &by_node,
+            );
+            to.map(|to| (to.to, to.slot))
         };
+        let (top, own_else) = (TreeNode::Action(root), TreeNode::Else(find));
+        let (before, after) = (DirPosition::Before(own_else), DirPosition::After(own_else));
+        assert_eq!(
+            drop(last, top, before),
+            Some((TreeNodeRef::Action(find), InsertSlot::Last))
+        );
+        assert_eq!(
+            drop(last, top, after),
+            Some((list, InsertSlot::After(find)))
+        );
+        assert_eq!(
+            drop(last, own_else, DirPosition::First),
+            Some((in_else, InsertSlot::First))
+        );
+        for (target, position) in [
+            (top, before),
+            (top, after),
+            (own_else, DirPosition::Last),
+            (own_else, DirPosition::After(TreeNode::Action(inside))),
+        ] {
+            assert_eq!(drop(find, target, position), None);
+        }
+    }
+
+    /// A hidden root holding: loop (search (move, wait), set).
+    fn nested(search_open: bool) -> Vec<ShellRow<&'static str>> {
+        let row = shell_row;
         let pastels = Theme::brand().palette().action_pastels;
         let (flow, detection) = (pastels.control_flow, pastels.detection);
         vec![
@@ -1465,6 +1602,7 @@ mod tests {
                     level: 0,
                     color: rows[1].guide,
                     selected: false,
+                    continued: None,
                     branches: vec![(1, true), (4, false)],
                 },
                 Guide {
@@ -1472,6 +1610,7 @@ mod tests {
                     level: 1,
                     color: rows[2].guide,
                     selected: true,
+                    continued: None,
                     branches: vec![(2, false), (3, false)],
                 },
             ]
@@ -1491,24 +1630,7 @@ mod tests {
     fn a_run_marks_the_running_row_or_the_closed_one_that_hides_it() {
         let ids: Vec<EntityId<kind::Action>> = (0..4).map(|_| EntityId::new()).collect();
         let list = TreeNodeRef::Action(ids[0]);
-        let row = |id, depth, is_dir| TreeRow {
-            node: TreeNode::Action(id),
-            label: String::new(),
-            icon: ActionIconSpec::Glyph(""),
-            category: None,
-            containing_list: list,
-            depth,
-            disabled: false,
-            is_dir,
-            problem: None,
-            has_else: false,
-            else_visible: false,
-            pills: Vec::new(),
-            tip: Vec::new(),
-            places: Vec::new(),
-            targets_tip: Vec::new().into(),
-            program_icon: None,
-        };
+        let row = |id, depth, is_dir| tree_row(TreeNode::Action(id), list, depth, is_dir);
         // A loop holding an action, then another action.
         let rows = [
             row(ids[0], 0, true),

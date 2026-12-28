@@ -12,7 +12,7 @@ fn tree_rows_include_else_folder_when_visible() {
     let rows = build_tree_rows(&action);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[1].node, TreeNode::Else(action.id));
-    assert_eq!(rows[1].depth, 1);
+    assert_eq!(rows[1].depth, rows[0].depth, "level with its action");
 }
 
 /// A condition's clauses are one tip line joined by "&" (all) or

@@ -71,7 +71,8 @@ fn push_action(
             icon: ActionIconSpec::Glyph(""),
             category: None,
             containing_list: TreeNodeRef::Action(action.id),
-            depth: depth + 1,
+            // Level with its action (`action-tree.md`).
+            depth,
             disabled,
             is_dir: true,
             problem: None,
@@ -87,7 +88,7 @@ fn push_action(
             push_action(
                 rows,
                 child,
-                depth + 2,
+                depth + 1,
                 TreeNodeRef::ElseFolder {
                     parent_id: action.id,
                 },

@@ -1570,6 +1570,7 @@ impl<'a> ShowCx<'a> {
                 selectable: !row.group,
                 open: row.group.then_some(row.open),
                 hidden: false,
+                continues: false,
                 guide: rest.theme.palette().accent,
             })
             .collect();

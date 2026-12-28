@@ -12,6 +12,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - The tree shows a macro's actions, not the root that holds them: the root is no row, and cannot be selected, dragged or disabled.
 - Every action has a grip at its row's right end. Dragging the grip, with the mouse or a finger, moves the action, or every selected one when it is among them; a drag from anywhere else in the tree scrolls it ([layout.md](layout.md)) and changes nothing. An Else has no grip: it moves with its action.
 - An action's guide ([lists.md](lists.md)) is in its type badge's colour, and an Else's is in its action's.
+- An Else stands level with its action, after the actions inside it. The action's guide runs on down to the Else, and the guide around them does not branch to it. Closing the action hides its Else too; an Else also closes on its own.
+- An action dropped just before an Else goes last inside the Else's action, and one dropped just after a closed Else goes after that action. No action drops inside itself, its own Else included.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
 - An action's row is its icon and its pills, with no other text; the tooltip's first line names the action's type. Under its fields it pictures the points and search areas they name ([data-editor-forms.md](data-editor-forms.md#previews-of-places)). An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
@@ -154,6 +156,13 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::the_arrows_step_onto_an_else_and_past_it`
 - the one where an Else is selected and a Move is added, then Copy, Cut, Delete or Alt+↓ pressed → the Move is last in the Else, and the keys do nothing; with two actions selected too, Delete asks about those two
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_selected_else_takes_new_actions_and_gives_none`
+- the one where an Image Search in a loop has an Else → the Else row is at the Image Search's level, whose guide runs on to it and is the bright one while the Else is selected; the loop's guide branches to the Image Search but not to the Else
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::tree_rows_include_else_folder_when_visible`
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::an_actions_guide_runs_on_to_its_else`
+- the one where that Image Search is closed → its actions, its Else and the Else's actions are hidden, and the action after them still shows
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::closing_an_action_hides_its_else`
+- the one where an action is dropped before an Else, after it closed, or into it, and then the Else's own action is → the first goes last in that action, after it, or into the Else; its own action does not move
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::a_drop_after_an_else_goes_after_its_action`
 - the one where a selected Else is hidden → its action is selected
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::hiding_a_selected_else_selects_its_action`
 - the one where a saved conditional's Else already holds an action, and a conditional holding one is deleted → the saved one's Else folder shows enabled; the deleted one's Else actions go with it

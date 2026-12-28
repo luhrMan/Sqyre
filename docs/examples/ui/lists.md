@@ -41,7 +41,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Nesting
 
-- Each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one. A closed or empty one has none.
+- Each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one, or at its Else ([action-tree.md](action-tree.md)). A closed or empty one has none.
 - A guide is in its row's colour, bright enough to read on the panel: the accent for a group, the action type's for an action ([action-tree.md](action-tree.md)). The guide the selected row hangs from is brighter and thicker.
 
 ### Selection and keys
