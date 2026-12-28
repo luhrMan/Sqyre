@@ -96,6 +96,51 @@ pub(crate) fn icon_button_kind(
     icon_button_tinted(ui, icon, label, kind.color(ui, theme), enabled, tip)
 }
 
+/// A preview's refresh: a bare glyph over the top right corner of
+/// `picture`, with no frame or fill, edged so it reads on a light or a
+/// dark picture; hovered or focused, only its colour changes
+/// (`layout.md`). It takes the pointer from the picture under it, a drag
+/// too. `true` when clicked.
+pub(super) fn refresh_overlay(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    under: egui::Id,
+    picture: egui::Rect,
+    label: &str,
+) -> bool {
+    let side = icon_button_size(ui);
+    let corner = egui::pos2(picture.right() - side.x, picture.top());
+    let rect = egui::Rect::from_min_size(corner, side);
+    let id = under.with("refresh");
+    let response = ui.interact(rect, id, egui::Sense::click_and_drag());
+    let palette = theme.palette();
+    let color = if response.hovered() || response.has_focus() {
+        palette.accent
+    } else {
+        palette.text_strong
+    };
+    let icon = ActionIconSpec::Glyph(super::icon::glyph::ARROW_CLOCKWISE);
+    let square = egui::Vec2::splat(Size::ButtonIcon.points());
+    let glyph = egui::Rect::from_center_size(rect.center(), square);
+    let edge = Line::Hairline.width();
+    let shadow = crate::shell::to_egui_color(palette.capture_underlay);
+    for x in [-edge, 0.0, edge] {
+        for y in [-edge, 0.0, edge] {
+            paint(
+                ui.painter(),
+                glyph.translate(egui::vec2(x, y)),
+                &icon,
+                shadow,
+            );
+        }
+    }
+    let color = crate::shell::to_egui_color(color);
+    paint(ui.painter(), glyph, &icon, color);
+    super::labeled(&response, egui::Role::Button, true, label);
+    crate::surface::tip(ui, &response, label);
+    response.clicked()
+}
+
 /// Run: green while it can be pressed (`layout.md`).
 pub(crate) fn run_button(ui: &mut egui::Ui, theme: &Theme, enabled: bool, tip: &str) -> bool {
     let icon = ActionIconSpec::Glyph(super::icon::glyph::PLAY);

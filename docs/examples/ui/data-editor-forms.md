@@ -39,7 +39,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - A search area is drawn over the live screen, close up: about a quarter of its size shows on each side, and at least 320 pixels across where the monitor has them. A hairline box marks the area, which is what is searched.
 - A point is drawn over the live screen the same way, with a thin marker on it and 320 pixels of screen across. Clicking or dragging in the preview places it on the pixel under the pointer.
-- Opening a search area or a point, or choosing cells in a run's Prompt, looks at its monitor once; selecting something else and coming back looks anew, and a button looks again. The screen is as it is at that moment, Sqyre's own window included. The prompt about a recording looks anew too. No look starts while a macro runs, unless its Prompt is waiting.
+- Opening a search area or a point, or choosing cells in a run's Prompt, looks at its monitor once; selecting something else and coming back looks anew, and the preview's refresh button ([layout.md](layout.md)) looks again. That the first look is under way, or why the last failed, is said under the preview. The screen is as it is at that moment, Sqyre's own window included. The prompt about a recording looks anew too. No look starts while a macro runs, unless its Prompt is waiting.
 - A look that fails says why, keeps the last picture, and is not tried again until it is asked for. For a monitor that is not connected there is no picture, never another monitor's screen.
 - The area's saved example image, when it has one, is painted inside the box. Once the box is moved or resized the screen shows there instead, since the saved image is of the saved place.
 - A tooltip pictures a point or a search area the same way, without handles, with the point's coordinates or the area's size beside it; an area's chosen cells are filled in. An area with a saved example image, and no cells chosen, shows that image instead and needs no look. Several places of one action stand under each other. A variable, a place that is not there, and one with an expression for a coordinate have no picture.
@@ -79,7 +79,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Screen Cap
 
-- Screen Cap lists the program's search areas. Selecting one takes its picture, and Take again takes it anew. Picking two corners on the screen makes a Temporary search area and selects it.
+- Screen Cap lists the program's search areas. Selecting one takes its picture, and Take again takes it anew: it is the refresh button over the picture's corner ([layout.md](layout.md)), and while there is no picture, as after a take that failed, a button in the panel's foot. Picking two corners on the screen makes a Temporary search area and selects it.
 - Save picture keeps the picture as a file in the data folder, named by the time and the typed name; two pictures never share a file. The folder button opens where they are.
 - New item from picture makes an item in the selected program with the picture as its Original icon, as one undo step.
 - While something in the Temporary program is selected, New and New item from picture make theirs in the program selected before it. A tab that does not list the selected thing shows that program, and so does the page once the thing is gone.
@@ -256,6 +256,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - the one where two corners are picked at (10, 20) and (110, 70) → the new Temporary search area is selected, the tab stays Screen Cap, and its 100 × 50 picture shows  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::a_picked_area_is_selected_and_its_picture_shown`
+- the one where Screen Cap shows a picture, Take again is clicked, and later a take has failed → Take again lies over the picture's top right corner and nowhere else, and without a picture it is in the foot and takes one  
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::take_again_lies_over_the_picture_and_stays_without_one`
 - the one where the picture is saved → one file named for the search area is in the pictures' folder, and where it is is said  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::a_picture_is_saved_beside_the_data`
 - the one where two pictures named "a/b: c" are saved in one second → both are kept, under a name a file can have  

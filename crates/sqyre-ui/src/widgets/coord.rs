@@ -24,7 +24,6 @@ use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
 use crate::view::{Rest, ShowCx, View, ViewCx};
-use crate::widgets::icon::{glyph, ActionIconSpec};
 
 /// `(left, top, right, bottom)` in recorded pixels.
 pub(super) type Edges = (i32, i32, i32, i32);
@@ -208,6 +207,8 @@ struct CloseUp {
     map: CanvasMap,
     response: egui::Response,
     painter: egui::Painter,
+    /// What shows of it, inside its border.
+    picture: egui::Rect,
 }
 
 /// Allocate a canvas showing the monitor close up around `place`, and
@@ -233,11 +234,12 @@ fn show_close_up(
     let box_h = (available * size.y / size.x).clamp(Size::EditorMin.points(), 240.0);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(available, box_h), egui::Sense::click_and_drag());
-    let (map, painter) = paint_close_up(ui, textures, theme, rect, shown, on, screen);
+    let (map, painter, picture) = paint_close_up(ui, textures, theme, rect, shown, on, screen);
     CloseUp {
         map,
         response,
         painter,
+        picture,
     }
 }
 
@@ -272,8 +274,8 @@ pub(super) fn marker_shows(
 }
 
 /// Paint the part `shown` of a monitor in `rect`, with the last look at
-/// it, when there is one: where its pixels are, and a painter clipped to
-/// them.
+/// it, when there is one: where its pixels are, a painter clipped to
+/// them, and what shows inside the border.
 pub(super) fn paint_close_up(
     ui: &egui::Ui,
     textures: &mut super::texture::TextureStore,
@@ -282,7 +284,7 @@ pub(super) fn paint_close_up(
     shown: Edges,
     on: RecordedOn,
     screen: Option<&MonitorPicture>,
-) -> (CanvasMap, egui::Painter) {
+) -> (CanvasMap, egui::Painter, egui::Rect) {
     let size = size_of(shown);
     Pen::new(ui.painter()).rect_filled(
         rect,
@@ -307,8 +309,8 @@ pub(super) fn paint_close_up(
         pen.image(tex.id(), covered, full_uv(), egui::Color32::WHITE);
     }
     paint_monitor(&pen, theme, &map);
-    paint_border(&Pen::new(ui.painter()), theme, rect, content);
-    (map, painter)
+    let picture = paint_border(&Pen::new(ui.painter()), theme, rect, content);
+    (map, painter, picture)
 }
 
 /// The app's look at `monitor`, asked for while there is none, as there is
@@ -321,20 +323,34 @@ pub(super) fn look_at(rest: &mut Rest<'_>, monitor: MonitorSlot) -> Option<Monit
     look
 }
 
-/// The button for another look, and that the first is under way or why the
-/// last gave no picture.
-fn look_again(cx: &mut ShowCx<'_>, monitor: MonitorSlot, look: Option<&MonitorLook>) {
+/// The refresh button over the canvas `under`, whose `picture` it takes
+/// another look at.
+fn look_again(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    monitor: MonitorSlot,
+    under: egui::Id,
+    picture: egui::Rect,
+) {
+    let label = "Look at the screen again";
+    if super::button::refresh_overlay(ui, rest.theme, under, picture, label) {
+        rest.intents.push(Intent::Look(monitor));
+    }
+}
+
+/// That the first look is under way, or why the last gave no picture:
+/// nothing when there is neither.
+fn look_said(cx: &mut ShowCx<'_>, look: Option<&MonitorLook>) {
+    let under_way = look.is_some_and(MonitorLook::under_way);
+    let error = look.and_then(|look| look.error.as_ref());
+    if !under_way && error.is_none() {
+        return;
+    }
     cx.horizontal(|cx| {
-        if cx.icon_button(
-            ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
-            "Look at the screen again",
-        ) {
-            cx.intent(Intent::Look(monitor));
-        }
-        if look.is_some_and(MonitorLook::under_way) {
+        if under_way {
             cx.loading("Looking at the screen…");
         }
-        if let Some(error) = look.and_then(|look| look.error.as_ref()) {
+        if let Some(error) = error {
             cx.text(error);
         }
     });
@@ -506,8 +522,8 @@ pub(crate) struct AreaCanvas<'a> {
 }
 
 /// The search-area canvas over a look at its monitor, which it asks
-/// for while there is none, with the button for another below. Returns
-/// whether anything changed.
+/// for while there is none, with the button for another over its corner.
+/// Returns whether anything changed.
 pub(crate) fn area_preview(
     cx: &mut ShowCx<'_>,
     rect: &mut Edges,
@@ -532,7 +548,7 @@ pub(crate) fn area_preview(
         look.as_ref().and_then(|look| look.picture.as_ref()),
         alt,
     );
-    look_again(cx, monitor, look.as_ref());
+    look_said(cx, look.as_ref());
     if strays {
         cx.text(&format!(
             "Some selected cells are outside this search area's {rows} × {cols} grid"
@@ -624,6 +640,7 @@ fn area_canvas(
         map,
         response,
         painter,
+        picture,
     } = show_close_up(ui, rest.textures, theme, *rect, on, screen);
     let image = image.and_then(|bytes| rest.textures.bytes(ui.ctx(), "search-area", bytes));
     let drawn = AreaDrawn {
@@ -647,6 +664,7 @@ fn area_canvas(
         }
     };
     super::labeled(&response, egui::Role::Label, true, alt);
+    look_again(ui, rest, on.monitor, response.id, picture);
     changed
 }
 
@@ -761,7 +779,7 @@ fn point_preview(cx: &mut ShowCx<'_>, on: RecordedOn, point: &mut (i32, i32), al
         look.as_ref().and_then(|look| look.picture.as_ref()),
         alt,
     );
-    look_again(cx, on.monitor, look.as_ref());
+    look_said(cx, look.as_ref());
     moved
 }
 
@@ -806,11 +824,13 @@ fn point_canvas(
         map,
         response,
         painter,
+        picture,
     } = show_close_up(ui, rest.textures, rest.theme, place, on, screen);
     if marker_shows(ui.ctx(), rest.cx, response.id, place) {
         paint_point(&painter, rest.theme, &map, *point);
     }
     super::labeled(&response, egui::Role::Label, true, alt);
+    look_again(ui, rest, on.monitor, response.id, picture);
     if response.clicked() || response.dragged() {
         if let Some(pos) = response.interact_pointer_pos() {
             let next = map.to_recorded(pos);

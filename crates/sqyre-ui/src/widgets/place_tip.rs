@@ -126,7 +126,7 @@ impl Pictured {
             let (canvas, response) = allocate_fitted(ui, size_of(shown), max);
             let look = self.look.as_ref();
             let screen = look.and_then(|look| look.picture.as_ref());
-            let (map, painter) =
+            let (map, painter, _) =
                 paint_close_up(ui, rest.textures, rest.theme, canvas, shown, *on, screen);
             if look.is_some_and(MonitorLook::under_way) {
                 // In the picture's corner, so the tooltip keeps its size.

@@ -57,6 +57,37 @@ fn a_picked_area_is_selected_and_its_picture_shown() {
     assert!(harness.has_label("Search area picture"));
 }
 
+/// Take again is over the picture's top right corner while there is one,
+/// and in the panel's foot while there is none (`data-editor-forms.md`).
+#[test]
+fn take_again_lies_over_the_picture_and_stays_without_one() {
+    let (mut harness, _dir) = with_a_shot();
+    harness.run_steps(2);
+    let picture = harness.label_rect("Search area picture").expect("shown");
+    // One button, and it is over the picture.
+    let button = harness.label_rect("Take again").expect("one button");
+    assert!(button[0] > (picture[0] + picture[2]) / 2.0, "{button:?}");
+    assert!(button[2] <= picture[2] && button[1] >= picture[1]);
+    harness.audit_shot("screen-cap-picture");
+    harness.click_button_label("Take again");
+    harness.run_steps(1);
+    settle(&mut harness, "another picture", |app| {
+        app.data.tools.cap.working().is_none()
+    });
+
+    // A take that failed leaves no picture, and the foot's button.
+    let cap = &mut harness.state_mut().data.tools.cap;
+    cap.shot = None;
+    cap.said = "Taking the picture failed".into();
+    harness.run_steps(2);
+    assert!(!harness.has_label("Search area picture"));
+    harness.click_button_label("Take again");
+    harness.run_steps(1);
+    settle(&mut harness, "the retry", |app| {
+        app.data.tools.cap.shot.is_some()
+    });
+}
+
 #[test]
 fn a_picture_is_saved_beside_the_data() {
     let (mut harness, _dir) = with_a_shot();

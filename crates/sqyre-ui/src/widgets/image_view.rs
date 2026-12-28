@@ -290,30 +290,31 @@ fn bordered_rect(viewport: egui::Rect, content: egui::Rect, width: Points) -> eg
     content.intersect(viewport.shrink(width.get()))
 }
 
-/// The border every preview image has, around what shows of it.
+/// The border every preview image has, around what shows of it, which
+/// it returns.
 pub(super) fn paint_border(
     pen: &Pen<'_>,
     theme: &Theme,
     viewport: egui::Rect,
     content: egui::Rect,
-) {
+) -> egui::Rect {
     let width = Points::from(sqyre_theme::Line::Hairline);
     let shown = bordered_rect(viewport, content, width);
-    if !shown.is_positive() {
-        return;
+    if shown.is_positive() {
+        pen.rect_stroke(
+            shown,
+            Points::measured(0.0),
+            pen.stroke(width, to_egui_color(theme.palette().accent_line)),
+            egui::StrokeKind::Outside,
+        );
     }
-    pen.rect_stroke(
-        shown,
-        Points::measured(0.0),
-        pen.stroke(width, to_egui_color(theme.palette().accent_line)),
-        egui::StrokeKind::Outside,
-    );
+    shown
 }
 
 /// Paint `tex` (or the bare checkerboard when `None`) and what lies
 /// `over` it fitted, zoomed and panned into `viewport`, bordered and
 /// clipped to it. Returns the content rect actually painted (callers overlay above
-/// it).
+/// it) and the part of it that shows.
 pub(crate) fn paint_image(
     painter: &egui::Painter,
     textures: &mut TextureStore,
@@ -321,7 +322,7 @@ pub(crate) fn paint_image(
     viewport: egui::Rect,
     [tex, over]: [Option<&egui::TextureHandle>; 2],
     state: &ImageViewState,
-) -> egui::Rect {
+) -> [egui::Rect; 2] {
     let clipped = painter.with_clip_rect(viewport);
     let pen = Pen::new(&clipped);
     let content = match tex {
@@ -339,8 +340,8 @@ pub(crate) fn paint_image(
     if let Some(over) = over {
         pen.image(over.id(), content, full_uv(), egui::Color32::WHITE);
     }
-    paint_border(&pen, theme, viewport, content);
-    content
+    let shown = paint_border(&pen, theme, viewport, content);
+    [content, shown]
 }
 
 /// Wheel-zoom at the cursor (consumes the scroll delta so parents
@@ -414,11 +415,13 @@ pub(crate) fn handle_zoom_and_pan(
 }
 
 /// A zoomable image as it was shown.
-pub(super) struct ShownImage {
+pub(crate) struct ShownImage {
     response: egui::Response,
     viewport: egui::Rect,
     /// Where the image was painted, which can reach past `viewport`.
     content: egui::Rect,
+    /// What shows of it, inside its border.
+    picture: egui::Rect,
 }
 
 /// What [`image_view`] and [`log_image_view`] share: allocate
@@ -434,7 +437,7 @@ pub(super) fn zoomable_image(
     theme: &Theme,
 ) -> ShownImage {
     let (viewport, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
-    let content = paint_image(ui.painter(), textures, theme, viewport, layers, state);
+    let [content, picture] = paint_image(ui.painter(), textures, theme, viewport, layers, state);
     if let Some(tex) = layers[0] {
         handle_zoom_and_pan(ui, &response, viewport, tex.resolution_vec2(), state);
     }
@@ -443,6 +446,7 @@ pub(super) fn zoomable_image(
         response,
         viewport,
         content,
+        picture,
     }
 }
 
@@ -458,10 +462,10 @@ pub(crate) fn image_view(
     box_size: egui::Vec2,
     alt: &str,
     theme: &Theme,
-) {
+) -> ShownImage {
     let tex = textures.bytes(ui.ctx(), "image-view", bytes);
     let layers = [tex.as_ref(), None];
-    zoomable_image(ui, textures, state, layers, box_size, alt, theme);
+    zoomable_image(ui, textures, state, layers, box_size, alt, theme)
 }
 
 /// Stroke `marks` (rectangles in the image's own pixels) over the
@@ -654,17 +658,31 @@ pub struct ImageView<'a> {
     pub alt: &'a str,
     pub kind: ImageKind,
     pub state: &'a mut ImageViewState,
+    /// For a picture that can be taken anew: its refresh button's name
+    /// and what that asks for.
+    pub refresh: Option<(&'a str, crate::Intent)>,
 }
 
 impl crate::view::View for ImageView<'_> {
     fn show(&mut self, cx: &mut crate::view::ShowCx<'_>) {
         let theme: &Theme = cx.theme();
-        let (ui, crate::view::Rest { textures, .. }) = cx.split();
+        let (
+            ui,
+            crate::view::Rest {
+                textures, intents, ..
+            },
+        ) = cx.split();
         let available = ui.available_width();
         let box_size = self.kind.preview_size(available);
-        image_view(
+        let shown = image_view(
             ui, textures, self.state, self.bytes, box_size, self.alt, theme,
         );
+        if let Some((label, intent)) = &self.refresh {
+            let under = shown.response.id;
+            if super::button::refresh_overlay(ui, theme, under, shown.picture, label) {
+                intents.push(intent.clone());
+            }
+        }
     }
 }
 

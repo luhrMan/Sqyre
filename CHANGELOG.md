@@ -2,6 +2,12 @@
 
 What each version of Sqyre brings, newest first. Releases, the app and the Flatpak all show this file.
 
+## 3.1
+
+### Changed
+
+- The button that refreshes a picture now lies over its top right corner: another look at the screen, and Screen Cap's Take again.
+
 ## 3.0
 
 ### Before you update

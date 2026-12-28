@@ -4111,6 +4111,68 @@ pub(crate) mod tests {
         (harness, rect)
     }
 
+    /// The middle of the refresh button, which lies over the top right
+    /// corner of the preview `canvas`.
+    fn refresh_over<A: App>(harness: &Harness<A>, canvas: [f32; 4]) -> egui::Pos2 {
+        let [left, top, right, bottom] = harness
+            .label_rect("Look at the screen again")
+            .expect("the refresh button");
+        let [canvas_left, canvas_top, canvas_right, canvas_bottom] = canvas;
+        assert!(left > (canvas_left + canvas_right) / 2.0, "at the right");
+        assert!(right <= canvas_right, "inside the picture");
+        assert!(top >= canvas_top, "inside the picture");
+        assert!(bottom < (canvas_top + canvas_bottom) / 2.0, "at the top");
+        egui::pos2((left + right) / 2.0, (top + bottom) / 2.0)
+    }
+
+    /// Whether a box is filled or framed where the refresh button is.
+    fn refresh_has_chrome<A: App>(harness: &Harness<A>) -> bool {
+        let [left, top, right, bottom] = harness
+            .label_rect("Look at the screen again")
+            .expect("the refresh button");
+        let button = egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom));
+        let shapes = harness.inner.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some(rect.rect),
+                _ => None,
+            })
+            .any(|rect| button.expand(2.0).contains_rect(rect))
+    }
+
+    /// The refresh button takes the pointer from the canvas under it: a
+    /// click looks again and a drag does nothing (`layout.md`).
+    #[test]
+    fn the_refresh_button_lies_over_the_preview_and_takes_the_pointer() {
+        let first = sqyre_domain::MonitorSlot::FIRST;
+        let looked = Intent::Look(first);
+        // The area covers the corner the button is in.
+        let (mut harness, canvas) = area_harness((20, 0, 200, 90), (200, 100));
+        let looks = vec![(first, patterned_look((200, 100)))];
+        harness.state_mut().cx.set_monitor_looks(looks);
+        harness.run_steps(2);
+        let area = harness.state().area.clone();
+        let button = refresh_over(&harness, canvas);
+        assert!(!refresh_has_chrome(&harness), "bare at rest");
+        harness.hover_label("Look at the screen again");
+        harness.run_steps(2);
+        assert!(!refresh_has_chrome(&harness), "bare when hovered");
+        harness.audit_shot("refresh-overlay-hovered");
+        pointer_drag(&mut harness, button, button);
+        assert!(harness.state().intents.contains(&looked));
+        pointer_drag(&mut harness, button, button + egui::vec2(-60.0, 20.0));
+        assert_eq!(harness.state().area, area, "nothing moved");
+
+        let (mut harness, canvas) = point_harness((10, 10), (200, 100));
+        let button = refresh_over(&harness, canvas);
+        pointer_drag(&mut harness, button, button);
+        assert!(harness.state().intents.contains(&looked));
+        pointer_drag(&mut harness, button, button + egui::vec2(-60.0, 20.0));
+        let point = &harness.state().point;
+        assert_eq!(point.x, sqyre_domain::ScalarValue::Int(10), "not placed");
+        harness.audit_shot("refresh-overlay-point");
+    }
+
     /// What names a place, each in its own kind of widget.
     struct PlacesRoot {
         options: Vec<crate::RefOption>,

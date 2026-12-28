@@ -723,7 +723,10 @@ impl View for ScreenCapView<'_> {
                     "pick",
                 );
                 let none = "Select a search area";
-                button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
+                // With a picture showing, its refresh button does this.
+                if self.cap.shot.is_none() {
+                    button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
+                }
                 let taken = self.cap.shot.is_some();
                 let none = "There is no picture yet";
                 let icon = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
@@ -766,6 +769,10 @@ impl View for ScreenCapView<'_> {
                 alt: "Search area picture",
                 kind: ImageKind::Screen,
                 state: &mut self.cap.zoom,
+                refresh: Some((
+                    "Take again",
+                    Intent::Edited(screen_cap_path().child(Segment::Field("take"))),
+                )),
             };
             image.show(cx);
         }
@@ -899,6 +906,7 @@ impl View for ItemFormView<'_> {
                     alt: "Item image",
                     kind: ImageKind::Icon,
                     state: self.zoom,
+                    refresh: None,
                 };
                 image.show(cx);
             }
