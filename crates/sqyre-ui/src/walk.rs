@@ -991,7 +991,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
             let reserve = widgets::bare_icon_width(ui);
             let changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-            let picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
+            let picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options, None);
             let changed = changed || picked.is_some();
             if changed {
                 value.set(picked.unwrap_or(text));
@@ -1064,7 +1064,10 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 *value = picked.into();
                 changed = true;
             }
-            pick_button(cx, "Sample", spec);
+            let label = format!("Sample {} on screen", spec.label);
+            if cx.icon_button(ActionIconSpec::Glyph(glyph::MAP_PIN), &label) {
+                cx.intent(pick_on_screen(cx));
+            }
             changed
         }
         FieldMut::Count(value) => {
@@ -1177,12 +1180,9 @@ fn variable_text_response(
     )
 }
 
-/// The button that takes a field's value from the screen.
-fn pick_button(cx: &mut ShowCx<'_>, verb: &str, spec: &FieldSpec) {
-    let label = format!("{verb} {} on screen", spec.label);
-    if cx.icon_button(ActionIconSpec::Glyph(glyph::MAP_PIN), &label) {
-        cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-screen"))));
-    }
+/// What asks for the value of the field at `cx` to be taken from the screen.
+fn pick_on_screen(cx: &ShowCx<'_>) -> Intent {
+    Intent::Edited(cx.child_path(Segment::Field("pick-screen")))
 }
 
 /// A key's picker and its Record button: the wire text picked.
@@ -1241,9 +1241,13 @@ fn coord_edit(
             paint_program_icon(ui, rest.textures, rest.cx, program);
         }
     }
-    let reserve = widgets::bare_icon_width(cx.ui()) * 2.0;
+    let reserve = widgets::bare_icon_width(cx.ui());
     let editor = variable_text_response(cx, spec, &mut text, reserve);
     changed = editor.changed();
+    let add = widgets::AddOption {
+        label: format!("Pick {} on screen", spec.label),
+        intent: pick_on_screen(cx),
+    };
     {
         let (ui, mut rest) = cx.split();
         // What the box names now, typed or not, is what it pictures.
@@ -1251,9 +1255,8 @@ fn coord_edit(
             let place = crate::PlaceRef::parse(entity, &text);
             widgets::place_tip::place_tip(ui, &mut rest, &editor, place.as_ref());
         }
-        picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options);
+        picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options, Some(add));
     }
-    pick_button(cx, "Pick", spec);
     if let Some(wire) = picked {
         set(&wire);
         changed = true;

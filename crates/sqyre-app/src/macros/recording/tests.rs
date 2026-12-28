@@ -41,6 +41,8 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
             .hide_app_during_recording,
         "the setting defaults on"
     );
+    harness.click_button_label("Search area");
+    harness.run_steps(3);
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(
@@ -74,6 +76,8 @@ fn hide_during_recording_follows_the_setting_and_the_arm() {
         .value
         .ui
         .hide_app_during_recording = false;
+    harness.click_button_label("Search area");
+    harness.run_steps(3);
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(

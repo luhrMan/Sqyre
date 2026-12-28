@@ -11,6 +11,34 @@ use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
+/// A place's picker has the `+` that picks one on the screen after its
+/// search, its form has none, and a click on it closes the picker
+/// (`lists.md`).
+#[test]
+fn a_places_picker_adds_one_from_the_screen_at_its_top_right() {
+    let (app, _dir, _macro_id, action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness
+        .state_mut()
+        .apply(vec![Intent::Select(Path::action(action_id))]);
+    harness.run_steps(2);
+    let add = "Pick Search area on screen";
+    assert!(!harness.has_label(add), "none beside the field");
+    harness.click_button_label("Search area");
+    harness.run_steps(3);
+    harness.audit_shot("picker-add-place");
+    let search = harness.text_box_rect("Search Search area");
+    let button = harness.label_rect(add).expect("in the picker");
+    assert!(button[0] >= search[2], "right of the search");
+    let middle = |rect: [f32; 4]| (rect[1] + rect[3]) / 2.0;
+    assert!((middle(button) - middle(search)).abs() < 1.0, "on its row");
+    harness.click_button_label(add);
+    harness.run_steps(3);
+    assert!(!harness.has_label(add), "the picker closed");
+    assert!(harness.state().macros.picks_on_screen(), "the pick armed");
+}
+
 /// A search-area field's pick button arms a screen pick;
 /// two clicks write a Temporary search area into the field
 /// (`recording-input.md`).
@@ -23,6 +51,8 @@ fn screen_pick_area_writes_a_temporary_search_area() {
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
+    harness.click_button_label("Search area");
+    harness.run_steps(3);
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(
@@ -116,6 +146,8 @@ fn screen_pick_point_writes_a_temporary_point() {
     harness.run_steps(1);
     harness.click_label("Mouse Move");
     harness.run_steps(2);
+    harness.click_button_label("Point");
+    harness.run_steps(3);
     harness.click_button_label("Pick Point on screen");
     harness.run_steps(2);
     assert!(
@@ -297,6 +329,8 @@ fn capture_polling_keeps_running_on_another_page() {
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
+    harness.click_button_label("Search area");
+    harness.run_steps(3);
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
     assert!(

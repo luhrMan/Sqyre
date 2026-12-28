@@ -42,7 +42,7 @@ pub(crate) use checkbox::checkbox;
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
     at_completion_menu, filter_tag_start, grid_picker, name_completion_menu, picker,
-    picker_frameless, picker_slot, searched_rows, var_completion_menu, Searched,
+    picker_frameless, picker_slot, searched_rows, var_completion_menu, AddOption, Searched,
 };
 pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{

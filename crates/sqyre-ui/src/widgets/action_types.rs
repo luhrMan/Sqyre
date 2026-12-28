@@ -41,6 +41,7 @@ pub(crate) fn action_type_picker(
         list: "action types",
         empty: Some(NO_OPTIONS),
         columns,
+        add: None,
     };
     let show = |ui: &mut egui::Ui, found: &[&ActionTypeMeta], highlight: Highlight| {
         let mut clicked = None;

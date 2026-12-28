@@ -32,7 +32,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and lists its matches A–Z.
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
 - Typing in a list's search opens suggestions under it: the names in the whole list that match, each once. Picking one puts the whole name in the search. Nothing is suggested while the search is empty, holds a whole name, or does not have the keyboard, nor in the palette or a picker, which are searches themselves. The settings search suggests the names of sections, settings and action types, a log's search its lines.
-- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight, which starts at the current value and otherwise at the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. A menu of commands has no search.
+- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight, which starts at the current value and otherwise at the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. The picker of a point or a search area has a **+** at its top right, after the search, that closes it and picks a new one on the screen ([recording-input.md](recording-input.md)). A menu of commands has no search.
 - An empty list says what it would hold ("No macros yet"); a filter that matches nothing says so ("No match for …").
 
 ### Groups
@@ -127,6 +127,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/data/lists/tests.rs::each_search_suggests_the_names_of_its_whole_list`
 - the one where any picker is opened, "f" typed, and ↓ and Enter pressed → its search has the keyboard, only Farm and Field stay, and the highlighted one is picked; the picker closes, a grid stays until Esc, and opened again it finds everything
   `Test: crates/sqyre-ui/src/test.rs::every_picker_is_searched_and_picked_from_by_keyboard`
+- the one where an Image Search's Search area picker is opened and its **+** clicked → the button is right of the search and not in the form, the picker closes, and the pick on the screen starts
+  `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::a_places_picker_adds_one_from_the_screen_at_its_top_right`
 - the one where a picker whose field holds Barn is opened and ↓, Enter pressed → Farm, the next, is picked
   `Test: crates/sqyre-ui/src/test.rs::a_picker_starts_at_its_value`
 - the one where a macro's Hotkey trigger is picked by typing "rel" → Release
