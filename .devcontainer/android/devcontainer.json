@@ -8,6 +8,8 @@
   "workspaceFolder": "/workspace",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
   "mounts": [
+    "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+    "source=sqyre-sccache,target=/sccache,type=volume",
     "source=sqyre-android-vscode-home,target=/home/vscode,type=volume",
     "source=sqyre-cargo-home,target=/home/vscode/.cargo,type=volume"
   ],
@@ -23,7 +25,10 @@
   "containerEnv": {
     "CARGO_HOME": "/home/vscode/.cargo",
     "RUSTUP_HOME": "/usr/local/rustup",
-    "CARGO_TARGET_DIR": "/workspace/target",
+    "RUSTC_WRAPPER": "/usr/local/bin/sccache",
+    "SCCACHE_DIR": "/sccache",
+    "SCCACHE_CACHE_SIZE": "20G",
+    "SCCACHE_CACHE_PROC_MACROS": "1",
     "LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}",
     "HOST_DISPLAY": "${localEnv:DISPLAY}",
     "HOST_XAUTHORITY": "${localEnv:XAUTHORITY}"
