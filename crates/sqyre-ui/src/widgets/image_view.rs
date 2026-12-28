@@ -4,6 +4,7 @@
 //! state (zoom, pan, drag) is caller-owned view state, never egui
 //! temporary memory.
 
+use egui::emath::GuiRounding;
 use sqyre_theme::Theme;
 
 use super::drawn::{Pen, Points};
@@ -179,7 +180,24 @@ pub enum ImageKind {
     Screen,
 }
 
+/// The border round what shows of an image (`layout.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Edge {
+    /// An item's icons.
+    Hairline,
+    /// Every other preview: a ring of the transparency checkerboard.
+    Checkered,
+}
+
 impl ImageKind {
+    /// The border of a saved image of this kind.
+    pub(crate) fn edge(self) -> Edge {
+        match self {
+            Self::Icon => Edge::Hairline,
+            Self::Screen => Edge::Checkered,
+        }
+    }
+
     /// What the saved images of a `kind` are of.
     pub(crate) fn of(kind: sqyre_domain::EntityKind) -> Self {
         use sqyre_domain::{EntityKind, ProgramEntityKind};
@@ -264,11 +282,46 @@ pub(crate) fn paint_checkerboard(
     if !rect.is_positive() {
         return;
     }
-    let board = rect;
     let tex = transparency_texture(pen.ctx(), textures, theme);
+    let uv = checker_uv(rect, rect.min);
+    pen.rect_textured(rect, radius, egui::Color32::WHITE, tex.id(), uv);
+}
+
+/// The part of the checkerboard texture that covers `rect` of a board
+/// starting at `origin`.
+fn checker_uv(rect: egui::Rect, origin: egui::Pos2) -> egui::Rect {
     // One texture repeat covers two squares in each axis.
-    let uv = egui::Rect::from_min_size(egui::Pos2::ZERO, board.size() / (2.0 * TRANSPARENCY_TILE));
-    pen.rect_textured(board, radius, egui::Color32::WHITE, tex.id(), uv);
+    let repeat = 2.0 * TRANSPARENCY_TILE;
+    egui::Rect::from_min_max(
+        ((rect.min - origin) / repeat).to_pos2(),
+        ((rect.max - origin) / repeat).to_pos2(),
+    )
+}
+
+/// The checkerboard round the inside of `outer`, `width` wide, its edges
+/// on whole pixels. Four strips of one board, so their squares run on
+/// round the corners.
+fn paint_ring(
+    pen: &Pen<'_>,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    outer: egui::Rect,
+    width: Points,
+) {
+    let tex = transparency_texture(pen.ctx(), textures, theme);
+    let outer = outer.round_to_pixels(pen.ctx().pixels_per_point());
+    let inner = outer.shrink(width.get());
+    let strips = [
+        [outer.min, egui::pos2(outer.right(), inner.top())],
+        [egui::pos2(outer.left(), inner.bottom()), outer.max],
+        [egui::pos2(outer.left(), inner.top()), inner.left_bottom()],
+        [inner.right_top(), egui::pos2(outer.right(), inner.bottom())],
+    ];
+    for [min, max] in strips {
+        let strip = egui::Rect::from_min_max(min, max);
+        let uv = checker_uv(strip, outer.min);
+        pen.image(tex.id(), strip, uv, egui::Color32::WHITE);
+    }
 }
 
 /// `tex` over a square-cornered checkerboard flush with `rect`.
@@ -290,23 +343,29 @@ fn bordered_rect(viewport: egui::Rect, content: egui::Rect, width: Points) -> eg
     content.intersect(viewport.shrink(width.get()))
 }
 
-/// The border every preview image has, around what shows of it, which
-/// it returns.
+/// The border every preview image has, just outside what shows of it,
+/// which it returns.
 pub(super) fn paint_border(
     pen: &Pen<'_>,
+    textures: &mut TextureStore,
     theme: &Theme,
+    edge: Edge,
     viewport: egui::Rect,
     content: egui::Rect,
 ) -> egui::Rect {
     let width = Points::from(sqyre_theme::Line::Hairline);
     let shown = bordered_rect(viewport, content, width);
-    if shown.is_positive() {
-        pen.rect_stroke(
+    if !shown.is_positive() {
+        return shown;
+    }
+    match edge {
+        Edge::Hairline => pen.rect_stroke(
             shown,
             Points::measured(0.0),
             pen.stroke(width, to_egui_color(theme.palette().accent_line)),
             egui::StrokeKind::Outside,
-        );
+        ),
+        Edge::Checkered => paint_ring(pen, textures, theme, shown.expand(width.get()), width),
     }
     shown
 }
@@ -322,6 +381,7 @@ pub(crate) fn paint_image(
     viewport: egui::Rect,
     [tex, over]: [Option<&egui::TextureHandle>; 2],
     state: &ImageViewState,
+    edge: Edge,
 ) -> [egui::Rect; 2] {
     let clipped = painter.with_clip_rect(viewport);
     let pen = Pen::new(&clipped);
@@ -340,7 +400,7 @@ pub(crate) fn paint_image(
     if let Some(over) = over {
         pen.image(over.id(), content, full_uv(), egui::Color32::WHITE);
     }
-    let shown = paint_border(&pen, theme, viewport, content);
+    let shown = paint_border(&pen, textures, theme, edge, viewport, content);
     [content, shown]
 }
 
@@ -435,9 +495,11 @@ pub(super) fn zoomable_image(
     box_size: egui::Vec2,
     alt: &str,
     theme: &Theme,
+    edge: Edge,
 ) -> ShownImage {
     let (viewport, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
-    let [content, picture] = paint_image(ui.painter(), textures, theme, viewport, layers, state);
+    let painter = ui.painter();
+    let [content, picture] = paint_image(painter, textures, theme, viewport, layers, state, edge);
     if let Some(tex) = layers[0] {
         handle_zoom_and_pan(ui, &response, viewport, tex.resolution_vec2(), state);
     }
@@ -462,10 +524,11 @@ pub(crate) fn image_view(
     box_size: egui::Vec2,
     alt: &str,
     theme: &Theme,
+    edge: Edge,
 ) -> ShownImage {
     let tex = textures.bytes(ui.ctx(), "image-view", bytes);
     let layers = [tex.as_ref(), None];
-    zoomable_image(ui, textures, state, layers, box_size, alt, theme)
+    zoomable_image(ui, textures, state, layers, box_size, alt, theme, edge)
 }
 
 /// Stroke `marks` (rectangles in the image's own pixels) over the
@@ -544,10 +607,11 @@ pub(super) fn saved_image_row(
     theme: &Theme,
     tex: &egui::TextureHandle,
     max: egui::Vec2,
+    edge: Edge,
 ) {
     let [w, h] = tex.resolution();
     crate::layout::centred_row(ui, |ui| {
-        paint_hover_texture(ui, textures, theme, tex, max);
+        paint_hover_texture(ui, textures, theme, tex, max, edge);
         ui.label(format!("{w}×{h} px"));
     });
 }
@@ -560,11 +624,12 @@ fn paint_hover_texture(
     theme: &Theme,
     tex: &egui::TextureHandle,
     max: egui::Vec2,
+    edge: Edge,
 ) -> egui::Rect {
     let (rect, _response) = allocate_fitted(ui, tex.resolution_vec2(), max);
     let pen = Pen::new(ui.painter());
     paint_checkered_image(&pen, textures, theme, rect, tex.id());
-    paint_border(&pen, theme, rect, rect);
+    paint_border(&pen, textures, theme, edge, rect, rect);
     rect
 }
 
@@ -590,7 +655,7 @@ pub(crate) fn paint_hover_image(
         return egui::Rect::NOTHING;
     };
     let max = ImageKind::Screen.hover_share(ui, 1);
-    let rect = paint_hover_texture(ui, textures, theme, &tex, max);
+    let rect = paint_hover_texture(ui, textures, theme, &tex, max, Edge::Checkered);
     let pen = Pen::new(ui.painter());
     stroke_marks(&pen, theme, tex.resolution_vec2(), rect, rect, rest, hot);
     rect
@@ -634,6 +699,7 @@ pub(crate) fn log_image_view(
         box_size,
         &image.label,
         theme,
+        Edge::Checkered,
     );
     if let Some(tex) = &tex {
         stroke_marks(
@@ -675,7 +741,14 @@ impl crate::view::View for ImageView<'_> {
         let available = ui.available_width();
         let box_size = self.kind.preview_size(available);
         let shown = image_view(
-            ui, textures, self.state, self.bytes, box_size, self.alt, theme,
+            ui,
+            textures,
+            self.state,
+            self.bytes,
+            box_size,
+            self.alt,
+            theme,
+            self.kind.edge(),
         );
         if let Some((label, intent)) = &self.refresh {
             let under = shown.response.id;
@@ -731,8 +804,13 @@ mod tests {
         assert_eq!(content.center(), viewport.center());
     }
 
-    /// The one border painted with a square image shown at `zoom`.
-    fn painted_border(viewport: egui::Rect, zoom: f32) -> egui::epaint::RectShape {
+    /// What a square image shown at `zoom` paints last, and the
+    /// checkerboard's texture.
+    fn painted_over(
+        viewport: egui::Rect,
+        zoom: f32,
+        edge: Edge,
+    ) -> (Vec<egui::Shape>, egui::TextureId) {
         let ctx = egui::Context::default();
         let theme = Theme::brand();
         let mut textures = TextureStore::new();
@@ -744,6 +822,7 @@ mod tests {
             screen_rect: Some(viewport.expand(50.0)),
             ..Default::default()
         };
+        let mut board = egui::TextureId::default();
         let output = ctx.run_ui(input, |ui| {
             let image = egui::ColorImage::filled([100, 100], egui::Color32::RED);
             let tex = ui
@@ -756,47 +835,61 @@ mod tests {
                 viewport,
                 [Some(&tex), Some(&tex)],
                 &state,
+                edge,
             );
+            board = transparency_texture(ui.ctx(), &mut textures, &theme).id();
         });
-        let color = to_egui_color(theme.palette().accent_line);
-        let borders: Vec<_> = output
-            .shapes
-            .iter()
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(rect) if rect.stroke.color == color => Some(rect.clone()),
-                _ => None,
-            })
-            .collect();
-        let last = output.shapes.last().map(|clipped| &clipped.shape);
-        assert!(
-            matches!(last, Some(egui::Shape::Rect(rect)) if rect.stroke.color == color),
-            "nothing lies over the border"
-        );
+        let shapes = output.shapes.iter().map(|clipped| clipped.shape.clone());
+        // The board under the image, the image and what lies over it.
+        let over = shapes.skip_while(|shape| !matches!(shape, egui::Shape::Rect(_)));
+        let over = over.skip(3).collect();
         output.drop_without_applying_deltas();
-        let [border] = borders.as_slice() else {
-            panic!("one border, got {}", borders.len());
-        };
-        border.clone()
+        (over, board)
     }
 
-    /// A preview's border goes around the image, and around what
-    /// shows of it once it is zoomed past its box (layout.md).
+    /// The box round the checkerboard ring painted last, each of its four
+    /// sides `width` thick.
+    fn ring(viewport: egui::Rect, zoom: f32, width: f32) -> egui::Rect {
+        let (over, board) = painted_over(viewport, zoom, Edge::Checkered);
+        let sides: Vec<egui::Rect> = over
+            .iter()
+            .map(|shape| match shape {
+                egui::Shape::Mesh(mesh) if mesh.texture_id == board => mesh.calc_bounds(),
+                other => panic!("the ring is all that lies over the image: {other:?}"),
+            })
+            .collect();
+        assert_eq!(sides.len(), 4, "a side each");
+        for side in &sides {
+            assert_eq!(side.width().min(side.height()), width, "{side:?}");
+        }
+        sides.into_iter().reduce(egui::Rect::union).expect("sides")
+    }
+
+    /// A preview's ring goes just outside the image, and round what shows
+    /// of it once it is zoomed past its box (layout.md).
     #[test]
-    fn a_preview_is_bordered_at_every_zoom() {
+    fn a_preview_has_a_checkered_ring_at_every_zoom() {
         let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(200.0, 100.0));
         let line = sqyre_theme::Line::Hairline.width();
-
-        let fitted = painted_border(viewport, 0.5);
         let image = egui::Rect::from_center_size(viewport.center(), egui::Vec2::splat(50.0));
-        assert_eq!(fitted.rect, image, "around the image, not its box");
-        assert_eq!(fitted.stroke.width, line);
-        assert_eq!(fitted.stroke_kind, egui::StrokeKind::Outside);
+        let fitted = ring(viewport, 0.5, line);
+        assert_eq!(fitted, image.expand(line), "round the image, not its box");
+        let zoomed = ring(viewport, 8.0, line);
+        assert_eq!(zoomed, viewport, "the whole ring stays inside the box");
+    }
 
-        let zoomed = painted_border(viewport, 8.0);
-        assert_eq!(
-            zoomed.rect.expand(line),
-            viewport,
-            "the whole border stays inside the box"
+    /// An item's icons keep a hairline round them.
+    #[test]
+    fn an_item_icon_is_bordered_with_a_hairline() {
+        use sqyre_domain::{EntityKind, ProgramEntityKind};
+        let edge = ImageKind::of(EntityKind::Of(ProgramEntityKind::Item)).edge();
+        let viewport = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::new(200.0, 100.0));
+        let (over, _) = painted_over(viewport, 0.5, edge);
+        let color = to_egui_color(Theme::brand().palette().accent_line);
+        assert!(
+            matches!(&over[..], [egui::Shape::Rect(rect)]
+                if rect.stroke.color == color && rect.stroke_kind == egui::StrokeKind::Outside),
+            "{over:?}"
         );
     }
 
@@ -811,7 +904,8 @@ mod tests {
                 .ctx()
                 .load_texture("tip", image, egui::TextureOptions::default());
             let max = kind.hover_box();
-            painted = paint_hover_texture(ui, &mut textures, &Theme::brand(), &tex, max);
+            let theme = Theme::brand();
+            painted = paint_hover_texture(ui, &mut textures, &theme, &tex, max, kind.edge());
         })
         .drop_without_applying_deltas();
         painted.size()

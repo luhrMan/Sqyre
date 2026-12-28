@@ -91,6 +91,7 @@ impl View for MaskEditor<'_> {
             box_size,
             "Mask preview",
             theme,
+            super::image_view::Edge::Checkered,
         );
     }
 }

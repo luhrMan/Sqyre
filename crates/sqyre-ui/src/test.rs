@@ -3767,6 +3767,7 @@ pub(crate) mod tests {
                 egui::vec2(200.0, 150.0),
                 "Preview",
                 theme,
+                crate::widgets::image_view::Edge::Checkered,
             );
         }
     }
@@ -3784,6 +3785,16 @@ pub(crate) mod tests {
         // image_view.rs (the harness input plumbing does not carry
         // a synthetic wheel through); here the widget renders.
         harness.audit_shot("image-view");
+
+        // A white picture, whole and then zoomed past its box: the ring
+        // round each is there to be looked at.
+        let white = png_bytes(32, 32, &[255u8; 32 * 32 * 4]);
+        harness.state_mut().bytes = white;
+        harness.run_steps(2);
+        harness.audit_shot("image-view-ring");
+        harness.state_mut().state.zoom = 8.0;
+        harness.run_steps(2);
+        harness.audit_shot("image-view-ring-zoomed");
     }
 
     struct MatchCheckRoot {

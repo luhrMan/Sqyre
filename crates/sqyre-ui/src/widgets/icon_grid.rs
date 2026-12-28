@@ -195,7 +195,8 @@ pub(crate) fn paint_cell(
     let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
     if shown.is_some() {
         super::image_view::paint_checkered_image(&pen, textures, theme, image, tex.id());
-        super::image_view::paint_border(&pen, theme, rect, image);
+        let edge = ImageKind::Icon.edge();
+        super::image_view::paint_border(&pen, textures, theme, edge, rect, image);
     } else {
         pen.image(
             tex.id(),
@@ -235,7 +236,7 @@ pub(crate) fn image_tip(
         }
         let max = kind.hover_share(ui, shown.len());
         for tex in &shown {
-            super::image_view::saved_image_row(ui, textures, theme, tex, max);
+            super::image_view::saved_image_row(ui, textures, theme, tex, max, kind.edge());
         }
     });
 }

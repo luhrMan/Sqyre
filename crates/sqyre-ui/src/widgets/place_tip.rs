@@ -113,7 +113,14 @@ impl Pictured {
     /// Its picture, no larger than `max`, and its size or place in words.
     fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, max: egui::Vec2) {
         if let Some(tex) = self.whole_image() {
-            saved_image_row(ui, rest.textures, rest.theme, tex, max);
+            saved_image_row(
+                ui,
+                rest.textures,
+                rest.theme,
+                tex,
+                max,
+                ImageKind::Screen.edge(),
+            );
             return;
         }
         crate::layout::centred_row(ui, |ui| {

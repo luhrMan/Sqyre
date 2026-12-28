@@ -651,6 +651,7 @@ impl View for MatchCheckView<'_> {
             rect,
             [underlay.as_ref(), Some(&built.heatmap)],
             self.zoom,
+            super::image_view::Edge::Checkered,
         );
         let pen = Pen::new(ui.painter());
         let image_size = egui::vec2(

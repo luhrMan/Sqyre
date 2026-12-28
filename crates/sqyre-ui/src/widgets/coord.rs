@@ -19,7 +19,7 @@ use sqyre_ports::ImageBuf;
 use sqyre_theme::{Blink, Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
-use super::image_view::{fit_scale, full_uv, paint_border};
+use super::image_view::{fit_scale, full_uv, paint_border, Edge};
 use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
@@ -309,7 +309,8 @@ pub(super) fn paint_close_up(
         pen.image(tex.id(), covered, full_uv(), egui::Color32::WHITE);
     }
     paint_monitor(&pen, theme, &map);
-    let picture = paint_border(&Pen::new(ui.painter()), theme, rect, content);
+    let pen = Pen::new(ui.painter());
+    let picture = paint_border(&pen, textures, theme, Edge::Checkered, rect, content);
     (map, painter, picture)
 }
 
@@ -976,12 +977,11 @@ mod tests {
         assert_eq!(right, 3200, "past the monitor's edge");
     }
 
-    /// A place's preview is bordered like any other (layout.md), with a
+    /// A place's preview is ringed like any other (layout.md), with a
     /// picture of its screen or without.
     #[test]
     fn a_place_preview_is_bordered() {
         let theme = Theme::brand();
-        let line = to_egui_color(theme.palette().accent_line);
         let picture = MonitorPicture {
             id: 1,
             image: ImageBuf::new(400, 200, vec![0; 400 * 200 * 3]).expect("its size"),
@@ -992,16 +992,17 @@ mod tests {
             monitor_size: (400, 200),
             scale: 1.0,
         };
+        let line = Line::Hairline.width();
         for screen in [None, Some(&picture)] {
             let mut textures = super::super::texture::TextureStore::new();
             let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
                 show_close_up(ui, &mut textures, &theme, (10, 10, 60, 60), on, screen);
             });
-            let bordered = |shape: &egui::epaint::ClippedShape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.stroke.color == line);
-            assert_eq!(
-                output.shapes.iter().filter(|shape| bordered(shape)).count(),
-                1
-            );
+            let side = |shape: &&egui::epaint::ClippedShape| match &shape.shape {
+                egui::Shape::Mesh(mesh) => mesh.calc_bounds().size().min_elem() == line,
+                _ => false,
+            };
+            assert_eq!(output.shapes.iter().filter(side).count(), 4, "one ring");
             output.drop_without_applying_deltas();
         }
     }
