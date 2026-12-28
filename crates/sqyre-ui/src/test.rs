@@ -1721,6 +1721,8 @@ pub(crate) mod tests {
         framed: String,
         bare: String,
         several: Vec<String>,
+        /// What `several` has below its items.
+        variables: Vec<crate::RefOption>,
     }
 
     impl PickersRoot {
@@ -1754,8 +1756,12 @@ pub(crate) mod tests {
             if let Some(wire) = bare {
                 self.bare = wire;
             }
+            let several = widgets::Several {
+                items: &options,
+                variables: &self.variables,
+            };
             let held = |option: &RefOption| self.several.contains(&option.wire);
-            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, None, true, held);
+            let picked = widgets::grid_picker(ui, &mut rest, "Several", several, None, true, held);
             if let Some(option) = picked {
                 self.several.push(option.wire.clone());
             }
@@ -1768,9 +1774,59 @@ pub(crate) mod tests {
             framed: "barn".into(),
             bare: String::new(),
             several: Vec::new(),
+            variables: Vec::new(),
         }));
         harness.run_steps(3);
         harness
+    }
+
+    /// The variables below a grid's items are searched, sorted and stepped
+    /// to with them, each section in its place (`lists.md`).
+    #[test]
+    fn a_grids_variables_are_searched_sorted_and_reached_by_keyboard() {
+        let mut harness = pickers();
+        harness.open_picker("Several");
+        assert!(!harness.has_label("Variables"), "none are known");
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(2);
+        let variables = ["{count}", "{loot}"].map(|wire| crate::RefOption::new(wire, wire));
+        harness.state_mut().view.variables = variables.to_vec();
+        harness.open_picker("Several");
+        assert!(harness.has_label("Variables"));
+        let press = |harness: &mut Harness<_>, keys: &[TestKey]| {
+            for key in keys {
+                harness.press_test_key(*key);
+                harness.run_steps(2);
+            }
+        };
+        let (right, down, enter) = (TestKey::ArrowRight, TestKey::ArrowDown, TestKey::Enter);
+        press(
+            &mut harness,
+            &[right, enter, down, enter, down, enter, down, enter],
+        );
+        let picked = |harness: &mut Harness<TestApp<PickersRoot>>| {
+            std::mem::take(&mut harness.state_mut().view.several)
+        };
+        assert_eq!(picked(&mut harness), ["farm", "{count}", "{loot}", "barn"]);
+
+        // Z to A in each section.
+        harness.click_label("Sort Several: Own order");
+        harness.run_steps(3);
+        harness.click_label("Z to A");
+        harness.run_steps(3);
+        let top = |harness: &Harness<_>, name: &str| harness.label_rect(name).expect("shown");
+        assert!(top(&harness, "Field")[0] < top(&harness, "Barn")[0]);
+        let tops = ["Barn", "Variables", "{loot}", "{count}"].map(|name| top(&harness, name)[1]);
+        assert!(tops.is_sorted_by(|a, b| a < b), "{tops:?}");
+
+        harness.type_into_label("Search Several", "co");
+        harness.run_steps(2);
+        assert!(!harness.has_label("Barn") && !harness.has_label("{loot}"));
+        press(&mut harness, &[enter]);
+        assert_eq!(picked(&mut harness), ["{count}"]);
+        harness.type_into_label("Search Several", "zzz");
+        harness.run_steps(2);
+        assert!(!harness.has_label("Variables"), "nothing under it");
     }
 
     /// Every picker opens on its search, which has the keyboard, filters

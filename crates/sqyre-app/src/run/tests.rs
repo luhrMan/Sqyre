@@ -399,6 +399,23 @@ const EVERY_PICKER: [(&str, PromptQuestionKind); 4] = [
     ("Map", PromptQuestionKind::Atlas),
 ];
 
+/// The answers of a question for items are items: the variables that the
+/// selected macro knows are not offered (`fields.md`).
+#[test]
+fn a_prompt_for_items_offers_no_variables() {
+    use sqyre_ui::ViewCx as _;
+    let (mut harness, _job, _dir) = prompt_over_game(&[("Loot", PromptQuestionKind::Item)]);
+    let state = harness.state_mut();
+    let farm = state.macros.selected().expect("the macro");
+    crate::test_support::commit_variable(state, farm, "gold");
+    harness.run_steps(2);
+    let known = harness.state().core.cx.variable_names();
+    assert!(known.contains(&"gold".to_string()), "{known:?}");
+    harness.open_picker("Loot");
+    assert!(harness.has_label("Game~Gem"), "the items");
+    assert!(!harness.has_label("{gold}"));
+}
+
 /// Every question but a text one has its kind's searchable picker, Confirm
 /// waits for every answer, and each is one string in its kind's form
 /// (waiting-actions.md).

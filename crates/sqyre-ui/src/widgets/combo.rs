@@ -69,9 +69,6 @@ pub(crate) struct Searched<'a> {
     /// What it says when it has no options; `None` leaves that to the
     /// caller.
     pub(crate) empty: Option<&'a str>,
-    /// How many options stand on a row: with several, ↑/↓ stay in the
-    /// column and ←/→ step (`lists.md`).
-    pub(crate) columns: usize,
     /// The button after the search field, and where what a click on it asks
     /// for is put.
     pub(crate) add: Option<(&'a AddOption<'a>, &'a Cell<Option<Intent>>)>,
@@ -84,7 +81,8 @@ pub(crate) struct Searched<'a> {
 /// under it. `show` paints them, marks the highlighted one
 /// ([`Highlight::mark`]), which starts at the one `current` holds, and
 /// returns the index of the one clicked. Neighbours that `section` tells
-/// apart stand in sections, each starting a row of its own. Returns the
+/// apart stand in sections, each starting a row of its own, of as many
+/// options as it says: with several, ↑/↓ stay in the column and ←/→ step. Returns the
 /// option picked, by a click or by Enter; closing the popup is the caller's.
 pub(crate) fn searched<T, S: PartialEq>(
     ui: &mut egui::Ui,
@@ -92,7 +90,7 @@ pub(crate) fn searched<T, S: PartialEq>(
     of: &Searched<'_>,
     find: impl Fn(&str, OwnSort) -> Vec<T>,
     current: impl Fn(&T) -> bool,
-    section: impl Fn(&T) -> S,
+    section: impl Fn(&T) -> (S, usize),
     show: impl FnOnce(&mut egui::Ui, &[T], Highlight) -> Option<usize>,
 ) -> Option<T> {
     let key = of.id.with("searched");
@@ -118,8 +116,12 @@ pub(crate) fn searched<T, S: PartialEq>(
     let mut enter = false;
     if !opened && search.field.is_some_and(typing) {
         let sections = found.chunk_by(|a, b| section(a) == section(b));
-        let sections = sections.map(<[T]>::len);
-        if let Some(next) = stepped_option(ui, search.at, found.len(), sections, of.columns) {
+        let sections = sections.map(|options| icon_grid::Section {
+            len: options.len(),
+            columns: section(&options[0]).1,
+        });
+        let sections: Vec<_> = sections.collect();
+        if let Some(next) = stepped_option(ui, search.at, found.len(), &sections) {
             search.at = next;
             search.reveal = true;
         }
@@ -196,24 +198,23 @@ pub(crate) fn searched_rows<T>(
         }
         clicked
     };
-    searched(ui, theme, of, find, &current, |_| (), show)
+    searched(ui, theme, of, find, &current, |_| ((), 1), show)
 }
 
 /// The option an arrow key pressed now goes to from `at`, of `len` standing
-/// `columns` to a row in `sections` of so many each.
+/// in `sections`.
 fn stepped_option(
     ui: &egui::Ui,
     at: usize,
     len: usize,
-    sections: impl Iterator<Item = usize>,
-    columns: usize,
+    sections: &[icon_grid::Section],
 ) -> Option<usize> {
     use super::list::{stepped, take_arrow};
     let rows = take_arrow(ui);
-    if len == 0 || columns <= 1 {
+    if sections.iter().all(|section| section.columns <= 1) {
         return stepped(Some(at), rows?, len);
     }
-    icon_grid::arrow_step(ui, Some(at), rows, sections, len, columns)
+    icon_grid::arrow_step(ui, Some(at), rows, sections.iter().copied(), len)
 }
 
 /// The options whose label matches `query` as every list filter matches,
@@ -316,7 +317,6 @@ fn picker_popup(
             id,
             list: label,
             empty: Some(NO_OPTIONS),
-            columns: 1,
             add: add.as_ref().map(|add| (add, &asked)),
         };
         let theme = rest.theme;
@@ -400,6 +400,15 @@ pub(crate) fn picker_frameless(
     picker_sized(ui, rest, (label, current), options, add, false)
 }
 
+/// What a [`grid_picker`] offers.
+#[derive(Clone, Copy)]
+pub(crate) struct Several<'o> {
+    /// Cells of an icon grid.
+    pub(crate) items: &'o [RefOption],
+    /// Rows in a section of their own under it, when there are any.
+    pub(crate) variables: &'o [RefOption],
+}
+
 /// [`picker`] of several: its options are an icon grid that stays open,
 /// those `selected` lit. `framed` is off inside a field's pair. Returns the
 /// option picked, to add or remove.
@@ -407,11 +416,17 @@ pub(crate) fn grid_picker<'o>(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     label: &str,
-    options: &'o [RefOption],
+    options: Several<'o>,
     add: Option<AddOption<'_>>,
     framed: bool,
     selected: impl Fn(&RefOption) -> bool,
 ) -> Option<&'o RefOption> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Kind {
+        Item,
+        Variable,
+    }
+
     let anchor = picker_button(ui, label, "Pick\u{2026}", framed);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
@@ -423,29 +438,48 @@ pub(crate) fn grid_picker<'o>(
             id,
             list: label,
             empty: Some(NO_OPTIONS),
-            columns: icon_grid::cell_columns(ui),
             add: add.as_ref().map(|add| (add, &asked)),
         };
-        let find = |query: &str, sort| matching(options, query, sort);
-        picked = searched(
-            ui,
-            theme,
-            &of,
-            find,
-            |_| false,
-            |_| (),
-            |ui, found, highlight| {
-                let found = found.iter().copied();
-                icon_grid::option_grid(
-                    ui,
-                    rest.textures,
-                    theme,
-                    found,
-                    selected,
-                    |ui, index, cell| highlight.mark(ui, index, cell),
-                )
-            },
-        );
+        let columns = icon_grid::cell_columns(ui);
+        let find = |query: &str, sort| {
+            let items = matching(options.items, query, sort);
+            let variables = matching(options.variables, query, sort).into_iter();
+            let mut found: Vec<_> = items
+                .into_iter()
+                .map(|option| (Kind::Item, option))
+                .collect();
+            found.extend(variables.map(|option| (Kind::Variable, option)));
+            found
+        };
+        let section = |(kind, _): &(Kind, &RefOption)| match kind {
+            Kind::Item => (Kind::Item, columns),
+            Kind::Variable => (Kind::Variable, 1),
+        };
+        let show = |ui: &mut egui::Ui, found: &[(Kind, &RefOption)], highlight: Highlight| {
+            let (items, variables) =
+                found.split_at(found.partition_point(|(kind, _)| *kind == Kind::Item));
+            let cells = items.iter().map(|(_, option)| *option);
+            let mark =
+                |ui: &egui::Ui, index, cell: &egui::Response| highlight.mark(ui, index, cell);
+            let mut clicked = None;
+            if !items.is_empty() {
+                clicked = icon_grid::option_grid(ui, rest.textures, theme, cells, &selected, mark);
+            }
+            if !variables.is_empty() {
+                super::heading::section_heading(ui, theme, "Variables", None, "", |_| {});
+            }
+            for (index, (_, option)) in variables.iter().enumerate() {
+                let index = items.len() + index;
+                let row = option_row(ui, rest, option, selected(option));
+                highlight.mark(ui, index, &row);
+                if row.clicked() {
+                    clicked = Some(index);
+                }
+            }
+            clicked
+        };
+        let found = searched(ui, theme, &of, find, |_| false, section, show);
+        picked = found.map(|(_, option)| option);
     });
     rest.intents.extend(asked.take());
     picked

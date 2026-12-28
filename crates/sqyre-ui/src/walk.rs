@@ -98,7 +98,12 @@ impl ShowCx<'_> {
         groups: &[crate::TargetGroup],
         value: &mut Vec<ItemRef>,
     ) -> bool {
-        let picked = item_picker(self, (label, true), options, None, value);
+        // Its answers are items.
+        let offers = widgets::Several {
+            items: options,
+            variables: &[],
+        };
+        let picked = item_picker(self, (label, true), offers, None, value);
         picked | held_items(self, groups, value)
     }
 
@@ -1393,7 +1398,7 @@ fn coord_edit(
 fn item_picker(
     cx: &mut ShowCx<'_>,
     (label, framed): (&str, bool),
-    options: &[RefOption],
+    options: widgets::Several<'_>,
     add: Option<widgets::AddOption<'_>>,
     value: &mut Vec<ItemRef>,
 ) -> bool {
@@ -1450,7 +1455,16 @@ fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Ite
         ItemRef::Var(_) | ItemRef::Malformed(_) => None,
     });
     let add = make_option(cx, kind, held);
-    let picked = item_picker(cx, (spec.label, false), &options, add, value);
+    let variables = cx.variable_names().into_iter().map(|name| {
+        let whole = ItemRef::Var(sqyre_domain::EntityName::new(name)).to_wire();
+        RefOption::new(whole.clone(), whole)
+    });
+    let variables: Vec<_> = variables.collect();
+    let offers = widgets::Several {
+        items: &options,
+        variables: &variables,
+    };
+    let picked = item_picker(cx, (spec.label, false), offers, add, value);
     let made = take_made(cx).map(|made| ItemRef::parse(&made));
     picked | made.map(|made| value.push(made)).is_some()
 }

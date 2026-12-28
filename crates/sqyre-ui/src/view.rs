@@ -351,7 +351,6 @@ fn window_options(
         id,
         list: "windows",
         empty: (!waiting).then_some("No windows yet"),
-        columns: 1,
         add: None,
     };
     let find = |query: &str, sort: sqyre_domain::OwnSort| -> Vec<&WindowPickerRow> {

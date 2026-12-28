@@ -42,7 +42,6 @@ pub(crate) fn action_type_picker(
         id,
         list: "action types",
         empty: Some(NO_OPTIONS),
-        columns,
         add: None,
     };
     let show = |ui: &mut egui::Ui, found: &[&ActionTypeMeta], highlight: Highlight| {
@@ -66,7 +65,7 @@ pub(crate) fn action_type_picker(
         }
         clicked
     };
-    let section = |meta: &&ActionTypeMeta| meta.category;
+    let section = |meta: &&ActionTypeMeta| (meta.category, columns);
     let picked = searched(ui, theme, &of, found_types, |_| false, section, show);
     picked.map(|meta| meta.action_type)
 }

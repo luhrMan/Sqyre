@@ -18,7 +18,7 @@ Items are kept in the Data Editor, each under a program:
 
 In the action, choose what to look for in either way, or both:
 
-- **Items:** the items you pick. In a macro's YAML, one can also be a `{variable}` that holds one item per line.
+- **Items:** the items you pick, or a `{variable}` that holds one item per line. The picker lists the macro's variables below the items.
 - **Tags:** every item that has all the included tags and none of the excluded ones. The items are looked up when the search runs, so one you add later is found too. An excluded tag never drops an item you picked yourself.
 
 ## Search area

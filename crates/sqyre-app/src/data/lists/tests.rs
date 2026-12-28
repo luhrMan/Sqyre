@@ -142,6 +142,44 @@ fn the_items_picker_is_a_grid_that_toggles_and_stays_open() {
     }
 }
 
+/// The variables that the macro knows stand below the items of an items
+/// field's picker: a click picks one, another drops it (`fields.md`).
+#[test]
+fn the_items_picker_offers_the_known_variables() {
+    let (mut app, _dir, macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    for item in ["Bag", "Rope", "Sword", "Torch", "Gem", "Bow"] {
+        commit_item(&mut app, game, item);
+    }
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    for name in ["loot", "count"] {
+        crate::test_support::commit_variable(harness.state_mut(), macro_id, name);
+    }
+    harness.run_steps(2);
+    harness.open_picker("Items");
+    harness.pointer_click_largest_label_containing("Game~Rope");
+    harness.run_steps(2);
+    harness.audit_shot("picker-items-variables");
+    harness.type_into_label("Search Items", "loot");
+    harness.run_steps(2);
+    for held in [&["Game~Rope", "{loot}"][..], &["Game~Rope"]] {
+        harness.pointer_click_largest_label_containing("{loot}");
+        harness.run_steps(3);
+        if held.len() == 2 {
+            harness.audit_shot("picker-items-variable-found");
+        }
+        let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
+            panic!("expected Image Search");
+        };
+        let wires: Vec<_> = search.targets.iter().map(ItemRef::to_wire).collect();
+        assert_eq!(wires, held);
+        assert!(harness.has_label("Search Items"), "the picker stays");
+    }
+}
+
 /// An Image Search's form shows its items only as icons, and what has no
 /// item as a chip; a click drops either, and an item a tag brings in stays
 /// (`fields.md`).
