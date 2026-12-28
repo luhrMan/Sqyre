@@ -1,118 +1,130 @@
 # Image Search
 
-Image Search looks for catalog **Items** inside a **Search area**, then runs nested child actions once per match. Match coordinates are the **center** of the found icon and are written to **Output X** / **Output Y** (defaults `foundX` / `foundY`).
+An Image Search looks for the icons of your **items** inside a **search area**, then runs the actions inside it once for each find. The centre of the find is saved in two variables, `foundX` and `foundY` unless you name others.
 
 ![Image Search overview](images/image-search-overview.png)
 
-## Items and variants
+## Items
 
-In the action, **Items** is the list of catalog templates to look for (`Program~Item`).
+Items are kept in the Data Editor, each under a program:
 
-In the Data Editor, each item has:
+| Field | What it does |
+|-------|--------------|
+| **Icon variants** | The pictures looked for. An item can have several |
+| **Mask** | A rectangle or circle left out of every icon when matching. An **Inverse** mask keeps only that part |
+| **Rows** / **Cols** | How many grid cells the item covers. Used only when you search chosen cells |
+| **Stack max** | The most of the item one cell holds, given to your macro as `StackMax` |
+| **Tags** | Let an Image Search pick the item by tag |
 
-| Setting | Role |
-|---------|------|
-| **Original** | Default icon file (first variant) |
-| **Icon variants** | Extra looks (`Item~Alt.png`, …) |
-| **Cols** / **Rows** | How many collection cells this item occupies (0 counts as 1) |
-| **Stack max** | Catalog stack size (exposed as `StackMax` on a hit) |
-| **Mask** | Optional circle or rectangle left out of the icon when matching; **Inverse** keeps only that part |
+In the action, choose what to look for in either way, or both:
 
-On a hit, builtin variables include `ItemName`, `VariantName` (empty for Original), `Cols`, `Rows`, `StackMax`, and template pixel size.
+- **Items:** the items you pick, or a `{variable}` that holds one item per line.
+- **Tags:** every item that has all the included tags and none of the excluded ones. The items are looked up when the search runs, so one you add later is found too. An excluded tag never drops an item you picked yourself.
 
 ## Search area
 
-**Search area** comes from the Data Editor and is one of:
+A search area is a rectangle on one of your monitors, with a grid of **Rows** and **Cols**. An Image Search looks in the whole area or in some of its cells.
 
-1. **Desktop region** — a named screen rectangle. The whole capture is searched once per item.
-2. **Search-area cells** — a filled block is `Program~Name@r1,c1-r2,c2` (1-based, inclusive). The grid is that search area's rows and columns. Any other selection is sorted cells joined by `+`, such as `Program~Name@1,1+1,3+2,2`. Sqyre captures the bounding box once. A filled block is searched as that rectangle. A sparse set searches only the selected cells: Image Search builds placements from those cells, OCR blanks the holes, and Find Pixel drops hits that land in a hole.
+![A whole area, or some of its cells](images/image-search-area-types.svg)
 
-![Two kinds of Search area](images/image-search-area-types.png)
+| Written as | Searches |
+|------------|----------|
+| `Game~Bag` | The whole area |
+| `Game~Bag@1,1-2,2` | A block of cells, from row 1, column 1 to row 2, column 2 |
+| `Game~Bag@1,1+1,3+2,2` | Single cells |
 
-Match centers feed **Output X** / **Output Y**. Nest a **Move** to `General~Image Search Reference` (`{foundX}` / `{foundY}`) to follow each hit:
+You don't have to type these: pick the cells in the action's form, or right on the screen.
 
-![From hit to mouse move](images/image-search-found-to-move.png)
+A new Image Search looks in `General~Monitor 1 Center Square`, a square in the middle of your first monitor that covers a quarter of it. A smaller area is searched faster.
 
-## Collection grids and placements
+## Searching chosen cells
 
-A **Collection** has its own search bounds plus a **Rows** × **Cols** grid. When Image Search targets cells on that collection, Sqyre slides each item’s footprint through the selection **one cell at a time**. A placement is kept only when every cell of the footprint is selected. Each slide position is a **placement** (the pixel union of the covered cells).
+With cells chosen, each item is looked for in every block of cells its **Rows** and **Cols** cover. The icon must lie inside that block; one that sits across the edge of two blocks is not found.
 
-![Collection placements](images/image-search-collection-placements.png)
+![Where an item is looked for in 2×2 chosen cells](images/image-search-placements.svg)
 
-Examples on a selected 2×2 block:
+A block an item is found in is taken. Items after it, and other places for the same item, skip every block that touches a taken cell.
 
-- **1×1 item** → 4 placements (every cell)
-- **2×2 item** → 1 placement (the whole block)
-- Footprint larger than the selection, or covering a cell that is not selected → no placements → that item is skipped
+![A find claims its cells](images/image-search-cell-occupation.svg)
 
-Straddling a cell boundary does not count: a 1×1 search only accepts icons that sit inside one placement’s cells.
+So the order of the items can matter. They are taken by name, A to Z, unless you change **Sort by** under Advanced:
 
-## Occupied cells (multi-cell items)
+| Sort by | Order |
+|---------|-------|
+| **Name** | A to Z, or Z to A |
+| **Footprint** | Larger items first, or smaller ones |
+| **Tags** | By your **Tag priority** |
+| **Manual** | As you arrange them |
 
-On a **collection** search with multiple items, Sqyre treats cells as single-occupant slots:
+**Then** sets the direction, and the order of items that tie. If small items claim cells that belong to a large one, sort by **Footprint**.
 
-1. Items are searched in **Search sorting** order (default **Name A→Z**).
-2. When a placement finds a match, **every cell in that footprint is claimed**.
-3. Later items skip any placement that overlaps claimed cells.
-4. Overlapping placements of the **same** item are also resolved so one hit cannot double-claim the same cells.
+## Icon variants
 
-**Search sorting** (Items row): **Sort by** (Name / Footprint / Tags / Manual) plus **Then** (Name A→Z / Z→A, footprint, or list order). Default is Name then A→Z. Dragging an item switches to Manual. Tag priority chips are drag-reorderable when Sort by is Tags.
+An item's icons are tried in the order of their names. With **Variant exit early** on, the first one found ends the search for that item. The setting is on by default, in Settings → General, under Advanced.
 
-![Occupied cells](images/image-search-cell-occupation.png)
+![Icon variants, tried by name](images/image-search-variants.svg)
 
-Example on a **5×5** selection: a found **2×2** at origin `2,2` claims `(2,2)`, `(2,3)`, `(3,2)`, and `(3,3)`.
+With chosen cells, this counts for each block on its own: finding one icon in a cell doesn't stop another from being found in the next. In a whole area it counts for the area, so once one icon is found, the item's other icons are not looked for. Turn the setting off if several looks of one item can be on the screen at once.
 
-- **Skipped** later 2×2 origins (overlap that block): `1,1` `1,2` `1,3` `2,1` `2,3` `3,1` `3,2` `3,3`
-- **Acceptable** later 2×2 origins (stay on free cells): `1,4` `2,4` `3,4` `4,1` `4,2` `4,3` `4,4`
+## Matching
 
-That keeps large icons from losing their slots to overlapping footprints.
+**Tolerance** is how closely the screen must match an icon. It starts at 0.95; 1 is a perfect match. Lower it when an icon is missed, and raise it when something else is found.
 
-## Variants and early exit
+These are under Advanced:
 
-Variants of one item are tried **in order** (Original, then named alts). With **Stop at the first matching icon variant** enabled in User Settings → Macros → Image Search (the default), as soon as one variant hits on a given search, remaining variants for **that** search stop. Disable the setting to try every variant on every search.
+| Field | What it does |
+|-------|--------------|
+| **Blur** | Softens the screen and the icons before matching, which helps with noise and small differences |
+| **Match scale** | Matches at a lower resolution, which is faster and less exact |
+| **Method** | How a match is scored. Keep **Default** unless you have a reason not to |
+| **Plane flip** | Looks for the icons mirrored |
 
-Early exit is **per placement** on collections, and **per full-frame search** on desktop regions. Finding Original in one cell does **not** skip Alt on another cell.
+With the **Difference** method, a lower score is better and 0 is a perfect match, so **Tolerance** works the other way round: use a small value, such as 0.05.
 
-![Variants early exit](images/image-search-variants.png)
+To try an item against an area without running a macro, use **Match Check** in the Data Editor.
 
-## Tolerance, blur, and method
+## Waiting
 
-| Setting | Meaning |
-|---------|---------|
-| **Tolerance** | How closely the screen must match the icon (threshold depends on **Method**) |
-| **Blur** | Softens both screen and template before matching (helps with noise / slight scale) |
-| **Method** (Advanced) | Correlation mode; default is normalized coefficient matching |
+Image Search, OCR and Find Pixel wait in the same way. **Wait mode** is one of:
 
-## Wait and repeat
+| Wait mode | What happens |
+|-----------|--------------|
+| **Once** | Looks once |
+| **Until appears** | Looks until something is found, then runs its actions |
+| **Until disappears** | Looks until nothing is found, then runs **Else** |
+| **Repeat until found** | Runs **Else** after each look that finds nothing. Once something is found, runs its actions and ends |
+| **Repeat while found** | Runs its actions after each look that finds something. Once nothing is found, runs **Else** and ends |
 
-**Repeat mode** (shared with OCR / Find Pixel):
+- **Wait seconds** is the time limit. Leave it empty for none. When a wait runs out of time, it looks one last time and goes by what it sees.
+- **Interval ms**, under Advanced, is the pause between looks. Left empty, it is 100 ms on a computer and 500 ms on Android.
+- **Max iterations**, under Advanced, is the most looks a repeat makes. Left empty, it is the **Loop limit** in Settings.
 
-| Mode | Behavior |
-|------|----------|
-| **Once** | Single attempt |
-| **Wait until found** | Poll quietly until a hit (or timeout), then run children once |
-| **Wait while found** | Poll while still visible, then run once |
-| **Repeat until found** | Run children each pass until found |
-| **Repeat while found** | Run children each pass while found |
+## What happens with the finds
 
-Related fields: **Wait seconds**, **Interval ms**, **Max iterations** (repeat modes).
+The actions inside run once for each find, row by row from the top left. Change that under **Match order**, in Advanced. A Break inside ends the rest of the finds.
 
-## Multiple hits, order, and Else
+For each find, these variables are set:
 
-- Children under Image Search run **once per hit**, in **Match order** (Advanced: row/column grouping and left/right, top/bottom direction).
-- **Output X** / **Output Y** update on each hit; after the loop they settle on the **first** hit’s coordinates.
-- **Else** runs when there are **no** matches (coordinate outputs are cleared).
+| Variable | Holds |
+|----------|-------|
+| `foundX`, `foundY` | The centre of the find |
+| `ItemName`, `VariantName` | The item, and which of its icons was found |
+| `Rows`, `Cols`, `StackMax` | The item's own values |
+| `ImagePixelWidth`, `ImagePixelHeight` | The size of the icon |
 
-## Quick mental model
+After the last find, `foundX` and `foundY` go back to the first one, so an action after the search can use them.
 
-```
-Capture Search area
-        ↓
-For each Item (large footprints first on Collections)
-        ↓
-  For each free placement (or one full frame)
-        ↓
-    Try variants until one hits  →  claim cells (Collections)
-        ↓
-Sort hits → run children per hit  (or Else if none)
-```
+To move the mouse to each find, put a **Mouse Move** to `General~Image Search Reference` inside the search. That point's X and Y are `{foundX}` and `{foundY}`.
+
+![From a find to the mouse](images/image-search-found-to-move.svg)
+
+When nothing is found, `foundX` and `foundY` are cleared and the actions in **Else** run. Turn on **Add else** in the action's form to have one.
+
+## When something is not found
+
+Open the action's log. For each icon it says how many were found, and the best score beside the tolerance it needed, such as `best 0.912 vs 0.950`.
+
+- **The best score is just short:** lower **Tolerance** a little, or save the icon again from the screen.
+- **The best score is far off:** the search may be looking in the wrong place. Take a picture of the search area with **Screen Cap** in the Data Editor, and check the area and its monitor.
+- **Part of the icon changes,** such as a number on it: give the item a **Mask** that leaves that part out.
+- **The item has no icon to look for:** add one in the Data Editor.

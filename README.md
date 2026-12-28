@@ -64,13 +64,13 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 
 ### Also in the app
 
-- **Data editor** — programs, items (with icon variants), masks, points, search areas, collections, atlases; Tools tab for Overlay buttons, ScreenCap, and MatchCheck
+- **Data editor** — programs, items (with icon variants), masks, points, search areas (with a grid of cells), atlases, and overlay buttons, plus two tools: Screen Cap and Match Check
 - **Command palette** (`Ctrl+K`) — jump to macros, add actions, open editor tabs
-- **Macro recording** — capture moves, clicks, keys, and waits, then review / copy into a tree
+- **Macro recording** — capture moves, clicks, keys, and waits, then review them and add them to the tree
 - **Hotkeys** — press or release, multiselect tag filter on the macro list (optional while-focused Program tags), chooser when multiple macros share a chord
 - **System tray** — hide / show the main window
 - Zip backups of the data directory; in-app auto-update from GitHub Releases (Linux/Windows)
-- Global delay per macro; runtime variable panel while a macro runs
+- Global, keyboard, and mouse delays per macro; runtime variable panel while a macro runs
 
 ### Screenshots
 
@@ -204,13 +204,13 @@ The ocrs ONNX models are embedded into the binary at compile time (`include_byte
 
 ```text
 # Image-gated click
-Image Search (template) → Click (matched point)
+Image Search (items, search area) → Mouse Move (found point) → Press (left button)
 
 # OCR branch
-OCR (region, pattern) → If match → Type / Key
+OCR (search area, target text) → Type / Press when the text is found
 
 # Data-driven loop
-For each row (table) → Move / Click using row variables
+For each row (table) → Mouse Move / Press using row variables
 ```
 
 ## 🧪 Running tests
@@ -238,7 +238,7 @@ Sqyre drives mouse, keyboard, and screen capture on your machine. Treat macros a
 - **Failsafe** — Esc stops a run, or the panic key you chose; Esc+Ctrl+Alt+Shift always does
 - **Held-input release** — optionally release keys/buttons still held when a macro ends
 - **Loop budgets** — configurable limit on loop passes and on nested Run Macro depth
-- **Path confinement** — file save / load actions resolve under the data directory (no arbitrary path escape via `..` / symlinks)
+- **Path confinement** — file save / load actions stay inside the variables folder of the data directory (`..`, absolute paths, and links out of it are refused)
 - **Updates** — release checksums are Ed25519-signed; the client verifies `SHA256SUMS.sig` before trusting hashes (fail-closed if the public key is unconfigured)
 - **Linux portals** — Wayland capture/input use desktop portals; grant or revoke from **Settings → Permissions**
 
@@ -265,7 +265,7 @@ Contributions are welcome. A practical path:
 
 Helpful docs:
 
-- [Image Search](docs/IMAGE_SEARCH.md) — collections, variants, cell occupation
+- [Image Search](docs/IMAGE_SEARCH.md) — items, search areas and cells, icon variants, waiting
 - [Developing](docs/DEVELOPING.md) — build, CI, packaging, coverage
 - [Rust workspace](docs/RUST.md) — crate map
 - [Documentation index](docs/README.md)
