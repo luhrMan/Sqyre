@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::ProgramEntityKind;
+use sqyre_domain::{ListSort, ProgramEntityKind};
 use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
 
 use crate::catalog::{item_icon, place_named, shown_programs};
@@ -17,13 +17,14 @@ use crate::view::overlays::PaletteView;
 use crate::view::PageKind;
 
 /// The command palette (shell.md): the shell's commands, and with a
-/// query also jumps to macros and program entities, listed A–Z.
+/// query also jumps to macros and program entities, listed by name.
 #[derive(Default)]
 pub(crate) struct Palette {
     open: bool,
     /// Whether the last frame showed it open.
     seen_open: bool,
     query: String,
+    sort: ListSort,
     /// The row the keyboard is on.
     selected: usize,
     entries: Vec<Entry>,
@@ -201,12 +202,11 @@ impl Palette {
     }
 
     /// Filter the entries by the query (every list's
-    /// filter) and list them A–Z by label, ranking nothing; with
+    /// filter) and list them by label, ranking nothing; with
     /// no query, commands only (shell.md, lists.md).
     fn filter(&mut self) {
         let entries = &self.entries;
-        let label = |index: usize| &entries[index].row.label;
-        let mut filtered: Vec<usize> = entries
+        let mut found: Vec<(usize, &Entry)> = entries
             .iter()
             .enumerate()
             .filter(|(_, entry)| {
@@ -218,17 +218,10 @@ impl Palette {
                         || name_matches(&self.query, &entry.row.hint)
                 }
             })
-            .map(|(index, _)| index)
             .collect();
-        filtered.sort_by(|&a, &b| {
-            label(a)
-                .to_lowercase()
-                .cmp(&label(b).to_lowercase())
-                .then_with(|| label(a).cmp(label(b)))
-        });
-        let rows = filtered.iter().map(|&index| entries[index].row.clone());
-        self.rows = rows.collect();
-        self.filtered = filtered;
+        self.sort.sort(&mut found, |(_, entry)| &entry.row.label);
+        self.rows = found.iter().map(|(_, entry)| entry.row.clone()).collect();
+        self.filtered = found.into_iter().map(|(index, _)| index).collect();
         if self.selected >= self.rows.len() {
             self.selected = self.rows.len().saturating_sub(1);
         }
@@ -279,6 +272,7 @@ impl Palette {
         self.open.then_some(PaletteView {
             appeared,
             query: &mut self.query,
+            sort: &mut self.sort,
             rows: &self.rows,
             selected: &mut self.selected,
         })

@@ -6,6 +6,7 @@
 
 use std::cell::Cell;
 
+use sqyre_domain::OwnSort;
 use sqyre_theme::{Line, Radius, Theme};
 
 use super::drawn::{Pen, Points};
@@ -27,6 +28,8 @@ struct Search {
     /// It moved, and is not yet scrolled to.
     reveal: bool,
     field: Option<egui::Id>,
+    /// Its options' order, which stays when it closes.
+    sort: OwnSort,
 }
 
 /// What a picker with no options says.
@@ -76,7 +79,8 @@ pub(crate) struct Searched<'a> {
 
 /// The contents of a searchable popup (`lists.md`), in whichever surface
 /// holds them: its search field, holding the keyboard and empty each time
-/// it opens, then the options `find` gives for what is typed, scrolling
+/// it opens, then the options `find` gives for what is typed in the order
+/// chosen, scrolling
 /// under it. `show` paints them, marks the highlighted one
 /// ([`Highlight::mark`]), which starts at the one `current` holds, and
 /// returns the index of the one clicked. Neighbours that `section` tells
@@ -86,7 +90,7 @@ pub(crate) fn searched<T, S: PartialEq>(
     ui: &mut egui::Ui,
     theme: &Theme,
     of: &Searched<'_>,
-    find: impl Fn(&str) -> Vec<T>,
+    find: impl Fn(&str, OwnSort) -> Vec<T>,
     current: impl Fn(&T) -> bool,
     section: impl Fn(&T) -> S,
     show: impl FnOnce(&mut egui::Ui, &[T], Highlight) -> Option<usize>,
@@ -95,10 +99,17 @@ pub(crate) fn searched<T, S: PartialEq>(
     let pass = ui.ctx().cumulative_pass_nr();
     let last: Search = temp_state(ui.ctx(), key);
     let opened = last.pass + 1 != pass;
-    let mut search = if opened { Search::default() } else { last };
-    let mut found = find(&search.query);
+    let mut search = if opened {
+        Search {
+            sort: last.sort,
+            ..Search::default()
+        }
+    } else {
+        last
+    };
+    let mut found = find(&search.query, search.sort);
     if opened {
-        search.at = found.iter().position(current).unwrap_or(0);
+        search.at = found.iter().position(&current).unwrap_or(0);
         search.reveal = true;
     }
     // The keys are taken before the field sees them, so it keeps the
@@ -114,14 +125,13 @@ pub(crate) fn searched<T, S: PartialEq>(
         }
         enter = ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter));
     }
-    let label = format!("Search {}", of.list);
-    let (field, cleared) = match of.add {
-        None => super::list::search_field(ui, theme, &label, &mut search.query),
+    let field = match of.add {
+        None => super::list::search_field(ui, theme, of.list, &mut search.query, &mut search.sort),
         Some((name, clicked)) => crate::layout::centred_row(ui, |ui| {
             let width = ui.available_width() - super::bare_icon_width(ui);
             let size = egui::vec2(width, ui.spacing().interact_size.y);
             let field = ui.allocate_ui(size, |ui| {
-                super::list::search_field(ui, theme, &label, &mut search.query)
+                super::list::search_field(ui, theme, of.list, &mut search.query, &mut search.sort)
             });
             if super::list::add_button(ui, theme, name) {
                 clicked.set(true);
@@ -129,16 +139,18 @@ pub(crate) fn searched<T, S: PartialEq>(
             field.inner
         }),
     };
-    if field.changed() || cleared {
-        found = find(&search.query);
-        search.at = 0;
+    let editor = field.editor;
+    if editor.changed() || field.cleared || field.sorted {
+        found = find(&search.query, search.sort);
+        let kept = found.iter().position(&current).filter(|_| field.sorted);
+        search.at = kept.unwrap_or(0);
         search.reveal = true;
     }
     // A click on an option takes the keyboard from the field.
-    if opened || ui.memory(|memory| memory.focused().is_none()) {
-        field.request_focus();
+    if opened || field.sorted || ui.memory(|memory| memory.focused().is_none()) {
+        editor.request_focus();
     }
-    search.field = Some(field.id);
+    search.field = Some(editor.id);
     search.at = search.at.min(found.len().saturating_sub(1));
     let mut picked = None;
     if found.is_empty() {
@@ -169,7 +181,7 @@ pub(crate) fn searched_rows<T>(
     ui: &mut egui::Ui,
     theme: &Theme,
     of: &Searched<'_>,
-    find: impl Fn(&str) -> Vec<T>,
+    find: impl Fn(&str, OwnSort) -> Vec<T>,
     current: impl Fn(&T) -> bool,
     mut row: impl FnMut(&mut egui::Ui, &T, bool) -> egui::Response,
 ) -> Option<T> {
@@ -204,12 +216,15 @@ fn stepped_option(
     icon_grid::arrow_step(ui, Some(at), rows, sections, len, columns)
 }
 
-/// The options whose label matches `query` as every list filter matches.
-fn matching<'o>(options: &'o [RefOption], query: &str) -> Vec<&'o RefOption> {
+/// The options whose label matches `query` as every list filter matches,
+/// in the order of `sort`.
+fn matching<'o>(options: &'o [RefOption], query: &str, sort: OwnSort) -> Vec<&'o RefOption> {
     let options = options.iter();
-    options
+    let mut found: Vec<&RefOption> = options
         .filter(|option| crate::name_matches(query, &option.label))
-        .collect()
+        .collect();
+    sort.sort(&mut found, |option| &option.label);
+    found
 }
 
 /// Whether `option` is the one that `current`, a wire text or a label,
@@ -274,7 +289,7 @@ fn picker_popup(
             add: add.as_ref().map(|add| (add.label.as_str(), &adding)),
         };
         let theme = rest.theme;
-        let find = |query: &str| matching(options, query);
+        let find = |query: &str, sort| matching(options, query, sort);
         let current = |option: &&RefOption| is_current(option, current);
         let option = searched_rows(ui, theme, &of, find, current, |ui, option, current| {
             let row = option_row(ui, rest, option, current);
@@ -376,7 +391,7 @@ pub(crate) fn grid_picker<'o>(
             columns: icon_grid::cell_columns(ui),
             add: None,
         };
-        let find = |query: &str| matching(options, query);
+        let find = |query: &str, sort| matching(options, query, sort);
         picked = searched(
             ui,
             theme,

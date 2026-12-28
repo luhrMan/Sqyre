@@ -378,9 +378,9 @@ impl SqyreApp {
     /// What each pushes elsewhere follows at the end of the batch.
     pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
         self.core.library.live_filters = hotkey_tags::saved_hotkey_tags(&settings.value);
-        self.macros.follow_settings(&settings.value.ui);
-        self.data.follow_settings(&settings.value.ui);
         self.core.settings = settings;
+        self.macros.follow_settings(&self.core);
+        self.data.follow_settings(&self.core);
         self.overlay.follow_settings(&self.core);
     }
 
@@ -888,7 +888,7 @@ impl SqyreApp {
                 self.macros.pick_on_screen(&self.core, default, path);
             }
             (Control::OnPage, PageKind::Macros) => {
-                self.macros.edited(&self.core, path);
+                self.macros.edited(&mut self.core, path);
             }
             (Control::OnPage, PageKind::Data) => {
                 self.data.control_edited(&mut self.core, &gate, path);
@@ -1176,8 +1176,6 @@ impl App for SqyreApp {
             self.refresh_if_changed();
             self.sync_forms();
         }
-        // The list's own order changed during the frame, if it did.
-        self.macros.keep_sort(&mut self.core.settings.value.ui);
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
         self.macros.warn_unknown_variables(&mut self.core);
@@ -1197,6 +1195,8 @@ impl App for SqyreApp {
         self.macros.keep_last(&mut self.core);
         if self.core.settings.save(&self.core.platform.jobs) {
             self.overlay.follow_settings(&self.core);
+            self.macros.follow_settings(&self.core);
+            self.data.follow_settings(&self.core);
             self.data.rebuild_programs(&self.core);
         }
         // A settled settings change rebuilds the Android kit (its

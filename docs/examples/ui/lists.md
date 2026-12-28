@@ -23,16 +23,20 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Order
 
 - Reversing a list reverses its groups too; a trailing group (the macro list's Untagged) stays at the end, and the selected row stays selected and in view.
-- The Data Editor's items sort by name, size or tags. Items that tie are in name order, whatever their case.
-- A list with its own order keeps it and offers no sort: action logs (in log order), Add Action, Image Search targets (in search order), runtime variables, the window picker and the hotkey chooser.
+- **Every search sorts its list.** The magnifier inside a search field opens a small menu of the orders its list has, the current one marked, and its tooltip names that order. A pick, by a click or with ↓ and Enter, closes the menu and sorts at once; Esc or a click elsewhere closes only the menu.
+- A list in name order offers A to Z and Z to A. So does the command palette.
+- The Data Editor's items sort by name either way, by size either way, or by tags. Items that tie are in name order, whatever their case.
+- A list with an order of its own starts in it and offers A to Z and Z to A besides: an action log (in log order), the settings' sections, the window picker, Add Action and every other picker. One in sections sorts inside each and keeps the sections where they are.
+- The macros' and the items' orders are saved, and are the same choices that Settings has; any other order lasts for the session.
+- A list with no search keeps its own order: Image Search targets (in search order), runtime variables and the hotkey chooser.
 
 ### Filter
 
-- A list that can grow past a screenful has one search row at its top: one bordered search field — magnifier inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (sort, expand or collapse all, refresh) after it. The row is always there.
-- A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and lists its matches A–Z.
+- A list that can grow past a screenful has one search row at its top: one bordered search field — the magnifier that sorts inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (expand or collapse all, refresh) after it. The row is always there.
+- A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and ranks none of its matches above another.
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
 - Typing in a list's search opens suggestions under it: the names in the whole list that match, each once. Picking one puts the whole name in the search. Nothing is suggested while the search is empty, holds a whole name, or does not have the keyboard, nor in the palette or a picker, which are searches themselves. The settings search suggests the names of sections, settings and action types, a log's search its lines.
-- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight, which starts at the current value and otherwise at the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. The picker of a point or a search area has a **+** at its top right, after the search, that closes it and picks a new one on the screen ([recording-input.md](recording-input.md)). A menu of commands has no search.
+- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight in the order shown, from the current value or otherwise the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. The picker of a point or a search area has a **+** at its top right, after the search, that closes it and picks a new one on the screen ([recording-input.md](recording-input.md)). A menu of commands has no search.
 - An empty list says what it would hold ("No macros yet"); a filter that matches nothing says so ("No match for …").
 
 ### Groups
@@ -104,11 +108,30 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
 - the one where Game's items Zebra, apple and Mango are one cell each, without tags → by size or by tags they show as apple, Mango, Zebra
   `Test: crates/sqyre-app/src/data/lists/tests.rs::items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case`
-- the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
+- the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise starts with its types in table order
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::runtime_variables_keep_their_snapshot_order`  
   `Test: crates/sqyre-domain/src/action/meta.rs::table_is_every_type_in_order`
-- the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order with no sort
+- the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order
   `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
+
+- the one where the magnifier of a list's search is clicked → a menu offers A to Z, marked, and Z to A; picking Z to A closes it, reverses the list and is still chosen after a restart, the field keeping its size
+  `Test: crates/sqyre-ui/src/test.rs::a_search_sorts_from_its_magnifier`
+- the one where a list's sort menu is opened and picked from with the keyboard alone → Enter on the magnifier opens it, ↓ and Enter pick
+  `Test: crates/sqyre-ui/src/test.rs::a_sort_is_picked_by_keyboard`
+- the one where a picker of Farm, Barn and Field is sorted A to Z → the picker stays open and lists Barn, Farm, Field; ↓ and Enter pick Farm, and opened again it is still A to Z; Esc over its sort menu closes only the menu
+  `Test: crates/sqyre-ui/src/test.rs::a_picker_sorts_and_its_keys_follow`
+- the one where Add Action is sorted Z to A → each category keeps its place and its types run Z to A
+  `Test: crates/sqyre-ui/src/test.rs::action_types_sort_inside_their_categories`
+- the one where the Data Editor's items are sorted by larger footprint from the search → the items follow, the choice is saved, and choosing Tags in Settings shows as the list's order
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_sort_every_way_and_share_the_settings_choice`
+- the one where Settings sets the macro list's order to Z to A → the list follows and stays so
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::the_macro_list_follows_the_order_chosen_in_settings`
+- the one where a log's search sorts A to Z → each attempt keeps its place, its lines run A to Z, and the log's own order puts them back
+  `Test: crates/sqyre-app/src/logs/tests.rs::a_log_sorts_inside_each_attempt`
+- the one where the settings are sorted Z to A → the sections run Z to A, and the settings' own order puts General first again
+  `Test: crates/sqyre-app/src/settings/tests.rs::the_settings_sections_sort`
+- the one where the palette is sorted Z to A → its matches run Z to A and Enter picks the first shown
+  `Test: crates/sqyre-app/src/palette/tests.rs::the_palette_sorts_and_picks_in_that_order`
 
 ### Filter
 
@@ -136,7 +159,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a Run Macro's Macro picker is opened, "brn" typed and Enter pressed → a popup over the form lists the macros, Barn alone is left, and it is written into the field
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_macro_is_picked_from_a_searchable_popup`
 - the one where a search row holds a query → its Clear button empties the query
-  `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+  `Test: crates/sqyre-ui/src/test.rs::a_search_sorts_from_its_magnifier`
 - the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group
   `Test: crates/sqyre-app/src/macros/list/tests.rs::search_row_expand_and_collapse_all_toggle_every_group`
 - the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back

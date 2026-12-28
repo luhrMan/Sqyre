@@ -289,34 +289,57 @@ fn the_saved_program_icon_reaches_the_program_list_row() {
     assert_eq!(harness.state().data.selection.program, Some(game));
 }
 
+/// The search offers every order the items have, and the settings hold the
+/// one choice (`lists.md`).
 #[test]
-fn data_editor_items_sort_toggle_persists_the_name_order() {
-    let (app, _dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
+fn the_items_sort_every_way_and_share_the_settings_choice() {
+    use sqyre_domain::CatalogItemSort;
+    let (mut app, _dir) = fixture_app();
+    let program = commit_program(&mut app, "Game");
+    commit_item(&mut app, program, "Apple");
+    let library = app.core.library.handle.library();
+    let at = InProgram {
+        program: library
+            .target::<kind::Program>(program)
+            .expect("the program"),
+        at: (),
+        name: EntityName::<kind::Item>::new("Bag"),
+    };
+    let bag = Item {
+        rows: sqyre_domain::GridSize::new(std::num::NonZeroU32::MIN.saturating_add(2)),
+        ..Item::default()
+    };
+    assert!(app
+        .core
+        .commit(vec![Op::create::<Item>(at, bag)], &Path::root()));
+    app.data.selection.program = Some(program);
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
     harness.click_label("Items");
     harness.run_steps(2);
-    harness.click_label("Sorted items A to Z");
+    let labels = |app: &mut crate::SqyreApp| -> Vec<String> {
+        let rows = data_view(app).lists.entities.iter();
+        rows.map(|row| row.label.clone()).collect()
+    };
+    assert_eq!(labels(harness.state_mut()), ["Apple", "Bag"]);
+    harness.click_label("Sort items: Name A→Z");
+    harness.run_steps(3);
+    for sort in CatalogItemSort::ALL {
+        assert!(harness.has_label(sort.label()), "{sort:?}");
+    }
+    harness.audit_shot("sort-items");
+    harness.click_label("Larger footprint");
+    harness.run_steps(3);
+    assert_eq!(labels(harness.state_mut()), ["Bag", "Apple"]);
+    let saved = saved_settings(harness.state()).ui.data_editor_items_sort;
+    assert_eq!(saved.effective(), CatalogItemSort::FootprintLarge);
+
+    let settings = &mut harness.state_mut().core.settings.value;
+    settings.ui.data_editor_items_sort = Retained::Known(CatalogItemSort::Tags);
+    harness.state_mut().apply(vec![]);
     harness.run_steps(2);
-    let state = harness.state();
-    assert_eq!(
-        state
-            .core
-            .settings
-            .value
-            .ui
-            .data_editor_items_sort
-            .effective(),
-        sqyre_domain::CatalogItemSort::NameDesc,
-        "the toggle folds back into the persisted choice"
-    );
-    let loaded = saved_settings(state);
-    assert_eq!(
-        loaded.ui.data_editor_items_sort,
-        state.core.settings.value.ui.data_editor_items_sort
-    );
+    assert!(harness.has_label("Sort items: Tags"));
+    assert_eq!(labels(harness.state_mut()), ["Apple", "Bag"]);
 }
 
 #[test]
@@ -337,6 +360,7 @@ fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
         (Tags, ["apple", "Mango", "Zebra"]),
     ] {
         app.core.settings.value.ui.data_editor_items_sort = Retained::Known(sort);
+        app.data.follow_settings(&app.core);
         app.data.rebuild_entities(&app.core);
         let shown: Vec<&str> = app
             .data

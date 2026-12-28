@@ -768,6 +768,7 @@ pub(crate) mod tests {
     use crate::path::Path;
     use crate::problem::Problems;
     use crate::view::{Frame, FrameCx, Rest, ShowCx, View};
+    use sqyre_domain::ListSort;
     use sqyre_theme::Theme;
 
     /// How often the shell polled the app and asked it for a frame.
@@ -1082,9 +1083,10 @@ pub(crate) mod tests {
                     place: None,
                 },
             ];
+            let mut sort = ListSort::default();
             let outcome = cx.palette(
                 &Path::named("palette"),
-                &mut self.query,
+                (&mut self.query, &mut sort),
                 &rows,
                 &mut self.selected,
                 self.open_now,
@@ -1828,6 +1830,81 @@ pub(crate) mod tests {
         assert_eq!(harness.state().framed, "farm");
     }
 
+    /// The sort menu stands over the picker's popup, and what it picks
+    /// lasts (`lists.md`).
+    #[test]
+    fn a_picker_sorts_and_its_keys_follow() {
+        for picker in ["Slot", "Framed", "Bare"] {
+            let mut harness = pickers();
+            harness.state_mut().framed = String::new();
+            harness.click_label(picker);
+            harness.run_steps(3);
+            let (search, own) = (
+                format!("Search {picker}"),
+                format!("Sort {picker}: Own order"),
+            );
+            harness.click_label(&own);
+            harness.run_steps(3);
+            assert!(harness.has_label("Z to A"), "{picker}: the menu");
+            harness.audit_shot(&format!("picker-sort-{picker}"));
+            harness.press_test_key(TestKey::Escape);
+            harness.run_steps(3);
+            assert!(!harness.has_label("Z to A"), "{picker}: Esc closes it");
+            assert!(harness.label_is_focused(&search), "{picker}: alone");
+            harness.click_label(&own);
+            harness.run_steps(3);
+            harness.click_label("Z to A");
+            harness.run_steps(3);
+            assert!(!harness.has_label("A to Z"), "{picker}: a pick closes it");
+            assert!(harness.label_is_focused(&search), "{picker}: alone");
+            let top = |harness: &Harness<TestApp<PickersRoot>>, name| {
+                harness.label_rects(name).last().expect("a row")[1]
+            };
+            assert!(top(&harness, "Field") < top(&harness, "Farm"), "{picker}");
+            assert!(top(&harness, "Farm") < top(&harness, "Barn"), "{picker}");
+            harness.press_test_key(TestKey::ArrowDown);
+            harness.run_steps(2);
+            harness.press_test_key(TestKey::Enter);
+            harness.run_steps(3);
+            let root = harness.state();
+            let picked = [&root.slot, &root.framed, &root.bare];
+            assert!(picked.into_iter().any(|wire| wire == "farm"), "{picker}");
+            harness.click_label(picker);
+            harness.run_steps(3);
+            let sorted = format!("Sort {picker}: Z to A");
+            assert!(harness.has_label(&sorted), "{picker}: it lasts");
+            harness.click_at([900.0, 600.0]);
+            harness.run_steps(3);
+            assert!(!harness.has_label(&search), "{picker}: a click closes it");
+        }
+    }
+
+    #[test]
+    fn action_types_sort_inside_their_categories() {
+        use sqyre_domain::{action_type_table, ActionCategory};
+        let mut harness = action_types([900.0, 1200.0]);
+        harness.click_label("Sort action types: Own order");
+        harness.run_steps(3);
+        harness.click_label("Z to A");
+        harness.run_steps(3);
+        let at = |label: &str| {
+            let rects = harness.label_rects(label);
+            let rect = rects.last().unwrap_or_else(|| panic!("{label} shows"));
+            (rect[1].round() as i32, rect[0].round() as i32)
+        };
+        let mut above = i32::MIN;
+        for category in ActionCategory::ALL {
+            let types = action_type_table().iter();
+            let types = types.filter(|meta| meta.category == *category);
+            let mut labels: Vec<_> = types.map(|meta| meta.label).collect();
+            labels.sort_by_key(|label| std::cmp::Reverse(label.to_lowercase()));
+            let places: Vec<_> = labels.iter().map(|label| at(label)).collect();
+            assert!(places.is_sorted(), "{labels:?} at {places:?}");
+            assert!(places[0].0 > above, "{category:?} keeps its place");
+            above = places[places.len() - 1].0;
+        }
+    }
+
     /// The popup that adds an action, open until a type is picked.
     struct ActionTypesRoot {
         open: bool,
@@ -1993,7 +2070,15 @@ pub(crate) mod tests {
 
     impl View for NamesRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.search_row("things", &self.names, None, &mut self.query, None, None);
+            let mut sort = ListSort::default();
+            cx.search_row(
+                "things",
+                &self.names,
+                None,
+                &mut self.query,
+                &mut sort,
+                None,
+            );
         }
     }
 
@@ -3114,8 +3199,8 @@ pub(crate) mod tests {
 
     struct SearchRoot {
         query: String,
-        sort: crate::SortDir,
-        persisted: Option<crate::SortDir>,
+        sort: ListSort,
+        persisted: Option<ListSort>,
         saved_queries: Vec<String>,
     }
 
@@ -3126,7 +3211,7 @@ pub(crate) mod tests {
                 &[],
                 Some(Command::New),
                 &mut self.query,
-                Some(&mut self.sort),
+                &mut self.sort,
                 None,
             );
         }
@@ -3135,7 +3220,7 @@ pub(crate) mod tests {
     /// A search row whose sort choice persists the way settings
     /// will: it is saved when the search row reports a change,
     /// and a fresh app loads it back.
-    fn search_app(persisted: Option<crate::SortDir>) -> TestApp<SearchRoot> {
+    fn search_app(persisted: Option<ListSort>) -> TestApp<SearchRoot> {
         TestApp::new(SearchRoot {
             query: String::new(),
             sort: persisted.unwrap_or_default(),
@@ -3155,12 +3240,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn search_row_sorts_queries_and_saves_the_choice() {
+    fn a_search_sorts_from_its_magnifier() {
         let mut harness = Harness::new(search_app(None));
         harness.run_steps(2);
         assert!(harness.has_label("Search things"), "search field renders");
         assert!(
-            harness.has_label("Sorted things A to Z"),
+            harness.has_label("Sort things: A to Z"),
             "sort starts A to Z"
         );
         assert!(
@@ -3169,15 +3254,22 @@ pub(crate) mod tests {
         );
         harness.audit_shot("search-row");
 
-        harness.click_label("Sorted things A to Z");
-        harness.run_steps(2);
-        assert_eq!(harness.state().sort, crate::SortDir::Descending);
+        let field = harness.label_rect("Search things");
+        harness.click_label("Sort things: A to Z");
+        harness.run_steps(3);
+        assert!(harness.has_label("A to Z"));
+        harness.audit_shot("sort-menu");
+        harness.click_label("Z to A");
+        harness.run_steps(3);
+        assert!(!harness.has_label("A to Z"), "a pick closes the menu");
+        assert_eq!(harness.label_rect("Search things"), field, "no resize");
+        assert_eq!(harness.state().sort, ListSort::Descending);
         assert_eq!(
             harness.state().persisted,
-            Some(crate::SortDir::Descending),
-            "the toggle saved the choice (as settings will)"
+            Some(ListSort::Descending),
+            "the pick saved the choice (as settings will)"
         );
-        assert!(harness.has_label("Sorted things Z to A"));
+        assert!(harness.has_label("Sort things: Z to A"));
 
         harness.type_into_label("Search things", "ab");
         harness.run_steps(2);
@@ -3232,9 +3324,27 @@ pub(crate) mod tests {
         let mut restarted = Harness::new(search_app(saved));
         restarted.run_steps(1);
         assert!(
-            restarted.has_label("Sorted things Z to A"),
+            restarted.has_label("Sort things: Z to A"),
             "the choice survived"
         );
+    }
+
+    #[test]
+    fn a_sort_is_picked_by_keyboard() {
+        let mut harness = Harness::new(search_app(None));
+        harness.run_steps(2);
+        harness.focus_label("Sort things: A to Z");
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert!(harness.has_label("Z to A"), "Enter opens it");
+        for _ in 0..2 {
+            harness.press_test_key(TestKey::ArrowDown);
+            harness.run_steps(2);
+        }
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert_eq!(harness.state().sort, ListSort::Descending);
+        assert!(harness.label_is_focused("Sort things: Z to A"));
     }
 
     /// The search field is one bordered pair (`layout.md`): its
@@ -3311,15 +3421,15 @@ pub(crate) mod tests {
             .label_rect("Search things")
             .expect("the search field renders");
         let sort = harness
-            .label_rect("Sorted things A to Z")
-            .expect("the sort button renders");
+            .label_rect("Sort things: A to Z")
+            .expect("the magnifier renders");
         harness.run_steps(8);
         let later = harness
             .label_rect("Search things")
             .expect("the search field still renders");
         let sort_later = harness
-            .label_rect("Sorted things A to Z")
-            .expect("the sort button still renders");
+            .label_rect("Sort things: A to Z")
+            .expect("the magnifier still renders");
         assert_eq!(
             (early[1], early[3] - early[1]),
             (later[1], later[3] - later[1]),
@@ -5016,21 +5126,14 @@ pub(crate) mod tests {
     struct SlashRoot {
         name: String,
         query: String,
-        sort: crate::SortDir,
+        sort: ListSort,
     }
 
     impl View for SlashRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.text_edit("Name", "", &mut self.name, false);
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
-            cx.search_row(
-                "things",
-                &[],
-                None,
-                &mut self.query,
-                Some(&mut self.sort),
-                None,
-            );
+            cx.search_row("things", &[], None, &mut self.query, &mut self.sort, None);
         }
     }
 
@@ -5266,7 +5369,8 @@ pub(crate) mod tests {
     impl View for HintRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let (ui, Rest { theme, .. }) = cx.split();
-            crate::widgets::list::search_field(ui, theme, "Search things", &mut self.query);
+            let mut sort = ListSort::default();
+            crate::widgets::list::search_field(ui, theme, "things", &mut self.query, &mut sort);
         }
     }
 

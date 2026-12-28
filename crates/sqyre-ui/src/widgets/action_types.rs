@@ -1,7 +1,7 @@
 //! The action types to add (`action-tree.md`): a searchable grid in the
 //! sections of their categories, each type its tree badge and its name.
 
-use sqyre_domain::{action_type_table, ActionCategory, ActionType, ActionTypeMeta};
+use sqyre_domain::{action_type_table, ActionCategory, ActionType, ActionTypeMeta, OwnSort};
 use sqyre_theme::{Size, Theme};
 
 use super::combo::{keep_width, searched, Highlight, Searched, NO_OPTIONS};
@@ -9,16 +9,18 @@ use super::drawn::Pen;
 use super::icon::ActionIconSpec;
 use super::icon_grid;
 
-/// The types whose name matches `query`, category by category.
-fn found_types(query: &str) -> Vec<&'static ActionTypeMeta> {
+/// The types whose name matches `query`, category by category, each in the
+/// order of `sort`.
+fn found_types(query: &str, sort: OwnSort) -> Vec<&'static ActionTypeMeta> {
     let of = |category: ActionCategory| {
         let types = action_type_table().iter();
-        types.filter(move |meta| meta.category == category)
+        let of = types.filter(|meta| meta.category == category);
+        let found = of.filter(|meta| crate::name_matches(query, meta.label));
+        let mut found: Vec<&ActionTypeMeta> = found.collect();
+        sort.sort(&mut found, |meta| meta.label);
+        found
     };
-    let types = ActionCategory::ALL.iter().copied().flat_map(of);
-    types
-        .filter(|meta| crate::name_matches(query, meta.label))
-        .collect()
+    ActionCategory::ALL.iter().copied().flat_map(of).collect()
 }
 
 /// The contents of the popup that adds an action, keyed by `id`. Returns

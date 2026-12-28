@@ -216,3 +216,39 @@ fn a_refused_new_from_the_palette_lists_the_tab_it_lands_on() {
         "the Overlay Buttons tab lists the overlay buttons"
     );
 }
+
+#[test]
+fn the_palette_sorts_and_picks_in_that_order() {
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.press_command_test_key(sqyre_ui::test::TestKey::K);
+    harness.run_steps(2);
+    harness.type_into_label("Search commands", "open");
+    harness.run_steps(2);
+    harness.click_label("Sort commands: A to Z");
+    harness.run_steps(3);
+    harness.audit_shot("sort-palette");
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(3);
+    assert!(harness.state().palette.open, "Esc closed only the menu");
+    assert!(harness.label_is_focused("Search commands"));
+    harness.click_label("Sort commands: A to Z");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
+    harness.run_steps(3);
+    let labels = labels_of(harness.state());
+    let mut sorted = labels.clone();
+    sorted.sort_by_key(|label| std::cmp::Reverse(label.to_lowercase()));
+    assert_eq!(labels, sorted);
+    assert_eq!(
+        labels.first(),
+        Some(&"Open YAML Macro Builder"),
+        "{labels:?}"
+    );
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    assert!(!harness.state().palette.open, "Enter picked the first");
+    let center = crate::test_support::macros_view(harness.state_mut()).center;
+    assert_eq!(center, crate::view::macros::MacroCenterKind::YamlBuilder);
+}

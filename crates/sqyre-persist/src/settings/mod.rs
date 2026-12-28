@@ -26,7 +26,7 @@ pub use ui::{ActionColorPrefs, UiSettings};
 use serde::{Deserialize, Serialize};
 use sqyre_domain::{
     string_enum, CatalogItemSort, Choice, FieldKind, FieldMut, FieldRef, FieldType, HotkeyTrigger,
-    Key, Visit, WireEnum,
+    Key, ListSort, Visit, WireEnum,
 };
 
 fn io_error(path: std::path::PathBuf, error: crate::PersistError) -> SettingsError {
@@ -447,18 +447,6 @@ string_enum! {
         Standard = "standard" => "Standard",
         /// Monospace for all UI text.
         Monospace = "monospace" => "Monospace",
-    }
-}
-
-string_enum! {
-    /// A list's name order.
-    #[derive(Default)]
-    pub enum ListSort {
-        /// A–Z by name key.
-        #[default]
-        Ascending = "ascending" => "A to Z",
-        /// Z–A by name key.
-        Descending = "descending" => "Z to A",
     }
 }
 

@@ -55,7 +55,7 @@ pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};
 pub use widgets::image_view::{ImageKind, ImageView, ImageViewState};
 pub use widgets::list::{
     name_matches, text_matches, GroupSwitch, GroupedListOutcome, GroupedListRow, GroupedMenu,
-    RowRename, RowRenameEvent, SortDir,
+    RowRename, RowRenameEvent,
 };
 pub use widgets::mask::{MaskEditor, MaskScrimState};
 pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};

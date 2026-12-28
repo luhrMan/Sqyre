@@ -22,7 +22,6 @@ use crate::path::{Path, Segment};
 use crate::problem::Problem;
 use crate::widgets;
 use crate::widgets::icon::{glyph, ActionIconSpec};
-use crate::widgets::list::SortDir;
 
 /// One view in the walk. Derived for view-state types
 /// (`#[derive(View)]`), written by hand only where drawing is the
@@ -342,12 +341,14 @@ fn window_options(
         columns: 1,
         add: None,
     };
-    let find = |query: &str| -> Vec<&WindowPickerRow> {
+    let find = |query: &str, sort: sqyre_domain::OwnSort| -> Vec<&WindowPickerRow> {
         let found = |row: &&WindowPickerRow| {
             let mut words = row.words.iter();
             words.any(|word| crate::name_matches(query, word))
         };
-        picker.rows.iter().filter(found).collect()
+        let mut found: Vec<&WindowPickerRow> = picker.rows.iter().filter(found).collect();
+        sort.sort(&mut found, |row| &row.label);
+        found
     };
     let current = |row: &&WindowPickerRow| row.current;
     let picked = widgets::searched_rows(ui, theme, &of, find, current, |ui, row, current| {
@@ -1435,8 +1436,8 @@ impl<'a> ShowCx<'a> {
         widgets::heading::group_heading(ui, rest.theme, title);
     }
 
-    /// A list's search row (lists.md): filter field, sort toggle
-    /// when `sort` is given, expand/collapse all when the list is
+    /// A list's search row (lists.md): filter field, whose magnifier
+    /// offers the orders that `sort` may hold, expand/collapse all when the list is
     /// grouped (`any_collapsed`: whether any group is closed),
     /// and the list's `New` command button when `new` is given.
     /// Emits `Edited` at the search path when the query or sort
@@ -1450,7 +1451,7 @@ impl<'a> ShowCx<'a> {
         names: &[String],
         new: Option<Command>,
         query: &mut String,
-        sort: Option<&mut SortDir>,
+        sort: &mut dyn sqyre_domain::WireEnum,
         any_collapsed: Option<bool>,
     ) -> SearchOutcome {
         let outcome = widgets::list::search_row(
@@ -1973,11 +1974,12 @@ impl<'a> ShowCx<'a> {
     /// its search field (focused when it appears), the rows the
     /// app derived, and the keys Sqyre decides (surfaces.md: Esc
     /// clears a typed query, then closes). `selected` is the
-    /// keyboard selection, adjusted here in place.
+    /// keyboard selection, adjusted here in place. While the menu of
+    /// the orders of `sort` is open, the keys are that menu's.
     pub fn palette(
         &mut self,
         path: &Path,
-        query: &mut String,
+        (query, sort): (&mut String, &mut dyn sqyre_domain::WireEnum),
         rows: &[PaletteRowView],
         selected: &mut usize,
         open_now: bool,
@@ -1986,9 +1988,12 @@ impl<'a> ShowCx<'a> {
         // clear the query first and keep the palette open. The
         // popup still shows this frame (forced open): skipping
         // a frame of showing would let it close itself.
-        let escape = self
-            .ui
-            .input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
+        let ctx = self.ui.ctx();
+        let id = self.ui.make_persistent_id(path);
+        let covered = crate::surface::menu_over(ctx, id);
+        // A button the keyboard is on is pressed with Enter.
+        let typing = ctx.text_edit_focused() || ctx.memory(|memory| memory.focused().is_none());
+        let escape = !covered && ctx.input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
         let mut escape_clear = false;
         if escape {
             if query.is_empty() {
@@ -1999,12 +2004,14 @@ impl<'a> ShowCx<'a> {
             escape_clear = true;
         }
         let mut outcome = PaletteOutcome::Open;
-        if let Some(step) = widgets::list::take_arrow(self.ui) {
+        let keys = !covered && typing;
+        if let Some(step) = keys.then(|| widgets::list::take_arrow(self.ui)).flatten() {
             *selected = widgets::list::stepped(Some(*selected), step, rows.len()).unwrap_or(0);
             outcome = PaletteOutcome::Moved;
-        } else if self
-            .ui
-            .input_mut(|i| take_key(&mut i.events, egui::Key::Enter))
+        } else if keys
+            && self
+                .ui
+                .input_mut(|i| take_key(&mut i.events, egui::Key::Enter))
         {
             if rows.is_empty() {
                 return PaletteOutcome::Open;
@@ -2019,7 +2026,6 @@ impl<'a> ShowCx<'a> {
             egui::vec2(width, 0.0),
         );
         let (ui, mut rest) = self.split();
-        let id = ui.make_persistent_id(path);
         let mut picked = None;
         let mut changed = false;
         let shown = crate::surface::Surface::context_menu(
@@ -2028,12 +2034,12 @@ impl<'a> ShowCx<'a> {
             open_now || escape_clear,
         )
         .show(ui, |ui| {
-            let (response, cleared) =
-                widgets::list::search_field(ui, rest.theme, "Search commands", query);
-            if open_now {
-                response.request_focus();
+            let field = widgets::list::search_field(ui, rest.theme, "commands", query, sort);
+            let editor = field.editor;
+            if open_now || field.sorted || ui.memory(|memory| memory.focused().is_none()) {
+                editor.request_focus();
             }
-            changed = response.changed() || cleared;
+            changed = editor.changed() || field.cleared || field.sorted;
             if rows.is_empty() {
                 rest.at(ui, path.clone()).empty_list(query, "No commands");
             } else {
@@ -2144,8 +2150,10 @@ impl<'a> ShowCx<'a> {
         });
         if let Some(picker) = picker {
             // Esc closes the picker (taken here, before the popup
-            // and any other surface sees it).
-            let mut open = !ui.input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
+            // and any other surface sees it),
+            // unless its sort menu is open over it.
+            let mut open = crate::surface::popup_open(ui.ctx())
+                || !ui.input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
             let id = ui.make_persistent_id(row_path);
             crate::surface::Surface::form(id, &anchor, &mut open).show(ui, |ui| {
                 outcome.picked = window_options(ui, rest.textures, rest.theme, id, picker);
@@ -2415,7 +2423,7 @@ pub struct PaletteRowView {
 pub enum PaletteOutcome {
     /// The row at this index into the shown rows was picked.
     Picked(usize),
-    /// The search text changed: the app refilters its rows.
+    /// The search text or the order changed: the app refilters its rows.
     QueryChanged,
     /// Arrow keys moved the keyboard selection.
     Moved,

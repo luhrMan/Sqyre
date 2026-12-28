@@ -26,6 +26,7 @@ mod item_sort;
 mod keys;
 mod kind_ops;
 mod known_vars;
+mod list_sort;
 mod macro_model;
 mod mask;
 mod match_map;
@@ -93,6 +94,7 @@ pub use keys::{
 };
 pub use kind_ops::{Creatable, Deletable, Duplicable, Movable, OpKind, Referable, Renamable};
 pub use known_vars::*;
+pub use list_sort::{ListSort, OwnSort};
 pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;

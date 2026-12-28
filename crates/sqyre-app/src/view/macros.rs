@@ -1,7 +1,7 @@
 //! The Macros page: the macro list, the action tree and its popups, the
 //! Builders, the Variables view, and the forms on the right.
 
-use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta, TagName};
+use sqyre_domain::{kind, Action, EntityId, EntityKind, ListSort, MacroMeta, TagName};
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent, Path,
@@ -227,7 +227,7 @@ pub struct MacroListView<'a> {
     /// Every macro's name, for the search to suggest.
     pub names: &'a [String],
     pub query: &'a mut String,
-    pub sort: &'a mut sqyre_ui::SortDir,
+    pub sort: &'a mut ListSort,
     /// Groups collapsed for this session, by joined segment keys.
     pub collapsed: &'a mut std::collections::HashSet<String>,
     /// The tags whose macros' hotkeys are armed; none arms them all.
@@ -268,7 +268,7 @@ impl View for MacroListView<'_> {
             self.names,
             Some(Command::New),
             self.query,
-            Some(self.sort),
+            self.sort,
             has_groups.then_some(any_collapsed),
         );
         if outcome.expand_clicked {

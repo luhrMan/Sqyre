@@ -9,7 +9,7 @@ use sqyre_domain::{
 };
 use sqyre_persist::{DataDir, LibraryHandle, Op};
 use sqyre_ports::{Tray, TrayCommand};
-use sqyre_ui::{App, Command, Intent, Path, Segment, Severity, SortDir};
+use sqyre_ui::{App, Command, Intent, Path, Segment, Severity};
 
 use crate::core::STEP_NOTE_FOR;
 use crate::macros::MacroEdits;
@@ -215,7 +215,7 @@ fn accessible_names_over_the_root_and_macros_page() {
         "Undo",
         "Redo",
         "Search macros",
-        "Sorted macros A to Z",
+        "Sort macros: A to Z",
         "New macros",
         "Advanced",
         "Decrease Tolerance",
@@ -1164,8 +1164,9 @@ fn android_kit_rebuilds_only_on_commit_or_settings_change() {
         Some(built + 1),
         "a commit rebuilds the kit once"
     );
-    *macros_view(harness.state_mut()).list.sort = SortDir::Descending;
-    harness.state_mut().apply(vec![]);
+    *macros_view(harness.state_mut()).list.sort = sqyre_domain::ListSort::Descending;
+    let search = Path::root().child(Segment::Field("search"));
+    harness.state_mut().apply(vec![Intent::Edited(search)]);
     assert_eq!(
         harness.state().shell_events.kit_generation(),
         Some(built + 2),

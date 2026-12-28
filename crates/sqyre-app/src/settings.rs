@@ -7,7 +7,7 @@ mod permissions;
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::Action;
+use sqyre_domain::{Action, OwnSort};
 use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Palette, Theme};
 use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
@@ -23,6 +23,7 @@ use permissions::Permissions;
 pub(crate) struct SettingsPage {
     selected: SettingsSection,
     query: String,
+    sort: OwnSort,
     /// What there is to find, for the search to suggest.
     names: Vec<String>,
     /// The sections the query finds.
@@ -40,6 +41,7 @@ impl Default for SettingsPage {
         Self {
             selected: SettingsSection::General,
             query: String::new(),
+            sort: OwnSort::default(),
             names: crate::catalog::suggestions(SettingsSection::names()),
             sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
@@ -132,6 +134,8 @@ impl SettingsPage {
             .copied()
             .filter(|section| section.is_found(query))
             .collect();
+        self.sort
+            .sort(&mut self.sections, |section| section.label());
         if !self.sections.contains(&self.selected) {
             if let Some(first) = self.sections.first() {
                 self.selected = *first;
@@ -180,6 +184,7 @@ impl SettingsPage {
             sections: &self.sections,
             selected,
             query: &mut self.query,
+            sort: &mut self.sort,
             settings: &mut store.value,
             panic_capturing: &mut self.panic_capturing,
             panic_captured: &mut self.panic_captured,

@@ -202,7 +202,8 @@ impl<'a> Surface<'a> {
                         None => *anchor,
                     };
                     let popup = egui::Popup::new(id, ui.ctx().clone(), anchor, ui.layer_id())
-                        .kind(egui::PopupKind::Menu);
+                        .kind(egui::PopupKind::Menu)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
                     let popup = if anchor == egui::PopupAnchor::PointerFixed {
                         // egui notes where the pointer is as it shows, so
                         // the menu is placed, and seen, from the next pass.
@@ -241,6 +242,13 @@ impl<'a> Surface<'a> {
                     }
                     return shown;
                 }
+                let under = ui.layer_id().id;
+                if egui::Popup::is_id_open(ui.ctx(), under) {
+                    return show_over_menu(ui, id, under, anchor, |ui| {
+                        keep_within(ui, cap);
+                        contents(ui);
+                    });
+                }
                 // What picks closes the menu itself (`close_popups`), so
                 // a grid that takes several picks can stay.
                 let popup = place(egui::Popup::menu(anchor).id(id), 0.0)
@@ -249,6 +257,10 @@ impl<'a> Surface<'a> {
                     keep_within(ui, cap);
                     contents(ui);
                 });
+                if shown {
+                    // Esc closed it, and does nothing more.
+                    ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape));
+                }
                 note_menu(ui, shown);
                 shown
             }
@@ -284,6 +296,51 @@ impl<'a> Surface<'a> {
             }
         }
     }
+}
+
+/// A menu hanging from `anchor` in the menu `under`, over it: egui keeps
+/// one menu open at a time, so this one's state is its own. While it is
+/// open, presses and Esc are its, and a pick closes it alone (`Ui::close`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "raw egui containers belong to surface/ (a permitted site)"
+)]
+fn show_over_menu(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    under: egui::Id,
+    anchor: &egui::Response,
+    contents: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    use crate::widgets::temp::{set_temp_state, temp_state};
+    let key = id.with("over-menu");
+    let pass = ui.ctx().cumulative_pass_nr();
+    // The pass it was last left open in: it closes with the one under it.
+    let last: Option<u64> = temp_state(ui.ctx(), key);
+    let was_open = last.is_some_and(|last| last + 1 == pass);
+    let mut open = was_open != anchor.clicked();
+    if !open {
+        return false;
+    }
+    let popup = place(egui::Popup::menu(anchor).id(id), 0.0)
+        .open_bool(&mut open)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let shown = show_placed(popup, contents);
+    // The one under it leaves the presses of this pass to it.
+    egui::containers::menu::MenuState::from_id(ui.ctx(), under, |menu| {
+        menu.open_item = Some(id);
+    });
+    ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape));
+    set_temp_state(ui.ctx(), key, open.then_some(pass));
+    if !open {
+        ui.ctx().request_repaint();
+    }
+    shown
+}
+
+/// Whether another menu stands over the menu `id`.
+pub(crate) fn menu_over(ctx: &egui::Context, id: egui::Id) -> bool {
+    egui::containers::menu::MenuState::from_id(ctx, id, |menu| menu.open_item.is_some())
 }
 
 /// Where a surface may stand: the window without [`SURFACE_INSET`] of its

@@ -53,7 +53,7 @@ impl DataPage {
             let asking = asking.filter(|pending| is_here(&pending.path))?;
             Some(asking.question())
         };
-        let shown = self.view(library, &core.settings.value.ui);
+        let shown = self.view(library);
         let image_actions_enabled = gate.may_change() && !shown.picking_image;
         let dirty = shown.form.dirty;
         let name = NameRowView {

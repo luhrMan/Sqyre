@@ -147,9 +147,11 @@ impl DataPage {
         self.tools.reset();
     }
 
-    /// Take the item list's order from other settings.
-    pub(crate) fn follow_settings(&mut self, ui: &UiSettings) {
-        self.lists.follow_settings(ui);
+    /// Take the item list's order from the settings.
+    pub(crate) fn follow_settings(&mut self, core: &Core) {
+        if self.lists.follow_settings(&core.settings.value.ui) {
+            self.rebuild_entities(core);
+        }
     }
 
     /// Follow a library change under the page.
@@ -672,7 +674,7 @@ impl DataPage {
             if path.has_named("list") {
                 self.rebuild_programs(core);
             } else {
-                self.lists.keep_sort(&mut core.settings.value.ui, self.tab);
+                self.lists.keep_sort(&mut core.settings.value.ui);
                 self.rebuild_entities(core);
             }
             return;
@@ -778,7 +780,7 @@ impl DataPage {
         self.selection = place.selection;
     }
 
-    pub(crate) fn view(&mut self, library: &Library, ui: &UiSettings) -> Shown<'_> {
+    pub(crate) fn view(&mut self, library: &Library) -> Shown<'_> {
         let Selection {
             program,
             entity,
@@ -796,7 +798,7 @@ impl DataPage {
             selected_path: entity.zip(*program).map(|(held, id)| held.path(id)),
             program_selected: program.is_some(),
             selected_variant: *variant,
-            lists: self.lists.view(self.tab, &self.selection, ui),
+            lists: self.lists.view(self.tab, &self.selection),
             atlas: self.atlas.view(),
             images: self.images.view(library, self.form.draft()),
             running: self.running.view(),

@@ -837,8 +837,11 @@ macro_rules! enum_field_values {
 }
 
 enum_field_values!(
+    crate::CatalogItemSort,
     crate::HotkeyTrigger,
+    crate::ListSort,
     crate::MaskShape,
+    crate::OwnSort,
     VariableType,
     HorizontalOrder,
     ConditionOperator,

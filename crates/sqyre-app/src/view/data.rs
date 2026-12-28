@@ -1,15 +1,14 @@
 //! The Data Editor page: its lists, its centre and one form per entity.
 
 use sqyre_domain::{
-    kind, Atlas, AtlasTarget, EntityId, EntityKind, Item, NameKey, OverlayButton,
-    ProgramEntityKind, ProgramMeta,
+    kind, Atlas, AtlasTarget, EntityId, EntityKind, Item, ListSort, NameKey, OverlayButton,
+    ProgramEntityKind, ProgramMeta, WireEnum,
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, ImageKind, ImageView,
     ImageViewState, Intent, MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark,
-    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View,
-    WindowPickerView,
+    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, View, WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -320,7 +319,7 @@ pub struct ProgramListView<'a> {
     /// Every program's name, for the search to suggest.
     pub names: &'a [String],
     pub query: &'a mut String,
-    pub sort: &'a mut SortDir,
+    pub sort: &'a mut ListSort,
     /// The editor tab showing now (the left panel foot's tabs).
     pub tab: DataTab,
 }
@@ -335,7 +334,7 @@ impl View for ProgramListView<'_> {
             self.names,
             Some(Command::New),
             self.query,
-            Some(self.sort),
+            self.sort,
             None,
         );
         let programs = self.programs;
@@ -432,7 +431,7 @@ pub struct DataCenterView<'a> {
     pub names: &'a [String],
     /// The centre list's search row state (entity tabs only).
     pub query: &'a mut String,
-    pub sort: Option<&'a mut SortDir>,
+    pub sort: &'a mut dyn WireEnum,
     /// Whether a loaded program is selected.
     pub program_selected: bool,
     /// The Programs tab's form over the program meta draft.
@@ -476,7 +475,7 @@ impl View for DataCenterView<'_> {
             self.names,
             (!self.tab.is_tool()).then_some(Command::New),
             self.query,
-            self.sort.as_deref_mut(),
+            self.sort,
             None,
         );
         if !self.program_selected {

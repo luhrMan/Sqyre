@@ -188,14 +188,11 @@ impl MacroPage {
         self.builders.reload(report);
     }
 
-    /// Take the list's order from other settings.
-    pub(crate) fn follow_settings(&mut self, ui: &UiSettings) {
-        self.list.follow_settings(ui);
-    }
-
-    /// Put the list's order into the settings.
-    pub(crate) fn keep_sort(&self, ui: &mut UiSettings) {
-        self.list.keep_sort(ui);
+    /// Take the list's order from the settings.
+    pub(crate) fn follow_settings(&mut self, core: &Core) {
+        if self.list.follow_settings(&core.settings.value.ui) {
+            self.list.rebuild_rows(&core.library);
+        }
     }
 
     /// Remember the selected macro for the next start.
@@ -590,11 +587,12 @@ impl MacroPage {
 
     /// Whether `path` is one of the page's controls, which is then carried
     /// out.
-    pub(crate) fn edited(&mut self, core: &Core, path: &Path) -> bool {
+    pub(crate) fn edited(&mut self, core: &mut Core, path: &Path) -> bool {
         if self.meta.edited(path) {
             return true;
         }
         if path.has_field("search") || path.has_field("group") || path.has_field("groups") {
+            self.list.keep_sort(&mut core.settings.value.ui);
             self.list.rebuild_rows(&core.library);
             return true;
         }

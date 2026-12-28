@@ -8,7 +8,7 @@ use egui::AtomExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use sqyre_domain::{EntityKind, NameKey, OpKind};
+use sqyre_domain::{EntityKind, NameKey, OpKind, WireEnum};
 use sqyre_theme::Theme;
 
 use super::button::ButtonKind;
@@ -256,42 +256,6 @@ pub(crate) fn take_arrow(ui: &egui::Ui) -> Option<i32> {
     }
 }
 
-/// Name order in a named list's search row (lists.md): A–Z by
-/// default, Z–A when chosen. Saved per list in settings; the
-/// choice itself lives in the app's view state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum SortDir {
-    #[default]
-    Ascending,
-    Descending,
-}
-
-impl SortDir {
-    pub(crate) fn toggled(self) -> Self {
-        match self {
-            Self::Ascending => Self::Descending,
-            Self::Descending => Self::Ascending,
-        }
-    }
-
-    /// The sort button's accessible name: the order in effect,
-    /// scoped by list — a page can show two sorted lists at once
-    /// (the Data Editor's program list beside an entity list).
-    pub(crate) fn name_for(self, list: &str) -> String {
-        match self {
-            Self::Ascending => format!("Sorted {list} A to Z"),
-            Self::Descending => format!("Sorted {list} Z to A"),
-        }
-    }
-
-    fn glyph(self) -> &'static str {
-        match self {
-            Self::Ascending => glyph::SORT_ASCENDING,
-            Self::Descending => glyph::SORT_DESCENDING,
-        }
-    }
-}
-
 /// Whether `label` matches a list filter `query` (lists.md): the
 /// trimmed query, case-folded (each char lowercased, today's fuzzy
 /// subsequence exactly), appearing in order inside the label.
@@ -331,32 +295,77 @@ pub(crate) struct SearchRowOutcome {
     pub expand_clicked: bool,
 }
 
+/// What a search field did this frame.
+pub(crate) struct SearchField {
+    /// Its editor.
+    pub(crate) editor: egui::Response,
+    /// Clear emptied the query.
+    pub(crate) cleared: bool,
+    /// Another order was picked.
+    pub(crate) sorted: bool,
+}
+
+/// The magnifier of the search of `list`, which opens the orders that
+/// `sort` may hold, the one it holds marked. Returns whether another was
+/// picked.
+fn sort_menu(ui: &mut egui::Ui, list: &str, sort: &mut dyn WireEnum) -> bool {
+    let side = egui::Vec2::splat(sqyre_theme::Size::Icon.points());
+    let (rect, magnifier) = ui.allocate_exact_size(side, egui::Sense::click());
+    let lit = magnifier.hovered() || magnifier.has_focus();
+    let color = if lit {
+        ui.visuals().strong_text_color()
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    let icon = ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS);
+    super::icon::paint(ui.painter(), rect, &icon, color);
+    let name = format!("Sort {list}: {}", sort.label());
+    super::labeled(&magnifier, egui::Role::Button, true, &name);
+    crate::surface::tip(ui, &magnifier, &name);
+    if magnifier.clicked() {
+        // From here ↓ steps into the menu.
+        magnifier.request_focus();
+    }
+    let id = ui.make_persistent_id(("sort", list));
+    let mut picked = None;
+    surface::Surface::menu(id, &magnifier).show(ui, |ui| {
+        let labels = sort.choices().iter().map(|choice| choice.label);
+        super::combo::keep_width(ui, super::choice_width(ui, labels));
+        for choice in sort.choices() {
+            if list_row(ui, choice.label, choice.wire == sort.wire()) {
+                picked = Some(choice.wire);
+                ui.close();
+            }
+        }
+    });
+    let Some(picked) = picked else {
+        return false;
+    };
+    magnifier.request_focus();
+    picked != sort.wire() && sort.set_wire(picked)
+}
+
 /// The one search field (`lists.md`, `layout.md`): a bordered
-/// pair with the magnifier inside at the left and the clear
-/// button inside at the right. The clear slot is always
+/// pair with the magnifier, which sorts, inside at the left and
+/// the clear button inside at the right. The clear slot is always
 /// reserved, so appearing or clearing never resizes the field.
-/// Returns the editor's response and whether Clear emptied
-/// the query this frame.
 pub(crate) fn search_field(
     ui: &mut egui::Ui,
     theme: &Theme,
-    label: &str,
+    list: &str,
     query: &mut String,
-) -> (egui::Response, bool) {
-    let mut cleared = false;
+    sort: &mut dyn WireEnum,
+) -> SearchField {
+    let label = format!("Search {list}");
+    let (mut cleared, mut sorted) = (false, false);
     let mut response = None;
     super::pair_frame(ui, theme, |ui| {
         crate::layout::centred_row(ui, |ui| {
-            super::icon::action_icon(
-                ui,
-                &super::icon::ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
-                Points::from(sqyre_theme::Size::Icon),
-                ui.visuals().weak_text_color(),
-            );
+            sorted = sort_menu(ui, list, sort);
             super::row_separator(ui, theme);
             let editor = super::singleline_frameless_hinted_response(
                 ui,
-                label,
+                &label,
                 query,
                 super::bare_icon_width(ui),
             );
@@ -372,16 +381,16 @@ pub(crate) fn search_field(
             response = Some(editor);
         });
     });
-    (
-        response.expect("the search field paints its editor"),
+    SearchField {
+        editor: response.expect("the search field paints its editor"),
         cleared,
-    )
+        sorted,
+    }
 }
 
 /// The search row at a list's top (lists.md): the bordered
-/// search field, then the list's actions — the sort toggle
-/// when the list is name-sorted (`sort` given), expand or
-/// collapse all when it is grouped (`any_collapsed`), `New`
+/// search field, whose magnifier sorts, then the list's
+/// actions — expand or collapse all when it is grouped (`any_collapsed`), `New`
 /// when `show_new`. The row is always there, even over an
 /// empty list. The field's hint (`Search {list}`) shows while
 /// it is empty and is its accessible name (`surfaces.md`). What is
@@ -391,7 +400,7 @@ pub(crate) fn search_row(
     theme: &Theme,
     (list, names): (&str, &[String]),
     query: &mut String,
-    sort: Option<&mut SortDir>,
+    sort: &mut dyn WireEnum,
     show_new: bool,
     any_collapsed: Option<bool>,
 ) -> SearchRowOutcome {
@@ -400,11 +409,9 @@ pub(crate) fn search_row(
         // The search field is one bordered pair (`layout.md`):
         // magnifier inside at the left, clear slot inside at the
         // right (always reserved, so typing never shifts the
-        // field), hint as the accessible name. Sort / expand /
-        // new stay outside the pair, after it.
-        let trailing = usize::from(sort.is_some())
-            + usize::from(any_collapsed.is_some())
-            + usize::from(show_new);
+        // field), hint as the accessible name. Expand / new stay
+        // outside the pair, after it.
+        let trailing = usize::from(any_collapsed.is_some()) + usize::from(show_new);
         // Bound the pair by the trailing buttons actually shown
         // beside it, so the row can never grow the panel past
         // its edge (the slice's clipping lesson).
@@ -415,7 +422,6 @@ pub(crate) fn search_row(
         let pair_width = (ui.available_width() - super::bare_icon_width(ui) * trailing as f32)
             .min(pair_cap)
             .max(sqyre_theme::Size::ScrollMin.points());
-        let label = format!("Search {list}");
         // Last frame's focus, kept in egui memory: egui surrenders
         // a focused field's focus on Esc before the frame paints,
         // so only the previous frame still knows this field held
@@ -424,12 +430,11 @@ pub(crate) fn search_row(
         let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
         let mut field = None;
         ui.allocate_ui(egui::vec2(pair_width, ui.spacing().interact_size.y), |ui| {
-            field = Some(search_field(ui, theme, &label, query));
+            field = Some(search_field(ui, theme, list, query, sort));
         });
-        let (response, cleared) = field.expect("the search field paints its editor");
-        if cleared {
-            outcome.changed = true;
-        }
+        let field = field.expect("the search field was just shown");
+        let response = field.editor;
+        outcome.changed = field.cleared || field.sorted;
         // `/` focuses this search unless another field has focus
         // (surfaces.md).
         let slash = !ui.ctx().text_edit_focused()
@@ -471,13 +476,6 @@ pub(crate) fn search_row(
         if super::name_completion_menu(ui, &response, query, 0, names, NameKey::of, |_| true) {
             outcome.changed = true;
             response.request_focus();
-        }
-        if let Some(sort) = sort {
-            let name = sort.name_for(list);
-            if super::icon_button(ui, &ActionIconSpec::Glyph(sort.glyph()), &name) {
-                *sort = sort.toggled();
-                outcome.changed = true;
-            }
         }
         // Expand or collapse all (lists.md): a grouped list's
         // toggle, labelled by what it will do — expand while any
