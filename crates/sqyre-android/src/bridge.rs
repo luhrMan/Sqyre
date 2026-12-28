@@ -6,27 +6,24 @@
 
 use crate::frame::FrameLayout;
 use crate::pointer::Gesture;
-use crate::screenshot::shot_delay;
+use crate::screenshot::{shot_delay, MIN_GAP};
 use crate::{
-    frames, insets, parse_app_line, parse_app_list, picks, request_continue, request_stop, status,
-    AndroidError, AppIcon, Insets, LaunchableApp,
+    frames, parse_app_line, parse_app_list, picks, report_insets, request_continue, request_stop,
+    status, AndroidError, AppIcon, Insets, LaunchableApp,
 };
 use jni::objects::{JByteArray, JByteBuffer, JClass, JObject, JString};
 use jni::refs::Global;
+use jni::signature::MethodSignature;
 use jni::strings::JNIStr;
 use jni::sys::{jboolean, jint};
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JValue, JavaVM, Outcome};
 use parking_lot::Mutex;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::Instant;
 
 /// Time of the last screenshot that Android accepted.
 static LAST_SHOT: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// Current AOSP minimum gap. Keep in step with `sqyre_domain::SCREENSHOT_MIN_GAP_MS`.
-const MIN_GAP: std::time::Duration = std::time::Duration::from_millis(333);
 
 /// Android 11 refuses a second screenshot for a full second.
 const SLOW_GAP: std::time::Duration = std::time::Duration::from_millis(1000);
@@ -108,67 +105,49 @@ pub fn dispatch(gesture: Gesture) -> Result<(), AndroidError> {
     status::check(code)
 }
 
-/// Append `text` to the focused editable field in the foreground app.
-pub fn append_text(text: &str) -> Result<(), AndroidError> {
+/// Call a `SqyreBridge` method that takes `texts` and returns a status code.
+fn call_code(
+    method: &'static JNIStr,
+    sig: MethodSignature<'static, 'static>,
+    texts: &[&str],
+) -> Result<(), AndroidError> {
     let code = with_bridge(|env, class| {
-        let text = env.new_string(text)?;
-        env.call_static_method(
-            class,
-            jni_str!("appendText"),
-            jni_sig!("(Ljava/lang/String;)I"),
-            &[(&text).into()],
-        )?
-        .i()
+        let texts = texts
+            .iter()
+            .map(|text| env.new_string(text))
+            .collect::<Result<Vec<_>, _>>()?;
+        let args: Vec<JValue> = texts.iter().map(Into::into).collect();
+        env.call_static_method(class, method, sig, &args)?.i()
     })?;
     status::check(code)
 }
 
+/// Append `text` to the focused editable field in the foreground app.
+pub fn append_text(text: &str) -> Result<(), AndroidError> {
+    call_code(
+        jni_str!("appendText"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[text],
+    )
+}
+
 pub fn set_clipboard(text: &str) -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        let text = env.new_string(text)?;
-        env.call_static_method(
-            class,
-            jni_str!("setClipboard"),
-            jni_sig!("(Ljava/lang/String;)I"),
-            &[(&text).into()],
-        )?
-        .i()
-    })?;
-    status::check(code)
+    call_code(
+        jni_str!("setClipboard"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[text],
+    )
 }
 
 /// Launch `package`; a non-empty `label` must equal the app label.
 pub fn launch(package: &str, label: &str) -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        let package = env.new_string(package)?;
-        let label = env.new_string(label)?;
-        env.call_static_method(
-            class,
-            jni_str!("launch"),
-            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)I"),
-            &[(&package).into(), (&label).into()],
-        )?
-        .i()
-    })?;
-    status::check(code)
+    let sig = jni_sig!("(Ljava/lang/String;Ljava/lang/String;)I");
+    call_code(jni_str!("launch"), sig, &[package, label])
 }
 
 /// Bring Sqyre's activity back in front of the app that covers it.
 pub fn show_shell() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("showShell"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    status::check(code)
-}
-
-/// Send Sqyre's task to the back so the app used before it comes to the front.
-pub fn show_previous() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("showPrevious"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    status::check(code)
+    call_code(jni_str!("showShell"), jni_sig!("()I"), &[])
 }
 
 /// Call a no-arg `SqyreBridge` method that returns a `String`.
@@ -272,11 +251,7 @@ fn wait_shot_gap(min: std::time::Duration) {
 }
 
 fn take_screenshot_once() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("takeScreenshot"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    let result = status::check(code);
+    let result = call_code(jni_str!("takeScreenshot"), jni_sig!("()I"), &[]);
     if result.is_ok() {
         *LAST_SHOT.lock() = Some(Instant::now());
     }
@@ -289,33 +264,6 @@ pub fn request_projection() -> Result<(), AndroidError> {
         env.call_static_method(class, jni_str!("requestProjection"), jni_sig!("()V"), &[])?
             .v()
     })
-}
-
-/// Notification permission dialog shown by [`request_notifications`] and not yet answered.
-static NOTIFICATIONS_PROMPT_OPEN: AtomicBool = AtomicBool::new(false);
-
-/// Show the notification permission dialog (Android 13+). Returns `false` when there was
-/// nothing to ask, so no answer will follow.
-pub fn request_notifications() -> Result<bool, AndroidError> {
-    NOTIFICATIONS_PROMPT_OPEN.store(true, Ordering::Release);
-    let asked = with_bridge(|env, class| {
-        env.call_static_method(
-            class,
-            jni_str!("requestNotifications"),
-            jni_sig!("()Z"),
-            &[],
-        )?
-        .z()
-    });
-    if !matches!(asked, Ok(true)) {
-        NOTIFICATIONS_PROMPT_OPEN.store(false, Ordering::Release);
-    }
-    asked
-}
-
-/// True while the dialog from [`request_notifications`] is still up.
-pub fn notifications_prompt_open() -> bool {
-    NOTIFICATIONS_PROMPT_OPEN.load(Ordering::Acquire)
 }
 
 pub fn accessibility_enabled() -> Result<bool, AndroidError> {
@@ -342,21 +290,6 @@ pub fn open_accessibility_settings() -> Result<(), AndroidError> {
     })
 }
 
-/// Mirror the macro status line into the projection foreground notification, so
-/// progress stays visible in the shade while Sqyre is backgrounded.
-pub fn set_run_status(text: &str) -> Result<(), AndroidError> {
-    with_bridge(|env, class| {
-        let text = env.new_string(text)?;
-        env.call_static_method(
-            class,
-            jni_str!("setRunStatus"),
-            jni_sig!("(Ljava/lang/String;)V"),
-            &[(&text).into()],
-        )?
-        .v()
-    })
-}
-
 /// False when the user blocked Sqyre's notifications, which hides Stop and Continue.
 pub fn notifications_enabled() -> Result<bool, AndroidError> {
     with_bridge(|env, class| {
@@ -368,6 +301,18 @@ pub fn notifications_enabled() -> Result<bool, AndroidError> {
         )?
         .z()
     })
+}
+
+/// Open the system App info screen for `package`.
+///
+/// Android stores a bound program as its package name. The Files app cannot
+/// show another app's install directory, so the program-form folder uses this.
+pub fn open_app_info(package: &str) -> Result<(), AndroidError> {
+    call_code(
+        jni_str!("openAppInfo"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[package],
+    )
 }
 
 pub fn open_notification_settings() -> Result<(), AndroidError> {
@@ -424,25 +369,15 @@ pub fn upsert_overlay(
 }
 
 pub fn remove_overlay(id: &str) -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        let id = env.new_string(id)?;
-        env.call_static_method(
-            class,
-            jni_str!("removeOverlay"),
-            jni_sig!("(Ljava/lang/String;)I"),
-            &[(&id).into()],
-        )?
-        .i()
-    })?;
-    status::check(code)
+    call_code(
+        jni_str!("removeOverlay"),
+        jni_sig!("(Ljava/lang/String;)I"),
+        &[id],
+    )
 }
 
 pub fn clear_overlays() -> Result<(), AndroidError> {
-    let code = with_bridge(|env, class| {
-        env.call_static_method(class, jni_str!("clearOverlays"), jni_sig!("()I"), &[])?
-            .i()
-    })?;
-    status::check(code)
+    call_code(jni_str!("clearOverlays"), jni_sig!("()I"), &[])
 }
 
 /// Real display size in pixels (same space as projection frames and gestures).
@@ -595,18 +530,6 @@ pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnProjectionStopped(
     non_snake_case,
     reason = "JNI symbol names are fixed by the Kotlin class"
 )]
-pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnNotificationsAnswered(
-    _env: EnvUnowned,
-    _class: JClass,
-) {
-    NOTIFICATIONS_PROMPT_OPEN.store(false, Ordering::Release);
-}
-
-#[no_mangle]
-#[allow(
-    non_snake_case,
-    reason = "JNI symbol names are fixed by the Kotlin class"
-)]
 pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnShellVisible(
     _env: EnvUnowned,
     _class: JClass,
@@ -662,7 +585,7 @@ pub extern "system" fn Java_com_sqyre_app_SqyreBridge_nativeOnInsets(
     bottom: jint,
 ) {
     guard("nativeOnInsets", || {
-        insets().set(Insets::from_px(left, top, right, bottom));
+        report_insets(Insets::from_px(left, top, right, bottom));
         Ok(())
     });
 }

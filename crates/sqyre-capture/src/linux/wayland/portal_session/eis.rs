@@ -25,7 +25,7 @@ pub fn portal_input_wait() -> Result<(), AutomationError> {
                 EIS_WAIT_EXHAUSTED.store(false, Ordering::SeqCst);
                 return Ok(());
             }
-            EisWaitDecision::Failed(err) => return Err(AutomationError::Backend(err)),
+            EisWaitDecision::Failed(err) => return Err(AutomationError::Message(err)),
             EisWaitDecision::Poll => thread::sleep(Duration::from_millis(20)),
         }
     }
@@ -87,7 +87,8 @@ pub(super) fn clear_eis_status() {
 }
 
 /// Compositor cursor from ScreenCast `CursorMode::Metadata`, in desktop pixels.
-/// Works over native Wayland surfaces; XQueryPointer does not.
+/// Works over native Wayland surfaces; XQueryPointer does not. `None` while the
+/// capture streams sleep.
 pub fn portal_cursor_position() -> Option<(i32, i32)> {
     *PORTAL_CURSOR.lock()
 }
@@ -103,11 +104,14 @@ pub fn portal_input_last_pos() -> Option<(i32, i32)> {
     *LAST_ABS.lock()
 }
 
-pub fn portal_input_click(button: &str, down: bool) -> Result<(), AutomationError> {
+pub fn portal_input_click(
+    button: sqyre_domain::MouseButton,
+    down: bool,
+) -> Result<(), AutomationError> {
     let code = match button {
-        "right" => BTN_RIGHT,
-        "center" | "middle" => BTN_MIDDLE,
-        _ => BTN_LEFT,
+        sqyre_domain::MouseButton::Left => BTN_LEFT,
+        sqyre_domain::MouseButton::Right => BTN_RIGHT,
+        sqyre_domain::MouseButton::Middle => BTN_MIDDLE,
     };
     let (reseat, reseat_src) = click_reseat();
     let pos = reseat
@@ -167,17 +171,17 @@ pub fn portal_input_key(evdev: u32, down: bool) -> Result<(), AutomationError> {
 
 pub(super) fn send_eis(cmd: EisCmd) -> Result<(), AutomationError> {
     let tx = INPUT_TX.lock().clone().ok_or_else(|| {
-        AutomationError::Backend(
+        AutomationError::Message(
             "desktop control not granted (enable Allow Remote Interaction, then Share)".into(),
         )
     })?;
     tx.send(cmd)
-        .map_err(|_| AutomationError::Backend("portal input thread exited".into()))
+        .map_err(|_| AutomationError::Message("portal input thread exited".into()))
 }
 
 pub(super) fn recv_eis(rx: Receiver<Result<(), AutomationError>>) -> Result<(), AutomationError> {
     rx.recv()
-        .map_err(|_| AutomationError::Backend("portal input reply dropped".into()))?
+        .map_err(|_| AutomationError::Message("portal input reply dropped".into()))?
 }
 
 pub(super) fn dispatch_eis(eis: &mut EisInput, cmd: EisCmd) {

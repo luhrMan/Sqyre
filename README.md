@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="crates/sqyre-app/assets/icons/sqyre.svg" width="120" height="120" alt="Sqyre logo" />
+  <img src="crates/sqyre-theme/assets/sqyre.svg" width="120" height="120" alt="Sqyre logo" />
 </p>
 
 <h1 align="center">Sqyre</h1>
@@ -43,7 +43,6 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 |----------|--------|
 | **Linux** | Shipped on **X11** and **Wayland** (portal ScreenCast / RemoteDesktop + EIS where the session supports them; Permissions settings in-app) |
 | **Windows** | Released `.exe` (GDI capture, window focus, selection outline, hotkeys, tray; no MSI) |
-| **macOS** | Capture/focus and releases not shipped yet |
 | **Android** | Sideload APK (editor + runtime); see [docs/ANDROID.md](docs/ANDROID.md) |
 
 **Stack:** [egui](https://github.com/emilk/egui) · PureCV · [ocrs](https://github.com/robertknight/ocrs).
@@ -56,26 +55,26 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 
 | Category | Actions |
 |----------|---------|
-| **Mouse & keyboard** | Move, click, key, type |
+| **Mouse & keyboard** | Move, press (key or mouse button), scroll, type |
 | **Detection** | Image search (PureCV; multi-variant icons), OCR (ocrs), find pixel — optional wait-until-found |
 | **Variables** | Set (values + expressions), save to file or clipboard |
-| **Control flow** | Loop, while, break/continue, for each row, if |
-| **Wait** | Wait, Pause |
+| **Control flow** | Loop (by count, while a condition holds, or both), break/continue, for each row, for each cell, if |
+| **Wait** | Wait (for a time or until a key), prompt |
 | **Miscellaneous** | Focus window, run macro, navigate select/key |
 
 ### Also in the app
 
-- **Data editor** — programs, items (with icon variants), masks, points, search areas, collections, atlases; Tools tab for Overlay buttons, ScreenCap, and MatchCheck
+- **Data editor** — programs, items (with icon variants), masks, points, search areas (with a grid of cells), atlases, and overlay buttons, plus two tools: Screen Cap and Match Check
 - **Command palette** (`Ctrl+K`) — jump to macros, add actions, open editor tabs
-- **Macro recording** — capture moves, clicks, keys, and waits, then review / copy into a tree
+- **Macro recording** — capture moves, clicks, keys, and waits, then review them and add them to the tree
 - **Hotkeys** — press or release, multiselect tag filter on the macro list (optional while-focused Program tags), chooser when multiple macros share a chord
 - **System tray** — hide / show the main window
 - Zip backups of the data directory; in-app auto-update from GitHub Releases (Linux/Windows)
-- Global delay per macro; runtime variable panel while a macro runs
+- Global, keyboard, and mouse delays per macro; runtime variable panel while a macro runs
 
 ### Screenshots
 
-Assets under `docs/images/` are generated from in-memory egui tests (`make docs-media`).
+`make docs-media` renders the app's screens from in-memory egui tests to `target/audit/`.
 
 | | |
 |---|---|
@@ -93,13 +92,13 @@ Assets under `docs/images/` are generated from in-memory egui tests (`make docs-
 
 1. Download the Linux binary / AppImage / Flatpak, or Windows `sqyre.exe`.
 2. Run the binary.
-3. Create a macro — the root is always a **loop** — add actions from the picker or command palette, then **Run** from the toolbar, a hotkey, or an overlay button.
+3. Create a macro — the root is always a **loop** — add actions from the picker or command palette, then **Run** from the action tree's toolbar, a hotkey, or an overlay button.
 
 **Developers** — open the repo in the **dev container** (Rust and X11 link deps are preinstalled), then:
 
 ```bash
 make            # → ./bin/sqyre (debug)
-make run        # cargo run -p sqyre-app
+make run        # debug build, then bin/sqyre
 ```
 
 > Build in the container; run the Linux binary on a host with a display. See [Developing](docs/DEVELOPING.md) for full setup.
@@ -116,7 +115,7 @@ make run        # cargo run -p sqyre-app
 | Windows `sqyre.exe` | Portable; no MSI installer |
 | Android APK | Sideload build; see [docs/ANDROID.md](docs/ANDROID.md) |
 
-Shipped Linux/Windows builds can check GitHub Releases for updates (Ed25519-signed checksums). Local `0.0.0-dev` builds skip update checks.
+Shipped Linux/Windows builds can check GitHub Releases for updates (Ed25519-signed checksums). Local `-dev` builds skip update checks.
 
 ### From source
 
@@ -136,13 +135,13 @@ make android         # → bin/sqyre-debug.apk (Android devcontainer)
 | Linux binary (default) | `make` / `make sqyre` → `./bin/sqyre` |
 | Run without installing | `make run` |
 | Release binary | `make release` |
-| Windows / macOS | `make windows` · `make macos` (macOS host only) |
+| Windows | `make windows` |
 | AppImage | `make appimage` |
 | Flatpak | `make flatpak` |
 | Android APK | `make android` → `bin/sqyre-debug.apk` |
 | ocrs ONNX models (compile-time embed) | `make ocr-models` |
 
-Override cargo args with `CARGO_FLAGS=...`. Manual host setup (Rust ≥ 1.100.0, clang, X11 libs) is documented in [docs/DEVELOPING.md](docs/DEVELOPING.md) and [docs/RUST.md](docs/RUST.md).
+Override cargo args with `CARGO_FLAGS=...`. Manual host setup (Rust ≥ 1.101.0, clang, X11 libs) is documented in [docs/DEVELOPING.md](docs/DEVELOPING.md) and [docs/RUST.md](docs/RUST.md).
 
 ---
 
@@ -155,9 +154,9 @@ Override cargo args with `CARGO_FLAGS=...`. Manual host setup (Rust ≥ 1.100.0,
 | `~/.sqyre/` | Default data dir (all platforms; under the user home) |
 | `db.yaml` | Macro database |
 | `settings.yaml` | User preferences |
-| `~/.config/sqyre/data_dir` | Optional pointer if you relocate the data directory (Linux/macOS) |
+| `~/.config/sqyre/data_dir` | Only if you moved the data dir: a text file whose first line is its full path (Windows: `%APPDATA%\sqyre\data_dir`) |
 
-Relocate the data dir from **Settings** (or set `sqyre_dir` in `settings.yaml`). The XDG pointer keeps the next launch pointed at the new location.
+Sqyre has no setting for moving the data dir. To move it, quit Sqyre, move the folder, and write its new full path into the `data_dir` file above. Delete that file to go back to `~/.sqyre/`. On Linux the file is under `$XDG_CONFIG_HOME` when that is set.
 
 ### Settings highlights
 
@@ -165,21 +164,21 @@ Most options are edited under **Settings** in the app. Notable areas:
 
 | Area | Purpose |
 |------|---------|
-| Appearance | UI scale, font size, action colors, compact program headers |
-| Recording | Hide app while recording |
-| Safety | Release held inputs when a macro ends; While iteration budget; nested Run Macro depth |
-| Backups | Scheduled zip backups + retention |
-| Updates | Check GitHub Releases on startup |
-| Hotkeys | Tag filters; optional “tags while focused Program” |
-| Permissions (Linux) | Portal ScreenCast / input grants on Wayland |
+| General | Panic key, loop limit, nested Run Macro depth, release held inputs when a macro ends, hotkey tags while a program is focused, diagnostic logging |
+| Action defaults | What new actions of each type start with |
+| Appearance | UI scale, font size, action colors, compact program headers, hide the app during recording |
+| Overlay | How overlay buttons behave, and what new ones look like |
+| Sound | Sound cues and volume |
+| Permissions | What Sqyre may see, control and listen to; portal grants on Wayland |
+| Data | Scheduled zip backups and how many to keep, restore, update checks, start on login |
 
 ### Environment variables
 
 | Variable | Purpose |
 |----------|---------|
 | `SQYRE_OCR_MODELS` | Directory containing `text-detection.onnx` + `text-recognition.onnx` |
-| `SQYRE_DIAG=1` | Write diagnostic timeline to `diag.log` under the data dir |
-| `RELEASE_VERSION` / `VERSION` file | Stamp release builds for auto-update (maintainers) |
+| `SQYRE_DIAG=1` | Write diagnostic timeline to `logs/diag.log` in the data dir |
+| `RELEASE_VERSION` | Stamp release builds for auto-update (maintainers) |
 
 The ocrs ONNX models are embedded into the binary at compile time (`include_bytes!` from `assets/ocr-models/`); `SQYRE_OCR_MODELS` overrides them with a directory containing both files — useful for testing different weights without a rebuild.
 
@@ -192,26 +191,26 @@ The ocrs ONNX models are embedded into the binary at compile time (`include_byte
 1. Launch `./bin/sqyre` (or your release binary).
 2. Create a macro — the root is always a **loop**.
 3. Add child actions from the picker or **Ctrl+K**.
-4. Configure each node in its pinned in-tree editor (coordinates, keys, templates, OCR regions, variables), picking reusable points, search areas, and images from entity pickers.
-5. Run from the toolbar, a **hotkey**, an **overlay button**, or after **recording** a sequence.
+4. Select an action to edit it in the right panel (coordinates, keys, templates, OCR regions, variables), picking reusable points, search areas, and images from entity pickers.
+5. Run from the action tree's toolbar, a **hotkey**, an **overlay button**, or after **recording** a sequence.
 
 ### Control flow
 
 - **Image search**, **OCR**, **find pixel**, and **if** run child steps only when their condition matches.
-- **Loop** / **while** / **for each row** repeat children; **break** / **continue** control those loops.
-- **Esc** stops a running macro; **Esc+Ctrl+Alt+Shift** is the failsafe exit.
+- **Loop** / **for each row** / **for each cell** repeat children; **break** / **continue** control those loops.
+- **Esc** stops a running macro (change the key in **Settings → General**); **Esc+Ctrl+Alt+Shift** is the failsafe, which stops it whatever that key is.
 
 ### Typical workflows
 
 ```text
 # Image-gated click
-Image Search (template) → Click (matched point)
+Image Search (items, search area) → Mouse Move (found point) → Press (left button)
 
 # OCR branch
-OCR (region, pattern) → If match → Type / Key
+OCR (search area, target text) → Type / Press when the text is found
 
 # Data-driven loop
-For each row (table) → Move / Click using row variables
+For each row (table) → Mouse Move / Press using row variables
 ```
 
 ## 🧪 Running tests
@@ -222,7 +221,7 @@ make check                # fmt --check + clippy (-D warnings) + cargo deny
 make smoke                # debug bin/sqyre --version (no display)
 make coverage             # llvm-cov HTML + lcov under target/coverage/
 make coverage-floors      # line-% gates for pure crates
-make docs-media           # regenerate docs/images/ screenshots
+make docs-media           # render the app's screens to target/audit/
 make bench                # criterion (local only; not CI)
 ```
 
@@ -236,10 +235,10 @@ Sqyre drives mouse, keyboard, and screen capture on your machine. Treat macros a
 
 **Built-in safeguards**
 
-- **Failsafe** — Esc stops a run; Esc+Ctrl+Alt+Shift exits
+- **Failsafe** — Esc stops a run, or the panic key you chose; Esc+Ctrl+Alt+Shift always does
 - **Held-input release** — optionally release keys/buttons still held when a macro ends
-- **Loop budgets** — configurable While iteration cap and nested Run Macro depth
-- **Path confinement** — file save / load actions resolve under the data directory (no arbitrary path escape via `..` / symlinks)
+- **Loop budgets** — configurable limit on loop passes and on nested Run Macro depth
+- **Path confinement** — file save / load actions stay inside the variables folder of the data directory (`..`, absolute paths, and links out of it are refused)
 - **Updates** — release checksums are Ed25519-signed; the client verifies `SHA256SUMS.sig` before trusting hashes (fail-closed if the public key is unconfigured)
 - **Linux portals** — Wayland capture/input use desktop portals; grant or revoke from **Settings → Permissions**
 
@@ -266,12 +265,10 @@ Contributions are welcome. A practical path:
 
 Helpful docs:
 
-- [Image Search](docs/IMAGE_SEARCH.md) — collections, variants, cell occupation
+- [Image Search](docs/IMAGE_SEARCH.md) — items, search areas and cells, icon variants, waiting
 - [Developing](docs/DEVELOPING.md) — build, CI, packaging, coverage
 - [Rust workspace](docs/RUST.md) — crate map
 - [Documentation index](docs/README.md)
-
-Pre-push hooks ([lefthook](https://lefthook.dev)): the devcontainer image includes the binary and runs `lefthook install` on attach (`make check` pieces + flatpak cargo-sources sync). On the host, install lefthook then `lefthook install`.
 
 ---
 

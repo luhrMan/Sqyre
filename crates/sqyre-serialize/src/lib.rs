@@ -1,36 +1,61 @@
-//! Encode/decode macros and actions via typed serde on domain types.
-//!
-//! Public map/YAML helpers wrap `serde_yaml::{to_value,from_value}` so
-//! clipboard, undo, and persist keep the same API.
+//! Macros, actions and programs to and from YAML, by typed serde on the
+//! domain types: `db.yaml` entries, macro documents and the clipboard.
 
-mod action;
+#![forbid(unsafe_code)]
+
 mod macro_codec;
+mod macro_yaml;
+mod program_codec;
+mod wire_check;
 mod yaml_guard;
 
-pub use action::{action_from_map, action_to_map, action_to_map_with_uid};
 pub use macro_codec::{
-    decode_macro_from_map, decode_macro_from_yaml, encode_macro_to_map, encode_macro_to_yaml,
-    MAX_MACRO_YAML_BYTES,
+    decode_actions, decode_macro_document, decode_macro_from_map, encode_actions,
+    encode_macro_document, encode_macro_to_map,
+};
+pub use macro_yaml::{prepare_macro_yaml, MacroYamlError};
+pub use program_codec::{decode_program_from_map, encode_program_to_map};
+pub use wire_check::{
+    report_macro_entry_schema, report_program_entry_schema, WireFault, WireProblem,
+    YamlValidateReport,
 };
 pub use yaml_guard::check_yaml_safety;
 
-use serde_yaml::Value;
-use sqyre_domain::WIRE_TYPE_KEYS;
+use serde_yaml::{Mapping, Value};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum SerializeError {
+    /// A fixed message; text that varies is a variant of its own.
     #[error("{0}")]
-    Message(String),
+    Message(&'static str),
+    #[error("yaml nesting too deep (max {MAX_YAML_NESTING_DEPTH})")]
+    TooDeep,
+    /// Text over the size limit, refused before parsing.
+    #[error(
+        "macro yaml too large ({len} bytes; max {})",
+        macro_codec::MAX_YAML_BYTES
+    )]
+    TooLarge { len: usize },
+    #[error("root must be a loop")]
+    RootNotALoop,
+    #[error("a macro document names its macro under \"name\"")]
+    NoName,
+    #[error("expected mapping, got {got:?}")]
+    NotAMapping { got: Value },
+    #[error("yaml parse error: {0}")]
+    Parse(#[from] libyaml_safer::Error),
     #[error(transparent)]
     Yaml(#[from] serde_yaml::Error),
 }
 
 pub type Result<T> = std::result::Result<T, SerializeError>;
 
-impl SerializeError {
-    pub fn msg(s: impl Into<String>) -> Self {
-        Self::Message(s.into())
+/// `value` as the mapping it must be.
+fn mapping(value: Value) -> Result<Mapping> {
+    match value {
+        Value::Mapping(m) => Ok(m),
+        got => Err(SerializeError::NotAMapping { got }),
     }
 }
 
@@ -43,9 +68,7 @@ pub const MAX_YAML_NESTING_DEPTH: usize = 64;
 pub fn check_yaml_nesting_depth(value: &Value) -> Result<()> {
     fn walk(v: &Value, depth: usize) -> Result<()> {
         if depth > MAX_YAML_NESTING_DEPTH {
-            return Err(SerializeError::msg(format!(
-                "yaml nesting too deep (max {MAX_YAML_NESTING_DEPTH})"
-            )));
+            return Err(SerializeError::TooDeep);
         }
         match v {
             Value::Mapping(m) => {
@@ -63,32 +86,4 @@ pub fn check_yaml_nesting_depth(value: &Value) -> Result<()> {
         Ok(())
     }
     walk(value, 0)
-}
-
-/// Reject unknown wire `type` keys under an action tree before serde
-/// (untagged enums can otherwise mis-decode into the wrong variant, or
-/// serde's error text can leak internal shapes rather than naming the
-/// action). Shared by [`action::action_from_map`] and
-/// [`macro_codec::decode_macro_from_map`].
-pub(crate) fn validate_action_type_keys(value: &Value) -> Result<()> {
-    let mapping = value
-        .as_mapping()
-        .ok_or_else(|| SerializeError::msg("expected mapping for action"))?;
-    let type_key = mapping
-        .get(Value::String("type".into()))
-        .and_then(|v| v.as_str())
-        .ok_or_else(|| SerializeError::msg("action missing type"))?;
-    if !WIRE_TYPE_KEYS.contains(&type_key) {
-        return Err(SerializeError::msg(format!(
-            "unknown action type {type_key:?}"
-        )));
-    }
-    for child_key in ["subactions", "elseactions"] {
-        if let Some(Value::Sequence(seq)) = mapping.get(Value::String(child_key.into())) {
-            for child in seq {
-                validate_action_type_keys(child)?;
-            }
-        }
-    }
-    Ok(())
 }

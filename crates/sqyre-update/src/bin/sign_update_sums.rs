@@ -21,7 +21,7 @@ fn main() -> ExitCode {
         eprintln!("usage: sign-update-sums <version> <SHA256SUMS>");
         return ExitCode::from(2);
     };
-    let version = sqyre_update::strip_tag_prefix(version.trim());
+    let version = sqyre_update::strip_v(version.trim());
     let Ok(key_hex) = env::var("SQYRE_UPDATE_SIGNING_KEY") else {
         eprintln!("SQYRE_UPDATE_SIGNING_KEY is not set");
         return ExitCode::from(1);

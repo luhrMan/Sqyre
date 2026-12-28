@@ -1,0 +1,211 @@
+# Layout: theme scales and sections
+
+## Story
+
+Every space, size, colour, stroke, radius and text style comes from the theme, so the same kind of thing looks the same on every surface; and every page titles its blocks of content one way, with the common path first.
+
+## Rules
+
+### Theme
+
+- Every pad, gap, margin and fixed size is a step of the theme's spacing or size scale, and every colour, stroke, radius and text style is the theme's. Only the theme makes them; no surface writes one as a number. The theme sets egui's style from them once, so egui's own widgets already follow it.
+- The spacing density is compact, normal, or spacious. The zero step stays zero. Every other space step is that density's one gap: compact 2 pt, normal 4 pt, spacious 6 pt. Horizontal and vertical gaps are the same value. A panel, window, menu and card keeps that gap around what it holds. A panel's bottom is the zero step, so its foot meets the window.
+- A checkbox's check and a group's open/closed arrow are one mark size, 12 pt in the 18 pt icon square, at every spacing density.
+- Two surfaces that show the same kind of thing use the same step. A new kind of thing is a new named step.
+- A number that is not a size or a space (a zoom, a rate, a hold time) has its own unit, so it can never be used as one.
+- Pills are one look: summary pills, tag chips, `+N` markers and label chips share one radius and padding; a variable chip inside a pill is the one smaller pill. A pill is filled with the accent colour, or a tag filter's with its green or red, solid, with text that reads on it; a variable chip inside has its own darker fill, one for a known variable and the warning's for an unknown one.
+
+### Buttons and button areas
+
+- The split S on a number ([fields.md](fields.md)) is part of its editor, not a button beside it: one column at the mark size, as tall as the editor.
+- Every button is icon-only and one widget; all but the toolbar's Sqyre shield are one size, three quarters of the height of a text box or list row, whose centre it shares: no text is drawn on a button, because its words live in its accessible name and hover tooltip. A button that deletes or clears is danger-red; one that adds or creates is success-green; every other button is neutral, but for a Save that glows and Run that is green while it can be pressed. A button that records is one filled danger-red circle. The tint is the widget's, from the button's kind — a call site never picks a presentation.
+- The Sqyre shield is the one larger button: its icon is 22 pt, where a list's or a field's is 18 pt and any other button's 13.5 pt.
+- A button that saves glows while there is something to save: its icon is yellow, with a yellow halo that stays inside the button, whatever the accent colour. It stands still.
+- Run is green while it can be pressed: its play icon uses the start green. While it cannot, it is gray like any other disabled button.
+- Every panel, form and area has its own button area: the toolbar holds navigation (page tabs, palette, panel toggles) with Undo and Redo in spaced clusters and stays in view; a panel's view switches sit in a pinned foot strip at the panel's bottom, in view while its list scrolls (the Data Editor's tabs scroll sideways in a panel too narrow for them, [shell.md](shell.md)); a form's Save (and the form's own extra actions) sit in a pinned foot strip at the form panel's bottom, or under a popup's form; the action tree's Run, Add action, Record, Delays, Hotkey and Tags sit in the centre panel's pinned foot. Buttons are never left at the end of scrolling content where scrolling hides them.
+- Where the system draws over the window's edges (Android's status and navigation bars, its keyboard while that is open, and a display's cutout), everything Sqyre shows keeps clear of them, and the panels' background reaches the window's edges behind them. Where it covers nothing, as on a desktop, the panels have the whole window.
+- When the room a field scrolls in changes while it is typed in, as when Android's keyboard opens or closes or the phone is turned, the field keeps the keyboard and scrolls into view; an editor taller than the room shows its text cursor. Scrolling the field out of sight does not close the keyboard.
+- An on-screen keyboard that covers more than a quarter of a window wider than it is tall, as on a phone held sideways, leaves the page too little height. The page then keeps its height under the keyboard and slides up only as far as it takes to show the field being typed in, or its text cursor when the field is taller than the room; it is back in its place when the keyboard closes. While the page is touched it stays where it is, and the next key shows the field again. Upright, the whole page fits above the keyboard and nothing slides.
+- An open side panel takes 15 to 40 percent of the window's width, so the middle always has at least 20 percent. Only the user sets its width: what it holds, wide or narrow, never does. The right panel starts 300 pt wide, within those shares, so a form's names fit beside their values.
+- On an Android screen held upright one panel shows at a time, as wide as the window: the side panel opened last, or the middle with both closed. Selecting something in the left panel, or renaming something whose name shows in another panel, closes that panel, so what was selected or renamed shows. A question that rename asks stays up. Held sideways, the panels stand side by side again at the widths they had.
+- On Android a press up to 12 pt beside a button or a field is that button's or field's, the nearest one's; elsewhere it is 5 pt.
+- The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
+- Clusters in one area and the buttons within a cluster sit at the density's one gap.
+
+### Form alignment
+
+- A form's field is its icon, its name, a colon, then its value in one bordered pair. The colons of a form stand at one x, set by its longest name, and so the values start at one x, in every section and under Advanced, open or closed; fields shown around the form, as the panic key in Settings, share it. Each field has its own line. The icon shows what the field does; fields that mean the same thing share one across forms, and two fields of one section never do. The field's name is the icon's accessible name, and its name and help are the tooltip of both. A nested group's name stays a text heading above its card.
+- In a panel with too little room, a name takes a second line and is cut short after that. A value that does not fit beside the column even then stands on the line under its own name, and the form's other values stay beside theirs. How much room a value needs is what its own kind can hold, with the buttons it has.
+- Some fields show their icon alone, inside the pair at its left, with the name only on the tooltip: a search field, the fields of an entry in a rows block, a search area's edges and a point's X and Y, and the fields of a toolbar popup.
+- Fields shown by icon alone stand on narrow columns of one width, a theme size, from the same left edge; there are as many as the panel has room for, down to one. A field with a short value (a number, a checkbox, a choice, a colour, a key, a monitor) stands beside the ones around it, on as few columns as hold the widest it can get: three for a checkbox, four for most numbers, six for a colour in Settings and seven for any other. Its pair fills those columns, so pairs on a row are one gap apart and their edges line up from row to row. A problem mark takes its room from a text box, which scrolls; any other field takes a column more while it has one, so no form keeps room for marks it does not show. A field whose value may be long (text, a reference, a coordinate, tags), or which shows more below itself (a list, a nested group, a switch with fields of its own), has the whole row. Fields keep their order.
+- How many columns a field takes follows from what it can hold, not from what it holds now, so typing in one moves no other. Only a number that nothing bounds, or one stored out of its range, takes more once it is wider than its columns.
+- The entries of a rows block stand one below the other. The fields of one entry follow each other on that entry's line, beside its remove button, and a field with no room left there starts the next line.
+- A hairline separator stands between a pair's leading icon and its editor, in the frame's own colour, with the density's one gap on each side. An icon that belongs to the value (a program's or an item's saved icon) sits on the editor's side, and a pair with no icon inside has no separator.
+- A pair is only as tall as a control and its frame's two lines: the control has its own padding, so the frame adds none above or below it, and the separator reaches the frame at both ends. At the sides the frame keeps the density's one gap.
+- An editor with trailing icon buttons (a reference's picker, a coordinate's picker, a colour's picker and sample pin, a key's record, a row's remove) keeps those icons inside the same pair, the editor frameless. Inside a pair, the icon, the editor and its buttons sit at the density's one gap, and the editor's text is centred in the editor.
+- A field that has the whole row is only as wide as what it shows. Its one-line entry box is as wide as its text, or its hint while empty, from the theme's smallest editor up to its widest or the space the row has, and grows and shrinks as its text does; past that its text scrolls. A search field, and the box a prompt asks its question with, keep one width instead, so typing never moves what stands around them.
+- A field that shows several pairs leads them with its icon and name on the same row, and those that wrap stay under the first. A rows block and a nested action stand under their icon and name instead, with the form's whole width. Each of those pairs still holds its own controls; the field icon is not repeated inside them.
+- A search field is the same bordered pair: the magnifier inside at the left, then the separator, the clear button inside at the right in a slot that is always reserved, so typing or clearing never resizes the field (see [lists.md](lists.md)). The search row is only as tall as that pair, and it stays that tall.
+- Controls on one row share one vertical centre, a field's icon with its editor included. A field that shows several pairs stacks those pairs, or wraps whole pairs onto the next row; each pair on a row shares that centre.
+
+### Sections
+
+- A section of a page or panel has a bold body-size title; a group inside a section has a bold small title. No other heading size titles a section; the large title is only for what a prompt asks.
+- A problem mark is one warning triangle at the icon size, red for an error and orange for a warning. It stands beside what it marks, in the same row: after a field's pair, a list row or an action's pills, and beside the icon of a field that holds a list. It is never part of the text, pair or highlight it marks. Its tooltip and accessible name give each problem, errors first; several problems share one mark, in the colour of the worst.
+- A section's count shows as a weak `(n)` after its title, its help is a tooltip on the title, and its actions sit at the right end of the title row.
+- A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
+- The name of what a form edits, where the form has a field for it, is its first field: an action's stands above Disabled and Else.
+- A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach. What a page or panel holds is laid out to its width first, wrapping where it can; only what cannot get that narrow scrolls sideways.
+- Whatever scrolls also scrolls by dragging it with the mouse or a finger: it follows, slides on when let go while moving, and springs back when pulled past its end. A drag that begins on a button or a row presses and selects nothing. What has a drag of its own keeps it: a grip, text being selected, a number, a preview image, a grid of cells, a panel's edge.
+- A vertical scrollbar stands on the edge of the panel, popup or window it scrolls, in the padding beside the content, so it covers none of the content until it is pointed at. A horizontal scrollbar at the bottom of a panel, popup or window stands on that container's bottom edge the same way, including a panel's foot at the window's bottom.
+- A framed group is one card; nothing frames a group any other way. A card may take the colour of what it groups (a tag filter's items).
+- A preview image has a hairline border around what shows of it, so its edges are plain at every zoom. This holds wherever one shows: a form, a tool, a place's screen, a log, an icon grid or a tooltip. An icon beside a name has none.
+- A preview of an icon or a mask in a form or a tooltip is no larger than a cell of the item grid, on its longer side; a smaller one is enlarged to that. A picture of the screen (a search area, a log, a tool) is shown larger, and so is the mask editor.
+- While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.
+- A card is as wide as what it holds, never as the space around it, so a popup or prompt that holds one is only as large as its contents too, and grows and shrinks with them.
+- Everything that loads or that Sqyre waits for shows the Sqyre S that animates in the shield while a macro runs ([shell.md](shell.md)), in the accent colour, beside words for what is under way: the window list, the permissions, looking for or installing an update, a backup, the dialogs for a backup, a folder or an icon image, Screen Cap's picture, Match Check's first look and a canvas's or a place tooltip's look at its monitor (the tooltip shows the S alone, in its picture's corner). No other loading mark is used. Looks that only replace a picture that shows are not marked.
+- Common controls come first. Rarely needed ones sit in one Advanced group, collapsed by default and never inside another collapsed group. The fields a switch turns on, as Show when found's, are a form of their own, with their own Advanced group.
+- An Advanced group's title counts the fields in it that a new one has otherwise, as "Advanced (2 changed)", and none when there are none. A new one is as Settings has it: its type's default in Action defaults, or a new overlay button's look and time between looks. Changing those can change the count on what was made before. The forms in Action defaults compare with a blank action. Fields the form hides as unused are not counted. In Settings the advanced settings are in the right panel, with no title or count.
+- A section with fields on both sides shows its title on both, once each.
+
+## Examples
+
+- the one where something loads → the S and what is under way show, and the S keeps moving
+  `Test: crates/sqyre-ui/src/test.rs::spinner_shows_and_keeps_repainting`
+- the one where updates are looked for → that is under way until it ends
+  `Test: crates/sqyre-app/src/updates/tests.rs::looking_for_updates_is_under_way_until_it_ends`
+- the one where Screen Cap saves its picture, then takes another → it says which is under way
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::screen_cap_says_what_is_under_way`
+- the one where Match Check looks, then looks again → only the first look is marked
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::match_check_says_only_of_its_first_look_that_it_is_under_way`
+- the one where a form is clean, then edited, with a blue accent → Save does not glow, then glows yellow
+  `Test: crates/sqyre-ui/src/widgets/button.rs::save_glows_yellow_only_while_it_can_save`
+- the one where Run can be pressed, then cannot → its play icon is green, then gray
+  `Test: crates/sqyre-ui/src/widgets/button.rs::run_is_green_only_while_it_can_run`
+- the one where theme steps are measured as points → each step of the spacing, size and radius scales converts to its one point value, and steps add and subtract as points
+  `Test: crates/sqyre-ui/src/widgets/drawn.rs::points_convert_theme_steps_and_arithmetic`
+- the one where spacing density is compact, normal, then spacious → the zero step stays zero, and every other space step is 2 pt, then 4 pt, then 6 pt
+  `Test: crates/sqyre-theme/src/scale.rs::density_remaps_every_positive_space_step_to_one_gap`
+- the one where a pill and the variable chips inside it are drawn → each one's text reads on its fill, and the pill stands off the panel
+  `Test: crates/sqyre-theme/src/palette.rs::pills_and_their_chips_read`
+- the one where a pill is drawn → its text renders at the pill's measured size, neither wider nor narrower than the text needs
+  `Test: crates/sqyre-ui/src/test.rs::pill_renders_its_text_at_a_measured_size`
+- the one where a form holds common fields beside a rarely needed one → the common fields show first, the rare one sits collapsed under Advanced below them until Advanced is opened
+  `Test: crates/sqyre-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
+- the one where a new Image Search's Advanced is opened, and its Blur and Match scale are changed and put back → its title counts 1, then 2, then none, and it stays open throughout
+  `Test: crates/sqyre-ui/src/test.rs::advanced_counts_the_fields_changed_from_a_new_value`
+- the one where an action of each type is new → none of its advanced fields counts as changed, Navigate Select's variables included
+  `Test: crates/sqyre-domain/src/action/fields.rs::an_advanced_field_is_changed_when_a_blank_has_it_otherwise`
+- the one where Image Search's default is given another Blur, one is added, and the default is reset → the default's form counts 1, the added one none, then 1 after the reset
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::advanced_counts_against_the_default_of_the_type`
+- the one where Settings gives new overlay buttons another corner radius and time between looks, and a button is made and shown when found → neither Advanced group counts any, until the radius in Settings changes again
+  `Test: crates/sqyre-app/src/overlay/tests.rs::a_new_buttons_advanced_counts_against_the_settings_look`
+- the one where every action type's form is shown → each section's title shows once over its common fields, and once over those under Advanced
+  `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
+- the one where the form of every action type is shown → an action that has a name shows it once, above Disabled, Add else and every other field
+  `Test: crates/sqyre-ui/src/test.rs::an_actions_name_is_the_first_field_of_its_form`
+- the one where a popup holds a section's card, a long tag is typed in it, then erased → the popup is wider than the entry box only by its padding, grows with the box, and shrinks back
+  `Test: crates/sqyre-ui/src/test.rs::a_popup_is_as_wide_as_the_card_it_holds`
+- the one where a long row and a field being typed in gain a warning, then an error → each has one mark after it on the same centre, the row's label cut short before it, and the field keeps the keyboard
+  `Test: crates/sqyre-ui/src/test.rs::a_problem_mark_stands_beside_its_row_and_field_and_keeps_focus`
+- the one where a warning and an error share a place → one error mark says both, the error first, each once
+  `Test: crates/sqyre-ui/src/problem.rs::a_mark_takes_the_worst_severity_and_says_each_problem_once`
+- the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row
+  `Test: crates/sqyre-ui/src/test.rs::section_heading_shows_count_help_and_actions`
+- the one where buttons of every kind and form are drawn → glyph and painted buttons, neutral, danger and create alike, measure one same box
+  `Test: crates/sqyre-ui/src/widgets/button.rs::every_icon_button_is_the_same_size`
+  `Test: crates/sqyre-ui/src/widgets/button.rs::kinds_tint_distinctly`
+- the one where a button and the Sqyre shield are drawn at compact, normal, then spacious spacing → the button is three quarters of a control's height each time, and the shield's button is taller than a control
+  `Test: crates/sqyre-ui/src/widgets/button.rs::buttons_are_smaller_than_a_control_and_the_brand_is_larger`
+- the one where spacing is installed → the style's horizontal and vertical gaps are the density's one gap, control height and scrollbar widths are the theme steps, and the scrollbar is thin with no outer gap
+  `Test: crates/sqyre-ui/src/shell.rs::spacing_comes_from_theme_steps`
+- the one where a text too long for it is shown in each side panel, the middle, a window and a popup → its scrollbar stands on that container's right edge
+  `Test: crates/sqyre-ui/src/test.rs::a_scrollbar_stands_on_its_containers_edge`
+- the one where a row too wide for its panel stands in the panel's foot → its horizontal scrollbar stands on the window's bottom edge
+  `Test: crates/sqyre-ui/src/test.rs::a_horizontal_scrollbar_stands_on_the_windows_bottom`
+  `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
+- the one where spacing density is compact, normal, then spacious → the check and the open/closed arrow keep the one mark size
+  `Test: crates/sqyre-ui/src/shell.rs::icon_marks_keep_their_size_at_every_density`
+- the one where a form's editor rows are measured → the pairs that begin two sections start at the same x, each field's icon stands before its pair, and the icon shares its editor's vertical centre
+  `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
+- the one where every action's and program entity's form is shown in a narrow, a middling and a wide panel → the values of the fields that show their names start at one x, those shown by icon alone start on columns, all stay in the panel, and no pair reaches into another
+  `Test: crates/sqyre-ui/src/test.rs::a_forms_values_start_at_one_x_at_every_width`
+- the one where Image Search's form is shown in a panel 180 wide → Search area's value stands on the line under its name, and Tolerance's and Blur's stay beside theirs
+  `Test: crates/sqyre-ui/src/test.rs::a_value_with_no_room_beside_its_name_stands_under_it`
+- the one where every form, its choices at their widest, is shown in a panel 290 wide → only Image Search's Method, "Difference (lower is better)", stands under its name
+  `Test: crates/sqyre-ui/src/test.rs::only_a_value_too_wide_for_its_panel_stands_under_its_name`
+- the one where a search area's four edges are shown 200, 260, then 600 wide → they take four rows, two rows, then one, in the same order, and pairs on a row are one gap apart
+  `Test: crates/sqyre-ui/src/test.rs::a_wider_panel_puts_more_small_fields_on_a_row`
+- the one where a long expression is typed in a search area's Left → its box stays in its columns and scrolls, and no other field moves
+  `Test: crates/sqyre-ui/src/test.rs::typing_in_a_small_field_moves_no_other`
+- the one where a search area's Left gains an error → its pair narrows, the mark stands between it and Top, and Top stays where it was
+  `Test: crates/sqyre-ui/src/test.rs::a_problem_mark_fits_in_its_fields_columns`
+- the one where Image Search's Tolerance gains an error → its pair keeps its width, the mark stands after it, and Blur stays where it was
+  `Test: crates/sqyre-ui/src/test.rs::a_marked_number_keeps_its_width_and_moves_no_other`
+- the one where a popup holds the three delays → they stand side by side on one row, frame after frame
+  `Test: crates/sqyre-ui/src/test.rs::a_popups_fields_keep_their_columns`
+- the one where every action's, macro's and program entity's form is listed → each field has an icon, and no two in one section share it  
+  `Test: crates/sqyre-ui/src/test.rs::every_form_field_has_its_own_icon`
+- the one where every Settings section is listed → each field has an icon, and no two under one heading share it  
+  `Test: crates/sqyre-app/src/settings/tests.rs::every_setting_has_its_own_icon`
+- the one where a search area's Left and a search field are drawn → one separator stands between each one's icon and its editor, one density gap from the editor
+  `Test: crates/sqyre-ui/src/test.rs::a_separator_stands_between_a_pairs_icon_and_its_editor`
+- the one where every action type, a macro's settings and an Image Search with three items are shown → each field's editor and its trailing remove share one vertical centre, and a keys field's pairs share that centre
+  `Test: crates/sqyre-ui/src/test.rs::every_field_kinds_row_controls_share_one_centre`
+- the one where a search field is typed into → the field keeps its width when Clear appears, and Clear stands inside the field at its right edge
+  `Test: crates/sqyre-ui/src/test.rs::search_field_width_is_stable_and_clear_sits_inside`
+- the one where a search field holds a query → the editor and Clear share one vertical centre, and the gap between them is the density's one gap
+  `Test: crates/sqyre-ui/src/test.rs::search_field_centres_its_row_and_uses_the_small_gap`
+- the one where a search row has stood for several frames → the row is only as tall as the search pair, and that height stays put
+  `Test: crates/sqyre-ui/src/test.rs::search_row_stays_as_tall_as_its_pair`
+- the one where an entry box is empty, then holds a short text, a longer one, and one longer than the widest editor → it stands at the smallest editor's width, then as wide as its text, then at the widest editor's width
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::an_entry_box_is_as_wide_as_its_text`
+- the one where a pair is drawn at compact, normal, then spacious density → it is 24, 28, then 32 pt tall, a control and the frame's two lines
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::a_pair_is_a_control_and_its_frame_lines_tall`
+- the one where a pair's editor holds text → the text sits at the editor's vertical centre
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::a_pair_editors_text_sits_at_its_vertical_centre`
+- the one where a long list stands in its panel → the panel's view-switch tabs still render at the panel's bottom, pinned in its foot
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::panel_foot_tabs_stay_visible_with_a_long_list`
+- the one where the left, centre and right panels each have a foot strip → the three separators stand at one height and meet at the panel edges, crossing the whole window
+  `Test: crates/sqyre-ui/src/layout/mod.rs::panel_feet_share_one_line_across_the_window`
+- the one where the system covers part of all four edges of a zoomed window → the toolbar and panels fill what is clear, and one background fills the window behind them
+  `Test: crates/sqyre-ui/src/shell.rs::a_page_keeps_clear_of_the_edges_the_system_covers`
+- the one where the system covers no edge → the window is painted as if nothing had been asked
+  `Test: crates/sqyre-ui/src/shell.rs::a_window_with_no_covered_edges_is_painted_as_before`
+- the one where a keyboard, then a taller one, opens over a text, a number and a many-line field being typed in, and closes again → each scrolls clear of it, the many-line one at least with its cursor, keeps the focus all the while, and is back where it was
+  `Test: crates/sqyre-ui/src/shell.rs::an_editor_stays_in_view_when_the_keyboard_covers_it`
+- the one where a field low in a form is typed in while a keyboard opens over a wide window, a navigation bar covers its edge, or a keyboard opens over a tall one → only in the first does the toolbar slide up out of the way, and each time the field is in view; there, dragging the form leaves the page where it is, the next key shows the field again, and closing the keyboard puts the toolbar back
+  `Test: crates/sqyre-ui/src/shell.rs::the_page_slides_up_to_what_is_typed_in_when_the_keyboard_leaves_no_room`
+- the one where a phone is held upright, a view tab is pressed, an action is selected, and each panel's toggle is pressed → the list fills the window first, then the view, then the action's form, then the list and the form in turn, never two at once
+  `Test: crates/sqyre-app/src/tests.rs::a_phone_held_upright_shows_one_panel_at_a_time`
+- the one where a phone is held upright and Rename is picked for a program in the list, then for an item in the middle → the program's form fills the window, then the item's form; a question the rename asks stays up
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::rename_on_an_upright_phone_shows_the_panel_with_the_name`
+- the one where a finger lands 8 pt beside a button, on Android and elsewhere → on Android the button is pressed, elsewhere nothing is
+  `Test: crates/sqyre-ui/src/test.rs::a_finger_beside_a_button_presses_it`
+- the one where each side panel's edge is dragged across a wide window, then the window is made narrower → the panels go from 15 to 40 percent of it and stop, and the middle keeps 20 percent at either width
+  `Test: crates/sqyre-ui/src/layout/mod.rs::side_panels_keep_to_their_share_of_the_window`
+- the one where the side panels hold something wider than the window, then something narrow → both keep their width  
+  `Test: crates/sqyre-ui/src/layout/mod.rs::contents_too_wide_for_a_side_panel_leave_its_width_alone`
+- the one where a Prompt with three questions is shown in a narrow, a middling and a wide panel → the questions stand one below the other, each on three lines, then two, then one, and no field leaves the panel  
+  `Test: crates/sqyre-ui/src/test.rs::the_entries_of_a_rows_block_wrap_inside_the_panel`
+- the one where a panel holds something three times its width, and the wheel is turned sideways over it → it scrolls sideways; something that fits does not  
+  `Test: crates/sqyre-ui/src/test.rs::only_content_too_wide_for_its_panel_scrolls_sideways`
+- the one where a row fills its panel, and a form fills its panel, on a display whose scale is not a whole number → neither shows a horizontal scrollbar; a row wider than the panel still does  
+  `Test: crates/sqyre-ui/src/test.rs::a_fitting_panel_shows_no_horizontal_bar_at_a_fractional_scale`
+- the one where a form and a row of tabs too wide for its panel are dragged with the mouse, the tabs from on a tab → each follows the mouse, and no tab opens
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_mouse_drags_a_form_and_the_tabs`
+- the one where a preview image is smaller than its box, then zoomed past it → the border goes around the image, then around the box
+  `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_is_bordered_at_every_zoom`
+- the one where a 32×32 icon, a 128×256 icon and a 720×540 search area picture show in a tooltip and a form → each icon stops at a grid cell's size, keeping its proportions, and the picture keeps its larger box
+  `Test: crates/sqyre-ui/src/widgets/image_view.rs::an_icons_preview_is_no_larger_than_a_grid_cell`
+- the one where a place's preview has no picture of its screen yet, then has one → it has one border either way
+  `Test: crates/sqyre-ui/src/widgets/coord.rs::a_place_preview_is_bordered`
+- the one where a zoomed preview is dragged with the left button, the middle one, then the right one → it follows the first two alike and stays put for the third
+  `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_zoomed_preview_is_dragged_with_the_left_or_middle_button`
+- the one where a bounded editor stands in an auto-sized window or modal → its width settles instead of drifting frame after frame
+  `Test: crates/sqyre-ui/src/widgets/text_edit.rs::bounded_editors_settle_in_auto_sized_containers`
+
+## Out of scope
+
+- Which surfaces exist and how they close (see [surfaces.md](surfaces.md))
+- A filter opening Advanced when it matches a setting (see [lists.md](lists.md))

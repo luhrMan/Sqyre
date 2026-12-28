@@ -2,19 +2,11 @@ use crate::image::ImageBuf;
 use parking_lot::Mutex;
 use rayon::prelude::*;
 use rustfft::num_complex::Complex;
-use rustfft::FftPlanner;
-use sqyre_domain::MatchMethod;
+use rustfft::{FftDirection, FftPlanner};
+use sqyre_domain::{MatchMap, MatchMethod};
 use std::collections::HashMap;
 use std::sync::Arc;
 use thiserror::Error;
-
-/// Correlation result map: size `(W−w+1)×(H−h+1)`, row-major `f32`.
-#[derive(Clone, Debug)]
-pub struct MatchMap {
-    pub width: usize,
-    pub height: usize,
-    pub scores: Vec<f32>,
-}
 
 #[derive(Debug, Error)]
 pub enum MatchError {
@@ -30,7 +22,7 @@ pub enum MatchError {
     #[error("mask length {got} does not match template area {want}")]
     MaskSize { got: usize, want: usize },
     #[error("blur failed: {0}")]
-    Blur(String),
+    Message(String),
     #[error("empty image")]
     Empty,
 }
@@ -45,7 +37,7 @@ const FFT_DIRECT_COST_THRESHOLD: u64 = 4_000_000;
 /// so hot match paths stay serial when this returns true. Callers that are not
 /// already on the pool (single-variant / unit tests) still get row parallelism.
 #[inline]
-fn on_rayon_worker() -> bool {
+pub(crate) fn on_rayon_worker() -> bool {
     rayon::current_thread_index().is_some()
 }
 
@@ -59,7 +51,7 @@ pub fn match_template(
     mask: Option<&[u8]>,
     method: MatchMethod,
 ) -> Result<MatchMap, MatchError> {
-    let mask_bits = prep_mask(template.width, template.height, mask)?;
+    let mask_bits = prep_mask(template.width(), template.height(), mask)?;
     let prepared = prepare_template_from_mask_bits(template, &mask_bits, method);
     run_match(search, template, &prepared, None)
 }
@@ -92,7 +84,7 @@ fn prepare_template_from_mask_bits(
     mask_bits: &[bool],
     method: MatchMethod,
 ) -> PreparedTemplate {
-    let ch = template.channels;
+    let ch = template.channels();
     let (sparse, n, t_energy) = build_sparse_template(template, mask_bits, ch, method);
     let full_mask = mask_bits.iter().all(|&b| b);
     PreparedTemplate {
@@ -111,7 +103,7 @@ pub fn prepare_template(
     mask: Option<&[u8]>,
     method: MatchMethod,
 ) -> Result<PreparedTemplate, MatchError> {
-    let mask_bits = prep_mask(template.width, template.height, mask)?;
+    let mask_bits = prep_mask(template.width(), template.height(), mask)?;
     Ok(prepare_template_from_mask_bits(
         template, &mask_bits, method,
     ))
@@ -134,29 +126,33 @@ fn run_match(
     prepared: &PreparedTemplate,
     search_prep: Option<&SearchPrep>,
 ) -> Result<MatchMap, MatchError> {
-    if search.width == 0 || search.height == 0 || template.width == 0 || template.height == 0 {
+    if search.width() == 0
+        || search.height() == 0
+        || template.width() == 0
+        || template.height() == 0
+    {
         return Err(MatchError::Empty);
     }
-    if search.channels != template.channels {
+    if search.channels() != template.channels() {
         return Err(MatchError::ChannelMismatch {
-            search: search.channels,
-            template: template.channels,
+            search: search.channels(),
+            template: template.channels(),
         });
     }
-    if template.width > search.width || template.height > search.height {
+    if template.width() > search.width() || template.height() > search.height() {
         return Err(MatchError::TemplateTooLarge {
-            sw: search.width,
-            sh: search.height,
-            tw: template.width,
-            th: template.height,
+            sw: search.width(),
+            sh: search.height(),
+            tw: template.width(),
+            th: template.height(),
         });
     }
 
-    let ch = search.channels;
-    let tw = template.width;
-    let th = template.height;
-    let out_w = search.width - tw + 1;
-    let out_h = search.height - th + 1;
+    let ch = search.channels();
+    let tw = template.width();
+    let th = template.height();
+    let out_w = search.width() - tw + 1;
+    let out_h = search.height() - th + 1;
     let sparse = &prepared.sparse;
     let n = prepared.n;
     let t_energy = prepared.t_energy;
@@ -232,8 +228,8 @@ fn build_sparse_template(
     ch: usize,
     method: MatchMethod,
 ) -> (crate::corr_simd::SparseTemplate, f64, f64) {
-    let tw = template.width;
-    let th = template.height;
+    let tw = template.width();
+    let th = template.height();
     let mut sum_w = 0.0_f64;
     let mut t_mean = vec![0.0_f64; ch];
     for y in 0..th {
@@ -245,7 +241,7 @@ fn build_sparse_template(
             sum_w += 1.0;
             let ti = template.pixel_offset(x, y);
             for (c, m) in t_mean.iter_mut().enumerate() {
-                *m += template.data[ti + c] as f64;
+                *m += template.data()[ti + c] as f64;
             }
         }
     }
@@ -280,9 +276,9 @@ fn build_sparse_template(
             ys.push(y as u16);
             for (c, mean) in t_mean.iter().enumerate() {
                 let v_f64 = if mean_subtract {
-                    template.data[ti + c] as f64 - mean
+                    template.data()[ti + c] as f64 - mean
                 } else {
-                    template.data[ti + c] as f64
+                    template.data()[ti + c] as f64
                 };
                 t_energy += v_f64 * v_f64;
                 vals.push(v_f64 as f32);
@@ -324,7 +320,7 @@ fn match_direct(
 
     let owned_integ;
     let prep_integ;
-    let integ = if full_mask && method_needs_search_integrals(method) {
+    let integ = if full_mask {
         Some(if let Some(prep) = search_prep {
             prep_integ = prep.integrals(search);
             prep_integ.as_ref()
@@ -349,28 +345,9 @@ fn match_direct(
             crate::corr_simd::accumulate_corr_row(planar, tmpl, oy, numer);
 
             if let Some(integ) = integ {
-                let stride = integ.width + 1;
                 for (ox, cell) in row.iter_mut().enumerate() {
-                    let mut i_sq = 0.0_f64;
-                    let mut i_prime_sq = 0.0_f64;
-                    for c in 0..ch {
-                        let s = rect_sum(&integ.sum[c], stride, ox, oy, tw, th);
-                        let sq = rect_sum(&integ.sumsq[c], stride, ox, oy, tw, th);
-                        i_sq += sq;
-                        i_prime_sq += sq - (s * s) / n;
-                    }
-                    *cell = finish_score(
-                        method,
-                        numer[ox] as f64,
-                        i_sq,
-                        i_prime_sq.max(0.0),
-                        t_energy,
-                    );
-                }
-            } else if matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff) {
-                // Correlation alone — no window integrals / sum-sq.
-                for (ox, cell) in row.iter_mut().enumerate() {
-                    *cell = numer[ox];
+                    let (i_sq, i_prime_sq) = integ.window_energy((ox, oy), (tw, th), n);
+                    *cell = finish_score(method, numer[ox] as f64, i_sq, i_prime_sq, t_energy);
                 }
             } else if method == MatchMethod::CcoeffNormed {
                 // Masked CCOEFF_NORMED: ΣT'=0 ⇒ numer = Σ T'·I.
@@ -383,12 +360,7 @@ fn match_direct(
                         let s = channel_sum[ox] as f64;
                         i_prime -= (s * s) / n;
                     }
-                    let denom = (t_energy * i_prime.max(0.0)).sqrt();
-                    *cell = if denom > f64::EPSILON {
-                        (numer[ox] as f64 / denom) as f32
-                    } else {
-                        0.0
-                    };
+                    *cell = finish_score(method, numer[ox] as f64, 0.0, i_prime, t_energy);
                 }
             } else {
                 crate::corr_simd::accumulate_sum_sq_row(planar, tmpl, oy, sum_sq);
@@ -502,7 +474,7 @@ struct FftScratch {
     img: Vec<Complex<f32>>,
     /// Zero-padded template spectrum.
     tmpl: Vec<Complex<f32>>,
-    /// Column gather buffer for [`fft2d_forward`] / [`fft2d_inverse`].
+    /// Column gather buffer for [`fft2d`].
     col: Vec<Complex<f32>>,
 }
 
@@ -554,19 +526,20 @@ pub fn clear_match_scratch() {
 /// gate (nested `par_iter` would otherwise deadlock the pool), and so outer
 /// Image Search `par_iter` jobs do not nest another channel-level pool.
 fn forward_fft_search(search: &ImageBuf, dft_w: usize, dft_h: usize, parallel: bool) -> SearchFft {
-    let ch = search.channels;
+    let ch = search.channels();
     let area = dft_w * dft_h;
     let build_channel = |c: usize| {
         let mut img = vec![Complex::new(0.0, 0.0); area];
-        for y in 0..search.height {
-            for x in 0..search.width {
-                let v = search.data[(y * search.width + x) * ch + c] as f32;
+        for y in 0..search.height() {
+            for x in 0..search.width() {
+                let v = search.data()[(y * search.width() + x) * ch + c] as f32;
                 img[y * dft_w + x] = Complex::new(v, 0.0);
             }
         }
         FFT_SCRATCH.with(|s| {
             let scratch = &mut *s.borrow_mut();
-            fft2d_forward(
+            fft2d(
+                FftDirection::Forward,
                 &mut img,
                 dft_w,
                 dft_h,
@@ -601,8 +574,8 @@ fn match_fft(
     method: MatchMethod,
     search_prep: Option<&SearchPrep>,
 ) -> Result<MatchMap, MatchError> {
-    let dft_w = optimal_dft_size(search.width + tw - 1);
-    let dft_h = optimal_dft_size(search.height + th - 1);
+    let dft_w = optimal_dft_size(search.width() + tw - 1);
+    let dft_h = optimal_dft_size(search.height() + th - 1);
     let area = dft_w * dft_h;
     let scale = 1.0_f32 / area as f32;
 
@@ -639,9 +612,9 @@ fn match_fft(
                 tmpl[y * dft_w + x] = Complex::new(pack.vals_at(i)[c], 0.0);
             }
 
-            fft2d_forward(tmpl, dft_w, dft_h, planner, col);
+            fft2d(FftDirection::Forward, tmpl, dft_w, dft_h, planner, col);
             crate::corr_simd::complex_mul_conj(img, tmpl);
-            fft2d_inverse(img, dft_w, dft_h, planner, col);
+            fft2d(FftDirection::Inverse, img, dft_w, dft_h, planner, col);
 
             let mut out = vec![0.0_f32; out_w * out_h];
             crate::corr_simd::extract_scaled_re(img, dft_w, out_w, out_h, scale, &mut out);
@@ -670,14 +643,6 @@ fn match_fft(
         }
     }
 
-    if matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff) {
-        return Ok(MatchMap {
-            width: out_w,
-            height: out_h,
-            scores: corr,
-        });
-    }
-
     let owned_integ;
     let prep_integ;
     let integ = if let Some(prep) = search_prep {
@@ -687,20 +652,12 @@ fn match_fft(
         owned_integ = build_integrals(search);
         &owned_integ
     };
-    let stride = integ.width + 1;
     let mut scores = vec![0.0_f32; out_w * out_h];
     let finish_row = |oy: usize, row: &mut [f32]| {
         for ox in 0..out_w {
-            let mut i_sq = 0.0_f64;
-            let mut i_prime_sq = 0.0_f64;
-            for c in 0..ch {
-                let s = rect_sum(&integ.sum[c], stride, ox, oy, tw, th);
-                let sq = rect_sum(&integ.sumsq[c], stride, ox, oy, tw, th);
-                i_sq += sq;
-                i_prime_sq += sq - (s * s) / n;
-            }
+            let (i_sq, i_prime_sq) = integ.window_energy((ox, oy), (tw, th), n);
             let numer = corr[oy * out_w + ox] as f64;
-            row[ox] = finish_score(method, numer, i_sq, i_prime_sq.max(0.0), t_energy);
+            row[ox] = finish_score(method, numer, i_sq, i_prime_sq, t_energy);
         }
     };
     if parallel_inner {
@@ -726,49 +683,35 @@ fn match_fft(
 /// `i_sq` is Σ_c Σ I²; `i_prime_sq` is Σ_c (ΣI² − (ΣI)²/n) (CCOEFF window energy).
 #[inline]
 fn finish_score(method: MatchMethod, numer: f64, i_sq: f64, i_prime_sq: f64, t_energy: f64) -> f32 {
-    match method {
-        MatchMethod::Ccorr | MatchMethod::Ccoeff => numer as f32,
-        MatchMethod::CcorrNormed => {
-            let denom = (t_energy * i_sq.max(0.0)).sqrt();
-            if denom > f64::EPSILON {
-                (numer / denom) as f32
-            } else {
-                0.0
-            }
-        }
-        MatchMethod::CcoeffNormed => {
-            let denom = (t_energy * i_prime_sq.max(0.0)).sqrt();
-            if denom > f64::EPSILON {
-                (numer / denom) as f32
-            } else {
-                0.0
-            }
-        }
-        MatchMethod::Sqdiff => (i_sq - 2.0 * numer + t_energy).max(0.0) as f32,
-        MatchMethod::SqdiffNormed => {
-            let sq = (i_sq - 2.0 * numer + t_energy).max(0.0);
-            let denom = (t_energy * i_sq.max(0.0)).sqrt();
-            if denom > f64::EPSILON {
-                (sq / denom) as f32
-            } else {
-                1.0
-            }
-        }
+    // The score's numerator, the window energy it is normalized by, and the
+    // score of a window with none.
+    let (numer, energy, flat) = match method {
+        MatchMethod::CcorrNormed => (numer, i_sq, 0.0),
+        MatchMethod::CcoeffNormed => (numer, i_prime_sq, 0.0),
+        MatchMethod::SqdiffNormed => ((i_sq - 2.0 * numer + t_energy).max(0.0), i_sq, 1.0),
+    };
+    let denom = (t_energy * energy.max(0.0)).sqrt();
+    if denom > f64::EPSILON {
+        (numer / denom) as f32
+    } else {
+        flat
     }
 }
 
-fn fft2d_forward(
+/// The 2-D FFT of `buf` in place, unnormalized: its rows, then its columns.
+fn fft2d(
+    direction: FftDirection,
     buf: &mut [Complex<f32>],
     width: usize,
     height: usize,
     planner: &mut FftPlanner<f32>,
     col: &mut Vec<Complex<f32>>,
 ) {
-    let fft_row = planner.plan_fft_forward(width);
+    let fft_row = planner.plan_fft(width, direction);
     for row in buf.chunks_exact_mut(width) {
         fft_row.process(row);
     }
-    let fft_col = planner.plan_fft_forward(height);
+    let fft_col = planner.plan_fft(height, direction);
     col.clear();
     col.resize(height, Complex::default());
     for x in 0..width {
@@ -782,31 +725,6 @@ fn fft2d_forward(
     }
 }
 
-fn fft2d_inverse(
-    buf: &mut [Complex<f32>],
-    width: usize,
-    height: usize,
-    planner: &mut FftPlanner<f32>,
-    col: &mut Vec<Complex<f32>>,
-) {
-    let ifft_row = planner.plan_fft_inverse(width);
-    for row in buf.chunks_exact_mut(width) {
-        ifft_row.process(row);
-    }
-    let ifft_col = planner.plan_fft_inverse(height);
-    col.clear();
-    col.resize(height, Complex::default());
-    for x in 0..width {
-        for y in 0..height {
-            col[y] = buf[y * width + x];
-        }
-        ifft_col.process(col);
-        for y in 0..height {
-            buf[y * width + x] = col[y];
-        }
-    }
-}
-
 /// Precomputed integral images for a search frame (shared across template variants).
 struct SearchIntegrals {
     width: usize,
@@ -814,32 +732,77 @@ struct SearchIntegrals {
     sumsq: Vec<Vec<f64>>,
 }
 
+impl SearchIntegrals {
+    /// Of the window of `size` at `at`, `n` pixels: Σ_c Σ I², and
+    /// Σ_c (ΣI² − (ΣI)²/n).
+    #[inline]
+    fn window_energy(&self, at: (usize, usize), size: (usize, usize), n: f64) -> (f64, f64) {
+        let stride = self.width + 1;
+        let mut i_sq = 0.0_f64;
+        let mut i_prime_sq = 0.0_f64;
+        for (sum, sumsq) in self.sum.iter().zip(&self.sumsq) {
+            let s = rect_sum(sum, stride, at.0, at.1, size.0, size.1);
+            let sq = rect_sum(sumsq, stride, at.0, at.1, size.0, size.1);
+            i_sq += sq;
+            i_prime_sq += sq - (s * s) / n;
+        }
+        (i_sq, i_prime_sq)
+    }
+}
+
 /// Per-capture search-frame prep, built once and shared across every template variant
 /// matched against the same buffer: planar `f32` (eager, for the direct correlator).
-/// Integral images (for normed / SQDIFF finish) and FFT cross-correlations are built
+/// Integral images (for normalized finish) and FFT cross-correlations are built
 /// lazily on first need — integrals once per prep, FFTs per padded DFT size.
 pub struct SearchPrep {
-    /// Built on first method that needs window sums (`CCOEFF_NORMED`, `*_NORMED`, `SQDIFF*`).
+    /// Built on first match (`CCOEFF_NORMED`, `CCORR_NORMED`, `SQDIFF_NORMED`).
     integrals: Mutex<Option<Arc<SearchIntegrals>>>,
     planar: crate::corr_simd::PlanarF32,
-    fft_cache: Mutex<HashMap<(usize, usize), Arc<SearchFft>>>,
+    fft_cache: Mutex<FftCache>,
     /// Single-flight gates so parallel variant matches do not stampede the same DFT.
     fft_inflight: FftInflightGates,
 }
 
 /// Forward-FFT'd search image, one plane per channel.
 type SearchFft = Vec<Vec<Complex<f32>>>;
-type FftInflightGates = Mutex<HashMap<(usize, usize), Arc<Mutex<()>>>>;
 
-/// Raw `CCORR` / `CCOEFF` scores are correlation alone; other methods need window
-/// ΣI / ΣI² from integral images (full mask) or sparse sum-sq (masked).
-#[inline]
-fn method_needs_search_integrals(method: MatchMethod) -> bool {
-    !matches!(method, MatchMethod::Ccorr | MatchMethod::Ccoeff)
+/// The most bytes of [`SearchFft`]s one [`SearchPrep`] keeps: icons of many
+/// sizes would otherwise each add their own, tens of megabytes for a whole
+/// screen.
+const MAX_FFT_BYTES: usize = 256 * 1024 * 1024;
+
+/// The search image's FFTs by padded size, the last used at the end.
+#[derive(Default)]
+struct FftCache(Vec<((usize, usize), Arc<SearchFft>)>);
+
+impl FftCache {
+    fn get(&mut self, size: (usize, usize)) -> Option<Arc<SearchFft>> {
+        let at = self.0.iter().position(|(held, _)| *held == size)?;
+        self.0[at..].rotate_left(1);
+        self.0.last().map(|(_, fft)| Arc::clone(fft))
+    }
+
+    /// Keep `fft`, letting go of the longest unused while all of them are
+    /// over `max` bytes. A match that uses one of those holds it itself.
+    fn insert(&mut self, size: (usize, usize), fft: Arc<SearchFft>, max: usize) {
+        self.0.push((size, fft));
+        while self.0.len() > 1 && self.bytes() > max {
+            self.0.remove(0);
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        let planes = self.0.iter().flat_map(|(_, fft)| fft.iter());
+        planes
+            .map(|plane| std::mem::size_of_val(plane.as_slice()))
+            .sum()
+    }
 }
 
+type FftInflightGates = Mutex<HashMap<(usize, usize), Arc<Mutex<()>>>>;
+
 impl SearchPrep {
-    /// Integral images for normed / SQDIFF finish. Built once under the mutex so
+    /// Integral images for normalized finish. Built once under the mutex so
     /// parallel variant matches do not stampede; subsequent calls clone the `Arc`.
     fn integrals(&self, search: &ImageBuf) -> Arc<SearchIntegrals> {
         let mut slot = self.integrals.lock();
@@ -857,8 +820,8 @@ impl SearchPrep {
     }
 
     fn fft_for_size(&self, search: &ImageBuf, dft_w: usize, dft_h: usize) -> Arc<SearchFft> {
-        if let Some(hit) = self.fft_cache.lock().get(&(dft_w, dft_h)) {
-            return Arc::clone(hit);
+        if let Some(hit) = self.fft_cache.lock().get((dft_w, dft_h)) {
+            return hit;
         }
         let gate = {
             let mut gates = self.fft_inflight.lock();
@@ -869,15 +832,15 @@ impl SearchPrep {
             )
         };
         let _busy = gate.lock();
-        if let Some(hit) = self.fft_cache.lock().get(&(dft_w, dft_h)) {
+        if let Some(hit) = self.fft_cache.lock().get((dft_w, dft_h)) {
             self.fft_inflight.lock().remove(&(dft_w, dft_h));
-            return Arc::clone(hit);
+            return hit;
         }
         // Serial channel FFT: callers may be rayon workers waiting on this gate.
         let built = Arc::new(forward_fft_search(search, dft_w, dft_h, false));
         self.fft_cache
             .lock()
-            .insert((dft_w, dft_h), Arc::clone(&built));
+            .insert((dft_w, dft_h), Arc::clone(&built), MAX_FFT_BYTES);
         self.fft_inflight.lock().remove(&(dft_w, dft_h));
         built
     }
@@ -886,12 +849,12 @@ impl SearchPrep {
     /// when the match would take the DFT path. Call from the main thread before
     /// parallel variant matching.
     pub fn warm_fft_for_template(&self, search: &ImageBuf, tw: usize, th: usize) {
-        if tw == 0 || th == 0 || search.width < tw || search.height < th {
+        if tw == 0 || th == 0 || search.width() < tw || search.height() < th {
             return;
         }
-        let out_w = search.width - tw + 1;
-        let out_h = search.height - th + 1;
-        let ch = search.channels.max(1);
+        let out_w = search.width() - tw + 1;
+        let out_h = search.height() - th + 1;
+        let ch = search.channels();
         let direct_cost = (out_w as u64)
             .saturating_mul(out_h as u64)
             .saturating_mul(tw as u64)
@@ -900,8 +863,8 @@ impl SearchPrep {
         if direct_cost <= FFT_DIRECT_COST_THRESHOLD {
             return;
         }
-        let dft_w = optimal_dft_size(search.width + tw - 1);
-        let dft_h = optimal_dft_size(search.height + th - 1);
+        let dft_w = optimal_dft_size(search.width() + tw - 1);
+        let dft_h = optimal_dft_size(search.height() + th - 1);
         let _ = self.fft_for_size(search, dft_w, dft_h);
     }
 }
@@ -915,22 +878,22 @@ pub fn prepare_search(img: &ImageBuf) -> SearchPrep {
     SearchPrep {
         integrals: Mutex::new(None),
         planar: crate::corr_simd::PlanarF32::from_interleaved(img),
-        fft_cache: Mutex::new(HashMap::new()),
+        fft_cache: Mutex::default(),
         fft_inflight: Mutex::new(HashMap::new()),
     }
 }
 
 fn build_integrals(img: &ImageBuf) -> SearchIntegrals {
-    let w = img.width;
-    let h = img.height;
-    let ch = img.channels;
+    let w = img.width();
+    let h = img.height();
+    let ch = img.channels();
     let stride = w + 1;
     let build_channel = |c: usize| {
         let mut sum = vec![0.0_f64; stride * (h + 1)];
         let mut sumsq = vec![0.0_f64; stride * (h + 1)];
         for y in 0..h {
             for x in 0..w {
-                let v = img.data[img.pixel_offset(x, y) + c] as f64;
+                let v = img.data()[img.pixel_offset(x, y) + c] as f64;
                 let above = sum[y * stride + (x + 1)];
                 let left = sum[(y + 1) * stride + x];
                 let corner = sum[y * stride + x];
@@ -1002,9 +965,9 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let i = img.pixel_offset(x, y);
-                img.data[i] = ((x * 37 + y * 17) % 200 + 40) as u8;
-                img.data[i + 1] = ((x * 13 + y * 41) % 180 + 50) as u8;
-                img.data[i + 2] = ((x * 29 + y * 7) % 160 + 60) as u8;
+                img.data_mut()[i] = ((x * 37 + y * 17) % 200 + 40) as u8;
+                img.data_mut()[i + 1] = ((x * 13 + y * 41) % 180 + 50) as u8;
+                img.data_mut()[i + 2] = ((x * 29 + y * 7) % 160 + 60) as u8;
             }
         }
         img
@@ -1021,6 +984,25 @@ mod tests {
         } else {
             release_secs
         }
+    }
+
+    #[test]
+    fn the_longest_unused_ffts_go_when_they_are_over_the_limit() {
+        let fft = || Arc::new(vec![vec![Complex::new(0.0_f32, 0.0); 100]; 3]);
+        let one = 3 * 100 * std::mem::size_of::<Complex<f32>>();
+        let mut cache = FftCache::default();
+        for size in [(1, 1), (2, 2), (3, 3)] {
+            cache.insert(size, fft(), 3 * one);
+        }
+        assert!(cache.get((1, 1)).is_some());
+        cache.insert((4, 4), fft(), 3 * one);
+        assert_eq!(cache.bytes(), 3 * one);
+        assert!(cache.get((2, 2)).is_none(), "the longest unused");
+        assert!(cache.get((1, 1)).is_some(), "used since");
+        // One that is over the limit alone is kept for the next template.
+        cache.insert((9, 9), fft(), 1);
+        assert_eq!(cache.bytes(), one);
+        assert!(cache.get((9, 9)).is_some());
     }
 
     #[test]
@@ -1080,7 +1062,7 @@ mod tests {
             for x in 0..9 {
                 if (x as i32 - 4).pow(2) + (y as i32 - 4).pow(2) > 9 {
                     let i = masked_tmpl.pixel_offset(x, y);
-                    masked_tmpl.data[i..i + 3].copy_from_slice(&[255, 0, 255]);
+                    masked_tmpl.data_mut()[i..i + 3].copy_from_slice(&[255, 0, 255]);
                 }
             }
         }
@@ -1101,7 +1083,7 @@ mod tests {
                 }
                 let si = search.pixel_offset(5 + x, 5 + y);
                 let ti = tmpl.pixel_offset(x, y);
-                search.data[si..si + 3].copy_from_slice(&tmpl.data[ti..ti + 3]);
+                search.data_mut()[si..si + 3].copy_from_slice(&tmpl.data()[ti..ti + 3]);
             }
         }
 
@@ -1151,58 +1133,40 @@ mod tests {
         );
     }
 
+    /// Wall-clock guard on both correlation paths: a small template runs
+    /// direct, a huge one takes the FFT path.
     #[test]
-    fn large_search_completes_quickly() {
-        let tmpl = patterned(32, 32);
-        let mut search = gray(640, 480, 25);
-        search.stamp(&tmpl, 200, 150);
-        let t0 = Instant::now();
-        let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
-        let elapsed = t0.elapsed();
-        let budget = perf_budget_secs(2.0);
-        assert!(
-            elapsed.as_secs_f64() < budget,
-            "640x480 match took {elapsed:?} (budget {budget}s)"
-        );
-        let matches = find_peaks_for_method(
-            &map,
-            0.95,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::CcoeffNormed,
-        );
-        assert!(
-            matches
-                .iter()
-                .any(|p| (p.x - 200).abs() <= 1 && (p.y - 150).abs() <= 1),
-            "expected peak near (200,150), got {matches:?}"
-        );
-    }
-
-    #[test]
-    fn huge_template_fft_path_is_fast() {
-        let tmpl = patterned(120, 150);
-        let mut search = gray(1100, 700, 20);
-        search.stamp(&tmpl, 400, 200);
-        let t0 = Instant::now();
-        let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
-        let elapsed = t0.elapsed();
-        let budget = perf_budget_secs(5.0);
-        assert!(
-            elapsed.as_secs_f64() < budget,
-            "1100x700 / 120x150 took {elapsed:?} (budget {budget}s) — FFT path broken?"
-        );
-        let matches = find_peaks_for_method(
-            &map,
-            0.95,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::CcoeffNormed,
-        );
-        assert!(
-            matches
-                .iter()
-                .any(|p| (p.x - 400).abs() <= 2 && (p.y - 200).abs() <= 2),
-            "expected peak near (400,200), got {matches:?}"
-        );
+    fn large_searches_finish_within_budget() {
+        // (template, search, stamp at, budget secs, peak tolerance)
+        let cases = [
+            ((32, 32), (640, 480, 25), (200, 150), 2.0, 1),
+            ((120, 150), (1100, 700, 20), (400, 200), 5.0, 2),
+        ];
+        for ((tw, th), (sw, sh, fill), (x, y), secs, tol) in cases {
+            let tmpl = patterned(tw, th);
+            let mut search = gray(sw, sh, fill);
+            search.stamp(&tmpl, x, y);
+            let t0 = Instant::now();
+            let map = match_template(&search, &tmpl, None, MatchMethod::CcoeffNormed).unwrap();
+            let elapsed = t0.elapsed();
+            let budget = perf_budget_secs(secs);
+            assert!(
+                elapsed.as_secs_f64() < budget,
+                "{sw}x{sh} / {tw}x{th} took {elapsed:?} (budget {budget}s)"
+            );
+            let matches = find_peaks_for_method(
+                &map,
+                0.95,
+                DEFAULT_CLOSE_MATCHES_DISTANCE,
+                MatchMethod::CcoeffNormed,
+            );
+            assert!(
+                matches
+                    .iter()
+                    .any(|p| (p.x - x as i32).abs() <= tol && (p.y - y as i32).abs() <= tol),
+                "expected peak near ({x},{y}), got {matches:?}"
+            );
+        }
     }
 
     #[test]
@@ -1370,14 +1334,6 @@ mod tests {
             "planar-only prep must not build integrals eagerly"
         );
 
-        let prepared = prepare_template(&tmpl, None, MatchMethod::Ccorr).unwrap();
-        let map = match_template_with_prepared(&search, &tmpl, &prepared, Some(&prep)).unwrap();
-        assert!(!map.scores.is_empty());
-        assert!(
-            !prep.integrals_ready(),
-            "CCORR must not force integral images"
-        );
-
         let prepared_n = prepare_template(&tmpl, None, MatchMethod::CcoeffNormed).unwrap();
         let map_n = match_template_with_prepared(&search, &tmpl, &prepared_n, Some(&prep)).unwrap();
         assert!(
@@ -1398,7 +1354,7 @@ mod tests {
         let mut search = gray(40, 40, 30);
         search.stamp(&tmpl, 5, 5);
         let prep = prepare_search(&search);
-        for method in MatchMethod::ALL {
+        for &method in MatchMethod::ALL {
             let prepared = prepare_template(&tmpl, None, method).unwrap();
             let with =
                 match_template_with_prepared(&search, &tmpl, &prepared, Some(&prep)).unwrap();

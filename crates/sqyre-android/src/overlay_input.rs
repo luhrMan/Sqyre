@@ -35,10 +35,6 @@ pub fn clear_overlay_input_handlers() {
     *CONTEXT.lock() = None;
 }
 
-pub fn clear_overlay_run_handler() {
-    *RUN.lock() = None;
-}
-
 /// App-level "start this macro" used when a button is tapped.
 pub fn set_overlay_run_handler(handler: OverlayRunHandler) {
     *RUN.lock() = Some(handler);
@@ -110,6 +106,5 @@ mod tests {
         // The run handler stays installed; only the window-input pair is cleared.
         request_overlay_run("Go");
         assert_eq!(runs.load(Ordering::SeqCst), 2);
-        clear_overlay_run_handler();
     }
 }

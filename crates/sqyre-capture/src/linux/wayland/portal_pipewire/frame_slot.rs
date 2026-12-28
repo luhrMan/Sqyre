@@ -1,11 +1,12 @@
 //! Frame cache / slot helpers for portal PipeWire capture.
 
-use super::{KICK_RECT_MAX, LOGGED_FRAME_DROUGHT, STALE_REGION_AGE};
+use super::{KICK_RECT_MAX, LINGER, LOGGED_FRAME_DROUGHT, STALE_REGION_AGE};
 use crate::error::CaptureError;
-use crate::linux::wayland::portal_session::{rects_overlap, union_rect};
+use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
-use sqyre_ports::{cap_log, DesktopRect, RgbCapture};
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::DesktopRect;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -22,11 +23,18 @@ pub(super) struct FrameSlot {
     /// `STARVED_KICKS_DEAD` on any dest → capturer dead → session reopens.
     pub(super) starved_kicks: Vec<(DesktopRect, u32)>,
     /// When false, PipeWire callbacks dequeue but skip copying into `cache.pixels`.
-    /// Cleared after a macro so the full-desktop RGBA buffer can be released;
-    /// re-enabled when a capture waits for a frame.
+    /// Off while nothing captures, so that the full-desktop RGBA buffer is let go.
     pub(super) buffering: bool,
-    /// Last capture that needed the CPU mirror (buffering enable or cache crop).
+    /// The streams are asked to run. The PipeWire thread pauses them otherwise,
+    /// and the compositor then records nothing.
+    pub(super) awake: bool,
+    /// A capture asked for a frame since the streams woke.
+    pub(super) looked: bool,
+    /// Last time a frame was asked for, or the screen began to be held.
     pub(super) last_demand: Instant,
+    /// Streams this session has, and how many deliver frames now.
+    pub(super) streams: u32,
+    pub(super) streaming: u32,
 }
 
 pub(super) struct FrameCache {
@@ -36,7 +44,16 @@ pub(super) struct FrameCache {
     pub(super) height: u32,
     pub(super) stride: usize,
     pub(super) pixels: Vec<u8>,
-    pub(super) ready: bool,
+    /// The monitors whose picture `pixels` holds; the others are blank in it.
+    pub(super) filled: Vec<DesktopRect>,
+}
+
+impl FrameCache {
+    /// Whether every monitor that `rect` touches has its picture here.
+    pub(super) fn holds(&self, rect: DesktopRect) -> bool {
+        let mut touched = self.monitor_rects.iter().filter(|m| m.overlaps(rect));
+        !self.filled.is_empty() && touched.all(|m| self.filled.contains(m))
+    }
 }
 
 pub(super) fn shrink_cpu_frame_cache(cache: &mut FrameCache) {
@@ -45,7 +62,7 @@ pub(super) fn shrink_cpu_frame_cache(cache: &mut FrameCache) {
     cache.width = 0;
     cache.height = 0;
     cache.stride = 0;
-    cache.ready = false;
+    cache.filled.clear();
 }
 
 pub(super) fn release_slot_cache(slot: &mut FrameSlot) {
@@ -62,17 +79,54 @@ pub(super) fn release_slot_cache(slot: &mut FrameSlot) {
     }
 }
 
-/// Time left before an idle buffering mirror should be released (zero = now).
-pub(super) fn idle_release_remaining(
-    slot: &FrameSlot,
-    idle: Duration,
-    now: Instant,
-) -> Option<Duration> {
-    slot.buffering
-        .then(|| idle.saturating_sub(now.saturating_duration_since(slot.last_demand)))
+/// Keep count of the streams that deliver frames as one changes state.
+pub(super) fn note_streaming(slot: &mut FrameSlot, was: bool, now: bool) {
+    match (was, now) {
+        (false, true) => slot.streaming = slot.streaming.saturating_add(1),
+        (true, false) => slot.streaming = slot.streaming.saturating_sub(1),
+        _ => {}
+    }
+}
+
+/// Ask for the streams and their frames as of `now`. Whether they were asleep.
+pub(super) fn wake(slot: &mut FrameSlot, now: Instant) -> bool {
+    slot.last_demand = now;
+    slot.buffering = true;
+    !std::mem::replace(&mut slot.awake, true)
+}
+
+/// Put the streams to sleep once nobody has asked for a frame for [`LINGER`]
+/// and the screen is not `held`. Returns when to look again; `None` when only
+/// a new demand or the end of the hold can change anything.
+///
+/// Held streams stay up, and keep copying only when something looks. So do
+/// streams that are only opening: whoever opened them waits for their first
+/// frame, however long the desktop took to grant them.
+pub(super) fn rest(slot: &mut FrameSlot, held: bool, now: Instant) -> Option<Duration> {
+    if !slot.awake {
+        return None;
+    }
+    if slot.generation == 0 {
+        slot.last_demand = now;
+    }
+    let left = LINGER.saturating_sub(now.saturating_duration_since(slot.last_demand));
+    if !left.is_zero() {
+        return Some(left);
+    }
+    if !(held && slot.looked) {
+        release_slot_cache(slot);
+    }
+    if !held {
+        slot.awake = false;
+        slot.looked = false;
+    }
+    None
 }
 
 pub(super) fn note_region_copy(slot: &mut FrameSlot, dest: DesktopRect) {
+    if !slot.cache.filled.contains(&dest) {
+        slot.cache.filled.push(dest);
+    }
     LOGGED_FRAME_DROUGHT.store(false, Ordering::Relaxed);
     slot.generation = slot.generation.saturating_add(1);
     let gen = slot.generation;
@@ -122,7 +176,7 @@ pub(super) fn region_copy_is_stale(slot: &FrameSlot, rect: DesktopRect) -> bool 
     let age = slot
         .region_copy_at
         .iter()
-        .filter(|(r, _)| rects_overlap(*r, rect))
+        .filter(|(r, _)| r.overlaps(rect))
         .map(|(_, t)| t.elapsed())
         .min();
     match age {
@@ -134,18 +188,20 @@ pub(super) fn region_copy_is_stale(slot: &FrameSlot, rect: DesktopRect) -> bool 
 pub(super) fn region_generation(slot: &FrameSlot, rect: DesktopRect) -> u64 {
     slot.region_gen
         .iter()
-        .filter(|(r, _)| rects_overlap(*r, rect))
+        .filter(|(r, _)| r.overlaps(rect))
         .map(|(_, g)| *g)
         .max()
         .unwrap_or(0)
 }
 
+/// The monitor `rect` lies on; of several, one that still lacks its picture.
 pub(super) fn overlapping_stream_dest(slot: &FrameSlot, rect: DesktopRect) -> DesktopRect {
     slot.cache
         .monitor_rects
         .iter()
         .copied()
-        .find(|d| rects_overlap(*d, rect))
+        .filter(|d| d.overlaps(rect))
+        .min_by_key(|d| slot.cache.filled.contains(d))
         .unwrap_or(rect)
 }
 
@@ -188,8 +244,8 @@ pub(super) fn cache_crop_geom(
     if rect.is_empty() {
         return Err(CaptureError::EmptyRect);
     }
-    if !cache.ready {
-        return Err(sqyre_ports::NotReady::NoFrameYet.into());
+    if !cache.holds(rect) {
+        return Err(crate::NotReady::NoFrameYet.into());
     }
 
     let vb = cache.virtual_bounds;
@@ -237,8 +293,7 @@ pub(super) fn copy_cache_rgb(
     cache: &FrameCache,
     crop: CacheCrop,
 ) -> Result<RgbCapture, CaptureError> {
-    use crate::pixel_convert::{strip_rgba_row_to_rgb, PARALLEL_ROW_GATE};
-    use rayon::prelude::*;
+    use crate::pixel_convert::strip_rgba_row_to_rgb;
 
     let out_w = crop.out_w as usize;
     let out_h = crop.out_h as usize;
@@ -246,7 +301,7 @@ pub(super) fn copy_cache_rgb(
     let src_stride = cache.stride;
     let pixels = cache.pixels.as_slice();
 
-    // Validate all rows before parallel strip (and fail fast on short buffers).
+    // Fail fast on short buffers.
     for row in 0..out_h {
         let src_off = (crop.src_y as usize + row) * src_stride + crop.src_x as usize * 4;
         if src_off + out_w * 4 > pixels.len() {
@@ -256,24 +311,12 @@ pub(super) fn copy_cache_rgb(
         }
     }
 
-    let out_addr = out.as_mut_ptr() as usize;
-    let strip_row = |row: usize| {
+    // Not on Rayon: the caller holds the frame slot's lock, and would hold it
+    // for as long as a search keeps the pool busy.
+    for (row, dst) in out.chunks_exact_mut((out_w * 3).max(1)).enumerate() {
         let src_off = (crop.src_y as usize + row) * src_stride + crop.src_x as usize * 4;
         let src = &pixels[src_off..src_off + out_w * 4];
-        let dst_off = row * out_w * 3;
-        // SAFETY: each crop row writes a disjoint `out` span.
-        let dst = unsafe {
-            std::slice::from_raw_parts_mut((out_addr as *mut u8).add(dst_off), out_w * 3)
-        };
         strip_rgba_row_to_rgb(src, out_w, dst);
-    };
-
-    if out_h >= PARALLEL_ROW_GATE {
-        (0..out_h).into_par_iter().for_each(strip_row);
-    } else {
-        for row in 0..out_h {
-            strip_row(row);
-        }
     }
     Ok(RgbCapture {
         width: crop.out_w,
@@ -306,16 +349,23 @@ pub(super) fn wait_until_region_after(
     min_gen: u64,
     timeout: Duration,
 ) -> u64 {
-    let deadline = Instant::now() + timeout;
     let mut slot = lock.lock();
-    while region_generation(&slot, rect) <= min_gen {
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        cvar.wait_for(&mut slot, remaining);
-    }
+    let old = |slot: &mut FrameSlot| region_generation(slot, rect) <= min_gen;
+    cvar.wait_while_for(&mut slot, old, timeout);
     region_generation(&slot, rect)
+}
+
+/// Wait until the cache holds all of `rect`. Whether it does.
+pub(super) fn wait_until_held(
+    lock: &Mutex<FrameSlot>,
+    cvar: &Condvar,
+    rect: DesktopRect,
+    timeout: Duration,
+) -> bool {
+    let mut slot = lock.lock();
+    let missing = |slot: &mut FrameSlot| !slot.cache.holds(rect);
+    cvar.wait_while_for(&mut slot, missing, timeout);
+    slot.cache.holds(rect)
 }
 
 pub(super) fn ensure_cache_contains(cache: &mut FrameCache, rect: DesktopRect) {
@@ -325,7 +375,7 @@ pub(super) fn ensure_cache_contains(cache: &mut FrameCache, rect: DesktopRect) {
     let vb = if cache.virtual_bounds.w <= 0 || cache.virtual_bounds.h <= 0 {
         rect
     } else {
-        union_rect(cache.virtual_bounds, rect)
+        cache.virtual_bounds.union(rect)
     };
     if vb == cache.virtual_bounds && !cache.pixels.is_empty() {
         return;

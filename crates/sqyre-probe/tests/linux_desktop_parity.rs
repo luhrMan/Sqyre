@@ -3,7 +3,7 @@
 //! Run on a machine with a graphical session:
 //!   cargo test -p sqyre-probe --test linux_desktop_parity -- --ignored --nocapture
 
-use sqyre_probe::{run_probe, CapStatus, ProbeOptions};
+use sqyre_probe::{run_probe, CapStatus, Capability, ProbeOptions};
 
 #[test]
 fn probe_json_serializes() {
@@ -19,7 +19,7 @@ fn linux_desktop_capture_open() {
     let report = run_probe(&ProbeOptions::default());
     let cap = report
         .capabilities
-        .get("capture.open")
+        .get(&Capability::CaptureOpen)
         .expect("capture.open probed");
     assert!(
         cap.status == CapStatus::Ok || cap.status == CapStatus::Skip,

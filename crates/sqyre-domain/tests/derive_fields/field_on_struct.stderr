@@ -1,0 +1,5 @@
+error: `#[field(...)]` goes on a field, not on the struct
+ --> tests/derive_fields/field_on_struct.rs:4:1
+  |
+4 | #[field(needed)]
+  | ^

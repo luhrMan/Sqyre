@@ -1,22 +1,13 @@
-//! Process-wide capturer singleton and Arc [`ScreenCapturer`] wrapper.
-//!
-//! Platform modules provide `OsCapturer` with `*_ref` methods; this macro adds
-//! `shared_capturer`, `SharedRunCapturer`, and a shared [`ScreenCapturer`] forwarder
-//! used by both `OsCapturer` and `SharedRunCapturer`.
+//! Process-wide capturer singleton.
 
-/// Define `shared_capturer`, `SharedRunCapturer`, and `ScreenCapturer` for `OsCapturer`.
-///
-/// `$capturer` must implement `open() -> Result<Self, ::sqyre_ports::CaptureError>` and the
-/// `capture_rect_ref` / `capture_rect_rgb_ref` / `capture_rect_rgb_fresh_ref` /
-/// `capture_search_area_rgb_ref` / `virtual_bounds_ref` / `monitor_sizes_ref` /
-/// `monitor_rects_ref` methods used below.
+/// Define `shared_capturer` and what goes with it for the platform's
+/// `OsCapturer`, which must have `open() -> Result<Self, $crate::CaptureError>`
+/// and `is_dead(&self) -> bool`.
 #[macro_export]
-macro_rules! define_shared_run_capturer {
+macro_rules! define_shared_capturer {
     () => {
         static SHARED_UI_CAPTURER: ::parking_lot::Mutex<
-            Option<
-                Result<::std::sync::Arc<OsCapturer>, ::sqyre_ports::CaptureError>,
-            >,
+            Option<Result<::std::sync::Arc<OsCapturer>, $crate::CaptureError>>,
         > = ::parking_lot::Mutex::new(None);
         static SHARED_UI_CAPTURER_CV: ::parking_lot::Condvar = ::parking_lot::Condvar::new();
         static SHARED_UI_OPENING: ::std::sync::atomic::AtomicBool =
@@ -32,8 +23,7 @@ macro_rules! define_shared_run_capturer {
         /// Blocks while `OsCapturer::open()` runs. On Wayland that can wait on the
         /// portal ScreenCast picker — call [`shared_capturer_if_ready`] from the UI
         /// thread instead, and open from a background task.
-        pub fn shared_capturer(
-        ) -> Result<::std::sync::Arc<OsCapturer>, ::sqyre_ports::CaptureError> {
+        pub fn shared_capturer() -> Result<::std::sync::Arc<OsCapturer>, $crate::CaptureError> {
             use ::std::sync::atomic::Ordering;
             loop {
                 let mut slot = SHARED_UI_CAPTURER.lock();
@@ -41,7 +31,11 @@ macro_rules! define_shared_run_capturer {
                 // ended) can never produce another frame — drop it and reopen
                 // below instead of serving a permanently failing Arc.
                 if matches!(slot.as_ref(), Some(Ok(c)) if c.is_dead()) {
-                    ::sqyre_ports::cap_log("PORTAL", "pw", "capturer dead; reopening shared session");
+                    ::sqyre_ports::diag::cap_log(
+                        "PORTAL",
+                        "pw",
+                        "capturer dead; reopening shared session",
+                    );
                     let stale = slot.take();
                     // Dropping the last Arc joins the pw thread (~session teardown);
                     // never do that under the slot lock.
@@ -79,9 +73,8 @@ macro_rules! define_shared_run_capturer {
         ///
         /// `None` while another thread is still inside [`shared_capturer`]; `Some`
         /// after the first open attempt has finished (ok or error).
-        pub fn shared_capturer_if_ready() -> Option<
-            Result<::std::sync::Arc<OsCapturer>, ::sqyre_ports::CaptureError>,
-        > {
+        pub fn shared_capturer_if_ready(
+        ) -> Option<Result<::std::sync::Arc<OsCapturer>, $crate::CaptureError>> {
             SHARED_UI_CAPTURER.lock().as_ref().map(|r| match r {
                 Ok(c) => Ok(::std::sync::Arc::clone(c)),
                 Err(e) => Err(e.clone()),
@@ -105,85 +98,8 @@ macro_rules! define_shared_run_capturer {
         /// [`reset_shared_capturer`].
         pub fn shared_capturer_open_superseded() -> bool {
             SHARED_UI_OPEN_GEN.with(|g| {
-                g.get()
-                    != SHARED_UI_GENERATION.load(::std::sync::atomic::Ordering::SeqCst)
+                g.get() != SHARED_UI_GENERATION.load(::std::sync::atomic::Ordering::SeqCst)
             })
-        }
-
-        /// [`ScreenCapturer`] over a shared [`Arc`] capturer (macro run thread).
-        pub struct SharedRunCapturer(pub ::std::sync::Arc<OsCapturer>);
-
-        $crate::__impl_screen_capturer_forward!(OsCapturer);
-        $crate::__impl_screen_capturer_forward!(SharedRunCapturer, 0);
-    };
-}
-
-/// Private [`ScreenCapturer`] forwarder shared by `OsCapturer` (accessed as `self`) and
-/// `SharedRunCapturer` (accessed as `self.0`, passed as the optional tuple-field index),
-/// so [`define_shared_run_capturer`] only has to write the capture logic once instead of
-/// two nearly identical trait impls.
-#[macro_export]
-#[doc(hidden)]
-macro_rules! __impl_screen_capturer_forward {
-    ($ty:ty $(, $field:tt)?) => {
-        impl ::sqyre_ports::ScreenCapturer for $ty {
-            fn capture_monitor(
-                &mut self,
-                display_index: i32,
-            ) -> Result<::image::RgbaImage, ::sqyre_ports::CaptureError> {
-                if display_index != 0 {
-                    return Err(::sqyre_ports::CaptureError::UnsupportedDisplay(
-                        display_index,
-                    ));
-                }
-                let vb = self $(.$field)? .virtual_bounds_ref()?;
-                self $(.$field)? .capture_rect_ref(vb)
-            }
-
-            fn capture_rect(
-                &mut self,
-                rect: ::sqyre_ports::DesktopRect,
-            ) -> Result<::image::RgbaImage, ::sqyre_ports::CaptureError> {
-                self $(.$field)? .capture_rect_ref(rect)
-            }
-
-            fn capture_rect_rgb(
-                &mut self,
-                rect: ::sqyre_ports::DesktopRect,
-            ) -> Result<::sqyre_ports::RgbCapture, ::sqyre_ports::CaptureError> {
-                self $(.$field)? .capture_rect_rgb_ref(rect)
-            }
-
-            fn capture_rect_rgb_fresh(
-                &mut self,
-                rect: ::sqyre_ports::DesktopRect,
-            ) -> Result<::sqyre_ports::RgbCapture, ::sqyre_ports::CaptureError> {
-                self $(.$field)? .capture_rect_rgb_fresh_ref(rect)
-            }
-
-            fn capture_search_area_rgb(
-                &mut self,
-                left: i32,
-                top: i32,
-                right: i32,
-                bottom: i32,
-                fresh: bool,
-            ) -> Result<
-                (::sqyre_ports::RgbCapture, ::sqyre_ports::DesktopRect, u64),
-                ::sqyre_ports::CaptureError,
-            > {
-                self $(.$field)? .capture_search_area_rgb_ref(left, top, right, bottom, fresh)
-            }
-
-            fn virtual_bounds(
-                &mut self,
-            ) -> Result<::sqyre_ports::DesktopRect, ::sqyre_ports::CaptureError> {
-                self $(.$field)? .virtual_bounds_ref()
-            }
-
-            fn monitor_sizes(&mut self) -> Result<Vec<(i32, i32)>, ::sqyre_ports::CaptureError> {
-                self $(.$field)? .monitor_sizes_ref()
-            }
         }
     };
 }

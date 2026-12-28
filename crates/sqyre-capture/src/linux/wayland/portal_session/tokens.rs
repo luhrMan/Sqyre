@@ -3,15 +3,13 @@
 use super::*;
 
 pub(super) fn restore_tokens_on_disk() -> Vec<String> {
-    [restore_token_path(), legacy_screencast_token_path()]
-        .iter()
-        .filter_map(|p| read_restore_token_at(p))
+    read_restore_token_at(&restore_token_path())
+        .into_iter()
         .collect()
 }
 
 pub(super) fn clear_restore_tokens() {
     write_restore_token_at(&restore_token_path(), None);
-    write_restore_token_at(&legacy_screencast_token_path(), None);
 }
 
 /// Best-effort: drop persist entries keyed by restore token and `com.sqyre.app`.
@@ -47,12 +45,6 @@ pub(super) fn wipe_portal_permission_store(tokens: &[String]) {
 
 pub(super) fn restore_token_path() -> std::path::PathBuf {
     dirs_home().join(APP_DIR_NAME).join("wayland-remote.token")
-}
-
-pub(super) fn legacy_screencast_token_path() -> std::path::PathBuf {
-    dirs_home()
-        .join(APP_DIR_NAME)
-        .join("wayland-screencast.token")
 }
 
 pub(super) fn dirs_home() -> std::path::PathBuf {

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="470" viewBox="0 0 1200 470" role="img" aria-label="Icon variants, tried by name">
+  <rect x="0" y="0" width="1200" height="470" rx="0" fill="#ffffff"/>
+  <text x="600.0" y="52" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="32" font-weight="700" fill="#1f2937">Icon variants, tried by name</text>
+  <text x="600" y="86" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="18" fill="#6b7280">Ruby has two icons: Dark and Original</text>
+  <rect x="40" y="115" width="540" height="290" rx="16" fill="#f3f4f6" stroke="#9ca3af" stroke-width="2"/>
+  <text x="150" y="155" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" fill="#6b7280">On the screen</text>
+  <rect x="100" y="175" width="100" height="100" rx="8" fill="#262a34"/>
+  <path d="M150 195 L174 225 L150 255 Z" fill="#5f1f2c"/><path d="M150 195 L126 225 L150 255 Z" fill="#8b2f40"/>
+  <text x="150" y="310" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="14" font-weight="700" fill="#1f2937">This cell shows Dark</text>
+  <path d="M230 225 H266" stroke="#0f766e" stroke-width="3"/><path d="M264 217 L280 225 L264 233 Z" fill="#0f766e"/>
+  <rect x="300" y="175" width="100" height="100" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="4"/>
+  <path d="M350 195 L374 225 L350 255 Z" fill="#5f1f2c"/><path d="M350 195 L326 225 L350 255 Z" fill="#8b2f40"/>
+  <text x="350" y="300" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#1f2937">Dark</text>
+  <text x="350" y="326" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#0f766e">found</text>
+  <rect x="440" y="175" width="100" height="100" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="2"/>
+  <path d="M490 195 L514 225 L490 255 Z" fill="#a82a3f"/><path d="M490 195 L466 225 L490 255 Z" fill="#f0445c"/>
+  <text x="490" y="300" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#1f2937">Original</text>
+  <text x="490" y="326" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" fill="#6b7280">not tried</text>
+  <rect x="620" y="115" width="540" height="290" rx="16" fill="#f3f4f6" stroke="#9ca3af" stroke-width="2"/>
+  <text x="730" y="155" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" fill="#6b7280">On the screen</text>
+  <rect x="680" y="175" width="100" height="100" rx="8" fill="#262a34"/>
+  <path d="M730 195 L754 225 L730 255 Z" fill="#a82a3f"/><path d="M730 195 L706 225 L730 255 Z" fill="#f0445c"/>
+  <text x="730" y="310" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="14" font-weight="700" fill="#1f2937">This cell shows Original</text>
+  <path d="M810 225 H846" stroke="#0f766e" stroke-width="3"/><path d="M844 217 L860 225 L844 233 Z" fill="#0f766e"/>
+  <rect x="880" y="175" width="100" height="100" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="2"/>
+  <path d="M930 195 L954 225 L930 255 Z" fill="#5f1f2c"/><path d="M930 195 L906 225 L930 255 Z" fill="#8b2f40"/>
+  <text x="930" y="300" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#1f2937">Dark</text>
+  <text x="930" y="326" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" fill="#6b7280">no match</text>
+  <rect x="1020" y="175" width="100" height="100" rx="8" fill="#ffffff" stroke="#0f766e" stroke-width="4"/>
+  <path d="M1070 195 L1094 225 L1070 255 Z" fill="#a82a3f"/><path d="M1070 195 L1046 225 L1070 255 Z" fill="#f0445c"/>
+  <text x="1070" y="300" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#1f2937">Original</text>
+  <text x="1070" y="326" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="16" font-weight="700" fill="#0f766e">found</text>
+  <text x="600" y="445" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="18" fill="#6b7280">With Variant exit early on, the first icon found ends the search of that cell.</text>
+</svg>

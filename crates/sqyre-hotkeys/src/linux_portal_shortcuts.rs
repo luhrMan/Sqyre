@@ -1,11 +1,11 @@
-//! Wayland macro chords through `org.freedesktop.portal.GlobalShortcuts`.
+//! Desktop shortcuts through `org.freedesktop.portal.GlobalShortcuts` (Wayland).
 //!
 //! BindShortcuts makes GNOME / KDE show their own "add shortcuts" dialog; the
 //! compositor then owns those keys (the user can rebind them) and reports
 //! Activated / Deactivated. ConfigureShortcuts (portal v2) reopens that editor.
-//! Chords the desktop did not accept stay on the evdev matcher.
+//! Chords the desktop did not accept stay with the hook. What is offered, and
+//! what a delivered shortcut does, is `sqyre_bridges`' to decide.
 
-use crate::macro_hotkeys::{MacroHotkeyBinding, MacroHotkeyBridge, ShortcutEdge};
 use crate::system_shortcuts::SystemShortcutsStatus;
 use ashpd::desktop::global_shortcuts::{
     BindShortcutsOptions, ConfigureShortcutsOptions, GlobalShortcuts, NewShortcut,
@@ -13,7 +13,11 @@ use ashpd::desktop::global_shortcuts::{
 use ashpd::desktop::{ResponseError, Session};
 use futures_util::{stream, StreamExt};
 use parking_lot::Mutex;
-use std::collections::HashSet;
+use sqyre_bridges::{
+    is_macro_offer, shortcut_offers, Bridges, Chord, DesktopShortcuts, Fired, ShortcutEdge,
+    ShortcutOffer,
+};
+use sqyre_domain::Key;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -21,7 +25,8 @@ use std::time::{Duration, Instant};
 /// Same id as `sqyre-app` / `sqyre-capture` (`com.sqyre.app.desktop`).
 const PORTAL_APP_ID: &str = "com.sqyre.app";
 const TICK: Duration = Duration::from_millis(250);
-/// Bindings must stay unchanged this long before the session is rebound.
+/// The offers must stay unchanged this long before the desktop is asked, so
+/// an edit, or the app still loading, does not show its dialog twice.
 const REBIND_QUIET: Duration = Duration::from_millis(750);
 
 static STATUS: Mutex<SystemShortcutsStatus> = Mutex::new(SystemShortcutsStatus::Unavailable);
@@ -47,12 +52,12 @@ pub fn open_system_shortcuts() {
 /// "Already associated" means an earlier call (startup) won. Any other failure
 /// must not be followed by `GlobalShortcuts::new` — that call would cache an
 /// empty host id for every later portal request, including macro permissions.
-async fn register_host_app() -> Result<(), String> {
+async fn register_host_app() -> Result<(), crate::HotkeyError> {
     const ATTEMPTS: u32 = 8;
     for attempt in 0..ATTEMPTS {
         let app_id = PORTAL_APP_ID
             .parse::<ashpd::AppID>()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::HotkeyError::Install(e.to_string()))?;
         match ashpd::register_host_app(app_id).await {
             Ok(()) => return Ok(()),
             Err(e) => {
@@ -66,45 +71,48 @@ async fn register_host_app() -> Result<(), String> {
                     async_io::Timer::after(Duration::from_millis(50)).await;
                     continue;
                 }
-                return Err(msg);
+                return Err(crate::HotkeyError::Install(msg));
             }
         }
     }
-    Err("portal register gave up".into())
+    Err(crate::HotkeyError::Install(
+        "portal register gave up".into(),
+    ))
 }
 
-/// Start the portal backend (replaces any previous run).
-pub(crate) fn spawn(
-    bridge: MacroHotkeyBridge,
-    on_fire: Arc<dyn Fn(String) + Send + Sync>,
-    on_warn: Arc<dyn Fn(String) + Send + Sync>,
-) {
-    let run = Run(RUN.fetch_add(1, Ordering::SeqCst) + 1);
-    let on_warn_spawn = Arc::clone(&on_warn);
-    let spawned = std::thread::Builder::new()
-        .name("sqyre-shortcuts".into())
-        .spawn(move || pollster::block_on(run.main(&bridge, &*on_fire, &*on_warn_spawn)));
-    if let Err(e) = spawned {
-        (on_warn)(format!("sqyre-hotkeys: portal shortcuts thread: {e}"));
+/// The running portal backend; dropping it hands every chord back to the hook.
+pub(crate) struct PortalShortcuts {
+    bridges: Bridges,
+}
+
+impl PortalShortcuts {
+    /// Start the backend (replaces any previous run). `on_fire` gets what
+    /// each delivered shortcut did, and `on_note` lines for the log.
+    pub(crate) fn spawn(
+        bridges: Bridges,
+        on_fire: Arc<dyn Fn(Fired) + Send + Sync>,
+        on_note: Arc<dyn Fn(String) + Send + Sync>,
+    ) -> Self {
+        let note = Arc::clone(&on_note);
+        let run = Run(RUN.fetch_add(1, Ordering::SeqCst) + 1);
+        let shared = bridges.clone();
+        let spawned = std::thread::Builder::new()
+            .name("sqyre-shortcuts".into())
+            .spawn(move || pollster::block_on(run.main(&shared, &*on_fire, &*note)));
+        if let Err(e) = spawned {
+            on_note(format!("shortcuts: portal thread: {e}"));
+        }
+        Self { bridges }
     }
 }
 
-/// Stop the backend and hand every chord back to the evdev matcher.
-pub(crate) fn stop(bridge: &MacroHotkeyBridge) {
-    RUN.fetch_add(1, Ordering::SeqCst);
-    bridge.set_system_owned(HashSet::new());
-    *STATUS.lock() = SystemShortcutsStatus::Unavailable;
-    CONFIGURABLE.store(false, Ordering::SeqCst);
-}
-
-/// What the portal sees of a binding; trigger mode only matters when firing.
-type BindKey = Vec<(String, Vec<String>)>;
-
-fn bind_key(bindings: &[MacroHotkeyBinding]) -> BindKey {
-    bindings
-        .iter()
-        .map(|b| (b.macro_name.clone(), b.chord.clone()))
-        .collect()
+impl Drop for PortalShortcuts {
+    fn drop(&mut self) {
+        RUN.fetch_add(1, Ordering::SeqCst);
+        DesktopShortcuts::new(self.bridges.clone()).set_owned([]);
+        *STATUS.lock() = SystemShortcutsStatus::Unavailable;
+        CONFIGURABLE.store(false, Ordering::SeqCst);
+    }
 }
 
 enum Outcome {
@@ -131,34 +139,25 @@ impl Run {
         }
     }
 
-    fn set_owned(self, bridge: &MacroHotkeyBridge, owned: HashSet<String>) {
+    fn set_owned<'a>(self, desktop: &DesktopShortcuts, ids: impl IntoIterator<Item = &'a str>) {
         if self.alive() {
-            bridge.set_system_owned(owned);
+            desktop.set_owned(ids);
         }
     }
 
-    async fn main(
-        self,
-        bridge: &MacroHotkeyBridge,
-        on_fire: &dyn Fn(String),
-        on_warn: &dyn Fn(String),
-    ) {
+    async fn main(self, bridges: &Bridges, on_fire: &dyn Fn(Fired), note: &dyn Fn(String)) {
         // Register must be the first method on the shared portal connection.
         // A failed register does not cache an id; the next method (here,
         // GlobalShortcuts) would cache an empty one and the macro permission
         // dialog stays "unknown application".
         if let Err(e) = register_host_app().await {
-            on_warn(format!(
-                "sqyre-hotkeys: portal app id not registered ({e}); using evdev"
-            ));
+            note(format!("shortcuts: portal app id not registered ({e})"));
             return;
         }
         let proxy = match GlobalShortcuts::new().await {
             Ok(proxy) => proxy,
             Err(e) => {
-                on_warn(format!(
-                    "sqyre-hotkeys: GlobalShortcuts portal unavailable ({e}); using evdev"
-                ));
+                note(format!("shortcuts: GlobalShortcuts unavailable ({e})"));
                 return;
             }
         };
@@ -166,35 +165,42 @@ impl Run {
         if self.alive() {
             CONFIGURABLE.store(version >= 2, Ordering::SeqCst);
         }
+        note(format!("shortcuts: GlobalShortcuts version {version}"));
 
-        let mut declined: Option<BindKey> = None;
+        let mut desktop = DesktopShortcuts::new(bridges.clone());
+        let mut asked = false;
+        let mut declined: Option<Vec<ShortcutOffer>> = None;
         while self.alive() {
-            let bindings = bridge.bindings();
-            let key = bind_key(&bindings);
+            let offers = settled_offers(bridges).await;
             let reask = OPEN_REQUESTED.swap(false, Ordering::SeqCst);
-            if bindings.is_empty() || (declined.as_ref() == Some(&key) && !reask) {
-                if bindings.is_empty() {
-                    self.set_owned(bridge, HashSet::new());
-                    self.set_status(SystemShortcutsStatus::Active { bound: 0 });
-                }
+            asked |= reask;
+            // The desktop may show a dialog, so wait for a reason to ask.
+            if !asked && !offers.iter().any(is_macro_offer) {
+                self.set_status(SystemShortcutsStatus::Idle);
                 async_io::Timer::after(TICK).await;
                 continue;
             }
-            match self
-                .bind_and_listen(&proxy, bridge, on_fire, on_warn, &bindings)
-                .await
-            {
+            // From here on stop and record stay offered, macros or not.
+            asked = true;
+            if declined.as_ref() == Some(&offers) && !reask {
+                async_io::Timer::after(TICK).await;
+                continue;
+            }
+            let outcome = self
+                .bind_and_listen(&proxy, bridges, &mut desktop, on_fire, note, &offers)
+                .await;
+            // No session delivers anything now: the hook takes the chords
+            // back while the desktop asks again.
+            self.set_owned(&desktop, []);
+            match outcome {
                 Ok(Outcome::Rebind) => declined = None,
                 Ok(Outcome::Declined) => {
-                    self.set_owned(bridge, HashSet::new());
+                    note("shortcuts: the desktop's dialog was dismissed".into());
                     self.set_status(SystemShortcutsStatus::Declined);
-                    declined = Some(key);
+                    declined = Some(offers);
                 }
                 Err(e) => {
-                    on_warn(format!(
-                        "sqyre-hotkeys: GlobalShortcuts failed ({e}); using evdev"
-                    ));
-                    self.set_owned(bridge, HashSet::new());
+                    note(format!("shortcuts: GlobalShortcuts failed ({e})"));
                     self.set_status(SystemShortcutsStatus::Failed(e.to_string()));
                     return;
                 }
@@ -205,21 +211,22 @@ impl Run {
     async fn bind_and_listen(
         self,
         proxy: &GlobalShortcuts,
-        bridge: &MacroHotkeyBridge,
-        on_fire: &dyn Fn(String),
-        on_warn: &dyn Fn(String),
-        bindings: &[MacroHotkeyBinding],
+        bridges: &Bridges,
+        desktop: &mut DesktopShortcuts,
+        on_fire: &dyn Fn(Fired),
+        note: &dyn Fn(String),
+        offers: &[ShortcutOffer],
     ) -> Result<Outcome, ashpd::Error> {
         let activated = proxy.receive_activated().await?;
         let deactivated = proxy.receive_deactivated().await?;
         let session = proxy
             .create_session(ashpd::desktop::CreateSessionOptions::default())
             .await?;
-        let shortcuts: Vec<NewShortcut> = bindings
+        let shortcuts: Vec<NewShortcut> = offers
             .iter()
-            .map(|b| {
-                NewShortcut::new(&b.macro_name, format!("Run macro “{}”", b.macro_name))
-                    .preferred_trigger(xdg_trigger(&b.chord).as_deref())
+            .map(|o| {
+                NewShortcut::new(&o.id, &o.description)
+                    .preferred_trigger(o.chord.as_ref().and_then(xdg_trigger).as_deref())
             })
             .collect();
         self.set_status(SystemShortcutsStatus::Waiting);
@@ -238,18 +245,20 @@ impl Run {
                 return Err(e);
             }
         };
-        let owned: HashSet<String> = bound
+        // One listed with no keys was not given any, so it stays with the hook.
+        let owned: Vec<&str> = bound
             .shortcuts()
             .iter()
-            .map(|s| s.id().to_string())
+            .filter(|s| !s.trigger_description().is_empty())
+            .map(|s| s.id())
             .collect();
-        on_warn(format!(
-            "sqyre-hotkeys: GlobalShortcuts bound {}/{} macro hotkeys",
+        note(format!(
+            "shortcuts: the desktop delivers {} of {}",
             owned.len(),
-            bindings.len()
+            offers.len()
         ));
         self.set_status(SystemShortcutsStatus::Active { bound: owned.len() });
-        self.set_owned(bridge, owned);
+        self.set_owned(desktop, owned);
 
         let events = stream::select(
             stream::select(
@@ -261,14 +270,13 @@ impl Run {
             async_io::Timer::interval(TICK).map(|_| Event::Tick),
         );
         let mut events = std::pin::pin!(events);
-        let bound_key = bind_key(bindings);
         let mut changed_since: Option<Instant> = None;
         let outcome = loop {
             let Some(event) = events.next().await else {
                 break Outcome::Rebind;
             };
             match event {
-                Event::Edge(id, edge) => bridge.on_system_shortcut(&id, edge, on_fire),
+                Event::Edge(id, edge) => on_fire(desktop.on_shortcut(&id, edge)),
                 Event::Tick => {
                     if !self.alive() {
                         break Outcome::Rebind;
@@ -278,10 +286,10 @@ impl Run {
                             break Outcome::Rebind;
                         }
                         if let Err(e) = configure(proxy, &session).await {
-                            on_warn(format!("sqyre-hotkeys: ConfigureShortcuts failed ({e})"));
+                            note(format!("shortcuts: ConfigureShortcuts failed ({e})"));
                         }
                     }
-                    if bind_key(&bridge.bindings()) == bound_key {
+                    if shortcut_offers(bridges) == offers {
                         changed_since = None;
                     } else if changed_since.get_or_insert_with(Instant::now).elapsed()
                         >= REBIND_QUIET
@@ -296,6 +304,19 @@ impl Run {
     }
 }
 
+/// The offers, once unchanged for [`REBIND_QUIET`].
+async fn settled_offers(bridges: &Bridges) -> Vec<ShortcutOffer> {
+    let mut offers = shortcut_offers(bridges);
+    loop {
+        async_io::Timer::after(REBIND_QUIET).await;
+        let now = shortcut_offers(bridges);
+        if now == offers {
+            return offers;
+        }
+        offers = now;
+    }
+}
+
 async fn configure(
     proxy: &GlobalShortcuts,
     session: &Session<GlobalShortcuts>,
@@ -306,16 +327,16 @@ async fn configure(
 }
 
 /// Sqyre chord → XDG "shortcuts" trigger (`CTRL+SHIFT+a`). `None` when the
-/// chord has no single mappable key; the desktop then asks the user for one.
-fn xdg_trigger(chord: &[String]) -> Option<String> {
+/// chord has no single non-modifier key; the desktop then asks the user for one.
+fn xdg_trigger(chord: &Chord) -> Option<String> {
     let mut mods: Vec<&str> = Vec::new();
     let mut key: Option<&str> = None;
-    for k in chord {
-        let modifier = match k.as_str() {
-            "ctrl" => Some("CTRL"),
-            "alt" | "ralt" => Some("ALT"),
-            "shift" | "rshift" => Some("SHIFT"),
-            "cmd" | "rcmd" | "super" => Some("LOGO"),
+    for &k in chord.keys() {
+        let modifier = match k {
+            Key::Ctrl | Key::RCtrl => Some("CTRL"),
+            Key::Alt | Key::RAlt => Some("ALT"),
+            Key::Shift | Key::RShift => Some("SHIFT"),
+            Key::Cmd | Key::RCmd => Some("LOGO"),
             _ => None,
         };
         if let Some(m) = modifier {
@@ -324,7 +345,7 @@ fn xdg_trigger(chord: &[String]) -> Option<String> {
             }
             continue;
         }
-        if key.replace(xkb_keysym(k)?).is_some() {
+        if key.replace(xkb_keysym(k)).is_some() {
             return None;
         }
     }
@@ -333,85 +354,126 @@ fn xdg_trigger(chord: &[String]) -> Option<String> {
     Some(mods.join("+"))
 }
 
-fn xkb_keysym(key: &str) -> Option<&str> {
-    let sym = match key {
-        "esc" => "Escape",
-        "space" => "space",
-        "enter" => "Return",
-        "tab" => "Tab",
-        "backspace" => "BackSpace",
-        "delete" | "del" => "Delete",
-        "up" => "Up",
-        "down" => "Down",
-        "left" => "Left",
-        "right" => "Right",
-        "home" => "Home",
-        "end" => "End",
-        "pageup" => "Page_Up",
-        "pagedown" => "Page_Down",
-        "f1" => "F1",
-        "f2" => "F2",
-        "f3" => "F3",
-        "f4" => "F4",
-        "f5" => "F5",
-        "f6" => "F6",
-        "f7" => "F7",
-        "f8" => "F8",
-        "f9" => "F9",
-        "f10" => "F10",
-        "f11" => "F11",
-        "f12" => "F12",
-        "num0" => "KP_0",
-        "num1" => "KP_1",
-        "num2" => "KP_2",
-        "num3" => "KP_3",
-        "num4" => "KP_4",
-        "num5" => "KP_5",
-        "num6" => "KP_6",
-        "num7" => "KP_7",
-        "num8" => "KP_8",
-        "num9" => "KP_9",
-        "num_enter" => "KP_Enter",
-        "num_plus" => "KP_Add",
-        "num_minus" => "KP_Subtract",
-        "num_asterisk" => "KP_Multiply",
-        "num_slash" => "KP_Divide",
-        "num_period" => "KP_Decimal",
-        "minus" | "-" => "minus",
-        "equal" | "=" | "plus" | "+" => "equal",
-        "leftbracket" | "[" | "{" => "bracketleft",
-        "rightbracket" | "]" | "}" => "bracketright",
-        "semicolon" | ";" | ":" => "semicolon",
-        "quote" | "'" | "\"" => "apostrophe",
-        "grave" | "`" | "~" | "backtick" => "grave",
-        "backslash" | "\\" | "|" => "backslash",
-        "intlbackslash" => "less",
-        "comma" | "," => "comma",
-        "period" | "." => "period",
-        "slash" | "/" | "?" => "slash",
-        "insert" => "Insert",
-        "capslock" | "caps" => "Caps_Lock",
-        "numlock" => "Num_Lock",
-        "scrolllock" => "Scroll_Lock",
-        "printscreen" | "print" => "Print",
-        "pause" => "Pause",
-        k if k.len() == 1
-            && k.bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) =>
-        {
-            k
-        }
-        _ => return None,
-    };
-    Some(sym)
+/// The xkb keysym name of `key`.
+fn xkb_keysym(key: Key) -> &'static str {
+    match key {
+        Key::Esc => "Escape",
+        Key::Ctrl => "Control_L",
+        Key::RCtrl => "Control_R",
+        Key::Shift => "Shift_L",
+        Key::RShift => "Shift_R",
+        Key::Alt => "Alt_L",
+        Key::RAlt => "Alt_R",
+        Key::Cmd => "Super_L",
+        Key::RCmd => "Super_R",
+        Key::Space => "space",
+        Key::Enter => "Return",
+        Key::Tab => "Tab",
+        Key::Backspace => "BackSpace",
+        Key::Delete => "Delete",
+        Key::Up => "Up",
+        Key::Down => "Down",
+        Key::Left => "Left",
+        Key::Right => "Right",
+        Key::Home => "Home",
+        Key::End => "End",
+        Key::PageUp => "Page_Up",
+        Key::PageDown => "Page_Down",
+        Key::Insert => "Insert",
+        Key::CapsLock => "Caps_Lock",
+        Key::NumLock => "Num_Lock",
+        Key::ScrollLock => "Scroll_Lock",
+        Key::PrintScreen => "Print",
+        Key::Pause => "Pause",
+        Key::F1 => "F1",
+        Key::F2 => "F2",
+        Key::F3 => "F3",
+        Key::F4 => "F4",
+        Key::F5 => "F5",
+        Key::F6 => "F6",
+        Key::F7 => "F7",
+        Key::F8 => "F8",
+        Key::F9 => "F9",
+        Key::F10 => "F10",
+        Key::F11 => "F11",
+        Key::F12 => "F12",
+        Key::A
+        | Key::B
+        | Key::C
+        | Key::D
+        | Key::E
+        | Key::F
+        | Key::G
+        | Key::H
+        | Key::I
+        | Key::J
+        | Key::K
+        | Key::L
+        | Key::M
+        | Key::N
+        | Key::O
+        | Key::P
+        | Key::Q
+        | Key::R
+        | Key::S
+        | Key::T
+        | Key::U
+        | Key::V
+        | Key::W
+        | Key::X
+        | Key::Y
+        | Key::Z
+        | Key::D0
+        | Key::D1
+        | Key::D2
+        | Key::D3
+        | Key::D4
+        | Key::D5
+        | Key::D6
+        | Key::D7
+        | Key::D8
+        | Key::D9 => key.as_str(),
+        Key::Minus => "minus",
+        Key::Equal => "equal",
+        Key::LeftBracket => "bracketleft",
+        Key::RightBracket => "bracketright",
+        Key::Semicolon => "semicolon",
+        Key::Quote => "apostrophe",
+        Key::Grave => "grave",
+        Key::Backslash => "backslash",
+        Key::IntlBackslash => "less",
+        Key::Comma => "comma",
+        Key::Period => "period",
+        Key::Slash => "slash",
+        Key::Num0 => "KP_0",
+        Key::Num1 => "KP_1",
+        Key::Num2 => "KP_2",
+        Key::Num3 => "KP_3",
+        Key::Num4 => "KP_4",
+        Key::Num5 => "KP_5",
+        Key::Num6 => "KP_6",
+        Key::Num7 => "KP_7",
+        Key::Num8 => "KP_8",
+        Key::Num9 => "KP_9",
+        Key::NumEnter => "KP_Enter",
+        Key::NumPlus => "KP_Add",
+        Key::NumMinus => "KP_Subtract",
+        Key::NumAsterisk => "KP_Multiply",
+        Key::NumSlash => "KP_Divide",
+        Key::NumPeriod => "KP_Decimal",
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn chord(keys: &[&str]) -> Vec<String> {
-        keys.iter().map(|k| k.to_string()).collect()
+    fn chord(keys: &[&str]) -> Chord {
+        let keys: Vec<Key> = keys
+            .iter()
+            .map(|k| Key::try_parse(k).expect("known key"))
+            .collect();
+        Chord::new(&keys)
     }
 
     #[test]
@@ -452,6 +514,5 @@ mod tests {
     fn trigger_none_without_single_key() {
         assert_eq!(xdg_trigger(&chord(&["ctrl", "shift"])), None);
         assert_eq!(xdg_trigger(&chord(&["a", "b"])), None);
-        assert_eq!(xdg_trigger(&chord(&["ctrl", "mystery"])), None);
     }
 }

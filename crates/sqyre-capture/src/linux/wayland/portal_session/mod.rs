@@ -2,9 +2,11 @@
 
 use crate::error::CaptureError;
 use crate::linux::wayland::eis::EisInput;
+use crate::AutomationError;
+use crate::APP_DIR_NAME;
 use parking_lot::Mutex;
-use sqyre_ports::cap_log;
-use sqyre_ports::{AutomationError, DesktopRect, APP_DIR_NAME};
+use sqyre_ports::diag::cap_log;
+use sqyre_ports::DesktopRect;
 use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -158,6 +160,11 @@ pub(super) fn note_portal_cursor(
     *g = Some(pos);
 }
 
+/// Nothing reports the pointer any more: a last position would soon be wrong.
+pub(super) fn forget_portal_cursor() {
+    *PORTAL_CURSOR.lock() = None;
+}
+
 /// Record that portal input may have changed on-screen pixels (ScreenCast lag).
 pub(super) fn note_stage_mutation() {
     *LAST_STAGE_MUTATION.lock() = Some(Instant::now());
@@ -179,7 +186,7 @@ pub(super) fn stop_eis_thread() {
     *INPUT_TX.lock() = None;
     *LAST_ABS.lock() = None;
     *LAST_ABS_AT.lock() = None;
-    *PORTAL_CURSOR.lock() = None;
+    forget_portal_cursor();
     LOGGED_PORTAL_CURSOR.store(false, Ordering::Relaxed);
     LOGGED_CURSOR_META.store(false, Ordering::Relaxed);
 }
@@ -518,13 +525,13 @@ async fn finish_pipewire_setup(
     // (and the PipeWire frame) is physical, so shift the origin before the
     // overlap pack — a vertical pair overlaps in logical space and would
     // otherwise be laid out side by side.
-    if sqyre_ports::cosmic_desktop_session() {
+    if crate::cosmic_desktop_session() {
         place_cosmic_streams(
             &mut streams,
             &super::compositor_kick::snapshot_output_geoms(),
         );
     }
-    let x11_layout = crate::x11_capture::query_x11_monitor_rects();
+    let x11_layout = crate::linux::x11::capture::query_x11_monitor_rects();
     let monitor_rects = shared_monitor_rects(&mut streams, &x11_layout);
     cap_log(
         "PORTAL",
@@ -561,7 +568,7 @@ async fn finish_pipewire_setup(
         .iter()
         .copied()
         .filter(|r| r.w > 0 && r.h > 0)
-        .reduce(union_rect)
+        .reduce(DesktopRect::union)
         .unwrap_or_default();
     let fd = match &kind {
         PortalSessionKind::Combined { session, .. } => proxy
@@ -751,12 +758,10 @@ fn layout_stream_rects(streams: &mut [PwStreamSetup]) {
         return;
     }
     let missing_or_overlap = streams.iter().any(|s| s.rect.w <= 0 || s.rect.h <= 0)
-        || streams.iter().enumerate().any(|(i, a)| {
-            streams
-                .iter()
-                .skip(i + 1)
-                .any(|b| rects_overlap(a.rect, b.rect))
-        });
+        || streams
+            .iter()
+            .enumerate()
+            .any(|(i, a)| streams.iter().skip(i + 1).any(|b| a.rect.overlaps(b.rect)));
     if !missing_or_overlap {
         return;
     }
@@ -766,30 +771,6 @@ fn layout_stream_rects(streams: &mut [PwStreamSetup]) {
         let h = stream.rect.h.max(1);
         stream.rect = DesktopRect { x, y: 0, w, h };
         x = x.saturating_add(w);
-    }
-}
-
-pub(super) fn rects_overlap(a: DesktopRect, b: DesktopRect) -> bool {
-    a.w > 0
-        && a.h > 0
-        && b.w > 0
-        && b.h > 0
-        && a.x < b.x + b.w
-        && b.x < a.x + a.w
-        && a.y < b.y + b.h
-        && b.y < a.y + a.h
-}
-
-pub(super) fn union_rect(a: DesktopRect, b: DesktopRect) -> DesktopRect {
-    let left = a.x.min(b.x);
-    let top = a.y.min(b.y);
-    let right = (a.x + a.w).max(b.x + b.w);
-    let bottom = (a.y + a.h).max(b.y + b.h);
-    DesktopRect {
-        x: left,
-        y: top,
-        w: right - left,
-        h: bottom - top,
     }
 }
 

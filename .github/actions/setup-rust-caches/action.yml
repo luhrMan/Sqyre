@@ -42,14 +42,18 @@ runs:
       uses: actions/cache@v6
       with:
         path: assets/ocr-models
-        key: ocr-models-v1-${{ hashFiles('scripts/download-ocr-models.sh') }}
+        key: ocr-models-v1-${{ hashFiles('crates/sqyre-dev/src/build/ocr_models.rs') }}
         restore-keys: |
           ocr-models-v1-
+
+    - name: Install Rust toolchain
+      if: inputs.ocr == 'true' && steps.ocr.outputs.cache-hit != 'true'
+      uses: dtolnay/rust-toolchain@1.101.0
 
     - name: Download OCR models
       if: inputs.ocr == 'true' && steps.ocr.outputs.cache-hit != 'true'
       shell: bash
-      run: ./scripts/download-ocr-models.sh
+      run: cargo run --locked -p sqyre-dev -- ocr-models
 
     - name: Cache Cargo registry (shared)
       if: inputs.registry == 'true'

@@ -1,4 +1,4 @@
-//! Stub selection grab when no platform backend is available (e.g. macOS).
+//! Stub selection grab when no platform backend is available.
 
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;

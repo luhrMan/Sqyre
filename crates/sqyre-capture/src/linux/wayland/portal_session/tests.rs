@@ -81,7 +81,7 @@ fn eis_wait_ready_wins_over_a_stale_failure() {
 #[test]
 fn restore_token_roundtrip() {
     let dir = std::env::temp_dir().join(format!(
-        "sqyre-screencast-token-{}-{}",
+        "sqyre-remote-token-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -89,7 +89,7 @@ fn restore_token_roundtrip() {
             .unwrap_or(0)
     ));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("wayland-screencast.token");
+    let path = dir.join("wayland-remote.token");
     write_restore_token_at(&path, Some(" token-value \n"));
     assert_eq!(read_restore_token_at(&path).as_deref(), Some("token-value"));
     write_restore_token_at(&path, None);
@@ -300,23 +300,4 @@ fn overlapping_streams_layout_ltr() {
     layout_stream_rects(&mut streams);
     assert_eq!(streams[0].rect.x, 0);
     assert_eq!(streams[1].rect.x, 1920);
-}
-
-#[test]
-fn union_monitor_rects() {
-    let a = DesktopRect {
-        x: 0,
-        y: 0,
-        w: 1920,
-        h: 1080,
-    };
-    let b = DesktopRect {
-        x: 1920,
-        y: 0,
-        w: 1920,
-        h: 1080,
-    };
-    let u = union_rect(a, b);
-    assert_eq!(u.w, 3840);
-    assert_eq!(u.h, 1080);
 }

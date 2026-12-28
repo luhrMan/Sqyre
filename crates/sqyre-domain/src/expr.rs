@@ -8,9 +8,9 @@ use std::f64::consts::{E, PI};
 /// Max recursive-descent depth for parentheses, unary chains, `^`, and function calls.
 pub const MAX_EXPR_RECURSION_DEPTH: usize = 64;
 
-/// Evaluate a math expression after `${var}` substitution.
-/// Supports `+ - * / ^`, unary `+/-`, parentheses, functions (`sqrt`, `abs`,
-/// `round`, `floor`, `ceil`, `trunc`, `sin`, `cos`, `tan`, `ln`), and `~pi` / `~e`.
+/// Evaluate a math expression after `{var}` substitution.
+/// Supports `+ - * / ^`, unary `+/-`, parentheses, the [`FUNCTIONS`], and
+/// `~pi` / `~e`.
 pub fn evaluate_expression(expr: &str, vars: &VariableStore) -> Result<f64, ResolveError> {
     let resolved = crate::expand_variable_refs(expr, vars)?;
     evaluate_numeric(&resolved).map_err(ResolveError::from)
@@ -236,25 +236,30 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// A function of an expression: its lowercase name, and what it works out.
+pub(crate) type Function = (&'static str, fn(f64) -> f64);
+
+/// Every function an expression may call.
+pub(crate) const FUNCTIONS: [Function; 10] = [
+    ("sqrt", f64::sqrt),
+    ("abs", f64::abs),
+    ("round", f64::round),
+    ("floor", f64::floor),
+    ("ceil", f64::ceil),
+    ("trunc", f64::trunc),
+    ("sin", f64::sin),
+    ("cos", f64::cos),
+    ("tan", f64::tan),
+    ("ln", f64::ln),
+];
+
 fn apply_fn(name: &str, x: f64) -> Result<f64, ExprError> {
-    let v = match name {
-        "sqrt" => x.sqrt(),
-        "abs" => x.abs(),
-        "round" => x.round(),
-        "floor" => x.floor(),
-        "ceil" => x.ceil(),
-        "trunc" => x.trunc(),
-        "sin" => x.sin(),
-        "cos" => x.cos(),
-        "tan" => x.tan(),
-        "ln" => x.ln(),
-        _ => {
-            return Err(ExprError::UnknownFunction {
-                name: name.to_string(),
-            });
-        }
-    };
-    Ok(v)
+    match FUNCTIONS.iter().find(|(known, _)| *known == name) {
+        Some((_, function)) => Ok(function(x)),
+        None => Err(ExprError::UnknownFunction {
+            name: name.to_string(),
+        }),
+    }
 }
 
 #[cfg(test)]
@@ -279,8 +284,8 @@ mod tests {
     fn substitutes_vars_and_constants() {
         let mut vars = VariableStore::new();
         vars.set("x", ScalarValue::Int(-5));
-        assert_eq!(evaluate_expression("${x}+3", &vars).unwrap(), -2.0);
-        assert_eq!(evaluate_expression("${x}-250", &vars).unwrap(), -255.0);
+        assert_eq!(evaluate_expression("{x}+3", &vars).unwrap(), -2.0);
+        assert_eq!(evaluate_expression("{x}-250", &vars).unwrap(), -255.0);
         assert_eq!(evaluate_expression("-30", &vars).unwrap(), -30.0);
         let pi = evaluate_expression("~pi", &vars).unwrap();
         assert!((pi - PI).abs() < 1e-6);

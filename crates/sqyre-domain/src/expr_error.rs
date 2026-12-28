@@ -27,15 +27,18 @@ pub enum ExprError {
     UnknownFunction { name: String },
 }
 
-/// Failure expanding `${variable}` references or coercing resolved text.
+/// Failure expanding `{variable}` references or coercing resolved text.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ResolveError {
-    #[error("unresolved variable ${{{name}}}")]
+    #[error("unresolved variable {{{name}}}")]
     UnresolvedVariable { name: String },
     #[error("unresolved variable reference in {text:?}")]
     NestedReference { text: String },
     #[error("cannot parse int from {value:?}")]
     ParseInt { value: String },
+    /// Infinite, no number at all (a division by zero), or too large.
+    #[error("{value} is not a number this can use")]
+    OutOfRange { value: String },
     #[error(transparent)]
     Expr(#[from] ExprError),
 }

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" role="img" aria-label="Where an item is looked for in 2×2 chosen cells">
+  <rect x="0" y="0" width="1200" height="440" rx="0" fill="#ffffff"/>
+  <text x="600.0" y="52" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="32" font-weight="700" fill="#1f2937">Where an item is looked for in 2×2 chosen cells</text>
+  <text x="330" y="110" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="20" font-weight="700" fill="#1f2937">1×1 item: four places</text>
+  <rect x="60" y="150" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <text x="88.0" y="186.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="22" font-weight="700" fill="#ffffff">1</text>
+  <rect x="122" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="60" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="122" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="200" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="262" y="150" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <text x="290.0" y="186.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="22" font-weight="700" fill="#ffffff">2</text>
+  <rect x="200" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="262" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="340" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="402" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="340" y="212" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <text x="368.0" y="248.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="22" font-weight="700" fill="#ffffff">3</text>
+  <rect x="402" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="480" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="542" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="480" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="542" y="212" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <text x="570.0" y="248.0" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="22" font-weight="700" fill="#ffffff">4</text>
+  <text x="790" y="110" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="20" font-weight="700" fill="#1f2937">2 rows, 1 column: two places</text>
+  <rect x="655" y="150" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <rect x="717" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="655" y="212" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <rect x="717" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="805" y="150" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="867" y="150" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <rect x="805" y="212" width="56" height="56" rx="5" fill="#e5e7eb"/>
+  <rect x="867" y="212" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <text x="1080" y="110" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="20" font-weight="700" fill="#1f2937">2×2 item: one</text>
+  <rect x="1021" y="150" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <rect x="1083" y="150" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <rect x="1021" y="212" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <rect x="1083" y="212" width="56" height="56" rx="5" fill="#2a9d8f"/>
+  <rect x="150" y="320" width="900" height="80" rx="10" fill="#f3f4f6" stroke="#9ca3af" stroke-width="2"/>
+  <text x="600" y="354" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="18" fill="#1f2937">An item covers its Rows and Cols, and every cell it covers must be chosen.</text>
+  <text x="600" y="382" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="18" fill="#6b7280">An item larger than the chosen cells is not looked for.</text>
+</svg>

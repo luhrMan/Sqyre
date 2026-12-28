@@ -1,31 +1,26 @@
 [package]
 name = "sqyre-persist"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-description = "Load/save ~/.sqyre (db.yaml) macros, settings, and program catalog"
+description = "The Sqyre library: its data folder, db.yaml, and every change to what it stores"
 
 [lints]
 workspace = true
 
-[[bin]]
-name = "migrate_db_yaml"
-path = "src/bin/migrate_db_yaml.rs"
-
 [dependencies]
-parking_lot = { workspace = true }
 serde = { workspace = true }
 serde_yaml = { workspace = true }
 thiserror = { workspace = true }
-dirs = { workspace = true }
+uuid = { workspace = true }
+zip = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
-sqyre-ports = { path = "../sqyre-ports" }
 sqyre-serialize = { path = "../sqyre-serialize" }
 sqyre-validate = { path = "../sqyre-validate" }
-zip = { workspace = true }
 
 [dev-dependencies]
+proptest = { workspace = true }
 tempfile = { workspace = true }
-sqyre-validate = { path = "../sqyre-validate" }
+trybuild = { workspace = true }

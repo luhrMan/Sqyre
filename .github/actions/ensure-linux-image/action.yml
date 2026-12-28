@@ -21,6 +21,12 @@ inputs:
     description: Push runnable image tags to GHCR on cache miss
     required: false
     default: "true"
+  load:
+    description: >
+      Load the image for docker run. "false" only makes sure it is published:
+      an existing tag is looked up, not pulled.
+    required: false
+    default: "true"
 outputs:
   image:
     description: Local image tag ready for docker run
@@ -29,7 +35,7 @@ outputs:
     description: Content-addressed GHCR ref
     value: ${{ steps.meta.outputs.remote_image }}
   cache-hit:
-    description: Whether the runnable image was pulled (no rebuild)
+    description: Whether the runnable image was already published (no rebuild)
     value: ${{ steps.pull.outputs.hit }}
 runs:
   using: composite
@@ -95,7 +101,10 @@ runs:
         set -euo pipefail
         remote="${{ steps.meta.outputs.remote_image }}"
         local_tag="${{ steps.meta.outputs.local_tag }}"
-        if docker pull "$remote"; then
+        if [ "${{ inputs.load }}" != "true" ] && docker manifest inspect "$remote" >/dev/null 2>&1; then
+          echo "hit=true" >> "$GITHUB_OUTPUT"
+          echo "$remote is already published"
+        elif docker pull "$remote"; then
           docker tag "$remote" "$local_tag"
           echo "hit=true" >> "$GITHUB_OUTPUT"
           echo "Reusing $remote"

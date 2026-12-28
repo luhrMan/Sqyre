@@ -15,7 +15,7 @@ pub const EMPTY_NOT_SET: &str = "Not set";
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CoordinateRef;
+    use crate::{kind, CoordRef};
 
     #[test]
     fn glossary_roles_are_distinct() {
@@ -25,6 +25,6 @@ mod tests {
         assert_ne!(EMPTY_UNSET, EMPTY_NONE);
         assert_ne!(EMPTY_UNSET, EMPTY_NOT_SET);
         assert_ne!(EMPTY_NONE, EMPTY_NOT_SET);
-        assert_eq!(CoordinateRef::UNSET_LABEL, EMPTY_UNSET);
+        assert_eq!(CoordRef::<kind::Point>::UNSET_LABEL, EMPTY_UNSET);
     }
 }

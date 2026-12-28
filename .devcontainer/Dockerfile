@@ -3,9 +3,11 @@
 # Multi-stage:
 #   base    — everything needed for Linux builds/tests/packaging except the
 #             Android toolchain. This is the slim CI image (sqyre-linux-build)
-#             pulled by the test/build-linux/build-appimage jobs,
-#             and the Desktop devcontainer (.devcontainer/desktop, build.target
-#             base). Day-to-day work uses this stage so image builds skip the SDK.
+#             pulled by the test/build-linux/build-appimage jobs.
+#   desktop — base + Xvfb, for the X11 test `make test` runs, and MinGW and
+#             Wine, for `make test-windows`. This is the
+#             Desktop devcontainer (.devcontainer/desktop, build.target desktop).
+#             Day-to-day work uses this stage so image builds skip the SDK.
 #   android — base + JDK/SDK/NDK/Gradle/cargo-ndk + emulator/scrcpy. This is the
 #             Android devcontainer (.devcontainer/android, build.target android)
 #             and the CI image for check-android/build-android (sqyre-android-build).
@@ -19,7 +21,7 @@
 FROM ubuntu:24.04 AS base
 
 ARG DEBIAN_FRONTEND=noninteractive
-ARG RUST_VERSION=1.100.0
+ARG RUST_VERSION=1.101.0
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl ca-certificates git \
@@ -34,19 +36,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libfontconfig1-dev libasound2-dev \
     # Headless wgpu (egui_kittest docs screenshots)
     mesa-vulkan-drivers libvulkan1 \
-    # rustautogui / X11 capture & input
+    # X11 capture, XTest input, RECORD hotkeys
     libxtst-dev libxrandr-dev libxinerama-dev libxi-dev libxfixes-dev \
-    # rdev unstable_grab (Wayland evdev hotkeys)
+    # evdev-rs (Wayland evdev hotkeys)
     libevdev-dev \
     # AppImage packaging
     python3 python3-pip python3-setuptools \
     squashfs-tools patchelf zsync file desktop-file-utils \
     libgtk-3-bin librsvg2-bin \
-    # Flatpak packaging (native builds need bwrap/user namespaces on the host)
-    flatpak flatpak-builder ostree \
     sudo \
     && pip3 install --no-cache-dir --break-system-packages 'appimage-builder==1.1.0' \
-        'aiohttp>=3.9.5,<4' 'tomlkit>=0.13.3,<1' \
     && rm -rf /var/lib/apt/lists/*
 
 ENV RUSTUP_HOME=/usr/local/rustup \
@@ -64,28 +63,13 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
     && cargo machete --version
 
 # Host-mounted SCCACHE_DIR reuses rustc outputs across clean target/ trees and CI runners.
-# Wrapper unsets CARGO_INCREMENTAL*: sccache rejects those vars when present at all.
-ARG SCCACHE_VERSION=0.19.0
+ARG SCCACHE_VERSION=0.23.0
 RUN set -eux \
  && curl -fsSL "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
     | tar -xz -C /usr/local/bin --strip-components=1 \
       "sccache-v${SCCACHE_VERSION}-x86_64-unknown-linux-musl/sccache" \
  && chmod 755 /usr/local/bin/sccache \
- && printf '%s\n' \
-      '#!/bin/sh' \
-      'unset CARGO_INCREMENTAL CARGO_BUILD_INCREMENTAL' \
-      'exec /usr/local/bin/sccache "$@"' \
-      > /usr/local/bin/sccache-rustc-wrapper \
- && chmod 755 /usr/local/bin/sccache-rustc-wrapper \
  && sccache --version
-
-# Pre-push hooks (lefthook.yml): installed into .git/hooks on attach via post-start.sh.
-ARG LEFTHOOK_VERSION=2.2.3
-RUN set -eux \
- && curl -fsSL "https://github.com/evilmartians/lefthook/releases/download/v${LEFTHOOK_VERSION}/lefthook_${LEFTHOOK_VERSION}_Linux_x86_64.gz" \
-    | gunzip > /usr/local/bin/lefthook \
- && chmod 755 /usr/local/bin/lefthook \
- && lefthook version
 
 ARG USERNAME=vscode
 ARG USER_UID=1000
@@ -104,6 +88,27 @@ ENV CARGO_HOME=/home/${USERNAME}/.cargo \
     RUSTUP_HOME=/usr/local/rustup \
     PATH="/usr/local/cargo/bin:${PATH}"
 
+# Virtual X server for `make x11-test`, and MinGW and Wine for
+# `make test-windows`. Not in base: CI runs neither (it has a Windows runner).
+FROM base AS desktop
+
+ARG USERNAME=vscode
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    xvfb xauth \
+    g++-mingw-w64-x86-64-posix lld wine wine64 \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add x86_64-pc-windows-gnu \
+    && chmod -R a+rX /usr/local/rustup
+# clang links, as Ubuntu's MinGW gcc only runs GNU ld, which takes minutes on a debug
+# build. -static: the tests need no MinGW DLLs. --exclude-all-symbols: sqyre-app's
+# cdylib would otherwise export more symbols than a DLL can.
+ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=clang++ \
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-Clink-arg=--target=x86_64-w64-mingw32 -Clink-arg=-fuse-ld=lld -Clink-arg=-static -Clink-arg=-Wl,--exclude-all-symbols" \
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUNNER=wine \
+    WINEDEBUG=-all
+USER ${USERNAME}
+
 # Android APK (`make android` / `make android-check`): JDK 17, SDK, NDK, Gradle,
 # cargo-ndk, plus the x86_64 emulator and scrcpy for `make android-emulator`.
 # CI pulls this only for check-android / build-android. The Android
@@ -119,12 +124,12 @@ USER root
 # PATH (docker run mounts use /usr/local/cargo/bin). Restored at the end.
 ENV CARGO_HOME=/usr/local/cargo
 
-ARG ANDROID_CMDLINE_TOOLS=11076708
+ARG ANDROID_CMDLINE_TOOLS=17093898
 ARG ANDROID_PLATFORM=35
 # AGP 9.5 defaults to build-tools 36 and NDK r28c.
 ARG ANDROID_BUILD_TOOLS=36.0.0
 ARG ANDROID_NDK_VERSION=28.2.13676358
-ARG GRADLE_VERSION=9.9.2
+ARG GRADLE_VERSION=9.9.4
 ENV ANDROID_HOME=/opt/android-sdk \
     ANDROID_NDK_HOME=/opt/android-sdk/ndk/${ANDROID_NDK_VERSION} \
     JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 \
@@ -155,7 +160,7 @@ RUN set -eux \
  && chmod -R a+rX /usr/local/rustup /usr/local/cargo \
  && java -version && gradle --version && cargo ndk --version
 
-# x86_64 emulator for `make android-emulator` (needs /dev/kvm; see scripts/android/emulator.sh).
+# x86_64 emulator for `make android-emulator` (needs /dev/kvm; see crates/sqyre-dev/src/build/emulator.rs).
 # Separate layer so the SDK/NDK layer above stays cached.
 ARG ANDROID_EMULATOR_IMAGE="system-images;android-35;google_apis;x86_64"
 RUN set -eux \
@@ -169,8 +174,8 @@ RUN set -eux \
 ENV PATH="/opt/android-sdk/emulator:${PATH}"
 
 # scrcpy is the emulator's window (`make android-emulator`); the emulator runs -no-window.
-ARG SCRCPY_VERSION=5.0
-ARG SCRCPY_SHA256=f052ad9eb981879e8c5f066c5ef122b39b6c9853b383d6497219030e6549baed
+ARG SCRCPY_VERSION=5.2
+ARG SCRCPY_SHA256=b5a13b73dd82d39dd2816b68e28c2f1ef8944d116b29b21b7f0ffd4cda174a9d
 RUN set -eux \
  && curl -fsSL -o /tmp/scrcpy.tar.gz \
       "https://github.com/Genymobile/scrcpy/releases/download/v${SCRCPY_VERSION}/scrcpy-linux-x86_64-v${SCRCPY_VERSION}.tar.gz" \

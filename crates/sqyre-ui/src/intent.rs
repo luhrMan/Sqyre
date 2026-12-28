@@ -1,0 +1,117 @@
+//! Intents the walk emits and commands they dispatch.
+
+use crate::path::Path;
+use sqyre_domain::MonitorSlot;
+
+use crate::widgets::icon::glyph;
+use crate::widgets::place_tip::PlaceRef;
+use crate::widgets::tree::{TreeMove, TreeNode};
+
+/// Where a node's view sits in the shell (I15 depth → place). A view
+/// type's `#[derive(View)]` fields say their place; the walk switches
+/// on it exhaustively. Show order is not declaration order: the
+/// derive emits placed fields toolbar, left, right, centre, window
+/// (see `layout`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// The toolbar: page tabs, commands and the status line.
+    Toolbar,
+    /// A page's first level: its list panel.
+    Left,
+    /// The selected node: the centre panel.
+    Center,
+    /// Its child: the right panel.
+    Right,
+    /// Deeper than the right panel: a `Window` surface.
+    Window,
+}
+
+/// One user command, dispatched from `Intent::Run` however it was
+/// offered (button, menu, shortcut, palette).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    New,
+    Duplicate,
+    Rename,
+    Delete,
+    Copy,
+    Cut,
+    Move,
+    Save,
+    Undo,
+    Redo,
+    /// Run the macro the intent's path names.
+    RunMacro,
+    /// Stop the running macro.
+    StopRun,
+    /// Dismiss every warning (the status line's dismiss button).
+    DismissWarnings,
+}
+
+/// A step through the library's changes, as a button or a menu shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HistoryStep {
+    Undo,
+    Redo,
+}
+
+impl HistoryStep {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Undo => "Undo",
+            Self::Redo => "Redo",
+        }
+    }
+
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Undo => glyph::ARROW_COUNTER_CLOCKWISE,
+            Self::Redo => glyph::ARROW_CLOCKWISE,
+        }
+    }
+
+    /// What takes the step.
+    pub fn intent(self) -> Intent {
+        let command = match self {
+            Self::Undo => Command::Undo,
+            Self::Redo => Command::Redo,
+        };
+        Intent::Run(Path::root(), command)
+    }
+}
+
+/// What a frame asks the app to do, applied after the frame.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Intent {
+    Select(Path),
+    Open(Path),
+    Close(Path),
+    Run(Path, Command),
+    Confirm(Path),
+    /// A widget changed a draft at `path`; derived data recomputes
+    /// before the next frame.
+    Edited(Path),
+    /// Several of the action tree's rows are selected, never none.
+    SelectRows(Vec<TreeNode>),
+    /// Add the actions this clipboard text holds.
+    Paste(String),
+    /// The pointer is on what names this place: outline it on the
+    /// desktop. Said each frame while it is.
+    Preview(PlaceRef),
+    /// Look at this monitor: a canvas has no picture of it to draw over,
+    /// or a new one was asked for.
+    Look(MonitorSlot),
+    /// A tree drag completed: move its actions to their new list/slot.
+    MoveActions(TreeMove),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn intents_carry_their_path() {
+        let p = Path::named("macros");
+        assert_eq!(Intent::Select(p.clone()), Intent::Select(p));
+    }
+}

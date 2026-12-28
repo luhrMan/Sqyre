@@ -3,6 +3,16 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
+/// Accessibility screenshots are refused when closer together than this
+/// (AOSP `ACCESSIBILITY_TAKE_SCREENSHOT_REQUEST_INTERVAL_TIMES_MS`).
+pub(crate) const MIN_GAP: Duration = Duration::from_millis(333);
+
+/// Whether screenshots keep up with looks never closer together than
+/// `closest`; none means nothing waits or repeats.
+pub fn screenshots_keep_up(closest: Option<Duration>) -> bool {
+    closest.is_none_or(|gap| gap >= MIN_GAP)
+}
+
 thread_local! {
     static PREFER_SCREENSHOT: Cell<bool> = const { Cell::new(false) };
 }
@@ -49,6 +59,15 @@ mod tests {
         assert!(!seen);
         drop(guard);
         assert!(!prefer_screenshot());
+    }
+
+    #[test]
+    fn screenshots_keep_up_with_looks_a_third_of_a_second_apart() {
+        assert!(screenshots_keep_up(None));
+        for (ms, keeps_up) in [(100, false), (332, false), (333, true), (500, true)] {
+            let gap = Duration::from_millis(ms);
+            assert_eq!(screenshots_keep_up(Some(gap)), keeps_up, "{ms} ms");
+        }
     }
 
     #[test]

@@ -1,0 +1,5 @@
+error: field `tolerance` needs a doc comment; it becomes the help text
+ --> tests/derive_fields/missing_doc.rs:5:5
+  |
+5 |     tolerance: f64,
+  |     ^^^^^^^^^

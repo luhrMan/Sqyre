@@ -1,6 +1,6 @@
 use crate::image::Point;
-use crate::template::MatchMap;
 use rayon::prelude::*;
+use sqyre_domain::MatchMap;
 use sqyre_domain::MatchMethod;
 use std::collections::HashMap;
 
@@ -38,8 +38,9 @@ fn on_rayon_worker() -> bool {
     rayon::current_thread_index().is_some()
 }
 
-/// Half-open run of consecutive accepted score cells in one row: `[start, end)`.
-type Run = (usize, usize);
+/// Half-open run of consecutive accepted cells or pixels in one row:
+/// `[start, end)`.
+pub type Run = (usize, usize);
 
 fn row_peak_runs(
     scores: &[f32],
@@ -83,8 +84,6 @@ fn find_peaks_polarity(
     let w = map.width;
     let scores = &map.scores;
     // Parallel per-row scan off-pool; serial when already on a Rayon worker.
-    // Runs stream into the clusterer (no per-hit Point alloc), and skip along a
-    // row once a cluster opens — same idea as find_pixels_clustered.
     let row_runs: Vec<Vec<Run>> = if on_rayon_worker() {
         (0..map.height)
             .map(|y| row_peak_runs(scores, w, y, threshold, higher_is_better))
@@ -95,28 +94,7 @@ fn find_peaks_polarity(
             .map(|y| row_peak_runs(scores, w, y, threshold, higher_is_better))
             .collect()
     };
-    let mut clusterer = PointClusterer::new(close_matches_distance);
-    let skip = clusterer.distance();
-    let mut out = Vec::new();
-    for (y, runs) in row_runs.into_iter().enumerate() {
-        for (start, end) in runs {
-            let mut x = start;
-            while x < end {
-                let point = Point {
-                    x: x as i32,
-                    y: y as i32,
-                };
-                if clusterer.add_if_far(point) {
-                    out.push(point);
-                    // Same row ⇒ |dy| = 0; later x within `skip` are in-cluster.
-                    x += skip as usize + 1;
-                } else {
-                    x += 1;
-                }
-            }
-        }
-    }
-    out
+    cluster_runs(&row_runs, close_matches_distance)
 }
 
 /// Keep the first point of each spatial cluster (scan order), dropping neighbors
@@ -144,32 +122,62 @@ pub fn cluster_points_from(
     out
 }
 
+/// [`cluster_points`] of every point of `rows`, each a row's runs, top to
+/// bottom, without testing each point: whole stretches of a run lie in a
+/// cluster that is already open.
+pub fn cluster_runs(rows: &[Vec<Run>], close_matches_distance: i32) -> Vec<Point> {
+    let distance = usize::try_from(close_matches_distance).unwrap_or(0);
+    let reach = distance.saturating_add(1);
+    let width = rows.iter().flatten().map(|run| run.1).max().unwrap_or(0);
+    // The last cluster opened in each band of `reach` columns. Two in one
+    // band are at least `reach` rows apart, so the ones before the last are
+    // too far above to take in anything more.
+    let mut open: Vec<Option<(usize, usize)>> = vec![None; width.div_ceil(reach)];
+    let mut out = Vec::new();
+    for (y, runs) in rows.iter().enumerate() {
+        for &(start, end) in runs {
+            let mut x = start;
+            while x < end {
+                let band = x / reach;
+                let near = &open[band.saturating_sub(1)..open.len().min(band + 2)];
+                // How far along this row the clusters that hold `x` go.
+                let covered = near
+                    .iter()
+                    .flatten()
+                    .filter(|(cx, cy)| y - cy <= distance && cx.abs_diff(x) <= distance)
+                    .map(|(cx, _)| cx.saturating_add(reach))
+                    .max();
+                x = covered.unwrap_or_else(|| {
+                    open[band] = Some((x, y));
+                    out.push(Point {
+                        x: x as i32,
+                        y: y as i32,
+                    });
+                    x.saturating_add(reach)
+                });
+            }
+        }
+    }
+    out
+}
+
 /// Greedy spatial dedup: the first point of each cluster wins, and any later
 /// point within `distance` (Chebyshev) of a kept point is dropped.
-///
-/// Exposed so callers that generate points in scan order can skip work when a
-/// point is kept — every point within `distance` of it is then known to be
-/// rejected without testing it (see [`Self::distance`]).
-pub struct PointClusterer {
+struct PointClusterer {
     distance: i32,
     buckets: HashMap<(i32, i32), Vec<Point>>,
 }
 
 impl PointClusterer {
-    pub fn new(distance: i32) -> Self {
+    fn new(distance: i32) -> Self {
         Self {
             distance: distance.max(0),
             buckets: HashMap::new(),
         }
     }
 
-    /// Clamped cluster radius: points within this of a kept point are dropped.
-    pub fn distance(&self) -> i32 {
-        self.distance
-    }
-
     /// Record `point` and return whether it starts a new cluster.
-    pub fn add_if_far(&mut self, point: Point) -> bool {
+    fn add_if_far(&mut self, point: Point) -> bool {
         if self.distance <= 0 {
             self.buckets.entry((0, 0)).or_default().push(point);
             return true;
@@ -261,6 +269,43 @@ mod tests {
             let want = cluster_points(&all, distance);
             let got = find_peaks(&map, 0.4, distance);
             assert_eq!(got, want, "distance={distance}");
+        }
+    }
+
+    /// Ragged and broken shapes, where clusters open at every offset.
+    #[test]
+    fn clustered_runs_are_the_clustered_points() {
+        let mut seed = 7_u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for density in [2, 30, 70, 97, 100] {
+            for (width, height) in [(1, 40), (37, 29), (90, 60)] {
+                let hit: Vec<bool> = (0..width * height)
+                    .map(|_| next() % 100 < density)
+                    .collect();
+                let scores = hit.iter().map(|hit| f32::from(u8::from(*hit))).collect();
+                let map = MatchMap {
+                    width,
+                    height,
+                    scores,
+                };
+                let hits = (0..width * height).filter(|at| hit[*at]);
+                let points: Vec<Point> = hits
+                    .map(|at| Point {
+                        x: (at % width) as i32,
+                        y: (at / width) as i32,
+                    })
+                    .collect();
+                for distance in [-1, 0, 1, 2, 7, 10, 45, i32::MAX - 1] {
+                    let got = find_peaks(&map, 0.5, distance);
+                    let want = cluster_points(&points, distance);
+                    assert_eq!(got, want, "{width}x{height} {density}% at {distance}");
+                }
+            }
         }
     }
 

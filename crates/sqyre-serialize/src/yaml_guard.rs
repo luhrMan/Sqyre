@@ -26,27 +26,23 @@ pub fn check_yaml_safety(yaml: &str) -> Result<()> {
     let mut events = 0usize;
     let mut depth = 0usize;
     loop {
-        let event = parser
-            .parse()
-            .map_err(|e| SerializeError::msg(format!("yaml parse error: {e}")))?;
+        let event = parser.parse()?;
         events += 1;
         if events > max_events {
-            return Err(SerializeError::msg(
+            return Err(SerializeError::Message(
                 "yaml event budget exceeded (possible alias expansion)",
             ));
         }
         match event.data {
             EventData::Alias { .. } => {
-                return Err(SerializeError::msg(
+                return Err(SerializeError::Message(
                     "yaml aliases are not allowed in imported documents",
                 ));
             }
             EventData::SequenceStart { .. } | EventData::MappingStart { .. } => {
                 depth += 1;
                 if depth > MAX_YAML_NESTING_DEPTH {
-                    return Err(SerializeError::msg(format!(
-                        "yaml nesting too deep (max {MAX_YAML_NESTING_DEPTH})"
-                    )));
+                    return Err(SerializeError::TooDeep);
                 }
             }
             EventData::SequenceEnd | EventData::MappingEnd => {

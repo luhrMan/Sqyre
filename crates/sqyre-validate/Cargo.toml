@@ -1,6 +1,6 @@
 [package]
 name = "sqyre-validate"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -12,9 +12,7 @@ workspace = true
 
 [dependencies]
 thiserror = { workspace = true }
-serde_json = { workspace = true }
-serde_yaml = { workspace = true }
-jsonschema = { workspace = true }
 sqyre-domain = { path = "../sqyre-domain" }
-sqyre-serialize = { path = "../sqyre-serialize" }
-sqyre-varref = { path = "../sqyre-varref" }
+
+[dev-dependencies]
+sqyre-domain = { path = "../sqyre-domain", features = ["test-support"] }

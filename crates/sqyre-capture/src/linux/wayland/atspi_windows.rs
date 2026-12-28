@@ -5,8 +5,9 @@
 
 use super::app_resolve::process_from_pid;
 use crate::window_match::titles_equal;
+use crate::AutomationError;
 use crate::{window_matches_process, CaptureError, WindowInfo};
-use sqyre_ports::AutomationError;
+use parking_lot::Mutex;
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::OwnedObjectPath;
 
@@ -53,7 +54,7 @@ pub(crate) fn list_windows() -> Result<Vec<WindowInfo>, CaptureError> {
     for app in walk_applications_from(&conn, kids)? {
         out.extend(app);
     }
-    sqyre_ports::cap_log(
+    sqyre_ports::diag::cap_log(
         "FOCUS",
         if out.is_empty() { "atspi" } else { "ok" },
         &format!("atspi root_children={root_n} windows={}", out.len()),
@@ -67,25 +68,38 @@ pub(crate) fn list_windows() -> Result<Vec<WindowInfo>, CaptureError> {
     Ok(out)
 }
 
+/// The connection the active-window read is repeated on; opening one is most
+/// of what a read costs. The list opens its own, since it registers for events
+/// and every app sends those for as long as that connection lives.
+static ACTIVE_CONN: Mutex<Option<Connection>> = Mutex::new(None);
+
 pub(crate) fn active_window() -> Result<Option<WindowInfo>, CaptureError> {
-    let conn = a11y_connection()?;
-    let mut focused = None;
-    let root = AtspiRef {
-        dest: REGISTRY.into(),
-        path: ROOT_PATH
-            .try_into()
-            .map_err(|e: zbus::zvariant::Error| CaptureError::Message(e.to_string()))?,
+    let kept = ACTIVE_CONN.lock().take().filter(|c| !c.is_closed());
+    let conn = match kept {
+        Some(conn) => conn,
+        None => a11y_connection()?,
     };
-    for app in children(&conn, &root)? {
-        if !is_application(&conn, &app) {
+    let focused = active_on(&conn)?;
+    *ACTIVE_CONN.lock() = Some(conn);
+    Ok(focused)
+}
+
+fn active_on(conn: &Connection) -> Result<Option<WindowInfo>, CaptureError> {
+    let mut focused = None;
+    for app in children(conn, &root_ref()?)? {
+        if !is_application(conn, &app) {
             continue;
         }
-        for frame in children(&conn, &app)? {
-            if !is_window(&conn, &frame) || has_state(&conn, &frame, STATE_DEFUNCT) {
+        for frame in children(conn, &app)? {
+            if !is_window(conn, &frame) {
                 continue;
             }
-            if has_state(&conn, &frame, STATE_FOCUSED) || has_state(&conn, &frame, STATE_ACTIVE) {
-                focused = window_info(&conn, &app, &frame);
+            let states = states_of(conn, &frame);
+            if state_bit(&states, STATE_DEFUNCT) {
+                continue;
+            }
+            if state_bit(&states, STATE_FOCUSED) || state_bit(&states, STATE_ACTIVE) {
+                focused = window_info(conn, &app, &frame);
                 break;
             }
         }
@@ -97,21 +111,21 @@ pub(crate) fn active_window() -> Result<Option<WindowInfo>, CaptureError> {
 }
 
 pub(crate) fn activate(process_path: &str, window_title: &str) -> Result<bool, AutomationError> {
-    let conn = a11y_connection().map_err(|e| AutomationError::Backend(e.to_string()))?;
+    let conn = a11y_connection().map_err(|e| AutomationError::Message(e.to_string()))?;
     let root = AtspiRef {
         dest: REGISTRY.into(),
         path: ROOT_PATH
             .try_into()
-            .map_err(|e: zbus::zvariant::Error| AutomationError::Backend(e.to_string()))?,
+            .map_err(|e: zbus::zvariant::Error| AutomationError::Message(e.to_string()))?,
     };
-    for app in children(&conn, &root).map_err(|e| AutomationError::Backend(e.to_string()))? {
+    for app in children(&conn, &root).map_err(|e| AutomationError::Message(e.to_string()))? {
         if !is_application(&conn, &app) {
             continue;
         }
         let pid = unix_pid(&conn, &app).unwrap_or(0);
         let app_label = name_of(&conn, &app).unwrap_or_default();
         let (name, path) = identity_with_fallback(pid, &app_label);
-        let frames = children(&conn, &app).map_err(|e| AutomationError::Backend(e.to_string()))?;
+        let frames = children(&conn, &app).map_err(|e| AutomationError::Message(e.to_string()))?;
         let targets: Vec<AtspiRef> = if frames.is_empty() {
             vec![app]
         } else {
@@ -212,7 +226,7 @@ fn log_empty_walk(conn: &Connection, kids: &[AtspiRef]) {
             .unwrap_or_else(|e| format!("err:{e}"));
         let name = name_of(conn, app).unwrap_or_else(|e| format!("err:{e}"));
         let frames = children(conn, app).map(|c| c.len()).unwrap_or(0);
-        sqyre_ports::note(&format!(
+        sqyre_ports::diag::note(&format!(
             "atspi: empty walk[{i}] dest={} role={role} name={name:?} frames={frames}",
             app.dest
         ));
@@ -361,7 +375,7 @@ fn enable_toolkit_a11y(session: &Connection) {
         return;
     }
     if let Err(e) = status.set_property("IsEnabled", true) {
-        sqyre_ports::note(&format!("atspi: enable IsEnabled: {e}"));
+        sqyre_ports::diag::note(&format!("atspi: enable IsEnabled: {e}"));
     }
 }
 
@@ -376,7 +390,7 @@ fn register_event_listener(conn: &Connection) {
         "object:children-changed",
     ] {
         if let Err(e) = proxy.call::<_, _, ()>("RegisterEvent", &ev) {
-            sqyre_ports::note(&format!("atspi: RegisterEvent {ev}: {e}"));
+            sqyre_ports::diag::note(&format!("atspi: RegisterEvent {ev}: {e}"));
         }
     }
 }
@@ -440,13 +454,18 @@ fn role_name(conn: &Connection, node: &AtspiRef) -> Result<String, CaptureError>
 }
 
 fn has_state(conn: &Connection, node: &AtspiRef, bit: u32) -> bool {
-    let Ok(proxy) = accessible(conn, node) else {
-        return false;
-    };
-    let Ok(states) = proxy.call::<&str, (), Vec<u32>>("GetState", &()) else {
-        return false;
-    };
-    state_bit(&states, bit)
+    state_bit(&states_of(conn, node), bit)
+}
+
+/// The node's state bits; none when it does not answer.
+fn states_of(conn: &Connection, node: &AtspiRef) -> Vec<u32> {
+    accessible(conn, node)
+        .and_then(|proxy| {
+            proxy
+                .call("GetState", &())
+                .map_err(|e| CaptureError::Message(format!("GetState: {e}")))
+        })
+        .unwrap_or_default()
 }
 
 fn state_bit(states: &[u32], bit: u32) -> bool {
@@ -462,10 +481,10 @@ fn unix_pid(conn: &Connection, node: &AtspiRef) -> Option<u32> {
 
 fn grab_focus(conn: &Connection, node: &AtspiRef) -> Result<bool, AutomationError> {
     let proxy = Proxy::new(conn, node.dest.as_str(), node.path.as_str(), COMPONENT)
-        .map_err(|e| AutomationError::Backend(format!("Component proxy: {e}")))?;
+        .map_err(|e| AutomationError::Message(format!("Component proxy: {e}")))?;
     proxy
         .call("GrabFocus", &())
-        .map_err(|e| AutomationError::Backend(format!("GrabFocus: {e}")))
+        .map_err(|e| AutomationError::Message(format!("GrabFocus: {e}")))
 }
 
 fn accessible<'a>(conn: &'a Connection, node: &'a AtspiRef) -> Result<Proxy<'a>, CaptureError> {

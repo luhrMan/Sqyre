@@ -1,9 +1,7 @@
 package com.sqyre.app
 
-import android.Manifest
 import android.app.NativeActivity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -11,7 +9,6 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.OpenableColumns
 import android.util.Log
-import android.view.View
 import android.view.WindowInsets
 import java.io.File
 
@@ -24,28 +21,6 @@ class MainActivity : NativeActivity() {
         SqyreBridge.attach(this)
         super.onCreate(savedInstanceState)
         reportInsets()
-    }
-
-    /** True when Android 13+ still has to ask for notifications. */
-    fun notificationsAskable(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-
-    /** Show the notification permission dialog; answers via [SqyreBridge.nativeOnNotificationsAnswered]. */
-    fun requestNotifications() {
-        if (!notificationsAskable()) {
-            SqyreBridge.nativeOnNotificationsAnswered()
-            return
-        }
-        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        if (requestCode == REQUEST_NOTIFICATIONS) {
-            SqyreBridge.nativeOnNotificationsAnswered()
-            return
-        }
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     override fun onStart() {
@@ -74,15 +49,20 @@ class MainActivity : NativeActivity() {
     }
 
     /**
-     * Forward the system bar and cutout insets that overlap the native surface, so egui keeps
-     * its panels out of them (API 35 draws every target-35 app edge to edge).
+     * Forward the system bar, cutout and keyboard insets that overlap the native surface, so egui
+     * keeps its panels out of them. The surface fills the window on every version, but only the
+     * window's root view hears of the insets on them all: before API 35 it consumes them, and the
+     * views inside it are told of none.
      */
     private fun reportInsets() {
-        findViewById<View>(android.R.id.content).setOnApplyWindowInsetsListener { view, insets ->
+        window.decorView.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                SqyreBridge.nativeOnInsets(bars.left, bars.top, bars.right, bars.bottom)
+                val covered = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
+                )
+                SqyreBridge.nativeOnInsets(covered.left, covered.top, covered.right, covered.bottom)
             } else {
+                // The keyboard is in these because NativeActivity asks for adjustResize.
                 @Suppress("DEPRECATION")
                 SqyreBridge.nativeOnInsets(
                     insets.systemWindowInsetLeft,
@@ -178,7 +158,6 @@ class MainActivity : NativeActivity() {
     private companion object {
         const val TAG = "SqyreMain"
         const val REQUEST_PROJECTION = 1
-        const val REQUEST_NOTIFICATIONS = 2
-        const val REQUEST_PICK_DOCUMENT = 3
+        const val REQUEST_PICK_DOCUMENT = 2
     }
 }

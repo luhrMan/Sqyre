@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Path and nested transforms mirror crates/sqyre-app/assets/icons/sqyre.svg
+<!-- Path and nested transforms mirror crates/sqyre-theme/assets/sqyre.svg
      (the gold #dc9d2e "S" letterform only — the shield and ornate border are
      dropped). The outer group scales the 128-unit art so the S's bounding box
      (x 41.2..86.8, y 20.8..103.7, center 64,62.3) sits centered at 54,54 with

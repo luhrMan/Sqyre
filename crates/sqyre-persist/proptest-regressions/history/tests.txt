@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 5d00bca53dcf154939229fce78f7ca76972c745cf821388cfd6df77bc5f760d6 # shrinks to picks = [RenameMacro(11, 1, false)]

@@ -1,6 +1,6 @@
 [package]
 name = "sqyre-update"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
@@ -11,7 +11,6 @@ description = "Check GitHub Releases and self-replace Sqyre desktop binaries"
 workspace = true
 
 [dependencies]
-sqyre-ports = { path = "../sqyre-ports" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

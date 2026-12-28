@@ -1,46 +1,55 @@
 # Sqyre build helpers. Default output: ./bin
 # Binary is Rust (sqyre-app). Linux AppImage packaging uses the same stack.
-# Windows: Docker MinGW cross from Linux (scripts/windows/), or native on Windows.
-.PHONY: all sqyre probe overlay-sandbox overlay-hold-check release release-bundle release-bundle-dhat dev windows macos test doctest smoke bench \
-	coverage coverage-floors check check-fmt fmt clippy deny machete \
-	clean-sweep release-gate run ocr-models appimage flatpak install-desktop docs-media android android-check android-emulator android-emulator-headless android-emulator-stop help
+# Windows: Docker MinGW cross from Linux, or native on Windows.
+# `make help` lists every target that has a `##` description.
+.DEFAULT_GOAL := all
 
 ROOT := $(abspath .)
 BIN := $(abspath bin)
 
 CARGO ?= cargo
 CARGO_FLAGS ?=
-# Honor CARGO_TARGET_DIR when set (CI / sandbox); otherwise ./target
-TARGET_DIR := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(ROOT)/target)
-# cargo-sweep --maxsize unit default is MB; prefer an explicit unit (e.g. 20GB).
-SWEEP_MAXSIZE ?= 20GB
+export CARGO_FLAGS
+# The commands behind the build targets (crates/sqyre-dev).
+DEV = $(CARGO) run -q -p sqyre-dev --
 
-# Host OS for native binary targets (Windows_NT / Darwin / Linux / MinGW / MSYS).
-ifeq ($(OS),Windows_NT)
+# Honor CARGO_TARGET_DIR when set (CI / local); otherwise ./target.
+# A sandbox-injected tmpfs target under /tmp/cursor-sandbox-cache is not usable
+# here; drop it so cargo uses the home volume.
+ifneq (,$(findstring cursor-sandbox-cache,$(CARGO_TARGET_DIR)))
+  unexport CARGO_TARGET_DIR
+  override CARGO_TARGET_DIR :=
+endif
+TARGET_DIR := $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),$(ROOT)/target)
+
+# Host OS for native binary targets.
+UNAME_S := $(shell uname -s 2>/dev/null)
+ifneq (,$(filter Windows_NT MINGW% MSYS% CYGWIN%,$(OS) $(UNAME_S)))
   HOST_OS := windows
   BIN_EXT := .exe
 else
-  UNAME_S := $(shell uname -s 2>/dev/null)
-  ifeq ($(UNAME_S),Darwin)
-    HOST_OS := macos
-    BIN_EXT :=
-  else ifeq ($(UNAME_S),Linux)
-    HOST_OS := linux
-    BIN_EXT :=
-  else ifneq (,$(findstring MINGW,$(UNAME_S)))
-    HOST_OS := windows
-    BIN_EXT := .exe
-  else ifneq (,$(findstring MSYS,$(UNAME_S)))
-    HOST_OS := windows
-    BIN_EXT := .exe
-  else ifneq (,$(findstring CYGWIN,$(UNAME_S)))
-    HOST_OS := windows
-    BIN_EXT := .exe
-  else
-    HOST_OS := unknown
-    BIN_EXT :=
-  endif
+  HOST_OS := $(if $(filter Linux,$(UNAME_S)),linux,unknown)
+  BIN_EXT :=
 endif
+
+# Recipe line: stop unless the host is Linux.
+define require-linux
+@if [ "$(HOST_OS)" != "linux" ]; then \
+	echo "make $@ requires a Linux host (got $(HOST_OS))"; \
+	exit 1; \
+fi
+endef
+
+# Recipe line: stop unless `cargo $(1)` exists. $(2) is a command to run before
+# installing it, if any.
+define require-cargo-tool
+@if ! $(CARGO) $(1) --version >/dev/null 2>&1; then \
+	echo "cargo-$(1) not found. Install with:"; \
+	$(if $(2),echo "  $(2)";) \
+	echo "  cargo install cargo-$(1) --locked"; \
+	exit 1; \
+fi
+endef
 
 # Prefer env/devcontainer cargo; fall back to workspace-local, then ~/.cargo.
 # Docker/CI use .cache/cargo (or inherit CARGO_HOME when Make exports .cargo-home).
@@ -63,102 +72,68 @@ ifneq ($(wildcard $(CARGO_HOME)/bin/cargo),)
   CARGO := $(CARGO_HOME)/bin/cargo
 endif
 
-# 16 jobs on hosts with ≥16 CPUs, else 4 (keeps release/LTO peak RAM sane). Env/CLI override wins.
+# Debug builds use every CPU, Cargo's default. Optimized ones get 16 jobs on hosts with
+# ≥16 CPUs, else 4 (keeps release/LTO peak RAM sane). Env/CLI override wins.
 ifeq ($(origin CARGO_BUILD_JOBS),undefined)
   HOST_CPUS := $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo $(NUMBER_OF_PROCESSORS))
-  export CARGO_BUILD_JOBS := $(shell [ "$(HOST_CPUS)" -ge 16 ] 2>/dev/null && echo 16 || echo 4)
+  LIMIT_JOBS := CARGO_BUILD_JOBS=$(shell [ "$(HOST_CPUS)" -ge 16 ] 2>/dev/null && echo 16 || echo 4)
 endif
 
 # OCR models are embedded into the binary via include_bytes! — a compile-time
 # input. Any target that compiles sqyre-vision needs them; the file prereq
-# skips the download script entirely when both models are already present.
+# skips the download entirely when both models are already present.
 # Separate file targets (not a `&:` grouped rule — unsupported before GNU make
-# 4.3, e.g. macOS' make 3.81). The script downloads both and locks on a mkdir,
-# so concurrent `make -j` runs of the two rules serialize safely.
+# 4.3, including GNU make 3.81). One command downloads both, each renamed into
+# place, so concurrent `make -j` runs of the two rules are safe.
 OCR_MODELS := $(ROOT)/assets/ocr-models/text-detection.onnx $(ROOT)/assets/ocr-models/text-recognition.onnx
 
 $(OCR_MODELS):
-	./scripts/download-ocr-models.sh
+	$(DEV) ocr-models
 
-all: sqyre
+.PHONY: help
+help: ## list the targets
+	@awk -F ':.*## ' '/^[a-z][a-z0-9-]*:.*## / { printf "  %-26s %s\n", $$1, $$2 }' $(firstword $(MAKEFILE_LIST))
 
-help:
-	@echo "Targets:"
-	@echo "  all / sqyre  - cargo build (debug) -> $(BIN)/sqyre$(BIN_EXT)  [default]"
-	@echo "  probe        - cargo build (debug) -> $(BIN)/sqyre-probe$(BIN_EXT)"
-	@echo "  overlay-sandbox - overlay buttons only (fast; no sqyre-app)"
-	@echo "  overlay-hold-check - live Wayland hold regression (ignored test; needs DISPLAY)"
-	@echo "  release      - fmt + check, then cargo build --release (thin LTO) -> $(BIN)/sqyre$(BIN_EXT)"
-	@echo "  release-bundle - Linux: dist profile + OCR embedded -> $(BIN)/sqyre-bundle/ (shipping)"
-	@echo "  dev          - Linux: fast release-bundle prototype -> $(BIN)/sqyre-dev/ (no LTO / no check gate)"
-	@echo "  release-bundle-dhat - same + dhat-heap profiler -> $(BIN)/sqyre-bundle-dhat/ (local leak hunts)"
-	@echo "  windows      - fmt + check, then Windows release -> $(BIN)/sqyre.exe"
-	@echo "                 (Docker MinGW cross on Linux; native on Windows)"
-	@echo "  macos        - fmt + check, then native macOS release -> $(BIN)/sqyre  (macOS host)"
-	@echo "  test         - cargo nextest (fallback: cargo test) + doctest"
-	@echo "  doctest      - cargo test --doc (nextest skips doctests)"
-	@echo "  smoke        - debug build then ./bin/sqyre --version"
-	@echo "  bench        - criterion benches (match, vision, serialize; not run in CI)"
-	@echo "  android-check - cargo ndk check editor + runtime sqyre-app for arm64-v8a (devcontainer)"
-	@echo "  check-fmt    - cargo fmt --check"
-	@echo "  fmt          - cargo fmt --all (write)"
-	@echo "  clippy       - cargo clippy --workspace --all-targets (-D warnings; + portal-capture on Linux)"
-	@echo "  deny         - cargo deny check (licenses / advisories / bans / sources)"
-	@echo "  machete      - cargo machete (unused path/crate deps)"
-	@echo "  check        - check-fmt + clippy + deny + machete (CI quality gates)"
-	@echo "  release-gate - fmt then check (used by release/packaging targets)"
-	@echo "  coverage     - llvm-cov nextest → HTML + lcov + summary.json (install: cargo-llvm-cov)"
-	@echo "  coverage-floors - line-coverage gates for pure crates (see scripts/coverage-floors.json)"
-	@echo "  clean-sweep  - cargo-sweep target dirs down to SWEEP_MAXSIZE ($(SWEEP_MAXSIZE))"
-	@echo "  run          - cargo run -p sqyre-app"
-	@echo "  ocr-models   - scripts/download-ocr-models.sh"
-	@echo "  docs-media   - regenerate docs/images screenshots"
-	@echo "  appimage     - fmt + check, then AppImage -> $(BIN)/ (Docker fallback if tools missing)"
-	@echo "  flatpak      - fmt + check, then Flatpak bundle -> $(BIN)/com.sqyre.app.flatpak"
-	@echo "                 (RELEASE_VERSION=…; SQYRE_APPIMAGE_FORCE_NATIVE=1)"
-	@echo "  install-desktop - install .desktop + icon for GNOME/Wayland (Linux dev builds)"
-	@echo "  android      - fmt + check, then sideload APK -> $(BIN)/sqyre-debug.apk"
-	@echo "                 (arm64-v8a + x86_64; ANDROID_ABIS=…; ANDROID_FEATURES=…; ANDROID_PROFILE=release;"
-	@echo "                 see docs/ANDROID.md)"
-	@echo "  android-emulator - boot an x86_64 emulator (KVM), install + launch the APK, open scrcpy"
-	@echo "                 (Docker fallback without the SDK)"
-	@echo "  android-emulator-headless - same without a window (scripts/android/emulator.sh screenshot|adb)"
-	@echo "  android-emulator-stop - shut the emulator down"
+.PHONY: all
+all: sqyre ## same as sqyre [default]
 
 $(BIN):
 	mkdir -p $(BIN)
 
-ifeq ($(HOST_OS),linux)
-  SQYRE_APP_FEATURES := --features portal-capture
-else
-  SQYRE_APP_FEATURES :=
-endif
+# Each of these uses every CPU, so one runs at a time over all the worktrees of a
+# repository. What they do is in their `-now` targets.
+check test test-windows coverage coverage-floors:
+	@$(DEV) queued $(MAKE) --no-print-directory $@-now
 
-sqyre probe release dev release-bundle release-bundle-dhat test doctest coverage bench run \
-	windows macos appimage flatpak clippy: $(OCR_MODELS)
+# `windows`, `flatpak`, `android` and `android-check` fetch the models themselves.
+sqyre probe release dev release-bundle test test-windows x11-test doctest coverage \
+	coverage-floors bench run docs-media appimage clippy: $(OCR_MODELS)
 
-sqyre: $(BIN)
-	$(CARGO) build -p sqyre-app $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+# `--workspace` gives the dependencies the features they have in `test` and `clippy`;
+# `-p` would compile about 200 crates again with others.
+DEBUG_BINS = $(CARGO) build --workspace --bins $(CARGO_FLAGS)
+
+.PHONY: sqyre
+sqyre: $(BIN) ## debug build -> bin/sqyre
+	$(DEBUG_BINS)
 	cp -f $(TARGET_DIR)/debug/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
-probe: $(BIN)
-	$(CARGO) build -p sqyre-probe --features portal-capture $(CARGO_FLAGS)
+.PHONY: probe
+probe: $(BIN) ## debug build of the probe -> bin/sqyre-probe
+	$(DEBUG_BINS)
 	cp -f $(TARGET_DIR)/debug/sqyre-probe$(BIN_EXT) $(BIN)/sqyre-probe$(BIN_EXT)
-
-# Iterate floating overlay buttons without compiling sqyre-app.
-overlay-sandbox: $(BIN)
-	$(CARGO) build -p sqyre-overlay --features sandbox --bin overlay_sandbox $(CARGO_FLAGS)
-	cp -f $(TARGET_DIR)/debug/overlay_sandbox$(BIN_EXT) $(BIN)/overlay_sandbox$(BIN_EXT)
 
 # Live Mutter/XWayland regression: held Button1 must survive the overlay stall-raise
 # window while click-through is armed. Not run in CI (needs a graphical session).
-overlay-hold-check:
+.PHONY: overlay-hold-check
+overlay-hold-check: ## live Wayland hold regression (ignored test; needs DISPLAY)
 	$(CARGO) test -p sqyre-overlay --lib live_click_through_hold -- --ignored --nocapture $(CARGO_FLAGS)
 
 # Sequential fmt → check so release/packaging stays gated under make -j.
 # SQYRE_SKIP_GATE=1 skips it: CI release builds set it because the check job
 # already gated the exact same commit on push.
-release-gate:
+.PHONY: release-gate
+release-gate: ## fmt then check (used by release/packaging targets)
 ifeq ($(SQYRE_SKIP_GATE),)
 	$(MAKE) fmt
 	$(MAKE) check
@@ -166,62 +141,34 @@ else
 	@echo "release-gate: skipped (SQYRE_SKIP_GATE set)"
 endif
 
-release: release-gate $(BIN)
-	$(CARGO) build -p sqyre-app --release $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
+.PHONY: release
+release: release-gate $(BIN) ## fmt + check, then release build (thin LTO) -> bin/sqyre
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --release $(CARGO_FLAGS)
 	cp -f $(TARGET_DIR)/release/sqyre$(BIN_EXT) $(BIN)/sqyre$(BIN_EXT)
 
 # Portable Linux directory with bundled .so deps (needs patchelf).
 # Skips release-gate (clippy/deny): local packaging only; run `make check` before shipping.
-release-bundle: $(BIN)
-	@if [ "$(HOST_OS)" != "linux" ]; then \
-		echo "make release-bundle requires a Linux host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	$(CARGO) build -p sqyre-app --profile dist $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
-	SQYRE_BUNDLE_SKIP_BUILD=1 SQYRE_CARGO_PROFILE=dist ./scripts/linux/packaging/bundle-release.sh
+.PHONY: release-bundle
+release-bundle: $(BIN) ## Linux: dist profile + OCR embedded -> bin/sqyre-bundle/ (shipping)
+	$(require-linux)
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
+	$(DEV) bundle dist sqyre-bundle
 
 # Fast prototyping twin of release-bundle: proto profile (release without LTO), separate output dir.
-dev: $(BIN)
-	@if [ "$(HOST_OS)" != "linux" ]; then \
-		echo "make dev requires a Linux host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	$(CARGO) build -p sqyre-app --profile proto $(SQYRE_APP_FEATURES) $(CARGO_FLAGS)
-	SQYRE_BUNDLE_SKIP_BUILD=1 \
-		SQYRE_CARGO_PROFILE=proto \
-		SQYRE_BUNDLE_NAME=sqyre-dev \
-		./scripts/linux/packaging/bundle-release.sh
-
-# Same layout as release-bundle, but with dhat-heap (allocation stacks → dhat-heap.json on quit).
-# Uses a separate Cargo target dir so it does not overwrite the normal release binary.
-# Local leak hunts use --release (thin LTO, faster than dist); not a shipping profile.
-release-bundle-dhat: $(BIN)
-	@if [ "$(HOST_OS)" != "linux" ]; then \
-		echo "make release-bundle-dhat requires a Linux host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	$(CARGO) build -p sqyre-app --release --features portal-capture,dhat-heap \
-		--target-dir $(TARGET_DIR)-dhat $(CARGO_FLAGS)
-	SQYRE_BUNDLE_SKIP_BUILD=1 \
-		CARGO_TARGET_DIR=$(TARGET_DIR)-dhat \
-		SQYRE_CARGO_PROFILE=release \
-		SQYRE_BUNDLE_NAME=sqyre-bundle-dhat \
-		SQYRE_APP_FEATURES="--features portal-capture,dhat-heap" \
-		./scripts/linux/packaging/bundle-release.sh
+.PHONY: dev
+dev: $(BIN) ## Linux: fast release-bundle prototype -> bin/sqyre-dev/ (no LTO / no check gate)
+	$(require-linux)
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --profile proto $(CARGO_FLAGS)
+	$(DEV) bundle proto sqyre-dev
 
 # Windows release binary (no MSI). Docker MinGW cross from Linux; native on Windows.
-windows: release-gate $(BIN)
-	./scripts/windows/build.sh
+.PHONY: windows
+windows: release-gate ## fmt + check, then Windows release -> bin/sqyre.exe (Docker MinGW cross on Linux; native on Windows)
+	$(LIMIT_JOBS) $(DEV) windows
 
-macos: release-gate $(BIN)
-	@if [ "$(HOST_OS)" != "macos" ]; then \
-		echo "make macos requires a macOS host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	$(CARGO) build -p sqyre-app --release $(CARGO_FLAGS)
-	cp -f $(TARGET_DIR)/release/sqyre $(BIN)/sqyre
-
-test:
+.PHONY: test test-now
+test: ## cargo nextest (fallback: cargo test) + x11-test (needs xvfb-run) + doctest
+test-now:
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
 		$(CARGO) nextest run --workspace $(CARGO_FLAGS); \
 	else \
@@ -229,106 +176,136 @@ test:
 		echo "  Install: cargo install cargo-nextest --locked"; \
 		$(CARGO) test --workspace $(CARGO_FLAGS); \
 	fi
-ifeq ($(HOST_OS),linux)
-	@# Portal FrameCache release/refill unit tests need the portal-capture feature
-	@# (not on by default for the capture crate alone).
-	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
-		$(CARGO) nextest run -p sqyre-capture --features portal-capture $(CARGO_FLAGS); \
+	@if command -v xvfb-run >/dev/null 2>&1; then \
+		$(MAKE) x11-test; \
 	else \
-		$(CARGO) test -p sqyre-capture --features portal-capture $(CARGO_FLAGS); \
+		echo "xvfb-run not found; x11-test not run (rebuild the Desktop devcontainer)"; \
 	fi
-endif
 	$(MAKE) doctest
 
+# The Windows build's lint, tests and launch, under Wine (Desktop devcontainer). Wine's folder
+# is made first: tests starting together would race to make it.
+# The launch has a display, so it waits for the Wine that ran without one to end. It draws
+# with Vulkan: Wine cannot compile DirectX 12's shaders.
+# `--tests` gives the launched binaries the features, and so the build, of the tests.
+WINDOWS_TARGET = --target x86_64-pc-windows-gnu
+WINDOWS_BIN = $(TARGET_DIR)/x86_64-pc-windows-gnu/debug
+.PHONY: test-windows test-windows-now
+test-windows: ## clippy, the tests and a launch for Windows, under Wine (Desktop devcontainer)
+test-windows-now:
+	$(CARGO) clippy --workspace --all-targets $(WINDOWS_TARGET) $(CARGO_FLAGS) -- -D warnings
+	wineboot --init
+	$(CARGO) nextest run --workspace --profile wine $(WINDOWS_TARGET) $(CARGO_FLAGS)
+	$(CARGO) build --workspace --bins --tests $(WINDOWS_TARGET) $(CARGO_FLAGS)
+	wineserver -w
+	WGPU_BACKEND=vulkan xvfb-run -a wine $(WINDOWS_BIN)/sqyre-dev.exe windows-smoke $(WINDOWS_BIN)/sqyre.exe $(WINDOWS_BIN)/sqyre-probe.exe
+
+# The ignored tests that need only an X server, on a virtual one. `--workspace`
+# keeps the features, and so the build, of `test`. Not run in CI.
+.PHONY: x11-test
+x11-test: ## X11 input recording and connection tests under Xvfb (Desktop devcontainer)
+	xvfb-run -a $(CARGO) nextest run --workspace --run-ignored only \
+		-E 'package(sqyre-capture) & test(/::(watch_sees_xtest_input_and_stops|connections_using_extensions_close_together)$$/)' $(CARGO_FLAGS)
+
 # nextest skips doctests; run them separately.
-doctest:
+.PHONY: doctest
+doctest: ## cargo test --doc (nextest skips doctests)
 	$(CARGO) test --doc --workspace $(CARGO_FLAGS)
 
-smoke: sqyre
+.PHONY: smoke
+smoke: sqyre ## debug build then bin/sqyre --version
 	$(BIN)/sqyre$(BIN_EXT) --version
 
 # Local-only: do not add to CI. Name each [[bench]] so cargo never runs `--lib`
 # (libtest rejects Criterion CLI flags). Short times are set in the bench sources.
-bench:
-	$(CARGO) bench -p sqyre-match --bench template_match $(CARGO_FLAGS)
-	$(CARGO) bench -p sqyre-capture --bench pixel_swizzle $(CARGO_FLAGS)
-	$(CARGO) bench -p sqyre-vision --bench vision_hot_paths $(CARGO_FLAGS)
-	$(CARGO) bench -p sqyre-serialize --bench macro_codec $(CARGO_FLAGS)
+.PHONY: bench
+bench: ## criterion benches (match, capture, vision, serialize; not run in CI)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-match --bench template_match $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-capture --bench pixel_swizzle $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-vision --bench vision_hot_paths $(CARGO_FLAGS)
+	$(LIMIT_JOBS) $(CARGO) bench -p sqyre-serialize --bench macro_codec $(CARGO_FLAGS)
 
-# Compile-only Android check (devcontainer): editor and runtime sqyre-app, platform crates.
-android-check:
-	@CARGO_FLAGS="$(CARGO_FLAGS)" bash scripts/android/check.sh
+# Compile-only Android check (devcontainer): sqyre-app and platform crates.
+.PHONY: android-check
+android-check: ## cargo ndk check sqyre-app for arm64-v8a (Android devcontainer)
+	$(DEV) android-check
 
-android: release-gate
-	@bash scripts/android/build-apk.sh
+# Rebuild sqyre-dev-android when .devcontainer/Dockerfile has changed.
+.PHONY: android-image
+android-image: ## rebuild the sqyre-dev-android image when its Dockerfile has changed
+	$(DEV) android-image
 
-android-emulator:
-	@bash scripts/android/emulator.sh start
+.PHONY: android
+android: release-gate ## fmt + check, then sideload APK -> bin/sqyre-debug.apk (ANDROID_ABIS=…; ANDROID_PROFILE=release; see docs/ANDROID.md)
+	$(if $(filter release,$(ANDROID_PROFILE)),$(LIMIT_JOBS)) $(DEV) android
 
-android-emulator-headless:
-	@bash scripts/android/emulator.sh start --headless
+.PHONY: android-emulator
+android-emulator: ## boot an x86_64 emulator (KVM), install + launch the APK, open scrcpy (Docker fallback without the SDK)
+	$(DEV) emulator start
 
-android-emulator-stop:
-	@bash scripts/android/emulator.sh stop
+.PHONY: android-emulator-headless
+android-emulator-headless: ## same without a window
+	$(DEV) emulator start --headless
 
-check-fmt:
+.PHONY: android-emulator-stop
+android-emulator-stop: ## shut the emulator down
+	$(DEV) emulator stop
+
+.PHONY: check-fmt
+check-fmt: ## cargo fmt --check
 	$(CARGO) fmt --all -- --check
 
-fmt:
+.PHONY: fmt
+fmt: ## cargo fmt --all (write)
 	$(CARGO) fmt --all
 
-clippy:
+.PHONY: clippy
+clippy: ## cargo clippy --workspace --all-targets (-D warnings)
 	$(CARGO) clippy --workspace --all-targets $(CARGO_FLAGS) -- -D warnings
-ifeq ($(HOST_OS),linux)
-	@# Shipped Linux builds enable portal-capture; lint that code too.
-	$(CARGO) clippy -p sqyre-capture -p sqyre-probe -p sqyre-app --all-targets \
-		--features sqyre-app/portal-capture $(CARGO_FLAGS) -- -D warnings
-endif
 
-deny:
-	@if ! $(CARGO) deny --version >/dev/null 2>&1; then \
-		echo "cargo-deny not found. Install with:"; \
-		echo "  cargo install cargo-deny --locked"; \
-		exit 1; \
-	fi
+.PHONY: deny
+deny: ## cargo deny check (licenses / advisories / bans / sources)
+	$(call require-cargo-tool,deny)
 	$(CARGO) deny check
 
-machete:
-	@if ! $(CARGO) machete --version >/dev/null 2>&1; then \
-		echo "cargo-machete not found. Install with:"; \
-		echo "  cargo install cargo-machete --locked"; \
-		exit 1; \
-	fi
+.PHONY: machete
+machete: ## cargo machete (unused path/crate deps)
+	$(call require-cargo-tool,machete)
 	$(CARGO) machete
 
-# Shrink Cargo target dirs without a full `cargo clean`. Requires cargo-sweep.
-# Default cap: 20GB (override with SWEEP_MAXSIZE=…). Also sweeps target-dhat/ when present.
-clean-sweep:
-	@if ! $(CARGO) sweep --help >/dev/null 2>&1; then \
-		echo "cargo-sweep not found. Install with:"; \
-		echo "  cargo install cargo-sweep --locked"; \
-		exit 1; \
-	fi
-	@echo "Sweeping $(TARGET_DIR) to $(SWEEP_MAXSIZE)…"
-	CARGO_TARGET_DIR=$(TARGET_DIR) $(CARGO) sweep --maxsize $(SWEEP_MAXSIZE) $(ROOT)
-	@if [ -d "$(TARGET_DIR)-dhat" ]; then \
-		echo "Sweeping $(TARGET_DIR)-dhat to $(SWEEP_MAXSIZE)…"; \
-		CARGO_TARGET_DIR=$(TARGET_DIR)-dhat $(CARGO) sweep --maxsize $(SWEEP_MAXSIZE) $(ROOT); \
-	fi
-	@du -sh $(TARGET_DIR) $(TARGET_DIR)-dhat 2>/dev/null || true
+# Delete superseded builds of our own crates; the copy built last stays.
+.PHONY: clean-sweep
+clean-sweep: ## delete superseded sqyre-* builds, keeping the newest; ends every check
+	@$(DEV) clean-sweep "$(TARGET_DIR)"
 
-check: check-fmt clippy deny machete
+# DIFF_BASE overrides the base; CI sets it.
+.PHONY: diff-quality
+diff-quality: ## diff-scoped floor, budget and citation checks
+	$(DEV) diff-quality "$(DIFF_BASE)"
+
+# Local only. Not part of check or CI.
+.PHONY: agent-review
+agent-review: ## local read-only review of commits since main (fails on Block)
+	$(DEV) agent-review "$(AGENT_REVIEW_BASE)"
+
+# Claude Code's logs. The desktop devcontainer mounts the host's and sets this.
+AGENT_LOGS ?= $(HOME)/.claude/projects
+.PHONY: agent-tokens
+agent-tokens: ## tokens each agent in .claude/agents has used on this checkout
+	@$(DEV) agent-tokens "$(AGENT_LOGS)"
+
+.PHONY: check check-now
+check: ## diff-quality + check-fmt + clippy + deny + machete
+check-now: diff-quality check-fmt clippy deny machete
+	@$(MAKE) --no-print-directory clean-sweep
 
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.
 # CI uses this instead of a separate `make test` to avoid compiling twice.
-coverage:
-	@if ! $(CARGO) llvm-cov --version >/dev/null 2>&1; then \
-		echo "cargo-llvm-cov not found. Install with:"; \
-		echo "  rustup component add llvm-tools-preview"; \
-		echo "  cargo install cargo-llvm-cov --locked"; \
-		exit 1; \
-	fi
+.PHONY: coverage coverage-now
+coverage: ## llvm-cov nextest -> HTML + lcov + summary.json (install: cargo-llvm-cov)
+coverage-now:
+	$(call require-cargo-tool,llvm-cov,rustup component add llvm-tools-preview)
 	@mkdir -p $(TARGET_DIR)/coverage
 	$(CARGO) llvm-cov clean --workspace
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
@@ -337,14 +314,6 @@ coverage:
 		echo "cargo-nextest not found; falling back to cargo llvm-cov (cargo test)"; \
 		$(CARGO) llvm-cov --workspace --no-report $(CARGO_FLAGS); \
 	fi
-ifeq ($(HOST_OS),linux)
-	@# Portal FrameCache tests need portal-capture (mirrors `make test`).
-	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
-		$(CARGO) llvm-cov nextest -p sqyre-capture --features portal-capture --no-report $(CARGO_FLAGS); \
-	else \
-		$(CARGO) llvm-cov -p sqyre-capture --features portal-capture --no-report $(CARGO_FLAGS); \
-	fi
-endif
 	$(CARGO) llvm-cov report --html --output-dir $(TARGET_DIR)/coverage
 	$(CARGO) llvm-cov report --lcov --output-path $(TARGET_DIR)/coverage/lcov.info
 	$(CARGO) llvm-cov report --json --summary-only --output-path $(TARGET_DIR)/coverage/summary.json
@@ -357,32 +326,37 @@ endif
 
 # Optional floors for pure crates/modules only (not OS crates). Requires cargo-llvm-cov.
 # Set COVERAGE_REPORT_LCOV to a prior `llvm-cov report --lcov` file to skip re-instrumenting.
-coverage-floors:
-	./scripts/check-coverage-floors.sh
+.PHONY: coverage-floors coverage-floors-now
+coverage-floors: ## line-coverage gates for pure crates (see scripts/coverage-floors.json)
+coverage-floors-now:
+	$(DEV) coverage-floors $(if $(COVERAGE_REPORT_LCOV),--report "$(COVERAGE_REPORT_LCOV)")
 
-run:
-	$(CARGO) run -p sqyre-app $(CARGO_FLAGS)
+.PHONY: run
+run: sqyre ## debug build, then run bin/sqyre
+	$(BIN)/sqyre$(BIN_EXT)
 
-ocr-models:
-	./scripts/download-ocr-models.sh
+.PHONY: ocr-models
+ocr-models: ## download the OCR models that are missing
+	$(DEV) ocr-models
 
-docs-media:
-	./scripts/generate-docs-media.sh
+# Needs a working wgpu device (lavapipe in the devcontainer and CI image).
+.PHONY: docs-media
+docs-media: ## render the audit scenes -> target/audit
+	SQYRE_AUDIT=1 $(CARGO) test -p sqyre-ui -p sqyre-app -- --nocapture
 
-appimage: release-gate
-	./scripts/linux/packaging/appimage/build-appimage.sh
+.PHONY: appimage
+appimage: release-gate ## Linux: fmt + check, then AppImage -> bin/ (RELEASE_VERSION=…)
+	$(require-linux)
+	$(LIMIT_JOBS) $(CARGO) build -p sqyre-app --bin sqyre --profile dist $(CARGO_FLAGS)
+	$(DEV) appimage
 
-flatpak: release-gate
-	@if [ "$(HOST_OS)" != "linux" ]; then \
-		echo "make flatpak requires a Linux host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	./scripts/linux/packaging/flatpak/build-flatpak.sh
+.PHONY: flatpak
+flatpak: release-gate ## Linux: fmt + check, then Flatpak bundle -> bin/com.sqyre.app.flatpak
+	$(require-linux)
+	$(DEV) flatpak
 
-# GNOME/Wayland dock icons need a matching .desktop file (see crates/sqyre-app APP_ID).
-install-desktop: release $(BIN)
-	@if [ "$(HOST_OS)" != "linux" ]; then \
-		echo "make install-desktop requires a Linux host (got $(HOST_OS))"; \
-		exit 1; \
-	fi
-	./scripts/linux/packaging/install-desktop.sh $(BIN)/sqyre
+# GNOME/Wayland dock icons need a matching .desktop file (see sqyre-app app_id).
+.PHONY: install-desktop
+install-desktop: release ## install .desktop + icon for GNOME/Wayland (Linux dev builds)
+	$(require-linux)
+	$(DEV) install-desktop

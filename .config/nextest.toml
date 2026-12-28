@@ -2,16 +2,16 @@
 # https://nexte.st/docs/configuration/
 
 [test-groups]
-# Serialise GPU-backed egui_kittest tests (screenshots + interaction).
-gpu = { max-threads = 1 }
-layout-audit = { max-threads = 4 }
+# (layout_sweep / docs_screenshots / ui_interaction removed; UI rework pending.)
 
-[[profile.default.overrides]]
-filter = 'test(docs_screenshots) | test(ui_interaction)'
-test-group = 'gpu'
-# Screenshot / lavapipe tests can flake under load; everything else must pass first try.
-retries = 2
-
-[[profile.default.overrides]]
-filter = 'binary(layout_sweep)'
-test-group = 'layout-audit'
+# `make test-windows`. Left out are the tests that run git or cargo, which Wine does
+# not have: they check the sources and the compiler's messages, not Windows. They run
+# in `make test`, and on Windows in CI.
+[profile.wine]
+default-filter = """
+not (
+    binary_id(/^(sqyre-app::architecture|sqyre-executor::run|sqyre-persist::ops)$/)
+    | test(/^derive_(view_)?messages$/)
+    | (package(sqyre-dev) & test(/^(agent_review|diff_quality|git|release_plan)::/))
+)
+"""

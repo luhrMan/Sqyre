@@ -2,12 +2,12 @@
 
 mod app_resolve;
 mod atspi_windows;
+mod clients;
 mod foreign_toplevel;
-mod layer_shell;
+pub(crate) mod grab;
+#[macro_use]
 pub mod layer_surface;
-mod wayland_clients;
-pub(crate) mod wayland_grab;
-pub(crate) mod wayland_outline;
+pub(crate) mod marks;
 mod windows;
 
 #[cfg(feature = "portal-capture")]
@@ -26,9 +26,7 @@ mod portal_session;
 #[cfg(feature = "portal-capture")]
 pub use portal_pipewire::PortalCapturer;
 #[cfg(feature = "portal-capture")]
-pub(crate) use portal_pipewire::{
-    pipewire_stream_waking, set_pipewire_suspend_on_idle, stream0_frame_count,
-};
+pub(crate) use portal_pipewire::{awake_cursor_position, set_capture_held, stream0_frame_count};
 #[cfg(feature = "portal-capture")]
 pub use portal_remote::PortalEisInput;
 #[cfg(feature = "portal-capture")]
@@ -39,7 +37,6 @@ pub use portal_session::{
     request_portal_screencast_picker, revoke_portal_grants,
 };
 
-pub use layer_shell::{layer_shell_available, prefers_layer_shell_overlay_session};
 pub use layer_surface::layer_shell_surface_works;
 pub use windows::OsWindowFocuser;
 pub(crate) use windows::{get_active_window, list_open_windows};
@@ -48,7 +45,7 @@ pub(crate) use app_resolve::{
     desktop_icon_for_app_id, desktop_icon_for_pid, process_from_pid as process_identity,
 };
 
-use sqyre_ports::CaptureError;
+use crate::CaptureError;
 
 /// Whether a Wayland portal capture backend is wired into Sqyre.
 pub fn portal_capture_implemented() -> bool {

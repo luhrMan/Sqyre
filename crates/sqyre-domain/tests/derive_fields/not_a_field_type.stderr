@@ -1,0 +1,40 @@
+error[E0277]: `Duration` is not a field type
+ --> tests/derive_fields/not_a_field_type.rs:6:11
+  |
+6 |     wait: std::time::Duration,
+  |           ^^^^^^^^^^^^^^^^^^^ this field's type has no `FieldType`
+  |
+  = help: the trait `FieldType` is not implemented for `Duration`
+  = note: implement `FieldType` for it, give the field a `kind` or `output` its type takes (a variable name: `output = ..` when the action sets it, `kind = Text` when it reads it), or mark it `#[field(skip)]` if it is not saved
+  = help: the following other types implement trait `FieldType`:
+            AtlasTarget
+            ColorSource
+            ConditionOperator
+            CoordRef<sqyre_domain::kind::Point>
+            CoordRef<sqyre_domain::kind::SearchArea>
+            GridSize
+            HorizontalOrder
+            HotkeyTrigger
+          and $N others
+
+error[E0277]: `Duration` is not a field type
+ --> tests/derive_fields/not_a_field_type.rs:6:5
+  |
+3 | #[derive(Debug, Fields)]
+  |                 ------ required by a bound introduced by this call
+...
+6 |     wait: std::time::Duration,
+  |     ^^^^ this field's type has no `FieldType`
+  |
+  = help: the trait `FieldType` is not implemented for `Duration`
+  = note: implement `FieldType` for it, give the field a `kind` or `output` its type takes (a variable name: `output = ..` when the action sets it, `kind = Text` when it reads it), or mark it `#[field(skip)]` if it is not saved
+  = help: the following other types implement trait `FieldType`:
+            AtlasTarget
+            ColorSource
+            ConditionOperator
+            CoordRef<sqyre_domain::kind::Point>
+            CoordRef<sqyre_domain::kind::SearchArea>
+            GridSize
+            HorizontalOrder
+            HotkeyTrigger
+          and $N others

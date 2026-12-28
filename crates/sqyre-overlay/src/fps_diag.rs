@@ -1,12 +1,16 @@
 //! Overlay host FPS sampling when `SQYRE_DIAG` is on.
 //!
-//! ~1 s window (like [`mem_diag`]): host-loop wake rate plus portal ScreenCast
+//! ~1 s window: host-loop wake rate plus portal ScreenCast
 //! stream Hz when capture has installed the frame counter. Not the game's
 //! internal FPS meter — use it to correlate overlay state with compositor /
 //! PipeWire delivery while gathering evidence.
+//!
+//! Copied from `sqyre-overlay`'s `fps_diag.rs` at `f40e66e1` in commit
+//! 2 (the platform hosts sample through it); diag goes through the
+//! new ports façade and the portal frame count through adapters.
 
 use parking_lot::Mutex;
-use sqyre_ports::{disk_logging_enabled, event_log, note, portal_stream_frame_count};
+use sqyre_ports::diag::{disk_logging_enabled, event_log, note};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -56,7 +60,7 @@ pub fn host_tick(snap: OverlayFpsSnapshot) {
         return;
     }
     let ticks = HOST_TICKS.fetch_add(1, Ordering::Relaxed) + 1;
-    let portal_now = portal_stream_frame_count();
+    let portal_now = crate::host::portal_stream_frames();
     let mut g = STATE.lock();
     let Some(start) = g.window_start else {
         g.window_start = Some(Instant::now());
@@ -135,7 +139,7 @@ mod tests {
     fn host_tick_is_noop_without_diag() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_for_test();
-        sqyre_ports::set_disk_logging(Some(false));
+        sqyre_ports::diag::set_disk_logging(Some(false));
         for _ in 0..5 {
             host_tick(OverlayFpsSnapshot {
                 mapped_faces: 1,
@@ -145,7 +149,7 @@ mod tests {
             });
         }
         assert_eq!(HOST_TICKS.load(Ordering::Relaxed), 0);
-        sqyre_ports::set_disk_logging(None);
+        sqyre_ports::diag::set_disk_logging(None);
     }
 
     #[test]
@@ -155,8 +159,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sqyre-overlay-fps-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::create_dir_all(&dir);
-        sqyre_ports::set_log_dir(Some(dir.clone()));
-        sqyre_ports::set_disk_logging(Some(true));
+        sqyre_ports::diag::set_log_dir(Some(dir.clone()));
+        sqyre_ports::diag::set_disk_logging(Some(true));
         host_tick(OverlayFpsSnapshot {
             mapped_faces: 1,
             mapped_hits: 0,
@@ -164,8 +168,8 @@ mod tests {
             poll_ms: 50,
         });
         assert_eq!(HOST_TICKS.load(Ordering::Relaxed), 1);
-        sqyre_ports::set_disk_logging(None);
-        sqyre_ports::set_log_dir(None);
+        sqyre_ports::diag::set_disk_logging(None);
+        sqyre_ports::diag::set_log_dir(None);
         let _ = std::fs::remove_dir_all(&dir);
         reset_for_test();
     }

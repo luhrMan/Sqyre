@@ -124,10 +124,10 @@ mod tests {
     fn manifest_binds_version() {
         let (sk, pk) = ephemeral();
         let sums = b"abc123  sqyre-linux-amd64.zip\n";
-        let msg = manifest_message("2026.03.03", sums);
+        let msg = manifest_message("3.0.0", sums);
         let sig = sk.sign(&msg);
         // Same bytes under a different tag must not verify.
-        let replayed = manifest_message("2027.01.01", sums);
+        let replayed = manifest_message("3.1.0", sums);
         assert!(verify(&replayed, sig.to_bytes().as_ref(), &pk).is_err());
         assert!(verify(&msg, sig.to_bytes().as_ref(), &pk).is_ok());
         // Raw SHA256SUMS bytes alone must not verify either.

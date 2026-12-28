@@ -3,7 +3,9 @@
 //! Run: `cargo bench -p sqyre-capture --bench pixel_swizzle` or via `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
-use sqyre_capture::{zpixmap_to_rgb, zpixmap_to_rgba};
+use sqyre_capture::{
+    strip_rgba_row_to_rgb, swizzle_row_to_rgba, zpixmap_to_rgb, zpixmap_to_rgba, RgbaSrcFormat,
+};
 use std::hint::black_box;
 use std::time::Duration;
 
@@ -34,6 +36,29 @@ fn bench_swizzle(c: &mut Criterion) {
             black_box(zpixmap_to_rgba(black_box(&data), w, h, 4, 0).expect("swizzle"));
         });
     });
+
+    // The portal's frame copy: row by row on the thread that holds the frame.
+    for (name, w, h) in [("1920x1080", 1920, 1080), ("3840x2160", 3840, 2160)] {
+        let frame = megapixel_bgra(w, h);
+        let mut rgba = vec![0u8; w * h * 4];
+        c.bench_function(&format!("portal_rows_to_rgba_{name}_bgrx"), |b| {
+            b.iter(|| {
+                let rows = black_box(&frame).chunks_exact(w * 4);
+                for (row, dst) in rows.zip(rgba.chunks_exact_mut(w * 4)) {
+                    swizzle_row_to_rgba(row, w, RgbaSrcFormat::Bgrx, dst);
+                }
+            });
+        });
+        let mut rgb = vec![0u8; w * h * 3];
+        c.bench_function(&format!("portal_rows_to_rgb_{name}"), |b| {
+            b.iter(|| {
+                let rows = black_box(&frame).chunks_exact(w * 4);
+                for (row, dst) in rows.zip(rgb.chunks_exact_mut(w * 3)) {
+                    strip_rgba_row_to_rgb(row, w, dst);
+                }
+            });
+        });
+    }
 
     // Smaller ROI still exercises Rayon gate / serial path boundary.
     let small = megapixel_bgra(320, 24);

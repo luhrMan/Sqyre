@@ -1,0 +1,676 @@
+//! Choice and reference pickers: a button naming the current value
+//! opening the one searchable popup of options ([`searched`]). Option
+//! lists come from the enum's `ALL` table or the app's reference
+//! options, never from call-site literals. And the completion menus
+//! under an entry box.
+
+use std::cell::Cell;
+
+use sqyre_theme::{Line, Radius, Theme};
+
+use super::drawn::{Pen, Points};
+use super::icon_grid;
+use super::temp::{set_temp_state, temp_state};
+use crate::surface;
+use crate::view::{RefOption, Rest};
+use crate::Intent;
+
+/// What a searchable popup keeps while it is open.
+#[derive(Clone, Default)]
+struct Search {
+    /// The pass it last showed in: one it did not follow on from opened it
+    /// anew.
+    pass: u64,
+    query: String,
+    /// The option Enter picks, among those found.
+    at: usize,
+    /// It moved, and is not yet scrolled to.
+    reveal: bool,
+    field: Option<egui::Id>,
+}
+
+/// What a picker with no options says.
+pub(super) const NO_OPTIONS: &str = "Nothing to pick yet";
+
+/// The option that Enter picks in a searchable popup ([`searched`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Highlight {
+    at: usize,
+    reveal: bool,
+    color: egui::Color32,
+}
+
+impl Highlight {
+    /// Outline the option found at `index`, shown as `option`, when it is
+    /// the one, and scroll to it when it just moved there.
+    pub(crate) fn mark(self, ui: &egui::Ui, index: usize, option: &egui::Response) {
+        if index != self.at {
+            return;
+        }
+        let pen = Pen::new(ui.painter());
+        let line = pen.stroke(Points::from(Line::Mark), self.color);
+        let inside = egui::StrokeKind::Inside;
+        pen.rect_stroke(option.rect, Points::from(Radius::Xs), line, inside);
+        if self.reveal {
+            option.scroll_to_me(None);
+        }
+    }
+}
+
+/// What a searchable popup searches, and how.
+pub(crate) struct Searched<'a> {
+    /// The popup's own id, which what is typed is kept by.
+    pub(crate) id: egui::Id,
+    /// What it lists, for the search field's hint.
+    pub(crate) list: &'a str,
+    /// What it says when it has no options; `None` leaves that to the
+    /// caller.
+    pub(crate) empty: Option<&'a str>,
+    /// How many options stand on a row: with several, ↑/↓ stay in the
+    /// column and ←/→ step (`lists.md`).
+    pub(crate) columns: usize,
+    /// A `+` after the search field, by its name, and where a click on it is
+    /// noted.
+    pub(crate) add: Option<(&'a str, &'a Cell<bool>)>,
+}
+
+/// The contents of a searchable popup (`lists.md`), in whichever surface
+/// holds them: its search field, holding the keyboard and empty each time
+/// it opens, then the options `find` gives for what is typed, scrolling
+/// under it. `show` paints them, marks the highlighted one
+/// ([`Highlight::mark`]), which starts at the one `current` holds, and
+/// returns the index of the one clicked. Neighbours that `section` tells
+/// apart stand in sections, each starting a row of its own. Returns the
+/// option picked, by a click or by Enter; closing the popup is the caller's.
+pub(crate) fn searched<T, S: PartialEq>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    of: &Searched<'_>,
+    find: impl Fn(&str) -> Vec<T>,
+    current: impl Fn(&T) -> bool,
+    section: impl Fn(&T) -> S,
+    show: impl FnOnce(&mut egui::Ui, &[T], Highlight) -> Option<usize>,
+) -> Option<T> {
+    let key = of.id.with("searched");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let last: Search = temp_state(ui.ctx(), key);
+    let opened = last.pass + 1 != pass;
+    let mut search = if opened { Search::default() } else { last };
+    let mut found = find(&search.query);
+    if opened {
+        search.at = found.iter().position(current).unwrap_or(0);
+        search.reveal = true;
+    }
+    // The keys are taken before the field sees them, so it keeps the
+    // keyboard; what is typed with an Enter is searched for first.
+    let typing = |id| ui.memory(|memory| memory.has_focus(id));
+    let mut enter = false;
+    if !opened && search.field.is_some_and(typing) {
+        let sections = found.chunk_by(|a, b| section(a) == section(b));
+        let sections = sections.map(<[T]>::len);
+        if let Some(next) = stepped_option(ui, search.at, found.len(), sections, of.columns) {
+            search.at = next;
+            search.reveal = true;
+        }
+        enter = ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter));
+    }
+    let label = format!("Search {}", of.list);
+    let (field, cleared) = match of.add {
+        None => super::list::search_field(ui, theme, &label, &mut search.query),
+        Some((name, clicked)) => crate::layout::centred_row(ui, |ui| {
+            let width = ui.available_width() - super::bare_icon_width(ui);
+            let size = egui::vec2(width, ui.spacing().interact_size.y);
+            let field = ui.allocate_ui(size, |ui| {
+                super::list::search_field(ui, theme, &label, &mut search.query)
+            });
+            if super::list::add_button(ui, theme, name) {
+                clicked.set(true);
+            }
+            field.inner
+        }),
+    };
+    if field.changed() || cleared {
+        found = find(&search.query);
+        search.at = 0;
+        search.reveal = true;
+    }
+    // A click on an option takes the keyboard from the field.
+    if opened || ui.memory(|memory| memory.focused().is_none()) {
+        field.request_focus();
+    }
+    search.field = Some(field.id);
+    search.at = search.at.min(found.len().saturating_sub(1));
+    let mut picked = None;
+    if found.is_empty() {
+        if let Some(empty) = of.empty {
+            ui.label(super::list::empty_text(&search.query, empty));
+        }
+    } else {
+        let highlight = Highlight {
+            at: search.at,
+            reveal: search.reveal,
+            color: crate::shell::to_egui_color(theme.palette().accent),
+        };
+        surface::scroll_to_fit(ui, |ui| picked = show(ui, &found, highlight));
+        if enter {
+            picked = Some(search.at);
+        }
+    }
+    // Nothing scrolls while egui sizes the popup.
+    search.reveal &= ui.is_sizing_pass();
+    search.pass = pass;
+    set_temp_state(ui.ctx(), key, search);
+    picked.and_then(|index| found.into_iter().nth(index))
+}
+
+/// [`searched`] with its options as rows under each other. `row` paints one,
+/// and is told whether it is the `current` one.
+pub(crate) fn searched_rows<T>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    of: &Searched<'_>,
+    find: impl Fn(&str) -> Vec<T>,
+    current: impl Fn(&T) -> bool,
+    mut row: impl FnMut(&mut egui::Ui, &T, bool) -> egui::Response,
+) -> Option<T> {
+    let show = |ui: &mut egui::Ui, found: &[T], highlight: Highlight| {
+        let mut clicked = None;
+        for (index, option) in found.iter().enumerate() {
+            let shown = row(ui, option, current(option));
+            highlight.mark(ui, index, &shown);
+            if shown.clicked() {
+                clicked = Some(index);
+            }
+        }
+        clicked
+    };
+    searched(ui, theme, of, find, &current, |_| (), show)
+}
+
+/// The option an arrow key pressed now goes to from `at`, of `len` standing
+/// `columns` to a row in `sections` of so many each.
+fn stepped_option(
+    ui: &egui::Ui,
+    at: usize,
+    len: usize,
+    sections: impl Iterator<Item = usize>,
+    columns: usize,
+) -> Option<usize> {
+    use super::list::{stepped, take_arrow};
+    let rows = take_arrow(ui);
+    if len == 0 || columns <= 1 {
+        return stepped(Some(at), rows?, len);
+    }
+    icon_grid::arrow_step(ui, Some(at), rows, sections, len, columns)
+}
+
+/// The options whose label matches `query` as every list filter matches.
+fn matching<'o>(options: &'o [RefOption], query: &str) -> Vec<&'o RefOption> {
+    let options = options.iter();
+    options
+        .filter(|option| crate::name_matches(query, &option.label))
+        .collect()
+}
+
+/// Whether `option` is the one that `current`, a wire text or a label,
+/// stands for.
+fn is_current(option: &RefOption, current: &str) -> bool {
+    option.wire == current || (!current.is_empty() && option.label == current)
+}
+
+/// One option of a picker as a row: led by its saved icon, when it has one
+/// that decodes, with its place or images in the tooltip (`lists.md`).
+pub(crate) fn option_row(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    option: &RefOption,
+    selected: bool,
+) -> egui::Response {
+    let icon = option.saved_icon.as_deref();
+    let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
+    let row = super::list::list_row_icon_response(ui, &option.label, selected, tex, None);
+    super::place_tip::option_tip(ui, rest, &row, option);
+    row
+}
+
+/// Keep a picker's popup `width` wide, where there is room, whatever its
+/// search leaves of the options.
+pub(super) fn keep_width(ui: &mut egui::Ui, width: f32) {
+    ui.set_width(width.min(ui.available_width()));
+}
+
+/// A picker's `+`, at the top right of its popup: what makes a new option.
+pub(crate) struct AddOption {
+    /// Its accessible name and hover tip.
+    pub(crate) label: String,
+    /// What a click on it asks for; it closes the popup.
+    pub(crate) intent: Intent,
+}
+
+/// The popup of a picker hanging from its button `anchor`: `options` as
+/// searchable rows, the one `current` stands for marked. A pick closes it
+/// and returns its wire text. The place that the option under the pointer
+/// names is outlined on the desktop.
+fn picker_popup(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    anchor: &egui::Response,
+    label: &str,
+    current: &str,
+    options: &[RefOption],
+    add: Option<AddOption>,
+) -> Option<String> {
+    let id = ui.make_persistent_id(("sqyre-picker", label));
+    let adding = Cell::new(false);
+    let mut hovered = None;
+    let mut picked = None;
+    surface::Surface::menu(id, anchor).show(ui, |ui| {
+        keep_width(ui, super::pair_cap(ui, 1));
+        let of = Searched {
+            id,
+            list: label,
+            empty: Some(NO_OPTIONS),
+            columns: 1,
+            add: add.as_ref().map(|add| (add.label.as_str(), &adding)),
+        };
+        let theme = rest.theme;
+        let find = |query: &str| matching(options, query);
+        let current = |option: &&RefOption| is_current(option, current);
+        let option = searched_rows(ui, theme, &of, find, current, |ui, option, current| {
+            let row = option_row(ui, rest, option, current);
+            if row.hovered() {
+                hovered.clone_from(&option.place);
+            }
+            row
+        });
+        if let Some(option) = option {
+            picked = Some(option.wire.clone());
+        }
+        if picked.is_some() || adding.get() {
+            surface::close_popups(ui.ctx());
+        }
+    });
+    if let Some(add) = add.filter(|_| adding.get()) {
+        rest.intents.push(add.intent);
+    }
+    // Another frame when it moved on, for what the app shows about it.
+    if temp_state::<Option<crate::PlaceRef>>(ui.ctx(), id) != hovered {
+        set_temp_state(ui.ctx(), id, hovered.clone());
+        ui.ctx().request_repaint();
+    }
+    if let Some(place) = hovered {
+        rest.intents.push(Intent::Preview(place));
+    }
+    picked
+}
+
+/// The picker as a bare trailing icon slot beside a text editor:
+/// a magnifier button (named `label`, its hover tip) opening the
+/// options — the value itself, `current`, stays in the editor. `add` puts
+/// a `+` at the top right of the popup.
+pub(crate) fn picker_slot(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    label: &str,
+    current: &str,
+    options: &[RefOption],
+    add: Option<AddOption>,
+) -> Option<String> {
+    let anchor = super::icon_response(ui, super::icon::glyph::MAGNIFYING_GLASS.into(), label);
+    picker_popup(ui, rest, &anchor, label, current, options, add)
+}
+
+/// The text a choice or picker button shows for `current`.
+fn picker_button_text(current: &str) -> String {
+    if current.is_empty() {
+        "Not set".to_string()
+    } else {
+        current.to_string()
+    }
+}
+
+/// A picker entry: a button naming the current choice, by its label or its
+/// wire text (or "Not set"), opening its options.
+pub(crate) fn picker(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    label: &str,
+    current: &str,
+    options: &[RefOption],
+) -> Option<String> {
+    picker_sized(ui, rest, label, current, options, true)
+}
+
+/// [`picker`] frameless, for a picker inside a bordered pair
+/// (a field's own, or a key field's record pair): the pair's frame
+/// owns the stroke, so the button paints none of its own.
+pub(crate) fn picker_frameless(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    label: &str,
+    current: &str,
+    options: &[RefOption],
+) -> Option<String> {
+    picker_sized(ui, rest, label, current, options, false)
+}
+
+/// [`picker`] of several: its options are an icon grid that stays open,
+/// those `selected` lit. Returns the option picked, to add or remove.
+pub(crate) fn grid_picker<'o>(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    label: &str,
+    options: &'o [RefOption],
+    selected: impl Fn(&RefOption) -> bool,
+) -> Option<&'o RefOption> {
+    let anchor = picker_button(ui, label, "Pick\u{2026}", true);
+    let id = ui.make_persistent_id(("sqyre-picker", label));
+    let theme = rest.theme;
+    let mut picked = None;
+    surface::Surface::menu(id, &anchor).show(ui, |ui| {
+        keep_width(ui, ui.spacing().tooltip_width);
+        let of = Searched {
+            id,
+            list: label,
+            empty: Some(NO_OPTIONS),
+            columns: icon_grid::cell_columns(ui),
+            add: None,
+        };
+        let find = |query: &str| matching(options, query);
+        picked = searched(
+            ui,
+            theme,
+            &of,
+            find,
+            |_| false,
+            |_| (),
+            |ui, found, highlight| {
+                let found = found.iter().copied();
+                icon_grid::option_grid(
+                    ui,
+                    rest.textures,
+                    theme,
+                    found,
+                    selected,
+                    |ui, index, cell| highlight.mark(ui, index, cell),
+                )
+            },
+        );
+    });
+    picked
+}
+
+fn picker_sized(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    label: &str,
+    current: &str,
+    options: &[RefOption],
+    framed: bool,
+) -> Option<String> {
+    let button = picker_button(ui, label, current, framed);
+    let picked = picker_popup(ui, rest, &button, label, current, options, None);
+    let chosen = options.iter().find(|option| is_current(option, current));
+    let place = chosen.and_then(|option| option.place.as_ref());
+    super::place_tip::place_tip(ui, rest, &button, place);
+    picked
+}
+
+/// A picker's button, showing `current`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "leaf controls are private to widgets/ (a permitted site)"
+)]
+fn picker_button(ui: &mut egui::Ui, label: &str, current: &str, framed: bool) -> egui::Response {
+    let response = ui.add(
+        egui::Button::new(picker_button_text(current))
+            .frame(framed)
+            .min_size(egui::vec2(crate::layout::fill_width(ui), 0.0)),
+    );
+    super::labeled(&response, egui::Role::ComboBox, true, label);
+    response
+}
+
+/// An unfinished `{…` token at the end of `value`: its `{` byte
+/// index and the query typed after it. `{` after `$`, and `{{`,
+/// open nothing (`fields.md`).
+fn unfinished_brace_token(value: &str) -> Option<(usize, String)> {
+    let start = value.rfind('{')?;
+    if start > 0 {
+        let prev = value[..start].chars().next_back()?;
+        if prev == '$' || prev == '{' {
+            return None;
+        }
+    }
+    let query = &value[start + 1..];
+    if query.contains(['}', '{', '\n']) {
+        return None;
+    }
+    Some((start, query.to_string()))
+}
+
+/// An unfinished `@…` token at the end of `value`: its `@` byte
+/// index and the query typed after it. An `@` mid-word (after a
+/// letter, digit or `_`, as in an email address) opens nothing.
+fn unfinished_at_token(value: &str) -> Option<(usize, String)> {
+    let start = value.rfind('@')?;
+    if start > 0 {
+        let prev = value[..start].chars().next_back()?;
+        if prev.is_alphanumeric() || prev == '_' {
+            return None;
+        }
+    }
+    let query = &value[start + 1..];
+    if query.contains('\n') {
+        return None;
+    }
+    Some((start, query.to_string()))
+}
+
+/// What to suggest for an unfinished token: its byte index, and those of
+/// `known` that match its query as every list filter matches (`lists.md`)
+/// and `offered` takes. None when there are none.
+fn suggestions(
+    token: Option<(usize, String)>,
+    known: &[String],
+    offered: impl Fn(&str) -> bool,
+) -> Option<(usize, Vec<String>)> {
+    let (start, query) = token?;
+    let fits = |name: &&String| crate::name_matches(&query, name) && offered(name);
+    let names: Vec<String> = known.iter().filter(fits).cloned().collect();
+    (!names.is_empty()).then_some((start, names))
+}
+
+/// The end of `value` from byte `start` as a name being typed: one that is
+/// already in `known`, by its `key`, needs no completing.
+fn unfinished_name<K: PartialEq>(
+    value: &str,
+    start: usize,
+    known: &[String],
+    key: impl Fn(&str) -> K,
+) -> Option<(usize, String)> {
+    let typed = value[start..].trim();
+    let typed_key = key(typed);
+    let finished = typed.is_empty() || known.iter().any(|name| key(name) == typed_key);
+    (!finished).then(|| (start, typed.to_string()))
+}
+
+/// Where the tag of a tag filter being typed starts, after its sign.
+pub(crate) fn filter_tag_start(value: &str) -> usize {
+    let tag = value.trim_start().trim_start_matches(['+', '-']);
+    value.len() - tag.trim_start().len()
+}
+
+/// Completion of a whole name under a search or entry box, from byte
+/// `start` of its text: those of `known` that match what is typed and
+/// `offered` takes. Names with one `key` are the same. Picking one replaces
+/// the text from there. See [`var_completion_menu`].
+pub(crate) fn name_completion_menu<K: PartialEq>(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    start: usize,
+    known: &[String],
+    key: impl Fn(&str) -> K,
+    offered: impl Fn(&str) -> bool,
+) -> bool {
+    // A search keeps its text, so its menu goes with the keyboard, which
+    // the box loses in the frame a click on the menu ends.
+    let typing = anchor.has_focus() || anchor.lost_focus();
+    let token = typing.then(|| unfinished_name(value, start, known, key));
+    let names = suggestions(token.flatten(), known, offered);
+    let whole = |name: &str| name.to_string();
+    completion_menu(ui, anchor, value, names, "name-completion", whole)
+}
+
+/// `{variable}` completion under an editor (`fields.md`): while
+/// the value ends in an unfinished `{…`, its matching known
+/// names hang below the editor as a menu; picking one replaces
+/// just that token. Returns whether one was picked.
+pub(crate) fn var_completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    known: &[String],
+) -> bool {
+    completion_menu(
+        ui,
+        anchor,
+        value,
+        suggestions(unfinished_brace_token(value), known, |_| true),
+        "var-completion",
+        |name| format!("{{{name}}}"),
+    )
+}
+
+/// `@` completion under a builder editor (`fields.md`: the AI
+/// and YAML builders complete `@` the same way): while the value
+/// ends in an unfinished `@…`, its matching known names hang
+/// below the editor; picking one replaces just that token with
+/// `@name`.
+pub(crate) fn at_completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    known: &[String],
+) -> bool {
+    completion_menu(
+        ui,
+        anchor,
+        value,
+        suggestions(unfinished_at_token(value), known, |_| true),
+        "at-completion",
+        |name| format!("@{name}"),
+    )
+}
+
+/// The menu of `suggestions` for the text from their byte index on.
+/// Returns whether one was picked, which changed the value.
+fn completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    suggestions: Option<(usize, Vec<String>)>,
+    id_tag: &str,
+    wrap: impl Fn(&str) -> String,
+) -> bool {
+    let Some((start, suggestions)) = suggestions else {
+        return false;
+    };
+    let id = ui.make_persistent_id((id_tag, anchor.id));
+    // ↑/↓ move the highlighted suggestion, wrapping (lists.md);
+    // Enter picks it. The editor keeps its focus either way —
+    // the keys are taken here, above its caret's own handling.
+    let last: usize = temp_state(ui.ctx(), id.with("selected"));
+    let mut selected = last.min(suggestions.len() - 1);
+    let step = super::list::take_arrow(ui);
+    if let Some(next) =
+        step.and_then(|s| super::list::stepped(Some(selected), s, suggestions.len()))
+    {
+        selected = next;
+        set_temp_state(ui.ctx(), id.with("selected"), selected);
+    }
+    let mut picked: Option<String> = None;
+    if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter)) {
+        picked = Some(suggestions[selected].clone());
+        surface::close_popups(ui.ctx());
+    }
+    surface::Surface::context_menu(id, egui::PopupAnchor::ParentRect(anchor.rect), true).show(
+        ui,
+        |ui| {
+            ui.set_max_width(super::pair_cap(ui, 1));
+            let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+            let height = (row * super::palette::VISIBLE_ROWS as f32).min(ui.available_height());
+            surface::scroll_within(ui, height, |ui| {
+                for (index, name) in suggestions.iter().enumerate() {
+                    let row = super::list::list_row_response(ui, name, index == selected);
+                    if index == selected && step.is_some() {
+                        row.scroll_to_me(None);
+                    }
+                    if row.clicked() {
+                        picked = Some(name.clone());
+                        surface::close_popups(ui.ctx());
+                    }
+                }
+            });
+            // A click beside the names, as on the scrollbar, took the
+            // keyboard from the editor and picks nothing.
+            let clicked = ui.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()));
+            let on = clicked.flatten().and_then(|at| ui.ctx().layer_id_at(at));
+            if picked.is_none() && on == Some(ui.layer_id()) {
+                anchor.request_focus();
+            }
+        },
+    );
+    let Some(name) = picked else {
+        return false;
+    };
+    let prefix = value[..start].to_string();
+    *value = format!("{}{}", prefix, wrap(&name));
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unfinished_tokens_open_and_close_by_the_rules() {
+        assert_eq!(
+            unfinished_brace_token("say {sco"),
+            Some((4, "sco".to_string())),
+        );
+        assert_eq!(
+            unfinished_brace_token("pay ${x"),
+            None,
+            "a brace after a dollar opens nothing"
+        );
+        assert_eq!(
+            unfinished_brace_token("{{x"),
+            None,
+            "a double brace opens nothing"
+        );
+        assert_eq!(
+            unfinished_brace_token("done {x}"),
+            None,
+            "a closed token opens nothing"
+        );
+        let tags = ["Rare".to_string()];
+        let filter = |value: &str| {
+            let key = |tag: &str| sqyre_domain::TagName::new(tag);
+            unfinished_name(value, filter_tag_start(value), &tags, key)
+        };
+        assert_eq!(filter("-ra"), Some((1, "ra".to_string())));
+        assert_eq!(filter("+rare"), None, "a whole tag is finished");
+        assert_eq!(filter("-"), None, "no tag is typed yet");
+        assert_eq!(
+            unfinished_at_token("ask @sco"),
+            Some((4, "sco".to_string())),
+        );
+        assert_eq!(
+            unfinished_at_token("mail me@example"),
+            None,
+            "a mid-word `@` opens nothing"
+        );
+    }
+}

@@ -3,34 +3,40 @@
 //! Hold state is OS-neutral so abort/failsafe paths can be tested without a
 //! display, portal, or `/dev/input`.
 
+use crate::plan::backend;
+use sqyre_domain::{Key, MouseButton};
+use sqyre_ports::InputError;
 use std::collections::HashSet;
 
+/// Keys and buttons that could not be released.
+pub(crate) type Leftover = (HashSet<Key>, HashSet<MouseButton>);
+
 /// Keys/buttons this process still has down (after a successful `key_down` /
-/// click-down). Names are always [`canonical_key`] / [`canonical_button`].
+/// click-down).
 #[derive(Debug, Default, Clone)]
 pub struct HeldInputs {
-    keys: HashSet<String>,
-    buttons: HashSet<String>,
+    keys: HashSet<Key>,
+    buttons: HashSet<MouseButton>,
 }
 
 impl HeldInputs {
-    pub fn note_key_down(&mut self, key: &str) {
-        self.keys.insert(canonical_key(key));
+    pub fn note_key_down(&mut self, key: Key) {
+        self.keys.insert(key);
     }
 
-    pub fn note_key_up(&mut self, key: &str) {
-        self.keys.remove(&canonical_key(key));
+    pub fn note_key_up(&mut self, key: Key) {
+        self.keys.remove(&key);
     }
 
-    pub fn note_button_down(&mut self, button: &str) {
-        self.buttons.insert(canonical_button(button).to_string());
+    pub fn note_button_down(&mut self, button: MouseButton) {
+        self.buttons.insert(button);
     }
 
-    pub fn note_button_up(&mut self, button: &str) {
-        self.buttons.remove(canonical_button(button));
+    pub fn note_button_up(&mut self, button: MouseButton) {
+        self.buttons.remove(&button);
     }
 
-    pub fn take(&mut self) -> (HashSet<String>, HashSet<String>) {
+    pub fn take(&mut self) -> (HashSet<Key>, HashSet<MouseButton>) {
         (
             std::mem::take(&mut self.keys),
             std::mem::take(&mut self.buttons),
@@ -38,87 +44,65 @@ impl HeldInputs {
     }
 
     /// Put keys/buttons back after a failed release so a later attempt can retry.
-    pub fn reinsert(&mut self, keys: HashSet<String>, buttons: HashSet<String>) {
+    pub fn reinsert(&mut self, keys: HashSet<Key>, buttons: HashSet<MouseButton>) {
         self.keys.extend(keys);
         self.buttons.extend(buttons);
     }
 }
 
-/// Sink used by [`release_held_into`] — production wraps portal / rustautogui;
+/// Sink used by [`release_held_into`] — production wraps the OS input;
 /// tests use a recording fake.
 pub trait HeldReleaseSink {
-    fn key_up(&mut self, key: &str) -> Result<(), String>;
-    fn button_up(&mut self, button: &str) -> Result<(), String>;
+    fn key_up(&mut self, key: Key) -> Result<(), InputError>;
+    fn button_up(&mut self, button: MouseButton) -> Result<(), InputError>;
 }
 
-/// Release via `sink`. When `sink` is `None`, returns the inputs unchanged so
-/// the caller can [`HeldInputs::reinsert`] them for a later retry.
+/// Release via `sink`. Returns the keys and buttons that are still down, for
+/// the caller to [`HeldInputs::reinsert`] for a later retry, and why the
+/// first of them is; without a `sink` that is all of them.
 pub fn release_held_into(
-    keys: HashSet<String>,
-    buttons: HashSet<String>,
+    mut keys: HashSet<Key>,
+    mut buttons: HashSet<MouseButton>,
     sink: Option<&mut dyn HeldReleaseSink>,
-) -> (HashSet<String>, HashSet<String>) {
+) -> (Leftover, Result<(), InputError>) {
     let Some(sink) = sink else {
-        return (keys, buttons);
+        let error = backend(
+            "let go of held inputs",
+            std::io::Error::from(std::io::ErrorKind::NotConnected),
+        );
+        return ((keys, buttons), Err(error));
     };
-    for key in &keys {
-        let _ = sink.key_up(key);
-    }
-    for button in &buttons {
-        let _ = sink.button_up(button);
-    }
-    (HashSet::new(), HashSet::new())
-}
-
-/// Canonical hold-tracking / rustautogui key name.
-///
-/// Portal `evdev_for_name` accepts the same aliases, so storing this form once
-/// at note_key_down keeps portal and rustautogui release paths aligned.
-pub fn canonical_key(key: &str) -> String {
-    match key.to_ascii_lowercase().as_str() {
-        "ctrl" | "control" => "control".into(),
-        "cmd" | "command" | "super" | "win" => "command".into(),
-        "esc" | "escape" => "escape".into(),
-        "return" | "enter" => "enter".into(),
-        "space" | "spacebar" => "space".into(),
-        other => other.to_string(),
-    }
-}
-
-/// Canonical button name used for hold tracking (`left` / `right` / `middle`).
-pub fn canonical_button(button: &str) -> &'static str {
-    match button {
-        "right" => "right",
-        "center" | "middle" => "middle",
-        _ => "left",
-    }
+    let mut first = Ok(());
+    let mut released = |result: Result<(), InputError>| {
+        let ok = result.is_ok();
+        if first.is_ok() {
+            first = result;
+        }
+        ok
+    };
+    keys.retain(|key| !released(sink.key_up(*key)));
+    buttons.retain(|button| !released(sink.button_up(*button)));
+    ((keys, buttons), first)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
 
+    #[derive(Default)]
     struct RecordingSink {
-        keys: Mutex<Vec<String>>,
-        buttons: Mutex<Vec<String>>,
-        fail: bool,
+        keys: Vec<Key>,
+        buttons: Vec<MouseButton>,
     }
 
     impl HeldReleaseSink for RecordingSink {
-        fn key_up(&mut self, key: &str) -> Result<(), String> {
-            if self.fail {
-                return Err("unavailable".into());
-            }
-            self.keys.lock().unwrap().push(key.to_string());
+        fn key_up(&mut self, key: Key) -> Result<(), InputError> {
+            self.keys.push(key);
             Ok(())
         }
 
-        fn button_up(&mut self, button: &str) -> Result<(), String> {
-            if self.fail {
-                return Err("unavailable".into());
-            }
-            self.buttons.lock().unwrap().push(button.to_string());
+        fn button_up(&mut self, button: MouseButton) -> Result<(), InputError> {
+            self.buttons.push(button);
             Ok(())
         }
     }
@@ -126,14 +110,13 @@ mod tests {
     #[test]
     fn hold_tracking_take_clears() {
         let mut held = HeldInputs::default();
-        held.note_key_down("control");
-        held.note_key_down("a");
-        held.note_button_down("left");
-        held.note_key_up("a");
+        held.note_key_down(Key::Ctrl);
+        held.note_key_down(Key::A);
+        held.note_button_down(MouseButton::Left);
+        held.note_key_up(Key::A);
         let (keys, buttons) = held.take();
-        assert!(keys.contains("control"));
-        assert!(!keys.contains("a"));
-        assert!(buttons.contains("left"));
+        assert_eq!(keys, HashSet::from([Key::Ctrl]));
+        assert_eq!(buttons, HashSet::from([MouseButton::Left]));
         let (keys2, buttons2) = held.take();
         assert!(keys2.is_empty());
         assert!(buttons2.is_empty());
@@ -142,58 +125,54 @@ mod tests {
     #[test]
     fn release_via_sink_clears_keys_and_buttons() {
         let mut held = HeldInputs::default();
-        held.note_key_down("ctrl");
-        held.note_button_down("center");
+        held.note_key_down(Key::Ctrl);
+        held.note_button_down(MouseButton::Middle);
         let (keys, buttons) = held.take();
-        let mut sink = RecordingSink {
-            keys: Mutex::new(Vec::new()),
-            buttons: Mutex::new(Vec::new()),
-            fail: false,
-        };
-        let (left_k, left_b) = release_held_into(keys, buttons, Some(&mut sink));
+        let mut sink = RecordingSink::default();
+        let ((left_k, left_b), released) = release_held_into(keys, buttons, Some(&mut sink));
+        assert!(released.is_ok());
         assert!(left_k.is_empty());
         assert!(left_b.is_empty());
-        assert_eq!(
-            sink.keys.lock().unwrap().as_slice(),
-            &["control".to_string()]
-        );
-        assert_eq!(
-            sink.buttons.lock().unwrap().as_slice(),
-            &["middle".to_string()]
-        );
+        assert_eq!(sink.keys, [Key::Ctrl]);
+        assert_eq!(sink.buttons, [MouseButton::Middle]);
+    }
+
+    /// Lets go of buttons, never of keys.
+    struct KeysStick;
+
+    impl HeldReleaseSink for KeysStick {
+        fn key_up(&mut self, _key: Key) -> Result<(), InputError> {
+            Err(InputError::Unsupported { op: "press a key" })
+        }
+
+        fn button_up(&mut self, _button: MouseButton) -> Result<(), InputError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn what_the_system_refuses_to_release_stays_held_and_is_an_error() {
+        let keys = HashSet::from([Key::Ctrl]);
+        let buttons = HashSet::from([MouseButton::Left]);
+        let (left, released) = release_held_into(keys.clone(), buttons, Some(&mut KeysStick));
+        assert_eq!(left, (keys, HashSet::new()));
+        assert!(matches!(
+            released,
+            Err(InputError::Unsupported { op: "press a key" })
+        ));
     }
 
     #[test]
     fn release_reinserts_when_sink_unavailable() {
         let mut held = HeldInputs::default();
-        held.note_key_down("escape");
-        held.note_button_down("right");
+        held.note_key_down(Key::Esc);
+        held.note_button_down(MouseButton::Right);
         let (keys, buttons) = held.take();
-        let (left_k, left_b) = release_held_into(keys, buttons, None);
+        let ((left_k, left_b), released) = release_held_into(keys, buttons, None);
+        assert!(released.is_err());
         held.reinsert(left_k, left_b);
         let (keys, buttons) = held.take();
-        assert!(keys.contains("escape"));
-        assert!(buttons.contains("right"));
-    }
-
-    #[test]
-    fn portal_and_gui_use_same_key_canonical_names() {
-        assert_eq!(canonical_key("ctrl"), "control");
-        assert_eq!(canonical_key("control"), "control");
-        assert_eq!(canonical_key("esc"), "escape");
-        assert_eq!(canonical_key("escape"), "escape");
-        assert_eq!(canonical_key("return"), "enter");
-        assert_eq!(canonical_key("CMD"), "command");
-        assert_eq!(canonical_key("super"), "command");
-        assert_eq!(canonical_key("a"), "a");
-    }
-
-    #[test]
-    fn canonical_button_aliases() {
-        assert_eq!(canonical_button("left"), "left");
-        assert_eq!(canonical_button("right"), "right");
-        assert_eq!(canonical_button("middle"), "middle");
-        assert_eq!(canonical_button("center"), "middle");
-        assert_eq!(canonical_button("other"), "left");
+        assert!(keys.contains(&Key::Esc));
+        assert!(buttons.contains(&MouseButton::Right));
     }
 }
