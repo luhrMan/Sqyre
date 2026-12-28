@@ -137,13 +137,14 @@ pub(super) fn commit_new_macro(core: &mut Core, op: Op, scope: &Path) -> Option<
     })
 }
 
-/// Make a macro with the settings' defaults.
-pub(super) fn new_macro(core: &mut Core) -> Option<MacroId> {
+/// Make a macro `named` so, or as New names one, with the settings'
+/// defaults. When it cannot be made, `scope` says why.
+pub(super) fn new_macro(core: &mut Core, scope: &Path, named: Option<&str>) -> Option<MacroId> {
     let created = Op::create::<MacroMeta>(
-        EntityName::<kind::Macro>::new("New Macro"),
+        EntityName::<kind::Macro>::new(named.unwrap_or("New Macro")),
         new_macro_meta(&core.settings.value),
     );
-    commit_new_macro(core, created, &Path::root())
+    commit_new_macro(core, created, scope)
 }
 
 fn new_macro_meta(settings: &Settings) -> MacroMeta {

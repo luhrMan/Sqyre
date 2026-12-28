@@ -89,6 +89,19 @@ pub trait ViewCx: Send + Sync {
         Vec::new()
     }
 
+    /// What the pickers' `+` may make now (`lists.md`). Default: anything
+    /// that needs no program.
+    fn making(&self) -> Making {
+        Making::default()
+    }
+
+    /// Take the reference text of what was made for the field at `path`
+    /// ([`Intent::Make`]): once, then cleared. Default: none.
+    fn take_made(&self, path: &Path) -> Option<String> {
+        let _ = path;
+        None
+    }
+
     /// The selected macro's known variable names, spelled as
     /// declared, for `{variable}` and `@` completion (`fields.md`).
     /// The default (no macro in context) offers none.
@@ -388,6 +401,25 @@ impl RefOptions {
     }
 }
 
+/// What the pickers' `+` may make now, and where it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Making {
+    /// Why nothing may be made.
+    pub blocked: Option<&'static str>,
+    /// The program that what is made for the open form goes in, or why
+    /// none can be told.
+    pub program: Result<String, String>,
+}
+
+impl Default for Making {
+    fn default() -> Self {
+        Self {
+            blocked: None,
+            program: Err(String::from("There is no program to put it in")),
+        }
+    }
+}
+
 /// The `ViewCx` the shell hands the walk: the session problems, what the
 /// app derived from its library and selection, and what app and shell
 /// tell each other about the window. The app keeps one for its whole
@@ -408,6 +440,7 @@ pub struct FrameCx {
     target_groups: std::sync::Arc<[crate::TargetGroup]>,
     /// What new values start with, as the settings say.
     new_values: NewValues,
+    making: Making,
     /// The app's looks at monitors, for the canvases drawn over them.
     monitor_looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
     /// The connected monitors, for the fields that name one.
@@ -463,6 +496,8 @@ struct WindowCx {
     focus_requested: bool,
     close_popups_requested: bool,
     quit_requested: bool,
+    /// What was made for a field, by its path, and its reference text.
+    made: Option<(Path, String)>,
     /// Text waiting to go to the clipboard.
     copied_text: Option<String>,
     /// The layer that held keyboard focus at this frame's
@@ -484,6 +519,7 @@ impl FrameCx {
             variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
             new_values: NewValues::default(),
+            making: Making::default(),
             monitor_looks: Vec::new(),
             monitors: Vec::new(),
             window: parking_lot::Mutex::default(),
@@ -557,6 +593,18 @@ impl FrameCx {
     /// grouped (the app's derived data).
     pub fn set_target_groups(&mut self, groups: std::sync::Arc<[crate::TargetGroup]>) {
         self.target_groups = groups;
+    }
+
+    /// Set what the pickers' `+` may make.
+    pub fn set_making(&mut self, making: Making) {
+        self.making = making;
+    }
+
+    /// Give the field at `path` what was made for it, by its reference
+    /// text, as if it were picked there in the next frame. `None` takes
+    /// back what no field took.
+    pub fn set_made(&self, made: Option<(Path, String)>) {
+        self.window.lock().made = made;
     }
 
     /// Set what new values start with.
@@ -683,6 +731,15 @@ impl ViewCx for FrameCx {
 
     fn take_close_popups_request(&self) -> bool {
         std::mem::take(&mut self.window.lock().close_popups_requested)
+    }
+
+    fn making(&self) -> Making {
+        self.making.clone()
+    }
+
+    fn take_made(&self, path: &Path) -> Option<String> {
+        let made = &mut self.window.lock().made;
+        made.take_if(|(at, _)| at == path).map(|(_, wire)| wire)
     }
 
     fn take_copied_text(&self) -> Option<String> {
@@ -928,6 +985,16 @@ impl<'a> ShowCx<'a> {
             self.repaint(crate::Repaint::Tick);
         }
         crate::ProblemMark::of(&problems)
+    }
+
+    /// What the pickers' `+` may make now.
+    pub(crate) fn making(&self) -> Making {
+        self.cx.making()
+    }
+
+    /// What was made for the field at `path`, once.
+    pub(crate) fn take_made(&self, path: &Path) -> Option<String> {
+        self.cx.take_made(path)
     }
 
     /// Reference options of `kind` for a picker.

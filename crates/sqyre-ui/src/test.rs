@@ -1746,16 +1746,16 @@ pub(crate) mod tests {
             if let Some(wire) = slot {
                 self.slot = wire;
             }
-            let framed = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options);
+            let framed = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options, None);
             if let Some(wire) = framed {
                 self.framed = wire;
             }
-            let bare = widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options);
+            let bare = widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options, None);
             if let Some(wire) = bare {
                 self.bare = wire;
             }
             let held = |option: &RefOption| self.several.contains(&option.wire);
-            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, held);
+            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, None, held);
             if let Some(option) = picked {
                 self.several.push(option.wire.clone());
             }

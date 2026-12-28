@@ -9,8 +9,9 @@ use sqyre_domain::{
     OpKind, Point, Program, ProgramEntityKind, ProgramMeta, Resolution, SearchArea,
 };
 use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
-use sqyre_ui::{Command, Path, Segment};
+use sqyre_ui::{Command, NewEntity, Path, Segment};
 
+use crate::catalog::program_ref;
 use crate::core::Core;
 use crate::data::draft::DataDesired;
 use crate::data::lists::active_bucket;
@@ -260,29 +261,62 @@ pub(crate) fn data_target_at(path: &Path) -> Option<DataTarget> {
     target
 }
 
-/// Make a program with a name of its own.
-pub(super) fn new_program(core: &mut Core) -> Option<DataTarget> {
+/// Make a program `named` so, or as New names one. When it cannot be made,
+/// `scope` says why.
+pub(super) fn new_program(
+    core: &mut Core,
+    scope: &Path,
+    named: Option<&str>,
+) -> Option<EntityId<kind::Program>> {
     let created = Op::create::<ProgramMeta>(
-        EntityName::<kind::Program>::new("New Program"),
+        EntityName::<kind::Program>::new(named.unwrap_or("New Program")),
         ProgramMeta::default(),
     );
-    commit_new_program(core, created, &Path::root()).map(DataTarget::Program)
+    commit_new_program(core, created, scope)
+}
+
+/// Make the program, or what a program holds, that `new` is, for its
+/// field: its reference text.
+pub(crate) fn make_for_field(core: &mut Core, new: &NewEntity) -> Option<String> {
+    let EntityKind::Of(kind) = new.kind else {
+        let made = new_program(core, &new.field, new.named())?;
+        let (name, _) = core.library.handle.library().programs().by_id(made)?;
+        return Some(name.as_str().to_string());
+    };
+    let key = NameKey::of(new.program.as_ref()?);
+    let program = {
+        let mut programs = core.library.handle.library().programs().entries();
+        programs.find(|(_, name, _)| *name.key() == key)?.0
+    };
+    let made = new_entity(core, &new.field, program, kind, new.named())?;
+    let (of, program) = core.library.handle.library().programs().by_id(program)?;
+    let name = name_in(program, made)?;
+    Some(match kind {
+        ProgramEntityKind::Item | ProgramEntityKind::Point | ProgramEntityKind::SearchArea => {
+            program_ref(of, name)
+        }
+        // Their fields know the program.
+        ProgramEntityKind::Mask | ProgramEntityKind::Atlas | ProgramEntityKind::OverlayButton => {
+            name.to_string()
+        }
+    })
 }
 
 /// Make an entity of `kind` in `program`, blank of its kind. A point or
 /// search area joins at the active bucket; an overlay button is named
-/// after the first macro without one in the program. When none can be
-/// made, `path` says why.
+/// after the first macro without one in the program, anything else as
+/// `named` or as New names it. When none can be made, `path` says why.
 pub(super) fn new_entity(
     core: &mut Core,
     path: &Path,
     program_id: EntityId<kind::Program>,
     kind: ProgramEntityKind,
-) -> Option<DataTarget> {
+    named: Option<&str>,
+) -> Option<DataSelection> {
     let library = core.library.handle.library();
     let (program_name, program) = library.programs().by_id(program_id)?;
     let target = library.target(program_id)?;
-    let name = format!("New {}", kind.spec().title);
+    let name = named.map_or_else(|| format!("New {}", kind.spec().title), str::to_string);
     let primary = core.library.primary;
     let at = active_bucket(program, primary).or(primary);
     let no_resolution = || {
@@ -313,10 +347,7 @@ pub(super) fn new_entity(
         }
     };
     match op {
-        Ok(op) => {
-            let made = commit_new_entity(core, op, path, program_id, kind)?;
-            Some(DataTarget::Entity(program_id, made))
-        }
+        Ok(op) => commit_new_entity(core, op, path, program_id, kind),
         Err(why) => {
             core.report.error(path.clone(), why);
             None

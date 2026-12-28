@@ -32,7 +32,7 @@ mod window_frame;
 pub mod test;
 
 pub use autostart::set_autostart;
-pub use intent::{Command, HistoryStep, Intent, Place};
+pub use intent::{Command, HistoryStep, Intent, NewEntity, Place};
 pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};
 pub use problem::{Problem, ProblemMark, Problems, Severity};
@@ -41,9 +41,9 @@ pub use repaint::Repaint;
 pub use shell::run_android;
 pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
-    App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, PaletteOutcome, PaletteRowView,
-    ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel,
-    TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
+    App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, Making, PaletteOutcome,
+    PaletteRowView, ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome,
+    ShowCx, SidePanel, TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use walk::{FieldNames, FormPart};
 pub use widgets::coord::{

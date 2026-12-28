@@ -29,6 +29,7 @@ mod hotkey_tags;
 mod launch;
 mod logs;
 mod macros;
+mod making;
 mod monitor_looks;
 mod name_edit;
 mod overlay;
@@ -555,6 +556,8 @@ impl SqyreApp {
         let (gate, showing) = (self.gate(), self.showing(PageKind::Data));
         self.data.run_tools(&self.core, &gate, showing);
         self.show_looks();
+        let making = self.making();
+        self.core.cx.set_making(making);
     }
 
     /// Give the canvases the looks at the monitors that are of what shows.
@@ -976,6 +979,7 @@ impl SqyreApp {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);
             }
+            Intent::Make(new) => self.make(new),
             Intent::SelectRows(rows) => self.select_rows(rows),
             Intent::Paste(text) => {
                 let gate = self.gate();
@@ -1171,6 +1175,8 @@ impl App for SqyreApp {
     }
 
     fn apply(&mut self, intents: Vec<Intent>) {
+        // The frame showed the fields: what none took has none.
+        self.core.cx.set_made(None);
         for intent in intents {
             self.take(intent);
             self.refresh_if_changed();

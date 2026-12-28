@@ -3,9 +3,12 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::Action;
-use sqyre_ui::{Path, Segment};
+use sqyre_domain::{Action, EntityKind};
+use sqyre_ui::{Making, NewEntity, Path, Segment};
 
+use crate::data::entities;
+use crate::macros;
+use crate::making::making;
 use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -80,6 +83,39 @@ impl SqyreApp {
             right_panel: self.core.settings.value.ui.right_panel_open,
             asking: self.leaving.is_some(),
         }
+    }
+
+    /// What the pickers of the form on show may make.
+    pub(crate) fn making(&self) -> Making {
+        let library = self.core.library.handle.library();
+        let (action, program) = match self.page {
+            PageKind::Data => (None, self.data.program_name(library)),
+            PageKind::Macros => (
+                self.macros.edited_action(),
+                self.macros.program_of_tags(library),
+            ),
+            PageKind::Settings => (self.settings.open_default(), None),
+        };
+        making(library, &self.gate(), action, program)
+    }
+
+    /// Make `new` and give it to its field. One that cannot be made is
+    /// reported there.
+    pub(crate) fn make(&mut self, new: NewEntity) {
+        // A run can start while the picker is open.
+        if !self.gate().may_change() {
+            return;
+        }
+        let made = match new.kind {
+            EntityKind::Macro => macros::make_for_field(&mut self.core, &new),
+            EntityKind::Program | EntityKind::Of(_) => {
+                entities::make_for_field(&mut self.core, &new)
+            }
+            // No picker offers these.
+            EntityKind::Action | EntityKind::Variable | EntityKind::Variant => None,
+        };
+        let made = made.map(|wire| (new.field, wire));
+        self.core.cx.set_made(made);
     }
 
     /// Edit the action whose form shows; `change` says whether it did.

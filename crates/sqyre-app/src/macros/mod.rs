@@ -22,7 +22,7 @@ use sqyre_domain::{
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
-use sqyre_ui::{Command, Path, Problem, Segment, TreeMove, TreeNode, TreeRow};
+use sqyre_ui::{Command, NewEntity, Path, Problem, Segment, TreeMove, TreeNode, TreeRow};
 use sqyre_validate::{FieldWarning, WarningSeg};
 
 use crate::confirms::PendingRename;
@@ -319,9 +319,24 @@ impl MacroPage {
 
     /// Make a new macro and select it.
     pub(crate) fn new_macro(&mut self, core: &mut Core) -> Option<MacroId> {
-        let id = list::new_macro(core)?;
+        let id = list::new_macro(core, &Path::root(), None)?;
         self.select_macro(core, id);
         Some(id)
+    }
+
+    /// The first program that a tag of the selected macro names.
+    pub(crate) fn program_of_tags<'a>(
+        &self,
+        library: &'a Library,
+    ) -> Option<&'a EntityName<kind::Program>> {
+        let (_, macro_) = library.macros().by_id(self.selection.loaded?)?;
+        macro_.meta.tags.iter().find_map(|tag| {
+            let program = tag.key().segments().first()?;
+            let mut programs = library.programs().iter();
+            programs
+                .find(|(name, _)| name.key() == program)
+                .map(|(name, _)| name)
+        })
     }
 
     /// Show the list row of macro `id`, whatever hides it.
@@ -938,6 +953,13 @@ impl MacroPage {
             recorded: self.recorded.view(),
         }
     }
+}
+
+/// Make the macro `new` for its field: its name.
+pub(crate) fn make_for_field(core: &mut Core, new: &NewEntity) -> Option<String> {
+    let id = list::new_macro(core, &new.field, new.named())?;
+    let (name, _) = core.library.handle.library().macros().by_id(id)?;
+    Some(name.as_str().to_string())
 }
 
 /// Whether the list has the left panel.

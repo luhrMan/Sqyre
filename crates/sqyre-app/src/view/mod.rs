@@ -290,7 +290,7 @@ impl View for ShellRootView<'_> {
 }
 
 /// Why a button that changes the library stands disabled.
-const CHANGE_BLOCKED: &str = "A macro is running, or the library is read-only";
+pub(crate) const CHANGE_BLOCKED: &str = "A macro is running, or the library is read-only";
 
 /// The centre for a selected macro or program that does not load: why,
 /// and the Delete commanded at `path`.

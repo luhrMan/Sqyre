@@ -584,10 +584,19 @@ impl DataPage {
         }
     }
 
+    /// The program selected.
+    pub(crate) fn program_name<'a>(
+        &self,
+        library: &'a Library,
+    ) -> Option<&'a EntityName<kind::Program>> {
+        let (name, _) = library.programs().by_id(self.selection.program?)?;
+        Some(name)
+    }
+
     /// Make a program and select it.
     fn new_program(&mut self, core: &mut Core) {
-        if let Some(made) = entities::new_program(core) {
-            self.select_new(made);
+        if let Some(made) = entities::new_program(core, &Path::root(), None) {
+            self.select_new(DataTarget::Program(made));
         }
     }
 
@@ -599,9 +608,9 @@ impl DataPage {
             return;
         };
         let kind = self.tab.entity_kind();
-        let made = kind.and_then(|kind| entities::new_entity(core, path, program, kind));
+        let made = kind.and_then(|kind| entities::new_entity(core, path, program, kind, None));
         if let Some(made) = made {
-            self.select_new(made);
+            self.select_new(DataTarget::Entity(program, made));
         }
     }
 

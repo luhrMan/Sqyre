@@ -1,7 +1,5 @@
 //! Tests of the command palette: its entries, its query and its picks.
 
-use sqyre_domain::EntityName;
-
 use crate::test_support::{
     app_with_macro, commit_item, commit_program, data_view, fixture_app, open_data_editor,
     search_palette, select_program, tagged_macro,
@@ -135,14 +133,7 @@ fn brand_button_opens_the_palette() {
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
     harness.run_steps(2);
     assert!(!harness.state().palette.open, "Esc closed the palette");
-    // A run job parked until released below, so the run (and
-    // the brand's animation) survives the frames that follow.
-    let (released_tx, released_rx) = std::sync::mpsc::channel::<()>();
-    let job = harness.state().core.platform.jobs.spawn(move || {
-        let _ = released_rx.recv();
-    });
-    let state = harness.state_mut();
-    state.run.started(EntityName::new("Farm"), None, job);
+    let running = crate::test_support::pretend_long_run(harness.state_mut());
     harness.run_steps(2);
     assert!(
         harness.has_label_contains("Running Farm"),
@@ -153,7 +144,7 @@ fn brand_button_opens_the_palette() {
         "the brand's S keeps repainting at its pace while running: {:?}",
         harness.repaint_delay()
     );
-    drop(released_tx);
+    drop(running);
 }
 
 /// With a query, the palette also jumps to program entities,

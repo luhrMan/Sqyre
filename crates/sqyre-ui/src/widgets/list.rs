@@ -490,17 +490,25 @@ pub(crate) fn search_row(
                 outcome.expand_clicked = true;
             }
         }
-        if show_new && add_button(ui, theme, &format!("New {list}")) {
+        let new = format!("New {list}");
+        if show_new && add_button(ui, theme, &new, Ok(&new)) {
             outcome.new_clicked = true;
         }
     });
     outcome
 }
 
-/// The `+` after a search field, named `label`.
-pub(super) fn add_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> bool {
+/// The `+` after a search field, named `label`: its hover tip, or why it
+/// is disabled.
+pub(super) fn add_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label: &str,
+    tip: Result<&str, &str>,
+) -> bool {
     let icon = ActionIconSpec::Glyph(glyph::PLUS);
-    super::icon_button_kind(ui, &icon, label, ButtonKind::Create, theme, true, "")
+    let (enabled, tip) = (tip.is_ok(), tip.unwrap_or_else(|why| why));
+    super::icon_button_tipped(ui, &icon, label, ButtonKind::Create, theme, enabled, tip)
 }
 
 /// One entry of a row menu, built by the renderer from the row

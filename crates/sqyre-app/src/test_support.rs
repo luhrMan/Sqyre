@@ -136,6 +136,16 @@ pub(crate) fn pretend_run(app: &mut SqyreApp) {
     app.run.started(EntityName::new("Farm"), None, job);
 }
 
+/// Have Farm run until what this returns is dropped.
+pub(crate) fn pretend_long_run(app: &mut SqyreApp) -> std::sync::mpsc::Sender<()> {
+    let (running, over) = std::sync::mpsc::channel::<()>();
+    let job = app.core.platform.jobs.spawn(move || {
+        let _ = over.recv();
+    });
+    app.run.started(EntityName::new("Farm"), None, job);
+    running
+}
+
 /// Forget the run, as though it had ended.
 pub(crate) fn forget_run(app: &mut SqyreApp) {
     app.run = RunState::default();

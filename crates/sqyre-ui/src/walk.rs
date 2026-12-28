@@ -85,7 +85,7 @@ impl ShowCx<'_> {
         let chosen = options.iter().find(|option| option.wire == current);
         let shown = chosen.map_or(current, |option| &option.label);
         let (ui, mut rest) = self.split();
-        widgets::picker(ui, &mut rest, label, shown, options)
+        widgets::picker(ui, &mut rest, label, shown, options, None)
     }
 
     /// The picker of a question answered with several items, then those of
@@ -98,7 +98,7 @@ impl ShowCx<'_> {
         groups: &[crate::TargetGroup],
         value: &mut Vec<ItemRef>,
     ) -> bool {
-        let picked = item_picker(self, label, options, value);
+        let picked = item_picker(self, label, options, None, value);
         picked | held_items(self, groups, value)
     }
 
@@ -108,7 +108,7 @@ impl ShowCx<'_> {
     pub fn key_choice(&mut self, label: &str, current: &str) -> Option<String> {
         let options = key_options();
         let (ui, mut rest) = self.split();
-        widgets::picker_frameless(ui, &mut rest, label, current, &options)
+        widgets::picker_frameless(ui, &mut rest, label, current, &options, None)
     }
 
     /// A field's pair choosing among `options`, showing `current`: the
@@ -119,14 +119,26 @@ impl ShowCx<'_> {
         current: &str,
         options: &[crate::RefOption],
     ) -> Option<String> {
+        self.choice_or(label, current, options, None)
+    }
+
+    /// [`Self::choice`] with a button beside its search.
+    fn choice_or(
+        &mut self,
+        label: &str,
+        current: &str,
+        options: &[crate::RefOption],
+        add: Option<widgets::AddOption<'_>>,
+    ) -> Option<String> {
         self.field_pair(label, "", |cx| {
             let (ui, mut rest) = cx.split();
-            widgets::picker_frameless(ui, &mut rest, label, current, options)
+            widgets::picker_frameless(ui, &mut rest, label, current, options, add)
         })
     }
 
     /// [`Self::choice`] among the references of `kind` (the pickers'
-    /// options `ViewCx` derived).
+    /// options `ViewCx` derived), whose `+` makes one
+    /// where a picker can (`lists.md`).
     pub fn ref_choice(
         &mut self,
         label: &str,
@@ -134,7 +146,9 @@ impl ShowCx<'_> {
         kind: sqyre_domain::EntityKind,
     ) -> Option<String> {
         let options = self.ref_options(kind);
-        self.choice(label, current, &options)
+        let add = make_option(self, kind, None);
+        let made = add.as_ref().and_then(|_| take_made(self));
+        self.choice_or(label, current, &options, add).or(made)
     }
 
     /// Render only `section` of a saved value's form (a button's
@@ -1017,13 +1031,16 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 .then(|| NameKey::of(text.trim()))
                 .filter(|key| !key.is_empty());
             let options = cx.ref_options(kind);
+            let add = make_option(cx, kind, None);
+            let made = take_made(cx);
             let (ui, mut rest) = cx.split();
             if let Some(program) = &program {
                 paint_program_icon(ui, rest.textures, rest.cx, program);
             }
             let reserve = widgets::bare_icon_width(ui);
             let changed = widgets::singleline_bounded_frameless(ui, spec.label, &mut text, reserve);
-            let picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options, None);
+            let picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options, add);
+            let picked = picked.or(made);
             let changed = changed || picked.is_some();
             if changed {
                 value.set(picked.unwrap_or(text));
@@ -1128,7 +1145,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 .collect();
             let (ui, mut rest) = cx.split();
             let label = value.label();
-            match widgets::picker_frameless(ui, &mut rest, spec.label, label, &options) {
+            match widgets::picker_frameless(ui, &mut rest, spec.label, label, &options, None) {
                 Some(wire) => value.set_wire(&wire),
                 None => false,
             }
@@ -1217,6 +1234,75 @@ fn pick_on_screen(cx: &ShowCx<'_>) -> Intent {
     Intent::Edited(cx.child_path(Segment::Field("pick-screen")))
 }
 
+/// What was made for the field at `cx`, by its reference text.
+fn take_made(cx: &ShowCx<'_>) -> Option<String> {
+    cx.take_made(cx.path())
+}
+
+/// The `+` of a picker of `kind` for the field at `cx`, where such a one is
+/// made blank (`lists.md`). `held` is the program that the field's value
+/// names.
+fn make_option(
+    cx: &ShowCx<'_>,
+    kind: EntityKind,
+    held: Option<&str>,
+) -> Option<widgets::AddOption<'static>> {
+    use sqyre_domain::PROGRAM_DELIMITER;
+    let in_program = match kind {
+        EntityKind::Macro | EntityKind::Program => false,
+        EntityKind::Of(
+            ProgramEntityKind::Item | ProgramEntityKind::Mask | ProgramEntityKind::Atlas,
+        ) => true,
+        // Picked on the screen, or not of a picker.
+        EntityKind::Of(
+            ProgramEntityKind::Point
+            | ProgramEntityKind::SearchArea
+            | ProgramEntityKind::OverlayButton,
+        )
+        | EntityKind::Action
+        | EntityKind::Variable
+        | EntityKind::Variant => return None,
+    };
+    let programs = cx.ref_options(EntityKind::Program);
+    let program = move |name: &str| {
+        let key = NameKey::of(name);
+        let mut programs = programs.iter().map(|option| &option.wire);
+        programs.find(|wire| NameKey::of(wire) == key).cloned()
+    };
+    let making = cx.making();
+    let held = held.and_then(&program);
+    let label = format!("New {kind}");
+    let (field, new) = (cx.path().clone(), label.clone());
+    let ask = move |typed: &str| -> widgets::Asked {
+        if let Some(why) = making.blocked {
+            return Err(why.to_string());
+        }
+        let mut made = crate::NewEntity {
+            field: field.clone(),
+            kind,
+            program: None,
+            name: typed.trim().to_string(),
+        };
+        if !in_program {
+            return Ok((Intent::Make(made), new.clone()));
+        }
+        let of = match typed.split_once(PROGRAM_DELIMITER) {
+            Some((of, name)) => {
+                made.name = name.trim().to_string();
+                program(of).ok_or_else(|| format!("There is no program {}", of.trim()))
+            }
+            None => held.clone().map_or_else(|| making.program.clone(), Ok),
+        }?;
+        let tip = format!("{new} in {of}");
+        made.program = Some(of);
+        Ok((Intent::Make(made), tip))
+    };
+    Some(widgets::AddOption {
+        label,
+        ask: Box::new(ask),
+    })
+}
+
 /// A key's picker and its Record button: the wire text picked.
 fn recorded_key(
     cx: &mut ShowCx<'_>,
@@ -1233,7 +1319,7 @@ fn recorded_key(
             if room > 0.0 {
                 ui.set_max_width(room);
             }
-            widgets::picker_frameless(ui, &mut rest, spec.label, current, options)
+            widgets::picker_frameless(ui, &mut rest, spec.label, current, options, None)
         })
         .inner;
     if cx.record_button(&format!("Record {}", spec.label), true, "") {
@@ -1276,9 +1362,11 @@ fn coord_edit(
     let reserve = widgets::bare_icon_width(cx.ui());
     let editor = variable_text_response(cx, spec, &mut text, reserve);
     changed = editor.changed();
+    let label = format!("Pick {} on screen", spec.label);
+    let pick = (pick_on_screen(cx), label.clone());
     let add = widgets::AddOption {
-        label: format!("Pick {} on screen", spec.label),
-        intent: pick_on_screen(cx),
+        label,
+        ask: Box::new(move |_| Ok(pick.clone())),
     };
     {
         let (ui, mut rest) = cx.split();
@@ -1304,12 +1392,13 @@ fn item_picker(
     cx: &mut ShowCx<'_>,
     label: &str,
     options: &[RefOption],
+    add: Option<widgets::AddOption<'_>>,
     value: &mut Vec<ItemRef>,
 ) -> bool {
     let (ui, mut rest) = cx.split();
     let item_of = |option: &RefOption| ItemRef::parse(&option.wire);
     let holds = |option: &RefOption| value.contains(&item_of(option));
-    let picked = widgets::grid_picker(ui, &mut rest, label, options, holds);
+    let picked = widgets::grid_picker(ui, &mut rest, label, options, add, holds);
     let Some(item) = picked.map(item_of) else {
         return false;
     };
@@ -1358,7 +1447,17 @@ fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Ite
     let theme = cx.theme();
     cx.horizontal_wrapped(|cx| {
         let options = cx.ref_options(EntityKind::Of(ProgramEntityKind::Item));
-        changed = item_picker(cx, spec.label, &options, value);
+        let kind = EntityKind::Of(ProgramEntityKind::Item);
+        let held = value.iter().rev().find_map(|held| match held {
+            ItemRef::Item(target) => Some(target.item.program.as_str()),
+            ItemRef::Var(_) | ItemRef::Malformed(_) => None,
+        });
+        let add = make_option(cx, kind, held);
+        changed = item_picker(cx, spec.label, &options, add, value);
+        if let Some(made) = take_made(cx) {
+            value.push(ItemRef::parse(&made));
+            changed = true;
+        }
         let label = format!("{} by name", spec.label);
         let parse = |typed: &str| (!typed.is_empty()).then(|| ItemRef::parse(typed));
         changed |= widgets::pair_frame(cx.ui(), theme, |ui| {
@@ -1390,7 +1489,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                 }
             }
             let options = key_options();
-            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", &options) {
+            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", &options, None) {
                 if let Some(key) = Key::try_parse(&wire) {
                     value.push(key);
                     changed = true;
@@ -1541,7 +1640,7 @@ fn monitor_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut MonitorSlot) 
         .map(|monitor| RefOption::new(named(monitor), monitor.slot.get().to_string()))
         .collect();
     let (ui, mut rest) = cx.split();
-    let picked = widgets::picker_frameless(ui, &mut rest, spec.label, &current, &options);
+    let picked = widgets::picker_frameless(ui, &mut rest, spec.label, &current, &options, None);
     let monitor = picked.and_then(|wire| {
         let mut slots = monitors.iter().map(|monitor| monitor.slot);
         slots.find(|slot| slot.get().to_string() == wire)

@@ -36,7 +36,10 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and ranks none of its matches above another.
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
 - Typing in a list's search opens suggestions under it: the names in the whole list that match, each once. Picking one puts the whole name in the search. Nothing is suggested while the search is empty, holds a whole name, or does not have the keyboard, nor in the palette or a picker, which are searches themselves. The settings search suggests the names of sections, settings and action types, a log's search its lines.
-- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight in the order shown, from the current value or otherwise the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. The picker of a point or a search area has a **+** at its top right, after the search, that closes it and picks a new one on the screen ([recording-input.md](recording-input.md)). A menu of commands has no search.
+- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight in the order shown, from the current value or otherwise the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. A menu of commands has no search.
+- **A picker's + makes what is not there yet.** The picker of an item, mask, atlas, macro or program has a **+** at its top right, after the search. It makes a blank one, named after what is typed in the search, or as New names one when nothing is, and puts it in the field; the picker closes, and one of several stays open with the new one picked. The form stays, its unsaved edits as they were, and making it is one undo step of its own. The name is made unique, checked and refused as New's is.
+- The picker of a point or a search area has the **+** too, but closes and picks a new one on the screen ([recording-input.md](recording-input.md)). Keys, colours, fixed choices, windows, monitors and variables are not made in a picker, and neither is anything while a run's Prompt asks.
+- What a picker makes in a program goes in the one typed before the name (`Game~Rope`), else the one the field already names, else the one its form is about: in the Data Editor the program selected, in Navigate and Select the action's Program, for any other action the program that one of the macro's tags names; else the only program there is. The **+** names the program in its tooltip. When none can be told, it is disabled and says to type one first. It is disabled as New is, too, while a macro runs or the library cannot be saved.
 - An empty list says what it would hold ("No macros yet"); a filter that matches nothing says so ("No match for …").
 
 ### Groups
@@ -152,6 +155,22 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-ui/src/test.rs::every_picker_is_searched_and_picked_from_by_keyboard`
 - the one where an Image Search's Search area picker is opened and its **+** clicked → the button is right of the search and not in the form, the picker closes, and the pick on the screen starts
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::a_places_picker_adds_one_from_the_screen_at_its_top_right`
+- the one where Rope is typed in an Image Search's Items picker, the macro is tagged Game, and **+** is clicked → item Rope is in Game and picked in the field, the picker stays open, the form's unsaved Blur is still there, and Undo takes only Rope away
+  `Test: crates/sqyre-app/src/making/tests.rs::a_pickers_plus_makes_an_item_and_picks_it`
+- the one where a Run Macro's Macro picker's **+** is clicked with nothing typed, then again with "New Macro" typed → New Macro, then New Macro 2, is in the field, and the picker closed
+  `Test: crates/sqyre-app/src/making/tests.rs::a_pickers_plus_names_what_it_makes_as_new_does`
+- the one where two programs stand and nothing tells which a new item goes in → the **+** is disabled and says why; with `Game~Rope` typed it makes Rope in Game, with `Nope~Rope` it says there is no program Nope
+  `Test: crates/sqyre-app/src/making/tests.rs::a_plus_that_cannot_tell_the_program_says_so`
+- the one where Navigate and Select has Program Game → its Atlas picker's **+** makes the atlas in Game, and with a program that does not exist it is disabled
+  `Test: crates/sqyre-app/src/making/tests.rs::an_atlas_is_made_in_the_actions_program`
+- the one where an item's Mask picker's **+** is clicked with "Ring" typed → mask Ring is in the item's program and in the field, and the item's form still shows
+  `Test: crates/sqyre-app/src/making/tests.rs::a_mask_is_made_from_an_items_form`
+- the one where an overlay button's Macro picker's **+** is clicked with "Bake" typed → macro Bake exists and the button is of it, as if it were picked
+  `Test: crates/sqyre-app/src/making/tests.rs::an_overlay_buttons_macro_is_made_from_its_form`
+- the one where a picker is open while a macro runs → its **+** is disabled and says why, and nothing is made
+  `Test: crates/sqyre-app/src/making/tests.rs::nothing_is_made_while_a_macro_runs`
+- the one where the typed name cannot be saved → nothing is made, the field keeps its value, and the reason is reported
+  `Test: crates/sqyre-app/src/making/tests.rs::a_name_that_cannot_be_saved_is_reported`
 - the one where a picker whose field holds Barn is opened and ↓, Enter pressed → Farm, the next, is picked
   `Test: crates/sqyre-ui/src/test.rs::a_picker_starts_at_its_value`
 - the one where a macro's Hotkey trigger is picked by typing "rel" → Release

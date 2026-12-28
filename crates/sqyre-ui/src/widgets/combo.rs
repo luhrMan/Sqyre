@@ -72,9 +72,9 @@ pub(crate) struct Searched<'a> {
     /// How many options stand on a row: with several, ↑/↓ stay in the
     /// column and ←/→ step (`lists.md`).
     pub(crate) columns: usize,
-    /// A `+` after the search field, by its name, and where a click on it is
-    /// noted.
-    pub(crate) add: Option<(&'a str, &'a Cell<bool>)>,
+    /// The button after the search field, and where what a click on it asks
+    /// for is put.
+    pub(crate) add: Option<(&'a AddOption<'a>, &'a Cell<Option<Intent>>)>,
 }
 
 /// The contents of a searchable popup (`lists.md`), in whichever surface
@@ -127,14 +127,14 @@ pub(crate) fn searched<T, S: PartialEq>(
     }
     let field = match of.add {
         None => super::list::search_field(ui, theme, of.list, &mut search.query, &mut search.sort),
-        Some((name, clicked)) => crate::layout::centred_row(ui, |ui| {
+        Some((add, asked)) => crate::layout::centred_row(ui, |ui| {
             let width = ui.available_width() - super::bare_icon_width(ui);
             let size = egui::vec2(width, ui.spacing().interact_size.y);
             let field = ui.allocate_ui(size, |ui| {
                 super::list::search_field(ui, theme, of.list, &mut search.query, &mut search.sort)
             });
-            if super::list::add_button(ui, theme, name) {
-                clicked.set(true);
+            if let Some(intent) = add.show(ui, theme, &search.query) {
+                asked.set(Some(intent));
             }
             field.inner
         }),
@@ -254,12 +254,27 @@ pub(super) fn keep_width(ui: &mut egui::Ui, width: f32) {
     ui.set_width(width.min(ui.available_width()));
 }
 
-/// A picker's `+`, at the top right of its popup: what makes a new option.
-pub(crate) struct AddOption {
-    /// Its accessible name and hover tip.
+/// What a picker's button asks for and its hover tip, or why it cannot.
+pub(crate) type Asked = Result<(Intent, String), String>;
+
+/// The button at the top right of a picker's popup, after its search: a
+/// `+` that makes a new option.
+pub(crate) struct AddOption<'a> {
+    /// Its accessible name.
     pub(crate) label: String,
-    /// What a click on it asks for; it closes the popup.
-    pub(crate) intent: Intent,
+    /// What a click asks for with this text in the search.
+    pub(crate) ask: Box<dyn Fn(&str) -> Asked + 'a>,
+}
+
+impl AddOption<'_> {
+    /// Show it beside a search holding `typed`: what a click asks for.
+    fn show(&self, ui: &mut egui::Ui, theme: &Theme, typed: &str) -> Option<Intent> {
+        let asked = (self.ask)(typed);
+        let tip = asked.as_ref().map(|(_, tip)| tip.as_str());
+        let tip = tip.map_err(String::as_str);
+        let clicked = super::list::add_button(ui, theme, &self.label, tip);
+        asked.ok().map(|(intent, _)| intent).filter(|_| clicked)
+    }
 }
 
 /// The popup of a picker hanging from its button `anchor`: `options` as
@@ -273,10 +288,11 @@ fn picker_popup(
     label: &str,
     current: &str,
     options: &[RefOption],
-    add: Option<AddOption>,
+    add: Option<AddOption<'_>>,
 ) -> Option<String> {
     let id = ui.make_persistent_id(("sqyre-picker", label));
-    let adding = Cell::new(false);
+    let asked = Cell::new(None);
+    let mut asks = None;
     let mut hovered = None;
     let mut picked = None;
     surface::Surface::menu(id, anchor).show(ui, |ui| {
@@ -286,7 +302,7 @@ fn picker_popup(
             list: label,
             empty: Some(NO_OPTIONS),
             columns: 1,
-            add: add.as_ref().map(|add| (add.label.as_str(), &adding)),
+            add: add.as_ref().map(|add| (add, &asked)),
         };
         let theme = rest.theme;
         let find = |query: &str, sort| matching(options, query, sort);
@@ -301,13 +317,12 @@ fn picker_popup(
         if let Some(option) = option {
             picked = Some(option.wire.clone());
         }
-        if picked.is_some() || adding.get() {
+        asks = asked.take();
+        if picked.is_some() || asks.is_some() {
             surface::close_popups(ui.ctx());
         }
     });
-    if let Some(add) = add.filter(|_| adding.get()) {
-        rest.intents.push(add.intent);
-    }
+    rest.intents.extend(asks);
     // Another frame when it moved on, for what the app shows about it.
     if temp_state::<Option<crate::PlaceRef>>(ui.ctx(), id) != hovered {
         set_temp_state(ui.ctx(), id, hovered.clone());
@@ -321,15 +336,14 @@ fn picker_popup(
 
 /// The picker as a bare trailing icon slot beside a text editor:
 /// a magnifier button (named `label`, its hover tip) opening the
-/// options — the value itself, `current`, stays in the editor. `add` puts
-/// a `+` at the top right of the popup.
+/// options — the value itself, `current`, stays in the editor.
 pub(crate) fn picker_slot(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     label: &str,
     current: &str,
     options: &[RefOption],
-    add: Option<AddOption>,
+    add: Option<AddOption<'_>>,
 ) -> Option<String> {
     let anchor = super::icon_response(ui, super::icon::glyph::MAGNIFYING_GLASS.into(), label);
     picker_popup(ui, rest, &anchor, label, current, options, add)
@@ -352,8 +366,9 @@ pub(crate) fn picker(
     label: &str,
     current: &str,
     options: &[RefOption],
+    add: Option<AddOption<'_>>,
 ) -> Option<String> {
-    picker_sized(ui, rest, label, current, options, true)
+    picker_sized(ui, rest, (label, current), options, add, true)
 }
 
 /// [`picker`] frameless, for a picker inside a bordered pair
@@ -365,8 +380,9 @@ pub(crate) fn picker_frameless(
     label: &str,
     current: &str,
     options: &[RefOption],
+    add: Option<AddOption<'_>>,
 ) -> Option<String> {
-    picker_sized(ui, rest, label, current, options, false)
+    picker_sized(ui, rest, (label, current), options, add, false)
 }
 
 /// [`picker`] of several: its options are an icon grid that stays open,
@@ -376,11 +392,13 @@ pub(crate) fn grid_picker<'o>(
     rest: &mut Rest<'_>,
     label: &str,
     options: &'o [RefOption],
+    add: Option<AddOption<'_>>,
     selected: impl Fn(&RefOption) -> bool,
 ) -> Option<&'o RefOption> {
     let anchor = picker_button(ui, label, "Pick\u{2026}", true);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
+    let asked = Cell::new(None);
     let mut picked = None;
     surface::Surface::menu(id, &anchor).show(ui, |ui| {
         keep_width(ui, ui.spacing().tooltip_width);
@@ -389,7 +407,7 @@ pub(crate) fn grid_picker<'o>(
             list: label,
             empty: Some(NO_OPTIONS),
             columns: icon_grid::cell_columns(ui),
-            add: None,
+            add: add.as_ref().map(|add| (add, &asked)),
         };
         let find = |query: &str, sort| matching(options, query, sort);
         picked = searched(
@@ -412,19 +430,20 @@ pub(crate) fn grid_picker<'o>(
             },
         );
     });
+    rest.intents.extend(asked.take());
     picked
 }
 
 fn picker_sized(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
-    label: &str,
-    current: &str,
+    (label, current): (&str, &str),
     options: &[RefOption],
+    add: Option<AddOption<'_>>,
     framed: bool,
 ) -> Option<String> {
     let button = picker_button(ui, label, current, framed);
-    let picked = picker_popup(ui, rest, &button, label, current, options, None);
+    let picked = picker_popup(ui, rest, &button, label, current, options, add);
     let chosen = options.iter().find(|option| is_current(option, current));
     let place = chosen.and_then(|option| option.place.as_ref());
     super::place_tip::place_tip(ui, rest, &button, place);
