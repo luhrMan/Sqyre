@@ -14,7 +14,7 @@
 //! it can be pressed. The tint is part of the one widget, so
 //! call sites cannot pick a presentation of their own.
 
-use sqyre_theme::{Line, Size, Theme};
+use sqyre_theme::{Line, Radius, Size, Theme};
 
 use super::drawn::{Pen, Points};
 use super::icon::{paint, ActionIconSpec};
@@ -266,11 +266,13 @@ fn finish_tip(ui: &mut egui::Ui, response: &egui::Response, label: &str, enabled
     crate::surface::tip(ui, response, text);
 }
 
-/// What a button row paints in its icon box: a painted spec, or a
-/// texture (a process icon the renderer resolved from its store).
+/// What a button row paints in its icon box: a painted spec, a
+/// texture (a process icon the renderer resolved from its store), or a
+/// colour a field holds.
 pub(crate) enum RowIcon {
     Spec(ActionIconSpec),
     Texture(egui::TextureId),
+    Swatch(egui::Color32),
 }
 
 impl From<&'static str> for RowIcon {
@@ -303,6 +305,13 @@ fn icon_row(
         RowIcon::Texture(tex) => {
             let uv = super::image_view::full_uv();
             Pen::new(ui.painter()).image(tex, icon_rect, uv, egui::Color32::WHITE);
+        }
+        RowIcon::Swatch(fill) => {
+            let pen = Pen::new(ui.painter());
+            // Edged in the icon colour: the fill may be the panel's own.
+            let edge = pen.stroke(Points::from(Line::Hairline), color);
+            let radius = Points::from(Radius::Xs);
+            pen.rect(icon_rect, radius, fill, edge, egui::StrokeKind::Inside);
         }
     }
     super::labeled(&response, egui::Role::Button, enabled, label);
@@ -497,6 +506,7 @@ mod tests {
                         match &icon {
                             RowIcon::Spec(spec) => RowIcon::Spec(spec.clone()),
                             RowIcon::Texture(tex) => RowIcon::Texture(*tex),
+                            RowIcon::Swatch(fill) => RowIcon::Swatch(*fill),
                         },
                         "x",
                         true,

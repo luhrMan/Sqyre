@@ -11,6 +11,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
 - A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item option in a picker with the item's own icon ([lists.md](lists.md)).
 - A number shows its value with its unit, to type or drag, then the brand S split into its two strokes in the accent colour: the upper increases the value and the lower decreases it. Typing, dragging and stepping stay in the field's range; a stored value outside it shows as it is until edited.
+- A colour is typed or picked, wherever it is a field. Its button is a swatch of the colour it holds, or a palette while it holds none (empty, a variable, or text that is no colour), and opens a colour picker over the form, which stays open while colours are tried and writes each into the field. Opening it changes nothing. Picking replaces a variable, and turns on a colour that was off.
 - A field that holds tags is an entry box followed by one pill for each tag ([layout.md](layout.md)), wrapping when the row is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
 - A tag filter field is the same, but its pills say what they do: green with a `+` for a tag it includes, red with a `−` for one it excludes. Clicking a pill turns one into the other; its menu (right-click or Shift+F10) does too, or removes it. A tag is filtered on once: typing it again with the other sign changes its pill. While a tag is typed, the tags items have are offered below the box.
 
@@ -80,6 +81,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-serialize/src/wire_check.rs::reports_each_problem_at_its_path`
 - the one where settings hold unknown choices and out-of-range numbers → they load as written, their rows are marked unusable, and saving another change writes them back unchanged
   `Test: crates/sqyre-persist/src/settings/mod.rs::unusable_values_load_as_written_mark_their_rows_and_save_back_unchanged`
+- the one where a Find Pixel's Target color is #102030, empty, "{Shade}" or "red", or an overlay button has no colours of its own, and a colour's picker is opened, then pressed in twice → nothing changes until the first press, the picker stays open, and only that colour is set
+  `Test: crates/sqyre-ui/src/test.rs::every_colour_of_a_form_has_a_picker`
+- the one where each colour in Settings (the accent, each action colour, a new button's two) is picked → it alone is set, as `#rrggbb`
+  `Test: crates/sqyre-app/src/settings/tests.rs::every_colour_setting_has_a_picker`
 - the one where the settings file's colour for Wait actions is "nothex" → the Wait colour's own row is marked
   `Test: crates/sqyre-app/src/settings/tests.rs::an_unusable_action_colour_is_reported_at_its_row`
 - the one where a Mouse Move has no point, or an Image Search's Blur is out of range → the check names the thing and the field as the form labels them ("Mouse Move: set Point", "Image Search: Blur must be between 0 and 99")

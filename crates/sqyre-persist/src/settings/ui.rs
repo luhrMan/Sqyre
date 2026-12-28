@@ -10,16 +10,22 @@ use sqyre_domain::CatalogItemSort;
 #[serde(default)]
 pub struct ActionColorPrefs {
     /// The colour for mouse and keyboard actions.
+    #[field(kind = HexColor)]
     pub mouse_keyboard: String,
     /// The colour for detection actions.
+    #[field(kind = HexColor)]
     pub detection: String,
     /// The colour for variable actions.
+    #[field(kind = HexColor)]
     pub variables: String,
     /// The colour for control-flow actions.
+    #[field(kind = HexColor)]
     pub control_flow: String,
     /// The colour for miscellaneous actions.
+    #[field(kind = HexColor)]
     pub miscellaneous: String,
     /// The colour for wait actions.
+    #[field(kind = HexColor)]
     pub wait: String,
 }
 
@@ -62,7 +68,7 @@ pub struct UiSettings {
     /// The UI text font family.
     pub ui_font_family: Retained<super::UiFontFamily>,
     /// UI accent colour as `#rrggbb` (empty = Sqyre gold).
-    #[field(section = "Colors")]
+    #[field(kind = HexColor, section = "Colors")]
     pub accent_color: String,
     /// Per-category action colour overrides.
     #[field(advanced)]

@@ -96,6 +96,9 @@ pub enum FieldKind {
     Monitor,
     /// An opaque colour, or unset for the default.
     FixedColor,
+    /// A colour kept as the text it was written as (a setting's), or empty
+    /// for the default.
+    HexColor,
     /// Name of one entity of this kind.
     Ref(EntityKind),
     /// A colour, or one variable holding one.
@@ -163,6 +166,7 @@ impl FieldKind {
             | Self::Positive
             | Self::Monitor
             | Self::FixedColor
+            | Self::HexColor
             | Self::Ref(_)
             | Self::Color
             | Self::Count
@@ -198,6 +202,7 @@ impl FieldKind {
             | Self::Positive
             | Self::Monitor
             | Self::FixedColor
+            | Self::HexColor
             | Self::Ref(_)
             | Self::Color
             | Self::Count
@@ -551,6 +556,7 @@ pub enum FieldRef<'a> {
     OptionalKey(Option<Key>),
     Keys(&'a [Key]),
     FixedColor(Option<Rgb>),
+    HexColor(&'a str),
     /// A [`FieldKind::OneOf`]: the alternative it holds.
     OneOf(&'a dyn Chosen),
     Rows(&'a dyn RowList),
@@ -593,6 +599,7 @@ pub enum FieldMut<'a> {
     OptionalKey(&'a mut Option<Key>),
     Keys(&'a mut Vec<Key>),
     FixedColor(&'a mut Option<Rgb>),
+    HexColor(&'a mut String),
     OneOf(&'a mut dyn Chosen),
     Rows(&'a mut dyn RowList),
     Keyed(&'a mut dyn KeyedRows),

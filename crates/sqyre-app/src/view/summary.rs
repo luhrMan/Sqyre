@@ -454,7 +454,10 @@ fn format_float(value: f64) -> String {
 /// unset (or a false bool).
 fn field_summary_text(spec: &FieldSpec, value: FieldRef<'_>) -> String {
     match value {
-        FieldRef::Text(text) | FieldRef::Name(text) | FieldRef::Ref(text, _) => text.to_string(),
+        FieldRef::Text(text)
+        | FieldRef::Name(text)
+        | FieldRef::Ref(text, _)
+        | FieldRef::HexColor(text) => text.to_string(),
         // Named as a reference, which shows as a chip (`fields.md`).
         FieldRef::Output(text, _) if !text.trim().is_empty() => format!("{{{text}}}"),
         FieldRef::Output(..) => String::new(),

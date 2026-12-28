@@ -2659,6 +2659,64 @@ pub(crate) mod tests {
         assert!(checked > 200, "the forms' pairs were found: {checked}");
     }
 
+    /// A colour's button opens a picker that writes what is pressed in
+    /// it, and opening it changes nothing (`fields.md`).
+    #[test]
+    fn every_colour_of_a_form_has_a_picker() {
+        use sqyre_domain::{ColorSource, FindPixel, OverlayButton, Rgb};
+
+        fn pick<T: sqyre_domain::Visit + Clone + PartialEq + std::fmt::Debug>(
+            value: T,
+            label: &str,
+        ) -> T {
+            let mut harness = Harness::with_size(form_app(value.clone()), [900.0, 1600.0]);
+            harness.run_steps(3);
+            let button = format!("Pick {label}");
+            harness.click_label(&button);
+            harness.run_steps(4);
+            assert_eq!(harness.state().view.value, value, "{label}: only opened");
+            let [left, _, _, bottom] = harness.label_rect(&button).expect("its button");
+            // Right of the middle of the square, and then the same place
+            // again: the picker stays open.
+            for _ in 0..2 {
+                harness.click_at([left + 180.0, bottom + 180.0]);
+                harness.run_steps(2);
+                assert_ne!(harness.state().view.value, value, "{label}: picked");
+            }
+            harness.audit_shot(&format!("color-picker-{label}"));
+            harness.state().view.value.clone()
+        }
+
+        for source in [
+            ColorSource::Rgb(Rgb::new(16, 32, 48)),
+            ColorSource::Unset,
+            ColorSource::parse("{Shade}"),
+            ColorSource::parse("red"),
+        ] {
+            let find = FindPixel {
+                target_color: source,
+                ..FindPixel::default()
+            };
+            let picked = pick(find, "Target color").target_color;
+            assert!(matches!(picked, ColorSource::Rgb(_)), "{picked:?}");
+        }
+        for label in [
+            "Border color",
+            "Background color",
+            "Icon color",
+            "Icon hover color",
+        ] {
+            let button = pick(OverlayButton::default(), label);
+            let colors = [
+                button.border_color,
+                button.bg_color,
+                button.icon_color,
+                button.icon_hover_color,
+            ];
+            assert_eq!(colors.iter().flatten().count(), 1, "{label}: only its own");
+        }
+    }
+
     /// The items a field holds use the whole width of its form, and its
     /// entry box stays beside its picker while there is room
     /// (`fields.md`).

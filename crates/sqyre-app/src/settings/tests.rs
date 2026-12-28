@@ -474,6 +474,64 @@ fn the_look_follows_the_appearance_settings() {
     assert!(!theme(&app.core.settings.value.ui).window().border);
 }
 
+/// Each colour in Settings has a picker, which writes it as `#rrggbb`.
+#[test]
+fn every_colour_setting_has_a_picker() {
+    use sqyre_domain::{FieldKind, FieldRef, FieldSpec, Visit};
+
+    fn colours(specs: &'static [FieldSpec], out: &mut Vec<&'static str>) {
+        for spec in specs {
+            match spec.kind {
+                FieldKind::HexColor => out.push(spec.label),
+                FieldKind::Nested(inner) => colours(inner, out),
+                _ => {}
+            }
+        }
+    }
+    fn held(value: &dyn Visit, out: &mut Vec<String>) {
+        value.visit(&mut |_, field| match field {
+            FieldRef::HexColor(text) if !text.is_empty() => out.push(text.to_string()),
+            FieldRef::Nested(inner) => held(inner, out),
+            _ => {}
+        });
+    }
+
+    let mut found = 0;
+    for section in [SettingsSection::Appearance, SettingsSection::Overlay] {
+        let mut labels = Vec::new();
+        colours(section.specs(), &mut labels);
+        found += labels.len();
+        for label in labels {
+            let (app, _dir) = fixture_app();
+            let mut harness = sqyre_ui::test::Harness::with_size(app, [1600.0, 1600.0]);
+            harness.run_steps(2);
+            harness.click_label("Settings");
+            harness.run_steps(2);
+            harness.click_label(section.label());
+            harness.run_steps(2);
+            let button = format!("Pick {label}");
+            harness.click_label(&button);
+            harness.run_steps(4);
+            let [left, _, _, bottom] = harness.label_rect(&button).expect("its button");
+            // By the window's right edge it opens further left.
+            harness.click_at([(left + 100.0).min(1400.0), bottom + 180.0]);
+            harness.run_steps(2);
+            harness.audit_shot(&format!("settings-color-{label}"));
+            let settings = &harness.state().core.settings.value;
+            let mut texts = Vec::new();
+            held(&settings.ui, &mut texts);
+            held(&settings.overlay, &mut texts);
+            assert_eq!(texts.len(), 1, "{label}: {texts:?}");
+            let picked = sqyre_domain::Rgb::parse(&texts[0]).expect("a colour");
+            assert_eq!(texts[0], picked.to_string(), "{label}");
+        }
+    }
+    assert_eq!(
+        found, 9,
+        "accent, six action colours and two for new buttons"
+    );
+}
+
 /// With the title bar off the toolbar has the window's buttons.
 #[test]
 fn the_toolbar_has_the_windows_buttons_while_the_title_bar_is_off() {

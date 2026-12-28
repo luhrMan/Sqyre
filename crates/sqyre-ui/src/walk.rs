@@ -448,7 +448,9 @@ fn field_span(
         }
         // Text gives way to the mark, and scrolls.
         FieldMut::NumberExpr(_) | FieldMut::Count(_) => pair_width(ui, text, 0),
-        FieldMut::Color(_) | FieldMut::FixedColor(_) => pair_width(ui, text, 1),
+        FieldMut::Color(_) => pair_width(ui, text, 2),
+        FieldMut::FixedColor(_) => pair_width(ui, set_toggle + text, 1),
+        FieldMut::HexColor(_) => pair_width(ui, text, 1),
         FieldMut::Key(_) | FieldMut::OptionalKey(_) => {
             let names = Key::ALL.iter().map(|key| key.as_str());
             pair_width(ui, choice_width(ui, names), 1) + mark
@@ -1031,12 +1033,20 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
-            let reserve = widgets::bare_icon_width(cx.ui());
-            let changed = variable_text(cx, spec, &mut text, reserve);
-            pick_button(cx, "Sample", spec);
+            let reserve = widgets::bare_icon_width(cx.ui()) * 2.0;
+            let mut changed = variable_text(cx, spec, &mut text, reserve);
             if changed {
                 *value = ColorSource::parse(&text);
             }
+            let current = match value {
+                ColorSource::Rgb(rgb) => Some(*rgb),
+                ColorSource::Unset | ColorSource::Var(_) | ColorSource::Malformed(_) => None,
+            };
+            if let Some(picked) = widgets::color_slot(cx.ui(), spec.label, current) {
+                *value = picked.into();
+                changed = true;
+            }
+            pick_button(cx, "Sample", spec);
             changed
         }
         FieldMut::Count(value) => {
@@ -1090,6 +1100,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Keys(value) => key_list_edit(cx, spec, value),
         FieldMut::FixedColor(value) => fixed_color_edit(cx.ui(), spec, value),
+        FieldMut::HexColor(value) => hex_edit(cx.ui(), spec.label, value),
         FieldMut::OneOf(value) => {
             let (alt_spec, alt_field) = value.chosen_mut();
             edit_value(cx, alt_spec, alt_field)
@@ -1345,25 +1356,34 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
     changed
 }
 
+/// A colour's text and its picker. Text that is no colour stays as typed.
+fn hex_edit(ui: &mut egui::Ui, label: &str, text: &mut String) -> bool {
+    let reserve = widgets::bare_icon_width(ui);
+    let typed = widgets::singleline_bounded_frameless(ui, label, text, reserve);
+    let picked = widgets::color_slot(ui, label, Rgb::parse(text));
+    if let Some(picked) = picked {
+        *text = picked.to_string();
+    }
+    typed || picked.is_some()
+}
+
 fn fixed_color_edit(ui: &mut egui::Ui, spec: &'static FieldSpec, value: &mut Option<Rgb>) -> bool {
-    let mut changed = false;
+    let before = *value;
     crate::layout::centred_row(ui, |ui| {
         let mut on = value.is_some();
         if widgets::checkbox(ui, "", &mut on, spec.label) {
             *value = on.then_some(Rgb::WHITE);
-            changed = true;
         }
-        if let Some(rgb) = value.as_mut() {
+        if let Some(rgb) = value {
             let mut text = rgb.to_wire();
-            if widgets::singleline_bounded_frameless(ui, spec.label, &mut text, 0.0) {
-                if let Some(parsed) = Rgb::parse(&text) {
-                    *rgb = parsed;
-                    changed = true;
-                }
+            if hex_edit(ui, spec.label, &mut text) {
+                *rgb = Rgb::parse(&text).unwrap_or(*rgb);
             }
+        } else {
+            *value = widgets::color_slot(ui, spec.label, None);
         }
     });
-    changed
+    *value != before
 }
 
 fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowList) -> bool {

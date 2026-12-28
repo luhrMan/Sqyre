@@ -229,8 +229,8 @@ pub(crate) fn sync_disk_logging(settings: &Settings) {
 pub(crate) fn theme(ui: &UiSettings) -> Theme {
     use sqyre_persist::settings::bounds;
     let colour = |hex: &str| {
-        let [r, g, b, _] = sqyre_domain::parse_hex_color(hex.trim())?;
-        Some(sqyre_theme::Color::rgb(r, g, b))
+        let rgb = sqyre_domain::Rgb::parse(hex)?;
+        Some(sqyre_theme::Color::rgb(rgb.r, rgb.g, rgb.b))
     };
     let mut palette = colour(&ui.accent_color).map_or_else(Palette::brand, Palette::new);
     let own = &ui.action_colors;

@@ -511,6 +511,7 @@ fn follow_field(
         | FieldMut::OptionalKey(_)
         | FieldMut::Keys(_)
         | FieldMut::FixedColor(_)
+        | FieldMut::HexColor(_)
         | FieldMut::Action(_)
         | FieldMut::Actions(_) => {}
     }

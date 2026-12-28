@@ -90,11 +90,8 @@ fn unusable(field: FieldRef<'_>) -> Option<String> {
         FieldRef::Enum(choice) => choice
             .unknown()
             .map(|word| format!("unknown choice {word:?}")),
-        // Every text setting the page shows is a colour, or empty for the
-        // default.
-        FieldRef::Text(hex) => {
-            let trimmed = hex.trim();
-            let usable = trimmed.is_empty() || sqyre_domain::parse_hex_color(trimmed).is_some();
+        FieldRef::HexColor(hex) => {
+            let usable = hex.trim().is_empty() || sqyre_domain::Rgb::parse(hex).is_some();
             (!usable).then(|| format!("{hex:?} is not a colour like #rrggbb"))
         }
         _ => None,

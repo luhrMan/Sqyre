@@ -8,6 +8,7 @@ pub(crate) mod action_types;
 pub mod button;
 pub mod card;
 pub mod checkbox;
+pub(crate) mod color;
 pub mod combo;
 pub mod coord;
 pub mod drawn;
@@ -38,6 +39,7 @@ pub(crate) use button::{
     icon_response, popup_button, record_button, run_button, save_button, tab_button, RowIcon,
 };
 pub(crate) use checkbox::checkbox;
+pub(crate) use color::color_slot;
 pub(crate) use combo::{
     at_completion_menu, filter_tag_start, grid_picker, name_completion_menu, picker,
     picker_frameless, picker_slot, searched_rows, var_completion_menu, Searched,

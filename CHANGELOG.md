@@ -24,6 +24,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Right-click the empty space in the action tree, or hold a finger on it, to add an action, paste, undo or redo. What you add or paste there goes to the end of the macro.
 - Undo and Redo say what they did in the toolbar's status line, and their tooltips say what they would do.
 - Search boxes suggest the names in their list as you type.
+- Every color has a color picker: Find Pixel's target color, an overlay button's colors and the colors in Settings. Its button shows the color.
 - Boxes that add tags or items suggest the ones you already use.
 - What's new: these notes show in Settings, under Data, and with every update before you install it.
 

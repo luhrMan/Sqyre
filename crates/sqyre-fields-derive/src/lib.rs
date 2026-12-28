@@ -656,7 +656,9 @@ fn unit(f: &Field, p: &TokenStream2) -> TokenStream2 {
         _ => None,
     });
     match (head.as_deref(), &f.output) {
-        (_, Some(_)) | (Some("Ref" | "Text"), _) => quote!(::core::option::Option::None),
+        (_, Some(_)) | (Some("Ref" | "Text" | "HexColor"), _) => {
+            quote!(::core::option::Option::None)
+        }
         (Some("Bounded"), _) => quote_spanned!(span=> <#ty as #p::AsNumber>::UNIT),
         (Some("NumberExpr" | "Value"), _) => quote_spanned!(span=> <#ty as #p::AsScalar>::UNIT),
         _ => quote_spanned!(span=> <#ty as #p::FieldType>::UNIT),
@@ -665,7 +667,7 @@ fn unit(f: &Field, p: &TokenStream2) -> TokenStream2 {
 
 /// The kinds a field may give itself with `kind = ..`; every other kind
 /// comes from its type.
-const GIVEN_KINDS: &str = "Bounded(..), Ref(..), Tags(..), Text, NumberExpr, Value";
+const GIVEN_KINDS: &str = "Bounded(..), Ref(..), Tags(..), Text, HexColor, NumberExpr, Value";
 
 /// How a visit hands out `f`'s value, borrowed and mutably: from its
 /// `output` or `kind` when it gives one, through the trait that kind asks
@@ -725,6 +727,10 @@ fn values(f: &Field, p: &TokenStream2) -> syn::Result<(TokenStream2, TokenStream
         ("Text", None) => (
             quote_spanned!(span=> #p::AsText::text_ref(#v)),
             quote_spanned!(span=> #p::AsText::text_mut(#v)),
+        ),
+        ("HexColor", None) => (
+            quote_spanned!(span=> #p::FieldRef::HexColor(#v)),
+            quote_spanned!(span=> #p::FieldMut::HexColor(#v)),
         ),
         ("NumberExpr", None) => (
             quote_spanned!(span=> #p::FieldRef::NumberExpr(#p::AsScalar::scalar_ref(#v))),

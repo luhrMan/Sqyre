@@ -7,7 +7,7 @@
 //! creation that bypasses the named-after-a-macro check.
 
 use serde::{Deserialize, Serialize};
-use sqyre_domain::{Bounded, CoordRef, Millis, OverlayButton, QUICK_ACCESS_HUB_ICON};
+use sqyre_domain::{Bounded, CoordRef, Millis, OverlayButton, Rgb, QUICK_ACCESS_HUB_ICON};
 
 /// Hub icon opacity at seed time (today's `DEFAULT_QUICK_ACCESS_OPACITY`).
 const HUB_OPACITY: u8 = 220;
@@ -73,8 +73,10 @@ pub struct OverlaySettings {
     #[field(kind = Bounded(Bounded::BORDER_WIDTH))]
     pub default_border_width: f64,
     /// Border and hover colour seeded into new buttons, as `#rrggbb` (empty = gold).
+    #[field(kind = HexColor)]
     pub default_accent_color: String,
     /// Icon colour seeded into new buttons, as `#rrggbb` (empty = cream).
+    #[field(kind = HexColor)]
     pub default_icon_color: String,
     /// Milliseconds between looks, for a button newly set to show when
     /// an item is found.
@@ -111,18 +113,14 @@ impl OverlaySettings {
 
     /// A new button, as the New buttons settings say.
     pub fn new_button(&self) -> OverlayButton {
-        let colour = |hex: &str| {
-            let [r, g, b, _] = sqyre_domain::parse_hex_color(hex.trim())?;
-            Some(sqyre_domain::Rgb::new(r, g, b))
-        };
-        let accent = colour(&self.default_accent_color);
+        let accent = Rgb::parse(&self.default_accent_color);
         OverlayButton {
             size: Bounded::BUTTON_SIZE.clamp(self.default_button_size),
             corner_radius: Bounded::CORNER_RADIUS.clamp(self.default_corner_radius),
             border_width: Bounded::BORDER_WIDTH.clamp(self.default_border_width),
             border_color: accent,
             icon_hover_color: accent,
-            icon_color: colour(&self.default_icon_color),
+            icon_color: Rgb::parse(&self.default_icon_color),
             ..OverlayButton::default()
         }
     }

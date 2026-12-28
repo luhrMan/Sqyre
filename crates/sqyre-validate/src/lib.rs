@@ -606,6 +606,7 @@ impl VariableWarnings<'_> {
                 | FieldRef::OptionalKey(_)
                 | FieldRef::Keys(_)
                 | FieldRef::FixedColor(_)
+                | FieldRef::HexColor(_)
                 | FieldRef::OneOf(_)
                 | FieldRef::Toggle(None)
                 | FieldRef::Action(_)
@@ -841,6 +842,7 @@ impl FieldCheck<'_> {
             | FieldRef::OptionalKey(_)
             | FieldRef::Keys(_)
             | FieldRef::FixedColor(_)
+            | FieldRef::HexColor(_)
             | FieldRef::OneOf(_)
             | FieldRef::Keyed(_)
             | FieldRef::Toggle(None)
@@ -917,9 +919,11 @@ impl FieldCheck<'_> {
 /// The value holds nothing: no text, no reference, no entries.
 fn is_empty(value: FieldRef<'_>) -> bool {
     match value {
-        FieldRef::Text(s) | FieldRef::Name(s) | FieldRef::Ref(s, _) | FieldRef::Output(s, _) => {
-            s.trim().is_empty()
-        }
+        FieldRef::Text(s)
+        | FieldRef::Name(s)
+        | FieldRef::Ref(s, _)
+        | FieldRef::Output(s, _)
+        | FieldRef::HexColor(s) => s.trim().is_empty(),
         FieldRef::Value(v) | FieldRef::NumberExpr(v) => v.as_display().trim().is_empty(),
         FieldRef::Point(c) => c.is_unset(),
         FieldRef::Area(c) => c.is_unset(),

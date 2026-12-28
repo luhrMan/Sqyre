@@ -80,6 +80,7 @@ pub mod glyph {
     pub const ARROWS_OUT_SIMPLE: &str = regular::ARROWS_OUT_SIMPLE;
     pub const CAMERA: &str = regular::CAMERA;
     pub const CROSSHAIR: &str = regular::CROSSHAIR;
+    pub const PALETTE: &str = regular::PALETTE;
     pub const PAUSE: &str = regular::PAUSE;
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;

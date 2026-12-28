@@ -235,7 +235,7 @@ impl Checker {
                 path,
                 "a count",
             ),
-            FieldKind::Color => self.expect(v.is_string(), path, "a colour"),
+            FieldKind::Color | FieldKind::HexColor => self.expect(v.is_string(), path, "a colour"),
             FieldKind::FixedColor => self.expect(
                 v.as_str().is_some_and(|s| Rgb::parse(s).is_some()),
                 path,

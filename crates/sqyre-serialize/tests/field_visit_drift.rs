@@ -87,6 +87,7 @@ fn visited_value(v: FieldRef<'_>) -> Value {
         FieldRef::Monitor(m) => yaml!(&m),
         FieldRef::OptionalPositive(n) => yaml!(n),
         FieldRef::FixedColor(c) => yaml!(&c),
+        FieldRef::HexColor(s) => Value::from(s),
         FieldRef::Keyed(rows) => Value::Mapping(
             (0..rows.len())
                 .map(|i| {
@@ -291,6 +292,7 @@ fn agrees(spec: &FieldSpec, value: FieldRef<'_>, seen: &mut Seen) {
         | (FieldRef::Key(_) | FieldRef::OptionalKey(_), FieldKind::Key)
         | (FieldRef::Keys(_), FieldKind::Keys)
         | (FieldRef::FixedColor(_), FieldKind::FixedColor)
+        | (FieldRef::HexColor(_), FieldKind::HexColor)
         | (FieldRef::Action(_), FieldKind::Action)
         | (FieldRef::Actions(_), FieldKind::Actions) => true,
         (FieldRef::ItemRefs(_), FieldKind::Refs(k)) => k == item,
