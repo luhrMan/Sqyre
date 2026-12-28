@@ -96,15 +96,7 @@ fn every_page_wraps_inside_its_panels_at_every_width() {
         let (app, _dir) = full_app();
         let mut harness = Harness::with_size(app, [width, 1000.0]);
         harness.run_steps(3);
-        for section in [
-            SettingsSection::General,
-            SettingsSection::ActionDefaults,
-            SettingsSection::Appearance,
-            SettingsSection::Overlay,
-            SettingsSection::Sound,
-            SettingsSection::Permissions,
-            SettingsSection::Data,
-        ] {
+        for &section in SettingsSection::ALL {
             harness.state_mut().apply(vec![
                 Intent::Select(PageKind::Settings.path()),
                 Intent::Select(section.path()),

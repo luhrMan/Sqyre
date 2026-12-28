@@ -347,11 +347,16 @@ pub(super) fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color
     }
 }
 
-/// The room of the grip at the right end of `node`'s row. An action is
-/// moved by one, and an Else only with its action (`action-tree.md`).
-fn grip_width(ui: &egui::Ui, node: TreeNode) -> f32 {
+/// The text of a row's label, and of its pills.
+const LABEL_STYLE: egui::TextStyle = egui::TextStyle::Body;
+const PILL_STYLE: egui::TextStyle = egui::TextStyle::Small;
+
+/// The room of the grip, `side` wide, at the right end of `node`'s row. An
+/// action is moved by one, and an Else only with its action
+/// (`action-tree.md`).
+fn grip_width(ui: &egui::Ui, node: TreeNode, side: Points) -> f32 {
     match node {
-        TreeNode::Action(_) => sqyre_theme::Size::Icon.points() + ui.spacing().item_spacing.x,
+        TreeNode::Action(_) => side.get() + ui.spacing().item_spacing.x,
         TreeNode::Else(_) => 0.0,
     }
 }
@@ -363,12 +368,12 @@ impl Rows {
         let gap = ui.spacing().item_spacing.x;
         let icon = self.icon_side.get() + gap;
         let program = self.program_icons.contains_key(&row.node);
-        let icons = icon * (1.0 + f32::from(program)) + grip_width(ui, row.node);
+        let icons = icon * (1.0 + f32::from(program)) + grip_width(ui, row.node, self.icon_side);
         let mark = super::problem_mark::problem_mark_width(ui, row.mark(open));
         let text = if row.pills.is_empty() {
-            super::names::widest(ui, egui::TextStyle::Body, [row.label.as_str()]) + gap
+            super::names::widest(ui, LABEL_STYLE, [row.label.as_str()]) + gap
         } else {
-            let font = egui::TextStyle::Small.resolve(ui.style());
+            let font = PILL_STYLE.resolve(ui.style());
             let pills = row.pills.iter().map(|pill| {
                 let runs = super::pill::pill_runs(pill, &self.known);
                 let fill = self.pill_fill;
@@ -412,9 +417,9 @@ impl Rows {
             let theme = rest.theme;
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
-            let font = egui::TextStyle::Small.resolve(ui.style());
+            let font = PILL_STYLE.resolve(ui.style());
             let mark_w = super::problem_mark::problem_mark_width(ui, problem.as_ref());
-            let grip_w = grip_width(ui, node);
+            let grip_w = grip_width(ui, node, side);
             let mut on_mark = false;
             crate::layout::centred_row(ui, |ui| {
                 if disabled {
@@ -440,7 +445,6 @@ impl Rows {
                     // whole text as its accessible name and on hover
                     // (`surfaces.md`).
                     let room = ui.available_width() - mark_w - grip_w;
-                    let body = egui::TextStyle::Body;
                     let look = |mut name: egui::RichText| {
                         if disabled {
                             name = name.strikethrough();
@@ -449,7 +453,8 @@ impl Rows {
                         // row's own clicks and drags from the tree.
                         egui::Label::new(name).selectable(false)
                     };
-                    let (response, cut) = super::elide::elided_label(ui, &label, body, room, look);
+                    let (response, cut) =
+                        super::elide::elided_label(ui, &label, LABEL_STYLE, room, look);
                     if cut {
                         crate::surface::tip(ui, &response, &label);
                     }

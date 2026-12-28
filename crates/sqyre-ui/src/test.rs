@@ -627,8 +627,7 @@ impl<A: App> Harness<A> {
     /// The rect of the text box labelled `label`, whose icon carries the
     /// same name.
     pub fn text_box_rect(&self, label: &str) -> [f32; 4] {
-        let role = egui::accesskit::Role::TextInput;
-        let rect = self.inner.get_by_role_and_label(role, label).rect();
+        let rect = self.rect_of(egui::Role::TextInput, label);
         [rect.min.x, rect.min.y, rect.max.x, rect.max.y]
     }
 
@@ -792,15 +791,39 @@ impl<A: App> Harness<A> {
             .collect()
     }
 
+    /// The pairs of the fields `label` names, in the form's order.
+    pub(crate) fn field_pair_frames(&self, label: &str) -> Vec<egui::Rect> {
+        let role = egui::accesskit::Role::Label;
+        let icons = self.inner.query_all_by_role_and_label(role, label);
+        let frames = self.pair_frames();
+        icons
+            .filter_map(|icon| {
+                // Around the icon where the field shows it alone, else the
+                // next one on its line.
+                let centre = icon.rect().center();
+                let on_line = frames
+                    .iter()
+                    .copied()
+                    .filter(|frame| frame.y_range().contains(centre.y) && frame.right() > centre.x);
+                on_line.min_by(|a, b| a.left().total_cmp(&b.left()))
+            })
+            .collect()
+    }
+
+    /// The pair of the field `label` names, for a label the form
+    /// shows once.
+    pub(crate) fn field_pair_frame(&self, label: &str) -> Option<egui::Rect> {
+        match self.field_pair_frames(label)[..] {
+            [pair] => Some(pair),
+            _ => None,
+        }
+    }
+
     /// Where the value of the field named `label` starts and ends, on its
     /// line.
     pub fn value_edges(&self, label: &str) -> [f32; 2] {
-        let icon = self.rect_of(egui::Role::Label, label);
-        let pairs = self.pair_frames().into_iter();
-        let after = pairs
-            .filter(|pair| pair.y_range().contains(icon.center().y) && pair.left() > icon.right());
-        let first = after.min_by(|a, b| a.left().total_cmp(&b.left()));
-        let pair = first.expect("a value beside the name");
+        let pair = self.field_pair_frame(label);
+        let pair = pair.expect("one value beside the name");
         [pair.left(), pair.right()]
     }
 
@@ -821,15 +844,16 @@ impl<A: App> Harness<A> {
         starts.min_by(f32::total_cmp)
     }
 
-    /// Where the one open popup stands.
+    /// Where the one open surface of `order` stands: a popup's is the
+    /// foreground.
     #[cfg(test)]
-    pub(crate) fn popup_rect(&self) -> egui::Rect {
-        let popup = self.inner.ctx.memory(|m| {
+    pub(crate) fn surface_rect(&self, order: egui::Order) -> egui::Rect {
+        let surface = self.inner.ctx.memory(|m| {
             m.layer_ids()
-                .filter(|layer| layer.order == egui::Order::Foreground)
+                .filter(|layer| layer.order == order)
                 .find_map(|layer| m.area_rect(layer.id))
         });
-        popup.expect("a popup shows")
+        surface.expect("the surface shows")
     }
 
     /// What the last frame's layout got wrong (`layout.md`): text or a
@@ -2244,26 +2268,16 @@ pub(crate) mod tests {
             let mut harness =
                 Harness::new(TestApp::new(LongRoot(long, LongText { clip_right: 0.0 })));
             harness.run_steps(8);
-            let ctx = &harness.inner.ctx;
             let bar = harness
                 .inner
                 .query_all_by_role(egui::accesskit::Role::ScrollBar)
                 .next()
                 .unwrap_or_else(|| panic!("{long:?} scrolls"))
                 .rect();
-            let floating = |order| {
-                ctx.memory(|m| {
-                    m.layer_ids()
-                        .filter(|layer| layer.order == order)
-                        .find_map(|layer| m.area_rect(layer.id))
-                        .expect("the surface shows")
-                        .right()
-                })
-            };
             let edge = match long {
                 LongIn::Place(_) => harness.state().1.clip_right,
-                LongIn::Window => floating(egui::Order::Middle),
-                LongIn::Popup => floating(egui::Order::Foreground),
+                LongIn::Window => harness.surface_rect(egui::Order::Middle).right(),
+                LongIn::Popup => harness.surface_rect(egui::Order::Foreground).right(),
             };
             // At most the container's own border between them.
             let gap = edge - bar.right();
@@ -2358,7 +2372,7 @@ pub(crate) mod tests {
         }));
         // The popup's width, and its entry box's.
         let widths = |harness: &Harness<TestApp<SectionPopupRoot>>| {
-            let popup = harness.popup_rect();
+            let popup = harness.surface_rect(egui::Order::Foreground);
             let entry = harness.rect_of(egui::Role::TextInput, "Tags");
             (popup.width(), entry.width())
         };
@@ -2388,7 +2402,7 @@ pub(crate) mod tests {
         }));
         let pairs = |harness: &Harness<_>| {
             ["Global delay", "Keyboard delay", "Mouse delay"]
-                .map(|label| field_pair_frame(harness, label).expect(label))
+                .map(|label| harness.field_pair_frame(label).expect(label))
         };
         harness.run_steps(4);
         let first = pairs(&harness);
@@ -2612,7 +2626,7 @@ pub(crate) mod tests {
             let has_else = action.has_else();
             let mut harness = Harness::new(TestApp::new(ActionForm(action)));
             harness.run_steps(2);
-            let names = field_pair_frames(&harness, "Name");
+            let names = harness.field_pair_frames("Name");
             assert_eq!(names.len(), usize::from(has_name), "{ty:?}: {names:?}");
             let Some(name) = names.first() else {
                 continue;
@@ -2624,36 +2638,69 @@ pub(crate) mod tests {
                     "{ty:?}: {other:?} is not under the name {name:?}"
                 );
             }
-            let disabled = field_pair_frame(&harness, "Disabled").expect("a Disabled field");
+            let disabled = harness
+                .field_pair_frame("Disabled")
+                .expect("a Disabled field");
             assert_eq!(name.left(), disabled.left(), "{ty:?}");
-            let add_else = field_pair_frame(&harness, "Add else");
+            let add_else = harness.field_pair_frame("Add else");
             assert_eq!(add_else.is_some(), has_else, "{ty:?}");
         }
         assert_eq!(named.len(), 8, "the actions that have a name: {named:?}");
     }
 
+    /// One value that has a form.
+    pub(crate) enum AForm {
+        Macro(sqyre_domain::MacroMeta),
+        Point(sqyre_domain::Point),
+        SearchArea(sqyre_domain::SearchArea),
+        Item(sqyre_domain::Item),
+        Mask(sqyre_domain::Mask),
+        OverlayButton(sqyre_domain::OverlayButton),
+        Action(sqyre_domain::ActionKind),
+    }
+
+    impl AForm {
+        /// The value, to show its form.
+        pub(crate) fn boxed(self) -> Box<dyn sqyre_domain::Visit> {
+            match self {
+                Self::Macro(value) => Box::new(value),
+                Self::Point(value) => Box::new(value),
+                Self::SearchArea(value) => Box::new(value),
+                Self::Item(value) => Box::new(value),
+                Self::Mask(value) => Box::new(value),
+                Self::OverlayButton(value) => Box::new(value),
+                Self::Action(value) => Box::new(value),
+            }
+        }
+    }
+
+    /// A blank form of every kind, by name.
+    pub(crate) fn every_form() -> Vec<(String, AForm)> {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        let mut forms = vec![
+            ("Macro".into(), AForm::Macro(Default::default())),
+            ("Point".into(), AForm::Point(Default::default())),
+            ("Search area".into(), AForm::SearchArea(Default::default())),
+            ("Item".into(), AForm::Item(Default::default())),
+            ("Mask".into(), AForm::Mask(Default::default())),
+            (
+                "Overlay button".into(),
+                AForm::OverlayButton(Default::default()),
+            ),
+        ];
+        let actions = ActionType::ALL.iter();
+        forms.extend(actions.map(|ty| (format!("{ty:?}"), AForm::Action(ActionKind::blank(*ty)))));
+        forms
+    }
+
     /// Every small field of every form, showing the widest of its
     /// choices or its range's end.
     fn widest_forms() -> Vec<(String, Box<dyn sqyre_domain::Visit>)> {
-        use sqyre_domain::{ActionKind, ActionType, FieldMut, NumberMut};
+        use sqyre_domain::{FieldMut, NumberMut};
 
-        let mut forms: Vec<(String, Box<dyn sqyre_domain::Visit>)> = vec![
-            ("Macro".into(), Box::<sqyre_domain::MacroMeta>::default()),
-            ("Point".into(), Box::<sqyre_domain::Point>::default()),
-            (
-                "Search area".into(),
-                Box::<sqyre_domain::SearchArea>::default(),
-            ),
-            ("Item".into(), Box::<sqyre_domain::Item>::default()),
-            ("Mask".into(), Box::<sqyre_domain::Mask>::default()),
-            (
-                "Overlay button".into(),
-                Box::<sqyre_domain::OverlayButton>::default(),
-            ),
-        ];
-        for ty in ActionType::ALL {
-            forms.push((format!("{ty:?}"), Box::new(ActionKind::blank(*ty))));
-        }
+        let forms = every_form().into_iter();
+        let mut forms: Vec<_> = forms.map(|(name, form)| (name, form.boxed())).collect();
         for (_, form) in &mut forms {
             form.visit_mut(&mut |_, field| match field {
                 FieldMut::Enum(value) => {
@@ -2669,34 +2716,6 @@ pub(crate) mod tests {
             });
         }
         forms
-    }
-
-    /// The pairs of the fields `label` names, in the form's order.
-    fn field_pair_frames<A: App>(harness: &Harness<A>, label: &str) -> Vec<egui::Rect> {
-        let role = egui::accesskit::Role::Label;
-        let icons = harness.inner.query_all_by_role_and_label(role, label);
-        let frames = harness.pair_frames();
-        icons
-            .filter_map(|icon| {
-                // Around the icon where the field shows it alone, else the
-                // next one on its line.
-                let centre = icon.rect().center();
-                let on_line = frames
-                    .iter()
-                    .copied()
-                    .filter(|frame| frame.y_range().contains(centre.y) && frame.right() > centre.x);
-                on_line.min_by(|a, b| a.left().total_cmp(&b.left()))
-            })
-            .collect()
-    }
-
-    /// The pair of the field `label` names, for a label the form
-    /// shows once.
-    fn field_pair_frame<A: App>(harness: &Harness<A>, label: &str) -> Option<egui::Rect> {
-        match field_pair_frames(harness, label)[..] {
-            [pair] => Some(pair),
-            _ => None,
-        }
     }
 
     /// In every form at every width, the values share one left and one right
@@ -2753,7 +2772,7 @@ pub(crate) mod tests {
                     let what = format!("{name} at {width}: {group:?}");
                     let pairs: Vec<egui::Rect> = group
                         .iter()
-                        .filter_map(|label| field_pair_frame(&harness, label))
+                        .filter_map(|label| harness.field_pair_frame(label))
                         .collect();
                     let Some(first) = pairs.first() else {
                         continue;
@@ -2806,7 +2825,7 @@ pub(crate) mod tests {
             harness.click_label(&button);
             harness.run_steps(4);
             assert_eq!(harness.state().view.value, value, "{label}: only opened");
-            let picker = harness.popup_rect();
+            let picker = harness.surface_rect(egui::Order::Foreground);
             // Right of the middle of the square, and then the same place
             // again: the picker stays open.
             for _ in 0..2 {
@@ -2928,8 +2947,7 @@ pub(crate) mod tests {
         }
         let pairs = harness.pair_frames();
         assert!(pairs.iter().all(|pair| pair.right() <= width), "{pairs:?}");
-        names
-            .retain(|name| harness.has_label(name) && field_pair_frames(&harness, name).is_empty());
+        names.retain(|name| harness.has_label(name) && harness.field_pair_frames(name).is_empty());
         names
     }
 
@@ -2975,7 +2993,7 @@ pub(crate) mod tests {
             let mut harness = Harness::with_size(form_app(prompt), [width, 2000.0]);
             harness.run_steps(3);
             let fields =
-                ["Label", "Variable", "Ask for"].map(|label| field_pair_frames(&harness, label));
+                ["Label", "Variable", "Ask for"].map(|label| harness.field_pair_frames(label));
             let mut last = f32::NEG_INFINITY;
             for question in 0..3 {
                 let remove = format!("Remove Questions {}", question + 1);
@@ -3101,7 +3119,7 @@ pub(crate) mod tests {
             let pairs_of = |labels: &[&str]| -> Vec<egui::Rect> {
                 let pairs = labels.iter();
                 pairs
-                    .map(|label| field_pair_frame(&harness, label).expect(label))
+                    .map(|label| harness.field_pair_frame(label).expect(label))
                     .collect()
             };
             let gap = harness.inner.ctx.global_style().spacing.item_spacing;
@@ -3138,7 +3156,7 @@ pub(crate) mod tests {
         let mut harness = Harness::new(app);
         harness.run_steps(3);
         let pairs = |harness: &Harness<_>| {
-            ["Left", "Top"].map(|label| field_pair_frame(harness, label).expect(label))
+            ["Left", "Top"].map(|label| harness.field_pair_frame(label).expect(label))
         };
         let [clean, next] = pairs(&harness);
         let field = Path::root().child(crate::path::Segment::Field("leftx"));
@@ -3166,7 +3184,7 @@ pub(crate) mod tests {
         let mut harness = Harness::with_size(app, [600.0, 900.0]);
         harness.run_steps(3);
         let pairs = |harness: &Harness<_>| {
-            ["Tolerance", "Search area"].map(|label| field_pair_frame(harness, label).expect(label))
+            ["Tolerance", "Search area"].map(|label| harness.field_pair_frame(label).expect(label))
         };
         let clean = pairs(&harness);
         let field = Path::root().child(crate::path::Segment::Field("tolerance"));
@@ -3187,7 +3205,7 @@ pub(crate) mod tests {
         let search = sqyre_domain::ActionKind::blank(sqyre_domain::ActionType::ImageSearch);
         let mut harness = Harness::with_size(form_app(search), [600.0, 900.0]);
         harness.run_steps(3);
-        let pair = field_pair_frame(&harness, "Tolerance").expect("its pair");
+        let pair = harness.field_pair_frame("Tolerance").expect("its pair");
         let shown = harness.text_inset(pair).expect("the number");
         assert!(shown < 20.0, "it starts at the left: {shown}");
         let at = [pair.left() + 60.0, pair.center().y];
@@ -3220,7 +3238,7 @@ pub(crate) mod tests {
         harness.run_steps(3);
         let others = |harness: &Harness<_>| {
             ["Left", "Top", "Right", "Bottom", "Rows", "Cols"]
-                .map(|label| field_pair_frame(harness, label))
+                .map(|label| harness.field_pair_frame(label))
         };
         let before = others(&harness);
         assert!(before.iter().all(Option::is_some), "{before:?}");

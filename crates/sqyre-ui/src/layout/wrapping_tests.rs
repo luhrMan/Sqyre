@@ -1,11 +1,11 @@
 //! Every form at every width, measured (`layout.md`).
 
 use sqyre_domain::{
-    kind, ActionKind, ActionType, AreaTarget, CellSelection, CoordRef, EntityName, EntityRef,
-    ItemRef, Key, ScalarValue, TagFilter, TagName, Visit,
+    kind, ActionKind, AreaTarget, CellSelection, CoordRef, EntityName, EntityRef, ItemRef, Key,
+    ScalarValue, TagFilter, TagName, Visit,
 };
 
-use crate::test::tests::TestApp;
+use crate::test::tests::{every_form, AForm, TestApp};
 use crate::test::Harness;
 use crate::view::{ShowCx, View};
 use crate::walk::FieldNames;
@@ -36,37 +36,21 @@ fn filled_forms() -> Vec<(String, Box<dyn Visit>)> {
             cells: Some(CellSelection::from_range(1, 1, 2, 2)),
         })
     };
-    let hotkeyed = sqyre_domain::MacroMeta {
-        hotkey: keys(),
-        tags: tags(),
-        ..Default::default()
-    };
-    let item = sqyre_domain::Item {
-        tags: tags(),
-        ..Default::default()
-    };
-    let button = sqyre_domain::OverlayButton {
-        show_when_found: Some(sqyre_domain::ShowWhenFound {
-            targets: items(),
-            search_area: area(),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
-    let mut forms: Vec<(String, Box<dyn Visit>)> = vec![
-        ("Macro".into(), Box::new(hotkeyed)),
-        ("Point".into(), Box::<sqyre_domain::Point>::default()),
-        (
-            "Search area".into(),
-            Box::<sqyre_domain::SearchArea>::default(),
-        ),
-        ("Item".into(), Box::new(item)),
-        ("Mask".into(), Box::<sqyre_domain::Mask>::default()),
-        ("Overlay button".into(), Box::new(button)),
-    ];
-    for ty in ActionType::ALL {
-        let mut kind = ActionKind::blank(*ty);
-        match &mut kind {
+    let fill = |form: &mut AForm| match form {
+        AForm::Macro(meta) => {
+            meta.hotkey = keys();
+            meta.tags = tags();
+        }
+        AForm::Item(item) => item.tags = tags(),
+        AForm::OverlayButton(button) => {
+            button.show_when_found = Some(sqyre_domain::ShowWhenFound {
+                targets: items(),
+                search_area: area(),
+                ..Default::default()
+            });
+        }
+        AForm::Point(_) | AForm::SearchArea(_) | AForm::Mask(_) => {}
+        AForm::Action(kind) => match kind {
             ActionKind::ImageSearch(search) => {
                 search.target_tags = ["+raid", "-Big Farm", "+Inventory slots", "-x"]
                     .map(TagFilter::new)
@@ -113,10 +97,14 @@ fn filled_forms() -> Vec<(String, Box<dyn Visit>)> {
             | ActionKind::FocusWindow(_)
             | ActionKind::RunMacro(_)
             | ActionKind::LoopJump(_) => {}
-        }
-        forms.push((format!("{ty:?}"), Box::new(kind)));
-    }
-    forms
+        },
+    };
+    let forms = every_form().into_iter();
+    let filled = forms.map(|(name, mut form)| {
+        fill(&mut form);
+        (name, form.boxed())
+    });
+    filled.collect()
 }
 
 /// The same form in panels of these widths, side by side.

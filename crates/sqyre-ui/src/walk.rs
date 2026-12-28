@@ -200,9 +200,9 @@ pub enum FieldNames {
 }
 
 impl FieldNames {
-    /// How a field shown next in `ui` shows its name, when its pair is
-    /// `pair` wide, its icon outside it: above where that does not fit
-    /// beside the column. The form's other names stay in theirs.
+    /// How a field of the form shows its name, when its pair is `pair`
+    /// wide, its icon outside it: above where that does not fit beside the
+    /// column. The form's other names stay in theirs.
     fn beside(self, pair: f32) -> Self {
         let slack = sqyre_theme::Line::Hairline.width();
         match self {
@@ -769,10 +769,8 @@ fn led<R>(
     let path = cx.path().clone();
     let (ui, mut rest) = cx.split();
     if rest.names == FieldNames::Own {
-        let mut column = NameColumn::new(ui);
         let pair = lone_pair(ui);
-        column.add(ui, label, Some(pair), ui.available_rect_before_wrap());
-        rest.names = column.names().beside(pair);
+        rest.names = names_with(ui, std::iter::once((label, pair)), None).beside(pair);
     }
     let theme = rest.theme;
     let gap = ui.spacing().item_spacing.x;
