@@ -42,7 +42,8 @@ pub(crate) use checkbox::checkbox;
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
     at_completion_menu, filter_tag_start, grid_picker, name_completion_menu, picker,
-    picker_frameless, picker_slot, searched_rows, var_completion_menu, AddOption, Searched,
+    picker_frameless, picker_slot, picker_width, searched_rows, var_completion_menu, AddOption,
+    Searched,
 };
 pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{
@@ -258,6 +259,16 @@ fn allocate_pair<R>(
 /// as the row grows (`fields.md`).
 pub(crate) fn keys_row<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     crate::layout::centred_wrapped_row(ui, add)
+}
+
+/// The last of a [`keys_row`]: its picker and the record button
+/// beside it. Both start the next line where the row has no room
+/// for them together (`fields.md`).
+pub(crate) fn picker_unit<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let width = picker_width(ui, "") + bare_icon_width(ui);
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    let row = egui::Layout::left_to_right(egui::Align::Center);
+    ui.allocate_ui_with_layout(size, row, add).inner
 }
 
 fn pair_frame_inner<R>(

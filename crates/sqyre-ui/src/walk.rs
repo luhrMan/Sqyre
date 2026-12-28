@@ -1401,13 +1401,15 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                 }
             }
             let options = key_options();
-            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", &options) {
-                if let Some(key) = Key::try_parse(&wire) {
-                    value.push(key);
-                    changed = true;
-                }
+            let picked = widgets::picker_unit(ui, |ui| {
+                let picked = widgets::picker(ui, &mut rest, spec.label, "", &options);
+                record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
+                picked
+            });
+            if let Some(key) = picked.and_then(|wire| Key::try_parse(&wire)) {
+                value.push(key);
+                changed = true;
             }
-            record = widgets::record_button(ui, &format!("Record {}", spec.label), true, "");
         });
     }
     if let Some(index) = remove_at {

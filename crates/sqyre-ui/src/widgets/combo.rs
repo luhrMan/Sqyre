@@ -416,6 +416,11 @@ fn picker_sized(
     picked
 }
 
+/// How wide a [`picker`] showing `current` is, before it is shown.
+pub(crate) fn picker_width(ui: &egui::Ui, current: &str) -> f32 {
+    super::choice_width(ui, std::iter::once(&*picker_button_text(current)))
+}
+
 /// A picker's button, showing `current`.
 #[expect(
     clippy::disallowed_methods,
