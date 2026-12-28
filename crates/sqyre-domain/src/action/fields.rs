@@ -241,6 +241,11 @@ pub enum Show {
 }
 
 impl FieldSpec {
+    /// Whether this is the name of the action whose field it is.
+    pub fn is_name(&self) -> bool {
+        self.key == "name"
+    }
+
     /// The keys this field is written under: its own, or for a
     /// [`FieldKind::OneOf`] each of its alternatives'.
     pub fn wire_keys(&self) -> Vec<&'static str> {

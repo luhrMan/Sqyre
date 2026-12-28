@@ -2446,6 +2446,46 @@ pub(crate) mod tests {
         }
     }
 
+    /// An action that has a name shows it above Disabled, the Else
+    /// toggle and its own fields, and shows it once (`layout.md`).
+    #[test]
+    fn an_actions_name_is_the_first_field_of_its_form() {
+        use sqyre_domain::{Action, ActionType};
+
+        struct ActionForm(Action);
+        impl View for ActionForm {
+            fn show(&mut self, cx: &mut ShowCx<'_>) {
+                cx.action_form(&mut self.0);
+            }
+        }
+
+        let mut named = Vec::new();
+        for ty in ActionType::ALL {
+            let action = Action::blank(*ty);
+            let has_name = visible_label_counts(&action.kind).contains_key("Name");
+            let has_else = action.has_else();
+            let mut harness = Harness::new(TestApp::new(ActionForm(action)));
+            harness.run_steps(2);
+            let names = field_pair_frames(&harness, "Name");
+            assert_eq!(names.len(), usize::from(has_name), "{ty:?}: {names:?}");
+            let Some(name) = names.first() else {
+                continue;
+            };
+            named.push(*ty);
+            for other in pair_frames(&harness) {
+                assert!(
+                    other == *name || name.bottom() <= other.top(),
+                    "{ty:?}: {other:?} is not under the name {name:?}"
+                );
+            }
+            let disabled = field_pair_frame(&harness, "Disabled").expect("a Disabled field");
+            assert_eq!(name.left(), disabled.left(), "{ty:?}");
+            let add_else = field_pair_frame(&harness, "Add else");
+            assert_eq!(add_else.is_some(), has_else, "{ty:?}");
+        }
+        assert_eq!(named.len(), 8, "the actions that have a name: {named:?}");
+    }
+
     /// Every small field of every form, showing the widest of its
     /// choices or its range's end.
     fn widest_forms() -> Vec<(String, Box<dyn sqyre_domain::Visit>)> {

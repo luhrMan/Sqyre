@@ -52,6 +52,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A problem mark is one warning triangle at the icon size, red for an error and orange for a warning. It stands beside what it marks, in the same row: after a field's pair, a list row or an action's pills, and beside the icon of a field that holds a list. It is never part of the text, pair or highlight it marks. Its tooltip and accessible name give each problem, errors first; several problems share one mark, in the colour of the worst.
 - A section's count shows as a weak `(n)` after its title, its help is a tooltip on the title, and its actions sit at the right end of the title row.
 - A form's related fields stand together in titled sections, each one card, in the order its first field comes. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled, without a card.
+- The name of what a form edits, where the form has a field for it, is its first field: an action's stands above Disabled and Else.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach. What a page or panel holds is laid out to its width first, wrapping where it can; only what cannot get that narrow scrolls sideways.
 - Whatever scrolls also scrolls by dragging it with the mouse or a finger: it follows, slides on when let go while moving, and springs back when pulled past its end. A drag that begins on a button or a row presses and selects nothing. What has a drag of its own keeps it: a grip, text being selected, a number, a preview image, a grid of cells, a panel's edge.
 - A vertical scrollbar stands on the edge of the panel, popup or window it scrolls, in the padding beside the content, so it covers none of the content until it is pointed at. A horizontal scrollbar at the bottom of a panel, popup or window stands on that container's bottom edge the same way, including a panel's foot at the window's bottom.
@@ -89,6 +90,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::advanced_group_is_collapsed_until_opened_and_sits_last`
 - the one where every action type's form is shown → each section's title shows once over its fields
   `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
+- the one where the form of every action type is shown → an action that has a name shows it once, above Disabled, Add else and every other field
+  `Test: crates/sqyre-ui/src/test.rs::an_actions_name_is_the_first_field_of_its_form`
 - the one where a popup holds a section's card, a long tag is typed in it, then erased → the popup is wider than the entry box only by its padding, grows with the box, and shrinks back
   `Test: crates/sqyre-ui/src/test.rs::a_popup_is_as_wide_as_the_card_it_holds`
 - the one where a long row and a field being typed in gain a warning, then an error → each has one mark after it on the same centre, the row's label cut short before it, and the field keeps the keyboard

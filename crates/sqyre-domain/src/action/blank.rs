@@ -178,7 +178,7 @@ mod tests {
             let mut kind = ActionKind::blank(action_type);
             let mut has_name = false;
             kind.visit_mut(&mut |spec, value| {
-                if let ("name", FieldMut::Text(name)) = (spec.key, value) {
+                if let (true, FieldMut::Text(name)) = (spec.is_name(), value) {
                     name.clear();
                     has_name = true;
                 }

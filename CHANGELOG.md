@@ -36,6 +36,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
 - Every field in a form is marked by an icon for what it does; point at it for its name and help.
 - Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.
+- An action's name is the first field of its form, above Disabled and Else.
 - Short fields in a form (numbers, checkboxes, choices, colors) stand side by side in columns, as many as the panel has room for.
 - The side panels can no longer be widened until they cover the middle of the window.
 - A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.

@@ -33,13 +33,15 @@ impl ShowCx<'_> {
     /// Render only the non-advanced fields (the Settings page's
     /// basic panel; advanced fields gather on the right).
     pub fn form_basic(&mut self, value: &mut dyn Visit) {
-        show_form_filtered(self, value, false);
+        let ignored = ignored_keys(value);
+        show_form_filtered(self, value, &ignored, false);
     }
 
     /// Render only the advanced fields (the Settings page's right
     /// panel), without the collapsing wrapper `form` gives them.
     pub fn form_advanced(&mut self, value: &mut dyn Visit) {
-        show_form_filtered(self, value, true);
+        let ignored = ignored_keys(value);
+        show_form_filtered(self, value, &ignored, true);
     }
 
     /// A field's bordered pair (`layout.md`), for a field no form
@@ -168,15 +170,20 @@ fn is_shown(spec: &FieldSpec, ignored: &HashSet<&'static str>, advanced: bool) -
 }
 
 fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
-    show_form_filtered(cx, value, false);
     let ignored = ignored_keys(value);
+    show_form_without(cx, value, &ignored);
+}
+
+/// A form that leaves out the fields whose keys are `ignored`.
+fn show_form_without(cx: &mut ShowCx<'_>, value: &mut dyn Visit, ignored: &HashSet<&'static str>) {
+    show_form_filtered(cx, value, ignored, false);
     let mut has_advanced = false;
-    value.visit(&mut |spec, _| has_advanced |= is_shown(spec, &ignored, true));
+    value.visit(&mut |spec, _| has_advanced |= is_shown(spec, ignored, true));
     if has_advanced {
         let path = cx.path().clone();
         let (ui, mut rest) = cx.split();
         ui.collapsing("Advanced", |ui| {
-            show_form_filtered(&mut rest.at(ui, path), value, true);
+            show_form_filtered(&mut rest.at(ui, path), value, ignored, true);
         });
     }
 }
@@ -184,16 +191,20 @@ fn show_form_dyn(cx: &mut ShowCx<'_>, value: &mut dyn Visit) {
 /// One side of the basic/advanced split: its fields, each section
 /// (`layout.md`) in one card under its title, in the order the
 /// sections first appear.
-fn show_form_filtered(cx: &mut ShowCx<'_>, value: &mut dyn Visit, advanced: bool) {
-    let ignored = ignored_keys(value);
+fn show_form_filtered(
+    cx: &mut ShowCx<'_>,
+    value: &mut dyn Visit,
+    ignored: &HashSet<&'static str>,
+    advanced: bool,
+) {
     let mut sections: Vec<&'static str> = Vec::new();
     value.visit(&mut |spec, _| {
-        if is_shown(spec, &ignored, advanced) && !sections.contains(&spec.section) {
+        if is_shown(spec, ignored, advanced) && !sections.contains(&spec.section) {
             sections.push(spec.section);
         }
     });
     for section in sections {
-        show_section(cx, value, &ignored, section, advanced);
+        show_section(cx, value, ignored, section, advanced);
     }
 }
 
@@ -319,9 +330,17 @@ fn card(cx: &mut ShowCx<'_>, f: impl FnOnce(&mut ShowCx<'_>)) {
     });
 }
 
-/// One action's form: Disabled, the Else toggle when the kind has an
-/// Else branch, then the kind's own fields.
+/// One action's form: its name when the kind has one, Disabled, the
+/// Else toggle when the kind has an Else branch, then the kind's other
+/// fields.
 fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) {
+    let mut shown_or_ignored = ignored_keys(&action.kind);
+    action.kind.visit_mut(&mut |spec, field| {
+        if spec.is_name() && shown_or_ignored.insert(spec.key) {
+            let problem = cx.field_problem(&cx.child_path(Segment::Field(spec.key)));
+            edit_field(cx, spec, field, problem);
+        }
+    });
     flag_edit(cx, "disabled", "Disabled", &mut action.flags.disabled);
     if action.has_else() {
         // Enabling the branch reads "Add else" while it is
@@ -336,7 +355,7 @@ fn show_action_form(cx: &mut ShowCx<'_>, action: &mut Action) {
             }
         }
     }
-    show_form_dyn(cx, &mut action.kind);
+    show_form_without(cx, &mut action.kind, &shown_or_ignored);
 }
 
 /// One flag as a checkbox in a field's pair. Emits

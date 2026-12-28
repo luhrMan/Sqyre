@@ -482,7 +482,7 @@ struct ShownFields<'a> {
 }
 
 fn in_default(spec: &FieldSpec) -> bool {
-    spec.key != "name"
+    !spec.is_name()
 }
 
 impl Visit for ShownFields<'_> {
