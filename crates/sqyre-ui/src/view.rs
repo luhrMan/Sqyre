@@ -1649,6 +1649,16 @@ impl<'a> ShowCx<'a> {
         widgets::action_types::action_type_picker(self.ui, self.theme, id)
     }
 
+    /// The action types of `rows`, those of a category together, as
+    /// [`Self::action_type_picker`] shows them, one of them selected. A
+    /// click or an arrow key returns the type to select.
+    pub fn action_type_list(
+        &mut self,
+        rows: &[widgets::action_types::ActionTypeRow],
+    ) -> Option<sqyre_domain::ActionType> {
+        widgets::action_types::action_type_list(self.ui, self.theme, rows)
+    }
+
     /// The `options` with what each is for, in their sections under a search,
     /// for a popup (`lists.md`). `list` names them. Returns the place of the
     /// one picked; closing the popup is the caller's.
@@ -1881,7 +1891,8 @@ impl<'a> ShowCx<'a> {
                 row.focused
             },
         );
-        did.next(ui, selected, rows, len, cols)
+        let section = icon_grid::Section { len, columns: cols };
+        did.next(ui, selected, rows, [section], len)
     }
 
     /// The [`Self::item_grid`] of a few entities of `kind` in a form: as
@@ -1904,8 +1915,8 @@ impl<'a> ShowCx<'a> {
             did.picked = did.picked.or(row.picked);
             did.focused |= row.focused;
         }
-        let rows = did.focused.then(|| widgets::list::take_arrow(ui)).flatten();
-        let next = did.next(ui, selected, rows, len, cols)?;
+        let section = icon_grid::Section { len, columns: cols };
+        let next = did.next_by_keys(ui, selected, [section], len)?;
         // An arrow key may reach one that is scrolled out of sight.
         let side = egui::Vec2::splat(sqyre_theme::Size::GridCell.points());
         let row = (next / cols) as f32 * (side.y + ui.spacing().item_spacing.y);

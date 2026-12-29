@@ -149,6 +149,23 @@ fn variant_at(seconds: f64, name: &str, count: usize) -> usize {
     (start + seconds.max(0.0) as usize) % count
 }
 
+/// Paint the box of a cell of a grid as `visuals` has it, framed by
+/// `stroke`.
+pub(crate) fn paint_cell_box(
+    pen: &Pen<'_>,
+    rect: egui::Rect,
+    visuals: &egui::style::WidgetVisuals,
+    stroke: egui::Stroke,
+) {
+    pen.rect(
+        rect,
+        Points::from(Radius::Md),
+        visuals.weak_bg_fill,
+        stroke,
+        egui::StrokeKind::Inside,
+    );
+}
+
 /// Paint one item cell over `response`'s rect: the variant whose
 /// turn it is, or the brand shield when no variant decodes.
 pub(crate) fn paint_cell(
@@ -175,13 +192,7 @@ pub(crate) fn paint_cell(
         Some(tint) => pen.stroke(Points::from(Line::Mark), to_egui_color(tint.line)),
         None => visuals.bg_stroke,
     };
-    pen.rect(
-        rect,
-        Points::from(Radius::Md),
-        visuals.weak_bg_fill,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
+    paint_cell_box(&pen, rect, &visuals, stroke);
     let inner = rect.shrink(ui.spacing().button_padding.x);
     if variants.len() > 1 {
         crate::Repaint::At(Duration::from_secs(1)).apply(ui.ctx());
@@ -259,22 +270,33 @@ pub(crate) struct GridDid {
 }
 
 impl GridDid {
-    /// The cell to select now, of `len` standing `cols` to a row: the one
-    /// clicked, else the one an arrow key goes to, `rows` of them up or
-    /// down.
+    /// The cell to select now, of `len` in `sections`: the one clicked,
+    /// else the one an arrow key goes to, `rows` of them up or down.
     pub(crate) fn next(
         self,
         ui: &egui::Ui,
         selected: Option<usize>,
         rows: Option<i32>,
+        sections: impl IntoIterator<Item = Section>,
         len: usize,
-        cols: usize,
     ) -> Option<usize> {
         if self.picked.is_some() || !self.focused {
             return self.picked;
         }
-        let section = Section { len, columns: cols };
-        arrow_step(ui, selected, rows, [section], len)
+        arrow_step(ui, selected, rows, sections, len)
+    }
+
+    /// [`Self::next`] in a grid that lays out all its cells, which takes
+    /// ↑ / ↓ itself while one of them holds the keyboard.
+    pub(crate) fn next_by_keys(
+        self,
+        ui: &egui::Ui,
+        selected: Option<usize>,
+        sections: impl IntoIterator<Item = Section>,
+        len: usize,
+    ) -> Option<usize> {
+        let rows = self.focused.then(|| super::list::take_arrow(ui)).flatten();
+        self.next(ui, selected, rows, sections, len)
     }
 }
 

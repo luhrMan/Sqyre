@@ -6,11 +6,11 @@ mod tests;
 
 use sqyre_domain::{Action, ActionType, ActionTypeMeta, NewValues};
 use sqyre_persist::Settings;
-use sqyre_ui::{Path, Segment};
+use sqyre_ui::{ActionTypeRow, Path, Segment};
 
 use crate::core::Core;
 use crate::forms::ACTION_FORM;
-use crate::view::settings::{has_default_fields, DefaultFormView, DefaultRow, SettingsSection};
+use crate::view::settings::{has_default_fields, DefaultFormView, SettingsSection};
 
 /// Where the form's problems are reported.
 fn form_path() -> Path {
@@ -80,10 +80,14 @@ pub(crate) fn type_labels() -> impl Iterator<Item = &'static str> {
     types().map(|meta| meta.label)
 }
 
-/// The types that have fields to set.
+/// The types that have fields to set, category by category.
 fn types() -> impl Iterator<Item = &'static ActionTypeMeta> {
     let table = sqyre_domain::action_type_table().iter();
-    table.filter(|meta| has_default_fields(&Action::blank(meta.action_type).kind))
+    let with_fields =
+        table.filter(|meta| has_default_fields(&Action::blank(meta.action_type).kind));
+    let mut types: Vec<_> = with_fields.collect();
+    types.sort_by_key(|meta| meta.category);
+    types.into_iter()
 }
 
 /// The Action defaults section.
@@ -188,11 +192,11 @@ impl ActionDefaults {
 
     /// The types that have fields to set, and whether each starts as
     /// something but blank.
-    pub(super) fn rows(&self, settings: &Settings) -> Vec<DefaultRow> {
+    pub(super) fn rows(&self, settings: &Settings) -> Vec<ActionTypeRow> {
         let defaults = &settings.runtime.action_defaults;
         types()
-            .map(|meta| DefaultRow {
-                label: meta.label,
+            .map(|meta| ActionTypeRow {
+                action_type: meta.action_type,
                 selected: meta.action_type == self.selected,
                 changed: defaults.contains_key(meta.action_type.key()),
             })
@@ -200,7 +204,7 @@ impl ActionDefaults {
     }
 
     /// The open default's form, beside the section's `rows`.
-    pub(super) fn view(&mut self, rows: &[DefaultRow]) -> Option<DefaultFormView<'_>> {
+    pub(super) fn view(&mut self, rows: &[ActionTypeRow]) -> Option<DefaultFormView<'_>> {
         let changed = rows.iter().any(|row| row.selected && row.changed);
         let action = self.form.as_mut()?;
         Some(DefaultFormView { action, changed })

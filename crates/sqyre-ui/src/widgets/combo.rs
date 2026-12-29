@@ -115,12 +115,7 @@ pub(crate) fn searched<T, S: PartialEq>(
     let typing = |id| ui.memory(|memory| memory.has_focus(id));
     let mut enter = false;
     if !opened && search.field.is_some_and(typing) {
-        let sections = found.chunk_by(|a, b| section(a) == section(b));
-        let sections = sections.map(|options| icon_grid::Section {
-            len: options.len(),
-            columns: section(&options[0]).1,
-        });
-        let sections: Vec<_> = sections.collect();
+        let sections = grid_sections(&found, section);
         if let Some(next) = stepped_option(ui, search.at, found.len(), &sections) {
             search.at = next;
             search.reveal = true;
@@ -175,6 +170,20 @@ pub(crate) fn searched<T, S: PartialEq>(
     picked.and_then(|index| found.into_iter().nth(index))
 }
 
+/// The sections `options` stand in: neighbours that `section` tells apart,
+/// each of as many to a row as it says.
+pub(crate) fn grid_sections<T, S: PartialEq>(
+    options: &[T],
+    section: impl Fn(&T) -> (S, usize),
+) -> Vec<icon_grid::Section> {
+    let sections = options.chunk_by(|a, b| section(a) == section(b));
+    let sections = sections.map(|options| icon_grid::Section {
+        len: options.len(),
+        columns: section(&options[0]).1,
+    });
+    sections.collect()
+}
+
 /// [`searched`] with its options as rows under each other. `row` paints one,
 /// and is told whether it is the `current` one.
 pub(crate) fn searched_rows<T>(
@@ -202,29 +211,12 @@ fn option_rows<T>(
     highlight: Highlight,
     mut row: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
 ) -> Option<usize> {
-    let mut line = 0..;
-    marked_options(ui, options, first, highlight, |ui, option| {
-        let line = line.next().unwrap_or_default();
-        super::stripe::striped(ui, line, |ui| row(ui, option))
-    })
-}
-
-/// `options` one after the other as `ui` places them, which `show` paints,
-/// the first being option `first` of the search. Returns the index of the
-/// one clicked.
-fn marked_options<T>(
-    ui: &mut egui::Ui,
-    options: &[T],
-    first: usize,
-    highlight: Highlight,
-    mut show: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
-) -> Option<usize> {
     let mut clicked = None;
-    for (index, option) in (first..).zip(options) {
-        let shown = show(ui, option);
-        highlight.mark(ui, index, &shown);
+    for (line, option) in options.iter().enumerate() {
+        let shown = super::stripe::striped(ui, line, |ui| row(ui, option));
+        highlight.mark(ui, first + line, &shown);
         if shown.clicked() {
-            clicked = Some(index);
+            clicked = Some(first + line);
         }
     }
     clicked
@@ -242,26 +234,11 @@ pub(crate) fn searched_sections<T>(
     mut option: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
 ) -> Option<T> {
     let show = |ui: &mut egui::Ui, found: &[T], highlight: Highlight| {
-        let mut clicked = None;
-        let mut first = 0;
-        for section in found.chunk_by(|a, b| title(a) == title(b)) {
-            super::heading::section_heading(ui, theme, title(&section[0]), None, "", |_| {});
-            for row in section.chunks(columns) {
-                let mut show = |ui: &mut egui::Ui| {
-                    crate::layout::centred_row(ui, |ui| {
-                        marked_options(ui, row, first, highlight, &mut option)
-                    })
-                };
-                // Side by side they are a grid, which has no rows.
-                let hit = match columns {
-                    1 => super::stripe::striped(ui, first, show),
-                    _ => show(ui),
-                };
-                clicked = clicked.or(hit);
-                first += row.len();
-            }
-        }
-        clicked
+        titled_sections(ui, theme, found, &title, columns, |ui, index, one| {
+            let shown = option(ui, one);
+            highlight.mark(ui, index, &shown);
+            shown
+        })
     };
     searched(
         ui,
@@ -272,6 +249,45 @@ pub(crate) fn searched_sections<T>(
         |one| (title(one), columns),
         show,
     )
+}
+
+/// `options` in sections, each headed by the title that `title` gives its
+/// neighbours, `columns` to a row. `option` paints one, given its index.
+/// Returns the index of the one clicked.
+pub(crate) fn titled_sections<T>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    options: &[T],
+    title: impl Fn(&T) -> &'static str,
+    columns: usize,
+    mut option: impl FnMut(&mut egui::Ui, usize, &T) -> egui::Response,
+) -> Option<usize> {
+    let mut clicked = None;
+    let mut first = 0;
+    for section in options.chunk_by(|a, b| title(a) == title(b)) {
+        super::heading::section_heading(ui, theme, title(&section[0]), None, "", |_| {});
+        for row in section.chunks(columns) {
+            let mut show = |ui: &mut egui::Ui| {
+                crate::layout::centred_row(ui, |ui| {
+                    let mut hit = None;
+                    for (index, one) in (first..).zip(row) {
+                        if option(ui, index, one).clicked() {
+                            hit = Some(index);
+                        }
+                    }
+                    hit
+                })
+            };
+            // Side by side they are a grid, which has no rows.
+            let hit = match columns {
+                1 => super::stripe::striped(ui, first, show),
+                _ => show(ui),
+            };
+            clicked = clicked.or(hit);
+            first += row.len();
+        }
+    }
+    clicked
 }
 
 /// The option an arrow key pressed now goes to from `at`, of `len` standing

@@ -46,6 +46,7 @@ pub use view::{
     ShowCx, SidePanel, TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use walk::{FieldNames, FormPart};
+pub use widgets::action_types::ActionTypeRow;
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, MonitorLook, MonitorPicture, PointEditor, PointGeometry,
     RecordedOn, SearchAreaEditor,
