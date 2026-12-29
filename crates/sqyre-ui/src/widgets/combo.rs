@@ -130,15 +130,13 @@ pub(crate) fn searched<T, S: PartialEq>(
     let field = match of.add {
         None => super::list::search_field(ui, theme, of.list, &mut search.query, &mut search.sort),
         Some((add, asked)) => crate::layout::centred_row(ui, |ui| {
-            let width = ui.available_width() - super::bare_icon_width(ui);
-            let size = egui::vec2(width, ui.spacing().interact_size.y);
-            let field = ui.allocate_ui(size, |ui| {
-                super::list::search_field(ui, theme, of.list, &mut search.query, &mut search.sort)
-            });
+            let button = super::bare_icon_width(ui);
+            let (query, sort) = (&mut search.query, &mut search.sort);
+            let field = super::list::search_field_beside(ui, theme, of.list, query, sort, button);
             if let Some(intent) = add.show(ui, theme, &search.query) {
                 asked.set(Some(intent));
             }
-            field.inner
+            field
         }),
     };
     let editor = field.editor;
@@ -188,17 +186,31 @@ pub(crate) fn searched_rows<T>(
     mut row: impl FnMut(&mut egui::Ui, &T, bool) -> egui::Response,
 ) -> Option<T> {
     let show = |ui: &mut egui::Ui, found: &[T], highlight: Highlight| {
-        let mut clicked = None;
-        for (index, option) in found.iter().enumerate() {
-            let shown = row(ui, option, current(option));
-            highlight.mark(ui, index, &shown);
-            if shown.clicked() {
-                clicked = Some(index);
-            }
-        }
-        clicked
+        option_rows(ui, found, 0, highlight, |ui, option| {
+            row(ui, option, current(option))
+        })
     };
     searched(ui, theme, of, find, &current, |_| ((), 1), show)
+}
+
+/// `options` as rows under each other, which `row` paints, the first being
+/// option `first` of the search. Returns the index of the one clicked.
+fn option_rows<T>(
+    ui: &mut egui::Ui,
+    options: &[T],
+    first: usize,
+    highlight: Highlight,
+    mut row: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
+) -> Option<usize> {
+    let mut clicked = None;
+    for (index, option) in (first..).zip(options) {
+        let shown = row(ui, option);
+        highlight.mark(ui, index, &shown);
+        if shown.clicked() {
+            clicked = Some(index);
+        }
+    }
+    clicked
 }
 
 /// The option an arrow key pressed now goes to from `at`, of `len` standing
@@ -371,15 +383,6 @@ pub(crate) fn picker_slot(
     picker_popup(ui, rest, &anchor, label, current, options, add)
 }
 
-/// The text a choice or picker button shows for `current`.
-fn picker_button_text(current: &str) -> String {
-    if current.is_empty() {
-        "Not set".to_string()
-    } else {
-        current.to_string()
-    }
-}
-
 /// A picker entry: a button naming the current choice, by its label or its
 /// wire text (or "Not set"), opening its options. It is at least `width`
 /// wide.
@@ -483,15 +486,11 @@ pub(crate) fn grid_picker<'o>(
             if !variables.is_empty() {
                 super::heading::section_heading(ui, theme, "Variables", None, "", |_| {});
             }
-            for (index, (_, option)) in variables.iter().enumerate() {
-                let index = items.len() + index;
-                let row = option_row(ui, rest, option, selected(option));
-                highlight.mark(ui, index, &row);
-                if row.clicked() {
-                    clicked = Some(index);
-                }
-            }
-            clicked
+            let first = items.len();
+            let row = option_rows(ui, variables, first, highlight, |ui, (_, option)| {
+                option_row(ui, rest, option, selected(option))
+            });
+            clicked.or(row)
         };
         let found = searched(ui, theme, &of, find, |_| false, section, show);
         picked = found.map(|(_, option)| option);
@@ -530,8 +529,13 @@ fn picker_button(
     framed: bool,
     width: f32,
 ) -> egui::Response {
+    let shown = if current.is_empty() {
+        "Not set"
+    } else {
+        current
+    };
     let response = ui.add(
-        egui::Button::new((picker_button_text(current), egui::Atom::grow()))
+        egui::Button::new((shown, egui::Atom::grow()))
             .gap(0.0)
             .frame(framed)
             .min_size(egui::vec2(width, 0.0)),

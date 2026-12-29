@@ -388,6 +388,22 @@ pub(crate) fn search_field(
     }
 }
 
+/// [`search_field`] in a row, leaving `buttons` of its width to what
+/// stands after it.
+pub(crate) fn search_field_beside(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    list: &str,
+    query: &mut String,
+    sort: &mut dyn WireEnum,
+    buttons: f32,
+) -> SearchField {
+    let width = (ui.available_width() - buttons).max(0.0);
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    ui.allocate_ui(size, |ui| search_field(ui, theme, list, query, sort))
+        .inner
+}
+
 /// The search row at a list's top (lists.md): the bordered
 /// search field, whose magnifier sorts, then the list's
 /// actions — expand or collapse all when it is grouped (`any_collapsed`), `New`
@@ -420,24 +436,13 @@ pub(crate) fn search_row(
         // Bound the pair by the trailing buttons actually shown
         // beside it, so the row can never grow the panel past
         // its edge (the slice's clipping lesson).
-        // Capped like every editor (`layout.md`): the pair's
-        // width never derives from its container alone, or an
-        // auto-sized window or popup feeds it back each frame.
-        let pair_cap = super::pair_cap(ui, 1);
-        let pair_width = (ui.available_width() - beside)
-            .min(pair_cap)
-            .max(sqyre_theme::Size::ScrollMin.points());
         // Last frame's focus, kept in egui memory: egui surrenders
         // a focused field's focus on Esc before the frame paints,
         // so only the previous frame still knows this field held
         // the keyboard when the Esc press lands.
         let focus_key = ui.make_persistent_id(("search-row-focus", list));
         let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
-        let mut field = None;
-        ui.allocate_ui(egui::vec2(pair_width, ui.spacing().interact_size.y), |ui| {
-            field = Some(search_field(ui, theme, list, query, sort));
-        });
-        let field = field.expect("the search field was just shown");
+        let field = search_field_beside(ui, theme, list, query, sort, beside);
         let response = field.editor;
         outcome.changed = field.cleared || field.sorted;
         // `/` focuses this search unless another field has focus

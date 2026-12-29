@@ -163,8 +163,8 @@ fn a_tree_too_deep_for_its_panel_scrolls_sideways() {
     use sqyre_domain::ActionType;
 
     let sideways = |harness: &Harness<SqyreApp>| {
-        let bars = harness.scrollbar_rects().into_iter();
-        let tree = |bar: &[f32; 4]| bar[2] - bar[0] > bar[3] - bar[1] && bar[3] < 970.0;
+        let bars = harness.sideways_scrollbar_rects().into_iter();
+        let tree = |bar: &[f32; 4]| bar[3] < 970.0;
         bars.filter(tree).count()
     };
     for (levels, scrolls) in [

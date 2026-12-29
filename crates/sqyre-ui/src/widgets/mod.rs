@@ -136,10 +136,6 @@ pub(crate) fn form_pair_frame<R>(
     .inner
 }
 
-/// How many icon buttons the widest pair of a form, and so its popup, has
-/// room for.
-pub(crate) const FORM_PAIR_BUTTONS: usize = 2;
-
 /// The widest a pair with `buttons` icon buttons gets.
 pub(crate) fn pair_cap(ui: &egui::Ui, buttons: usize) -> f32 {
     pair_width(ui, ui.spacing().text_edit_width, buttons)

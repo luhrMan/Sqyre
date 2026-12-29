@@ -770,6 +770,13 @@ impl<A: App> Harness<A> {
             .collect()
     }
 
+    /// Those of [`Self::scrollbar_rects`] that scroll sideways.
+    pub fn sideways_scrollbar_rects(&self) -> Vec<[f32; 4]> {
+        let mut bars = self.scrollbar_rects();
+        bars.retain(|bar| bar[2] - bar[0] > bar[3] - bar[1]);
+        bars
+    }
+
     /// Where the widget of `role` named exactly `label` stands.
     pub(crate) fn rect_of(&self, role: egui::Role, label: &str) -> egui::Rect {
         self.inner.get_by_role_and_label(role, label).rect()
@@ -868,7 +875,7 @@ impl<A: App> Harness<A> {
         let editors: Vec<_> = self.inner.query_all_by_role(role).collect();
         let editors: Vec<_> = editors.iter().map(|node| node.rect().expand(2.0)).collect();
         let row = self.inner.ctx.global_style().spacing.interact_size.y;
-        let bars = self.scrollbar_rects().into_iter();
+        let bars = self.sideways_scrollbar_rects().into_iter();
         let bars: Vec<_> = bars
             .map(|[left, top, right, bottom]| {
                 egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom))
@@ -880,9 +887,7 @@ impl<A: App> Harness<A> {
             // A strip one row tall that scrolls sideways shows the rest
             // when it is scrolled.
             let scrolled = clip.height() < row * 2.0
-                && bars
-                    .iter()
-                    .any(|bar| bar.width() > bar.height() && bar.expand(1.0).intersects(clip));
+                && bars.iter().any(|bar| bar.expand(1.0).intersects(clip));
             let leaves = |rect: egui::Rect| {
                 if scrolled {
                     return false;
@@ -2496,9 +2501,9 @@ pub(crate) mod tests {
         );
         harness.run_steps(8);
         let bar = harness
-            .scrollbar_rects()
+            .sideways_scrollbar_rects()
             .into_iter()
-            .find(|r| r[2] - r[0] > r[3] - r[1])
+            .next()
             .expect("the foot scrolls sideways");
         let gap = harness.state().clip_bottom - bar[3];
         assert!(
@@ -3245,13 +3250,8 @@ pub(crate) mod tests {
             }
         }
 
-        let horizontal = |harness: &Harness<TestApp<FitRoot>>| {
-            harness
-                .scrollbar_rects()
-                .into_iter()
-                .filter(|r| r[2] - r[0] > r[3] - r[1])
-                .count()
-        };
+        let horizontal =
+            |harness: &Harness<TestApp<FitRoot>>| harness.sideways_scrollbar_rects().len();
 
         let mut fitting = Harness::new(TestApp::new(FitRoot { wide: false }));
         fitting.set_pixels_per_point(1.25);
