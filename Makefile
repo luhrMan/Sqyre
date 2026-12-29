@@ -72,6 +72,12 @@ ifneq ($(wildcard $(CARGO_HOME)/bin/cargo),)
   CARGO := $(CARGO_HOME)/bin/cargo
 endif
 
+# Share sccache hits across worktrees. Cargo's trim-paths remaps name this
+# checkout's target dir; stripping the git root keeps those keys the same.
+ifeq ($(origin SCCACHE_BASEDIRS_GIT_ROOT),undefined)
+  export SCCACHE_BASEDIRS_GIT_ROOT := 1
+endif
+
 # Debug builds use every CPU, Cargo's default. Optimized ones get 16 jobs on hosts with
 # ≥16 CPUs, else 4 (keeps release/LTO peak RAM sane). Env/CLI override wins.
 ifeq ($(origin CARGO_BUILD_JOBS),undefined)

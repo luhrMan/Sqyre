@@ -29,6 +29,7 @@
     "SCCACHE_DIR": "/sccache",
     "SCCACHE_CACHE_SIZE": "20G",
     "SCCACHE_CACHE_PROC_MACROS": "1",
+    "SCCACHE_BASEDIRS_GIT_ROOT": "1",
     "LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}",
     "HOST_DISPLAY": "${localEnv:DISPLAY}",
     "HOST_XAUTHORITY": "${localEnv:XAUTHORITY}"

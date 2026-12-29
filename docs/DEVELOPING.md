@@ -25,7 +25,7 @@ Take a free one by starting your branch in it, from the branch the work builds o
 
 In Claude Desktop, open the worktree's folder as the project and leave the Worktree toggle off: the toggle is for a worktree the app makes for that one session.
 
-Compiled dependencies come from sccache, which all checkouts share. The workspace's own crates are built in each. `check`, `test`, `test-windows`, `coverage` and `coverage-floors` run one at a time over all checkouts: a second one says which checkout it is waiting for.
+Compiled dependencies come from sccache, which all checkouts share. The workspace's own crates are built in each. sccache strips each checkout's git root (`SCCACHE_BASEDIRS_GIT_ROOT`), so `trim-paths` remaps still hit across worktrees and across `/workspace` and the host path. **Rebuild Container** once so new terminals get that env; `make` exports it as well. `check`, `test`, `test-windows`, `coverage` and `coverage-floors` run one at a time over all checkouts: a second one says which checkout it is waiting for.
 
 ### Host permissions / SELinux / git
 
