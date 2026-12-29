@@ -109,6 +109,12 @@ pub trait ViewCx: Send + Sync {
         Vec::new()
     }
 
+    /// Those of [`Self::variable_names`] that are the macro's own, not set
+    /// by Sqyre while it runs, for the Items picker (`fields.md`).
+    fn own_variable_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Whether the main window hides for an armed capture
     /// (`recording-input.md`): while true the shell shows no
     /// panels and keeps polling the app. Default: never.
@@ -435,6 +441,7 @@ pub struct FrameCx {
     field_marks: FieldMarks,
     /// The selected macro's known variable spellings, for completion.
     variables: Vec<String>,
+    own_variables: Vec<String>,
     /// The items of the open form's items field, as they are grouped.
     target_groups: std::sync::Arc<[crate::TargetGroup]>,
     /// What new values start with, as the settings say.
@@ -516,6 +523,7 @@ impl FrameCx {
             form_scope: None,
             field_marks: FieldMarks::default(),
             variables: Vec::new(),
+            own_variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
             new_values: NewValues::default(),
             making: Making::default(),
@@ -570,9 +578,11 @@ impl FrameCx {
     }
 
     /// Set the selected macro's known variable spellings (the
-    /// app's derived data, rebuilt at commit and selection).
-    pub fn set_variable_names(&mut self, names: Vec<String>) {
+    /// app's derived data, rebuilt at commit and selection), and those of
+    /// them that are its `own`.
+    pub fn set_variable_names(&mut self, names: Vec<String>, own: Vec<String>) {
         self.variables = names;
+        self.own_variables = own;
     }
 
     /// Set the app's looks at monitors.
@@ -707,6 +717,10 @@ impl ViewCx for FrameCx {
 
     fn variable_names(&self) -> Vec<String> {
         self.variables.clone()
+    }
+
+    fn own_variable_names(&self) -> Vec<String> {
+        self.own_variables.clone()
     }
 
     fn hidden_for_recording(&self) -> bool {
@@ -1391,6 +1405,11 @@ impl<'a> ShowCx<'a> {
     /// `{variable}` completion in editors (`fields.md`).
     pub fn variable_names(&self) -> Vec<String> {
         self.cx.variable_names()
+    }
+
+    /// Those of [`Self::variable_names`] that are the macro's own.
+    pub(crate) fn own_variable_names(&self) -> Vec<String> {
+        self.cx.own_variable_names()
     }
 
     /// The selected macro's known variables, for chips (`fields.md`):

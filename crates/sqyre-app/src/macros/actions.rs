@@ -12,7 +12,9 @@ use targets::target_groups;
 
 use std::collections::HashMap;
 
-use sqyre_domain::{kind, Action, ActionKind, EntityId, InsertSlot, Macro, NameKey, TreeNodeRef};
+use sqyre_domain::{
+    kind, Action, ActionKind, EntityId, InsertSlot, KnownVariableNames, Macro, NameKey, TreeNodeRef,
+};
 use sqyre_persist::{InTree, Library, Op};
 use sqyre_ui::{Command, Path, Problem, ProblemMark, TreeMove, TreeNode, TreeRow};
 use sqyre_validate::{FieldWarning, ValidateError, VariableWarnings};
@@ -698,7 +700,12 @@ impl Actions {
         default: Option<&Action>,
     ) {
         let library = core.library.handle.library();
-        let names = macro_in(library, macro_).map(variable_names);
+        let macro_named = |collect: fn(&Macro) -> KnownVariableNames| {
+            let known = macro_in(library, macro_).map(collect);
+            known.as_ref().map(spellings).unwrap_or_default()
+        };
+        let names = macro_named(sqyre_domain::collect_known_variable_names);
+        let own = macro_named(sqyre_domain::own_variable_names);
         // From the form where one shows, else the saved action.
         let form = self.form_on_show(default);
         let saved = || root_in(library, macro_)?.find_by_id(self.selected()?);
@@ -707,7 +714,7 @@ impl Actions {
             _ => None,
         };
         let groups = form.and_then(groups).or_else(|| groups(saved()?));
-        core.cx.set_variable_names(names.unwrap_or_default());
+        core.cx.set_variable_names(names, own);
         core.cx.set_target_groups(groups.unwrap_or_default());
     }
 
@@ -739,11 +746,9 @@ pub(super) fn move_actions(core: &mut Core, moved: &TreeMove) {
     core.commit(vec![op], &Path::action(*first));
 }
 
-/// The known variable spellings of `macro_`, for `{variable}`/`@`
-/// completion (`fields.md`): declared and bound names in name order, from
-/// the one collection in domain.
-fn variable_names(macro_: &Macro) -> Vec<String> {
-    let known = sqyre_domain::collect_known_variable_names(macro_);
+/// The spellings of `known`, in name order, for `{variable}`/`@` completion
+/// and the Items picker (`fields.md`).
+fn spellings(known: &KnownVariableNames) -> Vec<String> {
     let mut names: Vec<String> = known.iter().map(|name| name.as_str().to_string()).collect();
     names.sort_by_key(|name| NameKey::of(name));
     names

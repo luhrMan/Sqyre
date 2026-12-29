@@ -142,7 +142,7 @@ fn the_items_picker_is_a_grid_that_toggles_and_stays_open() {
     }
 }
 
-/// The variables that the macro knows stand below the items of an items
+/// The macro's own variables stand below the items of an items
 /// field's picker: a click picks one, another drops it (`fields.md`).
 #[test]
 fn the_items_picker_offers_the_known_variables() {
@@ -178,6 +178,39 @@ fn the_items_picker_offers_the_known_variables() {
         assert_eq!(wires, held);
         assert!(harness.has_label("Search Items"), "the picker stays");
     }
+}
+
+/// What Sqyre sets while a macro runs is not in an items field's picker;
+/// held, it is a chip that a click drops (`fields.md`).
+#[test]
+fn the_items_picker_leaves_out_what_sqyre_sets() {
+    let (mut app, _dir, macro_id, action_id) = app_with_macro();
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    edit_action(&mut app, |action| {
+        let ActionKind::ImageSearch(search) = &mut action.kind else {
+            panic!("expected Image Search");
+        };
+        search.targets = vec![ItemRef::parse("{Cols}")];
+    });
+    app.sync_fields();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("{Cols}");
+    harness.run_steps(2);
+    let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
+        panic!("expected Image Search");
+    };
+    assert!(search.targets.is_empty(), "the chip dropped it");
+    let offered = |harness: &sqyre_ui::test::Harness<_>| {
+        ["{foundX}", "{Cols}", "{gold}", "{monitor1Width}"].map(|name| harness.has_label(name))
+    };
+    harness.open_picker("Items");
+    harness.audit_shot("picker-items-own-variables");
+    assert_eq!(offered(&harness), [true, false, false, false]);
+    crate::test_support::commit_variable(harness.state_mut(), macro_id, "gold");
+    harness.run_steps(2);
+    assert_eq!(offered(&harness), [true, false, true, false]);
 }
 
 /// An Image Search's form shows its items only as icons, and what has no
