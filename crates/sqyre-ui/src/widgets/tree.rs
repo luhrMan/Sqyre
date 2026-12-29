@@ -546,11 +546,10 @@ impl Rows {
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     let names = tip.iter().map(|(label, _)| label.as_str());
                     let names = super::names::widest(ui, egui::TextStyle::Body, names);
-                    let names = names.min(super::names::most_width(ui.available_width()));
-                    let width = super::names::cell_width(ui, names);
+                    let width = names.min(super::names::most_width(ui.available_width()));
                     for (label, value) in &tip {
                         let runs = super::pill::pill_runs(value, &known);
-                        let name = super::names::NameCell::new(ui, label, width);
+                        let name = super::names::NameCell::delimited(ui, label, width);
                         let line = ui.text_style_height(&egui::TextStyle::Body);
                         super::names::led_row(
                             ui,

@@ -865,7 +865,8 @@ impl<A: App> Harness<A> {
 
     /// What the last frame's layout got wrong (`layout.md`): text or a
     /// pair cut off at the side of what it stands in, a word broken that
-    /// fits a line, one text over another, and pairs closer than a gap.
+    /// fits a line, one text over another, a pair wider than a value gets,
+    /// and pairs closer than a gap.
     /// Ask while no surface stands over the page.
     pub fn layout_faults(&self) -> Vec<String> {
         let mut faults = Vec::new();
@@ -941,7 +942,18 @@ impl<A: App> Harness<A> {
                 _ => {}
             }
         }
-        let gap = self.inner.ctx.global_style().spacing.item_spacing - egui::Vec2::splat(0.5);
+        let style = self.inner.ctx.global_style();
+        // A pair is measured in a `Ui`, which a frame of its own has.
+        let mut widest = 0.0;
+        let measure = egui::Context::default();
+        measure.set_global_style(style.clone());
+        let mut measured = measure.run_ui(egui::RawInput::default(), |ui| {
+            widest = crate::widgets::pair_cap(ui, 1);
+        });
+        measured.textures_delta.clear();
+        let wide = pairs.iter().filter(|pair| pair.width() > widest + 1.0);
+        faults.extend(wide.map(|pair| format!("a pair at {pair:?} is too wide")));
+        let gap = style.spacing.item_spacing - egui::Vec2::splat(0.5);
         for (index, pair) in pairs.iter().enumerate() {
             let near = pair.expand2(gap);
             let close = pairs[index + 1..]
@@ -2582,6 +2594,15 @@ pub(crate) mod tests {
             assert_eq!(two[0].x_range(), two[1].x_range(), "{first:?}");
             assert!(two[0].bottom() < two[1].top(), "{first:?}");
         }
+        let popup = harness.surface_rect(egui::Order::Foreground);
+        let sides = [
+            first[0].left() - popup.left(),
+            popup.right() - first[0].right(),
+        ];
+        assert!(
+            (sides[0] - sides[1]).abs() < 1.5,
+            "in the middle: {sides:?}"
+        );
         harness.run_steps(20);
         assert_eq!(pairs(&harness), first);
         harness.audit_shot("section-popup-fields");
@@ -2890,9 +2911,9 @@ pub(crate) mod tests {
         forms
     }
 
-    /// In every form at every width, the values share one left and one right
-    /// edge, those of fields that belong together split the line in equal
-    /// parts, and lines are at least a gap apart (`layout.md`).
+    /// In every form at every width, each value has a line of its own, all
+    /// share one left and one right edge, and lines are at least a gap apart
+    /// (`layout.md`).
     #[test]
     fn a_forms_values_share_their_edges_at_every_width() {
         use sqyre_domain::FieldKind;
@@ -2900,8 +2921,7 @@ pub(crate) mod tests {
         let mut checked = 0;
         for width in [200.0, 260.0, 320.0, 420.0, 600.0, 1200.0] {
             for (name, form) in widest_forms() {
-                // The fields of each line that has room for them, in order.
-                let mut groups: Vec<Vec<&'static str>> = Vec::new();
+                let mut fields: Vec<&'static str> = Vec::new();
                 form.visit(&mut |spec, _| {
                     let one_pair = !matches!(
                         spec.kind,
@@ -2914,64 +2934,42 @@ pub(crate) mod tests {
                             | FieldKind::Keys
                             | FieldKind::Refs(_)
                     );
-                    match groups.last_mut().filter(|_| spec.beside) {
-                        Some(group) => group.push(spec.label),
-                        None if one_pair => groups.push(vec![spec.label]),
-                        None => {}
-                    }
+                    fields.extend(one_pair.then_some(spec.label));
                 });
-                let by_icon = |label: &str| {
-                    let mut found = false;
-                    form.visit(&mut |spec, _| found |= spec.label == label && spec.icon_only);
-                    found
-                };
-                let by_icon: Vec<bool> = groups.iter().map(|group| by_icon(group[0])).collect();
                 let mut harness = Harness::with_size(TestApp::new(AnyForm(form)), [width, 2500.0]);
                 harness.run_steps(2);
                 harness.open_advanced();
                 if name == "Overlay button" {
                     harness.audit_shot(&format!("form-overlay-button-{width}"));
                 }
-                // Where the values with a name before them stand, and where
-                // all end. One under its name starts with that.
+                // Where every value stands. One under its name may be wider.
                 let mut edges: Option<egui::Rangef> = None;
-                let mut right: Option<f32> = None;
-                // How far in the texts beside a name start, and by an icon.
-                let mut insets: [Option<f32>; 2] = [None; 2];
+                // How far in the texts start.
+                let mut inset: Option<f32> = None;
                 let ticks = harness.inner.query_all_by_role(egui::Role::CheckBox);
                 let ticks: Vec<_> = ticks.map(|tick| tick.rect().center()).collect();
-                for (group, by_icon) in groups.iter().zip(by_icon) {
-                    let what = format!("{name} at {width}: {group:?}");
-                    let pairs: Vec<egui::Rect> = group
-                        .iter()
-                        .filter_map(|label| harness.field_pair_frame(label))
-                        .collect();
-                    let Some(first) = pairs.first() else {
+                let mut lines: Vec<egui::Rangef> = Vec::new();
+                for label in fields {
+                    let what = format!("{name} at {width}: {label}");
+                    let Some(pair) = harness.field_pair_frame(label) else {
                         continue;
                     };
-                    let line = pairs.iter().filter(|pair| pair.top() == first.top());
-                    let line: Vec<_> = line.collect();
-                    let end = line[line.len() - 1].right();
-                    let ends = *right.get_or_insert(end);
-                    assert!((ends - end).abs() < 1.0, "{what}: {pairs:?}, not {ends}");
-                    if !by_icon {
-                        let edges = edges.get_or_insert(first.x_range());
-                        let off = (edges.min - first.left()).abs();
-                        assert!(off < 1.0, "{what}: {pairs:?}, not {edges:?}");
+                    let edges = edges.get_or_insert(pair.x_range());
+                    let off = (edges.min - pair.left()).abs();
+                    let off = off.max((edges.max - pair.right()).abs());
+                    assert!(off < 1.0, "{what}: {pair:?}, not {edges:?}");
+                    let line = pair.y_range();
+                    let shared = lines.iter().any(|other| other.intersects(line));
+                    assert!(!shared, "{what} has no line of its own");
+                    lines.push(line);
+                    // What is set by a tick starts after it.
+                    let ticked = ticks.iter().any(|tick| pair.contains(*tick));
+                    if let Some(found) = harness.text_inset(pair).filter(|_| !ticked) {
+                        let same = *inset.get_or_insert(found);
+                        let off = (found - same).abs();
+                        assert!(off < 0.6, "{what}: its text is {found} in, not {same}");
                     }
-                    for pair in &pairs {
-                        let off = (pair.width() - first.width()).abs();
-                        assert!(off < 1.0, "{what} is not in equal parts: {pairs:?}");
-                        // What is set by a tick starts after it.
-                        let ticked = ticks.iter().any(|tick| pair.contains(*tick));
-                        if let Some(inset) = harness.text_inset(*pair).filter(|_| !ticked) {
-                            let same = *insets[usize::from(by_icon)].get_or_insert(inset);
-                            let off = (inset - same).abs();
-                            assert!(off < 0.6, "{what}: its text is {inset} in, not {same}");
-                        }
-                    }
-                    assert_eq!(pairs.len() % line.len(), 0, "{what}: {pairs:?}");
-                    checked += pairs.len();
+                    checked += 1;
                 }
                 let faults = harness.layout_faults();
                 assert!(faults.is_empty(), "{name} at {width}: {faults:?}");
@@ -3097,7 +3095,7 @@ pub(crate) mod tests {
             FieldRef::Nested(inner) => shown_names(inner, names),
             // A pair for each entry they hold, or their entries' forms.
             FieldRef::Keys(_) | FieldRef::Rows(_) | FieldRef::Keyed(_) | FieldRef::Action(_) => {}
-            _ => names.extend((!spec.icon_only).then_some(spec.label)),
+            _ => names.push(spec.label),
         });
     }
 
@@ -3270,71 +3268,6 @@ pub(crate) mod tests {
             horizontal(&wide) > 0,
             "a row wider than the panel still scrolls: {:?}",
             wide.scrollbar_rects()
-        );
-    }
-
-    /// The fields that belong together share a line, in half as many equal
-    /// parts where it is too narrow (`layout.md`).
-    #[test]
-    fn fields_that_belong_together_share_a_line() {
-        let edges = ["Left", "Top", "Right", "Bottom"];
-        for (width, across, grid) in [(200.0, 1, 1), (260.0, 2, 1), (600.0, 4, 2)] {
-            let area = sqyre_domain::SearchArea::default();
-            let mut harness = Harness::with_size(form_app(area), [width, 2000.0]);
-            harness.run_steps(2);
-            let pairs_of = |labels: &[&str]| -> Vec<egui::Rect> {
-                let pairs = labels.iter();
-                pairs
-                    .map(|label| harness.field_pair_frame(label).expect(label))
-                    .collect()
-            };
-            let gap = harness.inner.ctx.global_style().spacing.item_spacing;
-            let pairs = pairs_of(&edges);
-            let whole = pairs[0].left()..=pairs[across - 1].right();
-            for line in pairs.chunks(across) {
-                assert_eq!(line[0].left()..=line[across - 1].right(), whole);
-                for two in line.windows(2) {
-                    let between = two[1].left() - two[0].right();
-                    assert_eq!(two[0].top(), two[1].top(), "at {width}: {pairs:?}");
-                    assert!((between - gap.x).abs() < 1.0, "at {width}: {pairs:?}");
-                }
-            }
-            for two in pairs.chunks(across).collect::<Vec<_>>().windows(2) {
-                let between = two[1][0].top() - two[0][0].bottom();
-                assert!((between - gap.y).abs() < 1.0, "at {width}: {pairs:?}");
-            }
-            let [rows, cols] = pairs_of(&["Rows", "Cols"])[..] else {
-                panic!("two pairs");
-            };
-            let shared = rows.top() == cols.top();
-            assert_eq!(shared, grid == 2, "at {width}: {rows:?} {cols:?}");
-            harness.audit_shot(&format!("form-groups-{width}"));
-        }
-    }
-
-    /// A field that gains a problem mark gives it room out of its own
-    /// part of the line, so the others stay where they are (`layout.md`).
-    #[test]
-    fn a_problem_mark_fits_in_its_fields_part() {
-        let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
-        let mut app = form_app(sqyre_domain::SearchArea::default());
-        app.cx = FrameCx::new(problems.clone());
-        let mut harness = Harness::new(app);
-        harness.run_steps(3);
-        let pairs = |harness: &Harness<_>| {
-            ["Left", "Top"].map(|label| harness.field_pair_frame(label).expect(label))
-        };
-        let [clean, next] = pairs(&harness);
-        let field = Path::root().child(crate::path::Segment::Field("leftx"));
-        problems.lock().error(field, "bad left");
-        harness.run_steps(3);
-        let [marked, after] = pairs(&harness);
-        assert_eq!(after, next, "its neighbour stays");
-        assert!(marked.width() < clean.width(), "{marked:?} vs {clean:?}");
-        let mark = harness.label_rects("Error: bad left")[0];
-        assert!(
-            mark[0] >= marked.right() && mark[2] <= next.left(),
-            "the mark stands between them: {mark:?}"
         );
     }
 
@@ -3772,19 +3705,23 @@ pub(crate) mod tests {
     fn a_separator_stands_between_a_pairs_icon_and_its_editor() {
         let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
 
-        let mut form = Harness::new(form_app(sqyre_domain::SearchArea::default()));
+        let prompt = sqyre_domain::Prompt {
+            questions: vec![Default::default()],
+            ..Default::default()
+        };
+        let mut form = Harness::new(form_app(sqyre_domain::ActionKind::Prompt(prompt)));
         form.run_steps(2);
         let icon = form
             .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::Label, "Left")
+            .query_all_by_role_and_label(egui::accesskit::Role::Label, "Label")
             .next()
-            .expect("the Left icon renders")
+            .expect("the Label icon renders")
             .rect();
         let entry = form
             .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::TextInput, "Left")
+            .query_all_by_role_and_label(egui::accesskit::Role::TextInput, "Label")
             .next()
-            .expect("the Left entry renders")
+            .expect("the Label entry renders")
             .rect();
         let entry = [entry.min.x, entry.min.y, entry.max.x, entry.max.y];
         let lines = form.lines_across(entry);

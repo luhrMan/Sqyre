@@ -12,9 +12,7 @@
 //! under keys other than its own: its kind must be a `OneOf` or a `Toggle`.
 //!
 //! The `#[field(...)]` attributes are a closed set: `kind = <FieldKind>`,
-//! `output = <BindingRole variant>`, `label = "…"`, `icon_only` (a form
-//! shows its icon without its name), `beside` (a form shows it on the line
-//! of the field declared before it), `advanced`,
+//! `output = <BindingRole variant>`, `label = "…"`, `advanced`,
 //! `section = "…"` (the form section this field and the struct's own fields
 //! after it are in), `summary = tree | tip`, `needed` and `skip`. A `#[serde(skip)]` field is
 //! not a wire field and is skipped too.
@@ -75,15 +73,7 @@ pub fn derive_view(input: TokenStream) -> TokenStream {
 
 const VIEW_ATTRIBUTES: &str = "place";
 const FIELDS_ONLY_ATTRIBUTES: &[&str] = &[
-    "kind",
-    "output",
-    "label",
-    "icon_only",
-    "beside",
-    "advanced",
-    "summary",
-    "needed",
-    "skip",
+    "kind", "output", "label", "advanced", "summary", "needed", "skip",
 ];
 
 fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
@@ -306,8 +296,7 @@ fn view_place(f: &syn::Field) -> syn::Result<Option<(ViewPlace, Ident)>> {
     Ok(place)
 }
 
-const FIELD_ATTRIBUTES: &str =
-    "kind, output, label, icon_only, beside, advanced, section, summary, needed, skip";
+const FIELD_ATTRIBUTES: &str = "kind, output, label, advanced, section, summary, needed, skip";
 
 /// Where a field shows outside the editor.
 enum Summary {
@@ -338,8 +327,6 @@ struct Field {
     output: Option<Ident>,
     required: bool,
     needed: bool,
-    icon_only: bool,
-    beside: bool,
     advanced: bool,
     section: Option<String>,
     summary: Summary,
@@ -558,8 +545,6 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
             output: None,
             required: false,
             needed: false,
-            icon_only: false,
-            beside: false,
             advanced: false,
             section: None,
             summary: Summary::Never,
@@ -641,8 +626,6 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         help,
         required,
         needed,
-        icon_only,
-        beside,
         advanced,
         section,
         ..
@@ -679,8 +662,6 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
             kind: #kind,
             required: #required,
             needed: #needed,
-            icon_only: #icon_only,
-            beside: #beside,
             advanced: #advanced,
             section: #section,
             show: #show,
@@ -837,8 +818,6 @@ fn field(f: &syn::Field, container: &Container) -> syn::Result<Field> {
         output: None,
         required: !container.default,
         needed: false,
-        icon_only: false,
-        beside: false,
         advanced: false,
         section: None,
         summary: Summary::Never,
@@ -903,8 +882,6 @@ fn field_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
             "kind" => out.kind = Some(meta.value()?.parse()?),
             "output" => out.output = Some(meta.value()?.parse()?),
             "label" => out.label = meta.value()?.parse::<LitStr>()?.value(),
-            "icon_only" => out.icon_only = true,
-            "beside" => out.beside = true,
             "advanced" => out.advanced = true,
             "section" => out.section = Some(meta.value()?.parse::<LitStr>()?.value()),
             "place" => {

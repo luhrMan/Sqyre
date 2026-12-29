@@ -17,7 +17,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Alignment
 
-- Every field is its icon and name, then one bordered pair around its value; which fields show their icon alone, and how the names line up, is in [layout.md](layout.md). The problem mark stands after the pair. Trailing icon buttons stay inside the same pair.
+- Every field is its icon and name, then one bordered pair around its value, against the form's right edge and as wide as every other; which fields show their icon alone, and how the names line up, is in [layout.md](layout.md). The problem mark stands after the pair. Trailing icon buttons stay inside the same pair.
 - An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have.
 - A keys field leads its row with that field's icon and name, then each key as its own pair, then the field's add picker. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs and the picker sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
 - The picker of a field that holds a key or keys has the red record circle at its top right, where another picker has its **+** ([lists.md](lists.md)). It closes the picker and records ([recording-input.md](recording-input.md)); nothing beside the field does. The panic key's setting keeps its Record key button, as it has no picker until that is pressed.

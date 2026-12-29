@@ -261,9 +261,9 @@ pub(crate) fn option_row(
     row
 }
 
-/// Keep a picker's popup `width` wide, where there is room, whatever its
-/// search leaves of the options.
-pub(super) fn keep_width(ui: &mut egui::Ui, width: f32) {
+/// Keep a popup `width` wide, where there is room, whatever it holds: a
+/// picker's search may leave none of the options.
+pub(crate) fn keep_width(ui: &mut egui::Ui, width: f32) {
     ui.set_width(width.min(ui.available_width()));
 }
 

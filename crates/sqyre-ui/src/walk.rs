@@ -162,6 +162,10 @@ impl ShowCx<'_> {
     /// popup holds one section, `shell.md`), its fields by icon alone.
     pub fn form_section(&mut self, value: &mut dyn Visit, section: &str) {
         let ignored = ignored_keys(value);
+        // Only as wide as its fields in their card.
+        let ui = self.ui();
+        let card = widgets::card::card_inset(ui) * 2.0;
+        widgets::keep_width(ui, FieldNames::IconOnly.value_width(ui) + card);
         self.sharing(FieldNames::IconOnly, |cx| {
             show_section(cx, value, &ignored, section, false);
         });
@@ -229,6 +233,24 @@ impl FieldNames {
         }
     }
 
+    /// How wide the value of every field is that has the room: its icon
+    /// stands outside its pair where the form shows names.
+    fn value_width(self, ui: &egui::Ui) -> f32 {
+        let pair = widgets::pair_cap(ui, 1);
+        match self {
+            Self::IconOnly => pair,
+            Self::Column(_) | Self::Own | Self::Above(_) => beside_name(ui, pair),
+        }
+    }
+
+    /// Where a value starts that ends at the right of `room`: on a whole
+    /// pixel, as text does.
+    fn value_left(self, ui: &egui::Ui, room: egui::Rangef) -> f32 {
+        use egui::emath::GuiRounding as _;
+        let left = room.max - self.value_width(ui);
+        left.round_to_pixels(ui.pixels_per_point()).max(room.min)
+    }
+
     /// Where the value of a field shown next in `ui` ends.
     fn right(self, ui: &egui::Ui) -> f32 {
         let room = ui.available_rect_before_wrap().right();
@@ -275,10 +297,7 @@ impl NameColumn {
     /// `pair` wide, if one stands beside the name.
     fn add(&mut self, ui: &egui::Ui, name: &str, pair: Option<f32>, room: egui::Rect) {
         let gap = ui.spacing().item_spacing.x;
-        let reach = |widest: f32| {
-            let cell = widgets::names::cell_width(ui, widest);
-            room.left() + Size::Icon.points() + gap + cell + gap
-        };
+        let reach = |name: f32| room.left() + Size::Icon.points() + gap + name + gap;
         let body = egui::TextStyle::Body;
         let whole = widgets::names::widest(ui, body.clone(), [name]);
         let word = widgets::names::widest(ui, body, name.split_whitespace());
@@ -314,10 +333,6 @@ impl NameColumn {
             }
             if !spec.section.is_empty() {
                 room = room.shrink2(card);
-            }
-            if spec.icon_only {
-                self.right = self.right.min(room.right());
-                return;
             }
             let inner = match &field {
                 FieldRef::Nested(inner) => {
@@ -571,15 +586,11 @@ fn least_pair(
 struct Shown {
     key: &'static str,
     names: FieldNames,
-    /// How narrow the field gets with its icon, and its name where it shows
-    /// one beside it.
-    least: f32,
     problem: Option<ProblemMark>,
 }
 
 /// One section's fields in a card under its title, or bare when they
-/// are in none: each on a line of its own, but for those that belong
-/// together ([`FieldSpec::beside`]).
+/// are in none, each on a line of its own.
 fn show_section(
     cx: &mut ShowCx<'_>,
     value: &mut dyn Visit,
@@ -588,19 +599,14 @@ fn show_section(
     advanced: bool,
 ) {
     let mut fields = |cx: &mut ShowCx<'_>| {
-        let mut groups: Vec<Vec<Shown>> = Vec::new();
+        let mut shown: Vec<Shown> = Vec::new();
         value.visit(&mut |spec, field| {
-            // One left out still parts the fields around it.
-            if !spec.beside || groups.is_empty() {
-                groups.push(Vec::new());
-            }
-            let shown = spec.section == section && is_shown(spec, ignored, advanced);
-            if let Some(group) = groups.last_mut().filter(|_| shown) {
-                group.push(measured(cx, spec, &field));
+            if spec.section == section && is_shown(spec, ignored, advanced) {
+                shown.push(measured(cx, spec, &field));
             }
         });
-        for group in groups {
-            show_group(cx, value, group);
+        for shown in shown {
+            show_field(cx, value, shown);
         }
     };
     if section.is_empty() {
@@ -614,68 +620,18 @@ fn show_section(
 /// `field` as [`show_section`] is about to show it.
 fn measured(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: &FieldRef<'_>) -> Shown {
     let problem = cx.field_problem(&cx.child_path(Segment::Field(spec.key)));
-    let names = if spec.icon_only {
-        FieldNames::IconOnly
-    } else {
-        cx.names
-    };
-    let ui = cx.ui();
-    let pair = least_pair(ui, spec, field, problem.as_ref());
-    let left = ui.available_rect_before_wrap().left();
-    let (names, least) = match names {
-        FieldNames::IconOnly => (names, pair),
-        // A nested group's name is its heading; its fields decide for
-        // themselves.
-        _ if matches!(field, FieldRef::Nested(_)) => (names, pair),
-        FieldNames::Column(values) => {
-            let pair = beside_name(ui, pair);
-            (names.beside(pair), values.min - left + pair)
-        }
-        FieldNames::Own | FieldNames::Above(_) => (names, ui.available_width()),
-    };
+    let mut names = cx.names;
+    // A nested group's name is its heading; its fields decide for
+    // themselves.
+    if !matches!(field, FieldRef::Nested(_)) {
+        let ui = cx.ui();
+        let pair = least_pair(ui, spec, field, problem.as_ref());
+        names = names.beside(beside_name(ui, pair));
+    }
     Shown {
         key: spec.key,
         names,
-        least,
         problem,
-    }
-}
-
-/// The fields of `value` that belong together, side by side in equal parts
-/// of the line; in half as many where one would get too narrow.
-fn show_group(cx: &mut ShowCx<'_>, value: &mut dyn Visit, mut group: Vec<Shown>) {
-    if group.len() < 2 {
-        if let Some(shown) = group.pop() {
-            show_field(cx, value, shown);
-        }
-        return;
-    }
-    let path = cx.path().clone();
-    let (ui, mut rest) = cx.split();
-    let mut room = ui.available_rect_before_wrap();
-    room.set_right(group[0].names.right(ui));
-    let gap = ui.spacing().item_spacing.x;
-    let least = group.iter().map(|shown| shown.least).fold(0.0, f32::max);
-    let mut across = group.len();
-    while across > 1 && (room.width() + gap) / (across as f32) < least + gap {
-        across = across.div_ceil(2);
-    }
-    let mut group = group.into_iter().peekable();
-    while group.peek().is_some() {
-        room.min.y = ui.cursor().top();
-        ui.scope_builder(egui::UiBuilder::new().max_rect(room), |ui| {
-            ui.columns(across, |parts| {
-                for (part, mut shown) in parts.iter_mut().zip(&mut group) {
-                    // Its name has as much room as in the form's column.
-                    if let FieldNames::Column(values) = &mut shown.names {
-                        let part = part.max_rect();
-                        values.min += part.left() - room.left();
-                        values.max = part.right();
-                    }
-                    show_field(&mut rest.at(part, path.clone()), value, shown);
-                }
-            });
-        });
     }
 }
 
@@ -801,7 +757,7 @@ fn led<R>(
         FieldNames::Above(_) => {
             let name = widgets::names::widest(ui, egui::TextStyle::Body, [label]);
             let room = (ui.available_width() - lead).max(0.0);
-            Some(widgets::names::cell_width(ui, name).min(room))
+            Some(name.min(room))
         }
         FieldNames::Own | FieldNames::IconOnly => None,
     };
@@ -832,6 +788,19 @@ fn led<R>(
     } else {
         widgets::names::led_row(ui, height, line, lead, contents)
     }
+}
+
+/// Run `contents` where the value of a field stands in the room it has:
+/// against the right edge, as wide as every other value (`layout.md`).
+fn at_right_end<R>(cx: &mut ShowCx<'_>, contents: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+    let path = cx.path().clone();
+    let (ui, mut rest) = cx.split();
+    let room = ui.available_rect_before_wrap();
+    let room = room.with_max_x(rest.names.right(ui));
+    let room = room.with_min_x(rest.names.value_left(ui, room.x_range()));
+    let builder = egui::UiBuilder::new().max_rect(room);
+    ui.scope_builder(builder, |ui| contents(&mut rest.at(ui, path)))
+        .inner
 }
 
 /// A nested struct's label titles its group (`layout.md`): bold
@@ -876,7 +845,7 @@ fn generic_edit(
             changed
         }
         FieldMut::Keys(value) => led(cx, spec.label, spec.help, problem, |cx| {
-            key_list_edit(cx, spec, value)
+            at_right_end(cx, |cx| key_list_edit(cx, spec, value))
         }),
         FieldMut::ItemRefs(value) => {
             let added = form_pair(cx, spec.label, spec.help, problem, |cx| {
@@ -993,7 +962,7 @@ fn form_pair<R>(
 }
 
 /// `contents`, beginning with a [`pair`], after the field's icon and name
-/// where the form shows names.
+/// where the form shows names, against the right edge.
 fn named<R>(
     cx: &mut ShowCx<'_>,
     label: &str,
@@ -1001,9 +970,9 @@ fn named<R>(
     contents: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
     if cx.names == FieldNames::IconOnly {
-        return contents(cx);
+        return at_right_end(cx, contents);
     }
-    led(cx, label, help, None, contents)
+    led(cx, label, help, None, |cx| at_right_end(cx, contents))
 }
 
 /// The pair of [`form_pair`], without the name before it.
@@ -1017,7 +986,7 @@ fn pair<R>(
     let path = cx.path().clone();
     let (ui, mut rest) = cx.split();
     let theme = rest.theme;
-    let width = rest.names.right(ui) - ui.available_rect_before_wrap().left();
+    let width = ui.available_width();
     widgets::form_pair_frame(ui, theme, width, problem, |ui| {
         crate::layout::centred_row(ui, |ui| {
             let mut row = rest.at(ui, path);

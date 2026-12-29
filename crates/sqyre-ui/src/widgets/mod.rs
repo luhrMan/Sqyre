@@ -41,7 +41,7 @@ pub(crate) use button::{
 pub(crate) use checkbox::checkbox;
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
-    at_completion_menu, filter_tag_start, grid_picker, name_completion_menu, picker,
+    at_completion_menu, filter_tag_start, grid_picker, keep_width, name_completion_menu, picker,
     picker_frameless, picker_slot, searched_rows, var_completion_menu, AddBy, AddOption, Asked,
     Searched, Several,
 };

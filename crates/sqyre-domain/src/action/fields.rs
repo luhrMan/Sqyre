@@ -66,11 +66,6 @@ pub struct FieldSpec {
     /// field also blocks saving.
     pub needed: bool,
     pub show: Show,
-    /// A form shows its icon alone, its name on the tooltip.
-    pub icon_only: bool,
-    /// It belongs with the field declared before it (a point's x and y): a
-    /// form shows them side by side.
-    pub beside: bool,
     /// Shown in the Advanced block rather than with the other fields.
     pub advanced: bool,
     /// The titled section of the form this field is in, or empty for none.
@@ -875,8 +870,6 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
         required: false,
         needed: false,
         show: Show::Never,
-        icon_only: false,
-        beside: false,
         advanced: false,
         section: "",
         unit: None,
