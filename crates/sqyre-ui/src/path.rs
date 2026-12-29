@@ -87,6 +87,13 @@ impl Path {
         Self { segments }
     }
 
+    /// This path with `segments` appended in turn.
+    pub fn join(&self, segments: impl IntoIterator<Item = Segment>) -> Self {
+        let mut joined = self.clone();
+        joined.segments.extend(segments);
+        joined
+    }
+
     /// This path with its last segment dropped: a tree ancestor in
     /// path terms. (Action paths are flat, so ancestry in the tree
     /// comes from the app's cached rows, not from here.)
@@ -116,20 +123,18 @@ impl Path {
             .any(|segment| matches!(segment, Segment::Field(field) if *field == name))
     }
 
-    /// Whether any step of this path is a field.
-    pub fn has_any_field(&self) -> bool {
-        self.segments
-            .iter()
-            .any(|segment| matches!(segment, Segment::Field(_)))
+    /// The outermost field this path goes through.
+    pub fn first_field(&self) -> Option<&'static str> {
+        self.segments.iter().find_map(|segment| match segment {
+            Segment::Field(field) => Some(*field),
+            _ => None,
+        })
     }
 
     /// This path without its field steps: what holds a problem at a field.
     pub fn without_fields(&self) -> Self {
-        self.segments
-            .iter()
-            .copied()
-            .take_while(|segment| !matches!(segment, Segment::Field(_)))
-            .fold(Self::root(), |at, segment| at.child(segment))
+        let steps = self.segments.iter().copied();
+        Self::root().join(steps.take_while(|segment| !matches!(segment, Segment::Field(_))))
     }
 
     /// Whether any step of this path is the fixed place `name`.
@@ -187,7 +192,7 @@ mod tests {
             .child(Segment::Index(2))
             .child(Segment::Field("record"));
         assert!(path.has_field("rows") && path.has_field("record"));
-        assert!(path.has_any_field());
+        assert_eq!(path.first_field(), Some("rows"), "the outermost field");
         assert!(!path.has_field("form"), "a place is not a field");
         assert_eq!(
             path.without_fields(),

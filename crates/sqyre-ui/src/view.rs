@@ -585,11 +585,7 @@ impl FrameCx {
     fn form_edited(&self, path: &Path) -> Option<Path> {
         let (form, edited) = self.form_scope.as_ref()?;
         let field = path.segments().strip_prefix(form.segments())?;
-        Some(
-            field
-                .iter()
-                .fold(edited.clone(), |at, segment| at.child(*segment)),
-        )
+        Some(edited.join(field.iter().copied()))
     }
 
     /// Begin a frame: what the fields marked in the last one is what
@@ -1184,13 +1180,9 @@ impl<'a> ShowCx<'a> {
     pub fn text_button(&mut self, text: &str) -> bool {
         let response = self
             .ui
-            .add(egui::Label::new(text).sense(egui::Sense::click()));
+            .add(egui::Label::new(text).sense(egui::Sense::click()))
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
         widgets::labeled(&response, egui::Role::Button, true, text);
-        if response.hovered() {
-            self.ui
-                .ctx()
-                .set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
         response.clicked()
     }
 

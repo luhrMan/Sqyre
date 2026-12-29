@@ -1039,7 +1039,7 @@ fn warning_at(id: ActionId, warning: &FieldWarning) -> (Path, String) {
         WarningSeg::Field(key) => Segment::Field(key),
         WarningSeg::Row(index) => Segment::Index(*index),
     });
-    let path = steps.fold(Path::action(id), |path, step| path.child(step));
+    let path = Path::action(id).join(steps);
     (path, warning.unknown.to_string())
 }
 

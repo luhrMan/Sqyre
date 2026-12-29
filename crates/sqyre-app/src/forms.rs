@@ -49,9 +49,7 @@ impl SqyreApp {
         self.sync_names();
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
-        let form = ACTION_FORM
-            .iter()
-            .fold(Path::root(), |at, segment| at.child(*segment));
+        let form = Path::root().join(ACTION_FORM.iter().copied());
         let edited = self.macros.edited_action();
         let edited = edited.map(|action| Path::action(action.id));
         self.core

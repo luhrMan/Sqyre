@@ -136,7 +136,7 @@ impl SettingsPage {
         let Some(section) = section_holding(path) else {
             return;
         };
-        let key = field_key(path);
+        let key = path.first_field();
         self.clear_query();
         self.show(&core.platform, section);
         let advanced = path.has_named("advanced")
@@ -326,14 +326,6 @@ pub(crate) fn open_panel(core: &mut Core, side: SidePanel) {
     }
 }
 
-/// The first field key on `path`, if it names one.
-fn field_key(path: &Path) -> Option<&str> {
-    path.segments().iter().find_map(|segment| match segment {
-        Segment::Field(key) => Some(*key),
-        _ => None,
-    })
-}
-
 /// The settings section that holds the problem at `path`.
 pub(crate) fn section_holding(path: &Path) -> Option<SettingsSection> {
     let named = path
@@ -345,10 +337,10 @@ pub(crate) fn section_holding(path: &Path) -> Option<SettingsSection> {
             _ => None,
         });
     named.or_else(|| {
-        let key = field_key(path)?;
+        let key = path.first_field()?;
         match key {
             "reload" => Some(SettingsSection::Data),
-            "panic-save" | "panic-off" | "panic-key" => Some(SettingsSection::General),
+            "panic-save" | "panic-off" | "panic_key" => Some(SettingsSection::General),
             key => SettingsSection::ALL
                 .iter()
                 .copied()
@@ -387,7 +379,7 @@ pub(crate) fn sync_problems(core: &mut Core) {
         .unusable_rows()
         .iter()
         .filter_map(|row| {
-            let (key, inner) = row.keys.split_first()?;
+            let key = row.keys.first()?;
             let section = match row.group {
                 "runtime" => SettingsSection::General,
                 "ui" => SettingsSection::Appearance,
@@ -402,11 +394,7 @@ pub(crate) fn sync_problems(core: &mut Core) {
             // The walk's path: a segment per key. The panic key, which has
             // no spec, is at its own.
             let panel = Path::named("page").child(Segment::Named(panel));
-            let path = inner
-                .iter()
-                .fold(panel.child(Segment::Field(key)), |path, key| {
-                    path.child(Segment::Field(key))
-                });
+            let path = panel.join(row.keys.iter().map(|key| Segment::Field(key)));
             Some((path, row.message.clone()))
         })
         .collect();

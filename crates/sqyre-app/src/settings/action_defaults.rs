@@ -14,10 +14,7 @@ use crate::view::settings::{has_default_fields, DefaultFormView, DefaultRow, Set
 
 /// Where the form's problems are reported.
 fn form_path() -> Path {
-    ACTION_FORM
-        .iter()
-        .cloned()
-        .fold(Path::root(), |path, segment| path.child(segment))
+    Path::root().join(ACTION_FORM.iter().copied())
 }
 
 /// `action` as the settings keep it, when it loads again.

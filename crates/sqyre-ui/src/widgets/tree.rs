@@ -1425,7 +1425,7 @@ pub(crate) fn tree_view(
         ..Default::default()
     };
     if let Some(cue) = rest.cx.problem_cue() {
-        if !cue.has_any_field() {
+        if cue.first_field().is_none() {
             if let Some(target) = TreeNode::at(&cue) {
                 if shown.iter().any(|&index| shell_rows[index].id == target) {
                     rest.cx.cue_arrived();

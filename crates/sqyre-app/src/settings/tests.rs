@@ -119,6 +119,20 @@ fn unknown_panic_key_row_says_so() {
         harness.has_label_contains("Unknown key \"nonsensekey\""),
         "the panic key row shows why it cannot be used"
     );
+    // From another section, and another page, the status line goes to it.
+    for from in ["Sound", "Macros"] {
+        harness.click_label(from);
+        harness.run_steps(2);
+        let status = harness.rects_containing("problem(s): ");
+        let status = status.first().expect("the status line names it");
+        harness.click_at([status[0] + 20.0, (status[1] + status[3]) / 2.0]);
+        harness.run_steps(3);
+        assert_eq!(harness.state().page, PageKind::Settings, "{from}");
+        assert!(
+            harness.has_label("Record key"),
+            "{from}: the panic key shows"
+        );
+    }
 }
 
 /// The Settings page: sections left, basic centre, advanced

@@ -207,9 +207,6 @@ impl DataPage {
                 self.lists.clear_program_search();
                 self.rebuild_programs(core);
             }
-        } else if path.last_index().is_some() && !self.lists.shows_broken_program() {
-            self.lists.clear_program_search();
-            self.rebuild_programs(core);
         }
         if path.segments().len() > 1 && !self.lists.shows_entity(path) {
             self.lists.clear_entity_search(self.tab);

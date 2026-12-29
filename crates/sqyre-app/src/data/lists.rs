@@ -85,14 +85,6 @@ impl Lists {
             .any(|row| matches!(row, ProgramListRow::Loaded { id: of, .. } if *of == id))
     }
 
-    /// Whether the program list shows a broken program.
-    pub(super) fn shows_broken_program(&self) -> bool {
-        self.open
-            .programs
-            .iter()
-            .any(|row| matches!(row, ProgramListRow::Broken { .. }))
-    }
-
     /// Drop the program search, so a row it hid can show.
     pub(super) fn clear_program_search(&mut self) {
         self.program_query.clear();
