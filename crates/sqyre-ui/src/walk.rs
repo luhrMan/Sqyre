@@ -23,6 +23,7 @@ use crate::view::{RefOption, ShowCx};
 use crate::widgets;
 use crate::widgets::coord::{area_preview, AreaCanvas, AreaGeometry};
 use crate::widgets::icon::{glyph, ActionIconSpec};
+use crate::widgets::stripe::RowCount;
 
 impl ShowCx<'_> {
     /// Render a saved value's fields as a form, editing it in place.
@@ -651,6 +652,7 @@ fn show_field(cx: &mut ShowCx<'_>, value: &mut dyn Visit, shown: Shown) {
 fn card(cx: &mut ShowCx<'_>, f: impl FnOnce(&mut ShowCx<'_>)) {
     let path = cx.path().clone();
     let (ui, mut rest) = cx.split();
+    rest.rows = RowCount::start();
     widgets::card::card(ui, rest.theme, |ui| {
         f(&mut rest.at(ui, path));
     });
@@ -731,8 +733,19 @@ fn field_mark(row: &mut ShowCx<'_>, text: &str, help: &str) -> String {
 
 /// A field's icon, and its name where the form shows names, then
 /// `contents`: more than one pair, or a pair with more after it. The
-/// problem mark stands beside the icon.
+/// problem mark stands beside the icon. It is one row of the form.
 fn led<R>(
+    cx: &mut ShowCx<'_>,
+    label: &str,
+    help: &str,
+    problem: Option<&ProblemMark>,
+    contents: impl FnOnce(&mut ShowCx<'_>) -> R,
+) -> R {
+    cx.row(|cx| led_line(cx, label, help, problem, contents))
+}
+
+/// What [`led`] shows, on its row.
+fn led_line<R>(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
@@ -847,14 +860,14 @@ fn generic_edit(
         FieldMut::Keys(value) => led(cx, spec.label, spec.help, problem, |cx| {
             at_right_end(cx, |cx| key_list_edit(cx, spec, value))
         }),
-        FieldMut::ItemRefs(value) => {
+        FieldMut::ItemRefs(value) => cx.row(|cx| {
             let added = form_pair(cx, spec.label, spec.help, problem, |cx| {
                 item_entry(cx, spec, value)
             });
             // Under the name too: the grid has the form's whole width.
             let groups = cx.split().1.cx.target_groups();
             added | held_items(cx, &groups, value)
-        }
+        }),
         field @ (FieldMut::Rows(_) | FieldMut::Keyed(_) | FieldMut::Action(_)) => {
             // Its entries are forms: under a name they have the width.
             if cx.names == FieldNames::IconOnly {
@@ -970,7 +983,7 @@ fn named<R>(
     contents: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
     if cx.names == FieldNames::IconOnly {
-        return at_right_end(cx, contents);
+        return cx.row(|cx| at_right_end(cx, contents));
     }
     led(cx, label, help, None, |cx| at_right_end(cx, contents))
 }
@@ -1025,17 +1038,19 @@ fn edit_field(
     let changed = match (field, cells_geometry) {
         (FieldMut::Area(value), Some(geometry)) => {
             let program = area_program(value);
-            let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
-                form_pair(cx, spec.label, spec.help, problem.as_ref(), |row| {
-                    coord_edit(row, spec, &value.to_wire(), program, |wire| {
-                        *value = CoordRef::parse(wire);
+            cx.row(|cx| {
+                let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
+                    form_pair(cx, spec.label, spec.help, problem.as_ref(), |row| {
+                        coord_edit(row, spec, &value.to_wire(), program, |wire| {
+                            *value = CoordRef::parse(wire);
+                        })
                     })
-                })
-            });
-            changed |= scoped(cx, Segment::Field(spec.key), |cx| {
-                cells_edit(cx, value, &geometry)
-            });
-            changed
+                });
+                changed |= scoped(cx, Segment::Field(spec.key), |cx| {
+                    cells_edit(cx, value, &geometry)
+                });
+                changed
+            })
         }
         (field, None) => generic_edit(cx, spec, problem.as_ref(), field),
         (field, Some(_geometry)) => generic_edit(cx, spec, problem.as_ref(), field),
@@ -1607,7 +1622,7 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
     let mut changed = false;
     let mut remove_at = None;
     for index in 0..value.len() {
-        scoped(cx, Segment::Index(index), |cx| {
+        let entry = |cx: &mut ShowCx<'_>| {
             let path = cx.path().clone();
             let (ui, mut rest) = cx.split();
             let theme = rest.theme;
@@ -1628,7 +1643,8 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
             widgets::names::led_row(ui, line, line, remove, |ui| {
                 show_form_dyn(&mut rest.at(ui, path), value.row_mut(index));
             });
-        });
+        };
+        cx.row(|cx| scoped(cx, Segment::Index(index), entry));
     }
     if let Some(index) = remove_at {
         value.remove(index);
@@ -1640,9 +1656,11 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
 fn keyed_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn KeyedRows) -> bool {
     for index in 0..value.len() {
         let key = value.key(index);
-        cx.text(&key);
-        scoped(cx, Segment::Index(index), |cx| {
-            show_form_dyn(cx, value.row_mut(index));
+        cx.row(|cx| {
+            cx.text(&key);
+            scoped(cx, Segment::Index(index), |cx| {
+                show_form_dyn(cx, value.row_mut(index));
+            });
         });
     }
     false

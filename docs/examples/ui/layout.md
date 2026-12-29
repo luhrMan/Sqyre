@@ -49,6 +49,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A search field is the same bordered pair: the magnifier inside at the left, then the separator, the clear button inside at the right in a slot that is always reserved, so typing or clearing never resizes the field (see [lists.md](lists.md)). The search row is only as tall as that pair, and it stays that tall. In a panel too narrow for the field and the list's actions, the actions stand at the right end of a line of their own under it.
 - A row that is a text and the buttons after it, as an atlas's member, cuts the text short ([surfaces.md](surfaces.md)) before it pushes a button out of the panel.
 - Controls on one row share one vertical centre, a field's icon with its editor included. A field that shows several pairs stacks those pairs, or wraps whole pairs onto the next row; each pair on a row shares that centre.
+- **Rows are light and dark in turn.** Every other row of a form, list or tree has a dark background, across the whole width of the card, panel or popup it is in, and meets the rows above and below it. The first row of each list, of each card and of a form's fields outside cards is light, and the turn follows the rows shown. A field is one row with all it holds under its name or box, and so is an entry of a rows block. The background moves and resizes nothing; what marks a row (selected, pointed at, focused, disabled, a problem, a drop) shows over it. A grid of icons has no rows.
 
 ### Sections
 
@@ -132,6 +133,12 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
 - the one where spacing density is compact, normal, then spacious → the check and the open/closed arrow keep the one mark size
   `Test: crates/sqyre-ui/src/shell.rs::icon_marks_keep_their_size_at_every_density`
+- the one where an Image Search's form with a tag and Advanced open is narrow, then wide → the first row of each card is light and the rest alternate, the tag stands in its field's row, and each dark row reaches both sides of the panel  
+  `Test: crates/sqyre-ui/src/test.rs::a_forms_rows_are_striped_card_by_card`
+- the one where rows of unlike heights are shown at each density, with two accents → every other one is dark, up to halfway to its neighbours, and all stand where they would without  
+  `Test: crates/sqyre-ui/src/widgets/stripe.rs::every_other_row_is_striped_where_it_stood`
+- the one where the accent is gold, blue or white → a dark row stands off a light one, in a card too, its text reads on it, and a selected one still stands out  
+  `Test: crates/sqyre-theme/src/palette.rs::striped_rows_stand_apart_and_read`
 - the one where a form's editor rows are measured → the pairs that begin two sections start at the same x, each field's icon stands before its pair, and the icon shares its editor's vertical centre
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
 - the one where every action's and program entity's form, its choices at their widest, is shown in panels from 200 to 1200 wide → each value has a line of its own, all start at one x, end at one x at the form's right edge and are no wider than the widest editor's pair, their texts, choices and numbers start equally far in, and nothing leaves the panel or reaches into another

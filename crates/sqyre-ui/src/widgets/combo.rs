@@ -203,8 +203,9 @@ fn option_rows<T>(
     mut row: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
 ) -> Option<usize> {
     let mut clicked = None;
-    for (index, option) in (first..).zip(options) {
-        let shown = row(ui, option);
+    for (line, option) in options.iter().enumerate() {
+        let index = first + line;
+        let shown = super::stripe::striped(ui, line, |ui| row(ui, option));
         highlight.mark(ui, index, &shown);
         if shown.clicked() {
             clicked = Some(index);
@@ -716,7 +717,9 @@ fn completion_menu(
             let height = (row * super::palette::VISIBLE_ROWS as f32).min(ui.available_height());
             surface::scroll_within(ui, height, |ui| {
                 for (index, name) in suggestions.iter().enumerate() {
-                    let row = super::list::list_row_response(ui, name, index == selected);
+                    let row = super::stripe::striped(ui, index, |ui| {
+                        super::list::list_row_response(ui, name, index == selected)
+                    });
                     if index == selected && step.is_some() {
                         row.scroll_to_me(None);
                     }

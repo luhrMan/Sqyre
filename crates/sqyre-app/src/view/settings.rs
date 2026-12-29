@@ -634,11 +634,10 @@ impl View for PermissionsView<'_> {
                     continue;
                 }
                 cx.group_heading(section.title());
-                for (index, view) in self.rows.iter().enumerate() {
+                let rows = self.rows.iter().enumerate();
+                let rows = rows.filter(|(_, view)| view.row.section == section && shown(view.row));
+                let show = |cx: &mut ShowCx<'_>, index: usize, view: &PermissionRowView<'_>| {
                     let row = view.row;
-                    if row.section != section || !shown(row) {
-                        continue;
-                    }
                     cx.text(&format!("{} — {}", row.title, row.status.label()));
                     cx.text(&row.summary);
                     if let Some(detail) = &row.detail {
@@ -681,7 +680,12 @@ impl View for PermissionsView<'_> {
                             }
                         }
                     });
-                }
+                };
+                cx.list(|cx| {
+                    for (index, view) in rows {
+                        cx.row(|cx| show(cx, index, view));
+                    }
+                });
             }
         });
     }

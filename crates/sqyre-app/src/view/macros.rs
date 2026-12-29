@@ -633,26 +633,32 @@ impl View for VariablesCenterView<'_> {
         if self.declared.is_empty() {
             cx.text("No declared variables");
         }
-        for row in self.declared {
-            let label = format!("{}: {}", row.name, row.kind_label);
-            let selected = Some(row.id) == self.selected;
-            if cx.marked_row(row.problem.as_ref(), |cx| {
-                cx.selectable_row(&label, selected)
-            }) {
-                cx.intent(Intent::Select(variable_path(row.id)));
+        cx.list(|cx| {
+            for row in self.declared {
+                let label = format!("{}: {}", row.name, row.kind_label);
+                let selected = Some(row.id) == self.selected;
+                if cx.marked_row(row.problem.as_ref(), |cx| {
+                    cx.selectable_row(&label, selected)
+                }) {
+                    cx.intent(Intent::Select(variable_path(row.id)));
+                }
             }
-        }
+        });
         cx.text("Runtime");
         if self.runtime.is_empty() {
             cx.text("No runtime variables");
         }
-        for (name, value) in self.runtime {
-            cx.variable_line("", name, &format!("= {value}"));
-        }
+        cx.list(|cx| {
+            for (name, value) in self.runtime {
+                cx.row(|cx| cx.variable_line("", name, &format!("= {value}")));
+            }
+        });
         cx.text("Built-ins");
-        for (name, description) in self.builtins {
-            cx.variable_line("", name, &format!("— {description}"));
-        }
+        cx.list(|cx| {
+            for (name, description) in self.builtins {
+                cx.row(|cx| cx.variable_line("", name, &format!("— {description}")));
+            }
+        });
     }
 }
 

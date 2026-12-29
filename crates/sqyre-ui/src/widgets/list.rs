@@ -32,20 +32,23 @@ pub(crate) fn scroll_at_edge<R>(
     let padding = crate::layout::container_padding(ui);
     let bottom = crate::layout::padding_below_at_container_bottom(ui);
     let mut room = ui.available_rect_before_wrap();
+    room.min.x -= f32::from(padding.left);
     room.max.x += f32::from(padding.right);
     room.max.y += f32::from(bottom);
     let mut wide = ui.new_child(egui::UiBuilder::new().max_rect(room));
     let area = area
         .scroll_source(ScrollSource::ALL)
         .content_margin(egui::Margin {
+            left: padding.left,
             right: padding.right,
+            top: 0,
             bottom,
-            ..egui::Margin::ZERO
         });
     let output = show(&mut wide, area);
     // The container pads its content itself: counting the padding again
     // would widen one that sizes to what it holds.
     let mut used = wide.min_rect();
+    used.min.x += f32::from(padding.left);
     used.max.x -= f32::from(padding.right);
     used.max.y -= f32::from(bottom);
     ui.advance_cursor_after_rect(used);
@@ -104,13 +107,7 @@ pub(crate) fn scroll_horizontal<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui
     .inner
 }
 
-/// One selectable list row. Returns whether it was clicked.
-pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
-    list_row_response(ui, label, selected).clicked()
-}
-
-/// [`list_row`] with its response, for callers that hover-anchor
-/// a tooltip to the row.
+/// One selectable list row.
 pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     list_row_icon_response(ui, label, selected, None, None)
 }
@@ -331,8 +328,10 @@ fn sort_menu(ui: &mut egui::Ui, list: &str, sort: &mut dyn WireEnum) -> bool {
     surface::Surface::menu(id, &magnifier).show(ui, |ui| {
         let labels = sort.choices().iter().map(|choice| choice.label);
         super::combo::keep_width(ui, super::choice_width(ui, labels));
-        for choice in sort.choices() {
-            if list_row(ui, choice.label, choice.wire == sort.wire()) {
+        for (index, choice) in sort.choices().iter().enumerate() {
+            let current = choice.wire == sort.wire();
+            let row = |ui: &mut egui::Ui| list_row_response(ui, choice.label, current);
+            if super::stripe::striped(ui, index, row).clicked() {
                 picked = Some(choice.wire);
                 ui.close();
             }

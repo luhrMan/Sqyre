@@ -9,6 +9,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Rows
 
 - A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A macro's row and its action tree know the same saved problems, errors and unknown variables alike, whichever macro is selected; only the tree also knows what the open form's unsaved edits bring. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
+- Rows are light and dark in turn ([layout.md](layout.md#form-alignment)), in pickers, menus of suggestions and the action tree too. Sorting, filtering, and opening or closing a row or group keeps the turn over the rows left, whatever their level.
 - **One mark for a problem.** A problem is marked once in the lists, trees and forms on show, at the place nearest to it: its field, else its action's or entity's row, else the outermost closed row that hides that one, else the macro's or program's list row, else the outermost closed group around that. A place is hidden while its row, group, Advanced group, panel, view, tab or page is closed or a search leaves it out, and not while it is only scrolled away. A macro in several groups is marked in the first that shows it. An item's cell has no mark, so its program's row has it. The status line sums up every problem all the same ([shell.md](shell.md)).
 - A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
 - The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows its icon variants, as any tooltip shows images. A cell selects, and opens its row menu, as a row does. The icon variants in an item's form are such a grid too, as tall as its cells, each cell showing its own image.
@@ -66,6 +67,10 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
   `Test: crates/sqyre-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
+- the one where a picker's three options are sorted Z to A, then searched → the rows shown stay light and dark in turn, inside the popup  
+  `Test: crates/sqyre-ui/src/test.rs::a_pickers_rows_stay_striped_when_sorted_and_searched`
+- the one where a nested action tree's Else is closed, then the grouped macro list is searched → the rows shown stay light and dark in turn, whatever their level  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_are_striped_as_they_show`
 - the one where Farm and one of its actions each have a problem → the action's row has the one and Farm's list row only the other, each tooltip saying its reason
   `Test: crates/sqyre-app/src/tests.rs::a_problem_marks_the_nearest_row_that_shows`
 - the one where a Wait inside an Image Search has a problem and the Image Search's row is closed → that row is marked, and no longer once it is open again

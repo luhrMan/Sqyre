@@ -633,15 +633,8 @@ mod tests {
             let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
                 save_button(ui, &theme, &icon, "Save", enabled, "");
             });
-            let mut rings = Vec::new();
-            for clipped in &output.shapes {
-                if let egui::Shape::Vec(shapes) = &clipped.shape {
-                    rings.extend(shapes.iter().filter_map(|shape| match shape {
-                        egui::Shape::Rect(ring) => Some(ring.fill),
-                        _ => None,
-                    }));
-                }
-            }
+            let fills = crate::test::fills(&output.shapes).into_iter();
+            let rings: Vec<_> = fills.map(|(_, fill)| fill).collect();
             output.drop_without_applying_deltas();
             rings
         };

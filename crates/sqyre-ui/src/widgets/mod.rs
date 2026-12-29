@@ -28,6 +28,7 @@ pub mod pill;
 pub(crate) mod place_tip;
 pub(crate) mod problem_mark;
 pub mod spinner;
+pub(crate) mod stripe;
 pub(crate) mod temp;
 pub mod text_edit;
 pub mod texture;
