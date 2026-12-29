@@ -313,12 +313,13 @@ coverage: ## llvm-cov nextest -> HTML + lcov + summary.json (install: cargo-llvm
 coverage-now:
 	$(call require-cargo-tool,llvm-cov,rustup component add llvm-tools-preview)
 	@mkdir -p $(TARGET_DIR)/coverage
-	$(CARGO) llvm-cov clean --workspace
+	# Keep the instrumented sqyre-* builds; only last run's counters would mix in.
+	$(CARGO) llvm-cov clean --profraw-only
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
-		$(CARGO) llvm-cov nextest --workspace --no-report $(CARGO_FLAGS); \
+		$(CARGO) llvm-cov nextest --workspace --no-clean --no-report $(CARGO_FLAGS); \
 	else \
 		echo "cargo-nextest not found; falling back to cargo llvm-cov (cargo test)"; \
-		$(CARGO) llvm-cov --workspace --no-report $(CARGO_FLAGS); \
+		$(CARGO) llvm-cov --workspace --no-clean --no-report $(CARGO_FLAGS); \
 	fi
 	$(CARGO) llvm-cov report --html --output-dir $(TARGET_DIR)/coverage
 	$(CARGO) llvm-cov report --lcov --output-path $(TARGET_DIR)/coverage/lcov.info

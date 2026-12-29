@@ -24,6 +24,7 @@
   },
   "containerEnv": {
     "CARGO_HOME": "/home/vscode/.cargo",
+    "PATH": "/home/vscode/.cargo/bin:/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "RUSTUP_HOME": "/usr/local/rustup",
     "RUSTC_WRAPPER": "/usr/local/bin/sccache",
     "SCCACHE_DIR": "/sccache",

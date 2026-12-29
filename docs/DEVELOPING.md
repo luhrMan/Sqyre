@@ -73,7 +73,7 @@ Build caches (all gitignored):
 
 | Path | Role |
 |------|------|
-| `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Trimmed by `make clean-sweep`. |
+| `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Coverage builds live in `target/llvm-cov-target/`. Trimmed by `make clean-sweep`. |
 | `.cargo-home/` | Optional workspace-local cargo/rustup install |
 | `.cache/cargo/` | Cargo registry/git cache used by CI and `make windows` |
 | Dev container volume `sqyre-sccache` | Compiled dependencies, shared by all worktrees and both devcontainers (up to 20 GB) |
@@ -260,11 +260,11 @@ Headless CI uses Null* backends / stub hotkeys where hooks are unavailable.
 
 ### Coverage
 
-`make coverage` instruments the full workspace (nextest when available), runs tests once, and writes HTML + LCOV + JSON under `target/coverage/` with **no** percentage gate. Requires `cargo-llvm-cov` and `llvm-tools-preview` (preinstalled in the dev container). CI uses this instead of a separate `make test` so the suite is not compiled twice. Normal local `make test` does **not** need these tools.
+`make coverage` instruments the full workspace (nextest when available), runs tests once, and writes HTML + LCOV + JSON under `target/coverage/` with **no** percentage gate. Requires `cargo-llvm-cov` and `llvm-tools-preview` (preinstalled in the dev container). CI uses this instead of a separate `make test` so the suite is not compiled twice. Normal local `make test` does **not** need these tools. Instrumented `sqyre-*` builds stay in `target/llvm-cov-target/` between runs; each run only clears the previous `.profraw` counters.
 
 `make coverage-floors` fails when line coverage drops below the floors in [`scripts/coverage-floors.json`](../scripts/coverage-floors.json). It leaves out code only tests compile, found by following each crate's `mod` declarations and `#[cfg(test)]` items, not by file name.
 
-The file lists whole crates (paths like `/sqyre-domain/`) and single modules, including the OS-neutral modules of `sqyre-capture`, `sqyre-input`, `sqyre-vision` and `sqyre-overlay`. OS-specific code is **not** gated. By default floors run a smaller instrumented pass over the crates it lists. After `make coverage`, pass `COVERAGE_REPORT_LCOV=target/coverage/lcov.info` to reuse that report (no second instrumented build) — CI does this. Set `COVERAGE_FLOORS=1` when running `make coverage` to run the floor check automatically after the report.
+The file lists whole crates (paths like `/sqyre-domain/`) and single modules, including the OS-neutral modules of `sqyre-capture`, `sqyre-input`, `sqyre-vision` and `sqyre-overlay`. OS-specific code is **not** gated. By default floors reuse `target/coverage/lcov.info` when that report is at least as new as the sources. Otherwise they run a smaller instrumented pass over the crates they list. `COVERAGE_REPORT_LCOV` still names a report to reuse. CI passes the report from the same job's `make coverage`. Set `COVERAGE_FLOORS=1` when running `make coverage` to run the floor check automatically after the report.
 
 ### Audit scenes
 

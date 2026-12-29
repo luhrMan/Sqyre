@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-use crate::files::{name, FileContext, FileError};
+use crate::files::{modified, name, FileContext, FileError};
 
 /// Deletes what is superseded in each target directory, or only lists it.
 pub(crate) fn run(targets: &[&str], dry_run: bool) -> Result<bool, FileError> {
@@ -215,11 +215,6 @@ fn existing<T>(path: &Path, result: io::Result<T>) -> Result<Option<T>, FileErro
         Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error).during("read", path),
     }
-}
-
-fn modified(path: &Path) -> Result<Option<SystemTime>, FileError> {
-    let time = std::fs::symlink_metadata(path).and_then(|data| data.modified());
-    existing(path, time)
 }
 
 /// Notes `path` if it is a file of `build/<crate>/<hash>/` that tells builds

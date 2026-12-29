@@ -15,7 +15,7 @@ From a host shell, in the main checkout or a worktree:
 .devcontainer/run make check
 ```
 
-- It runs the command in the checkout it belongs to, so call the copy in your own worktree. Each checkout has its own `target/`: do not set `CARGO_TARGET_DIR`.
+- It runs the command in the checkout it belongs to, so call the copy in your own worktree. Each checkout has its own `target/`: do not set `CARGO_TARGET_DIR`. If the environment already points it at `cursor-sandbox-cache`, unset it so cargo uses that checkout's `target/`.
 - `.devcontainer/run --android` for `make android-check` and `make android`; the desktop image has no NDK.
 - It says there is no devcontainer, or that it needs a rebuild → ask the user; do not build on the host or start a container of your own.
 - Tool missing in the container → add it to `.devcontainer/Dockerfile`; do not install it on the host.
@@ -25,7 +25,7 @@ From a host shell, in the main checkout or a worktree:
 ## Several agents at once
 
 - One writer per checkout. Take a free worktree of `.claude/worktrees/agent-1` to `agent-3`, unless your tool already gave you one: [`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Agent worktrees.
-- While working, check only the crate you change (`cargo check -p`, `cargo nextest run -p`); run the full gates once, at the end.
+- While working, check only the crate you change (`cargo check -p`, `cargo nextest run -p`); run the full gates once, at the end. Those `cargo` commands must use the checkout `target/`, not a sandbox `CARGO_TARGET_DIR`.
 - `make check`, `test`, `test-windows`, `coverage` and `coverage-floors` wait for each other over all worktrees. Run them in the background, with the output in a file, and read only the errors.
 
 ## Done
