@@ -116,6 +116,22 @@ impl Path {
             .any(|segment| matches!(segment, Segment::Field(field) if *field == name))
     }
 
+    /// Whether any step of this path is a field.
+    pub fn has_any_field(&self) -> bool {
+        self.segments
+            .iter()
+            .any(|segment| matches!(segment, Segment::Field(_)))
+    }
+
+    /// This path without its field steps: what holds a problem at a field.
+    pub fn without_fields(&self) -> Self {
+        self.segments
+            .iter()
+            .copied()
+            .take_while(|segment| !matches!(segment, Segment::Field(_)))
+            .fold(Self::root(), |at, segment| at.child(segment))
+    }
+
     /// Whether any step of this path is the fixed place `name`.
     pub fn has_named(&self, name: &str) -> bool {
         self.segments
@@ -171,7 +187,12 @@ mod tests {
             .child(Segment::Index(2))
             .child(Segment::Field("record"));
         assert!(path.has_field("rows") && path.has_field("record"));
+        assert!(path.has_any_field());
         assert!(!path.has_field("form"), "a place is not a field");
+        assert_eq!(
+            path.without_fields(),
+            Path::named("form").child(Segment::Action(action))
+        );
         assert!(path.has_named("form") && !path.has_named("rows"));
         assert_eq!(path.last_index(), Some(2), "the innermost entry");
         assert_eq!(path.action_id(), Some(action));

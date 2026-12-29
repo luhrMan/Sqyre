@@ -92,6 +92,22 @@ impl Library {
         self.macros.get(key)
     }
 
+    /// The macro whose tree holds action `id`.
+    pub fn action_macro(&self, id: EntityId<kind::Action>) -> Option<EntityId<kind::Macro>> {
+        self.macros
+            .iter()
+            .find(|(_, m)| m.root.contains_id(id))
+            .and_then(|(name, _)| self.macros.id(name.key()))
+    }
+
+    /// The macro declaring variable `id`.
+    pub fn variable_macro(&self, id: EntityId<kind::Variable>) -> Option<EntityId<kind::Macro>> {
+        self.macros
+            .iter()
+            .find(|(_, m)| m.variable_decls.by_id(id).is_some())
+            .and_then(|(name, _)| self.macros.id(name.key()))
+    }
+
     /// The macro entries that did not load, in the order written.
     pub fn broken_macros(&self) -> &[BrokenEntry<kind::Macro>] {
         &self.broken_macros

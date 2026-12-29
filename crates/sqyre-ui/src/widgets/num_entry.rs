@@ -48,7 +48,7 @@ pub(crate) fn number<N: Numeric>(
             theme, textures, ..
         },
     ) = cx.split();
-    crate::layout::centred_row(ui, |ui| {
+    let (changed, entry) = crate::layout::centred_row(ui, |ui| {
         // The field's pair is the box, so the value rests bare in it.
         let rest = &mut ui.visuals_mut().widgets.inactive;
         rest.weak_bg_fill = egui::Color32::TRANSPARENT;
@@ -79,8 +79,10 @@ pub(crate) fn number<N: Numeric>(
             let next = value.to_f64() + delta * step;
             *value = N::from_f64(next.clamp(*bounds.start(), *bounds.end()));
         }
-        entry.changed() || delta != 0.0
-    })
+        (entry.changed() || delta != 0.0, entry)
+    });
+    cx.offer_focus(&entry);
+    changed
 }
 
 /// The room the split S takes after the number.
@@ -163,7 +165,9 @@ pub(crate) fn optional<T>(
 ) -> bool {
     cx.horizontal(|row| {
         let mut on = value.is_some();
-        let toggled = super::checkbox::checkbox(row.ui(), "", &mut on, label);
+        let response = super::checkbox::checkbox_response(row.ui(), "", &mut on, label);
+        row.offer_focus(&response);
+        let toggled = response.changed();
         if toggled {
             *value = on.then_some(first);
         }

@@ -8,7 +8,8 @@
 //!
 //! What a button *does* tints its icon ([`ButtonKind`]): a
 //! delete/clear paints danger red, an add/create paints the
-//! palette's success green, everything else the text colour.
+//! palette's success green, a problem mark paints danger red
+//! or warning orange, everything else the text colour.
 //! Save and Run are their own widgets: Save's icon is yellow
 //! while there is something to save, and Run's is green while
 //! it can be pressed. The tint is part of the one widget, so
@@ -20,9 +21,9 @@ use super::drawn::{Pen, Points};
 use super::icon::{paint, ActionIconSpec};
 use super::texture::{TextureKey, TextureStore};
 
-/// What a button does to saved or draft data, as its tint
-/// (`layout.md`): red destroys or clears, green adds or
-/// creates, neutral everything else (run, save, cancel,
+/// What a button does, as its tint (`layout.md`): red destroys
+/// or clears, or marks an error; green adds or creates; orange
+/// marks a warning; neutral everything else (run, save, cancel,
 /// navigate, edit). The caller picks the kind; the widget
 /// picks the colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +34,8 @@ pub enum ButtonKind {
     Danger,
     /// New, add, create: success green.
     Create,
+    /// A warning: the palette's warning orange.
+    Warning,
 }
 
 impl ButtonKind {
@@ -41,6 +44,7 @@ impl ButtonKind {
             Self::Neutral => ui.visuals().text_color(),
             Self::Danger => ui.visuals().error_fg_color,
             Self::Create => crate::shell::to_egui_color(theme.palette().success),
+            Self::Warning => crate::shell::to_egui_color(theme.palette().warning),
         }
     }
 }
@@ -73,12 +77,12 @@ pub(crate) fn icon_button_tipped(
     theme: &Theme,
     enabled: bool,
     tip: &str,
-) -> bool {
+) -> egui::Response {
     let icon = RowIcon::Spec(icon.clone());
     let color = kind.color(ui, theme);
     let response = icon_row(ui, icon, label, enabled, false, color);
     finish_tip(ui, &response, tip, enabled, "");
-    response.clicked()
+    response
 }
 
 /// An icon-only button tinted by what it does, with an enabled
@@ -556,7 +560,12 @@ mod tests {
                 RowIcon::Spec(ActionIconSpec::MouseDrag),
                 RowIcon::Spec(ActionIconSpec::PanelLeft),
             ] {
-                for kind in [ButtonKind::Neutral, ButtonKind::Danger, ButtonKind::Create] {
+                for kind in [
+                    ButtonKind::Neutral,
+                    ButtonKind::Danger,
+                    ButtonKind::Create,
+                    ButtonKind::Warning,
+                ] {
                     let response = icon_row(
                         ui,
                         match &icon {
@@ -715,18 +724,31 @@ mod tests {
         let theme = Theme::brand();
         let mut colors = Vec::new();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            for kind in [ButtonKind::Neutral, ButtonKind::Danger, ButtonKind::Create] {
+            for kind in [
+                ButtonKind::Neutral,
+                ButtonKind::Danger,
+                ButtonKind::Create,
+                ButtonKind::Warning,
+            ] {
                 colors.push(kind.color(ui, &theme));
             }
         })
         .drop_without_applying_deltas();
         assert_ne!(colors[0], colors[1], "danger differs from neutral");
         assert_ne!(colors[0], colors[2], "create differs from neutral");
+        assert_ne!(colors[0], colors[3], "warning differs from neutral");
         assert_ne!(colors[1], colors[2], "danger differs from create");
+        assert_ne!(colors[1], colors[3], "danger differs from warning");
+        assert_ne!(colors[2], colors[3], "create differs from warning");
         assert_eq!(
             colors[2],
             crate::shell::to_egui_color(theme.palette().success),
             "create is the palette's success green"
+        );
+        assert_eq!(
+            colors[3],
+            crate::shell::to_egui_color(theme.palette().warning),
+            "warning is the palette's warning orange"
         );
     }
 }

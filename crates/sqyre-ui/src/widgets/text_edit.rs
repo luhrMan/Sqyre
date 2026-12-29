@@ -13,7 +13,7 @@ use crate::shell::to_egui_color;
 /// Edit `value` in one line, in a box of its own. `label` names the
 /// entry for assistive tech; the visible label is drawn by the
 /// caller. A field's editor stands frameless in its pair instead
-/// ([`singleline_bounded_frameless`]).
+/// ([`singleline_bounded_frameless_response`]).
 pub(crate) fn singleline_response(
     ui: &mut egui::Ui,
     label: &str,
@@ -26,14 +26,15 @@ pub(crate) fn singleline_response(
 /// pair ([`super::pair_frame`]): it fills its
 /// allocation minus the `reserve` for its trailing icons, and
 /// the pair's frame owns the fill and stroke, so the editor paints
-/// none of its own.
-pub(crate) fn singleline_bounded_frameless(
+/// none of its own. Returns the response so a GoTo can put the
+/// keyboard in it.
+pub(crate) fn singleline_bounded_frameless_response(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
     reserve: f32,
-) -> bool {
-    singleline_sized(ui, label, value, reserve, None, None, false).changed()
+) -> egui::Response {
+    singleline_sized(ui, label, value, reserve, None, None, false)
 }
 
 /// What happened to a one-line entry this frame.
@@ -45,7 +46,7 @@ pub struct TextEntry {
     pub submitted: bool,
 }
 
-/// [`singleline_bounded_frameless`], also telling when Enter
+/// [`singleline_bounded_frameless_response`], also telling when Enter
 /// submits the text. With `take_keys` it takes the keyboard, all its text
 /// selected, and scrolls into view.
 pub(crate) fn singleline_bounded_frameless_entry(
@@ -74,7 +75,7 @@ pub(crate) struct Variables<'a> {
     pub theme: &'a Theme,
 }
 
-/// [`singleline_bounded_frameless`] whose `{variable}` references are
+/// [`singleline_bounded_frameless_response`] whose `{variable}` references are
 /// chips, offering the known ones after a `{`. Picking one changes it.
 pub(crate) fn singleline_bounded_frameless_with_var_completion(
     ui: &mut egui::Ui,
@@ -112,7 +113,7 @@ pub(crate) fn list_entry<T: PartialEq>(
     offers: Offers<'_>,
     parse: impl Fn(&str) -> Option<T>,
     same: impl Fn(&T, &T) -> bool,
-) -> bool {
+) -> (bool, egui::Response) {
     let id = ui.next_auto_id().with("list-entry");
     let mut text: String = temp_state(ui.ctx(), id);
     let response = singleline_sized(ui, label, &mut text, 0.0, Some(hint), None, false);
@@ -150,7 +151,7 @@ pub(crate) fn list_entry<T: PartialEq>(
         response.request_focus();
     }
     set_temp_state(ui.ctx(), id, unfinished);
-    changed
+    (changed, response)
 }
 
 /// A frameless single-line editor returning its response, for a
@@ -454,7 +455,7 @@ mod tests {
         let paired = window_widths(|ui, v| {
             super::super::pair_frame(ui, &theme, |ui| {
                 crate::layout::centred_row(ui, |ui| {
-                    super::super::singleline_bounded_frameless(ui, "paired", v, 30.0);
+                    super::super::singleline_bounded_frameless_response(ui, "paired", v, 30.0);
                 });
             });
         });
@@ -472,7 +473,7 @@ mod tests {
                     egui::Modal::new(ui.make_persistent_id("probe-modal")).show(ui.ctx(), |ui| {
                         super::super::pair_frame(ui, &theme, |ui| {
                             crate::layout::centred_row(ui, |ui| {
-                                super::super::singleline_bounded_frameless(
+                                super::super::singleline_bounded_frameless_response(
                                     ui, "paired", &mut value, 30.0,
                                 );
                             });

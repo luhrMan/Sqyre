@@ -433,6 +433,7 @@ pub(crate) fn picker(
     width: f32,
 ) -> Option<String> {
     let button = picker_button(ui, label, current, true, width);
+    crate::view::offer_focus(rest.cx, &rest.path, &button);
     picker_of(ui, rest, &button, (label, current), options, add)
 }
 
@@ -451,6 +452,7 @@ pub(crate) fn picker_frameless(
 ) -> Option<String> {
     let room = ui.available_width() - reserve;
     let button = picker_button(ui, label, current, false, room);
+    crate::view::offer_focus(rest.cx, &rest.path, &button);
     picker_of(ui, rest, &button, (label, current), options, add)
 }
 
@@ -483,6 +485,7 @@ pub(crate) fn grid_picker<'o>(
 
     let room = ui.available_width();
     let anchor = picker_button(ui, label, "Pick\u{2026}", framed, room);
+    crate::view::offer_focus(rest.cx, &rest.path, &anchor);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
     let asked = Cell::new(None);

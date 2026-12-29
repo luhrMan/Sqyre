@@ -120,8 +120,34 @@ impl SettingsPage {
     /// page asks for, so nothing in it stays hidden.
     pub(crate) fn unhide(&mut self, path: &Path) {
         if SettingsSection::ALL.iter().any(|s| s.path() == *path) {
-            self.query.clear();
-            self.filter();
+            self.clear_query();
+        }
+    }
+
+    /// Drop the settings search, so a section or field it hid can show.
+    fn clear_query(&mut self) {
+        self.query.clear();
+        self.filter();
+    }
+
+    /// Show the section that holds the problem at `path`, and the right
+    /// panel when that problem is an advanced setting.
+    pub(crate) fn reveal_problem(&mut self, core: &mut crate::core::Core, path: &Path) {
+        let Some(section) = section_holding(path) else {
+            return;
+        };
+        let key = field_key(path);
+        self.clear_query();
+        self.show(&core.platform, section);
+        let advanced = path.has_named("advanced")
+            || key.is_some_and(|key| {
+                section
+                    .specs()
+                    .iter()
+                    .any(|spec| spec.key == key && spec.advanced)
+            });
+        if advanced || self.fills_right_panel() {
+            open_panel(core, SidePanel::Right);
         }
     }
 
@@ -298,6 +324,37 @@ pub(crate) fn open_panel(core: &mut Core, side: SidePanel) {
     if !*panel_open(&mut core.settings.value.ui, side) {
         toggle_panel(core, side);
     }
+}
+
+/// The first field key on `path`, if it names one.
+fn field_key(path: &Path) -> Option<&str> {
+    path.segments().iter().find_map(|segment| match segment {
+        Segment::Field(key) => Some(*key),
+        _ => None,
+    })
+}
+
+/// The settings section that holds the problem at `path`.
+pub(crate) fn section_holding(path: &Path) -> Option<SettingsSection> {
+    let named = path
+        .segments()
+        .iter()
+        .rev()
+        .find_map(|segment| match segment {
+            Segment::Named(name) => SettingsSection::from_path_name(name),
+            _ => None,
+        });
+    named.or_else(|| {
+        let key = field_key(path)?;
+        match key {
+            "reload" => Some(SettingsSection::Data),
+            "panic-save" | "panic-off" | "panic-key" => Some(SettingsSection::General),
+            key => SettingsSection::ALL
+                .iter()
+                .copied()
+                .find(|section| section.specs().iter().any(|spec| spec.key == key)),
+        }
+    })
 }
 
 /// Show the side panels the settings have open.

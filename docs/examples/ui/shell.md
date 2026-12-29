@@ -11,7 +11,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - The left and right panels are resizable, except on an Android screen held upright, where they slide over the middle, one at a time ([layout.md](layout.md)), and each closes and opens by its toolbar toggle or a double click on its edge, sliding either way. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
 - The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end. The second has the left panel's toggle at its left end, then a line, then the page tabs (icon buttons in the order Macros, Data Editor, Settings); at its right end, Undo, Redo, a line and the right panel's toggle, in that order.
-- The status line stands in the space between the page tabs and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)).
+- The status line stands in the space between the page tabs and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)). A click on its problem mark goes to the worst problem, then the newest of those; a click on the problem text goes to the newest problem the line names ([layout.md](layout.md)).
 - The shield opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
 
 ### Pages
@@ -202,6 +202,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::reload_clears_undo`
 - the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on the command row, and the status line on that row shows the newest problem
   `Test: crates/sqyre-app/src/tests.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
+- the one where Settings shows and the status line names a problem of Farm's Image Search, then the mark or the text is clicked → the Macros page shows Farm, that action is selected, and its form is on the right
+  `Test: crates/sqyre-app/src/tests.rs::the_status_line_goes_to_the_problem_it_names`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
 - the one where Farm runs while macro Mine is selected, on each page in turn → the shield is named Stop Farm, Ctrl/Cmd+K opens the palette, and a click on the shield stops Farm and opens nothing

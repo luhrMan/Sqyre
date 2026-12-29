@@ -376,6 +376,33 @@ impl MacroPage {
         self.list.reveal(data, id);
     }
 
+    /// Show action `id` in its macro's tree, opening what hides it.
+    pub(crate) fn reveal_action(&mut self, core: &mut Core, action: ActionId) {
+        let Some(macro_id) = core.library.handle.library().action_macro(action) else {
+            return;
+        };
+        self.show_macro(core, macro_id);
+        self.show_center(MacroCenterKind::Tree);
+        self.actions.uncover(core, macro_id, action);
+        self.actions.refresh(core, Some(macro_id));
+    }
+
+    /// Show variable `id` in its macro's Variables view.
+    pub(crate) fn reveal_variable(&mut self, core: &mut Core, variable: EntityId<kind::Variable>) {
+        let Some(macro_id) = core.library.handle.library().variable_macro(variable) else {
+            return;
+        };
+        self.show_macro(core, macro_id);
+        self.show_center(MacroCenterKind::Variables);
+        self.select_variable(variable);
+    }
+
+    /// Reveal and select macro `id` in the list.
+    fn show_macro(&mut self, core: &Core, id: MacroId) {
+        self.reveal(&core.library, id);
+        self.select_macro(core, id);
+    }
+
     /// Copy the macro at `path` and select the copy.
     pub(crate) fn duplicate(&mut self, core: &mut Core, path: &Path) {
         let copied = self.macro_at(path).and_then(|id| list::duplicate(core, id));

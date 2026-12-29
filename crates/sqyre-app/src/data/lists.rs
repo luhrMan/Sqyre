@@ -9,7 +9,7 @@ use sqyre_domain::{
     ItemTarget, ListSort, Program, ProgramEntityKind, Resolution, TagName, WireEnum,
 };
 use sqyre_persist::UiSettings;
-use sqyre_ui::{name_matches, Path, Problem, ProblemMark};
+use sqyre_ui::{name_matches, Path, Problem, ProblemMark, Segment};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
@@ -77,6 +77,39 @@ fn tab_count(program: &Program, tab: DataTab, primary: Option<Resolution>) -> Op
 }
 
 impl Lists {
+    /// Whether the program list shows program `id`.
+    pub(super) fn shows_program(&self, id: ProgramId) -> bool {
+        self.open
+            .programs
+            .iter()
+            .any(|row| matches!(row, ProgramListRow::Loaded { id: of, .. } if *of == id))
+    }
+
+    /// Whether the program list shows a broken program.
+    pub(super) fn shows_broken_program(&self) -> bool {
+        self.open
+            .programs
+            .iter()
+            .any(|row| matches!(row, ProgramListRow::Broken { .. }))
+    }
+
+    /// Drop the program search, so a row it hid can show.
+    pub(super) fn clear_program_search(&mut self) {
+        self.program_query.clear();
+    }
+
+    /// Whether the entity list shows `path`.
+    pub(super) fn shows_entity(&self, path: &Path) -> bool {
+        self.open.entities.iter().any(|row| row.path == *path)
+    }
+
+    /// Drop `tab`'s entity search, so a row it hid can show.
+    pub(super) fn clear_entity_search(&mut self, tab: DataTab) {
+        if let Some(index) = tab.entity_index() {
+            self.entity_queries[index].clear();
+        }
+    }
+
     pub(super) fn new(ui: &UiSettings) -> Self {
         Self {
             open: Open::default(),
@@ -164,14 +197,16 @@ impl Lists {
             .filter(|(name, _)| !searching || name_matches(&self.program_query, name))
             .collect();
         broken.sort();
-        loaded.extend(
-            broken
-                .into_iter()
-                .map(|(name, error)| ProgramListRow::Broken {
-                    name,
-                    problem: ProblemMark::error(&error),
-                }),
-        );
+        let first_broken = loaded.len();
+        loaded.extend(broken.into_iter().enumerate().map(|(at, (name, error))| {
+            ProgramListRow::Broken {
+                name,
+                problem: ProblemMark::error(
+                    Path::root().child(Segment::Index(first_broken + at)),
+                    &error,
+                ),
+            }
+        }));
         self.open.programs = loaded;
         self.mark_again();
     }

@@ -329,6 +329,9 @@ struct Rows {
     blocked: Option<&'static str>,
     /// Whether the pointer is on a row's grip, made in its `label_ui`.
     on_grip: std::rc::Rc<Cell<bool>>,
+    /// Whether a problem mark was clicked this frame, so the click is
+    /// not a row click (`layout.md`).
+    mark_clicked: std::rc::Rc<Cell<bool>>,
     /// Rows' stamped program icons resolved to textures for this
     /// frame, by node.
     program_icons: HashMap<TreeNode, egui::TextureId>,
@@ -406,6 +409,7 @@ impl Rows {
         let is_selected = self.selected == Some(node);
         let menu_pick = self.menu_pick.clone();
         let over_grip = self.on_grip.clone();
+        let mark_clicked = self.mark_clicked.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
         let places = row.places.clone();
@@ -489,8 +493,11 @@ impl Rows {
                     super::labeled(&name, egui::Role::Label, true, &label);
                 }
                 if let Some(problem) = &problem {
-                    let mark = super::problem_mark::problem_mark(ui, theme, problem);
+                    let mark = super::problem_mark::problem_mark(ui, theme, problem, rest.intents);
                     on_mark = mark.contains_pointer();
+                    if mark.clicked() {
+                        mark_clicked.set(true);
+                    }
                 }
             });
             let mut on_grip = false;
@@ -1336,6 +1343,7 @@ pub(crate) fn tree_view(
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
         blocked: commands.and_then(|commands| commands.blocked),
         on_grip: std::rc::Rc::new(Cell::new(false)),
+        mark_clicked: std::rc::Rc::new(Cell::new(false)),
         program_icons,
     };
     let shell_rows: Vec<ShellRow<TreeNode>> = rows
@@ -1356,8 +1364,12 @@ pub(crate) fn tree_view(
                 }),
         })
         .collect();
-    let state =
+    let mut state =
         TreeViewState::<TreeNode>::load(ui, ui.make_persistent_id(path)).unwrap_or_default();
+    if let Some(target) = rest.cx.problem_cue().as_ref().and_then(TreeNode::at) {
+        open_over(&mut state, &shell_rows, &target);
+        state.clone().store(ui, ui.make_persistent_id(path));
+    }
     let shown = visible_rows(&shell_rows, &|row| row.is_open(&state));
     view.marks = run_marks(rows, &shown, run);
     let running = run
@@ -1400,9 +1412,22 @@ pub(crate) fn tree_view(
         super::temp::set_temp_state(ui.ctx(), grip_held, view.on_grip.get());
     }
     let mut outcome = TreeOutcome {
-        selected: shell.selected,
+        selected: if view.mark_clicked.get() {
+            Vec::new()
+        } else {
+            shell.selected
+        },
         ..Default::default()
     };
+    if let Some(cue) = rest.cx.problem_cue() {
+        if !cue.has_any_field() {
+            if let Some(target) = TreeNode::at(&cue) {
+                if shown.iter().any(|&index| shell_rows[index].id == target) {
+                    rest.cx.cue_arrived();
+                }
+            }
+        }
+    }
     for action in &shell.actions {
         match action {
             TreeAction::Move(dnd) => {
@@ -1461,6 +1486,24 @@ pub(crate) fn tree_view(
     });
     outcome.nudge = move_down.filter(|_| !selected.is_empty());
     outcome
+}
+
+/// Open every closed dir that hides `target`.
+fn open_over<Id: Clone + Eq + std::hash::Hash + std::fmt::Debug>(
+    state: &mut TreeViewState<Id>,
+    rows: &[ShellRow<Id>],
+    target: &Id,
+) {
+    let Some(index) = rows.iter().position(|row| &row.id == target) else {
+        return;
+    };
+    let mut depth = rows[index].depth;
+    for row in rows[..index].iter().rev() {
+        if row.depth < depth && row.is_dir {
+            state.set_openness(row.id.clone(), true);
+            depth = row.depth;
+        }
+    }
 }
 
 fn containing_list(

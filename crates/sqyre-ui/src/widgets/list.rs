@@ -14,7 +14,7 @@ use sqyre_theme::Theme;
 use super::button::ButtonKind;
 use super::drawn::Points;
 use super::icon::{glyph, ActionIconSpec};
-use crate::intent::Command;
+use crate::intent::{Command, Intent};
 use crate::path::Path;
 use crate::surface;
 use crate::view::RowOutcome;
@@ -541,7 +541,7 @@ pub(crate) fn add_button(
 ) -> bool {
     let icon = ActionIconSpec::Glyph(glyph::PLUS);
     let (enabled, tip) = (tip.is_ok(), tip.unwrap_or_else(|why| why));
-    super::icon_button_tipped(ui, &icon, label, ButtonKind::Create, theme, enabled, tip)
+    super::icon_button_tipped(ui, &icon, label, ButtonKind::Create, theme, enabled, tip).clicked()
 }
 
 /// One entry of a row menu, built by the renderer from the row
@@ -706,7 +706,7 @@ pub(crate) fn menu_pick<P: Copy>(
             let MenuItem {
                 icon, label, kind, ..
             } = item;
-            if super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip) {
+            if super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip).clicked() {
                 picked = item.command;
                 surface::close_popups(ui.ctx());
             }
@@ -880,6 +880,11 @@ pub(crate) struct GroupedRows<'a, Id> {
     pub toggled: Rc<RefCell<Vec<Id>>>,
     pub switched: Rc<RefCell<Option<Id>>>,
     pub menu_pick: Rc<RefCell<Option<(Path, Command)>>>,
+    /// A click on a problem mark, for the list to ask to go there.
+    pub mark_intents: Rc<RefCell<Vec<Intent>>>,
+    /// Whether a problem mark was clicked this frame, so the click is
+    /// not a row click (`layout.md`).
+    pub mark_clicked: Rc<Cell<bool>>,
     pub focused: Rc<Cell<bool>>,
     /// The row being renamed, until it is painted: a leaf listed in several
     /// groups shows its field in the first.
@@ -892,9 +897,21 @@ pub(crate) struct GroupedRows<'a, Id> {
 impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
     pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
         let problem = self.rows[index].problem.as_ref();
-        super::problem_mark::marked_row(ui, self.theme, problem, |ui| {
+        let clicked = self.clicked.borrow().clone();
+        let toggled = self.toggled.borrow().len();
+        let mut intents = Vec::new();
+        super::problem_mark::marked_row(ui, self.theme, problem, &mut intents, |ui| {
             self.paint_row(index, tree_focused, ui);
         });
+        if intents
+            .iter()
+            .any(|intent| matches!(intent, Intent::GoTo(_)))
+        {
+            self.mark_clicked.set(true);
+            *self.clicked.borrow_mut() = clicked;
+            self.toggled.borrow_mut().truncate(toggled);
+        }
+        self.mark_intents.borrow_mut().extend(intents);
     }
 
     fn paint_row(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {

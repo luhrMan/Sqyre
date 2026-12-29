@@ -990,7 +990,45 @@ impl SqyreApp {
                 self.macros.paste(&mut self.core, &gate, &text);
             }
             Intent::MoveActions(moved) => self.macros.move_actions(&mut self.core, &moved),
+            Intent::GoTo(path) => self.go_to_problem(&path),
         }
+    }
+
+    /// Go to the problem at `path`: open what hides it, select what holds
+    /// it, and ask the next frames to put the keyboard in its field.
+    fn go_to_problem(&mut self, path: &Path) {
+        if path.is_root() {
+            return;
+        }
+        settings::open_panel(&mut self.core, SidePanel::Left);
+        let holder = path.without_fields();
+        if settings::section_holding(path).is_some()
+            || path.has_named("basic")
+            || path.has_named("advanced")
+        {
+            self.show_page(PageKind::Settings);
+            self.settings.reveal_problem(&mut self.core, path);
+        } else if path.program_id().is_some() {
+            self.show_page(PageKind::Data);
+            self.data.reveal(&self.core, &holder);
+            self.select(&holder);
+            self.data.reveal(&self.core, &holder);
+        } else if let Some(id) = path.variable_id() {
+            self.show_page(PageKind::Macros);
+            self.macros.reveal_variable(&mut self.core, id);
+            self.select(&holder);
+        } else if let Some(id) = path.action_id() {
+            self.show_page(PageKind::Macros);
+            self.macros.reveal_action(&mut self.core, id);
+            self.select(&holder);
+        } else if let Some(id) = path.macro_id() {
+            self.show_page(PageKind::Macros);
+            self.macros.reveal(&self.core.library, id);
+            self.select(&holder);
+        } else {
+            self.select(path);
+        }
+        self.core.cx.cue_problem(path.clone());
     }
 
     fn run_command(&mut self, path: &Path, command: Command) {
