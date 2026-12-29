@@ -3,6 +3,7 @@
 use std::ffi::OsStr;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 #[derive(Debug, thiserror::Error)]
 #[error("cannot {action} {}", path.display())]
@@ -30,6 +31,15 @@ impl<T> FileContext<T> for io::Result<T> {
 
 pub(crate) fn read(path: &Path) -> Result<String, FileError> {
     std::fs::read_to_string(path).during("read", path)
+}
+
+/// When `path` was last written; `None` when it is gone.
+pub(crate) fn modified(path: &Path) -> Result<Option<SystemTime>, FileError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(data) => data.modified().map(Some).during("read", path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).during("read", path),
+    }
 }
 
 /// The last part of `path`; empty when it has none or is not UTF-8.

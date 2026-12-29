@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Drop the editor sandbox target so cargo uses this checkout's target/.
+set -euo pipefail
+
+if [[ "${CARGO_TARGET_DIR-}" == *cursor-sandbox-cache* ]]; then
+  unset CARGO_TARGET_DIR
+fi
+
+wrapper_dir=$(cd "$(dirname "$0")" && pwd)
+wrapper=$(readlink -f "$0")
+real=""
+IFS=:
+for dir in $PATH; do
+  [ -n "$dir" ] || continue
+  [ "$dir" = "$wrapper_dir" ] && continue
+  candidate="$dir/cargo"
+  [ -x "$candidate" ] || continue
+  resolved=$(readlink -f "$candidate" 2>/dev/null || printf '%s\n' "$candidate")
+  [ "$resolved" = "$wrapper" ] && continue
+  real=$candidate
+  break
+done
+unset IFS
+
+if [ -z "$real" ]; then
+  echo "cargo wrapper: real cargo not found" >&2
+  exit 127
+fi
+
+exec "$real" "$@"

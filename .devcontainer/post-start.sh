@@ -25,3 +25,19 @@ fix_writable /workspace/target
 fix_writable /workspace/.cache
 fix_writable /workspace/bin
 fix_writable /workspace/.cargo-home
+
+# Direct `cargo` should hit this checkout's target/, not the editor sandbox tree.
+install_cargo_wrapper() {
+  local src="/workspace/.devcontainer/bin/cargo"
+  local dest_dir="${CARGO_HOME:-/home/vscode/.cargo}/bin"
+  [ -f "$src" ] || return 0
+  mkdir -p "$dest_dir"
+  ln -sfn "$src" "$dest_dir/cargo"
+  local line='case ":$PATH:" in *:"$HOME/.cargo/bin":*) ;; *) export PATH="$HOME/.cargo/bin:$PATH" ;; esac'
+  local file
+  for file in "$HOME/.bashrc" "$HOME/.profile"; do
+    [ -f "$file" ] || continue
+    grep -Fqx "$line" "$file" || printf '\n%s\n' "$line" >> "$file"
+  done
+}
+install_cargo_wrapper

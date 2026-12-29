@@ -5,11 +5,12 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::ExitStatus;
 
 use serde::Deserialize;
 
-use crate::files::{read, FileError};
+use crate::build;
+use crate::files::{modified, read, FileContext, FileError};
 use crate::lcov::{self, FileLines};
 use crate::test_code::{CrateSources, SourceError};
 
@@ -98,8 +99,8 @@ impl Tally {
     }
 }
 
-/// Prints every floor's result; false when one is not met. Measures now when
-/// no lcov `report` is given.
+/// Prints every floor's result; false when one is not met. Reuses a fresh
+/// `target/coverage/lcov.info` when no lcov `report` is given.
 pub(crate) fn run(root: &Path, report: Option<&Path>) -> Result<bool, FloorsError> {
     let floors = parse(&read(&root.join(FLOORS))?)?;
     let report = match report {
@@ -107,7 +108,13 @@ pub(crate) fn run(root: &Path, report: Option<&Path>) -> Result<bool, FloorsErro
             println!("Reusing coverage report: {}", path.display());
             read(path)?
         }
-        None => measure(root)?,
+        None => match fresh_report(root, &default_report(root))? {
+            Some(path) => {
+                println!("Reusing coverage report: {}", path.display());
+                read(&path)?
+            }
+            None => measure(root)?,
+        },
     };
     let report = lcov::parse(&report)?;
     let files = shipped_lines(&report)?;
@@ -127,16 +134,74 @@ pub(crate) fn run(root: &Path, report: Option<&Path>) -> Result<bool, FloorsErro
     Ok(met)
 }
 
+/// The report `make coverage` writes.
+fn default_report(root: &Path) -> PathBuf {
+    build::target_dir(root).join("coverage/lcov.info")
+}
+
+/// `report` when it is at least as new as the sources.
+fn fresh_report(root: &Path, report: &Path) -> Result<Option<PathBuf>, FileError> {
+    let Some(written) = modified(report)? else {
+        return Ok(None);
+    };
+    if written >= newest_input(root)? {
+        Ok(Some(report.to_path_buf()))
+    } else {
+        Ok(None)
+    }
+}
+
+/// The newest write among the files a coverage report depends on.
+fn newest_input(root: &Path) -> Result<std::time::SystemTime, FileError> {
+    let mut newest = std::time::SystemTime::UNIX_EPOCH;
+    for path in [
+        root.join("Cargo.toml"),
+        root.join("Cargo.lock"),
+        root.join(FLOORS),
+    ] {
+        if let Some(time) = modified(&path)? {
+            newest = newest.max(time);
+        }
+    }
+    newest_under(&root.join("crates"), &mut newest)?;
+    Ok(newest)
+}
+
+fn newest_under(dir: &Path, newest: &mut std::time::SystemTime) -> Result<(), FileError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).during("read", dir),
+    };
+    for entry in entries {
+        let entry = entry.during("read", dir)?;
+        let path = entry.path();
+        let kind = entry.file_type().during("read", &path)?;
+        if kind.is_dir() {
+            newest_under(&path, newest)?;
+        } else if let Some(time) = modified(&path)? {
+            *newest = (*newest).max(time);
+        }
+    }
+    Ok(())
+}
+
 /// Runs the instrumented tests of [`CRATES`] and returns their lcov report.
 fn measure(root: &Path) -> Result<String, FloorsError> {
     println!("Running llvm-cov for the crates with floors...");
+    let clean = build::cargo(root)
+        .args(["llvm-cov", "clean", "--profraw-only"])
+        .status()
+        .map_err(FloorsError::Start)?;
+    if !clean.success() {
+        return Err(FloorsError::LlvmCov(clean));
+    }
     let dir = tempfile::tempdir().map_err(FloorsError::Start)?;
     let report = dir.path().join("lcov.info");
-    let status = Command::new("cargo")
-        .current_dir(root)
+    let status = build::cargo(root)
         .arg("llvm-cov")
         .args(CRATES.iter().flat_map(|name| ["-p", name]))
-        .args(["--lcov", "-q", "--output-path"])
+        .args(["--no-clean", "--lcov", "-q", "--output-path"])
         .arg(&report)
         .status()
         .map_err(FloorsError::Start)?;
@@ -277,6 +342,64 @@ mod tests {
                 total: 2
             }
         );
+    }
+
+    fn write_inputs(root: &Path) {
+        std::fs::create_dir(root.join("crates")).expect("crates");
+        std::fs::create_dir_all(root.join("coverage")).expect("coverage");
+        std::fs::create_dir(root.join("scripts")).expect("scripts");
+        std::fs::write(root.join("Cargo.toml"), "").expect("manifest");
+        std::fs::write(root.join("Cargo.lock"), "").expect("lock");
+        std::fs::write(root.join(FLOORS), "{}").expect("floors");
+        std::fs::write(root.join("crates/lib.rs"), "").expect("source");
+    }
+
+    fn set_time(path: &Path, time: std::time::SystemTime) {
+        std::fs::File::open(path)
+            .expect("open")
+            .set_modified(time)
+            .expect("mtime");
+    }
+
+    fn set_tree(root: &Path, time: std::time::SystemTime) {
+        for path in [
+            root.join("Cargo.toml"),
+            root.join("Cargo.lock"),
+            root.join(FLOORS),
+            root.join("crates/lib.rs"),
+        ] {
+            set_time(&path, time);
+        }
+    }
+
+    #[test]
+    fn a_missing_report_is_not_fresh() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        write_inputs(dir.path());
+        let report = dir.path().join("coverage/lcov.info");
+        assert_eq!(fresh_report(dir.path(), &report).expect("fresh"), None);
+    }
+
+    #[test]
+    fn a_report_newer_than_the_sources_is_fresh() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let root = dir.path();
+        write_inputs(root);
+        let report = root.join("coverage/lcov.info");
+        std::fs::write(&report, "").expect("report");
+        let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(10);
+        let new = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(20);
+        set_tree(root, old);
+        set_time(&report, new);
+        assert_eq!(
+            fresh_report(root, &report).expect("fresh"),
+            Some(report.clone())
+        );
+        set_time(
+            &root.join("crates/lib.rs"),
+            new + std::time::Duration::from_secs(1),
+        );
+        assert_eq!(fresh_report(root, &report).expect("stale"), None);
     }
 
     #[test]
