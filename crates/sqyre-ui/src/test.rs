@@ -3344,7 +3344,7 @@ pub(crate) mod tests {
         harness.type_into_text_box("Left", "{inventoryleft} + {column} * 48");
         harness.run_steps(3);
         assert_eq!(others(&harness), before);
-        harness.audit_shot("form-groups-typed");
+        harness.audit_shot("form-field-typed");
     }
 
     /// Every action's and every saved entity's fields have icons
