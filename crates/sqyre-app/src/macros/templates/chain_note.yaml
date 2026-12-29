@@ -1,0 +1,22 @@
+name: Save a Note
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: The note goes on the clipboard and at the end of notes.txt. To paste it with Paste the Clipboard, confirm, click where it should go and press F8.
+    questions:
+    - label: What should the note say?
+      variablename: note
+  - type: savevariable
+    variablename: note
+    destination: notes.txt
+    append: true
+    appendnewline: true
+  - type: savevariable
+    variablename: note
+    destination: clipboard
+variables:
+  note:
+    type: text
+    description: The note the Prompt asks for.

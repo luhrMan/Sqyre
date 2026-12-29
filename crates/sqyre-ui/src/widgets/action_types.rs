@@ -4,7 +4,7 @@
 use sqyre_domain::{action_type_table, ActionCategory, ActionType, ActionTypeMeta};
 use sqyre_theme::{Size, Theme};
 
-use super::combo::{keep_width, searched, Highlight, Searched, NO_OPTIONS};
+use super::combo::{keep_width, searched_sections, Searched, NO_OPTIONS};
 use super::drawn::Pen;
 use super::icon::ActionIconSpec;
 use super::icon_grid;
@@ -43,29 +43,10 @@ pub(crate) fn action_type_picker(
         columns,
         add: None,
     };
-    let show = |ui: &mut egui::Ui, found: &[&ActionTypeMeta], highlight: Highlight| {
-        let mut clicked = None;
-        let mut index = 0;
-        for section in found.chunk_by(|a, b| a.category == b.category) {
-            let title = section[0].category.label();
-            super::heading::section_heading(ui, theme, title, None, "", |_| {});
-            for row in section.chunks(columns) {
-                crate::layout::centred_row(ui, |ui| {
-                    for meta in row {
-                        let tile = type_tile(ui, theme, meta, width);
-                        highlight.mark(ui, index, &tile);
-                        if tile.clicked() {
-                            clicked = Some(index);
-                        }
-                        index += 1;
-                    }
-                });
-            }
-        }
-        clicked
-    };
-    let section = |meta: &&ActionTypeMeta| meta.category;
-    let picked = searched(ui, theme, &of, found_types, |_| false, section, show);
+    let title = |meta: &&ActionTypeMeta| meta.category.label();
+    let picked = searched_sections(ui, theme, &of, found_types, title, |ui, meta| {
+        type_tile(ui, theme, meta, width)
+    });
     picked.map(|meta| meta.action_type)
 }
 

@@ -10,6 +10,7 @@ mod meta;
 pub(crate) mod page_view;
 pub(crate) mod recording;
 pub(crate) mod screen_pick;
+pub(crate) mod templates;
 pub(crate) mod temporary;
 mod variables;
 
@@ -57,6 +58,8 @@ pub(crate) struct MacroPage {
     center: MacroCenterKind,
     /// The open popup of the tree's toolbar.
     popup: Option<TreePopup>,
+    /// Whether the templates are open in the list's panel.
+    templates_open: bool,
     key_recorder: KeyRecorder,
     screen_picker: ScreenPicker,
     recorded: Recorded,
@@ -166,6 +169,7 @@ impl MacroPage {
             selection: Selection::default(),
             center: MacroCenterKind::Tree,
             popup: None,
+            templates_open: false,
             key_recorder: KeyRecorder::default(),
             screen_picker: ScreenPicker::default(),
             recorded: Recorded::default(),
@@ -181,6 +185,7 @@ impl MacroPage {
     pub(crate) fn reload(&mut self, report: &Report) {
         self.selection = Selection::default();
         self.popup = None;
+        self.templates_open = false;
         self.list.reload();
         self.actions.reload(report);
         self.meta.reload(report);
@@ -325,6 +330,36 @@ impl MacroPage {
         let id = list::new_macro(core)?;
         self.select_macro(core, id);
         Some(id)
+    }
+
+    /// Open the templates.
+    pub(crate) fn open_templates(&mut self) {
+        self.templates_open = true;
+    }
+
+    pub(crate) fn close_templates(&mut self) {
+        self.templates_open = false;
+    }
+
+    /// Whether the templates are open.
+    #[cfg(test)]
+    pub(crate) fn shows_templates(&self) -> bool {
+        self.templates_open
+    }
+
+    /// Make the macro of the template picked at `path`, which then shows in
+    /// the tree view.
+    pub(crate) fn add_template(&mut self, core: &mut Core, path: &Path) -> Option<MacroId> {
+        self.close_templates();
+        let id = templates::add(core, path)?;
+        self.show_made(core, id);
+        Some(id)
+    }
+
+    /// Select macro `id`, made from a document, in the tree view.
+    fn show_made(&mut self, core: &Core, id: MacroId) {
+        self.select_macro(core, id);
+        self.center = MacroCenterKind::Tree;
     }
 
     /// Show the list row of macro `id`, whatever hides it.
@@ -629,8 +664,7 @@ impl MacroPage {
     /// the tree view.
     pub(crate) fn import_ai(&mut self, core: &mut Core) {
         if let Some(id) = self.builders.import_ai(core) {
-            self.select_macro(core, id);
-            self.center = MacroCenterKind::Tree;
+            self.show_made(core, id);
         }
     }
 
@@ -912,13 +946,14 @@ impl MacroPage {
             self.variables.read_runtime(platform);
         }
         let compact = ui.compact_program_headers;
-        let may_rename = gate.may_change();
+        let may_change = gate.may_change();
         let list = self.list.view(
             &self.selection,
             self.center,
             hotkey_tags,
             compact,
-            may_rename,
+            may_change,
+            &mut self.templates_open,
         );
         let (rows, selected_rows, action_form) = self.actions.view();
         let (variables, variable_form) = self.variables.view();

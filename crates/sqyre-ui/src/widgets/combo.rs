@@ -117,17 +117,16 @@ pub(crate) fn searched<T, S: PartialEq>(
     let label = format!("Search {}", of.list);
     let (field, cleared) = match of.add {
         None => super::list::search_field(ui, theme, &label, &mut search.query),
-        Some((name, clicked)) => crate::layout::centred_row(ui, |ui| {
-            let width = ui.available_width() - super::bare_icon_width(ui);
-            let size = egui::vec2(width, ui.spacing().interact_size.y);
-            let field = ui.allocate_ui(size, |ui| {
-                super::list::search_field(ui, theme, &label, &mut search.query)
-            });
-            if super::list::add_button(ui, theme, name) {
-                clicked.set(true);
-            }
-            field.inner
-        }),
+        Some((name, clicked)) => super::before_buttons(
+            ui,
+            1,
+            |ui| super::list::search_field(ui, theme, &label, &mut search.query),
+            |ui| {
+                if super::list::add_button(ui, theme, name) {
+                    clicked.set(true);
+                }
+            },
+        ),
     };
     if field.changed() || cleared {
         found = find(&search.query);
@@ -185,6 +184,39 @@ pub(crate) fn searched_rows<T>(
         clicked
     };
     searched(ui, theme, of, find, &current, |_| (), show)
+}
+
+/// [`searched`] with its options in sections, each headed by the title that
+/// `title` gives it, [`Searched::columns`] to a row. `option` paints one.
+pub(crate) fn searched_sections<T>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    of: &Searched<'_>,
+    find: impl Fn(&str) -> Vec<T>,
+    title: impl Fn(&T) -> &'static str,
+    mut option: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
+) -> Option<T> {
+    let show = |ui: &mut egui::Ui, found: &[T], highlight: Highlight| {
+        let mut clicked = None;
+        let mut index = 0;
+        for section in found.chunk_by(|a, b| title(a) == title(b)) {
+            super::heading::section_heading(ui, theme, title(&section[0]), None, "", |_| {});
+            for row in section.chunks(of.columns) {
+                crate::layout::centred_row(ui, |ui| {
+                    for one in row {
+                        let shown = option(ui, one);
+                        highlight.mark(ui, index, &shown);
+                        if shown.clicked() {
+                            clicked = Some(index);
+                        }
+                        index += 1;
+                    }
+                });
+            }
+        }
+        clicked
+    };
+    searched(ui, theme, of, find, |_| false, &title, show)
 }
 
 /// The option an arrow key pressed now goes to from `at`, of `len` standing

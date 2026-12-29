@@ -12,7 +12,7 @@ use crate::data::entities::entities_of;
 use crate::data::lists::active_bucket;
 use crate::request::Request;
 use crate::view::data::{program_path, DataSelection, DataTab};
-use crate::view::macros::{MacroCenterKind, TreePopup};
+use crate::view::macros::{templates_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::PaletteView;
 use crate::view::PageKind;
 
@@ -104,6 +104,12 @@ impl Palette {
                 "New",
                 ActionIconSpec::Glyph(glyph::PLUS),
                 new(PageKind::Macros),
+            );
+            push(
+                "New Macro from a Template".into(),
+                "New",
+                ActionIconSpec::Glyph(glyph::BOOK_OPEN),
+                on(PageKind::Macros, [Request::Open(templates_path())]),
             );
             push(
                 "New Program".into(),

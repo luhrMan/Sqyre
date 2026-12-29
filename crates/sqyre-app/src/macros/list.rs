@@ -10,9 +10,9 @@ use std::sync::Arc;
 use sqyre_domain::{kind, shared_spelling, EntityName, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, ListSort, Op, Retained, Settings, UiSettings};
-use sqyre_ui::{name_matches, Path, Problem, ProblemMark, Problems, SortDir};
+use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems, SortDir};
 
-use super::{macro_in, saved_problems, MacroId, Selection};
+use super::{macro_in, saved_problems, templates, MacroId, Selection};
 use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, MarkedFrom};
@@ -27,6 +27,8 @@ pub(super) struct MacroList {
     sort: SortDir,
     /// Groups collapsed for this session, by joined segment keys.
     collapsed: HashSet<String>,
+    /// The macros to start from.
+    templates: Vec<DescribedOption>,
 }
 
 /// What belongs to the loaded library; a reload starts it anew.
@@ -176,6 +178,7 @@ impl MacroList {
             query: String::new(),
             sort: saved_sort(ui),
             collapsed: HashSet::new(),
+            templates: templates::options(),
         }
     }
 
@@ -588,7 +591,8 @@ impl MacroList {
         macro_view: MacroCenterKind,
         hotkey_tags: &'a mut Vec<TagName>,
         compact_headers: bool,
-        may_rename: bool,
+        may_change: bool,
+        templates_open: &'a mut bool,
     ) -> MacroListView<'a> {
         MacroListView {
             macros: &self.open.rows,
@@ -602,7 +606,9 @@ impl MacroList {
             compact_headers,
             macro_view,
             renaming: &mut self.open.name,
-            rename_enabled: may_rename,
+            may_change,
+            templates: &self.templates,
+            templates_open,
         }
     }
 }

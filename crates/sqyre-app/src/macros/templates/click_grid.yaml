@@ -1,0 +1,25 @@
+name: Click Every Cell in a Grid
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Sqyre clicks each cell you pick, such as the slots of an inventory. Esc stops it.
+    questions:
+    - label: Which area? Then pick its cells.
+      variablename: cells
+      kind: searcharea
+  - type: foreachcell
+    name: Each picked cell
+    cells: '{cells}'
+    subactions:
+    - type: move
+      point: General~Cell Coordinates
+    - type: press
+      button: left
+    - type: wait
+      time: 250
+variables:
+  cells:
+    type: text
+    description: The search area and cells the Prompt asks for. Set an area's rows and columns in the Data Editor.

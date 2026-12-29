@@ -1,0 +1,9 @@
+name: Run Two Macros in a Row
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: runmacro
+    macroname: Save a Note
+  - type: runmacro
+    macroname: Paste the Clipboard

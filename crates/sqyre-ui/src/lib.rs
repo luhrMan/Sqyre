@@ -50,6 +50,7 @@ pub use widgets::coord::{
     AreaGeometry, CoordGeometries, MonitorLook, MonitorPicture, PointEditor, PointGeometry,
     RecordedOn, SearchAreaEditor,
 };
+pub use widgets::described::DescribedOption;
 pub use widgets::icon::{glyph, ActionIconSpec};
 pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};
 pub use widgets::image_view::{ImageKind, ImageView, ImageViewState};

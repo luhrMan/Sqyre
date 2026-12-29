@@ -4,9 +4,10 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_ui::{Path, Segment};
+use sqyre_ui::{Path, Segment, SidePanel};
 
-use crate::view::macros::{MacroCenterKind, TreePopup};
+use crate::settings;
+use crate::view::macros::{templates_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::{
     chooser_path, menu_path, palette_path, recorded_path, replace_path, restore_path,
     run_prompt_path, stale_yaml_path,
@@ -21,6 +22,8 @@ use crate::SqyreApp;
 pub(crate) enum Surface {
     /// A popup of the action tree's toolbar.
     TreePopup,
+    /// The macros to start from.
+    Templates,
     Logs,
     Palette,
     WindowPicker,
@@ -43,8 +46,9 @@ pub(crate) enum Surface {
 }
 
 impl Surface {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::TreePopup,
+        Self::Templates,
         Self::Logs,
         Self::Palette,
         Self::WindowPicker,
@@ -64,6 +68,7 @@ impl Surface {
     /// prompt is at the path of what it deletes, so it is not among them.
     pub(crate) fn at(path: &Path) -> Option<Self> {
         let whole = [
+            (Self::Templates, templates_path()),
             (Self::Palette, palette_path()),
             (Self::Menu, menu_path()),
             (Self::Chooser, chooser_path()),
@@ -117,6 +122,15 @@ impl SqyreApp {
         }
     }
 
+    /// Open the templates in the macro list's panel, which opens too.
+    pub(crate) fn open_templates(&mut self) {
+        if self.page == PageKind::Macros {
+            self.opening(Surface::Templates, None);
+            settings::open_panel(&mut self.core, SidePanel::Left);
+            self.macros.open_templates();
+        }
+    }
+
     /// Open the window picker over the form of the program in `path`
     /// (`data-editor-forms.md`).
     pub(crate) fn open_window_picker(&mut self, path: &Path) {
@@ -151,6 +165,7 @@ impl SqyreApp {
     pub(crate) fn close_surface(&mut self, surface: Surface) {
         match surface {
             Surface::TreePopup => self.macros.close_popup(),
+            Surface::Templates => self.macros.close_templates(),
             Surface::Logs => self.logs.close(),
             Surface::Palette => self.palette.close(),
             Surface::WindowPicker => self.data.close_window_picker(),

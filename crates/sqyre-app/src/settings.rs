@@ -98,7 +98,7 @@ impl SettingsPage {
             // A filter opens the Advanced group that holds a match
             // (`lists.md`): here, the right panel.
             if self.selected.search(&self.query).finds_advanced() {
-                open_right_panel(core);
+                open_panel(core, SidePanel::Right);
             }
         } else if path.has_field("panic-save") {
             if let Some(wire) = self.panic_captured.take() {
@@ -273,21 +273,25 @@ pub(crate) fn zoom(ui: &mut UiSettings, press: ZoomPress) {
     *scale = sqyre_persist::settings::bounds::UI_SCALE.clamp(to / 10.0);
 }
 
-/// Open or close a side panel.
-pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
-    let ui = &mut core.settings.value.ui;
-    let open = match side {
+/// Whether the settings have the panel at `side` open.
+fn panel_open(ui: &mut UiSettings, side: SidePanel) -> &mut bool {
+    match side {
         SidePanel::Left => &mut ui.left_panel_open,
         SidePanel::Right => &mut ui.right_panel_open,
-    };
+    }
+}
+
+/// Open or close a side panel.
+pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
+    let open = panel_open(&mut core.settings.value.ui, side);
     *open = !*open;
     show_panels(core);
 }
 
-/// Open the right panel, if it is closed.
-pub(crate) fn open_right_panel(core: &mut Core) {
-    if !core.settings.value.ui.right_panel_open {
-        toggle_panel(core, SidePanel::Right);
+/// Open a side panel, if it is closed.
+pub(crate) fn open_panel(core: &mut Core, side: SidePanel) {
+    if !*panel_open(&mut core.settings.value.ui, side) {
+        toggle_panel(core, side);
     }
 }
 

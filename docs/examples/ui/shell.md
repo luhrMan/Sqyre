@@ -25,6 +25,14 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs, Items, Points, Search Areas, Masks, Atlases, Overlay Buttons, and the tools Screen Cap and Match Check) at its pinned foot, with a separator after Programs and one before the tools, on one row that scrolls sideways, by the mouse wheel too, when the panel is too narrow for it, and scrolls to a tab when it opens; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form. On every other tab a program's row shows how many entities that tab lists for it, whatever the tab's search. With the setting for empty programs off, as it is to begin with, a tab leaves out the programs that have nothing on it, except the selected one and any a search finds.
 - **Settings:** the left panel lists the sections with the settings search; the middle is the selected section's basic settings; the right panel shows that section's advanced settings. In Action defaults the middle is the action types and the right panel the selected type's default ([settings-preferences.md](settings-preferences.md)).
 
+### Templates
+
+- A template is a ready-made macro to start from. The templates open as a popup from their button after New in the macro list's search row. A list with no macros offers them under its text too, and so does the command palette, which opens the list's panel if it is closed.
+- The popup is a picker ([lists.md](lists.md#filter)) in sections, the easiest first: each template is its name over what it is for. The search finds it by its name, or by what stands in the words under it.
+- A pick makes a macro of the template's name, or that name with a counter while it is taken ([entities.md](entities.md#names)), and shows it in the action tree. It is the user's own from then on. A template whose macro runs others makes those too, all in one undo step, and the macro runs the ones made with it.
+- A template runs as it is made: what only the user knows, it asks for with a Prompt when it runs. Where the user has to get something ready after that, the Prompt says so, and the macro waits for F8. The one that finds an item needs an item made first, and says so where it is picked and when it runs.
+- A template has no hotkey and no tags. None is added while a macro runs.
+
 ### Builders
 
 - The AI Macro Builder imports the pasted reply, whether it is the YAML alone or that YAML in a Markdown code block. A whole `db.yaml` is refused as one, and a reply that is no good macro is refused with what is wrong; either way the reply stays to be fixed.
@@ -59,6 +67,34 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 ## Examples
 
+- the one where each template is picked in turn → its macro is selected in the action tree under the template's name, it and the macros it runs can run with nothing marked, and one undo takes them all back
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::each_template_makes_a_macro_that_can_run_in_one_step`
+- the one where Run Two Macros in a Row is picked twice → the second is Run Two Macros in a Row 2 and runs Save a Note 2 and Paste the Clipboard 2
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::a_template_picked_again_gets_free_names_and_runs_its_own_macros`
+- the one where no macros exist, the templates are opened from the empty list, searched for "spreadsheet" and Enter pressed → Fill In a List Row by Row is made and shown, and the popup closes
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::an_empty_list_offers_the_templates_and_a_pick_shows_its_macro`
+- the one where the palette is searched for "from a template" on Settings with the left panel closed → the pick shows the Macros page, its left panel and the templates
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_palette_opens_the_templates_with_their_panel`
+- the one where a template is picked while a macro runs → nothing is added
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::a_template_is_not_added_while_a_macro_runs`
+- the one where Auto Clicker is run and answered with 3 clicks, then F8 pressed → it clicks three times where the pointer is
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_auto_clicker_clicks_as_often_as_answered`
+- the one where Type a Saved Message is run for Sam → the message is typed with that name
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_saved_message_is_typed_with_the_name`
+- the one where Click When a Color Appears is run and the color shows at two places on the second look → the first is clicked, once
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_color_is_clicked_once_where_it_shows`
+- the one where Read Text to Clipboard is run over "Total 42" → that is on the clipboard
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_text_read_goes_to_the_clipboard`
+- the one where Find an Item and Click It is run and the item shows twice → each is clicked in its middle
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::each_find_of_the_item_is_clicked`
+- the one where Fill In a List Row by Row is run from row 2 → rows 2 and 3 are typed, Tab between the columns and Enter after each row
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_list_is_typed_from_the_row_answered`
+- the one where Click Every Cell in a Grid is run over the top two cells of Monitor 1 → each is clicked in its middle
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::every_picked_cell_is_clicked_in_its_middle`
+- the one where Watch for Text, Then Act is run and the words show, answered with Yes, then no → they are clicked, then what was read is saved to a file instead
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_watched_text_is_clicked_or_saved_as_answered`
+- the one where Run Two Macros in a Row is run → the note is saved and copied, then pasted
+  `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_chain_saves_the_note_then_pastes_it`
 - the one where Add action, Hotkey, Tags and Delays are pressed in turn with an action selected → each opens its popup over the tree with the action's form still showing, Save macro saves an edited delay and leaves Delays open, and pressing Hotkey then takes Delays' place  
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_opens_one_popup_at_a_time_and_saves`
 - the one where a trigger is chosen in the Hotkey popup and a tag typed in the Tags popup, each then closed by Esc or a press outside → the choice does not close its popup, Esc closes an open choice list before the popup, and closing either popup asks about its edit: Esc goes back to it, Discard drops it  

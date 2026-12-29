@@ -1,0 +1,67 @@
+name: Watch for Text, Then Act
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Sqyre reads part of the screen for a minute, until your words show up.
+    questions:
+    - label: Which words should I wait for?
+      variablename: words
+    - label: Where should I look?
+      variablename: where
+      kind: searcharea
+    - label: Click them when they show up? Type yes or no.
+      variablename: click
+  - type: ocr
+    name: Wait for the words
+    target: '{words}'
+    outputvariable: text
+    searcharea: '{where}'
+    repeatmode: waituntilfound
+    waittilfoundseconds: 60
+    waittilfoundintervalms: 500
+    outputxvariable: foundX
+    outputyvariable: foundY
+    subactions:
+    - type: conditional
+      name: Was the answer yes?
+      match: any
+      clauses:
+      - left: '{click}'
+        operator: starts with
+        right: y
+      - left: '{click}'
+        operator: starts with
+        right: Y
+      subactions:
+      - type: move
+        point: General~Image Search Reference
+      - type: press
+        button: left
+      elseactions:
+      - type: savevariable
+        variablename: text
+        destination: seen-text.txt
+        append: true
+        appendnewline: true
+    - type: loopjump
+      mode: break
+    elseactions:
+    - type: setvariable
+      assignments:
+      - variablename: text
+        value: Not seen within a minute
+variables:
+  click:
+    type: text
+    description: Yes to click the words, anything else to save what was read to a file.
+  text:
+    type: text
+    description: Everything that was read when the words showed up.
+  where:
+    type: text
+    description: The search area the Prompt asks for.
+  words:
+    type: text
+    description: The words to wait for.

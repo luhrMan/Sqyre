@@ -12,6 +12,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Added
 
+- Templates: nine ready-made macros to start from, such as an auto clicker, reading text off the screen and clicking every slot of a grid. Click the book beside New in the macro list, pick one and press Run: it asks for what it needs.
 - Prompt: an action that asks you for a point, search area, item, atlas or text during a run and saves the answers in variables. Sqyre comes to the front to ask, and brings back the window you were in once you confirm.
 - Pick a search area's cells right on the screen, in an action or when a Prompt asks: click or drag over them, and press Esc when done. Picked cells are filled in see-through gold.
 - Scroll: turning the mouse wheel is an action of its own.

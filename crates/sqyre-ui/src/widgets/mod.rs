@@ -11,6 +11,7 @@ pub mod checkbox;
 pub(crate) mod color;
 pub mod combo;
 pub mod coord;
+pub mod described;
 pub mod drawn;
 pub mod elide;
 pub mod field_glyph;
@@ -57,6 +58,23 @@ pub(crate) use text_edit::{
 /// beside it.
 pub(crate) fn bare_icon_width(ui: &egui::Ui) -> f32 {
     button::icon_button_size(ui).x + ui.spacing().item_spacing.x
+}
+
+/// What `row` shows, with room after it on the same line for the `buttons`
+/// icon buttons that `end` shows.
+pub(crate) fn before_buttons<R>(
+    ui: &mut egui::Ui,
+    buttons: usize,
+    row: impl FnOnce(&mut egui::Ui) -> R,
+    end: impl FnOnce(&mut egui::Ui),
+) -> R {
+    crate::layout::centred_row(ui, |ui| {
+        let taken = bare_icon_width(ui) * buttons as f32;
+        let size = egui::vec2(ui.available_width() - taken, ui.spacing().interact_size.y);
+        let row = ui.allocate_ui(size, row);
+        end(ui);
+        row.inner
+    })
 }
 
 /// Painted text with no widget node of its own: the visible

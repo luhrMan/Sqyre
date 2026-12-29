@@ -72,7 +72,8 @@ use sqyre_bridges::Bridges;
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity, TreeNode,
+    App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity, SidePanel,
+    TreeNode,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -89,7 +90,7 @@ use hooks::Hooks;
 use hotkey_tags::HotkeyTags;
 use logs::LogsWindow;
 use macros::page_view::Around;
-use macros::{MacroEdits, MacroPage};
+use macros::{templates, MacroEdits, MacroPage};
 use monitor_looks::MonitorLooks;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
@@ -638,6 +639,7 @@ impl SqyreApp {
             }
             Some(Surface::Menu) => self.opening(Surface::Menu, None),
             Some(Surface::TreePopup) => self.open_tree_popup(path),
+            Some(Surface::Templates) => self.open_templates(),
             Some(Surface::WindowPicker) => self.open_window_picker(path),
             Some(Surface::Logs) => self.open_logs(path),
             // These open when something happens, not at a button.
@@ -674,11 +676,12 @@ impl SqyreApp {
                     self.close_surface(Surface::WindowPicker);
                 }
             }
-            // egui closes the first two itself. The others have controls of
+            // egui closes the first three itself. The others have controls of
             // their own.
             Some(
                 Surface::Menu
                 | Surface::TreePopup
+                | Surface::Templates
                 | Surface::KeyRecorder
                 | Surface::Recording
                 | Surface::DeletePrompt,
@@ -698,6 +701,7 @@ impl SqyreApp {
             // of their own.
             Some(
                 Surface::TreePopup
+                | Surface::Templates
                 | Surface::Logs
                 | Surface::Palette
                 | Surface::WindowPicker
@@ -780,7 +784,7 @@ impl SqyreApp {
             }
             (Segment::Variable(id), _) => {
                 self.macros.select_variable(id);
-                settings::open_right_panel(&mut self.core);
+                settings::open_panel(&mut self.core, SidePanel::Right);
             }
             // What does not load has no identity, only its row in the list.
             (Segment::Index(row), PageKind::Data) => self.data.select_broken(row),
@@ -812,7 +816,7 @@ impl SqyreApp {
     pub(crate) fn select_data(&mut self, path: &Path) {
         self.data.select(&self.core, path);
         if !matches!(path.segments().last(), Some(Segment::Program(_))) {
-            settings::open_right_panel(&mut self.core);
+            settings::open_panel(&mut self.core, SidePanel::Right);
         }
     }
 
@@ -828,7 +832,7 @@ impl SqyreApp {
         } else {
             let selected = self.settings.select(&self.core.platform, path);
             if selected && self.settings.fills_right_panel() {
-                settings::open_right_panel(&mut self.core);
+                settings::open_panel(&mut self.core, SidePanel::Right);
             }
         }
     }
@@ -836,7 +840,7 @@ impl SqyreApp {
     /// Select rows of the tree, with their form on show.
     fn select_rows(&mut self, rows: Vec<TreeNode>) {
         self.macros.select_rows(rows);
-        settings::open_right_panel(&mut self.core);
+        settings::open_panel(&mut self.core, SidePanel::Right);
     }
 
     fn edited(&mut self, path: &Path) {
@@ -1022,6 +1026,12 @@ impl SqyreApp {
             }
             Command::Cut => self.cut_actions(path),
             Command::New if self.page == PageKind::Data => self.data.new_at(&mut self.core, path),
+            Command::New if templates::is_pick(path) => {
+                if let Some(id) = self.macros.add_template(&mut self.core, path) {
+                    self.refresh_if_changed();
+                    self.macros.reveal(&self.core.library, id);
+                }
+            }
             Command::New => {
                 // A pick in Add action names its type in the path.
                 if let Some(picked) = type_named_in(path.segments()) {

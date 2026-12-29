@@ -1417,6 +1417,38 @@ impl<'a> ShowCx<'a> {
         widgets::action_types::action_type_picker(self.ui, self.theme, id)
     }
 
+    /// The `options` with what each is for, in their sections under a search,
+    /// for a popup (`lists.md`). `list` names them. Returns the place of the
+    /// one picked; closing the popup is the caller's.
+    pub fn described_picker(
+        &mut self,
+        list: &str,
+        options: &[widgets::described::DescribedOption],
+    ) -> Option<usize> {
+        let id = self.ui.make_persistent_id((&self.path, list));
+        widgets::described::described_picker(self.ui, self.theme, id, list, options)
+    }
+
+    /// What `row` shows, with room after it on the same line for the
+    /// `buttons` icon buttons that `end` shows.
+    pub fn before_buttons<R>(
+        &mut self,
+        buttons: usize,
+        row: impl FnOnce(&mut ShowCx<'_>) -> R,
+        end: impl FnOnce(&mut ShowCx<'_>),
+    ) -> R {
+        let path = self.path.clone();
+        let (ui, mut rest) = self.split();
+        // One of the two at a time has the rest.
+        let rest = std::cell::RefCell::new(&mut rest);
+        widgets::before_buttons(
+            ui,
+            buttons,
+            |ui| row(&mut rest.borrow_mut().at(ui, path.clone())),
+            |ui| end(&mut rest.borrow_mut().at(ui, path.clone())),
+        )
+    }
+
     /// A section's title row (`layout.md`): bold body-size title,
     /// a weak `(n)` count when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.
