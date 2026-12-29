@@ -15,7 +15,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - An Else stands level with its action, after the actions inside it. The action's guide runs on down to the Else, and the guide around them does not branch to it. Closing the action hides its Else too; an Else also closes on its own.
 - An action dropped just before an Else goes last inside the Else's action, and one dropped just after a closed Else goes after that action. No action drops inside itself, its own Else included.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
-- An action's row is its icon and its pills, with no other text; the tooltip's first line is that icon and the action's type. Under its fields it pictures the points and search areas they name ([data-editor-forms.md](data-editor-forms.md#previews-of-places)). An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
+- An action's row is its icon and its pills, all in its category's colour, with no other text; the tooltip's first line is that icon and the action's type. Under its fields it pictures the points and search areas they name ([data-editor-forms.md](data-editor-forms.md#previews-of-places)). An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
 - In a panel too narrow for its deepest rows the tree scrolls sideways, by the wheel, its scrollbar or a drag, and each row's grip stands after all the row shows, at one x. A row keeps the width of what it shows, up to that of the widest entry box and to what a row of the first level has; only a longer one is cut short. Selecting a row by a key, or adding one, scrolls it into view that way too. A tree that fits does not scroll sideways.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
@@ -199,6 +199,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a row has pills, another has none, and a third's one pill is longer than the row → the first shows only its pills, the second its name, and the third its pill cut short with "…"
   `Test: crates/sqyre-ui/src/test.rs::a_tree_row_shows_its_pills_in_place_of_its_name`
+- the one where a Loop has a pill and one that holds a variable, and a Wait has a pill → each pill is the colour of its own row's icon, none is the accent colour, and the variable's chip is outlined
+  `Test: crates/sqyre-ui/src/test.rs::a_tree_rows_pills_are_the_colour_of_its_icon`
 - the one where a condition holds two clauses, all or any → its row tip is one line joining the clauses with & or |
   `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
 

@@ -839,8 +839,18 @@ impl<A: App> Harness<A> {
     /// The bordered pairs of the last frame, in drawing order.
     pub(crate) fn pair_frames(&self) -> Vec<egui::Rect> {
         let brand = sqyre_theme::Theme::brand();
-        let fill = crate::shell::to_egui_color(brand.palette().control);
-        let line = crate::shell::to_egui_color(brand.palette().accent_line);
+        self.framed(brand.palette().control, brand.palette().accent_line)
+    }
+
+    /// The rects of the last frame filled with `fill` and outlined in
+    /// `line`, in drawing order.
+    pub(crate) fn framed(
+        &self,
+        fill: sqyre_theme::Color,
+        line: sqyre_theme::Color,
+    ) -> Vec<egui::Rect> {
+        let fill = crate::shell::to_egui_color(fill);
+        let line = crate::shell::to_egui_color(line);
         let shapes = self.inner.output().shapes.iter();
         shapes
             .filter_map(|clipped| match &clipped.shape {
@@ -1281,6 +1291,35 @@ pub(crate) mod tests {
         assert!(!harness.draws_text(&long), "the long pill is cut");
         assert!(harness.draws_text_where(|text| text.starts_with("wheat") && text.ends_with('…')));
         assert!(!harness.draws_text("after"), "and ends the row");
+    }
+
+    /// Each action's pills are its icon's colour, and a variable's chip
+    /// inside one is outlined (`action-tree.md`).
+    #[test]
+    fn a_tree_rows_pills_are_the_colour_of_its_icon() {
+        use crate::shell::to_egui_color;
+        use sqyre_domain::ActionCategory;
+        let mut app = tree_app();
+        let theme = app.theme;
+        let palette = theme.palette();
+        let pastels = palette.action_pastels;
+        let rows = &mut app.view.rows;
+        rows[0].category = Some(ActionCategory::ControlFlow);
+        rows[0].pills = vec!["3".into(), "{gone}".into()];
+        rows[1].category = Some(ActionCategory::Wait);
+        rows[1].pills = vec!["250 ms".into()];
+        let mut harness = Harness::new(app);
+        harness.run();
+        let fills = fills(&harness.inner.output().shapes);
+        let filled = |color| {
+            let color = to_egui_color(color);
+            fills.iter().filter(|(_, fill)| *fill == color).count()
+        };
+        assert_eq!(filled(pastels.control_flow), 3, "a badge and two pills");
+        assert_eq!(filled(pastels.wait), 2, "a badge and a pill");
+        assert_eq!(filled(palette.accent), 0, "none is the accent");
+        let chips = harness.framed(pastels.warning, pastels.control_flow.outline_on());
+        assert_eq!(chips.len(), 1, "the chip stands off its pill");
     }
 
     #[test]

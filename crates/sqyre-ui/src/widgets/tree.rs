@@ -12,7 +12,7 @@ use egui_ltreeview::{
 };
 use sqyre_domain::{kind, ActionCategory, EntityId, InsertSlot, TreeNodeRef};
 use sqyre_ports::HighlightSnapshot;
-use sqyre_theme::{ActionPastels, Color, Line, Radius, Theme};
+use sqyre_theme::{ActionPastels, Color, Line, Palette, Radius, Theme};
 
 use super::button::ButtonKind;
 use super::drawn::{Pen, Points};
@@ -360,7 +360,17 @@ impl PreparedPill {
                     egui::pos2(x, band.min.y),
                     egui::vec2(run.width, band.height()),
                 );
-                pen.rect_filled(chip, Points::from(Radius::Xs), chip_fill);
+                // An action's fill may be close to the chip's.
+                pen.rect(
+                    chip,
+                    Points::from(Radius::Xs),
+                    chip_fill,
+                    pen.stroke(
+                        Points::from(Line::Hairline),
+                        to_egui_color(fill.outline_on()),
+                    ),
+                    egui::StrokeKind::Inside,
+                );
                 text_pos.x += gap;
             }
             let run_fg = run.chip.map_or(fg, |(_, fg)| fg);
@@ -380,12 +390,10 @@ struct Rows {
     /// What a run's highlight covers of each row, by place in the rows.
     marks: HashMap<usize, f32>,
     icon_side: Points,
-    pastels: ActionPastels,
+    palette: Palette,
     text_color: egui::Color32,
     /// The palette's success green, for a run's highlight.
     success_color: egui::Color32,
-    /// The pill fill (the palette's accent).
-    pill_fill: Color,
     /// The selected macro's known variable names: a pill
     /// reference chips known or unknown against them.
     known: sqyre_domain::KnownVariableNames,
@@ -418,6 +426,14 @@ pub(super) fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color
     }
 }
 
+/// The one colour of an action's badge, pills and guide
+/// (`action-tree.md`); the accent where there is no action.
+fn action_fill(category: Option<ActionCategory>, palette: &Palette) -> Color {
+    category.map_or(palette.accent, |category| {
+        pastel(category, &palette.action_pastels)
+    })
+}
+
 /// The text of a row's label, and of its pills.
 const LABEL_STYLE: egui::TextStyle = egui::TextStyle::Body;
 const PILL_STYLE: egui::TextStyle = egui::TextStyle::Small;
@@ -445,9 +461,9 @@ impl Rows {
             super::names::widest(ui, LABEL_STYLE, [row.label.as_str()]) + gap
         } else {
             let font = PILL_STYLE.resolve(ui.style());
+            let fill = action_fill(row.category, &self.palette);
             let pills = row.pills.iter().map(|pill| {
                 let runs = super::pill::pill_runs(pill, &self.known);
-                let fill = self.pill_fill;
                 PreparedPill::new(ui, theme, &font, &runs, fill, f32::INFINITY)
                     .size
                     .x
@@ -466,9 +482,9 @@ impl Rows {
     ) -> impl FnMut(&mut egui::Ui, &mut Rest<'_>) {
         let icon = row.icon.clone();
         let label = row.label.clone();
-        let category = row.category;
+        let has_badge = row.category.is_some();
+        let fill = action_fill(row.category, &self.palette);
         let side = self.icon_side;
-        let pastels = self.pastels;
         let text = self.text_color;
         let disabled = row.disabled;
         let problem = row.mark(open).cloned();
@@ -483,7 +499,6 @@ impl Rows {
         let places = row.places.clone();
         let targets_tip = row.targets_tip.clone();
         let program_tex = self.program_icons.get(&row.node).copied();
-        let pill_fill = self.pill_fill;
         let known = self.known.clone();
         move |ui: &mut egui::Ui, rest: &mut Rest<'_>| {
             let theme = rest.theme;
@@ -497,13 +512,10 @@ impl Rows {
                 if disabled {
                     ui.multiply_opacity(ui.visuals().disabled_alpha());
                 }
-                match category {
-                    Some(category) => {
-                        show_badge(ui, &icon, pastel(category, &pastels));
-                    }
-                    None => {
-                        icon::action_icon(ui, &icon, side, text);
-                    }
+                if has_badge {
+                    show_badge(ui, &icon, fill);
+                } else {
+                    icon::action_icon(ui, &icon, side, text);
                 }
                 // The referenced program's icon leads the pills
                 // (`action-tree.md`).
@@ -535,12 +547,12 @@ impl Rows {
                         // after it are left to the tooltip (`action-tree.md`).
                         let room = ui.available_width() - mark_w - grip_w;
                         let runs = super::pill::pill_runs(pill, &known);
-                        let prepared = PreparedPill::new(ui, theme, &font, &runs, pill_fill, room);
+                        let prepared = PreparedPill::new(ui, theme, &font, &runs, fill, room);
                         if prepared.size.x > room {
                             break;
                         }
                         let (rect, _) = ui.allocate_exact_size(prepared.size, egui::Sense::hover());
-                        prepared.paint(ui, rect, pill_fill, disabled);
+                        prepared.paint(ui, rect, fill, disabled);
                         pills_rect = pills_rect.union(rect);
                         if prepared.cut {
                             break;
@@ -617,8 +629,8 @@ impl Rows {
                 };
                 let pictures = PlacePictures::of(ui.ctx(), rest, named);
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
-                    if let (Some(tip), Some(category)) = (&tip, category) {
-                        tip.show(ui, theme, (&icon, pastel(category, &pastels)), &known);
+                    if let Some(tip) = &tip {
+                        tip.show(ui, theme, (&icon, fill), &known);
                     }
                     pictures.show(ui, rest);
                     // One cell size for every grid, by the longest.
@@ -1397,10 +1409,9 @@ pub(crate) fn tree_view(
     let mut view = Rows {
         marks: HashMap::new(),
         icon_side,
-        pastels: palette.action_pastels,
+        palette: *palette,
         text_color: ui.visuals().text_color(),
         success_color: to_egui_color(palette.success),
-        pill_fill: palette.accent,
         known: known.clone(),
         selected: selected.first().copied(),
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
@@ -1419,12 +1430,12 @@ pub(crate) fn tree_view(
             open: row.is_root().then_some(true),
             hidden: row.is_root(),
             continues: row.continues(),
-            guide: by_node
-                .get(&TreeNode::Action(row.node.owner()))
-                .and_then(|&owner| rows[owner].category)
-                .map_or(palette.accent, |category| {
-                    pastel(category, &palette.action_pastels)
-                }),
+            guide: action_fill(
+                by_node
+                    .get(&TreeNode::Action(row.node.owner()))
+                    .and_then(|&owner| rows[owner].category),
+                palette,
+            ),
         })
         .collect();
     let mut state =

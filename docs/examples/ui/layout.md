@@ -13,7 +13,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A checkbox's check and a group's open/closed arrow are one mark size, 12 pt in the 18 pt icon square, at every spacing density.
 - Two surfaces that show the same kind of thing use the same step. A new kind of thing is a new named step.
 - A number that is not a size or a space (a zoom, a rate, a hold time) has its own unit, so it can never be used as one.
-- Pills are one look: summary pills, tag chips, `+N` markers and label chips share one radius and padding; a variable chip inside a pill is the one smaller pill. A pill is filled with the accent colour, or a tag filter's with its green or red, solid, with text that reads on it; a variable chip inside has its own darker fill, one for a known variable and the warning's for an unknown one.
+- Pills are one look: summary pills, tag chips, `+N` markers and label chips share one radius and padding; a variable chip inside a pill is the one smaller pill. A pill is filled with the accent colour, an action's with the colour of its icon, or a tag filter's with its green or red, solid, with text that reads on it; a variable chip inside has its own fill, one for a known variable and the warning's for an unknown one, and a thin outline that sets it off the pill.
 
 ### Buttons and button areas
 
@@ -90,7 +90,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/widgets/drawn.rs::points_convert_theme_steps_and_arithmetic`
 - the one where spacing density is compact, normal, then spacious → the zero step stays zero, and every other space step is 2 pt, then 4 pt, then 6 pt
   `Test: crates/sqyre-theme/src/scale.rs::density_remaps_every_positive_space_step_to_one_gap`
-- the one where a pill and the variable chips inside it are drawn → each one's text reads on its fill, and the pill stands off the panel
+- the one where a pill and the variable chips inside it are drawn → each one's text reads on its fill, the chip's outline stands off an action's pill, and a pill in the accent colour stands off the panel
   `Test: crates/sqyre-theme/src/palette.rs::pills_and_their_chips_read`
 - the one where a pill is drawn → its text renders at the pill's measured size, neither wider nor narrower than the text needs
   `Test: crates/sqyre-ui/src/test.rs::pill_renders_its_text_at_a_measured_size`

@@ -345,21 +345,27 @@ mod tests {
         }
     }
 
-    /// Every tree guide reads on the panel, and the selected row's
-    /// stands out from the rest (lists.md).
-    #[test]
-    fn tree_guides_read_on_the_panel() {
-        let p = Palette::brand();
-        let pastels = p.action_pastels;
-        for fill in [
-            p.accent,
+    /// The fill of every action category.
+    fn category_fills(pastels: &ActionPastels) -> [Color; 6] {
+        [
             pastels.mouse_keyboard,
             pastels.detection,
             pastels.variables,
             pastels.control_flow,
             pastels.wait,
             pastels.miscellaneous,
-        ] {
+        ]
+    }
+
+    /// Every tree guide reads on the panel, and the selected row's
+    /// stands out from the rest (lists.md).
+    #[test]
+    fn tree_guides_read_on_the_panel() {
+        let p = Palette::brand();
+        for fill in category_fills(&p.action_pastels)
+            .into_iter()
+            .chain([p.accent])
+        {
             let (rest, selected) = (fill.guide(), fill.guide_selected());
             assert!(rest.contrast_ratio(&p.surface) >= 3.0, "{fill:?}");
             assert!(selected.luminance() > rest.luminance(), "{fill:?}");
@@ -371,13 +377,22 @@ mod tests {
     #[test]
     fn pills_and_their_chips_read() {
         let p = Palette::brand();
-        for fill in [
+        let actions = category_fills(&p.action_pastels);
+        for fill in actions {
+            let outline = over(fill.outline_on(), fill);
+            assert!(
+                outline.contrast_ratio(&fill) >= 3.0,
+                "{outline:?} on {fill:?}"
+            );
+        }
+        let others = [
             p.accent,
             p.var_ref,
             p.action_pastels.warning,
             p.run_start.text_fill(),
             p.run_stop.text_fill(),
-        ] {
+        ];
+        for fill in actions.into_iter().chain(others) {
             let text = fill.readable_on();
             assert!(fill.contrast_ratio(&text) >= 4.5, "{fill:?} under {text:?}");
         }
@@ -530,14 +545,7 @@ mod tests {
     #[test]
     fn action_pastels_are_distinct_and_warning_is_none_of_them() {
         let pastels = ActionPastels::dark();
-        let fills = [
-            pastels.mouse_keyboard,
-            pastels.detection,
-            pastels.variables,
-            pastels.control_flow,
-            pastels.wait,
-            pastels.miscellaneous,
-        ];
+        let fills = category_fills(&pastels);
         for (index, fill) in fills.iter().enumerate() {
             assert!(
                 !fills[..index].contains(fill),

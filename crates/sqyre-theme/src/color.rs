@@ -145,6 +145,12 @@ impl Color {
             TEXT_STRONG
         }
     }
+
+    /// The outline of what lies on this colour as a fill, in a colour that
+    /// may be close to it: [`Self::readable_on`], softened.
+    pub fn outline_on(&self) -> Self {
+        self.readable_on().with_alpha(0xB3)
+    }
 }
 
 #[cfg(test)]
