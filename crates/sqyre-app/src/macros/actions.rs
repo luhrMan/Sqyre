@@ -373,6 +373,23 @@ impl Actions {
         true
     }
 
+    /// Show every hidden Else that holds `action`, so its row is in the tree.
+    pub(super) fn uncover(&mut self, core: &mut Core, macro_: MacroId, action: ActionId) {
+        for _ in 0..32 {
+            let hider = {
+                let library = core.library.handle.library();
+                let Some((_, found)) = library.macros().by_id(macro_) else {
+                    return;
+                };
+                hidden_in(found).get(&action).copied()
+            };
+            let Some(hider) = hider else {
+                return;
+            };
+            self.change_row(core, hider, RowChange::AddElse, false);
+        }
+    }
+
     /// Make `row`'s change to action `id`. It goes into the form while that
     /// is `shown` for the action (they save together), else it is one commit.
     pub(super) fn change_row(

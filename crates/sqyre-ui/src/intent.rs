@@ -117,6 +117,8 @@ pub enum Intent {
     Look(MonitorSlot),
     /// A tree drag completed: move its actions to their new list/slot.
     MoveActions(TreeMove),
+    /// Go to the problem at `path`: open what hides it and focus its field.
+    GoTo(Path),
 }
 
 #[cfg(test)]

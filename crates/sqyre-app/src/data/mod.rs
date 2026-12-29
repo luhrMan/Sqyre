@@ -200,6 +200,23 @@ impl DataPage {
         self.rebuild_entities(core);
     }
 
+    /// Show the row of what `path` names: a search that hides it is cleared.
+    pub(crate) fn reveal(&mut self, core: &Core, path: &Path) {
+        if let Some(id) = path.program_id() {
+            if !self.lists.shows_program(id) {
+                self.lists.clear_program_search();
+                self.rebuild_programs(core);
+            }
+        } else if path.last_index().is_some() && !self.lists.shows_broken_program() {
+            self.lists.clear_program_search();
+            self.rebuild_programs(core);
+        }
+        if path.segments().len() > 1 && !self.lists.shows_entity(path) {
+            self.lists.clear_entity_search(self.tab);
+            self.rebuild_entities(core);
+        }
+    }
+
     /// List the programs again: with a library change, another selection or
     /// tab, or other settings.
     pub(crate) fn rebuild_programs(&mut self, core: &Core) {

@@ -3250,6 +3250,8 @@ pub(crate) mod tests {
             let last_row = harness.label_rect(&last).expect("the last row's remove");
             let plus = harness.label_rect(&add).expect("the +");
             assert!(plus[1] >= last_row[3], "{label}: the + is under the rows");
+            let dark = harness.on_stripes(&[last.as_str(), add.as_str()]);
+            assert_ne!(dark[0], dark[1], "{label}: the + is a row of its own");
             harness.audit_shot(&format!("form-rows-{label}"));
             harness.click_label(&last);
             harness.run_steps(2);
@@ -4051,8 +4053,14 @@ pub(crate) mod tests {
             cx.marked_row(mark, |cx| cx.selectable_row(&"Long row ".repeat(40), false));
             let theme = cx.theme();
             let width = cx.ui().available_width();
-            crate::widgets::form_pair_frame(cx.ui(), theme, width, mark, |ui| {
-                crate::widgets::singleline_bounded_frameless(ui, "Entry", &mut self.text, 0.0)
+            let mut sink = Vec::new();
+            crate::widgets::form_pair_frame(cx.ui(), theme, width, mark, &mut sink, |ui| {
+                crate::widgets::singleline_bounded_frameless_response(
+                    ui,
+                    "Entry",
+                    &mut self.text,
+                    0.0,
+                );
             });
         }
     }
@@ -4074,8 +4082,14 @@ pub(crate) mod tests {
         harness.run_steps(2);
         assert!(harness.label_is_focused("Entry"));
         for (mark, text) in [
-            (crate::ProblemMark::warning("careful"), "Warning: careful"),
-            (crate::ProblemMark::error("bad blur"), "Error: bad blur"),
+            (
+                crate::ProblemMark::warning(crate::Path::root(), "careful"),
+                "Warning: careful",
+            ),
+            (
+                crate::ProblemMark::error(crate::Path::root(), "bad blur"),
+                "Error: bad blur",
+            ),
         ] {
             harness.state_mut().mark = Some(mark);
             harness.run_steps(2);
@@ -4092,6 +4106,31 @@ pub(crate) mod tests {
                 assert!((centre - middle).abs() < 1.5, "{mark:?} beside {beside:?}");
             }
         }
+    }
+
+    /// A click on a problem mark asks to go to the problem it stands for.
+    #[test]
+    fn a_problem_mark_asks_to_go_to_its_problem() {
+        let target = Path::named("blur");
+        let mut harness = Harness::with_size(
+            TestApp::new(MarkRoot {
+                mark: Some(crate::ProblemMark::error(target.clone(), "bad blur")),
+                text: String::new(),
+            }),
+            [240.0, 200.0],
+        );
+        harness.run_steps(2);
+        harness.click_label("Error: bad blur");
+        harness.run_steps(1);
+        assert!(
+            harness
+                .state()
+                .intents
+                .iter()
+                .any(|intent| matches!(intent, Intent::GoTo(path) if path == &target)),
+            "the mark asks to go to its problem: {:?}",
+            harness.state().intents
+        );
     }
 
     struct PopRoot {

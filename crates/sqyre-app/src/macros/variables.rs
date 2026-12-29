@@ -6,7 +6,7 @@ mod tests;
 
 use sqyre_domain::{kind, EntityId, EntityName, VariableDecl};
 use sqyre_persist::{Library, Op};
-use sqyre_ui::{Command, Path, ProblemMark};
+use sqyre_ui::{Command, Path, ProblemMark, Segment};
 use sqyre_validate::ValidateError;
 
 use super::{macro_in, MacroId};
@@ -92,8 +92,12 @@ impl Variables {
                         id,
                         name: name.as_str().to_string(),
                         kind_label: decl.type_.label().to_string(),
-                        problem: (!sqyre_validate::number_variable_start_ok(decl))
-                            .then(|| ProblemMark::error("The starting value is not a number")),
+                        problem: (!sqyre_validate::number_variable_start_ok(decl)).then(|| {
+                            ProblemMark::error(
+                                variable_path(id).child(Segment::Field("initialvalue")),
+                                "The starting value is not a number",
+                            )
+                        }),
                     })
                     .collect()
             })

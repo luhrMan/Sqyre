@@ -40,7 +40,7 @@ pub(crate) use button::{
     brand_button, icon_button, icon_button_enabled, icon_button_kind, icon_button_tipped,
     icon_response, popup_button, record_button, run_button, save_button, tab_button, RowIcon,
 };
-pub(crate) use checkbox::checkbox;
+pub(crate) use checkbox::{checkbox, checkbox_response};
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
     at_completion_menu, filter_tag_start, grid_picker, keep_width, name_completion_menu, picker,
@@ -50,7 +50,7 @@ pub(crate) use combo::{
 pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{
     list_entry, multiline, multiline_view, multiline_with_at_completion,
-    singleline_bounded_frameless, singleline_bounded_frameless_entry,
+    singleline_bounded_frameless_entry, singleline_bounded_frameless_response,
     singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
     singleline_response, Offers, Variables,
 };
@@ -89,7 +89,7 @@ pub(crate) fn painted_text(ui: &mut egui::Ui, text: &str) -> egui::Response {
 /// A bordered pair (`layout.md`): an editor and its trailing icon
 /// buttons inside one hairline frame, so the pair reads as one
 /// control. The editor inside paints frameless
-/// ([`text_edit::singleline_bounded_frameless`]); the frame owns
+/// ([`text_edit::singleline_bounded_frameless_response`]); the frame owns
 /// the fill, stroke and padding.
 ///
 /// The pair fills an allocation of its own: the container's available
@@ -116,6 +116,7 @@ pub(crate) fn form_pair_frame<R>(
     theme: &sqyre_theme::Theme,
     width: f32,
     mark: Option<&crate::ProblemMark>,
+    intents: &mut Vec<crate::Intent>,
     contents: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let mark_width = problem_mark::problem_mark_width(ui, mark);
@@ -131,7 +132,7 @@ pub(crate) fn form_pair_frame<R>(
             .inner
             .inner;
         if let Some(mark) = mark {
-            problem_mark::problem_mark(ui, theme, mark);
+            problem_mark::problem_mark(ui, theme, mark, intents);
         }
         shown
     })

@@ -186,25 +186,6 @@ impl Library {
         let found = self.programs.by_id(id).map(|(name, _)| name.clone());
         found.ok_or(CommitError::NotFound(EntityKind::Program))
     }
-
-    /// The macro whose tree holds action `id`.
-    pub(super) fn action_macro(&self, id: EntityId<kind::Action>) -> Option<EntityId<kind::Macro>> {
-        self.macros
-            .iter()
-            .find(|(_, m)| m.root.contains_id(id))
-            .and_then(|(name, _)| self.macros.id(name.key()))
-    }
-
-    /// The macro declaring variable `id`.
-    pub(super) fn variable_macro(
-        &self,
-        id: EntityId<kind::Variable>,
-    ) -> Option<EntityId<kind::Macro>> {
-        self.macros
-            .iter()
-            .find(|(_, m)| m.variable_decls.by_id(id).is_some())
-            .and_then(|(name, _)| self.macros.id(name.key()))
-    }
 }
 
 pub(crate) fn read_macro(library: &Library, id: EntityId<kind::Macro>) -> Option<MacroMeta> {

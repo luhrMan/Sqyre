@@ -42,23 +42,27 @@ impl Problem {
 }
 
 /// The mark shown beside whatever has problems: coloured by the worst
-/// of them, its tooltip saying each one.
+/// of them, its tooltip saying each one, a click going to the problem
+/// it stands for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProblemMark {
     severity: Severity,
     text: String,
+    /// The problem a click goes to: the worst, then the newest.
+    target: Path,
+    since: u64,
 }
 
 impl ProblemMark {
-    pub fn error(message: &str) -> Self {
-        Self::line(Severity::Error, message)
+    pub fn error(target: Path, message: &str) -> Self {
+        Self::line(Severity::Error, target, 0, message)
     }
 
-    pub fn warning(message: &str) -> Self {
-        Self::line(Severity::Warning, message)
+    pub fn warning(target: Path, message: &str) -> Self {
+        Self::line(Severity::Warning, target, 0, message)
     }
 
-    fn line(severity: Severity, message: &str) -> Self {
+    fn line(severity: Severity, target: Path, since: u64, message: &str) -> Self {
         let word = match severity {
             Severity::Warning => "Warning",
             Severity::Error => "Error",
@@ -66,24 +70,34 @@ impl ProblemMark {
         Self {
             severity,
             text: format!("{word}: {message}"),
+            target,
+            since,
         }
     }
 
     /// The one mark for `problems`, errors first and each said once;
-    /// none for no problems.
+    /// none for no problems. A click goes to the worst, then the newest.
     pub fn of<'a>(problems: impl IntoIterator<Item = &'a Problem>) -> Option<Self> {
         Self::merged(
             problems
                 .into_iter()
-                .map(|p| Self::line(p.severity, &p.message)),
+                .map(|p| Self::line(p.severity, p.scope.clone(), p.since, &p.message)),
         )
     }
 
     /// The one mark for several.
     fn merged(marks: impl IntoIterator<Item = Self>) -> Option<Self> {
         let mut marks: Vec<Self> = marks.into_iter().collect();
-        marks.sort_by_key(|mark| std::cmp::Reverse(mark.severity));
-        let severity = marks.first()?.severity;
+        marks.sort_by_key(|mark| {
+            (
+                std::cmp::Reverse(mark.severity),
+                std::cmp::Reverse(mark.since),
+            )
+        });
+        let first = marks.first()?;
+        let severity = first.severity;
+        let target = first.target.clone();
+        let since = first.since;
         let mut lines: Vec<String> = Vec::new();
         for mark in marks {
             if !lines.contains(&mark.text) {
@@ -93,6 +107,8 @@ impl ProblemMark {
         Some(Self {
             severity,
             text: lines.join("\n"),
+            target,
+            since,
         })
     }
 
@@ -103,6 +119,11 @@ impl ProblemMark {
     /// What the mark says: its tooltip and its accessible name.
     pub fn text(&self) -> &str {
         &self.text
+    }
+
+    /// The problem a click on this mark goes to.
+    pub fn target(&self) -> &Path {
+        &self.target
     }
 }
 
@@ -189,12 +210,13 @@ mod tests {
     fn a_mark_takes_the_worst_severity_and_says_each_problem_once() {
         assert_eq!(ProblemMark::of([]), None);
         let warning = Problem::warning(Path::root(), "careful");
-        let error = Problem::error(Path::root(), "bad blur");
+        let error = Problem::error(Path::named("blur"), "bad blur");
         let only = ProblemMark::of([&warning]).unwrap();
-        assert_eq!(only, ProblemMark::warning("careful"));
+        assert_eq!(only, ProblemMark::warning(Path::root(), "careful"));
         let both = ProblemMark::of([&warning, &error, &warning]).unwrap();
         assert_eq!(both.severity(), Severity::Error);
         assert_eq!(both.text(), "Error: bad blur\nWarning: careful");
+        assert_eq!(both.target(), &Path::named("blur"));
     }
 
     #[test]

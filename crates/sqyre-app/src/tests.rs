@@ -619,6 +619,98 @@ fn a_closed_tree_row_is_marked_for_what_it_hides() {
     }
 }
 
+/// A closed Image Search marked for a Wait inside it: clicking that mark
+/// opens the Image Search, selects the Wait, and shows its form.
+#[test]
+fn clicking_a_problem_mark_goes_to_the_problem_it_hides() {
+    let (mut app, _dir, _, find) = app_with_macro();
+    edit_action(&mut app, |action| {
+        if let ActionKind::ImageSearch(search) = &mut action.kind {
+            search.targets = vec![ItemRef::parse("Game~Bag")];
+            search.detection.search_area = CoordRef::area("Game", "Box");
+        }
+    });
+    app.apply(vec![Intent::Run(Path::action(find), Command::Save)]);
+    let place = sqyre_persist::InTree {
+        parent: sqyre_domain::TreeNodeRef::Action(find),
+        slot: sqyre_domain::InsertSlot::Last,
+    };
+    let wait = Action::blank(ActionType::Wait);
+    let insert = Op::create::<Action>(place, wait);
+    assert!(app.core.commit(vec![insert], &Path::root()));
+    app.refresh_derived();
+    let wait = macros_view(&mut app).rows[2].node.owner();
+    app.core.report.error(Path::action(wait), "too long");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let label = "Image Search: Find";
+    let at = harness.label_rect(label).expect("the row");
+    harness.click_at([at[0] - 33.0, (at[1] + at[3]) / 2.0]);
+    harness.run_steps(3);
+    let row = harness.label_rect(label).expect("the closed row");
+    let mark = harness
+        .rects_containing("Error: too long")
+        .into_iter()
+        .find(|mark| {
+            let y = (mark[1] + mark[3]) / 2.0;
+            (row[1]..=row[3]).contains(&y)
+        })
+        .expect("the closed row's mark");
+    harness.click_at([(mark[0] + mark[2]) / 2.0, (mark[1] + mark[3]) / 2.0]);
+    harness.run_steps(3);
+    assert_eq!(
+        harness.state().macros.selected_action(),
+        Some(wait),
+        "the Wait is selected"
+    );
+    let row = harness.label_rect(label).expect("the Image Search's row");
+    let mark_on_closed_row = harness
+        .rects_containing("Error: too long")
+        .iter()
+        .any(|mark| {
+            let y = (mark[1] + mark[3]) / 2.0;
+            (row[1]..=row[3]).contains(&y)
+        });
+    assert!(!mark_on_closed_row, "the Image Search is open");
+    assert!(
+        harness.has_label("Time (ms)"),
+        "the Wait's form is on the right"
+    );
+}
+
+/// Settings shows and the status line names a problem of Farm's Image
+/// Search: a click on the mark or the text shows Farm, selects that
+/// action, and puts its form on the right.
+#[test]
+fn the_status_line_goes_to_the_problem_it_names() {
+    let (app, _dir, _macro_id, action_id) = app_with_macro();
+    app.core
+        .report
+        .problems
+        .lock()
+        .error(Path::action(action_id), "bad blur");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    for click in ["1 problem(s): bad blur", "Error: bad blur"] {
+        harness.click_label("Settings");
+        harness.run_steps(2);
+        assert_eq!(harness.state().page, PageKind::Settings);
+        harness.click_label(click);
+        harness.run_steps(3);
+        assert_eq!(harness.state().page, PageKind::Macros, "{click}");
+        assert!(harness.has_label("Farm"), "{click}: Farm shows");
+        assert_eq!(
+            harness.state().macros.selected_action(),
+            Some(action_id),
+            "{click}: the action is selected"
+        );
+        assert!(
+            harness.has_label("Find") || harness.has_label_contains("Find"),
+            "{click}: the form is on the right"
+        );
+    }
+}
+
 /// Warnings dismiss from the status line; errors stay.
 #[test]
 fn status_dismisses_warnings_but_keeps_errors() {

@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sqyre_domain::{kind, shared_spelling, EntityName, ListSort, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op, Settings, UiSettings};
-use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems};
+use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems, Segment};
 
 use super::{macro_in, saved_problems, templates, MacroId, Selection};
 use crate::catalog::suggestions;
@@ -460,9 +460,10 @@ impl MacroList {
                 });
             }
             for (name, error) in broken {
+                let index = rows.len();
                 rows.push(MacroListRow::Broken {
                     name,
-                    problem: ProblemMark::error(&error),
+                    problem: ProblemMark::error(Path::root().child(Segment::Index(index)), &error),
                     depth: 1,
                 });
             }

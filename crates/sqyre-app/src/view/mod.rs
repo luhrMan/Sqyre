@@ -192,6 +192,8 @@ pub struct StatusView<'a> {
     pub mark: Option<ProblemMark>,
     /// The newest problem's message.
     pub first: String,
+    /// Where that newest problem sits, for a click on the text.
+    pub newest: Option<Path>,
     pub newest_since: u64,
     pub seen_since: &'a mut u64,
     /// What was just undone or redone.
@@ -214,6 +216,7 @@ impl<'a> StatusView<'a> {
             warnings: count(Severity::Warning),
             mark: ProblemMark::of(problems.iter()),
             first: newest.map(|p| p.message.clone()).unwrap_or_default(),
+            newest: newest.map(|p| p.scope.clone()),
             newest_since: newest.map_or(0, |p| p.since),
             seen_since,
             note,
@@ -226,6 +229,15 @@ impl<'a> StatusView<'a> {
             cx.problem_mark(mark);
         }
     }
+
+    /// A click on the problem text goes to the newest problem the line names.
+    fn go_from_text(&self, cx: &mut ShowCx<'_>, text: &str) {
+        if cx.text_button(text) {
+            if let Some(path) = &self.newest {
+                cx.intent(Intent::GoTo(path.clone()));
+            }
+        }
+    }
 }
 
 impl View for StatusView<'_> {
@@ -234,7 +246,7 @@ impl View for StatusView<'_> {
             let first = self.first.clone();
             cx.show_problem_once(self.newest_since, self.seen_since, &first);
             self.show_mark(cx);
-            cx.text(&format!("{} problem(s): {first}", self.errors));
+            self.go_from_text(cx, &format!("{} problem(s): {first}", self.errors));
         } else if let Some(note) = &self.note {
             cx.text(note);
         } else if self.warnings > 0 {
@@ -245,7 +257,7 @@ impl View for StatusView<'_> {
                 cx.intent(Intent::Run(Path::root(), Command::DismissWarnings));
             }
             self.show_mark(cx);
-            cx.text(&format!("{warnings} warning(s)"));
+            self.go_from_text(cx, &format!("{warnings} warning(s)"));
         } else if let Some(update) = &self.update {
             let (text, action) = match update {
                 UpdateNotice::Available(version) => (

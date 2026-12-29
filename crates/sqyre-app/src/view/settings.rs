@@ -390,8 +390,13 @@ impl View for SettingsSectionsView<'_> {
         }
         let mut any_focused = false;
         for section in self.sections {
-            let mark = (*section == SettingsSection::Permissions && self.permissions_missing)
-                .then(|| ProblemMark::warning("Sqyre is missing a permission it needs"));
+            let mark =
+                (*section == SettingsSection::Permissions && self.permissions_missing).then(|| {
+                    ProblemMark::warning(
+                        SettingsSection::Permissions.path(),
+                        "Sqyre is missing a permission it needs",
+                    )
+                });
             let outcome = cx.marked_row(mark.as_ref(), |cx| {
                 cx.selectable_row_outcome(section.label(), *section == self.selected)
             });
