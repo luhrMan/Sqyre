@@ -207,10 +207,10 @@ fn the_items_picker_leaves_out_what_sqyre_sets() {
     };
     harness.open_picker("Items");
     harness.audit_shot("picker-items-own-variables");
-    assert_eq!(offered(&harness), [true, false, false, false]);
+    assert_eq!(offered(&harness), [false; 4]);
     crate::test_support::commit_variable(harness.state_mut(), macro_id, "gold");
     harness.run_steps(2);
-    assert_eq!(offered(&harness), [true, false, true, false]);
+    assert_eq!(offered(&harness), [false, false, true, false]);
 }
 
 /// An Image Search's form shows its items only as icons, and what has no

@@ -1560,7 +1560,7 @@ fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Ite
         ItemRef::Var(_) | ItemRef::Malformed(_) => None,
     });
     let add = make_option(cx, kind, held);
-    let variables = cx.own_variable_names().into_iter().map(|name| {
+    let variables = cx.item_variable_names().into_iter().map(|name| {
         let whole = ItemRef::Var(sqyre_domain::EntityName::new(name)).to_wire();
         RefOption::new(whole.clone(), whole)
     });

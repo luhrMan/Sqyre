@@ -109,9 +109,9 @@ pub trait ViewCx: Send + Sync {
         Vec::new()
     }
 
-    /// Those of [`Self::variable_names`] that are the macro's own, not set
-    /// by Sqyre while it runs, for the Items picker (`fields.md`).
-    fn own_variable_names(&self) -> Vec<String> {
+    /// Those of [`Self::variable_names`] that may name an item: the macro's
+    /// own, but for numbers, for the Items picker (`fields.md`).
+    fn item_variable_names(&self) -> Vec<String> {
         Vec::new()
     }
 
@@ -441,7 +441,7 @@ pub struct FrameCx {
     field_marks: FieldMarks,
     /// The selected macro's known variable spellings, for completion.
     variables: Vec<String>,
-    own_variables: Vec<String>,
+    item_variables: Vec<String>,
     /// The items of the open form's items field, as they are grouped.
     target_groups: std::sync::Arc<[crate::TargetGroup]>,
     /// What new values start with, as the settings say.
@@ -523,7 +523,7 @@ impl FrameCx {
             form_scope: None,
             field_marks: FieldMarks::default(),
             variables: Vec::new(),
-            own_variables: Vec::new(),
+            item_variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
             new_values: NewValues::default(),
             making: Making::default(),
@@ -579,10 +579,10 @@ impl FrameCx {
 
     /// Set the selected macro's known variable spellings (the
     /// app's derived data, rebuilt at commit and selection), and those of
-    /// them that are its `own`.
-    pub fn set_variable_names(&mut self, names: Vec<String>, own: Vec<String>) {
+    /// them that may name an item, `for_items`.
+    pub fn set_variable_names(&mut self, names: Vec<String>, for_items: Vec<String>) {
         self.variables = names;
-        self.own_variables = own;
+        self.item_variables = for_items;
     }
 
     /// Set the app's looks at monitors.
@@ -719,8 +719,8 @@ impl ViewCx for FrameCx {
         self.variables.clone()
     }
 
-    fn own_variable_names(&self) -> Vec<String> {
-        self.own_variables.clone()
+    fn item_variable_names(&self) -> Vec<String> {
+        self.item_variables.clone()
     }
 
     fn hidden_for_recording(&self) -> bool {
@@ -1407,9 +1407,9 @@ impl<'a> ShowCx<'a> {
         self.cx.variable_names()
     }
 
-    /// Those of [`Self::variable_names`] that are the macro's own.
-    pub(crate) fn own_variable_names(&self) -> Vec<String> {
-        self.cx.own_variable_names()
+    /// Those of [`Self::variable_names`] that may name an item.
+    pub(crate) fn item_variable_names(&self) -> Vec<String> {
+        self.cx.item_variable_names()
     }
 
     /// The selected macro's known variables, for chips (`fields.md`):

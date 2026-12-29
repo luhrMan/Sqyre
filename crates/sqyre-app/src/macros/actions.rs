@@ -705,7 +705,7 @@ impl Actions {
             known.as_ref().map(spellings).unwrap_or_default()
         };
         let names = macro_named(sqyre_domain::collect_known_variable_names);
-        let own = macro_named(sqyre_domain::own_variable_names);
+        let for_items = macro_named(sqyre_domain::item_variable_names);
         // From the form where one shows, else the saved action.
         let form = self.form_on_show(default);
         let saved = || root_in(library, macro_)?.find_by_id(self.selected()?);
@@ -714,7 +714,7 @@ impl Actions {
             _ => None,
         };
         let groups = form.and_then(groups).or_else(|| groups(saved()?));
-        core.cx.set_variable_names(names, own);
+        core.cx.set_variable_names(names, for_items);
         core.cx.set_target_groups(groups.unwrap_or_default());
     }
 
