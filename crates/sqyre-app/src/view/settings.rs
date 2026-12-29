@@ -6,8 +6,8 @@ use sqyre_domain::{
     Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, NewValues, OwnSort, Visit,
 };
 use sqyre_ui::{
-    glyph, name_matches, text_matches, ActionIconSpec, FormPart, Intent, Path, ProblemMark,
-    Segment, ShowCx, View,
+    glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
+    ProblemMark, Segment, ShowCx, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -273,7 +273,7 @@ pub struct SettingsPageView<'a> {
     pub data_tools: DataToolsView,
     pub update: UpdateView,
     /// The Action defaults section's types, while it is selected.
-    pub defaults: Vec<DefaultRow>,
+    pub defaults: Vec<ActionTypeRow>,
     /// The selected type's default.
     pub default_form: Option<DefaultFormView<'a>>,
     /// The Permissions section's content (probe rows, not a
@@ -414,54 +414,24 @@ impl View for SettingsSectionsView<'_> {
     }
 }
 
-/// One action type in the Action defaults section.
-pub struct DefaultRow {
-    pub label: &'static str,
-    pub selected: bool,
-    /// New actions of the type start as something but blank.
-    pub changed: bool,
-}
-
 /// Centre, Action defaults section: the action types.
 pub struct DefaultTypesView<'a> {
-    pub rows: &'a [DefaultRow],
+    pub rows: &'a [ActionTypeRow],
     pub search: SectionSearch<'a>,
 }
 
 impl View for DefaultTypesView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.section_heading("Action defaults", None, "", |_| {});
         cx.text("New actions of the selected type start with the settings on the right.");
-        let path = |row: &DefaultRow| {
-            SettingsSection::ActionDefaults
-                .path()
-                .child(Segment::Named(row.label))
-        };
-        let search = self.search;
-        let rows: Vec<&DefaultRow> = self
-            .rows
-            .iter()
-            .filter(|row| search.shows_type(row.label))
+        let rows = self.rows.iter().copied();
+        let rows: Vec<ActionTypeRow> = rows
+            .filter(|row| self.search.shows_type(row.action_type.label()))
             .collect();
         cx.scroll_vertical(|cx| {
-            let mut any_focused = false;
-            for row in &rows {
-                let label = if row.changed {
-                    format!("{} (changed)", row.label)
-                } else {
-                    row.label.to_string()
-                };
-                let outcome = cx.selectable_row_outcome(&label, row.selected);
-                any_focused |= outcome.focused;
-                if outcome.clicked {
-                    cx.intent(Intent::Select(path(row)));
-                }
-            }
-            if any_focused {
-                let current = rows.iter().position(|row| row.selected);
-                if let Some(next) = cx.step_row(current, rows.len()) {
-                    cx.intent(Intent::Select(path(rows[next])));
-                }
+            if let Some(action_type) = cx.action_type_list(&rows) {
+                let section = SettingsSection::ActionDefaults.path();
+                let row = section.child(Segment::Named(action_type.label()));
+                cx.intent(Intent::Select(row));
             }
         });
     }

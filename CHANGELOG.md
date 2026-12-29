@@ -18,6 +18,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - An action's tooltip is shorter: its pictures come first and are smaller, and numbers that only fine-tune the action, such as tolerance and blur, are left to its form.
 - The rows of lists, forms and the action tree are light and dark in turn, so they are easier to tell apart.
 - The pills of an action are the colour of its icon, and follow the action colours you pick in Settings. A variable inside one has a thin outline.
+- Action defaults in Settings lists the actions as Add Action does: under their categories, with their coloured icons.
 - An action tree too deep for its panel scrolls sideways.
 - The Data Editor's tabs are grouped: items with masks, then points, search areas, atlases and overlay buttons, then the tools.
 - Pictures have a thin checkered border, so you can see where each one ends. Item icons look as before.

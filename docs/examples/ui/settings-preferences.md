@@ -21,7 +21,7 @@ A preference the user changes is saved once it settles and comes back next time,
 
 ### Action defaults
 
-- Action defaults lists the action types that have fields to set, and shows the selected type's fields as new actions of that type start: all but its name and the actions inside it. An edit is kept at once, like any setting, and changes no action made before.
+- Action defaults lists the action types that have fields to set as Add action does ([action-tree.md](action-tree.md#add-action)), in sections by category and with their icons on their category's colour, and shows the selected type's fields as new actions of that type start: all but its name and the actions inside it. An edit is kept at once, like any setting, and changes no action made before.
 - A type whose default is not the blank one says so in the list, and Reset to blank makes it blank again. A default that could not be loaded again is reported and not kept.
 
 ### Appearance
@@ -69,6 +69,8 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_like_the_blank_one_is_not_kept`
 - the one where the settings search is given "image search", and once it is cleared Run macro's default is given a macro → Action defaults stays and lists Image Search without Run macro, its form has no Name, and the macro is picked in the form's place  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_is_edited_and_its_reference_picked_in_settings`
+- the one where Action defaults shows with Image Search selected → the types stand under their categories in Add action's order, → selects OCR, ← goes back, and ↑ goes on into Mouse & Keyboard  
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::the_types_stand_under_their_categories`
 - the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
 - the one where the new-button size is 40 and the accent #102030 → a new button has both; with the settings untouched it is the usual one  
