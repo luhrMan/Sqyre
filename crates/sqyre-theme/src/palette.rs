@@ -151,7 +151,6 @@ impl ActionPastels {
 }
 
 impl Palette {
-    /// The palette for `accent`, with every tint derived from it.
     /// The titles of sections: the accent, where it reads on the surface.
     pub fn section_title(&self) -> Color {
         // Enough for text as large as they are.
@@ -162,6 +161,7 @@ impl Palette {
         }
     }
 
+    /// The palette for `accent`, with every tint derived from it.
     pub fn new(accent: Color) -> Self {
         let danger = Color::rgb(220, 80, 80);
         let run_start = Color::rgb(0x36, 0xa2, 0x58);
