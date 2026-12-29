@@ -1538,7 +1538,7 @@ impl<'a> ShowCx<'a> {
         widgets::action_types::action_type_picker(self.ui, self.theme, id)
     }
 
-    /// A section's title row (`layout.md`): bold body-size title,
+    /// A section's title row (`layout.md`): bold heading-size title,
     /// a weak `(n)` count when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.
     pub fn section_heading(
@@ -1555,7 +1555,7 @@ impl<'a> ShowCx<'a> {
         });
     }
 
-    /// A group's title inside a section (`layout.md`): bold small.
+    /// A group's title inside a section (`layout.md`): bold body size.
     pub fn group_heading(&mut self, title: &str) {
         let (ui, rest) = self.split();
         widgets::heading::group_heading(ui, rest.theme, title);

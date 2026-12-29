@@ -2599,8 +2599,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A popup holding a section's card keeps one width whatever is typed
-    /// in it, its entry box filling the card (`layout.md`).
+    /// A popup holding a section keeps one width whatever is typed in it,
+    /// its entry box filling it (`layout.md`).
     #[test]
     fn a_popup_keeps_its_width_whatever_its_fields_hold() {
         let mut harness = Harness::new(TestApp::new(SectionPopupRoot {
@@ -5523,10 +5523,33 @@ pub(crate) mod tests {
         );
     }
 
-    /// The rows of a form are light and dark in turn, from the first of each
-    /// card, and a field with more under its box is one row (layout.md).
+    /// A form's section titles are larger than its fields' names and a
+    /// group's title, with more room above them than between rows
+    /// (layout.md).
     #[test]
-    fn a_forms_rows_are_striped_card_by_card() {
+    fn a_forms_section_titles_stand_out() {
+        let mut harness = Harness::with_size(
+            form_app(sqyre_domain::ImageSearch::default()),
+            [400.0, 800.0],
+        );
+        harness.run_steps(3);
+        let rect = |label: &str| harness.label_rects(label)[0];
+        let gap = harness.text_box_rect("Tags")[1] - rect("Targets")[3];
+        let above = rect("Targets")[1] - harness.text_box_rect("Name")[3];
+        assert!(above > gap, "{above} above the title, {gap} under it");
+        let title = rect("Targets")[3] - rect("Targets")[1];
+        let mut group = Harness::new(TestApp::new(HeadingRoot));
+        group.run();
+        let group = group.label_rects("Details")[0];
+        // A group's title is in the size of the fields' names.
+        assert!(title > group[3] - group[1], "{title} against {group:?}");
+    }
+
+    /// The rows of a form are light and dark in turn, on through its
+    /// sections, whose titles are no rows, and a field with more under its
+    /// box is one row (layout.md).
+    #[test]
+    fn a_forms_rows_are_striped_through_its_sections() {
         use sqyre_domain::ImageSearch;
         for width in [300.0, 960.0] {
             let search = ImageSearch {
@@ -5537,21 +5560,26 @@ pub(crate) mod tests {
             harness.run_steps(2);
             harness.open_advanced();
             harness.run_steps(2);
-            for card in [
-                &["Tags", "Items"][..],
-                &["Tolerance"],
-                &["Search area"],
-                &["Blur", "Match scale", "Method", "Plane flip"],
-            ] {
-                let dark: Vec<bool> = (0..card.len()).map(|row| row % 2 == 1).collect();
-                assert_eq!(harness.on_stripes(card), dark, "{card:?} at {width}");
-            }
+            let rows = [
+                "Name",
+                "Tags",
+                "Items",
+                "Tolerance",
+                "Search area",
+                "Wait mode",
+                "Blur",
+                "Match scale",
+            ];
+            let dark: Vec<bool> = (0..rows.len()).map(|row| row % 2 == 1).collect();
+            assert_eq!(harness.on_stripes(&rows), dark, "at {width}");
+            assert_eq!(harness.on_stripes(&["Targets", "Area"]), [false; 2]);
             let pill = harness.rects_containing("rare")[0];
-            let below = harness.stripes().into_iter().map(|stripe| stripe[1]);
-            let first = below.fold(f32::MAX, f32::min);
-            assert!(pill[3] <= first, "the tag is in the row of its field");
-            for stripe in harness.stripes() {
-                assert!(stripe[0] <= 25.0, "from the card's left: {stripe:?}");
+            let field = harness.text_box_rect("Tags");
+            let stripes = harness.stripes();
+            let both = |stripe: &[f32; 4]| stripe[1] <= field[1] && pill[3] <= stripe[3];
+            assert!(stripes.iter().any(both), "the tag is in its field's row");
+            for stripe in stripes {
+                assert!(stripe[0] <= 25.0, "from the form's left: {stripe:?}");
                 assert!(stripe[2] >= width - 2.0, "to its right: {stripe:?}");
             }
         }

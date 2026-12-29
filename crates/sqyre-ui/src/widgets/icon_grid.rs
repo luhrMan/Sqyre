@@ -382,7 +382,7 @@ pub(crate) fn target_group(
         clicked = group_contents(ui, textures, theme, group, side, known, picked);
     };
     match group.tint.colors(theme) {
-        Some(tint) => super::card::tinted_card(ui, theme, tint.wash, tint.line, contents),
+        Some(tint) => super::card::tinted_card(ui, tint.wash, tint.line, contents),
         None => contents(ui),
     }
     clicked

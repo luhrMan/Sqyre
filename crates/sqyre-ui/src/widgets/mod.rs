@@ -6,7 +6,7 @@
 
 pub(crate) mod action_types;
 pub mod button;
-pub mod card;
+pub(crate) mod card;
 pub mod checkbox;
 pub(crate) mod color;
 pub mod combo;

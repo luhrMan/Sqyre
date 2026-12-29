@@ -29,7 +29,7 @@ Each owns behaviour many screens share. Link here instead of restating it.
 | Behaviour | Map |
 |-----------|-----|
 | The four surfaces, which surface and field get the keys, what asks first, elided text, accessible names | [ui/surfaces.md](ui/surfaces.md) |
-| Theme scales (space, size, colour, stroke, radius, text), pills, section headers, cards, Advanced | [ui/layout.md](ui/layout.md) |
+| Theme scales (space, size, colour, stroke, radius, text), pills, section headers, Advanced | [ui/layout.md](ui/layout.md) |
 | The one list and tree view: rows, name order, filter, groups, selection, keys, Disable | [ui/lists.md](ui/lists.md) |
 | Every field: editors, ranges, checks, unused fields, saving, pills, `{variable}` references | [ui/fields.md](ui/fields.md) |
 | Entities: kinds, names, belonging, references, rename, overwrite, delete, files | [ui/entities.md](ui/entities.md) |

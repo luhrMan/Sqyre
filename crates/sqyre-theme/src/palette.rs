@@ -20,14 +20,14 @@ pub struct Palette {
     pub brand_cream: Color,
     /// Active accent: window stroke, hover/active strokes, links, cursor.
     pub accent: Color,
-    /// Section frame fill (α 13).
+    /// A search area's fill where there is no screen to show (α 13).
     pub accent_wash: Color,
     /// Tag chips, hovered weak fill, related-row owner highlight, a
     /// selected tree row (α 28).
     pub accent_tint: Color,
     /// Hovered widget fill (α 0x35).
     pub accent_hover: Color,
-    /// Selection fill, selected rows and grid cells, frame stroke (α 0x40).
+    /// Selection fill, selected rows and grid cells (α 0x40).
     pub accent_selected: Color,
     /// Pressed widget fill (α 0x50).
     pub accent_pressed: Color,
@@ -412,22 +412,20 @@ mod tests {
         Color::rgb(red, mix(top.g(), under.g()), mix(top.b(), under.b()))
     }
 
-    /// The dark rows of a list or form stand off the light ones, on a panel
-    /// and in a card, and what stands on them reads as well (layout.md).
+    /// The dark rows of a list or form stand off the light ones, and
+    /// what stands on them reads as well (layout.md).
     #[test]
     fn striped_rows_stand_apart_and_read() {
         for accent in [BRAND_GOLD, Color::rgb(40, 90, 230), Color::gray(255)] {
             let p = Palette::new(accent);
-            for light in [p.surface, over(p.accent_wash, p.surface)] {
-                let dark = over(p.row_stripe, light);
-                assert!(light.contrast_ratio(&dark) >= 1.05, "{light:?} {dark:?}");
-                for text in [p.text, p.text_strong, p.text_muted, p.warning] {
-                    assert!(text.contrast_ratio(&dark) >= 4.5, "{text:?} on {dark:?}");
-                }
-                assert!(p.danger.contrast_ratio(&dark) >= 4.0);
-                let selected = over(p.accent_tint, dark);
-                assert!(selected.contrast_ratio(&dark) >= 1.05, "{accent:?}");
+            let dark = over(p.row_stripe, p.surface);
+            assert!(p.surface.contrast_ratio(&dark) >= 1.05, "{dark:?}");
+            for text in [p.text, p.text_strong, p.text_muted, p.warning] {
+                assert!(text.contrast_ratio(&dark) >= 4.5, "{text:?} on {dark:?}");
             }
+            assert!(p.danger.contrast_ratio(&dark) >= 4.0);
+            let selected = over(p.accent_tint, dark);
+            assert!(selected.contrast_ratio(&dark) >= 1.05, "{accent:?}");
         }
     }
 

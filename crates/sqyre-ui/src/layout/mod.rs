@@ -347,7 +347,7 @@ pub(crate) fn container_padding(ui: &egui::Ui) -> egui::Margin {
     container_frame(ui).map_or(egui::Margin::ZERO, |level| level.frame().inner_margin)
 }
 
-/// From edge to edge of the card, panel, popup or window `ui` is in, or of
+/// From edge to edge of the panel, popup or window `ui` is in, or of
 /// what shows of it while it scrolls.
 pub(crate) fn container_width(ui: &egui::Ui) -> egui::Rangef {
     let width = match container_frame(ui) {
