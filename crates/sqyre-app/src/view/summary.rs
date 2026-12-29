@@ -8,7 +8,7 @@ use sqyre_domain::{
     LoopJumpMode, MatchMode, NameKey, PressInput, PressState, RepeatMode, ScalarValue, Show,
     TreeNodeRef, Visit, WaitTilFoundConfig, EMPTY_NOT_SET,
 };
-use sqyre_ui::{ActionIconSpec, PlaceRef, TreeNode, TreeRow};
+use sqyre_ui::{ActionIconSpec, PlaceRef, RowTip, TipSection, TreeNode, TreeRow};
 
 /// Flatten a macro's action tree into walk rows (pre-order), with
 /// Else folders where visible and disabled inherited for display.
@@ -26,14 +26,7 @@ fn push_action(
     ancestor_disabled: bool,
 ) {
     let disabled = action.flags.disabled || ancestor_disabled;
-    let (pills, fields, places) = summary_params(action);
-    // The row shows its pills in place of its name, so the tip names
-    // the action's type (`action-tree.md`).
-    let type_line = (
-        "Action".to_string(),
-        action.action_type().label().to_string(),
-    );
-    let tip = std::iter::once(type_line).chain(fields).collect();
+    let (pills, tip, places) = summary_params(action);
     rows.push(TreeRow {
         node: TreeNode::Action(action.id),
         label: action.display_name(),
@@ -48,7 +41,7 @@ fn push_action(
         has_else: action.has_else(),
         else_visible: action.else_folder_visible(),
         pills,
-        tip,
+        tip: Some(tip),
         places,
         targets_tip: Vec::new().into(),
         program_icon: None,
@@ -81,7 +74,7 @@ fn push_action(
             has_else: false,
             else_visible: false,
             pills: Vec::new(),
-            tip: Vec::new(),
+            tip: None,
             places: Vec::new(),
             targets_tip: Vec::new().into(),
             program_icon: None,
@@ -171,27 +164,31 @@ struct SummaryParam {
     place: Option<PlaceRef>,
 }
 
-/// The pills and tooltip lines one action row carries, derived at
+/// The pills and tooltip one action row carries, derived at
 /// commit from its fields in form order (I15: the walk reads them,
 /// never computes them). Pills are the tree-shown fields' values
 /// (a set variable's pill is prefixed by its binding's label);
-/// the tooltip lists every shown field as `Label: value`. An
+/// the tooltip lists every shown field as `Label: value`, under the
+/// titles of the form's sections. An
 /// empty field the thing needs shows "Not set"; other empty
 /// fields are left out. The points and search areas they name go
 /// with them, for the tooltip to picture. Two summaries stand for several fields:
 /// a detection's wait is one Wait mode line, and a condition's
 /// clauses are one line joined by "&" or "|" (`action-tree.md`).
-fn summary_params(action: &Action) -> (Vec<String>, Vec<(String, String)>, Vec<PlaceRef>) {
+fn summary_params(action: &Action) -> (Vec<String>, RowTip, Vec<PlaceRef>) {
     let mut params: Vec<SummaryParam> = Vec::new();
+    // The section each of them is in.
+    let mut sections: Vec<&'static str> = Vec::new();
     action.kind.visit(&mut |spec, value| {
         if spec.show == Show::Never || action.kind.ignores(spec) {
             return;
         }
         if let Some(param) = composite_summary(action, spec) {
             params.push(param);
-            return;
+        } else {
+            field_summary_params(spec, value, &mut params);
         }
-        field_summary_params(spec, value, &mut params);
+        sections.resize(params.len(), spec.section);
     });
     let is_image_search = matches!(action.kind, ActionKind::ImageSearch(_));
     let bindings: std::collections::HashMap<String, &'static str> = action
@@ -224,10 +221,26 @@ fn summary_params(action: &Action) -> (Vec<String>, Vec<(String, String)>, Vec<P
         .iter_mut()
         .filter_map(|param| param.place.take())
         .collect();
-    let tip = params
-        .into_iter()
-        .map(|param| (param.label.to_string(), param.value))
-        .collect();
+    let mut tip = RowTip {
+        // The row shows its pills in place of its name, so the tip names
+        // the action's type (`action-tree.md`).
+        title: action.action_type().label().to_string(),
+        sections: Vec::new(),
+    };
+    for (title, param) in sections.into_iter().zip(params) {
+        let line = (param.label.to_string(), param.value);
+        match tip
+            .sections
+            .iter_mut()
+            .find(|section| section.title == title)
+        {
+            Some(section) => section.lines.push(line),
+            None => tip.sections.push(TipSection {
+                title,
+                lines: vec![line],
+            }),
+        }
+    }
     (pills, tip, places)
 }
 

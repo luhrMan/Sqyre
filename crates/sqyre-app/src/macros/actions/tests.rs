@@ -353,6 +353,7 @@ fn tree_rows_carry_field_pills_and_tips() {
         assert!(
             row.tip
                 .iter()
+                .flat_map(|tip| tip.lines())
                 .any(|(label, value)| label == "Wait mode" && value == "instant"),
             "wait mode line in the tip: {:?}",
             row.tip
@@ -360,6 +361,7 @@ fn tree_rows_carry_field_pills_and_tips() {
         assert!(
             row.tip
                 .iter()
+                .flat_map(|tip| tip.lines())
                 .any(|(label, value)| label == "Blur" && value == "5"),
             "blur in the tip: {:?}",
             row.tip
@@ -395,6 +397,7 @@ fn tree_rows_carry_field_pills_and_tips() {
         assert!(
             row.tip
                 .iter()
+                .flat_map(|tip| tip.lines())
                 .any(|(label, value)| label == "Point" && value == "(unset)"),
             "and tips as unset: {:?}",
             row.tip

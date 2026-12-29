@@ -14,6 +14,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Forms show one field per line: names at the left, values in one column of equally wide boxes against the right edge. A point's X and Y and a search area's edges now show their names too, each on its own line.
 - Point anywhere at a field's box, not only at its icon or name, to see what the field is for.
 - The sections of forms and Settings have larger titles in your accent colour, each with a line to the edge, and no boxes around their fields.
+- An action's tooltip is easier to read: it starts with the action's icon and type, and groups the fields under the same sections as the form.
 - The rows of lists, forms and the action tree are light and dark in turn, so they are easier to tell apart.
 - An action tree too deep for its panel scrolls sideways.
 - The Data Editor's tabs are grouped: items with masks, then points, search areas, atlases and overlay buttons, then the tools.

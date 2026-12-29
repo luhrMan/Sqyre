@@ -154,7 +154,18 @@ impl Palette {
     /// The titles of sections: the accent, where it reads on the surface.
     pub fn section_title(&self) -> Color {
         // Enough for text as large as they are.
-        if self.accent.contrast_ratio(&self.surface) >= 3.0 {
+        self.accent_text(3.0)
+    }
+
+    /// The small titles of a tooltip's sections: as [`Self::section_title`],
+    /// but small text needs more contrast.
+    pub fn small_section_title(&self) -> Color {
+        self.accent_text(4.5)
+    }
+
+    /// The accent, or white where it has less than `contrast` on the surface.
+    fn accent_text(&self, contrast: f32) -> Color {
+        if self.accent.contrast_ratio(&self.surface) >= contrast {
             self.accent
         } else {
             self.text_strong
@@ -443,10 +454,17 @@ mod tests {
     #[test]
     fn section_titles_read_with_any_accent() {
         assert_eq!(Palette::brand().section_title(), BRAND_GOLD);
-        for accent in [BRAND_GOLD, Color::rgb(40, 20, 90), Color::gray(27)] {
+        for accent in [
+            BRAND_GOLD,
+            Color::rgb(40, 20, 90),
+            Color::gray(27),
+            Color::gray(120),
+        ] {
             let p = Palette::new(accent);
             let title = p.section_title();
             assert!(title.contrast_ratio(&p.surface) >= 3.0, "{accent:?}");
+            let small = p.small_section_title();
+            assert!(small.contrast_ratio(&p.surface) >= 4.5, "{accent:?}");
         }
     }
 

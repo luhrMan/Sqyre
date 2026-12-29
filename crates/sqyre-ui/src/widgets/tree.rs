@@ -108,8 +108,8 @@ pub struct TreeRow {
     /// Inline summary pill texts (`fields.md` pills and tips),
     /// derived by the app at commit.
     pub pills: Vec<String>,
-    /// The row tooltip's `(label, value)` lines, in form order.
-    pub tip: Vec<(String, String)>,
+    /// What the row's tooltip says; an Else has none.
+    pub tip: Option<RowTip>,
     /// The points and search areas its shown fields name, pictured
     /// under the tip lines.
     pub places: Vec<crate::PlaceRef>,
@@ -121,6 +121,74 @@ pub struct TreeRow {
     /// references, when the app stamped one: painted before
     /// its pills (`lists.md`, `action-tree.md`).
     pub program_icon: Option<std::sync::Arc<[u8]>>,
+}
+
+/// What an action row's tooltip says (`fields.md` pills and tips).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowTip {
+    /// The action's type.
+    pub title: String,
+    /// Its shown fields, by the section they are in on the form.
+    pub sections: Vec<TipSection>,
+}
+
+/// The fields a tooltip shows of one section of a form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TipSection {
+    /// The section's title, empty for fields in none.
+    pub title: &'static str,
+    /// The `(label, value)` lines, in form order.
+    pub lines: Vec<(String, String)>,
+}
+
+impl RowTip {
+    /// The lines of every section.
+    pub fn lines(&self) -> impl Iterator<Item = &(String, String)> {
+        self.sections.iter().flat_map(|section| &section.lines)
+    }
+
+    /// The type under its `badge`, then the fields under their sections'
+    /// titles, their values at one x in all of them.
+    fn show(
+        &self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        badge: (&ActionIconSpec, Color),
+        known: &sqyre_domain::KnownVariableNames,
+    ) {
+        crate::layout::centred_row(ui, |ui| {
+            show_badge(ui, badge.0, badge.1);
+            super::heading::group_heading(ui, theme, &self.title);
+        });
+        let names = self.lines().map(|(label, _)| label.as_str());
+        let names = super::names::widest(ui, egui::TextStyle::Body, names);
+        let width = names.min(super::names::most_width(ui.available_width()));
+        for section in &self.sections {
+            if !section.title.is_empty() {
+                super::heading::tip_section_heading(ui, theme, section.title);
+            }
+            for (label, value) in &section.lines {
+                let runs = super::pill::pill_runs(value, known);
+                let name = super::names::NameCell::delimited(ui, label, width);
+                let line = super::pill::chip_line_height(ui, &runs);
+                super::names::led_row(
+                    ui,
+                    name.height(),
+                    line,
+                    |ui| {
+                        let shown = name.show(ui);
+                        super::labeled(&shown, egui::Role::Label, true, label);
+                    },
+                    |ui| {
+                        // Brighter than its name.
+                        let strong = ui.visuals().strong_text_color();
+                        ui.visuals_mut().override_text_color = Some(strong);
+                        super::pill::chip_line(ui, theme, &runs);
+                    },
+                );
+            }
+        }
+    }
 }
 
 impl TreeRow {
@@ -431,9 +499,7 @@ impl Rows {
                 }
                 match category {
                     Some(category) => {
-                        let square = egui::Vec2::splat(side.get());
-                        let (rect, _) = ui.allocate_exact_size(square, egui::Sense::hover());
-                        paint_badge(ui.painter(), rect, &icon, pastel(category, &pastels));
+                        show_badge(ui, &icon, pastel(category, &pastels));
                     }
                     None => {
                         icon::action_icon(ui, &icon, side, text);
@@ -543,7 +609,7 @@ impl Rows {
             // an Image Search row's item grids follow
             // (`action-tree.md`). The problem mark and the grip have
             // their own tips.
-            if !on_mark && !on_grip && (!tip.is_empty() || !targets_tip.is_empty()) {
+            if !on_mark && !on_grip && (tip.is_some() || !targets_tip.is_empty()) {
                 let named = if sense.contains_pointer() {
                     places.as_slice()
                 } else {
@@ -551,23 +617,8 @@ impl Rows {
                 };
                 let pictures = PlacePictures::of(ui.ctx(), rest, named);
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
-                    let names = tip.iter().map(|(label, _)| label.as_str());
-                    let names = super::names::widest(ui, egui::TextStyle::Body, names);
-                    let width = names.min(super::names::most_width(ui.available_width()));
-                    for (label, value) in &tip {
-                        let runs = super::pill::pill_runs(value, &known);
-                        let name = super::names::NameCell::delimited(ui, label, width);
-                        let line = ui.text_style_height(&egui::TextStyle::Body);
-                        super::names::led_row(
-                            ui,
-                            name.height(),
-                            line,
-                            |ui| {
-                                let shown = name.show(ui);
-                                super::labeled(&shown, egui::Role::Label, true, label);
-                            },
-                            |ui| super::pill::chip_line(ui, theme, &runs),
-                        );
+                    if let (Some(tip), Some(category)) = (&tip, category) {
+                        tip.show(ui, theme, (&icon, pastel(category, &pastels)), &known);
                     }
                     pictures.show(ui, rest);
                     // One cell size for every grid, by the longest.
@@ -682,6 +733,13 @@ fn space_menu_lines(commands: &TreeCommands, selected: &[TreeNode]) -> MenuLines
         vec![item]
     }));
     lines
+}
+
+/// An action's type badge, an icon wide.
+fn show_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, fill: Color) {
+    let side = egui::Vec2::splat(sqyre_theme::Size::Icon.points());
+    let (rect, _) = ui.allocate_exact_size(side, egui::Sense::hover());
+    paint_badge(ui.painter(), rect, spec, fill);
 }
 
 /// The pastel type badge in `rect`: a rounded category fill with a
@@ -1591,7 +1649,7 @@ pub(crate) fn tree_row(
         has_else: false,
         else_visible: false,
         pills: Vec::new(),
-        tip: Vec::new(),
+        tip: None,
         places: Vec::new(),
         targets_tip: Vec::new().into(),
         program_icon: None,

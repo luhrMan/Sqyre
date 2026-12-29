@@ -1,6 +1,7 @@
 //! Section and group headings (`layout.md`): a section titles in
 //! the bold heading size with a line after it, a group in bold body
-//! size; no other size titles either.
+//! size; no other size titles either, but for the small titles of a
+//! tooltip's sections.
 
 use sqyre_theme::{Space, Theme};
 
@@ -15,15 +16,10 @@ pub(crate) fn section_heading(
     help: &str,
     actions: impl FnOnce(&mut egui::Ui),
 ) {
-    if ui.cursor().top() > ui.max_rect().top() {
-        ui.add_space(theme.space(Space::Lg) * 2.0);
-    }
-    crate::layout::centred_row(ui, |ui| {
-        let title = egui::RichText::new(title)
-            .text_style(egui::TextStyle::Heading)
-            .color(crate::shell::to_egui_color(theme.palette().section_title()))
-            .strong();
-        let title = ui.add(egui::Label::new(title).wrap());
+    let above = theme.space(Space::Lg) * 2.0;
+    let color = theme.palette().section_title();
+    let look = (egui::TextStyle::Heading, color);
+    title_row(ui, above, title, look, |ui, title| {
         if let Some(count) = count {
             let weak = crate::shell::to_egui_color(theme.palette().text_muted);
             ui.label(egui::RichText::new(format!("({count})")).color(weak));
@@ -38,8 +34,42 @@ pub(crate) fn section_heading(
     });
 }
 
-/// A line over the room `ui` has left in a row filled from the right: to
-/// the panel's or popup's edge when nothing stands there.
+/// The title row of a section of a tooltip: [`section_heading`]'s, small
+/// and with one gap above it.
+pub(crate) fn tip_section_heading(ui: &mut egui::Ui, theme: &Theme, title: &str) {
+    let above = theme.space(Space::Lg);
+    let look = (
+        egui::TextStyle::Small,
+        theme.palette().small_section_title(),
+    );
+    // Its line takes no room, so the tooltip is as wide as its fields.
+    title_row(ui, above, title, look, |ui, _| line_across(ui));
+}
+
+/// A title in the style and colour of its `look`, `above` below what is
+/// above it, then the `rest` of its row.
+fn title_row(
+    ui: &mut egui::Ui,
+    above: f32,
+    title: &str,
+    (style, color): (egui::TextStyle, sqyre_theme::Color),
+    rest: impl FnOnce(&mut egui::Ui, egui::Response),
+) {
+    if ui.cursor().top() > ui.max_rect().top() {
+        ui.add_space(above);
+    }
+    crate::layout::centred_row(ui, |ui| {
+        let title = egui::RichText::new(title)
+            .text_style(style)
+            .color(crate::shell::to_egui_color(color))
+            .strong();
+        let title = ui.add(egui::Label::new(title).wrap());
+        rest(ui, title);
+    });
+}
+
+/// A line over the room `ui` has left in a row: to the panel's or popup's
+/// edge when nothing stands there.
 fn line_across(ui: &egui::Ui) {
     let room = ui.available_rect_before_wrap();
     let gap = ui.spacing().item_spacing.x;

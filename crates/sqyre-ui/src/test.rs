@@ -4698,7 +4698,21 @@ pub(crate) mod tests {
             named(area, "{where}"),
         ];
         let mut rows = tree_app().view.rows;
-        rows[1].tip = vec![("Action".into(), "Wait".into())];
+        let line = |name: &str, value: &str| (name.to_string(), value.to_string());
+        rows[1].category = Some(ActionType::Move.meta().category);
+        rows[1].tip = Some(crate::RowTip {
+            title: "Mouse Move".to_string(),
+            sections: vec![
+                crate::TipSection {
+                    title: "",
+                    lines: vec![line("Point", "Game~Spot")],
+                },
+                crate::TipSection {
+                    title: "Smoothing",
+                    lines: vec![line("Smooth", "Smooth"), line("Smooth low", "{low}")],
+                },
+            ],
+        });
         rows[1].places = vec![
             options[0].place.clone().expect("a point"),
             options[1].place.clone().expect("an area"),

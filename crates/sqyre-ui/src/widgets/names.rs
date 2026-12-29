@@ -52,13 +52,15 @@ impl NameCell {
         }
     }
 
-    /// [`Self::new`] with a delimiter after the cell.
+    /// [`Self::new`] with a delimiter after the cell, a gap clear of what
+    /// stands on either side.
     pub(crate) fn delimited(ui: &egui::Ui, name: &str, width: f32) -> Self {
         let font = egui::TextStyle::Body.resolve(ui.style());
         let color = ui.visuals().text_color();
         let delimiter = Pen::new(ui.painter()).layout_no_wrap(DELIMITER.into(), font, color);
+        let gaps = ui.spacing().item_spacing.x * 2.0;
         Self {
-            width: width + delimiter.size().x,
+            width: width + delimiter.size().x + gaps,
             delimiter: Some(delimiter),
             ..Self::new(ui, name, width)
         }
@@ -68,7 +70,7 @@ impl NameCell {
         self.name.size().y
     }
 
-    /// Paint the name at the cell's left and any delimiter at its right
+    /// Paint the name at the cell's left and any delimiter near its right
     /// end. It has no widget node: what stands beside it is named.
     pub(crate) fn show(self, ui: &mut egui::Ui) -> egui::Response {
         let size = egui::vec2(self.width, self.height());
@@ -78,7 +80,8 @@ impl NameCell {
         pen.galley(rect.min, self.name, color);
         if let Some(delimiter) = self.delimiter {
             let size = delimiter.size();
-            let at = rect.right_center() - egui::vec2(size.x, size.y / 2.0);
+            let gap = ui.spacing().item_spacing.x;
+            let at = rect.right_center() - egui::vec2(size.x + gap, size.y / 2.0);
             pen.galley(at, delimiter, color);
         }
         response

@@ -43,7 +43,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ### Pills and tips
 
 - A row's pills and its tooltip show its fields as the form labels them, in the form's order: a choice by its label ("Right", "Tap"), a checked box by its own label ("Append"), a number with its unit ("250 ms", "12%").
-- In a tooltip the colons after the names stand at one x, set by the longest name, and a value too long for its line goes on under its own start.
+- An action's tooltip groups its fields under the titles of the form's sections, in the form's order, an advanced field beside the others of its section; a section with nothing to show is left out, and fields in no section stand untitled.
+- In a tooltip the colons after the names stand at one x in every section, set by the longest name, with a gap on both sides, the values are brighter than the names, and a value too long for its line goes on under its own start.
 - An empty field the thing needs shows "Not set"; an unset point, search area or cell range shows "(unset)" instead; other empty fields are left out.
 
 ### Variables in fields
@@ -141,6 +142,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-validate/src/lib.rs::action_warnings_name_unknown_variables_at_their_fields`
 - the one where a blank Move stands in the tree → its row pills "(unset)" for its Point and hovering it tips Point as "(unset)"; a blank Image Search tips its Wait mode line and Blur with no Blur pill
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_carry_field_pills_and_tips`
+- the one where a named Image Search is hovered → its tooltip has Name untitled, then Matching, Area and Wait, each with its own fields
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::a_tooltip_has_the_sections_of_the_form`
 - the one where a tooltip names a short field and a long one → their values start at the same x
   `Test: crates/sqyre-ui/src/widgets/names.rs::values_led_by_names_start_at_one_x`
 - the one where a form's fields are measured across name lengths → the pairs that begin two sections start at the same x, and the field's icon names the field
