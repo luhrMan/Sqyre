@@ -5,10 +5,10 @@
 mod tests;
 
 use sqyre_bridges::{ClickTarget, Picked};
-use sqyre_domain::{kind, Action, AreaTarget, CoordRef, EntityId, Rgb};
-use sqyre_ui::{Path, Segment};
+use sqyre_domain::{kind, Action, AreaTarget, CellSelection, CoordRef, EntityId, Rgb};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
-use {sqyre_domain::CellSelection, sqyre_ports::DesktopRect};
+use sqyre_ports::DesktopRect;
+use sqyre_ui::{Path, Segment};
 
 use super::temporary;
 use crate::core::Core;
