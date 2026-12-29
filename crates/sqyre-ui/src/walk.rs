@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 use std::num::NonZeroU32;
+use std::rc::Rc;
 
 use sqyre_domain::{
     kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
@@ -50,7 +51,7 @@ impl ShowCx<'_> {
 
     /// A field's bordered pair (`layout.md`), for a field no form
     /// walks: the icon of the field named `label`, the separator,
-    /// then `edit`. `help` joins the name on the icon's tooltip.
+    /// then `edit`. `help` joins the name on the field's tooltip.
     pub fn field_pair<R>(
         &mut self,
         label: &str,
@@ -706,7 +707,7 @@ pub(crate) fn flag_edit(
     let toggled = scoped(cx, Segment::Field(key), |cx| {
         form_pair(cx, label, "", None, |row| {
             let response = widgets::checkbox_response(row.ui(), "", on, label);
-            row.offer_focus(&response);
+            row.field_control(&response);
             response.changed()
         })
     });
@@ -716,18 +717,14 @@ pub(crate) fn flag_edit(
     toggled
 }
 
-/// The field's icon (`layout.md`): the field name is its
-/// accessible name and tooltip, with help on the same tip.
-/// Returns that tip.
-fn field_mark(row: &mut ShowCx<'_>, text: &str, help: &str) -> String {
-    let response = widgets::icon::field_icon(row.ui(), text);
-    let mut tip = text.to_string();
-    if !help.is_empty() {
-        tip.push_str("\n\n");
-        tip.push_str(help);
+/// The one tooltip of a field's icon, name and value (`layout.md`): the
+/// field's name, and its help where it has any.
+fn field_tip(label: &str, help: &str) -> Rc<str> {
+    if help.is_empty() {
+        label.into()
+    } else {
+        format!("{label}\n\n{help}").into()
     }
-    crate::surface::tip(row.ui(), &response, &tip);
-    tip
 }
 
 /// A field's icon, and its name where the form shows names, then
@@ -776,18 +773,19 @@ fn led_line<R>(
     let name = name.map(|width| widgets::names::NameCell::new(ui, label, width));
     let line = widgets::pair_height(ui);
     let height = name.as_ref().map_or(line, widgets::names::NameCell::height);
-    let lead_path = path.clone();
+    rest.tip = Some(field_tip(label, help));
     // The lead and the contents show one after the other.
     let rest = std::cell::RefCell::new(rest);
     let lead = |ui: &mut egui::Ui| {
         let mut rest = rest.borrow_mut();
-        let tip = field_mark(&mut rest.at(ui, lead_path), label, help);
+        let icon = widgets::icon::field_icon(ui, label);
+        rest.field_tip(ui, &icon);
         if let Some(problem) = problem {
             widgets::problem_mark::problem_mark(ui, theme, problem, rest.intents);
         }
         if let Some(name) = name {
             let name = name.show(ui);
-            crate::surface::tip(ui, &name, tip);
+            rest.field_tip(ui, &name);
         }
     };
     let contents = |ui: &mut egui::Ui| contents(&mut rest.borrow_mut().at(ui, path));
@@ -846,7 +844,7 @@ fn generic_edit(
                 let changed = form_pair(cx, spec.label, spec.help, problem, |row| {
                     let mut on = value.on().is_some();
                     let response = widgets::checkbox_response(row.ui(), "", &mut on, spec.label);
-                    row.offer_focus(&response);
+                    row.field_control(&response);
                     let toggled = response.changed();
                     if toggled {
                         value.set_on(on);
@@ -920,12 +918,12 @@ pub(crate) fn tags_edit(
     let parse = |part: &str| Some(TagName::new(part)).filter(|tag| !tag.key().is_empty());
     named(cx, label, help, |cx| {
         let theme = cx.theme();
-        let added = pair(cx, label, help, problem, |row| {
+        let added = pair(cx, label, problem, |row| {
             let (ui, rest) = row.split();
             let offers = widgets::Offers::Tags(rest.cx.known_tags(kind));
             let (added, entry) =
                 widgets::list_entry(ui, label, TAG_HINT, value, offers, parse, TagName::eq);
-            crate::view::offer_focus(rest.cx, &rest.path, &entry);
+            rest.field_control(ui, &entry);
             added
         });
         pills_under(cx, value, |ui, value| {
@@ -960,12 +958,12 @@ fn tag_filters_edit(
     let items = EntityKind::Of(ProgramEntityKind::Item);
     named(cx, spec.label, spec.help, |cx| {
         let theme = cx.theme();
-        let added = pair(cx, spec.label, spec.help, problem, |row| {
+        let added = pair(cx, spec.label, problem, |row| {
             let (ui, rest) = row.split();
             let offers = widgets::Offers::TagFilters(rest.cx.known_tags(items));
             let (added, entry) =
                 widgets::list_entry(ui, spec.label, TAG_HINT, value, offers, parse, same);
-            crate::view::offer_focus(rest.cx, &rest.path, &entry);
+            rest.field_control(ui, &entry);
             added
         });
         pills_under(cx, value, |ui, value| {
@@ -984,7 +982,7 @@ fn form_pair<R>(
     problem: Option<&ProblemMark>,
     edit: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
-    named(cx, label, help, |cx| pair(cx, label, help, problem, edit))
+    named(cx, label, help, |cx| pair(cx, label, problem, edit))
 }
 
 /// `contents`, beginning with a [`pair`], after the field's icon and name
@@ -996,16 +994,19 @@ fn named<R>(
     contents: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
     if cx.names == FieldNames::IconOnly {
-        return cx.row(|cx| at_right_end(cx, contents));
+        return cx.row(|cx| {
+            cx.tip = Some(field_tip(label, help));
+            at_right_end(cx, contents)
+        });
     }
     led(cx, label, help, None, |cx| at_right_end(cx, contents))
 }
 
-/// The pair of [`form_pair`], without the name before it.
+/// The pair of [`form_pair`], without the name before it. All of it has the
+/// field's tooltip, but for the buttons that say what they do themselves.
 fn pair<R>(
     cx: &mut ShowCx<'_>,
     label: &str,
-    help: &str,
     problem: Option<&ProblemMark>,
     edit: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
@@ -1015,10 +1016,15 @@ fn pair<R>(
     let width = ui.available_width();
     let mut intents = Vec::new();
     let shown = widgets::form_pair_frame(ui, theme, width, problem, &mut intents, |ui| {
+        // The room that no control takes, each of which has its own.
+        let room = ui.response();
+        if room.contains_pointer() && !control_under_pointer(ui.ctx(), room.rect) {
+            rest.field_tip(ui, &room);
+        }
         crate::layout::centred_row(ui, |ui| {
             let mut row = rest.at(ui, path);
             if row.names == FieldNames::IconOnly {
-                field_mark(&mut row, label, help);
+                widgets::icon::field_icon(row.ui(), label);
                 widgets::row_separator(row.ui(), theme);
             }
             edit(&mut row)
@@ -1026,6 +1032,15 @@ fn pair<R>(
     });
     rest.intents.extend(intents);
     shown
+}
+
+/// Whether the pointer, or a finger, which hovers nothing, is on a control
+/// that stands in `room`.
+fn control_under_pointer(ctx: &egui::Context, room: egui::Rect) -> bool {
+    let under = ctx.interaction_snapshot(|now| now.contains_pointer.clone());
+    let mut under = under.into_iter().filter_map(|id| ctx.read_response(id));
+    let room = room.expand(sqyre_theme::Line::Hairline.width());
+    under.any(|response| response.sense.interactive() && room.contains_rect(response.rect))
 }
 
 /// Label, problem mark, and the one editor for a field. Emits
@@ -1131,7 +1146,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let mut text = value.as_str().to_string();
             let response =
                 widgets::singleline_bounded_frameless_response(cx.ui(), spec.label, &mut text, 0.0);
-            cx.offer_focus(&response);
+            cx.field_control(&response);
             let changed = response.changed();
             if changed {
                 value.set(text);
@@ -1151,7 +1166,6 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let options = cx.ref_options(kind);
             let add = make_option(cx, kind, None);
             let made = take_made(cx);
-            let path = cx.path().clone();
             let (ui, mut rest) = cx.split();
             if let Some(program) = &program {
                 paint_program_icon(ui, rest.textures, rest.cx, program);
@@ -1159,7 +1173,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let reserve = widgets::bare_icon_width(ui);
             let response =
                 widgets::singleline_bounded_frameless_response(ui, spec.label, &mut text, reserve);
-            rest.at(ui, path).offer_focus(&response);
+            rest.field_control(ui, &response);
             let changed = response.changed();
             let picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options, add);
             let picked = picked.or(made);
@@ -1171,13 +1185,13 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::Bool(value) => {
             let response = widgets::checkbox_response(cx.ui(), "", value, spec.label);
-            cx.offer_focus(&response);
+            cx.field_control(&response);
             response.changed()
         }
         FieldMut::OptionalBool(value) => cx.horizontal(|row| {
             let mut on = matches!(value, Some(true));
             let response = widgets::checkbox_response(row.ui(), "", &mut on, spec.label);
-            row.offer_focus(&response);
+            row.field_control(&response);
             let mut changed = response.changed();
             if changed {
                 *value = Some(on);
@@ -1319,7 +1333,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Toggle(value) => {
             let mut on = value.on().is_some();
             let response = widgets::checkbox_response(cx.ui(), "", &mut on, spec.label);
-            cx.offer_focus(&response);
+            cx.field_control(&response);
             let toggled = response.changed();
             if toggled {
                 value.set_on(on);
@@ -1340,7 +1354,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
 /// `reserve` for what follows it.
 fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reserve: f32) -> bool {
     let response = variable_text_response(cx, spec, text, reserve);
-    cx.offer_focus(&response);
+    cx.field_control(&response);
     response.changed()
 }
 
@@ -1472,7 +1486,7 @@ fn coord_edit(
         _ => {
             let response =
                 widgets::singleline_bounded_frameless_response(cx.ui(), spec.label, &mut text, 0.0);
-            cx.offer_focus(&response);
+            cx.field_control(&response);
             let changed = response.changed();
             if changed {
                 set(&text);
@@ -1494,7 +1508,7 @@ fn coord_edit(
     }
     let reserve = widgets::bare_icon_width(cx.ui());
     let editor = variable_text_response(cx, spec, &mut text, reserve);
-    cx.offer_focus(&editor);
+    cx.field_control(&editor);
     changed = editor.changed();
     let label = format!("Pick {} on screen", spec.label);
     let add = widgets::AddOption::fixed(widgets::AddBy::New, label, pick_on_screen(cx));
@@ -1601,7 +1615,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
         widgets::keys_row(ui, |ui| {
             for (index, key) in value.iter().enumerate() {
                 let row_label = format!("{} {}", spec.label, index + 1);
-                if widgets::key_pair(ui, rest.theme, &row_label, key.as_str()) {
+                if widgets::key_pair(ui, &rest, &row_label, key.as_str()) {
                     remove_at = Some(index);
                 }
             }
@@ -1625,7 +1639,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
 fn hex_edit(cx: &mut ShowCx<'_>, label: &str, text: &mut String) -> bool {
     let reserve = widgets::bare_icon_width(cx.ui());
     let response = widgets::singleline_bounded_frameless_response(cx.ui(), label, text, reserve);
-    cx.offer_focus(&response);
+    cx.field_control(&response);
     let typed = response.changed();
     let picked = widgets::color_slot(cx.ui(), label, Rgb::parse(text), None);
     if let Some(picked) = picked {
@@ -1643,7 +1657,7 @@ fn fixed_color_edit(
     cx.horizontal(|row| {
         let mut on = value.is_some();
         let response = widgets::checkbox_response(row.ui(), "", &mut on, spec.label);
-        row.offer_focus(&response);
+        row.field_control(&response);
         if response.changed() {
             *value = on.then_some(Rgb::WHITE);
         }

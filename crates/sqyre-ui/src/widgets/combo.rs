@@ -430,7 +430,7 @@ fn picker_popup(
 }
 
 /// The picker as a bare trailing icon slot beside a text editor:
-/// a magnifier button (named `label`, its hover tip) opening the
+/// a magnifier button (named `label`, with the field's tooltip) opening the
 /// options — the value itself, `current`, stays in the editor.
 pub(crate) fn picker_slot(
     ui: &mut egui::Ui,
@@ -440,7 +440,12 @@ pub(crate) fn picker_slot(
     options: &[RefOption],
     add: Option<AddOption<'_>>,
 ) -> Option<String> {
-    let anchor = super::icon_response(ui, super::icon::glyph::MAGNIFYING_GLASS.into(), label);
+    let glass = super::icon::ActionIconSpec::Glyph(super::icon::glyph::MAGNIFYING_GLASS);
+    let (kind, tip) = (
+        super::ButtonKind::Neutral,
+        rest.tip.as_deref().unwrap_or(label),
+    );
+    let anchor = super::icon_button_tipped(ui, &glass, label, kind, rest.theme, true, tip);
     picker_popup(ui, rest, &anchor, label, current, options, add)
 }
 
@@ -457,7 +462,7 @@ pub(crate) fn picker(
     width: f32,
 ) -> Option<String> {
     let button = picker_button(ui, label, current, true, width);
-    crate::view::offer_focus(rest.cx, &rest.path, &button);
+    rest.field_control(ui, &button);
     picker_of(ui, rest, &button, (label, current), options, add)
 }
 
@@ -476,7 +481,7 @@ pub(crate) fn picker_frameless(
 ) -> Option<String> {
     let room = ui.available_width() - reserve;
     let button = picker_button(ui, label, current, false, room);
-    crate::view::offer_focus(rest.cx, &rest.path, &button);
+    rest.field_control(ui, &button);
     picker_of(ui, rest, &button, (label, current), options, add)
 }
 
@@ -509,7 +514,7 @@ pub(crate) fn grid_picker<'o>(
 
     let room = ui.available_width();
     let anchor = picker_button(ui, label, "Pick\u{2026}", framed, room);
-    crate::view::offer_focus(rest.cx, &rest.path, &anchor);
+    rest.field_control(ui, &anchor);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
     let asked = Cell::new(None);

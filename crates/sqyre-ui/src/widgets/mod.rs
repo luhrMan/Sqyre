@@ -150,10 +150,11 @@ pub(crate) fn pair_cap(ui: &egui::Ui, buttons: usize) -> f32 {
 /// in the field. Returns whether its remove was clicked.
 pub(crate) fn key_pair(
     ui: &mut egui::Ui,
-    theme: &sqyre_theme::Theme,
+    rest: &crate::view::Rest<'_>,
     label: &str,
     key: &str,
 ) -> bool {
+    let theme = rest.theme;
     let font = egui::TextStyle::Body.resolve(ui.style());
     let text = drawn::Measured::text(ui, key, font, ui.visuals().text_color());
     let edge = theme.space(sqyre_theme::Space::Sm) + sqyre_theme::Line::Hairline.width();
@@ -166,6 +167,7 @@ pub(crate) fn key_pair(
                 ui.visuals_mut().override_text_color = Some(value);
                 let name = painted_text(ui, key);
                 labeled(&name, egui::Role::Label, true, &format!("{label}: {key}"));
+                rest.field_tip(ui, &name);
                 icon_button_kind(
                     ui,
                     &icon::ActionIconSpec::Glyph(icon::glyph::TRASH),

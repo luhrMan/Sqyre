@@ -892,6 +892,8 @@ pub struct ShowCx<'a> {
     place: Place,
     textures: &'a mut crate::widgets::texture::TextureStore,
     pub(crate) names: crate::walk::FieldNames,
+    /// The tooltip of the form field this is inside of.
+    pub(crate) tip: Option<Rc<str>>,
     pub(crate) rows: RowCount,
 }
 
@@ -904,6 +906,8 @@ pub(crate) struct Rest<'a> {
     pub(crate) place: Place,
     pub(crate) textures: &'a mut crate::widgets::texture::TextureStore,
     pub(crate) names: crate::walk::FieldNames,
+    /// The tooltip of the form field this is inside of.
+    pub(crate) tip: Option<Rc<str>>,
     pub(crate) rows: RowCount,
     /// The path of the node this rest belongs to.
     pub(crate) path: Path,
@@ -921,7 +925,24 @@ impl Rest<'_> {
             place: self.place,
             textures: self.textures,
             names: self.names,
+            tip: self.tip.clone(),
             rows: self.rows.clone(),
+        }
+    }
+
+    /// `response` is the control that a field's value is edited in: it
+    /// takes the keyboard when a GoTo asked for the field, and has the
+    /// field's tooltip (`layout.md`).
+    pub(crate) fn field_control(&self, ui: &mut egui::Ui, response: &egui::Response) {
+        offer_focus(self.cx, &self.path, response);
+        self.field_tip(ui, response);
+    }
+
+    /// The tooltip of the field this is inside of, on `response`, a part
+    /// of it.
+    pub(crate) fn field_tip(&self, ui: &mut egui::Ui, response: &egui::Response) {
+        if let Some(tip) = &self.tip {
+            crate::surface::tip(ui, response, tip.as_ref());
         }
     }
 }
@@ -953,6 +974,7 @@ impl<'a> ShowCx<'a> {
             place: Place::Center,
             textures,
             names: crate::walk::FieldNames::Own,
+            tip: None,
             rows: RowCount::start(),
         }
     }
@@ -984,6 +1006,7 @@ impl<'a> ShowCx<'a> {
             place: self.place,
             textures: self.textures,
             names: self.names,
+            tip: self.tip.clone(),
             rows: self.rows.clone(),
             path: self.path.clone(),
         };
@@ -1435,7 +1458,7 @@ impl<'a> ShowCx<'a> {
     /// A text field's pair (`layout.md`): the icon of the field
     /// named `label` and a one-line entry bound to `value`. Returns
     /// whether the text changed (callers emit `Edited`) or was
-    /// submitted with Enter. `help` joins the name on the icon's
+    /// submitted with Enter. `help` joins the name on the field's
     /// tooltip. With `take_keys` it takes the keyboard this frame, the
     /// whole text selected.
     pub fn text_edit(
@@ -1559,10 +1582,10 @@ impl<'a> ShowCx<'a> {
         self.cx.cue_matches(&self.path)
     }
 
-    /// Put the keyboard in `response` and scroll it into view, when a
-    /// GoTo asked for this field.
-    pub(crate) fn offer_focus(&self, response: &egui::Response) {
-        offer_focus(self.cx, &self.path, response);
+    /// [`Rest::field_control`].
+    pub(crate) fn field_control(&mut self, response: &egui::Response) {
+        let (ui, rest) = self.split();
+        rest.field_control(ui, response);
     }
 
     /// Scroll this field into view and finish the GoTo, when no editor
@@ -2653,7 +2676,7 @@ fn take_lone_escape(input: &mut egui::InputState) -> bool {
 
 /// Put the keyboard in `response` and scroll it into view, when a GoTo
 /// asked for the field at `path`.
-pub(crate) fn offer_focus(cx: &dyn ViewCx, path: &Path, response: &egui::Response) {
+fn offer_focus(cx: &dyn ViewCx, path: &Path, response: &egui::Response) {
     if cx.cue_matches(path) {
         response.request_focus();
         response.scroll_to_me(None);

@@ -4824,6 +4824,11 @@ pub(crate) mod tests {
             harness.run();
             assert!(harness.has_label("1000, 500"), "{spot}");
         }
+        // The last was a field's box, which says what it is as well.
+        assert_eq!(
+            label_node_count(&harness, "Point\n\nWhere the mouse goes."),
+            1
+        );
         harness.audit_shot("point-tooltip");
 
         harness.hover_label("Wait");
@@ -5832,6 +5837,92 @@ pub(crate) mod tests {
             "the heading action still dispatches: {:?}",
             harness.state().intents
         );
+    }
+
+    /// Fields with help and without, by name and by icon alone.
+    struct FieldTipsRoot {
+        by_icon: bool,
+        on: bool,
+    }
+
+    impl View for FieldTipsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::widgets::{
+                self,
+                icon::{glyph, ActionIconSpec},
+            };
+            let names = match self.by_icon {
+                true => crate::FieldNames::IconOnly,
+                false => cx.shared_names_of(&["Program", "Disabled"]),
+            };
+            // In a scroll area, as a form's panel is.
+            let fields = |cx: &mut ShowCx<'_>| {
+                cx.field_pair("Program", "Where it runs", |cx| {
+                    let (ui, mut rest) = cx.split();
+                    let slot = widgets::bare_icon_width(ui) * 2.0;
+                    let mut text = "Game".to_string();
+                    let editor = widgets::singleline_bounded_frameless_response(
+                        ui, "Program", &mut text, slot,
+                    );
+                    rest.field_control(ui, &editor);
+                    widgets::picker_slot(ui, &mut rest, "Program", "Game", &[], None);
+                    cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Clear");
+                });
+                crate::walk::flag_edit(cx, "disabled", "Disabled", &mut self.on);
+            };
+            cx.scroll_vertical(|cx| cx.sharing(names, fields));
+        }
+    }
+
+    /// All of a field's pair has the tooltip of its icon and name, its name
+    /// and help or its name alone, once; a button in it that does something
+    /// of its own keeps its own words (layout.md).
+    #[test]
+    fn a_fields_value_has_the_tooltip_of_its_icon() {
+        use egui::accesskit::Role;
+        for by_icon in [false, true] {
+            let mut harness = Harness::new(TestApp::new(FieldTipsRoot { by_icon, on: false }));
+            harness.run();
+            let tip = "Program\n\nWhere it runs";
+            let shown = |harness: &Harness<_>| label_node_count(harness, tip);
+            assert_eq!(shown(&harness), 0, "before any hover");
+            for role in [Role::TextInput, Role::Button, Role::Label] {
+                let nodes = harness.inner.query_all_by_role_and_label(role, "Program");
+                nodes.last().expect("it shows").hover();
+                harness.run();
+                assert_eq!(shown(&harness), 1, "{role:?}, by icon: {by_icon}");
+            }
+            harness.hover_label("Clear");
+            harness.run();
+            assert_eq!(shown(&harness), 0, "Clear says its own words");
+            assert_eq!(label_node_count(&harness, "Clear"), 1);
+
+            // The room beside a tick is the field's too.
+            let named = label_node_count(&harness, "Disabled");
+            let tick = harness
+                .inner
+                .get_by_role_and_label(Role::CheckBox, "Disabled");
+            let tick = tick.rect();
+            let beside = tick.right_center() + egui::vec2(tick.width() * 2.0, 0.0);
+            for at in [tick.center(), beside] {
+                let moved = egui::Event::PointerMoved(at);
+                harness.inner.input_mut().events.push(moved);
+                harness.run();
+                let shown = label_node_count(&harness, "Disabled");
+                assert_eq!(shown, named + 1, "{at:?}, by icon: {by_icon}");
+            }
+
+            // A finger held on that room, and on a button.
+            let clear = harness.label_rect("Clear").expect("the button");
+            let clear = [(clear[0] + clear[2]) / 2.0, (clear[1] + clear[3]) / 2.0];
+            harness.finger_down(beside.into(), 60);
+            assert_eq!(label_node_count(&harness, "Disabled"), named + 1);
+            harness.finger_lifts(beside.into());
+            harness.finger_down(clear, 60);
+            assert_eq!(shown(&harness), 0, "by icon: {by_icon}");
+            assert_eq!(label_node_count(&harness, "Clear"), 1);
+            harness.finger_lifts(clear);
+        }
     }
 
     struct HintRoot {

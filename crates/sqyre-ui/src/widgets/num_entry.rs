@@ -81,7 +81,7 @@ pub(crate) fn number<N: Numeric>(
         }
         (entry.changed() || delta != 0.0, entry)
     });
-    cx.offer_focus(&entry);
+    cx.field_control(&entry);
     changed
 }
 
@@ -166,7 +166,7 @@ pub(crate) fn optional<T>(
     cx.horizontal(|row| {
         let mut on = value.is_some();
         let response = super::checkbox::checkbox_response(row.ui(), "", &mut on, label);
-        row.offer_focus(&response);
+        row.field_control(&response);
         let toggled = response.changed();
         if toggled {
             *value = on.then_some(first);
