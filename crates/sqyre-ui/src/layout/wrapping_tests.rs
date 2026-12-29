@@ -238,9 +238,8 @@ fn a_keys_picker_wraps_whole() {
         let last = last.expect("the last key");
         let wraps = last.bottom() < picker.top();
         let whole = last.right() + picker.width() + 4.0;
-        // Inside the section's card; within a point of its edge it is
-        // rounding that decides.
-        let spare = width as f32 - 5.0 - whole;
+        // Within a point of the form's edge it is rounding that decides.
+        let spare = width as f32 - whole;
         assert!(
             spare.abs() < 1.0 || wraps == (spare < 0.0),
             "at {width}: {last:?}, {picker:?}"

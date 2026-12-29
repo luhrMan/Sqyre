@@ -86,6 +86,29 @@ pub fn assert_field_icons(form: &str, fields: &'static [sqyre_domain::FieldSpec]
     }
 }
 
+/// Every filled rect that shows, in drawing order, with its colour.
+pub(crate) fn fills(shapes: &[egui::epaint::ClippedShape]) -> Vec<(egui::Rect, egui::Color32)> {
+    fn collect(
+        shape: &egui::Shape,
+        clip: egui::Rect,
+        fills: &mut Vec<(egui::Rect, egui::Color32)>,
+    ) {
+        match shape {
+            egui::Shape::Rect(shape) => fills.push((shape.rect.intersect(clip), shape.fill)),
+            egui::Shape::Vec(shapes) => {
+                shapes.iter().for_each(|shape| collect(shape, clip, fills));
+            }
+            _ => {}
+        }
+    }
+    let mut fills = Vec::new();
+    for clipped in shapes {
+        collect(&clipped.shape, clipped.clip_rect, &mut fills);
+    }
+    fills.retain(|(rect, _)| rect.is_positive());
+    fills
+}
+
 /// Drives one fixture app headlessly: frames, clicks, label queries
 /// and screenshots, with the real shell frame loop.
 pub struct Harness<A: App> {
@@ -703,6 +726,37 @@ impl<A: App> Harness<A> {
         }
         let shapes = &self.inner.output().shapes;
         shapes.iter().any(|clipped| draws(&clipped.shape, &test))
+    }
+
+    /// The dark stripes that show (`layout.md`), as
+    /// `[left, top, right, bottom]`.
+    pub fn stripes(&self) -> Vec<[f32; 4]> {
+        let stripe = self.inner.ctx.global_style().visuals.faint_bg_color;
+        let fills = fills(&self.inner.output().shapes).into_iter();
+        fills
+            .filter(|(_, fill)| *fill == stripe)
+            .map(|(r, _)| [r.min.x, r.min.y, r.max.x, r.max.y])
+            .collect()
+    }
+
+    /// Whether each of `labels` stands on a dark stripe (`layout.md`): the
+    /// last one so named, which is in the surface on top.
+    pub fn on_stripes(&self, labels: &[&str]) -> Vec<bool> {
+        let style = self.inner.ctx.global_style();
+        let visuals = &style.visuals;
+        let fills = fills(&self.inner.output().shapes);
+        let on_stripe = |label: &&str| {
+            let rects = self.label_rects(label);
+            let rect = rects.last().unwrap_or_else(|| panic!("{label} shows"));
+            let at = egui::pos2(rect[0] + 1.0, (rect[1] + rect[3]) / 2.0);
+            // What a panel or popup covers is not under the label.
+            let under = fills.iter().filter(|(rect, _)| rect.contains(at));
+            under.fold(false, |dark, (_, fill)| {
+                let covers = *fill == visuals.panel_fill || *fill == visuals.window_fill;
+                *fill == visuals.faint_bg_color || (dark && !covers)
+            })
+        };
+        labels.iter().map(on_stripe).collect()
     }
 
     /// `[x0, y0, x1, y1]` of the node labelled `label`, if present.
@@ -2180,6 +2234,8 @@ pub(crate) mod tests {
             assert!(places[0].0 > above, "{category:?} keeps its place");
             above = places[places.len() - 1].0;
         }
+        // Side by side they are a grid, which has no rows (`layout.md`).
+        assert_eq!(harness.on_stripes(&["Press", "Scroll", "Type"]), [false; 3]);
     }
 
     /// The popup that adds an action, open until a type is picked.
@@ -2545,8 +2601,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// A popup holding a section's card keeps one width whatever is typed
-    /// in it, its entry box filling the card (`layout.md`).
+    /// A popup holding a section keeps one width whatever is typed in it,
+    /// its entry box filling it (`layout.md`).
     #[test]
     fn a_popup_keeps_its_width_whatever_its_fields_hold() {
         let mut harness = Harness::new(TestApp::new(SectionPopupRoot {
@@ -5521,6 +5577,93 @@ pub(crate) mod tests {
             harness.has_label("Advanced (1 changed)"),
             "Show when found's"
         );
+    }
+
+    /// A form's section titles are larger than its fields' names and a
+    /// group's title, with more room above them than between rows
+    /// (layout.md).
+    #[test]
+    fn a_forms_section_titles_stand_out() {
+        let mut harness = Harness::with_size(
+            form_app(sqyre_domain::ImageSearch::default()),
+            [400.0, 800.0],
+        );
+        harness.run_steps(3);
+        let rect = |label: &str| harness.label_rects(label)[0];
+        let gap = harness.text_box_rect("Tags")[1] - rect("Targets")[3];
+        let above = rect("Targets")[1] - harness.text_box_rect("Name")[3];
+        assert!(above > gap, "{above} above the title, {gap} under it");
+        let title = rect("Targets")[3] - rect("Targets")[1];
+        let mut group = Harness::new(TestApp::new(HeadingRoot));
+        group.run();
+        let group = group.label_rects("Details")[0];
+        // A group's title is in the size of the fields' names.
+        assert!(title > group[3] - group[1], "{title} against {group:?}");
+    }
+
+    /// The rows of a form are light and dark in turn, on through its
+    /// sections, whose titles are no rows, and a field with more under its
+    /// box is one row (layout.md).
+    #[test]
+    fn a_forms_rows_are_striped_through_its_sections() {
+        use sqyre_domain::ImageSearch;
+        for width in [300.0, 960.0] {
+            let search = ImageSearch {
+                target_tags: vec!["+rare".into()],
+                ..ImageSearch::default()
+            };
+            let mut harness = Harness::with_size(form_app(search), [width, 1200.0]);
+            harness.run_steps(2);
+            harness.open_advanced();
+            harness.run_steps(2);
+            let rows = [
+                "Name",
+                "Tags",
+                "Items",
+                "Tolerance",
+                "Search area",
+                "Wait mode",
+                "Blur",
+                "Match scale",
+            ];
+            let dark: Vec<bool> = (0..rows.len()).map(|row| row % 2 == 1).collect();
+            assert_eq!(harness.on_stripes(&rows), dark, "at {width}");
+            assert_eq!(harness.on_stripes(&["Targets", "Area"]), [false; 2]);
+            let pill = harness.rects_containing("rare")[0];
+            let field = harness.text_box_rect("Tags");
+            let stripes = harness.stripes();
+            let both = |stripe: &[f32; 4]| stripe[1] <= field[1] && pill[3] <= stripe[3];
+            assert!(stripes.iter().any(both), "the tag is in its field's row");
+            for stripe in stripes {
+                assert!(stripe[0] <= 25.0, "from the form's left: {stripe:?}");
+                assert!(stripe[2] >= width - 2.0, "to its right: {stripe:?}");
+            }
+        }
+    }
+
+    /// A picker's rows alternate as they show, sorted or searched, inside
+    /// its popup (lists.md).
+    #[test]
+    fn a_pickers_rows_stay_striped_when_sorted_and_searched() {
+        let mut harness = pickers();
+        harness.click_label("Framed");
+        harness.run_steps(3);
+        let in_turn = [false, true, false];
+        assert_eq!(harness.on_stripes(&["Barn", "Farm", "Field"]), in_turn);
+        let popup = harness.surface_rect(egui::Order::Foreground);
+        for stripe in harness.stripes() {
+            let inside = popup.left() <= stripe[0] && stripe[2] <= popup.right();
+            assert!(inside, "{stripe:?} in {popup:?}");
+            assert!(stripe[2] - stripe[0] > popup.width() - 4.0, "{stripe:?}");
+        }
+        harness.click_label("Sort Framed: Own order");
+        harness.run_steps(3);
+        harness.click_label("Z to A");
+        harness.run_steps(3);
+        assert_eq!(harness.on_stripes(&["Field", "Farm", "Barn"]), in_turn);
+        harness.type_text("f");
+        harness.run_steps(3);
+        assert_eq!(harness.on_stripes(&["Field", "Farm"]), in_turn[..2]);
     }
 
     /// Common fields come first; the rarely needed ones sit in one

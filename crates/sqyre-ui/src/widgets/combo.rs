@@ -202,9 +202,26 @@ fn option_rows<T>(
     highlight: Highlight,
     mut row: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
 ) -> Option<usize> {
+    let mut line = 0..;
+    marked_options(ui, options, first, highlight, |ui, option| {
+        let line = line.next().unwrap_or_default();
+        super::stripe::striped(ui, line, |ui| row(ui, option))
+    })
+}
+
+/// `options` one after the other as `ui` places them, which `show` paints,
+/// the first being option `first` of the search. Returns the index of the
+/// one clicked.
+fn marked_options<T>(
+    ui: &mut egui::Ui,
+    options: &[T],
+    first: usize,
+    highlight: Highlight,
+    mut show: impl FnMut(&mut egui::Ui, &T) -> egui::Response,
+) -> Option<usize> {
     let mut clicked = None;
     for (index, option) in (first..).zip(options) {
-        let shown = row(ui, option);
+        let shown = show(ui, option);
         highlight.mark(ui, index, &shown);
         if shown.clicked() {
             clicked = Some(index);
@@ -230,9 +247,16 @@ pub(crate) fn searched_sections<T>(
         for section in found.chunk_by(|a, b| title(a) == title(b)) {
             super::heading::section_heading(ui, theme, title(&section[0]), None, "", |_| {});
             for row in section.chunks(columns) {
-                let hit = crate::layout::centred_row(ui, |ui| {
-                    option_rows(ui, row, first, highlight, &mut option)
-                });
+                let mut show = |ui: &mut egui::Ui| {
+                    crate::layout::centred_row(ui, |ui| {
+                        marked_options(ui, row, first, highlight, &mut option)
+                    })
+                };
+                // Side by side they are a grid, which has no rows.
+                let hit = match columns {
+                    1 => super::stripe::striped(ui, first, show),
+                    _ => show(ui),
+                };
                 clicked = clicked.or(hit);
                 first += row.len();
             }
@@ -753,7 +777,9 @@ fn completion_menu(
             let height = (row * super::palette::VISIBLE_ROWS as f32).min(ui.available_height());
             surface::scroll_within(ui, height, |ui| {
                 for (index, name) in suggestions.iter().enumerate() {
-                    let row = super::list::list_row_response(ui, name, index == selected);
+                    let row = super::stripe::striped(ui, index, |ui| {
+                        super::list::list_row_response(ui, name, index == selected)
+                    });
                     if index == selected && step.is_some() {
                         row.scroll_to_me(None);
                     }

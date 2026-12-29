@@ -620,13 +620,15 @@ impl View for ProgramFormView<'_> {
                 let program = draft.target().id();
                 let row_path = running_program_path(program);
                 let picker_path = window_picker_path(program);
-                let outcome = cx.running_program_row(
-                    &row_path,
-                    &draft.value.process_path,
-                    &draft.value.window_title,
-                    self.icon,
-                    self.picker.as_ref(),
-                );
+                let outcome = cx.row(|cx| {
+                    cx.running_program_row(
+                        &row_path,
+                        &draft.value.process_path,
+                        &draft.value.window_title,
+                        self.icon,
+                        self.picker.as_ref(),
+                    )
+                });
                 if outcome.pick_clicked {
                     cx.intent(Intent::Open(picker_path.clone()));
                 }
@@ -1046,39 +1048,42 @@ impl View for AtlasFormView<'_> {
                 cx.text("No members");
             }
             let mut remove_at = None;
-            for (index, member) in draft.value.members.iter_mut().enumerate() {
-                let state = if member.enabled { "" } else { " (off)" };
-                let label = format!("{}{state}", member.target);
-                let row = self.members.get(index);
-                let edit_path = row.and_then(|row| row.entity_path.clone());
-                let place = row.and_then(|row| row.place.as_ref());
-                cx.horizontal(|cx| {
-                    cx.row_text(&label, 2 + usize::from(edit_path.is_some()), place);
-                    let toggle = if member.enabled { "Disable" } else { "Enable" };
-                    if cx.icon_button(ActionIconSpec::Glyph(glyph::CHECK), toggle) {
-                        member.enabled = !member.enabled;
-                        let path = cx.child_path(Segment::Field("atlas-toggle"));
-                        cx.intent(Intent::Edited(path));
-                    }
-                    if let Some(path) = &edit_path {
-                        if cx.icon_button(
-                            ActionIconSpec::Glyph(glyph::PENCIL),
-                            &format!("Edit {label}"),
-                        ) {
-                            cx.intent(Intent::Select(path.clone()));
+            cx.list(|cx| {
+                for (index, member) in draft.value.members.iter_mut().enumerate() {
+                    let state = if member.enabled { "" } else { " (off)" };
+                    let label = format!("{}{state}", member.target);
+                    let row = self.members.get(index);
+                    let edit_path = row.and_then(|row| row.entity_path.clone());
+                    let place = row.and_then(|row| row.place.as_ref());
+                    let line = |cx: &mut ShowCx<'_>| {
+                        cx.row_text(&label, 2 + usize::from(edit_path.is_some()), place);
+                        let toggle = if member.enabled { "Disable" } else { "Enable" };
+                        if cx.icon_button(ActionIconSpec::Glyph(glyph::CHECK), toggle) {
+                            member.enabled = !member.enabled;
+                            let path = cx.child_path(Segment::Field("atlas-toggle"));
+                            cx.intent(Intent::Edited(path));
                         }
-                    }
-                    if cx.icon_button_kind(
-                        ActionIconSpec::Glyph(glyph::TRASH),
-                        &format!("Remove {label}"),
-                        sqyre_ui::ButtonKind::Danger,
-                        true,
-                        "",
-                    ) {
-                        remove_at = Some(index);
-                    }
-                });
-            }
+                        if let Some(path) = &edit_path {
+                            if cx.icon_button(
+                                ActionIconSpec::Glyph(glyph::PENCIL),
+                                &format!("Edit {label}"),
+                            ) {
+                                cx.intent(Intent::Select(path.clone()));
+                            }
+                        }
+                        if cx.icon_button_kind(
+                            ActionIconSpec::Glyph(glyph::TRASH),
+                            &format!("Remove {label}"),
+                            sqyre_ui::ButtonKind::Danger,
+                            true,
+                            "",
+                        ) {
+                            remove_at = Some(index);
+                        }
+                    };
+                    cx.row(|cx| cx.horizontal(line));
+                }
+            });
             if let Some(index) = remove_at {
                 draft.value.members.remove(index);
                 let path = cx.child_path(Segment::Field("atlas-remove"));
@@ -1089,20 +1094,23 @@ impl View for AtlasFormView<'_> {
                 cx.text("Every point and search area here is already a member");
             }
             let mut added: Option<AtlasTarget> = None;
-            for candidate in self.candidates {
-                cx.horizontal(|cx| {
-                    cx.row_text(&candidate.label, 2, candidate.place.as_ref());
-                    if cx.add_button(&format!("Add {}", candidate.label)) {
-                        added = Some(candidate.target.clone());
-                    }
-                    if cx.icon_button(
-                        ActionIconSpec::Glyph(glyph::PENCIL),
-                        &format!("Edit {}", candidate.label),
-                    ) {
-                        cx.intent(Intent::Select(candidate.entity_path.clone()));
-                    }
-                });
-            }
+            cx.list(|cx| {
+                for candidate in self.candidates {
+                    let line = |cx: &mut ShowCx<'_>| {
+                        cx.row_text(&candidate.label, 2, candidate.place.as_ref());
+                        if cx.add_button(&format!("Add {}", candidate.label)) {
+                            added = Some(candidate.target.clone());
+                        }
+                        if cx.icon_button(
+                            ActionIconSpec::Glyph(glyph::PENCIL),
+                            &format!("Edit {}", candidate.label),
+                        ) {
+                            cx.intent(Intent::Select(candidate.entity_path.clone()));
+                        }
+                    };
+                    cx.row(|cx| cx.horizontal(line));
+                }
+            });
             if let Some(target) = added {
                 draft.value.members.push(sqyre_domain::AtlasMember {
                     target,

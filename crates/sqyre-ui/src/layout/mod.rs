@@ -347,6 +347,26 @@ pub(crate) fn container_padding(ui: &egui::Ui) -> egui::Margin {
     container_frame(ui).map_or(egui::Margin::ZERO, |level| level.frame().inner_margin)
 }
 
+/// From edge to edge of the panel, popup or window `ui` is in, or of
+/// what shows of it while it scrolls.
+pub(crate) fn container_width(ui: &egui::Ui) -> egui::Rangef {
+    let width = match container_frame(ui) {
+        Some(level) => {
+            // Wider than its room when what it holds gets no narrower.
+            let content = ui.max_rect().union(ui.min_rect());
+            (content + level.frame().inner_margin).x_range()
+        }
+        None => ui.clip_rect().x_range(),
+    };
+    // A popup's room is the window's, until it has taken its contents'
+    // width; its line stays clear.
+    let line = ui.visuals().window_stroke.width;
+    let popup = ui.memory(|memory| memory.area_rect(ui.layer_id().id));
+    popup.map_or(width, |popup| {
+        width.intersection(popup.shrink(line).x_range())
+    })
+}
+
 /// The bottom padding, when `ui` sits on the container's bottom content
 /// edge so a horizontal bar can stand on the container's outer edge.
 /// Zero when something else, such as a panel's foot, is below.

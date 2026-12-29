@@ -73,7 +73,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::a_template_picked_again_gets_free_names_and_runs_its_own_macros`
 - the one where no macros exist, the templates are opened from the empty list, searched for "spreadsheet" and Enter pressed → Fill In a List Row by Row is made and shown, and the popup closes
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::an_empty_list_offers_the_templates_and_a_pick_shows_its_macro`
-- the one where the templates are sorted Z to A → each section keeps its place and Type a Saved Message comes before Auto Clicker, and a click on it makes it
+- the one where the templates are sorted Z to A → each section keeps its place and Type a Saved Message comes before Auto Clicker, which stands on a dark row, and a click on it makes it
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::templates_sort_inside_their_sections_and_the_pick_follows`
 - the one where the palette is searched for "from a template" on Settings with the left panel closed → the pick shows the Macros page, its left panel and the templates
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_palette_opens_the_templates_with_their_panel`

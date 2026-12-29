@@ -911,6 +911,11 @@ where
         // level's in one colour.
         let origin = ui.cursor().min;
         let height = shown.len() as f32 * stride;
+        // The view's own mark of a selected row is lost on a stripe while
+        // the keyboard is elsewhere.
+        let marked = |line: usize| selected.contains(&rows[shown[line]].id);
+        let tint = ui.visuals().widgets.hovered.weak_bg_fill;
+        super::stripe::stripes(ui, origin.y, stride, shown.len(), marked, tint);
         // The view fills a panel taller than this, so only one that the
         // rows fill scrolls for it.
         let least = if config.space_below {

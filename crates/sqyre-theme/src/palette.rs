@@ -20,13 +20,14 @@ pub struct Palette {
     pub brand_cream: Color,
     /// Active accent: window stroke, hover/active strokes, links, cursor.
     pub accent: Color,
-    /// Section frame fill (α 13).
+    /// A search area's fill where there is no screen to show (α 13).
     pub accent_wash: Color,
-    /// Tag chips, hovered weak fill, related-row owner highlight (α 28).
+    /// Tag chips, hovered weak fill, related-row owner highlight, a
+    /// selected tree row (α 28).
     pub accent_tint: Color,
     /// Hovered widget fill (α 0x35).
     pub accent_hover: Color,
-    /// Selection fill, selected rows and grid cells, frame stroke (α 0x40).
+    /// Selection fill, selected rows and grid cells (α 0x40).
     pub accent_selected: Color,
     /// Pressed widget fill (α 0x50).
     pub accent_pressed: Color,
@@ -35,6 +36,8 @@ pub struct Palette {
 
     /// Window and panel fill.
     pub surface: Color,
+    /// Over every other row of a list or form.
+    pub row_stripe: Color,
     /// Resting button fill; neutral hairline.
     pub control: Color,
     /// Labels, captions, dim states.
@@ -164,6 +167,7 @@ impl Palette {
             accent_pressed: accent.with_alpha(0x50),
             accent_line: accent.with_alpha(0x80),
             surface: Color::gray(27),
+            row_stripe: Color::rgba(0, 0, 0, 90),
             control: Color::gray(60),
             text_muted: Color::gray(140),
             text: Color::gray(180),
@@ -396,6 +400,33 @@ mod tests {
             p.text_on_light.contrast_ratio(&p.brand_cream) >= 4.5,
             "text_on_light on brand_cream is below AA"
         );
+    }
+
+    /// `top` painted over `under`.
+    fn over(top: Color, under: Color) -> Color {
+        let part = f32::from(top.a()) / 255.0;
+        let mix = |top: u8, under: u8| {
+            (f32::from(top) * part + f32::from(under) * (1.0 - part)).round() as u8
+        };
+        let red = mix(top.r(), under.r());
+        Color::rgb(red, mix(top.g(), under.g()), mix(top.b(), under.b()))
+    }
+
+    /// The dark rows of a list or form stand off the light ones, and
+    /// what stands on them reads as well (layout.md).
+    #[test]
+    fn striped_rows_stand_apart_and_read() {
+        for accent in [BRAND_GOLD, Color::rgb(40, 90, 230), Color::gray(255)] {
+            let p = Palette::new(accent);
+            let dark = over(p.row_stripe, p.surface);
+            assert!(p.surface.contrast_ratio(&dark) >= 1.05, "{dark:?}");
+            for text in [p.text, p.text_strong, p.text_muted, p.warning] {
+                assert!(text.contrast_ratio(&dark) >= 4.5, "{text:?} on {dark:?}");
+            }
+            assert!(p.danger.contrast_ratio(&dark) >= 4.0);
+            let selected = over(p.accent_tint, dark);
+            assert!(selected.contrast_ratio(&dark) >= 1.05, "{accent:?}");
+        }
     }
 
     #[test]

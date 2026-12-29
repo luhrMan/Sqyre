@@ -85,6 +85,8 @@ fn build_visuals(theme: &Theme) -> egui::Visuals {
     v.hyperlink_color = c(p.accent);
     v.error_fg_color = c(p.danger);
     v.warn_fg_color = c(p.warning);
+    // egui's own word for the stripe behind every other row.
+    v.faint_bg_color = c(p.row_stripe);
     v.selection.bg_fill = c(p.accent_selected);
     v.selection.stroke = egui::Stroke::new(Line::Hairline.width(), c(p.brand_cream));
     v.widgets.noninteractive.bg_stroke =

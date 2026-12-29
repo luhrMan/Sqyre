@@ -1346,12 +1346,9 @@ fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
     );
 }
 
-/// The nested tree audit scene (`lists.md` nesting): each level
-/// stands in from the one holding it, by the same step, and an Else
-/// is level with its action (`action-tree.md`).
-#[test]
-fn audit_scene_nested_tree_screenshot() {
-    let (mut app, _dir, _, search) = app_with_macro();
+/// Nested macros and a tree of nested actions with an Else.
+fn nested_tree() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+    let (mut app, dir, _, search) = app_with_macro();
     let wait = || Action::new(ActionKind::Wait(sqyre_domain::Wait::default()));
     let mut test = Action::new(ActionKind::Conditional(sqyre_domain::Conditional {
         name: "Bag full".to_string(),
@@ -1384,12 +1381,50 @@ fn audit_scene_nested_tree_screenshot() {
     tagged_macro(&mut app, "Wheat", &["Crops/Grain"]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
+    (harness, dir)
+}
+
+/// The nested tree audit scene (`lists.md` nesting): each level
+/// stands in from the one holding it, by the same step, and an Else
+/// is level with its action (`action-tree.md`).
+#[test]
+fn audit_scene_nested_tree_screenshot() {
+    let (mut harness, _dir) = nested_tree();
     let left = |text: &str| harness.rects_containing(text)[0][0];
     let (find, test, repeat) = (left("Image Search"), left("Bag full"), left("Drop all"));
     assert!(test > find, "the test stands in from the search");
     assert!(repeat > test, "the loop stands in from the test");
     assert_eq!(left("Else (1)"), test, "the Else is level with the test");
     harness.audit_shot("nested-tree");
+}
+
+/// The rows of a tree are light and dark in turn as they show, whatever
+/// their level, and still are once a row is closed or a search hides some
+/// (`lists.md`).
+#[test]
+fn tree_rows_are_striped_as_they_show() {
+    let (mut harness, _dir) = nested_tree();
+    let dark =
+        |harness: &sqyre_ui::test::Harness<SqyreApp>, rows: &[&str]| harness.on_stripes(rows);
+    let macros = ["Crops (2)", "Barley", "Grain (1)", "Wheat"];
+    assert_eq!(dark(&harness, &macros), [false, true, false, true]);
+    let actions = [
+        "Image Search: Find",
+        "If: Bag full",
+        "Loop: Drop all",
+        "Else (1)",
+        "Move (unset)",
+    ];
+    assert_eq!(dark(&harness, &actions), [false, true, false, false, false]);
+    // The Else's arrow, before its icon: it hides one row.
+    let at = harness.label_rect("Else (1)").expect("the Else's row");
+    harness.click_at([at[0] - 33.0, (at[1] + at[3]) / 2.0]);
+    harness.run_steps(3);
+    assert_eq!(dark(&harness, &actions), [false, true, false, false, true]);
+    harness.type_into_text_box("Search macros", "Wheat");
+    harness.run_steps(3);
+    let found = ["Crops (1)", "Grain (1)", "Wheat"];
+    assert_eq!(dark(&harness, &found), [false, true, false]);
 }
 
 /// Every node of the slice form sits inside the window: a row

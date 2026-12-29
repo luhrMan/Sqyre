@@ -22,6 +22,7 @@ use crate::path::{Path, Segment};
 use crate::problem::Problem;
 use crate::widgets;
 use crate::widgets::icon::{glyph, ActionIconSpec};
+use crate::widgets::stripe::{self, RowCount};
 
 /// One view in the walk. Derived for view-state types
 /// (`#[derive(View)]`), written by hand only where drawing is the
@@ -852,6 +853,7 @@ pub struct ShowCx<'a> {
     place: Place,
     textures: &'a mut crate::widgets::texture::TextureStore,
     pub(crate) names: crate::walk::FieldNames,
+    pub(crate) rows: RowCount,
 }
 
 /// What a [`ShowCx`] holds beside its `Ui` and path: this frame's
@@ -863,6 +865,7 @@ pub(crate) struct Rest<'a> {
     pub(crate) place: Place,
     pub(crate) textures: &'a mut crate::widgets::texture::TextureStore,
     pub(crate) names: crate::walk::FieldNames,
+    pub(crate) rows: RowCount,
 }
 
 impl Rest<'_> {
@@ -877,6 +880,7 @@ impl Rest<'_> {
             place: self.place,
             textures: self.textures,
             names: self.names,
+            rows: self.rows.clone(),
         }
     }
 }
@@ -908,6 +912,7 @@ impl<'a> ShowCx<'a> {
             place: Place::Center,
             textures,
             names: crate::walk::FieldNames::Own,
+            rows: RowCount::start(),
         }
     }
 
@@ -938,6 +943,7 @@ impl<'a> ShowCx<'a> {
             place: self.place,
             textures: self.textures,
             names: self.names,
+            rows: self.rows.clone(),
         };
         (self.ui, rest)
     }
@@ -975,6 +981,26 @@ impl<'a> ShowCx<'a> {
         let path = self.path.clone();
         let (ui, mut rest) = self.split();
         ui.vertical(|ui| f(&mut rest.at(ui, path))).inner
+    }
+
+    /// One row of a list or form, whatever `f` shows in it: every other
+    /// one stands on a darker stripe (`layout.md`). The controls that are
+    /// a row by themselves already are one.
+    pub fn row<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, mut rest) = self.split();
+        match std::mem::replace(&mut rest.rows, RowCount::InRow).take() {
+            Some(index) => stripe::striped(ui, index, |ui| f(&mut rest.at(ui, path))),
+            None => f(&mut rest.at(ui, path)),
+        }
+    }
+
+    /// Run `f`, whose rows are a list or form of their own.
+    pub fn list<R>(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> R) -> R {
+        let path = self.path.clone();
+        let (ui, mut rest) = self.split();
+        rest.rows = RowCount::start();
+        f(&mut rest.at(ui, path))
     }
 
     /// Queue an intent for the app to apply after this frame.
@@ -1060,6 +1086,7 @@ impl<'a> ShowCx<'a> {
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
         rest.place = place;
+        rest.rows = RowCount::start();
         let raised = rest.intents.len();
         layout::show_place(ui, place, &path, rest.theme, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| {
@@ -1481,22 +1508,31 @@ impl<'a> ShowCx<'a> {
         mark: Option<&crate::ProblemMark>,
         row: impl FnOnce(&mut ShowCx<'_>) -> R,
     ) -> R {
-        let path = self.path.clone();
-        let (ui, mut rest) = self.split();
-        widgets::problem_mark::marked_row(ui, rest.theme, mark, |ui| row(&mut rest.at(ui, path)))
+        self.row(|cx| {
+            let path = cx.path.clone();
+            let (ui, mut rest) = cx.split();
+            widgets::problem_mark::marked_row(
+                ui,
+                rest.theme,
+                mark,
+                |ui| row(&mut rest.at(ui, path)),
+            )
+        })
     }
 
     /// One selectable list row; `true` when clicked.
     pub fn selectable_row(&mut self, label: &str, selected: bool) -> bool {
-        widgets::list::list_row(self.ui, label, selected)
+        self.selectable_row_outcome(label, selected).clicked
     }
 
     /// [`Self::selectable_row`] with its focus outcome (a
     /// virtual list's rows report whether they hold the
     /// keyboard, `lists.md`).
     pub fn selectable_row_outcome(&mut self, label: &str, selected: bool) -> RowOutcome {
-        let response = widgets::list::list_row_response(self.ui, label, selected);
-        RowOutcome::of(&response, None)
+        self.row(|cx| {
+            let response = widgets::list::list_row_response(cx.ui, label, selected);
+            RowOutcome::of(&response, None)
+        })
     }
 
     /// Every action type in its category's section, under a search, for a
@@ -1519,7 +1555,7 @@ impl<'a> ShowCx<'a> {
         widgets::described::described_picker(self.ui, self.theme, id, list, options)
     }
 
-    /// A section's title row (`layout.md`): bold body-size title,
+    /// A section's title row (`layout.md`): bold heading-size title,
     /// a weak `(n)` count when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.
     pub fn section_heading(
@@ -1536,7 +1572,7 @@ impl<'a> ShowCx<'a> {
         });
     }
 
-    /// A group's title inside a section (`layout.md`): bold small.
+    /// A group's title inside a section (`layout.md`): bold body size.
     pub fn group_heading(&mut self, title: &str) {
         let (ui, rest) = self.split();
         widgets::heading::group_heading(ui, rest.theme, title);
@@ -1694,6 +1730,7 @@ impl<'a> ShowCx<'a> {
     ) -> Option<usize> {
         let path = self.path.clone();
         let (ui, mut rest) = self.split();
+        rest.rows = RowCount::InRow;
         let row_height = ui.spacing().interact_size.y;
         let step = widgets::list::virtual_list(
             ui,
@@ -1701,8 +1738,9 @@ impl<'a> ShowCx<'a> {
             widgets::drawn::Points::measured(row_height),
             selected,
             |ui, index| {
-                let mut inner = rest.at(ui, path.child(Segment::Index(index)));
-                render(&mut inner, index)
+                stripe::striped(ui, index, |ui| {
+                    render(&mut rest.at(ui, path.child(Segment::Index(index))), index)
+                })
             },
         );
         widgets::list::stepped(selected, step?, total)

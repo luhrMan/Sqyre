@@ -162,10 +162,9 @@ impl ShowCx<'_> {
     /// popup holds one section, `shell.md`), its fields by icon alone.
     pub fn form_section(&mut self, value: &mut dyn Visit, section: &str) {
         let ignored = ignored_keys(value);
-        // Only as wide as its fields in their card.
+        // Only as wide as its fields.
         let ui = self.ui();
-        let card = widgets::card::card_inset(ui) * 2.0;
-        widgets::keep_width(ui, FieldNames::IconOnly.value_width(ui) + card);
+        widgets::keep_width(ui, FieldNames::IconOnly.value_width(ui));
         self.sharing(FieldNames::IconOnly, |cx| {
             show_section(cx, value, &ignored, section, false);
         });
@@ -278,7 +277,7 @@ struct NameColumn {
     reach: f32,
     /// How far right they reach at least, broken between words.
     least: f32,
-    /// Where the values end: inside every card.
+    /// Where the values end: at the form's right edge.
     right: f32,
 }
 
@@ -317,7 +316,6 @@ impl NameColumn {
         part: FormPart,
         room: egui::Rect,
     ) {
-        let card = egui::vec2(widgets::card::card_inset(ui), 0.0);
         value.visit(&mut |spec, field| {
             let shown = match part {
                 FormPart::Whole => is_shown(spec, ignored, spec.advanced),
@@ -331,19 +329,10 @@ impl NameColumn {
             if spec.advanced && part == FormPart::Whole {
                 room.min.x += ui.spacing().indent;
             }
-            if !spec.section.is_empty() {
-                room = room.shrink2(card);
-            }
             let inner = match &field {
                 FieldRef::Nested(inner) => {
-                    // Its name is the heading above its card.
-                    self.add_form(
-                        ui,
-                        *inner,
-                        &ignored_keys(*inner),
-                        FormPart::Whole,
-                        room.shrink2(card),
-                    );
+                    // Its name is the heading above its fields.
+                    self.add_form(ui, *inner, &ignored_keys(*inner), FormPart::Whole, room);
                     return;
                 }
                 FieldRef::Toggle(inner) => *inner,
@@ -486,7 +475,7 @@ fn show_form_without(cx: &mut ShowCx<'_>, value: &mut dyn Visit, ignored: &HashS
 }
 
 /// One side of the basic/advanced split: its fields, each section
-/// (`layout.md`) in one card under its title, in the order the
+/// (`layout.md`) under its title, in the order the
 /// sections first appear.
 fn show_form_filtered(
     cx: &mut ShowCx<'_>,
@@ -589,7 +578,7 @@ struct Shown {
     problem: Option<ProblemMark>,
 }
 
-/// One section's fields in a card under its title, or bare when they
+/// One section's fields under its title, or untitled when they
 /// are in none, each on a line of its own.
 fn show_section(
     cx: &mut ShowCx<'_>,
@@ -609,12 +598,10 @@ fn show_section(
             show_field(cx, value, shown);
         }
     };
-    if section.is_empty() {
-        fields(cx);
-    } else {
-        cx.group_heading(section);
-        card(cx, fields);
+    if !section.is_empty() {
+        cx.section_heading(section, None, "", |_| {});
     }
+    fields(cx);
 }
 
 /// `field` as [`show_section`] is about to show it.
@@ -644,15 +631,6 @@ fn show_field(cx: &mut ShowCx<'_>, value: &mut dyn Visit, shown: Shown) {
                 edit_field(cx, spec, field, problem.take());
             }
         });
-    });
-}
-
-/// Run `f` inside one card (`layout.md`).
-fn card(cx: &mut ShowCx<'_>, f: impl FnOnce(&mut ShowCx<'_>)) {
-    let path = cx.path().clone();
-    let (ui, mut rest) = cx.split();
-    widgets::card::card(ui, rest.theme, |ui| {
-        f(&mut rest.at(ui, path));
     });
 }
 
@@ -731,8 +709,19 @@ fn field_mark(row: &mut ShowCx<'_>, text: &str, help: &str) -> String {
 
 /// A field's icon, and its name where the form shows names, then
 /// `contents`: more than one pair, or a pair with more after it. The
-/// problem mark stands beside the icon.
+/// problem mark stands beside the icon. It is one row of the form.
 fn led<R>(
+    cx: &mut ShowCx<'_>,
+    label: &str,
+    help: &str,
+    problem: Option<&ProblemMark>,
+    contents: impl FnOnce(&mut ShowCx<'_>) -> R,
+) -> R {
+    cx.row(|cx| led_line(cx, label, help, problem, contents))
+}
+
+/// What [`led`] shows, on its row.
+fn led_line<R>(
     cx: &mut ShowCx<'_>,
     label: &str,
     help: &str,
@@ -804,7 +793,7 @@ fn at_right_end<R>(cx: &mut ShowCx<'_>, contents: impl FnOnce(&mut ShowCx<'_>) -
 }
 
 /// A nested struct's label titles its group (`layout.md`): bold
-/// small above its card, its problem mark beside it.
+/// above its fields, its problem mark beside it.
 fn group_label(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, problem: Option<&ProblemMark>) {
     let theme = cx.theme();
     widgets::problem_mark::marked_row(cx.ui(), theme, problem, |ui| {
@@ -847,14 +836,14 @@ fn generic_edit(
         FieldMut::Keys(value) => led(cx, spec.label, spec.help, problem, |cx| {
             at_right_end(cx, |cx| key_list_edit(cx, spec, value))
         }),
-        FieldMut::ItemRefs(value) => {
+        FieldMut::ItemRefs(value) => cx.row(|cx| {
             let added = form_pair(cx, spec.label, spec.help, problem, |cx| {
                 item_entry(cx, spec, value)
             });
             // Under the name too: the grid has the form's whole width.
             let groups = cx.split().1.cx.target_groups();
             added | held_items(cx, &groups, value)
-        }
+        }),
         field @ (FieldMut::Rows(_) | FieldMut::Keyed(_) | FieldMut::Action(_)) => {
             // Its entries are forms: under a name they have the width.
             if cx.names == FieldNames::IconOnly {
@@ -970,7 +959,7 @@ fn named<R>(
     contents: impl FnOnce(&mut ShowCx<'_>) -> R,
 ) -> R {
     if cx.names == FieldNames::IconOnly {
-        return at_right_end(cx, contents);
+        return cx.row(|cx| at_right_end(cx, contents));
     }
     led(cx, label, help, None, |cx| at_right_end(cx, contents))
 }
@@ -1025,17 +1014,19 @@ fn edit_field(
     let changed = match (field, cells_geometry) {
         (FieldMut::Area(value), Some(geometry)) => {
             let program = area_program(value);
-            let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
-                form_pair(cx, spec.label, spec.help, problem.as_ref(), |row| {
-                    coord_edit(row, spec, &value.to_wire(), program, |wire| {
-                        *value = CoordRef::parse(wire);
+            cx.row(|cx| {
+                let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
+                    form_pair(cx, spec.label, spec.help, problem.as_ref(), |row| {
+                        coord_edit(row, spec, &value.to_wire(), program, |wire| {
+                            *value = CoordRef::parse(wire);
+                        })
                     })
-                })
-            });
-            changed |= scoped(cx, Segment::Field(spec.key), |cx| {
-                cells_edit(cx, value, &geometry)
-            });
-            changed
+                });
+                changed |= scoped(cx, Segment::Field(spec.key), |cx| {
+                    cells_edit(cx, value, &geometry)
+                });
+                changed
+            })
         }
         (field, None) => generic_edit(cx, spec, problem.as_ref(), field),
         (field, Some(_geometry)) => generic_edit(cx, spec, problem.as_ref(), field),
@@ -1268,10 +1259,9 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Rows(value) => rows_edit(cx, spec, value),
         FieldMut::Keyed(value) => keyed_edit(cx, spec, value),
         FieldMut::Nested(value) => {
-            // A nested struct is a group: its fields sit in one
-            // card under its label, which `generic_edit` titles as
-            // the group heading (`layout.md`).
-            card(cx, |cx| show_form_dyn(cx, value));
+            // Under its label, which `generic_edit` titles as the
+            // group heading (`layout.md`).
+            show_form_dyn(cx, value);
             false
         }
         FieldMut::Toggle(value) => {
@@ -1607,7 +1597,7 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
     let mut changed = false;
     let mut remove_at = None;
     for index in 0..value.len() {
-        scoped(cx, Segment::Index(index), |cx| {
+        let entry = |cx: &mut ShowCx<'_>| {
             let path = cx.path().clone();
             let (ui, mut rest) = cx.split();
             let theme = rest.theme;
@@ -1628,7 +1618,8 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
             widgets::names::led_row(ui, line, line, remove, |ui| {
                 show_form_dyn(&mut rest.at(ui, path), value.row_mut(index));
             });
-        });
+        };
+        cx.row(|cx| scoped(cx, Segment::Index(index), entry));
     }
     if let Some(index) = remove_at {
         value.remove(index);
@@ -1644,9 +1635,11 @@ fn rows_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut dyn RowL
 fn keyed_edit(cx: &mut ShowCx<'_>, _spec: &'static FieldSpec, value: &mut dyn KeyedRows) -> bool {
     for index in 0..value.len() {
         let key = value.key(index);
-        cx.text(&key);
-        scoped(cx, Segment::Index(index), |cx| {
-            show_form_dyn(cx, value.row_mut(index));
+        cx.row(|cx| {
+            cx.text(&key);
+            scoped(cx, Segment::Index(index), |cx| {
+                show_form_dyn(cx, value.row_mut(index));
+            });
         });
     }
     false

@@ -664,14 +664,18 @@ impl View for LogsWindowView<'_> {
         let mut any_hovered = false;
         cx.scroll_vertical(|cx| {
             for row in self.rows {
-                match row {
+                if let LogDisplayRow::Section { collapsed, .. } = row {
+                    hidden = *collapsed;
+                } else if hidden {
+                    continue;
+                }
+                cx.row(|cx| match row {
                     LogDisplayRow::Section {
                         index,
                         label,
                         count,
                         collapsed: is_collapsed,
                     } => {
-                        hidden = *is_collapsed;
                         let icon = if *is_collapsed {
                             ActionIconSpec::Glyph(glyph::CARET_RIGHT)
                         } else {
@@ -690,7 +694,6 @@ impl View for LogsWindowView<'_> {
                             cx.intent(Intent::Edited(path));
                         }
                     }
-                    _ if hidden => {}
                     LogDisplayRow::Text(text)
                     | LogDisplayRow::Detail(text)
                     | LogDisplayRow::FindsLine(text) => {
@@ -751,7 +754,7 @@ impl View for LogsWindowView<'_> {
                             cx.intent(Intent::Edited(path));
                         }
                     }
-                }
+                });
             }
         });
         if !any_hovered {
@@ -796,22 +799,24 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
             let mut checkbox = |cx: &mut ShowCx<'_>| {
                 cx.checkbox(&label, &mut action.keep);
             };
-            match action.point.and_then(|point| review.points.get(point)) {
+            let point = action.point.and_then(|point| review.points.get(point));
+            cx.row(|cx| match point {
                 Some(point) => cx.place_row(&point.goes_to(), checkbox),
                 None => checkbox(cx),
-            }
+            });
         }
         for (index, point) in review.points.iter_mut().enumerate() {
-            cx.place_row(&point.place, |cx| {
-                cx.horizontal(|cx| {
-                    cx.text(&format!("Point {}", index + 1));
-                    cx.text_edit("Point name", "", &mut point.name, false);
-                });
-            });
+            let name = |cx: &mut ShowCx<'_>| {
+                cx.text(&format!("Point {}", index + 1));
+                cx.text_edit("Point name", "", &mut point.name, false);
+            };
+            cx.row(|cx| cx.place_row(&point.place, |cx| cx.horizontal(name)));
             if let Some(near) = &mut point.near {
-                cx.place_row(&near.place(), |cx| {
+                let place = near.place();
+                let checkbox = |cx: &mut ShowCx<'_>| {
                     cx.checkbox(&near.label, &mut near.used);
-                });
+                };
+                cx.row(|cx| cx.place_row(&place, checkbox));
             }
         }
     });
@@ -981,7 +986,7 @@ impl View for ShellOverlaysView<'_> {
                 for (index, row) in rows.iter().enumerate() {
                     match row {
                         ChooserRow::Header(label) => {
-                            cx.text(label);
+                            cx.row(|cx| cx.text(label));
                         }
                         ChooserRow::Macro(name) => {
                             // A macro's name is the choice's

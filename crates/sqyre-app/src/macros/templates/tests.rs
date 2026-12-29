@@ -311,6 +311,8 @@ fn templates_sort_inside_their_sections_and_the_pick_follows() {
         "Look at the screen",
     ];
     assert!(order.map(top).is_sorted(), "{order:?}");
+    let rows = ["Type a Saved Message", "Auto Clicker"];
+    assert_eq!(harness.on_stripes(&rows), [false, true]);
     harness.audit_shot("templates-sorted");
     harness.click_label("Type a Saved Message");
     harness.run_steps(3);
