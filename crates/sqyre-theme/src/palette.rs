@@ -152,6 +152,16 @@ impl ActionPastels {
 
 impl Palette {
     /// The palette for `accent`, with every tint derived from it.
+    /// The titles of sections: the accent, where it reads on the surface.
+    pub fn section_title(&self) -> Color {
+        // Enough for text as large as they are.
+        if self.accent.contrast_ratio(&self.surface) >= 3.0 {
+            self.accent
+        } else {
+            self.text_strong
+        }
+    }
+
     pub fn new(accent: Color) -> Self {
         let danger = Color::rgb(220, 80, 80);
         let run_start = Color::rgb(0x36, 0xa2, 0x58);
@@ -426,6 +436,17 @@ mod tests {
             assert!(p.danger.contrast_ratio(&dark) >= 4.0);
             let selected = over(p.accent_tint, dark);
             assert!(selected.contrast_ratio(&dark) >= 1.05, "{accent:?}");
+        }
+    }
+
+    /// A section's title reads whatever the accent (layout.md).
+    #[test]
+    fn section_titles_read_with_any_accent() {
+        assert_eq!(Palette::brand().section_title(), BRAND_GOLD);
+        for accent in [BRAND_GOLD, Color::rgb(40, 20, 90), Color::gray(27)] {
+            let p = Palette::new(accent);
+            let title = p.section_title();
+            assert!(title.contrast_ratio(&p.surface) >= 3.0, "{accent:?}");
         }
     }
 

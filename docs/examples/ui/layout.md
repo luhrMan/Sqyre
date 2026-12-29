@@ -53,11 +53,11 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 
 ### Sections
 
-- A section of a page, panel or form has its title in the heading size, larger than its fields' names, with a gap more above it than between rows; a group inside a section has a bold body-size title. No other size titles either. A title too wide for its panel wraps.
+- A section of a page, panel or form has its title in the heading size, larger than its fields' names and in the accent colour, or in white where the accent is too dark to read, with two gaps more above it than between rows. A thin line runs on from the title to the edge of its panel or popup, or to the actions at the row's end. A group inside a section has a bold body-size title. No other size titles either. A title too wide for its panel wraps.
 - A problem mark is one warning triangle on an icon button, red for an error and orange for a warning. It stands beside what it marks, in the same row: after a field's pair, a list row or an action's pills, and beside the icon of a field that holds a list. It is never part of the text, pair or highlight it marks. Its tooltip and accessible name give each problem, errors first; several problems share one mark, in the colour of the worst.
 - A problem mark is a button. A click goes to the actual problem it stands for: it opens the page, panel, view, tab, group, closed row, hidden Else and Advanced group that hide it, selects what holds it, and puts the keyboard in the field when the problem is at a field, scrolling that field into view. When several problems share one mark, the click goes to the worst, then the newest of those. A click on the mark does not count as a click on the row beside it.
 - A section's count shows as a weak `(n)` after its title, its help is a tooltip on the title, and its actions sit at the right end of the title row.
-- A form's related fields stand together in titled sections, in the order its first field comes, with no frame or colour around them: the title and the gap above it set a section off. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled.
+- A form's related fields stand together in titled sections, in the order its first field comes, with no frame or colour around them: the title, its line and the room above it set a section off. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled.
 - The name of what a form edits, where the form has a field for it, is its first field: an action's stands above Disabled and Else.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach. What a page or panel holds is laid out to its width first, wrapping where it can; only what cannot get that narrow scrolls sideways.
 - Whatever scrolls also scrolls by dragging it with the mouse or a finger: it follows, slides on when let go while moving, and springs back when pulled past its end. A drag that begins on a button or a row presses and selects nothing. What has a drag of its own keeps it: a grip, text being selected, a number, a preview image, a grid of cells, a panel's edge.
@@ -114,12 +114,14 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/test.rs::a_problem_mark_stands_beside_its_row_and_field_and_keeps_focus`
 - the one where a warning and an error share a place → one error mark says both, the error first, each once
   `Test: crates/sqyre-ui/src/problem.rs::a_mark_takes_the_worst_severity_and_says_each_problem_once`
-- the one where an Image Search's form shows → each section's title is larger than its fields' names, with more room above it than below, and a group's title is smaller than a section's  
+- the one where an Image Search's form shows → each section's title is larger than its fields' names, with more room above it than below, a line runs on from it to the form's edge, and a group's title is smaller than a section's  
   `Test: crates/sqyre-ui/src/test.rs::a_forms_section_titles_stand_out`
 - the one where a problem mark is clicked → it asks to go to the problem it stands for
   `Test: crates/sqyre-ui/src/test.rs::a_problem_mark_asks_to_go_to_its_problem`
-- the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row
+- the one where a section is titled → its bold title carries a weak count, its help waits on hover, and its action sits at the right end of the title row, where the title's line ends
   `Test: crates/sqyre-ui/src/test.rs::section_heading_shows_count_help_and_actions`
+- the one where the accent is gold, a dark violet or the panel's own gray → a section's title reads, in gold for gold and in white for the dark ones
+  `Test: crates/sqyre-theme/src/palette.rs::section_titles_read_with_any_accent`
 - the one where buttons of every kind and form are drawn → glyph and painted buttons, neutral, danger and create alike, measure one same box
   `Test: crates/sqyre-ui/src/widgets/button.rs::every_icon_button_is_the_same_size`
   `Test: crates/sqyre-ui/src/widgets/button.rs::kinds_tint_distinctly`

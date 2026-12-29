@@ -5632,6 +5632,11 @@ pub(crate) mod tests {
         let gap = harness.text_box_rect("Tags")[1] - rect("Targets")[3];
         let above = rect("Targets")[1] - harness.text_box_rect("Name")[3];
         assert!(above > gap, "{above} above the title, {gap} under it");
+        // A line runs on from each title to the form's edge.
+        for title in ["Targets", "Area"] {
+            let line = title_line(&harness, rect(title)).expect(title);
+            assert!(line.max >= 399.0, "{title}: to {}", line.max);
+        }
         let title = rect("Targets")[3] - rect("Targets")[1];
         let mut group = Harness::new(TestApp::new(HeadingRoot));
         group.run();
@@ -5758,6 +5763,19 @@ pub(crate) mod tests {
         );
     }
 
+    /// The line that runs on from the section title at `title`: from where
+    /// to where.
+    fn title_line<A: App>(harness: &Harness<A>, title: [f32; 4]) -> Option<egui::Rangef> {
+        let mut shapes = harness.inner.output().shapes.iter();
+        shapes.find_map(|clipped| match &clipped.shape {
+            egui::Shape::LineSegment { points: [a, b], .. } => {
+                let beside = a.y == b.y && (title[1]..title[3]).contains(&a.y);
+                (beside && a.x > title[2]).then(|| egui::Rangef::new(a.x, b.x))
+            }
+            _ => None,
+        })
+    }
+
     struct HeadingRoot;
 
     impl View for HeadingRoot {
@@ -5790,6 +5808,9 @@ pub(crate) mod tests {
             action[0] > title[2],
             "its actions sit at the right end of the title row ({action:?} vs {title:?})"
         );
+        let line = title_line(&harness, title).expect("the title's line");
+        let count = harness.label_rects("(3)")[0];
+        assert!(count[2] < line.min && line.max <= action[0], "{line:?}");
         assert!(
             !harness.has_label("Every try, in order"),
             "the help waits for hover"
