@@ -343,7 +343,7 @@ fn draft_form(
 /// A command to run in a terminal, and the button that copies it.
 fn show_command(cx: &mut ShowCx<'_>, command: &str) {
     cx.horizontal(|cx| {
-        cx.text(command);
+        cx.row_text(command, 1, None);
         if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
             cx.copy_text(command);
         }

@@ -130,6 +130,16 @@ impl TreeRow {
         self.depth == 0
     }
 
+    /// The problem mark it shows while it is `open`, or closed.
+    fn mark(&self, open: bool) -> Option<&crate::ProblemMark> {
+        let mark = if open {
+            &self.problem
+        } else {
+            &self.closed_problem
+        };
+        mark.as_ref()
+    }
+
     /// Whether this row goes on from the one before it at its level, as
     /// an Else does from its action (`action-tree.md`).
     pub fn continues(&self) -> bool {
@@ -337,7 +347,46 @@ pub(super) fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color
     }
 }
 
+/// The text of a row's label, and of its pills.
+const LABEL_STYLE: egui::TextStyle = egui::TextStyle::Body;
+const PILL_STYLE: egui::TextStyle = egui::TextStyle::Small;
+
+/// The room of the grip, `side` wide, at the right end of `node`'s row. An
+/// action is moved by one, and an Else only with its action
+/// (`action-tree.md`).
+fn grip_width(ui: &egui::Ui, node: TreeNode, side: Points) -> f32 {
+    match node {
+        TreeNode::Action(_) => side.get() + ui.spacing().item_spacing.x,
+        TreeNode::Else(_) => 0.0,
+    }
+}
+
 impl Rows {
+    /// How wide the row's contents are when nothing is cut short: what
+    /// [`Self::label_ui`] shows, and its grip.
+    fn width(&self, ui: &egui::Ui, theme: &Theme, row: &TreeRow, open: bool) -> f32 {
+        let gap = ui.spacing().item_spacing.x;
+        let icon = self.icon_side.get() + gap;
+        let program = self.program_icons.contains_key(&row.node);
+        let icons = icon * (1.0 + f32::from(program)) + grip_width(ui, row.node, self.icon_side);
+        let mark = super::problem_mark::problem_mark_width(ui, row.mark(open));
+        let text = if row.pills.is_empty() {
+            super::names::widest(ui, LABEL_STYLE, [row.label.as_str()]) + gap
+        } else {
+            let font = PILL_STYLE.resolve(ui.style());
+            let pills = row.pills.iter().map(|pill| {
+                let runs = super::pill::pill_runs(pill, &self.known);
+                let fill = self.pill_fill;
+                PreparedPill::new(ui, theme, &font, &runs, fill, f32::INFINITY)
+                    .size
+                    .x
+                    + gap
+            });
+            pills.sum()
+        };
+        icons + mark + text
+    }
+
     fn label_ui(
         &self,
         row: &TreeRow,
@@ -351,11 +400,7 @@ impl Rows {
         let pastels = self.pastels;
         let text = self.text_color;
         let disabled = row.disabled;
-        let problem = if open {
-            row.problem.clone()
-        } else {
-            row.closed_problem.clone()
-        };
+        let problem = row.mark(open).cloned();
         let node = row.node;
         let menu_lines = row_menu_lines(row, self.blocked);
         let is_selected = self.selected == Some(node);
@@ -372,15 +417,9 @@ impl Rows {
             let theme = rest.theme;
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            let gap = ui.spacing().item_spacing.x;
+            let font = PILL_STYLE.resolve(ui.style());
             let mark_w = super::problem_mark::problem_mark_width(ui, problem.as_ref());
-            // An action is moved by the grip at its row's right end, and an
-            // Else only with its action (`action-tree.md`).
-            let grip_w = match node {
-                TreeNode::Action(_) => side.get() + gap,
-                TreeNode::Else(_) => 0.0,
-            };
+            let grip_w = grip_width(ui, node, side);
             let mut on_mark = false;
             crate::layout::centred_row(ui, |ui| {
                 if disabled {
@@ -405,18 +444,18 @@ impl Rows {
                     // A long name is cut short in its row, with its
                     // whole text as its accessible name and on hover
                     // (`surfaces.md`).
-                    let room = (ui.available_width() - mark_w - grip_w).max(0.0);
-                    let body = egui::TextStyle::Body.resolve(ui.style());
-                    let shown = super::elide::elided_shown(ui, &label, &body, room);
-                    let mut name = egui::RichText::new(&shown);
-                    if disabled {
-                        name = name.strikethrough();
-                    }
-                    // Not selectable: selecting its text would keep the
-                    // row's own clicks and drags from the tree.
-                    let response = ui.add(egui::Label::new(name).selectable(false));
-                    super::labeled(&response, egui::Role::Label, true, &label);
-                    if shown != label {
+                    let room = ui.available_width() - mark_w - grip_w;
+                    let look = |mut name: egui::RichText| {
+                        if disabled {
+                            name = name.strikethrough();
+                        }
+                        // Not selectable: selecting its text would keep the
+                        // row's own clicks and drags from the tree.
+                        egui::Label::new(name).selectable(false)
+                    };
+                    let (response, cut) =
+                        super::elide::elided_label(ui, &label, LABEL_STYLE, room, look);
+                    if cut {
                         crate::surface::tip(ui, &response, &label);
                     }
                 } else {
@@ -707,6 +746,9 @@ pub(crate) struct ShellOutcome<Id> {
     pub(crate) space: Option<egui::Rect>,
 }
 
+/// How wide the contents of the row at a place in the rows are.
+type RowWidth<'a> = dyn Fn(&egui::Ui, usize) -> f32 + 'a;
+
 /// The rows a shell shows, and which of them matter most.
 pub(crate) struct ShellRows<'a, Id> {
     pub rows: &'a [ShellRow<Id>],
@@ -714,6 +756,9 @@ pub(crate) struct ShellRows<'a, Id> {
     pub selected: &'a [Id],
     /// The row to scroll to when it changes.
     pub follow: Option<&'a Id>,
+    /// How wide what a row shows is, where the rows scroll sideways when
+    /// they do not fit; else each is cut short in the panel.
+    pub widths: Option<&'a RowWidth<'a>>,
 }
 
 /// How the shared shell is shown: drag-and-drop or not, and the
@@ -756,6 +801,7 @@ where
         rows,
         selected,
         follow,
+        widths,
     } = shown;
     let id = ui.make_persistent_id(path);
     let mut state = TreeViewState::<Id>::load(ui, id).unwrap_or_default();
@@ -829,44 +875,42 @@ where
             }
         }
     }
+    let shown = visible_rows(rows, &|row| row.is_open(&state));
+    let room = ui.available_width();
+    let spans = widths.map(|width| row_spans(ui, rows, &shown, room, width));
     // The reveal scroll, in the scroll area's own offset terms: the
-    // target's row top against last frame's offset (kept in temp
+    // target's row against last frame's offset (kept in temp
     // state), moved only as far as showing it needs.
     let stride = config.row_height + ui.spacing().item_spacing.y;
-    let mut area = egui::ScrollArea::vertical()
+    let mut area = egui::ScrollArea::new([spans.is_some(), true])
         .id_salt(id)
         .auto_shrink([false, false]);
     if let Some(target) = &reveal {
-        let visible_index = visible_rows(rows, &|row| row.is_open(&state))
-            .iter()
-            .position(|&index| &rows[index].id == target);
-        if let Some(visible_index) = visible_index {
-            let viewport = ui.available_height();
-            let last_offset: f32 = super::temp::temp_state(ui.ctx(), id.with("scroll-offset"));
-            let top = visible_index as f32 * stride;
-            let offset = if top < last_offset {
-                top
-            } else if top + stride > last_offset + viewport {
-                top + stride - viewport
-            } else {
-                last_offset
-            };
-            area = area.vertical_scroll_offset(offset.max(0.0));
+        let line = shown.iter().position(|&index| &rows[index].id == target);
+        if let Some(line) = line {
+            let last: egui::Vec2 = super::temp::temp_state(ui.ctx(), id.with("scroll-offset"));
+            let top = line as f32 * stride;
+            let row = egui::Rangef::new(top, top + stride);
+            area = area.vertical_scroll_offset(revealing(last.y, row, ui.available_height()));
+            if let Some(spans) = &spans {
+                area = area.horizontal_scroll_offset(revealing(last.x, spans[line], room));
+            }
         }
     }
+    let widest = spans.iter().flatten().map(|span| span.max);
+    let widest = widest.fold(0.0, f32::max);
     // The view stores each row's label closure in its builder, so
     // the painter is shared behind a cell and borrowed per row.
     let paint = std::rc::Rc::new(std::cell::RefCell::new(paint));
     let show_rows = |ui: &mut egui::Ui| {
         super::list::fit_to_viewport(ui);
         // A finite max width (the scroll width) so row labels are
-        // laid out — and cut short — against the panel, not an
-        // infinite one (`surfaces.md` elision).
-        let width = ui.available_width();
+        // laid out — and cut short — against the panel, or the widest
+        // row that scrolls, not an infinite one (`surfaces.md` elision).
+        let width = ui.available_width().max(widest);
         // The guides are the shell's own: the view draws every
         // level's in one colour.
         let origin = ui.cursor().min;
-        let shown = visible_rows(rows, &|row| row.is_open(&state));
         let height = shown.len() as f32 * stride;
         // The view fills a panel taller than this, so only one that the
         // rows fill scrolls for it.
@@ -880,6 +924,7 @@ where
             .allow_drag_and_drop(config.allow_drag_and_drop)
             .indent_hint_style(IndentHintStyle::None)
             .override_indent(Some(indent().get()))
+            .min_width(width)
             .max_width(width)
             .min_height(least)
             .show_state(ui, &mut state, |builder| {
@@ -936,7 +981,7 @@ where
     super::temp::set_temp_state(
         ui.ctx(),
         id.with("scroll-offset"),
-        output.state.clamped_offset().y,
+        output.state.clamped_offset(),
     );
     state.store(ui, id);
     outcome
@@ -980,6 +1025,43 @@ fn visible_rows<Id>(rows: &[ShellRow<Id>], open_of: &impl Fn(&ShellRow<Id>) -> b
         }
     }
     visible
+}
+
+/// The scroll offset that shows `span` in a `viewport` that long: the
+/// `last` one, moved no further than that takes. Of a longer one the
+/// start shows.
+fn revealing(last: f32, span: egui::Rangef, viewport: f32) -> f32 {
+    last.max(span.max - viewport).min(span.min).max(0.0)
+}
+
+/// From where to where each of the `shown` rows reaches when it is not cut
+/// short. A long one is, in a panel `room` wide, once it is as wide as the
+/// widest entry box, or as a row of the first level gets there
+/// (`action-tree.md`). `width` measures only rows that may not fit.
+fn row_spans<Id>(
+    ui: &egui::Ui,
+    rows: &[ShellRow<Id>],
+    shown: &[usize],
+    room: f32,
+    width: &RowWidth<'_>,
+) -> Vec<egui::Rangef> {
+    let gap = ui.spacing().item_spacing.x;
+    let first = shown.iter().map(|&index| rows[index].depth).min();
+    // The arrow, with a gap on each side, and one after the row.
+    let around = ui.spacing().icon_width + gap * 3.0;
+    let most = ui.spacing().text_edit_width.min(room - around);
+    let spans = shown.iter().map(|&index| {
+        let level = rows[index].depth - first.unwrap_or_default();
+        let left = (indent() * level as f32).get();
+        let full = left + around + most;
+        let right = if full > room {
+            full.min(left + around + width(ui, index))
+        } else {
+            full
+        };
+        egui::Rangef::new(left, right)
+    });
+    spans.collect()
 }
 
 /// How far each level stands in from the one holding it.
@@ -1283,6 +1365,7 @@ pub(crate) fn tree_view(
         .running
         .and_then(|id| shown_holder(rows, &shown, id))
         .map(|index| rows[index].node);
+    let theme = rest.theme;
     // Only a drag that began on a grip moves a row.
     let grip_held = ui.make_persistent_id((path, "grip-held"));
     let shell = tree_shell(
@@ -1292,6 +1375,10 @@ pub(crate) fn tree_view(
             rows: &shell_rows,
             selected,
             follow: running.as_ref(),
+            widths: Some(&|ui, index| {
+                let open = shell_rows[index].is_open(&state);
+                view.width(ui, theme, &rows[index], open)
+            }),
         },
         ShellConfig {
             allow_drag_and_drop: super::temp::temp_state(ui.ctx(), grip_held),

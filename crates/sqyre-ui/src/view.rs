@@ -1093,11 +1093,18 @@ impl<'a> ShowCx<'a> {
         self.ui.label(text);
     }
 
-    /// [`Self::text`] naming a `place`, which its tooltip pictures.
-    pub fn place_text(&mut self, text: &str, place: Option<&crate::PlaceRef>) {
+    /// The text of a row with `buttons` icon buttons after it, cut short
+    /// where the row has no room for all of it (`layout.md`). Its tooltip
+    /// pictures the `place` it names, else holds what was cut.
+    pub fn row_text(&mut self, text: &str, buttons: usize, place: Option<&crate::PlaceRef>) {
         let (ui, mut rest) = self.split();
-        let label = ui.label(text);
-        widgets::place_tip::place_tip(ui, &mut rest, &label, place);
+        let room = widgets::elide::room_before(ui, buttons);
+        let body = egui::TextStyle::Body;
+        let (label, cut) = widgets::elide::elided_label(ui, text, body, room, egui::Label::new);
+        let pictured = widgets::place_tip::place_tip(ui, &mut rest, &label, place);
+        if cut && !pictured {
+            crate::surface::tip(ui, &label, text);
+        }
     }
 
     /// The row `contents` show, naming `place`: wherever the pointer is on
@@ -1283,10 +1290,7 @@ impl<'a> ShowCx<'a> {
     /// Space that pushes the next `buttons` icon buttons to the row's right
     /// end; none in a row with no room to spare.
     pub fn space_before_last(&mut self, buttons: usize) {
-        let gap = self.ui.spacing().item_spacing.x;
-        let taken = widgets::bare_icon_width(self.ui) * buttons as f32 - gap;
-        let spare = self.ui.available_width() - taken;
-        self.ui.add_space(spare.max(0.0));
+        widgets::space_before_last(self.ui, buttons);
     }
 
     /// The line between two groups of buttons in a row (`layout.md`).
@@ -1784,6 +1788,7 @@ impl<'a> ShowCx<'a> {
                         rows: &shell_rows,
                         selected: selected.as_slice(),
                         follow: None,
+                        widths: None,
                     },
                     widgets::tree::ShellConfig {
                         allow_drag_and_drop: false,
@@ -2195,13 +2200,15 @@ impl<'a> ShowCx<'a> {
             ) {
                 outcome.clear_clicked = true;
             }
-            let name_response = ui.monospace(&name);
-            crate::surface::tip(
-                ui,
-                &name_response,
-                "Process and window title that must own focus for this \
-                         program's overlay buttons to show.",
-            );
+            let mark = widgets::problem_mark::problem_mark_width(ui, problem.as_ref());
+            let room = widgets::elide::room_before(ui, usize::from(!path.is_empty())) - mark;
+            let mono = egui::TextStyle::Monospace;
+            let (shown, cut) =
+                widgets::elide::elided_label(ui, &name, mono, room, egui::Label::new);
+            let help = "Process and window title that must own focus for this \
+                        program's overlay buttons to show.";
+            let whole = cut.then(|| format!("{name}\n\n"));
+            crate::surface::tip(ui, &shown, whole.unwrap_or_default() + help);
             if let Some(problem) = &problem {
                 widgets::problem_mark::problem_mark(ui, rest.theme, problem);
             }

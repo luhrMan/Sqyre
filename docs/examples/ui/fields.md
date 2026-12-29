@@ -12,7 +12,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item option in a picker with the item's own icon ([lists.md](lists.md)).
 - A number shows its value with its unit, to type or drag, then the brand S split into its two strokes in the accent colour: the upper increases the value and the lower decreases it. Typing, dragging and stepping stay in the field's range; a stored value outside it shows as it is until edited.
 - A colour is typed or picked, wherever it is a field. Its button is a swatch of the colour it holds, or a palette while it holds none (empty, a variable, or text that is no colour), and opens a colour picker over the form, which stays open while colours are tried and writes each into the field. Opening it changes nothing. Picking replaces a variable, and turns on a colour that was off. Where a colour can be sampled off the screen (Find Pixel's), the picker has a dropper at its top right, which closes it and starts the sample ([recording-input.md](recording-input.md)); nothing beside the field does.
-- A field that holds tags is an entry box followed by one pill for each tag ([layout.md](layout.md)), wrapping when the row is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
+- A field that holds tags is an entry box, then one pill for each tag on the lines under it ([layout.md](layout.md)), wrapping when a line is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
 - A tag filter field is the same, but its pills say what they do: green with a `+` for a tag it includes, red with a `−` for one it excludes. Clicking a pill turns one into the other; its menu (right-click or Shift+F10) does too, or removes it. A tag is filtered on once: typing it again with the other sign changes its pill. While a tag is typed, the tags items have are offered below the box.
 
 ### Alignment
@@ -150,6 +150,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/test.rs::a_colour_is_sampled_from_its_picker`
 - the one where a macro hotkey holds Ctrl, Shift and A → each key is plain text with no entry box, its remove stands right after it, and A's pair is narrower than Shift's
   `Test: crates/sqyre-ui/src/test.rs::a_hotkeys_keys_are_text_as_wide_as_their_names`
+- the one where a keys field holding Ctrl, Shift and Alt is shown in panels from 200 to 420 wide → its picker starts the next line exactly when the line before has no room for it
+  `Test: crates/sqyre-ui/src/layout/wrapping_tests.rs::a_keys_picker_wraps_whole`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
 - the one where a Prompt has no questions, a condition no clauses and a Set no assignments → each of those lines reads "Not set"; a For Each Row with no lists has no line for them

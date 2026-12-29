@@ -381,7 +381,8 @@ fn picker_button_text(current: &str) -> String {
 }
 
 /// A picker entry: a button naming the current choice, by its label or its
-/// wire text (or "Not set"), opening its options.
+/// wire text (or "Not set"), opening its options. It is at least `width`
+/// wide.
 pub(crate) fn picker(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
@@ -389,13 +390,16 @@ pub(crate) fn picker(
     current: &str,
     options: &[RefOption],
     add: Option<AddOption<'_>>,
+    width: f32,
 ) -> Option<String> {
-    picker_sized(ui, rest, (label, current), options, add, true)
+    let button = picker_button(ui, label, current, true, width);
+    picker_of(ui, rest, &button, (label, current), options, add)
 }
 
 /// [`picker`] frameless, for a picker inside a bordered pair
-/// (a field's own, or a key field's record pair): the pair's frame
-/// owns the stroke, so the button paints none of its own.
+/// (a field's own, or the panic key's): the pair's frame
+/// owns the stroke, so the button paints none of its own. It fills the
+/// pair but for the `reserve` for what follows it.
 pub(crate) fn picker_frameless(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
@@ -403,8 +407,11 @@ pub(crate) fn picker_frameless(
     current: &str,
     options: &[RefOption],
     add: Option<AddOption<'_>>,
+    reserve: f32,
 ) -> Option<String> {
-    picker_sized(ui, rest, (label, current), options, add, false)
+    let room = ui.available_width() - reserve;
+    let button = picker_button(ui, label, current, false, room);
+    picker_of(ui, rest, &button, (label, current), options, add)
 }
 
 /// What a [`grid_picker`] offers.
@@ -417,8 +424,8 @@ pub(crate) struct Several<'o> {
 }
 
 /// [`picker`] of several: its options are an icon grid that stays open,
-/// those `selected` lit. `framed` is off inside a field's pair. Returns the
-/// option picked, to add or remove.
+/// those `selected` lit. Its button fills the room there is; `framed` is
+/// off inside a field's pair. Returns the option picked, to add or remove.
 pub(crate) fn grid_picker<'o>(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
@@ -434,7 +441,8 @@ pub(crate) fn grid_picker<'o>(
         Variable,
     }
 
-    let anchor = picker_button(ui, label, "Pick\u{2026}", framed);
+    let room = ui.available_width();
+    let anchor = picker_button(ui, label, "Pick\u{2026}", framed, room);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
     let asked = Cell::new(None);
@@ -492,32 +500,41 @@ pub(crate) fn grid_picker<'o>(
     picked
 }
 
-fn picker_sized(
+/// The options of a picker opened by `button`, its tooltip picturing the
+/// place it names.
+fn picker_of(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
+    button: &egui::Response,
     (label, current): (&str, &str),
     options: &[RefOption],
     add: Option<AddOption<'_>>,
-    framed: bool,
 ) -> Option<String> {
-    let button = picker_button(ui, label, current, framed);
-    let picked = picker_popup(ui, rest, &button, label, current, options, add);
+    let picked = picker_popup(ui, rest, button, label, current, options, add);
     let chosen = options.iter().find(|option| is_current(option, current));
     let place = chosen.and_then(|option| option.place.as_ref());
-    super::place_tip::place_tip(ui, rest, &button, place);
+    super::place_tip::place_tip(ui, rest, button, place);
     picked
 }
 
-/// A picker's button, showing `current`.
+/// A picker's button, at least `width` wide, showing `current` from its
+/// left like a text box.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
-fn picker_button(ui: &mut egui::Ui, label: &str, current: &str, framed: bool) -> egui::Response {
+fn picker_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    current: &str,
+    framed: bool,
+    width: f32,
+) -> egui::Response {
     let response = ui.add(
-        egui::Button::new(picker_button_text(current))
+        egui::Button::new((picker_button_text(current), egui::Atom::grow()))
+            .gap(0.0)
             .frame(framed)
-            .min_size(egui::vec2(crate::layout::fill_width(ui), 0.0)),
+            .min_size(egui::vec2(width, 0.0)),
     );
     super::labeled(&response, egui::Role::ComboBox, true, label);
     response

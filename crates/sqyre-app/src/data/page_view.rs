@@ -12,7 +12,7 @@ use crate::gate::Gate;
 use crate::view::data::{
     broken_program_path, AtlasFormView, DataCenterView, DataFormBody, DataFormView, DataPageView,
     DataSelection, DataTab, ItemFormView, MaskFormView, MatchCheckToolView, NameRowView,
-    OverlayButtonFormView, PlaceFormView, ProgramFormView, ScreenCapView,
+    OverlayButtonFormView, PlaceFormView, ProgramFormView, ScreenCapView, VARIANT_NAME,
 };
 
 fn is_variant(path: &Path) -> bool {
@@ -71,7 +71,7 @@ impl DataPage {
                     variants: shown.images.variants,
                     selected_variant: shown.selected_variant,
                     variant_name: variant.map(|(path, rename_enabled)| NameRowView {
-                        label: "Variant name",
+                        label: VARIANT_NAME,
                         name: shown.form.variant_name,
                         path,
                         rename_enabled,
@@ -92,6 +92,7 @@ impl DataPage {
                         monitor_size,
                         scale: recorded_scale,
                     },
+                    form: |editor| &*editor.point,
                     what: "point",
                     dirty,
                 })),
@@ -106,6 +107,7 @@ impl DataPage {
                         scale: recorded_scale,
                         image: shown.images.area,
                     },
+                    form: |editor| &*editor.area,
                     what: "search area",
                     dirty,
                 })),

@@ -32,7 +32,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Filter
 
-- A list that can grow past a screenful has one search row at its top: one bordered search field — the magnifier that sorts inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (expand or collapse all, refresh) after it. The row is always there.
+- A list that can grow past a screenful has one search row at its top: one bordered search field — the magnifier that sorts inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (expand or collapse all, refresh) after it, or under it in a narrow panel ([layout.md](layout.md)). The row is always there.
 - A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and ranks none of its matches above another.
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
 - Typing in a list's search opens suggestions under it: the names in the whole list that match, each once. Picking one puts the whole name in the search. Nothing is suggested while the search is empty, holds a whole name, or does not have the keyboard, nor in the palette or a picker, which are searches themselves. The settings search suggests the names of sections, settings and action types, a log's search its lines.

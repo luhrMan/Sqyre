@@ -16,6 +16,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - An action dropped just before an Else goes last inside the Else's action, and one dropped just after a closed Else goes after that action. No action drops inside itself, its own Else included.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
 - An action's row is its icon and its pills, with no other text; the tooltip's first line names the action's type. Under its fields it pictures the points and search areas they name ([data-editor-forms.md](data-editor-forms.md#previews-of-places)). An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
+- In a panel too narrow for its deepest rows the tree scrolls sideways, by the wheel, its scrollbar or a drag, and each row's grip stands after all the row shows, at one x. A row keeps the width of what it shows, up to that of the widest entry box and to what a row of the first level has; only a longer one is cut short. Selecting a row by a key, or adding one, scrolls it into view that way too. A tree that fits does not scroll sideways.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
@@ -145,6 +146,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::dragging_an_action_before_another_moves_it`
 - the one where a long tree is dragged by a row, then an action by its grip, with a finger and with the mouse → the first scrolls the tree with every action in its place and the same one selected, and the second moves that action while the tree stays
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_action_moves_by_its_grip_and_the_tree_scrolls_under_any_other_drag`
+- the one where an action stands two, then sixteen loops deep in windows from 760 to 1900 wide → only the deep one in the two narrower windows scrolls sideways; the action is in view with its grip after its pill, a drag to the right brings its loops back, and ↓ to the first row and ↑ to the last scroll to each
+  `Test: crates/sqyre-app/src/tests/wrapping.rs::a_tree_too_deep_for_its_panel_scrolls_sideways`
 
 ### Else
 

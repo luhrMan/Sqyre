@@ -13,7 +13,8 @@
 //!
 //! The `#[field(...)]` attributes are a closed set: `kind = <FieldKind>`,
 //! `output = <BindingRole variant>`, `label = "…"`, `icon_only` (a form
-//! shows its icon without its name), `advanced`,
+//! shows its icon without its name), `beside` (a form shows it on the line
+//! of the field declared before it), `advanced`,
 //! `section = "…"` (the form section this field and the struct's own fields
 //! after it are in), `summary = tree | tip`, `needed` and `skip`. A `#[serde(skip)]` field is
 //! not a wire field and is skipped too.
@@ -78,6 +79,7 @@ const FIELDS_ONLY_ATTRIBUTES: &[&str] = &[
     "output",
     "label",
     "icon_only",
+    "beside",
     "advanced",
     "summary",
     "needed",
@@ -305,7 +307,7 @@ fn view_place(f: &syn::Field) -> syn::Result<Option<(ViewPlace, Ident)>> {
 }
 
 const FIELD_ATTRIBUTES: &str =
-    "kind, output, label, icon_only, advanced, section, summary, needed, skip";
+    "kind, output, label, icon_only, beside, advanced, section, summary, needed, skip";
 
 /// Where a field shows outside the editor.
 enum Summary {
@@ -337,6 +339,7 @@ struct Field {
     required: bool,
     needed: bool,
     icon_only: bool,
+    beside: bool,
     advanced: bool,
     section: Option<String>,
     summary: Summary,
@@ -556,6 +559,7 @@ fn expand_alternatives(input: &DeriveInput, data: &syn::DataEnum) -> syn::Result
             required: false,
             needed: false,
             icon_only: false,
+            beside: false,
             advanced: false,
             section: None,
             summary: Summary::Never,
@@ -638,6 +642,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
         required,
         needed,
         icon_only,
+        beside,
         advanced,
         section,
         ..
@@ -675,6 +680,7 @@ fn spec(f: &Field, p: &TokenStream2) -> TokenStream2 {
             required: #required,
             needed: #needed,
             icon_only: #icon_only,
+            beside: #beside,
             advanced: #advanced,
             section: #section,
             show: #show,
@@ -832,6 +838,7 @@ fn field(f: &syn::Field, container: &Container) -> syn::Result<Field> {
         required: !container.default,
         needed: false,
         icon_only: false,
+        beside: false,
         advanced: false,
         section: None,
         summary: Summary::Never,
@@ -897,6 +904,7 @@ fn field_attr(attr: &Attribute, out: &mut Field) -> syn::Result<()> {
             "output" => out.output = Some(meta.value()?.parse()?),
             "label" => out.label = meta.value()?.parse::<LitStr>()?.value(),
             "icon_only" => out.icon_only = true,
+            "beside" => out.beside = true,
             "advanced" => out.advanced = true,
             "section" => out.section = Some(meta.value()?.parse::<LitStr>()?.value()),
             "place" => {

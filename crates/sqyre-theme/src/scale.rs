@@ -59,9 +59,6 @@ pub enum Size {
     ButtonIcon,
     /// List / field / process icon side.
     Icon,
-    /// A column of a form: a checkbox's pair takes three, most numbers'
-    /// four.
-    FieldColumn,
     /// The Sqyre shield in the toolbar's brand button.
     BrandIcon,
     /// The smallest item cell in a tooltip's icon grid.
@@ -85,7 +82,6 @@ impl Size {
             Self::IconMark => 12.0,
             Self::ButtonIcon => 13.5,
             Self::Icon => 18.0,
-            Self::FieldColumn => 21.0,
             Self::BrandIcon => 22.0,
             Self::TipCell => 40.0,
             Self::GridCell => 64.0,
@@ -156,8 +152,7 @@ const _: () = assert!(Space::Xl.points(Density::Normal) == Space::Xs.points(Dens
 const _: () = assert!(Size::ScrollBar.points() < Size::IconMark.points());
 const _: () = assert!(Size::IconMark.points() < Size::ButtonIcon.points());
 const _: () = assert!(Size::ButtonIcon.points() < Size::Icon.points());
-const _: () = assert!(Size::Icon.points() < Size::FieldColumn.points());
-const _: () = assert!(Size::FieldColumn.points() < Size::BrandIcon.points());
+const _: () = assert!(Size::Icon.points() < Size::BrandIcon.points());
 const _: () = assert!(Size::BrandIcon.points() < Size::ScrollMin.points());
 const _: () = assert!(Size::ScrollMin.points() < Size::EditorMin.points());
 const _: () = assert!(Size::EditorMin.points() < Size::FormPanel.points());
@@ -187,7 +182,6 @@ mod tests {
             Size::IconMark,
             Size::ButtonIcon,
             Size::Icon,
-            Size::FieldColumn,
             Size::BrandIcon,
             Size::ScrollMin,
             Size::EditorMin,

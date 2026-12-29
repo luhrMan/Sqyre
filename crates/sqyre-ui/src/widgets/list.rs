@@ -405,13 +405,18 @@ pub(crate) fn search_row(
     any_collapsed: Option<bool>,
 ) -> SearchRowOutcome {
     let mut outcome = SearchRowOutcome::default();
+    let trailing = usize::from(any_collapsed.is_some()) + usize::from(show_new);
+    let buttons = super::bare_icon_width(ui) * trailing as f32;
+    // In a panel too narrow for both, the actions stand under the field.
+    let least = super::pair_width(ui, sqyre_theme::Size::ScrollMin.points(), 1);
+    let under = trailing > 0 && ui.available_width() - buttons < least;
+    let beside = if under { 0.0 } else { buttons };
     crate::layout::centred_row(ui, |ui| {
         // The search field is one bordered pair (`layout.md`):
         // magnifier inside at the left, clear slot inside at the
         // right (always reserved, so typing never shifts the
         // field), hint as the accessible name. Expand / new stay
         // outside the pair, after it.
-        let trailing = usize::from(any_collapsed.is_some()) + usize::from(show_new);
         // Bound the pair by the trailing buttons actually shown
         // beside it, so the row can never grow the panel past
         // its edge (the slice's clipping lesson).
@@ -419,7 +424,7 @@ pub(crate) fn search_row(
         // width never derives from its container alone, or an
         // auto-sized window or popup feeds it back each frame.
         let pair_cap = super::pair_cap(ui, 1);
-        let pair_width = (ui.available_width() - super::bare_icon_width(ui) * trailing as f32)
+        let pair_width = (ui.available_width() - beside)
             .min(pair_cap)
             .max(sqyre_theme::Size::ScrollMin.points());
         // Last frame's focus, kept in egui memory: egui surrenders
@@ -477,25 +482,45 @@ pub(crate) fn search_row(
             outcome.changed = true;
             response.request_focus();
         }
-        // Expand or collapse all (lists.md): a grouped list's
-        // toggle, labelled by what it will do — expand while any
-        // group is closed, else collapse.
-        if let Some(any_collapsed) = any_collapsed {
-            let (icon, name) = if any_collapsed {
-                (glyph::TREE_STRUCTURE, "Expand all")
-            } else {
-                (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
-            };
-            if super::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
-                outcome.expand_clicked = true;
-            }
-        }
-        let new = format!("New {list}");
-        if show_new && add_button(ui, theme, &new, Ok(&new)) {
-            outcome.new_clicked = true;
+        if !under {
+            search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
         }
     });
+    if under {
+        crate::layout::centred_row(ui, |ui| {
+            super::space_before_last(ui, trailing);
+            search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
+        });
+    }
     outcome
+}
+
+/// The list's actions of a [`search_row`].
+fn search_buttons(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    list: &str,
+    show_new: bool,
+    any_collapsed: Option<bool>,
+    outcome: &mut SearchRowOutcome,
+) {
+    // Expand or collapse all (lists.md): a grouped list's
+    // toggle, labelled by what it will do — expand while any
+    // group is closed, else collapse.
+    if let Some(any_collapsed) = any_collapsed {
+        let (icon, name) = if any_collapsed {
+            (glyph::TREE_STRUCTURE, "Expand all")
+        } else {
+            (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
+        };
+        if super::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
+            outcome.expand_clicked = true;
+        }
+    }
+    let new = format!("New {list}");
+    if show_new && add_button(ui, theme, &new, Ok(&new)) {
+        outcome.new_clicked = true;
+    }
 }
 
 /// The `+` after a search field, named `label`: its hover tip, or why it

@@ -1040,8 +1040,9 @@ mod tests {
             assert!(editor.bottom() <= clear, "{size:?}: {editor:?}");
             assert_eq!(toolbar < before.0, slides, "{size:?}: at {toolbar}");
             if slides {
-                // A finger scrolls the form, and the page does not follow.
-                let at = egui::pos2(400.0, 100.0);
+                // A finger on a name scrolls the form, and the page does
+                // not follow.
+                let at = egui::pos2(40.0, 100.0);
                 let press = |pressed| egui::Event::PointerButton {
                     pos: at,
                     button: egui::PointerButton::Primary,

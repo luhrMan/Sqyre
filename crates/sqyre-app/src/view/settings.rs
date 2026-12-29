@@ -899,7 +899,7 @@ impl View for PanicKeyRowView<'_> {
             });
             if *self.capturing {
                 let current = self.captured.as_deref().unwrap_or("");
-                if let Some(wire) = cx.key_choice(PANIC_KEY, current) {
+                if let Some(wire) = cx.key_choice(PANIC_KEY, current, 2) {
                     *self.captured = Some(wire);
                 }
                 if cx.save_button(
@@ -916,6 +916,7 @@ impl View for PanicKeyRowView<'_> {
                     *self.captured = None;
                 }
             } else {
+                cx.space_before_last(1 + usize::from(self.setting.is_some()));
                 if cx.record_button("Record key", true, "") {
                     *self.capturing = true;
                 }
