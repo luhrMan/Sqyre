@@ -4748,7 +4748,7 @@ pub(crate) mod tests {
                 },
                 crate::TipSection {
                     title: "Smoothing",
-                    lines: vec![line("Smooth", "Smooth"), line("Smooth low", "{low}")],
+                    lines: vec![line("Smooth", "Smooth"), line("Longer name", "{low}")],
                 },
             ],
         });
@@ -4886,7 +4886,9 @@ pub(crate) mod tests {
 
         harness.hover_label("Wait");
         harness.run();
-        assert!(harness.has_label("1000, 500") && harness.has_label("400×200 px"));
+        assert!(harness.has_label("Mouse Move"), "the action's tooltip");
+        assert!(!harness.has_label("1000, 500") && !harness.has_label("400×200 px"));
+        assert_eq!(pictured_boxes(&mut harness, "Wait"), 1, "the area");
         harness.audit_shot("action-places-tooltip");
     }
 

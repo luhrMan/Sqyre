@@ -190,7 +190,6 @@ fn summary_params(action: &Action) -> (Vec<String>, RowTip, Vec<PlaceRef>) {
         }
         sections.resize(params.len(), spec.section);
     });
-    let is_image_search = matches!(action.kind, ActionKind::ImageSearch(_));
     let bindings: std::collections::HashMap<String, &'static str> = action
         .variable_bindings()
         .into_iter()
@@ -205,13 +204,6 @@ fn summary_params(action: &Action) -> (Vec<String>, RowTip, Vec<PlaceRef>) {
     let pills = params
         .iter()
         .filter(|param| param.inline)
-        .filter(|param| {
-            // Image Search's Items/Tags are not pills; its tooltip
-            // still counts them below.
-            !is_image_search
-                || !(param.label.eq_ignore_ascii_case("Items")
-                    || param.label.eq_ignore_ascii_case("Tags"))
-        })
         .map(|param| match bindings.get(param.value.as_str()) {
             Some(prefix) => format!("{prefix}: {}", param.value),
             None => param.value.clone(),

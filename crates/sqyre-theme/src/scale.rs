@@ -61,7 +61,7 @@ pub enum Size {
     Icon,
     /// The Sqyre shield in the toolbar's brand button.
     BrandIcon,
-    /// The smallest item cell in a tooltip's icon grid.
+    /// An item cell in a tooltip's icon grid.
     TipCell,
     /// An item cell in a list's icon grid, and the largest a preview of
     /// an icon gets.

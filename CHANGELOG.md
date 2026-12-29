@@ -15,6 +15,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Point anywhere at a field's box, not only at its icon or name, to see what the field is for.
 - The sections of forms and Settings have larger titles in your accent colour, each with a line to the edge, and no boxes around their fields.
 - An action's tooltip is easier to read: it starts with the action's icon and type, and groups the fields under the same sections as the form.
+- An action's tooltip is shorter: its pictures come first and are smaller, and numbers that only fine-tune the action, such as tolerance and blur, are left to its form.
 - The rows of lists, forms and the action tree are light and dark in turn, so they are easier to tell apart.
 - The pills of an action are the colour of its icon, and follow the action colours you pick in Settings. A variable inside one has a thin outline.
 - An action tree too deep for its panel scrolls sideways.

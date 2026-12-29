@@ -111,10 +111,10 @@ pub struct TreeRow {
     /// What the row's tooltip says; an Else has none.
     pub tip: Option<RowTip>,
     /// The points and search areas its shown fields name, pictured
-    /// under the tip lines.
+    /// above the tip lines.
     pub places: Vec<crate::PlaceRef>,
     /// Image Search only: its tag filters' items, then the set it
-    /// will search, as icon grids under the tip lines
+    /// will search, as icon grids above the tip lines
     /// (`action-tree.md`).
     pub targets_tip: std::sync::Arc<[crate::TargetGroup]>,
     /// The saved process icon of the first program this action
@@ -147,19 +147,22 @@ impl RowTip {
         self.sections.iter().flat_map(|section| &section.lines)
     }
 
-    /// The type under its `badge`, then the fields under their sections'
-    /// titles, their values at one x in all of them.
-    fn show(
-        &self,
-        ui: &mut egui::Ui,
-        theme: &Theme,
-        badge: (&ActionIconSpec, Color),
-        known: &sqyre_domain::KnownVariableNames,
-    ) {
+    /// The type after its `badge`.
+    fn show_title(&self, ui: &mut egui::Ui, theme: &Theme, badge: (&ActionIconSpec, Color)) {
         crate::layout::centred_row(ui, |ui| {
             show_badge(ui, badge.0, badge.1);
             super::heading::group_heading(ui, theme, &self.title);
         });
+    }
+
+    /// The fields under their sections' titles, their values at one x in
+    /// all of them.
+    fn show_fields(
+        &self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        known: &sqyre_domain::KnownVariableNames,
+    ) {
         let names = self.lines().map(|(label, _)| label.as_str());
         let names = super::names::widest(ui, egui::TextStyle::Body, names);
         let width = names.min(super::names::most_width(ui.available_width()));
@@ -618,8 +621,8 @@ impl Rows {
             }
             // Hovering the row shows its fields in a tooltip
             // (`fields.md` pills and tips), anchored on the row;
-            // an Image Search row's item grids follow
-            // (`action-tree.md`). The problem mark and the grip have
+            // the pictures of its places and an Image Search row's
+            // item grids lead them (`action-tree.md`). The problem mark and the grip have
             // their own tips.
             if !on_mark && !on_grip && (tip.is_some() || !targets_tip.is_empty()) {
                 let named = if sense.contains_pointer() {
@@ -630,22 +633,23 @@ impl Rows {
                 let pictures = PlacePictures::of(ui.ctx(), rest, named);
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     if let Some(tip) = &tip {
-                        tip.show(ui, theme, (&icon, fill), &known);
+                        tip.show_title(ui, theme, (&icon, fill));
                     }
-                    pictures.show(ui, rest);
-                    // One cell size for every grid, by the longest.
-                    let longest = targets_tip.iter().map(|group| group.cells.len()).max();
-                    let side = super::icon_grid::tip_cell_side(ui, longest.unwrap_or(0));
+                    // Before the fields, which may be more than the window
+                    // has room for.
+                    pictures.show_small(ui, rest);
                     for group in targets_tip.iter() {
                         super::icon_grid::target_group(
                             ui,
                             rest.textures,
                             theme,
                             group,
-                            side,
                             &known,
                             None,
                         );
+                    }
+                    if let Some(tip) = &tip {
+                        tip.show_fields(ui, theme, &known);
                     }
                 });
             }

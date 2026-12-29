@@ -332,14 +332,13 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
 /// (fields.md): an unset needed point pills "(unset)" and
 /// tips as "Point: (unset)"; hovering the row shows the tip.
 /// A blank detection's tip carries its Wait mode line and
-/// its Blur, and no Blur pill (tip-only fields).
+/// not its Blur, which only tunes it.
 #[test]
 fn tree_rows_carry_field_pills_and_tips() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    // The fixture's blank Image Search: tip-only fields stay
-    // out of its pills.
+    // The fixture's blank Image Search.
     {
         let state = harness.state();
         let row = state
@@ -359,17 +358,12 @@ fn tree_rows_carry_field_pills_and_tips() {
             row.tip
         );
         assert!(
-            row.tip
+            !row.tip
                 .iter()
                 .flat_map(|tip| tip.lines())
-                .any(|(label, value)| label == "Blur" && value == "5"),
-            "blur in the tip: {:?}",
+                .any(|(label, _)| label == "Blur"),
+            "no blur in the tip: {:?}",
             row.tip
-        );
-        assert!(
-            !row.pills.iter().any(|pill| pill == "5"),
-            "blur is tip-only, never a pill: {:?}",
-            row.pills
         );
     }
     // Insert a blank Move: its unset Point pills "(unset)".

@@ -107,14 +107,34 @@ fn a_tooltip_has_the_sections_of_the_form() {
     let (_, tip, _) = summary_params(&search);
     assert_eq!(tip.title, ActionType::ImageSearch.label());
     let titles: Vec<_> = tip.sections.iter().map(|section| section.title).collect();
-    assert_eq!(titles, ["", "Matching", "Area", "Wait"], "{tip:?}");
+    assert_eq!(titles, ["", "Area", "Wait"], "{tip:?}");
     let names = |at: usize| -> Vec<&str> {
         let lines = tip.sections[at].lines.iter();
         lines.map(|(name, _)| name.as_str()).collect()
     };
     assert_eq!(names(0), ["Name"]);
-    assert!(names(1).contains(&"Blur"), "{tip:?}");
-    assert_eq!(names(2), ["Search area"]);
+    assert_eq!(names(1), ["Search area"]);
+}
+
+/// A number that only tunes how an action works is left to its form; one
+/// that says what it does shows (fields.md).
+#[test]
+fn a_tooltip_leaves_tuning_numbers_to_the_form() {
+    use sqyre_domain::{test_support::blank_with, ActionType};
+    let shown = |action: &Action| -> Vec<String> {
+        let (_, tip, _) = summary_params(action);
+        tip.lines().map(|(name, _)| name.clone()).collect()
+    };
+    let glide = blank_with(ActionType::Move, |k| {
+        if let ActionKind::Move(to) = k {
+            to.smooth = true;
+        }
+    });
+    assert_eq!(shown(&glide), ["Point", "Smooth"]);
+    let pixel = shown(&blank_with(ActionType::FindPixel, |_| {}));
+    assert!(!pixel.iter().any(|name| name.contains("olerance")));
+    let wait = shown(&blank_with(ActionType::Wait, |_| {}));
+    assert_eq!(wait, ["Time (ms)"]);
 }
 
 /// The place an action's field names goes with its row, for the row's

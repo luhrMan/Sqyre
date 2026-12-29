@@ -1563,7 +1563,6 @@ fn held_items(
 ) -> bool {
     let known = cx.known_variables();
     let (ui, rest) = cx.split();
-    let side = Size::GridCell.points();
     let mut changed = false;
     for group in groups {
         let clicked = widgets::icon_grid::target_group(
@@ -1571,7 +1570,6 @@ fn held_items(
             rest.textures,
             rest.theme,
             group,
-            side,
             &known,
             Some(value),
         );

@@ -355,31 +355,21 @@ pub(crate) fn option_grid<'o>(
     picked
 }
 
-/// The cell side at which `count` cells fill one tooltip row, kept
-/// between the smallest tooltip cell and a list's grid cell. The width is the
-/// tooltip's own, never what is left of its container: an auto-sized
-/// tooltip would feed that back each frame.
-pub(crate) fn tip_cell_side(ui: &egui::Ui, count: usize) -> f32 {
-    let gap = ui.spacing().item_spacing.x;
-    ((ui.spacing().tooltip_width + gap) / count.max(1) as f32 - gap)
-        .clamp(Size::TipCell.points(), Size::GridCell.points())
-}
-
-/// One group: its tinted title and count, its cells `side` wide, then a
-/// chip for each of its others; a tag's in a card of its tint. In a form,
-/// `picked` are the field's own items: the one clicked is returned.
+/// One group: its tinted title and count, its cells, then a chip for
+/// each of its others; a tag's in a card of its tint. In a form, `picked`
+/// are the field's own items: the one clicked is returned. A tooltip has
+/// none, and smaller cells.
 pub(crate) fn target_group(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
     group: &TargetGroup,
-    side: f32,
     known: &sqyre_domain::KnownVariableNames,
     picked: Option<&[ItemRef]>,
 ) -> Option<ItemRef> {
     let mut clicked = None;
     let mut contents = |ui: &mut egui::Ui| {
-        clicked = group_contents(ui, textures, theme, group, side, known, picked);
+        clicked = group_contents(ui, textures, theme, group, known, picked);
     };
     match group.tint.colors(theme) {
         Some(tint) => super::card::tinted_card(ui, tint.wash, tint.line, contents),
@@ -393,7 +383,6 @@ fn group_contents(
     textures: &mut TextureStore,
     theme: &Theme,
     group: &TargetGroup,
-    side: f32,
     known: &sqyre_domain::KnownVariableNames,
     picked: Option<&[ItemRef]>,
 ) -> Option<ItemRef> {
@@ -406,10 +395,11 @@ fn group_contents(
         None => title,
     });
     // A tooltip has its own width and cannot scroll; a form has both.
-    let (width, rows) = match picked {
-        None => (ui.spacing().tooltip_width, TIP_ROWS),
-        Some(_) => (ui.available_width(), usize::MAX),
+    let (width, rows, side) = match picked {
+        None => (ui.spacing().tooltip_width, TIP_ROWS, Size::TipCell),
+        Some(_) => (ui.available_width(), usize::MAX, Size::GridCell),
     };
+    let side = side.points();
     let cols = columns(width, side, ui.spacing().item_spacing.x);
     let shown = total.min(cols.saturating_mul(rows));
     for row in group.cells[..shown].chunks(cols) {

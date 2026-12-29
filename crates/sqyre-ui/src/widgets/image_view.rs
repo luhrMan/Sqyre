@@ -236,6 +236,12 @@ impl ImageKind {
         max.y = max.y.min(high / count as f32);
         max
     }
+
+    /// [`Self::hover_share`] in an action's tooltip, where a picture gets
+    /// no larger than half a screen picture each way.
+    pub(super) fn small_hover_share(self, ui: &egui::Ui, count: usize) -> egui::Vec2 {
+        self.hover_share(ui, count).min(HOVER_BOX / 2.0)
+    }
 }
 
 /// The box a screen picture's preview takes in a column `width` wide.
@@ -624,7 +630,7 @@ pub(super) fn saved_image_row(
 
 /// `tex` fitted to `max` (never wider than the tooltip offers),
 /// bordered: the one image a tooltip shows. Returns the painted rect.
-fn paint_hover_texture(
+pub(super) fn paint_hover_texture(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
     theme: &Theme,
