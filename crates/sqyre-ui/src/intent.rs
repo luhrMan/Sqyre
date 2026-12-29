@@ -1,7 +1,7 @@
 //! Intents the walk emits and commands they dispatch.
 
 use crate::path::Path;
-use sqyre_domain::MonitorSlot;
+use sqyre_domain::{EntityKind, MonitorSlot};
 
 use crate::widgets::icon::glyph;
 use crate::widgets::place_tip::PlaceRef;
@@ -80,6 +80,18 @@ impl HistoryStep {
     }
 }
 
+/// Something blank to make for a field: a picker's `+` (`lists.md`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewEntity {
+    /// The field it goes in ([`ViewCx::take_made`](crate::ViewCx::take_made)).
+    pub field: Path,
+    pub kind: EntityKind,
+    /// The program it goes in, for a kind that programs hold.
+    pub program: Option<String>,
+    /// Its name; empty for the one New gives.
+    pub name: String,
+}
+
 /// What a frame asks the app to do, applied after the frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
@@ -91,6 +103,8 @@ pub enum Intent {
     /// A widget changed a draft at `path`; derived data recomputes
     /// before the next frame.
     Edited(Path),
+    /// Make this and put it in its field.
+    Make(NewEntity),
     /// Several of the action tree's rows are selected, never none.
     SelectRows(Vec<TreeNode>),
     /// Add the actions this clipboard text holds.

@@ -20,6 +20,14 @@ pub enum BindingRole {
 }
 
 impl BindingRole {
+    /// Whether what is written is always a number: a place, a cell or a length.
+    pub(crate) fn is_number(self) -> bool {
+        match self {
+            Self::OutputX | Self::OutputY | Self::Row | Self::Col | Self::Length => true,
+            Self::Value | Self::Output | Self::Ref | Self::Atlas | Self::Collection => false,
+        }
+    }
+
     pub fn pill_label(self) -> &'static str {
         match self {
             Self::OutputX => "X",

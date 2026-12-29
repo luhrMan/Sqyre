@@ -40,6 +40,28 @@ pub(crate) fn elided_shown(
     shown
 }
 
+/// `text` as a label in `style`, made by `look`, cut short to fit `room`.
+/// Its accessible name stays the whole text. With it, whether it was cut.
+pub(crate) fn elided_label(
+    ui: &mut egui::Ui,
+    text: &str,
+    style: egui::TextStyle,
+    room: f32,
+    look: impl FnOnce(egui::RichText) -> egui::Label,
+) -> (egui::Response, bool) {
+    let font = style.resolve(ui.style());
+    let shown = elided_shown(ui, text, &font, room.max(0.0));
+    let cut = shown != text;
+    let response = ui.add(look(egui::RichText::new(shown).text_style(style)));
+    super::labeled(&response, egui::Role::Label, true, text);
+    (response, cut)
+}
+
+/// How much of a row `buttons` icon buttons after a text leave it.
+pub(crate) fn room_before(ui: &egui::Ui, buttons: usize) -> f32 {
+    ui.available_width() - super::bare_icon_width(ui) * buttons as f32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

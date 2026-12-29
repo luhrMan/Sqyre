@@ -1,15 +1,14 @@
 //! The Data Editor page: its lists, its centre and one form per entity.
 
 use sqyre_domain::{
-    kind, Atlas, AtlasTarget, EntityId, EntityKind, Item, NameKey, OverlayButton,
-    ProgramEntityKind, ProgramMeta,
+    kind, Atlas, AtlasTarget, EntityId, EntityKind, Item, ListSort, NameKey, OverlayButton,
+    ProgramEntityKind, ProgramMeta, Visit, WireEnum,
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, ImageKind, ImageView,
     ImageViewState, Intent, MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark,
-    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SortDir, View,
-    WindowPickerView,
+    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, View, WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -18,14 +17,14 @@ use super::{draft_form, CHANGE_BLOCKED};
 use crate::name_edit::NameField;
 
 /// One Data Editor tab (`shell.md`): Programs, one tab per
-/// program-entity kind, then the two tools.
+/// program-entity kind, then the two tools, in tab-bar order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataTab {
     Programs,
     Items,
+    Masks,
     Points,
     SearchAreas,
-    Masks,
     Atlases,
     OverlayButtons,
     ScreenCap,
@@ -37,9 +36,9 @@ impl DataTab {
     pub const ALL: &'static [DataTab] = &[
         DataTab::Programs,
         DataTab::Items,
+        DataTab::Masks,
         DataTab::Points,
         DataTab::SearchAreas,
-        DataTab::Masks,
         DataTab::Atlases,
         DataTab::OverlayButtons,
         // A phone shows one app at a time: they would only see Sqyre.
@@ -110,10 +109,11 @@ impl DataTab {
         matches!(self, DataTab::ScreenCap | DataTab::MatchCheck)
     }
 
-    /// Whether a separator stands before this tab: the entity tabs
-    /// stand between the programs' own and the tools (`shell.md`).
+    /// Whether a separator stands before this tab: the programs' own,
+    /// what is searched for, what has a place on screen, and the tools
+    /// (`shell.md`).
     fn starts_group(self) -> bool {
-        matches!(self, DataTab::Items | DataTab::ScreenCap)
+        matches!(self, DataTab::Items | DataTab::Points | DataTab::ScreenCap)
     }
 
     /// Whether this tab lists `selection`.
@@ -319,7 +319,7 @@ pub struct ProgramListView<'a> {
     /// Every program's name, for the search to suggest.
     pub names: &'a [String],
     pub query: &'a mut String,
-    pub sort: &'a mut SortDir,
+    pub sort: &'a mut ListSort,
     /// The editor tab showing now (the left panel foot's tabs).
     pub tab: DataTab,
 }
@@ -334,7 +334,7 @@ impl View for ProgramListView<'_> {
             self.names,
             Some(Command::New),
             self.query,
-            Some(self.sort),
+            self.sort,
             None,
         );
         let programs = self.programs;
@@ -431,7 +431,7 @@ pub struct DataCenterView<'a> {
     pub names: &'a [String],
     /// The centre list's search row state (entity tabs only).
     pub query: &'a mut String,
-    pub sort: Option<&'a mut SortDir>,
+    pub sort: &'a mut dyn WireEnum,
     /// Whether a loaded program is selected.
     pub program_selected: bool,
     /// The Programs tab's form over the program meta draft.
@@ -475,7 +475,7 @@ impl View for DataCenterView<'_> {
             self.names,
             (!self.tab.is_tool()).then_some(Command::New),
             self.query,
-            self.sort.as_deref_mut(),
+            self.sort,
             None,
         );
         if !self.program_selected {
@@ -588,6 +588,9 @@ impl View for NameRowView<'_> {
     }
 }
 
+/// The program form's tags field.
+const TAGS: &str = "Tags";
+
 /// Centre on the Programs tab: the selected program's name row,
 /// its running-program row and tags over its meta draft, with the
 /// Save strip. The binding itself is the row's picker and
@@ -610,7 +613,8 @@ impl View for ProgramFormView<'_> {
                 cx.update_strip(&self.name.path, "program", self.dirty);
             });
         }
-        self.name.show(cx);
+        let names = cx.shared_names_of(&[self.name.label, TAGS]);
+        cx.sharing(names, |cx| self.name.show(cx));
         match self.draft.as_deref_mut() {
             Some(draft) => {
                 let program = draft.target().id();
@@ -645,7 +649,8 @@ impl View for ProgramFormView<'_> {
                 if outcome.picker_closed {
                     cx.intent(Intent::Close(picker_path));
                 }
-                if cx.tags_edit("Tags", EntityKind::Macro, &mut draft.value.tags) {
+                let tags = &mut draft.value.tags;
+                if cx.sharing(names, |cx| cx.tags_edit(TAGS, EntityKind::Macro, tags)) {
                     cx.intent(Intent::Edited(cx.child_path(Segment::Field("tags"))));
                 }
             }
@@ -705,10 +710,12 @@ pub struct ScreenCapView<'a> {
 
 impl View for ScreenCapView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let edited = |field| Intent::Edited(screen_cap_path().child(Segment::Field(field)));
+        // On the picture where there is one, else beside the others.
+        let (again, take) = ("Take again", "take");
         let button = |cx: &mut ShowCx<'_>, icon, label, enabled, tip, field| {
             if cx.icon_button_enabled(ActionIconSpec::Glyph(icon), label, enabled, tip) {
-                let path = screen_cap_path().child(Segment::Field(field));
-                cx.intent(Intent::Edited(path));
+                cx.intent(edited(field));
             }
         };
         cx.panel_foot(Segment::Field("actions"), |cx| {
@@ -723,13 +730,15 @@ impl View for ScreenCapView<'_> {
                     "pick",
                 );
                 let none = "Select a search area";
-                button(cx, glyph::CAMERA, "Take again", self.area, none, "take");
+                // With a picture showing, its refresh button does this.
+                if self.cap.shot.is_none() {
+                    button(cx, glyph::CAMERA, again, self.area, none, take);
+                }
                 let taken = self.cap.shot.is_some();
                 let none = "There is no picture yet";
                 let icon = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
                 if cx.save_button(icon, "Save picture", taken, none) {
-                    let path = screen_cap_path().child(Segment::Field("save"));
-                    cx.intent(Intent::Edited(path));
+                    cx.intent(edited("save"));
                 }
                 let make = taken && self.may_change;
                 button(
@@ -766,6 +775,7 @@ impl View for ScreenCapView<'_> {
                 alt: "Search area picture",
                 kind: ImageKind::Screen,
                 state: &mut self.cap.zoom,
+                refresh: Some((again, edited(take))),
             };
             image.show(cx);
         }
@@ -855,6 +865,9 @@ impl View for MatchCheckToolView<'_> {
     }
 }
 
+/// The name field of the item form's selected icon variant.
+pub const VARIANT_NAME: &str = "Variant name";
+
 /// One icon variant of the item form's grid.
 #[derive(Clone, Debug)]
 pub struct VariantRow {
@@ -889,7 +902,8 @@ pub struct ItemFormView<'a> {
 
 impl View for ItemFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        let names = cx.shared_names(&[self.name.label], &self.draft.value, FormPart::Whole);
+        let beside = [self.name.label, VARIANT_NAME];
+        let names = cx.shared_names(&beside, &self.draft.value, FormPart::Whole);
         cx.sharing(names, |cx| self.name.show(cx));
         draft_form(cx, &self.name.path, "item", self.dirty, |cx| {
             cx.sharing(names, |cx| cx.form(&mut self.draft.value));
@@ -899,6 +913,7 @@ impl View for ItemFormView<'_> {
                     alt: "Item image",
                     kind: ImageKind::Icon,
                     state: self.zoom,
+                    refresh: None,
                 };
                 image.show(cx);
             }
@@ -922,7 +937,7 @@ impl View for ItemFormView<'_> {
                 cx.intent(Intent::Select(rows[index].path.clone()));
             }
             if let Some(name) = &mut self.variant_name {
-                name.show(cx);
+                cx.sharing(names, |cx| name.show(cx));
             }
             cx.horizontal(|cx| {
                 if cx.icon_button_kind(
@@ -953,6 +968,8 @@ impl View for ItemFormView<'_> {
 pub struct PlaceFormView<'a, E> {
     pub name: NameRowView<'a>,
     pub editor: E,
+    /// The value whose form `editor` shows, for its names.
+    pub form: fn(&E) -> &dyn Visit,
     /// What the place is, for the strip.
     pub what: &'static str,
     pub dirty: bool,
@@ -960,9 +977,11 @@ pub struct PlaceFormView<'a, E> {
 
 impl<E: View> View for PlaceFormView<'_, E> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        self.name.show(cx);
+        let form = (self.form)(&self.editor);
+        let names = cx.shared_names(&[self.name.label], form, FormPart::Whole);
+        cx.sharing(names, |cx| self.name.show(cx));
         draft_form(cx, &self.name.path, self.what, self.dirty, |cx| {
-            self.editor.show(cx);
+            cx.sharing(names, |cx| self.editor.show(cx));
         });
     }
 }
@@ -1034,7 +1053,7 @@ impl View for AtlasFormView<'_> {
                 let edit_path = row.and_then(|row| row.entity_path.clone());
                 let place = row.and_then(|row| row.place.as_ref());
                 cx.horizontal(|cx| {
-                    cx.place_text(&label, place);
+                    cx.row_text(&label, 2 + usize::from(edit_path.is_some()), place);
                     let toggle = if member.enabled { "Disable" } else { "Enable" };
                     if cx.icon_button(ActionIconSpec::Glyph(glyph::CHECK), toggle) {
                         member.enabled = !member.enabled;
@@ -1072,7 +1091,7 @@ impl View for AtlasFormView<'_> {
             let mut added: Option<AtlasTarget> = None;
             for candidate in self.candidates {
                 cx.horizontal(|cx| {
-                    cx.place_text(&candidate.label, candidate.place.as_ref());
+                    cx.row_text(&candidate.label, 2, candidate.place.as_ref());
                     if cx.add_button(&format!("Add {}", candidate.label)) {
                         added = Some(candidate.target.clone());
                     }

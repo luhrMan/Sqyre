@@ -1,6 +1,7 @@
 //! A picker of options that need explaining (`lists.md`): each its name over
 //! what it is for, in sections under a search.
 
+use sqyre_domain::OwnSort;
 use sqyre_theme::Theme;
 
 use super::combo::{keep_width, searched_sections, Searched, NO_OPTIONS};
@@ -17,7 +18,8 @@ pub struct DescribedOption {
 }
 
 /// The contents of a popup that picks one of `options`, keyed by `id`, found
-/// by name or by what stands in the description. Returns the place of the one picked.
+/// by name or by what stands in the description, and sorted inside their
+/// sections. Returns the place of the one picked.
 pub(crate) fn described_picker(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -30,18 +32,21 @@ pub(crate) fn described_picker(
         id,
         list,
         empty: Some(NO_OPTIONS),
-        columns: 1,
         add: None,
     };
-    let find = |query: &str| -> Vec<(usize, &DescribedOption)> {
+    let find = |query: &str, sort: OwnSort| -> Vec<(usize, &DescribedOption)> {
         let matches = |option: &DescribedOption| {
             crate::name_matches(query, option.label) || text_matches(query, option.description)
         };
         let options = options.iter().enumerate();
-        options.filter(|(_, option)| matches(option)).collect()
+        let mut found: Vec<_> = options.filter(|(_, option)| matches(option)).collect();
+        for section in found.chunk_by_mut(|(_, a), (_, b)| a.section == b.section) {
+            sort.sort(section, |(_, option)| option.label);
+        }
+        found
     };
     let title = |(_, option): &(usize, &DescribedOption)| option.section;
-    let picked = searched_sections(ui, theme, &of, find, title, |ui, (_, option)| {
+    let picked = searched_sections(ui, theme, &of, find, title, 1, |ui, (_, option)| {
         option_row(ui, option)
     });
     picked.map(|(at, _)| at)

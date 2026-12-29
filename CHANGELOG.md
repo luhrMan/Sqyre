@@ -2,6 +2,20 @@
 
 What each version of Sqyre brings, newest first. Releases, the app and the Flatpak all show this file.
 
+## 3.1
+
+### Changed
+
+- Every search box sorts its list: click its magnifying glass for the orders to choose from. The separate sort button is gone, and pickers, Add Action, the settings, the command palette and logs can be sorted too.
+- A picker's new + makes the item, mask, atlas, macro or program you did not find, named as you typed it, and puts it in the field, without leaving the form.
+- Recording a key and sampling a colour moved into their pickers: the red circle beside the key search, and the dropper in the colour picker.
+- An Items field is only its picker, which lists the macro's own variables below the items. The box beside it for typing them is gone.
+- Forms show one field per line: names at the left, values in one column of equally wide boxes against the right edge. A point's X and Y and a search area's edges now show their names too, each on its own line.
+- An action tree too deep for its panel scrolls sideways.
+- The Data Editor's tabs are grouped: items with masks, then points, search areas, atlases and overlay buttons, then the tools.
+- Pictures have a thin checkered border, so you can see where each one ends. Item icons look as before.
+- The button that refreshes a picture now lies over its top right corner: another look at the screen, and Screen Cap's Take again. The pin that picks a search area's cells on the screen sits beside it, once the cells grid is on.
+
 ## 3.0
 
 ### Before you update

@@ -18,13 +18,14 @@ use sqyre_domain::{
 use sqyre_ports::ImageBuf;
 use sqyre_theme::{Blink, Line, Radius, Size, Theme};
 
+use super::button::{preview_buttons, PreviewButton};
 use super::drawn::{Pen, Points};
-use super::image_view::{fit_scale, full_uv, paint_border};
+use super::icon::glyph;
+use super::image_view::{fit_scale, full_uv, paint_border, Edge};
 use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
 use crate::view::{Rest, ShowCx, View, ViewCx};
-use crate::widgets::icon::{glyph, ActionIconSpec};
 
 /// `(left, top, right, bottom)` in recorded pixels.
 pub(super) type Edges = (i32, i32, i32, i32);
@@ -208,6 +209,8 @@ struct CloseUp {
     map: CanvasMap,
     response: egui::Response,
     painter: egui::Painter,
+    /// What shows of it, inside its border.
+    picture: egui::Rect,
 }
 
 /// Allocate a canvas showing the monitor close up around `place`, and
@@ -233,11 +236,12 @@ fn show_close_up(
     let box_h = (available * size.y / size.x).clamp(Size::EditorMin.points(), 240.0);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(available, box_h), egui::Sense::click_and_drag());
-    let (map, painter) = paint_close_up(ui, textures, theme, rect, shown, on, screen);
+    let (map, painter, picture) = paint_close_up(ui, textures, theme, rect, shown, on, screen);
     CloseUp {
         map,
         response,
         painter,
+        picture,
     }
 }
 
@@ -272,8 +276,8 @@ pub(super) fn marker_shows(
 }
 
 /// Paint the part `shown` of a monitor in `rect`, with the last look at
-/// it, when there is one: where its pixels are, and a painter clipped to
-/// them.
+/// it, when there is one: where its pixels are, a painter clipped to
+/// them, and what shows inside the border.
 pub(super) fn paint_close_up(
     ui: &egui::Ui,
     textures: &mut super::texture::TextureStore,
@@ -282,7 +286,7 @@ pub(super) fn paint_close_up(
     shown: Edges,
     on: RecordedOn,
     screen: Option<&MonitorPicture>,
-) -> (CanvasMap, egui::Painter) {
+) -> (CanvasMap, egui::Painter, egui::Rect) {
     let size = size_of(shown);
     Pen::new(ui.painter()).rect_filled(
         rect,
@@ -307,8 +311,9 @@ pub(super) fn paint_close_up(
         pen.image(tex.id(), covered, full_uv(), egui::Color32::WHITE);
     }
     paint_monitor(&pen, theme, &map);
-    paint_border(&Pen::new(ui.painter()), theme, rect, content);
-    (map, painter)
+    let pen = Pen::new(ui.painter());
+    let picture = paint_border(&pen, textures, theme, Edge::Checkered, rect, content);
+    (map, painter, picture)
 }
 
 /// The app's look at `monitor`, asked for while there is none, as there is
@@ -321,20 +326,44 @@ pub(super) fn look_at(rest: &mut Rest<'_>, monitor: MonitorSlot) -> Option<Monit
     look
 }
 
-/// The button for another look, and that the first is under way or why the
-/// last gave no picture.
-fn look_again(cx: &mut ShowCx<'_>, monitor: MonitorSlot, look: Option<&MonitorLook>) {
+/// The buttons over the canvas `under`, whose `picture` it takes another
+/// look at: before that one, `pick`, which picks the canvas's cells on
+/// the desktop instead.
+fn canvas_buttons(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    monitor: MonitorSlot,
+    under: egui::Id,
+    picture: egui::Rect,
+    pick: Option<Intent>,
+) {
+    let pick = pick.map(|intent| PreviewButton {
+        glyph: glyph::MAP_PIN,
+        label: "Pick cells on screen".to_string(),
+        intent,
+    });
+    let again = PreviewButton {
+        glyph: glyph::ARROW_CLOCKWISE,
+        label: "Look at the screen again".to_string(),
+        intent: Intent::Look(monitor),
+    };
+    let buttons = [pick, Some(again)];
+    preview_buttons(ui, rest.theme, under, picture, rest.intents, buttons);
+}
+
+/// That the first look is under way, or why the last gave no picture:
+/// nothing when there is neither.
+fn look_said(cx: &mut ShowCx<'_>, look: Option<&MonitorLook>) {
+    let under_way = look.is_some_and(MonitorLook::under_way);
+    let error = look.and_then(|look| look.error.as_ref());
+    if !under_way && error.is_none() {
+        return;
+    }
     cx.horizontal(|cx| {
-        if cx.icon_button(
-            ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
-            "Look at the screen again",
-        ) {
-            cx.intent(Intent::Look(monitor));
-        }
-        if look.is_some_and(MonitorLook::under_way) {
+        if under_way {
             cx.loading("Looking at the screen…");
         }
-        if let Some(error) = look.and_then(|look| look.error.as_ref()) {
+        if let Some(error) = error {
             cx.text(error);
         }
     });
@@ -503,11 +532,13 @@ pub(crate) struct AreaCanvas<'a> {
     pub grid: (u32, u32),
     pub cells: Option<&'a mut CellSelection>,
     pub image: Option<&'a [u8]>,
+    /// What picks the cells on the desktop, where that can be done.
+    pub pick: Option<Intent>,
 }
 
 /// The search-area canvas over a look at its monitor, which it asks
-/// for while there is none, with the button for another below. Returns
-/// whether anything changed.
+/// for while there is none, with the button for another over its corner.
+/// Returns whether anything changed.
 pub(crate) fn area_preview(
     cx: &mut ShowCx<'_>,
     rect: &mut Edges,
@@ -532,7 +563,7 @@ pub(crate) fn area_preview(
         look.as_ref().and_then(|look| look.picture.as_ref()),
         alt,
     );
-    look_again(cx, monitor, look.as_ref());
+    look_said(cx, look.as_ref());
     if strays {
         cx.text(&format!(
             "Some selected cells are outside this search area's {rows} × {cols} grid"
@@ -618,12 +649,14 @@ fn area_canvas(
         grid,
         cells,
         image,
+        pick,
     } = canvas;
     let theme = rest.theme;
     let CloseUp {
         map,
         response,
         painter,
+        picture,
     } = show_close_up(ui, rest.textures, theme, *rect, on, screen);
     let image = image.and_then(|bytes| rest.textures.bytes(ui.ctx(), "search-area", bytes));
     let drawn = AreaDrawn {
@@ -647,6 +680,7 @@ fn area_canvas(
         }
     };
     super::labeled(&response, egui::Role::Label, true, alt);
+    canvas_buttons(ui, rest, on.monitor, response.id, picture, pick);
     changed
 }
 
@@ -761,7 +795,7 @@ fn point_preview(cx: &mut ShowCx<'_>, on: RecordedOn, point: &mut (i32, i32), al
         look.as_ref().and_then(|look| look.picture.as_ref()),
         alt,
     );
-    look_again(cx, on.monitor, look.as_ref());
+    look_said(cx, look.as_ref());
     moved
 }
 
@@ -806,11 +840,13 @@ fn point_canvas(
         map,
         response,
         painter,
+        picture,
     } = show_close_up(ui, rest.textures, rest.theme, place, on, screen);
     if marker_shows(ui.ctx(), rest.cx, response.id, place) {
         paint_point(&painter, rest.theme, &map, *point);
     }
     super::labeled(&response, egui::Role::Label, true, alt);
+    canvas_buttons(ui, rest, on.monitor, response.id, picture, None);
     if response.clicked() || response.dragged() {
         if let Some(pos) = response.interact_pointer_pos() {
             let next = map.to_recorded(pos);
@@ -860,6 +896,7 @@ impl View for SearchAreaEditor<'_> {
                         },
                         grid,
                         cells: None,
+                        pick: None,
                         image: image.as_deref(),
                     },
                     "Search area",
@@ -956,12 +993,11 @@ mod tests {
         assert_eq!(right, 3200, "past the monitor's edge");
     }
 
-    /// A place's preview is bordered like any other (layout.md), with a
+    /// A place's preview is ringed like any other (layout.md), with a
     /// picture of its screen or without.
     #[test]
     fn a_place_preview_is_bordered() {
         let theme = Theme::brand();
-        let line = to_egui_color(theme.palette().accent_line);
         let picture = MonitorPicture {
             id: 1,
             image: ImageBuf::new(400, 200, vec![0; 400 * 200 * 3]).expect("its size"),
@@ -972,16 +1008,17 @@ mod tests {
             monitor_size: (400, 200),
             scale: 1.0,
         };
+        let line = Line::Hairline.width();
         for screen in [None, Some(&picture)] {
             let mut textures = super::super::texture::TextureStore::new();
             let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
                 show_close_up(ui, &mut textures, &theme, (10, 10, 60, 60), on, screen);
             });
-            let bordered = |shape: &egui::epaint::ClippedShape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.stroke.color == line);
-            assert_eq!(
-                output.shapes.iter().filter(|shape| bordered(shape)).count(),
-                1
-            );
+            let side = |shape: &&egui::epaint::ClippedShape| match &shape.shape {
+                egui::Shape::Mesh(mesh) => mesh.calc_bounds().size().min_elem() == line,
+                _ => false,
+            };
+            assert_eq!(output.shapes.iter().filter(side).count(), 4, "one ring");
             output.drop_without_applying_deltas();
         }
     }

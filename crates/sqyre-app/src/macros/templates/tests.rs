@@ -293,6 +293,31 @@ fn an_empty_list_offers_the_templates_and_a_pick_shows_its_macro() {
 }
 
 #[test]
+fn templates_sort_inside_their_sections_and_the_pick_follows() {
+    let (app, _dir) = fixture_app();
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(3);
+    harness.click_label("Templates");
+    harness.run_steps(3);
+    harness.click_label("Sort templates: Own order");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
+    harness.run_steps(3);
+    let top = |label: &str| harness.label_rect(label).expect(label)[1];
+    let order = [
+        "Basics",
+        "Type a Saved Message",
+        "Auto Clicker",
+        "Look at the screen",
+    ];
+    assert!(order.map(top).is_sorted(), "{order:?}");
+    harness.audit_shot("templates-sorted");
+    harness.click_label("Type a Saved Message");
+    harness.run_steps(3);
+    assert_eq!(macro_names(harness.state()), ["Type a Saved Message"]);
+}
+
+#[test]
 fn the_palette_opens_the_templates_with_their_panel() {
     let (mut app, _dir) = fixture_app();
     app.core.settings.value.ui.left_panel_open = false;

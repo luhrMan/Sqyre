@@ -234,7 +234,7 @@ fn hiding_a_variables_form_asks_about_its_edits() {
         let form = macros_view(app).variable_form;
         let draft = form.draft.expect("the form");
         draft.value.initial_value = "5".to_string();
-        assert!(app.macros.edited(&app.core, &variable_path(count)));
+        assert!(app.macros.edited(&mut app.core, &variable_path(count)));
     };
     let dirty = |app: &SqyreApp| app.macros.is_unsaved(MacroEdits::Variable);
     assert_hiding_asks(&mut app, &variable_path(count), edit, dirty, hides, &back);

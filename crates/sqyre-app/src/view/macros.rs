@@ -1,7 +1,7 @@
 //! The Macros page: the macro list, the action tree and its popups, the
 //! Builders, the Variables view, and the forms on the right.
 
-use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta, TagName};
+use sqyre_domain::{kind, Action, EntityId, EntityKind, ListSort, MacroMeta, TagName};
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, ButtonKind, Command, DescribedOption, GroupSwitch, GroupedListRow,
@@ -228,7 +228,7 @@ pub struct MacroListView<'a> {
     /// Every macro's name, for the search to suggest.
     pub names: &'a [String],
     pub query: &'a mut String,
-    pub sort: &'a mut sqyre_ui::SortDir,
+    pub sort: &'a mut ListSort,
     /// Groups collapsed for this session, by joined segment keys.
     pub collapsed: &'a mut std::collections::HashSet<String>,
     /// The tags whose macros' hotkeys are armed; none arms them all.
@@ -268,19 +268,13 @@ impl View for MacroListView<'_> {
             .iter()
             .any(|row| matches!(row, MacroListRow::Group { .. }));
         let (templates, templates_open) = (self.templates, &mut *self.templates_open);
-        let outcome = cx.before_buttons(
-            1,
-            |cx| {
-                cx.search_row(
-                    "macros",
-                    self.names,
-                    Some(Command::New),
-                    self.query,
-                    Some(self.sort),
-                    has_groups.then_some(any_collapsed),
-                )
-            },
-            |cx| show_templates(cx, templates, templates_open),
+        let outcome = cx.search_row_ending(
+            ("macros", self.names),
+            Some(Command::New),
+            self.query,
+            self.sort,
+            has_groups.then_some(any_collapsed),
+            (1, |cx| show_templates(cx, templates, templates_open)),
         );
         if outcome.expand_clicked {
             if any_collapsed {

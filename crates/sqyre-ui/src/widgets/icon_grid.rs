@@ -93,17 +93,25 @@ pub(crate) fn cell_columns(ui: &egui::Ui) -> usize {
     columns(ui.available_width(), side, ui.spacing().item_spacing.x)
 }
 
+/// Cells that stand together in a grid, starting a row of their own.
+#[derive(Clone, Copy)]
+pub(crate) struct Section {
+    /// How many cells it holds.
+    pub(crate) len: usize,
+    /// How many of them stand on a row.
+    pub(crate) columns: usize,
+}
+
 /// The cell an arrow key pressed now goes to from `current` in a grid of
-/// `len`, `cols` to a row (`lists.md`): ↑ / ↓, taken as `rows`, as
+/// `len` in `sections` (`lists.md`): ↑ / ↓, taken as `rows`, as
 /// [`row_step`]; ← / → the one before or after, wrapping at the ends. From
 /// none, the first.
 pub(crate) fn arrow_step(
     ui: &egui::Ui,
     current: Option<usize>,
     rows: Option<i32>,
-    sections: impl IntoIterator<Item = usize>,
+    sections: impl IntoIterator<Item = Section>,
     len: usize,
-    cols: usize,
 ) -> Option<usize> {
     let pressed = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));
     let step = i32::from(pressed(egui::Key::ArrowRight)) - i32::from(pressed(egui::Key::ArrowLeft));
@@ -111,22 +119,22 @@ pub(crate) fn arrow_step(
         (_, None, 0) => None,
         (None, _, _) => Some(0),
         (Some(_), None, step) => super::list::stepped(current, step, len),
-        (Some(current), Some(rows), _) => Some(row_step(current, sections, cols, rows)),
+        (Some(current), Some(rows), _) => Some(row_step(current, sections, rows)),
     }
 }
 
 /// The cell ↑ / ↓ (`rows` of ∓1) reaches from `current`: the same
-/// column, wrapping within it. `sections` are how many cells each section
-/// holds, each starting a row of its own; a grid with none is one section.
-fn row_step(
-    current: usize,
-    sections: impl IntoIterator<Item = usize>,
-    cols: usize,
-    rows: i32,
-) -> usize {
-    let columns = sections.into_iter().flat_map(|len| 0..len);
-    let columns: Vec<usize> = columns.map(|place| place % cols).collect();
-    let same = |index: &usize| columns.get(*index) == columns.get(current);
+/// column, wrapping within it. Each of `sections` starts a row of its own;
+/// a grid with none is one section. A cell alone on its rows is in every
+/// column, and leads on into the first.
+fn row_step(current: usize, sections: impl IntoIterator<Item = Section>, rows: i32) -> usize {
+    let sections = sections.into_iter();
+    let places = sections.flat_map(|of| (0..of.len).map(move |at| (at % of.columns, of.columns)));
+    let columns: Vec<Option<usize>> = places
+        .map(|(column, of)| (of > 1).then_some(column))
+        .collect();
+    let of = columns.get(current).copied().flatten().unwrap_or(0);
+    let same = |index: &usize| columns[*index].is_none_or(|column| column == of);
     let column: Vec<usize> = (0..columns.len()).filter(same).collect();
     let row = column.iter().position(|index| *index == current);
     let next = row.and_then(|row| super::list::stepped(Some(row), rows, column.len()));
@@ -195,7 +203,8 @@ pub(crate) fn paint_cell(
     let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
     if shown.is_some() {
         super::image_view::paint_checkered_image(&pen, textures, theme, image, tex.id());
-        super::image_view::paint_border(&pen, theme, rect, image);
+        let edge = ImageKind::Icon.edge();
+        super::image_view::paint_border(&pen, textures, theme, edge, rect, image);
     } else {
         pen.image(
             tex.id(),
@@ -235,7 +244,7 @@ pub(crate) fn image_tip(
         }
         let max = kind.hover_share(ui, shown.len());
         for tex in &shown {
-            super::image_view::saved_image_row(ui, textures, theme, tex, max);
+            super::image_view::saved_image_row(ui, textures, theme, tex, max, kind.edge());
         }
     });
 }
@@ -264,7 +273,8 @@ impl GridDid {
         if self.picked.is_some() || !self.focused {
             return self.picked;
         }
-        arrow_step(ui, selected, rows, [len], len, cols)
+        let section = Section { len, columns: cols };
+        arrow_step(ui, selected, rows, [section], len)
     }
 }
 
@@ -470,12 +480,13 @@ mod tests {
 
     #[test]
     fn grid_keys_stay_in_the_column_and_wrap() {
+        let one = |current, len, rows| row_step(current, [Section { len, columns: 3 }], rows);
         // 0 1 2 / 3 4 5 / 6
-        assert_eq!(row_step(1, [7], 3, 1), 4);
-        assert_eq!(row_step(4, [7], 3, 1), 1, "the short column wraps early");
-        assert_eq!(row_step(0, [7], 3, -1), 6);
-        assert_eq!(row_step(6, [7], 3, 1), 0);
-        assert_eq!(row_step(1, [2], 3, 1), 1, "one row has nowhere to go");
+        assert_eq!(one(1, 7, 1), 4);
+        assert_eq!(one(4, 7, 1), 1, "the short column wraps early");
+        assert_eq!(one(0, 7, -1), 6);
+        assert_eq!(one(6, 7, 1), 0);
+        assert_eq!(one(1, 2, 1), 1, "one row has nowhere to go");
         assert_eq!(stepped(Some(6), 1, 7), Some(0));
         assert_eq!(stepped(Some(0), -1, 7), Some(6));
     }
@@ -483,11 +494,21 @@ mod tests {
     #[test]
     fn grid_keys_stay_in_the_column_across_sections() {
         // 0 1 2 / 3 | 4 | 5 6 7
-        let step = |current, rows| row_step(current, [4, 1, 3], 3, rows);
+        let sections = [4, 1, 3].map(|len| Section { len, columns: 3 });
+        let step = |current, rows| row_step(current, sections, rows);
         assert_eq!([step(0, 1), step(3, 1), step(4, 1)], [3, 4, 5]);
         assert_eq!(step(1, 1), 6, "past the rows too short for the column");
         assert_eq!(step(6, -1), 1, "and back");
         assert_eq!([step(5, 1), step(0, -1)], [0, 5], "around the ends");
+    }
+
+    #[test]
+    fn a_cell_across_the_grid_is_in_every_column() {
+        // 0 1 2 / 3 | 4 | 5
+        let sections = [(4, 3), (2, 1)].map(|(len, columns)| Section { len, columns });
+        let step = |current, rows| row_step(current, sections, rows);
+        assert_eq!([step(2, 1), step(3, 1), step(4, 1)], [4, 4, 5]);
+        assert_eq!([step(5, 1), step(4, -1), step(1, -1)], [0, 3, 5]);
     }
 
     #[test]

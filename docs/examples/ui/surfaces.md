@@ -101,7 +101,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/tests.rs::esc_on_a_page_with_nothing_open_returns_to_the_macros_page`
 - the one where the macro search holds "wheat", then the Settings and program searches hold typed queries, and Esc is pressed on each page in turn → each press clears that page's query and stays on the page, and the next Esc on Settings (query empty) returns to the macro page
   `Test: crates/sqyre-app/src/tests.rs::esc_clears_the_page_list_query_before_leaving_the_page`
-  `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+  `Test: crates/sqyre-ui/src/test.rs::a_search_sorts_from_its_magnifier`
 - the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
   `Test: crates/sqyre-app/src/confirms/tests.rs::delete_asks_before_it_commits`
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`

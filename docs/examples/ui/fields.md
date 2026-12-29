@@ -11,17 +11,18 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A choice holds one of its listed values, shown by its label. In a macro or program file, any other value does not load, and its load error names the field and the values it allows ([entities.md](entities.md)); nothing falls back to a default. A setting holding any other value is kept as written and its row says why instead ([settings-preferences.md](settings-preferences.md)).
 - A field naming a program, or a reference into a program, leads its editor and its picker's options with that program's saved icon when it has one, and an item option in a picker with the item's own icon ([lists.md](lists.md)).
 - A number shows its value with its unit, to type or drag, then the brand S split into its two strokes in the accent colour: the upper increases the value and the lower decreases it. Typing, dragging and stepping stay in the field's range; a stored value outside it shows as it is until edited.
-- A colour is typed or picked, wherever it is a field. Its button is a swatch of the colour it holds, or a palette while it holds none (empty, a variable, or text that is no colour), and opens a colour picker over the form, which stays open while colours are tried and writes each into the field. Opening it changes nothing. Picking replaces a variable, and turns on a colour that was off.
-- A field that holds tags is an entry box followed by one pill for each tag ([layout.md](layout.md)), wrapping when the row is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
+- A colour is typed or picked, wherever it is a field. Its button is a swatch of the colour it holds, or a palette while it holds none (empty, a variable, or text that is no colour), and opens a colour picker over the form, which stays open while colours are tried and writes each into the field. Opening it changes nothing. Picking replaces a variable, and turns on a colour that was off. Where a colour can be sampled off the screen (Find Pixel's), the picker has a dropper at its top right, which closes it and starts the sample ([recording-input.md](recording-input.md)); nothing beside the field does.
+- A field that holds tags is an entry box, then one pill for each tag on the lines under it ([layout.md](layout.md)), wrapping when a line is full. Enter, a comma or leaving the box adds what was typed, and Enter keeps the box ready for the next tag. A tag may hold spaces; a blank one, or one already in the field, is not added. Clicking a pill removes its tag.
 - A tag filter field is the same, but its pills say what they do: green with a `+` for a tag it includes, red with a `−` for one it excludes. Clicking a pill turns one into the other; its menu (right-click or Shift+F10) does too, or removes it. A tag is filtered on once: typing it again with the other sign changes its pill. While a tag is typed, the tags items have are offered below the box.
 - A field that holds rows (an If's or a Loop's clauses, a Set's assignments, a For Each Row's sources, a Prompt's questions) shows each row after its own remove button, and a green + under the last row, or under the field's name while there are none. The + adds an empty row at the end.
 
 ### Alignment
 
-- Every field is its icon and name, then one bordered pair around its value; which fields show their icon alone, and how the names line up, is in [layout.md](layout.md). The problem mark stands after the pair. Trailing icon buttons stay inside the same pair.
-- An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have, an items field the items by name.
-- A keys field leads its row with that field's icon and name, then each key as its own pair, then the field's add picker and record. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs, the picker and the record sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
-- An items field leads with that field's icon and name, then the field's picker and an entry box for what is typed instead, a `{variable}` or an item by name. Under them, and under its name, its items show only as icons, in cells of the item grid ([lists.md](lists.md)) as wide as the form; a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open.
+- Every field is its icon and name, then one bordered pair around its value, against the form's right edge and as wide as every other; which fields show their icon alone, and how the names line up, is in [layout.md](layout.md). The problem mark stands after the pair. Trailing icon buttons stay inside the same pair.
+- An entry box that adds to a list suggests what it could add as it is typed in, but nothing the list holds already: a macro's or a program's tags those that macros have, an item's tags and a tag priority those that items have.
+- A keys field leads its row with that field's icon and name, then each key as its own pair, then the field's add picker. A key's pair holds its name as plain text, not an entry box, and its remove, and is only as wide as those two. Those pairs and the picker sit on one row and wrap as whole pairs when the row is full; every pair on a row shares one vertical centre ([layout.md](layout.md)).
+- The picker of a field that holds a key or keys has the red record circle at its top right, where another picker has its **+** ([lists.md](lists.md)). It closes the picker and records ([recording-input.md](recording-input.md)); nothing beside the field does. The panic key's setting keeps its Record key button, as it has no picker until that is pressed.
+- An items field leads with that field's icon and name, then the field's picker, the one way to add to it. Nothing is typed there; a reference that names no item, or a variable the macro no longer knows, stays until it is dropped. Under the picker, and under its name, its items show only as icons, in cells of the item grid ([lists.md](lists.md)) as wide as the form; a variable, or a reference no item answers, is a chip after them. Clicking an icon or a chip drops it from the field. An icon's tooltip names the item. An Image Search groups them ([action-tree.md](action-tree.md)). The picker is a grid of icon cells ([lists.md](lists.md)), those of the picked items selected; clicking a cell picks its item, or drops it when it was picked, and the grid stays open. Below the items, under the heading Variables, stand the macro's own variables, those it declares and those its actions write, but neither what is always a number (a place found, a row, a column, a length) nor what Sqyre sets while it runs (`{Cols}`, `{monitor1Width}`), all of which `{` completion offers elsewhere; a variable of the macro's own with such a name is there. Each is a row reading `{name}`, picked, dropped and lit as an item is; with none there is no such section, and one of Sqyre's that the field already holds stays a chip like any other. A run's Prompt that asks for items offers no variables.
 
 ### Checks
 
@@ -69,8 +70,6 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_macros_tags_suggest_those_of_other_macros`
 - the one where macros have the tags "Farm/Raid" and "Farm / Raids", and "farm / raid" is typed into another's tags → it is the whole tag Farm/Raid, so nothing is suggested and Enter adds it
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_whole_tag_spelled_another_way_is_not_completed`
-- the one where "ro" is typed into an Image Search's items by name → Game~Rope is suggested, and picking it adds it, after which it is suggested no more
-  `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_box_suggests_the_items_by_name`
 - the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
   `Test: crates/sqyre-app/src/data/draft/tests.rs::enter_adds_each_of_a_programs_tags`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
@@ -146,20 +145,33 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/widgets/names.rs::values_led_by_names_start_at_one_x`
 - the one where a form's fields are measured across name lengths → the pairs that begin two sections start at the same x, and the field's icon names the field
   `Test: crates/sqyre-ui/src/test.rs::form_rows_align_on_the_field_icon`
-- the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs, the add picker and Record sit on one row, the pairs sharing one vertical centre
+- the one where a macro hotkey holds Ctrl, Shift and A → the three key pairs and the add picker sit on one row and share one vertical centre
   `Test: crates/sqyre-ui/src/test.rs::hotkey_keys_share_one_centre`
+- the one where a key field's and a hotkey's picker are opened → no record button stood beside either; the red circle is right of the picker's search, and a click on it closes the picker and asks to record
+  `Test: crates/sqyre-ui/src/test.rs::a_key_is_recorded_from_its_picker`
+- the one where a Find Pixel's colour picker is opened and its dropper clicked → no sample button stood beside the field, the picker closes and the sample on the screen starts; an overlay button's colours have no dropper
+  `Test: crates/sqyre-ui/src/test.rs::a_colour_is_sampled_from_its_picker`
 - the one where a macro hotkey holds Ctrl, Shift and A → each key is plain text with no entry box, its remove stands right after it, and A's pair is narrower than Shift's
   `Test: crates/sqyre-ui/src/test.rs::a_hotkeys_keys_are_text_as_wide_as_their_names`
+- the one where a keys field holding Ctrl, Shift and Alt is shown in panels from 200 to 420 wide → its picker starts the next line exactly when the line before has no room for it
+  `Test: crates/sqyre-ui/src/layout/wrapping_tests.rs::a_keys_picker_wraps_whole`
 - the one where a Wait stands in Continue Key mode with no chord → the empty needed field's tip line reads "Not set"
   `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
 - the one where a Prompt has no questions, a condition no clauses and a Set no assignments → each of those lines reads "Not set"; a For Each Row with no lists has no line for them
   `Test: crates/sqyre-app/src/view/summary/tests.rs::an_empty_list_reads_not_set_or_is_left_out`
 - the one where an Image Search's Items picker is open over Bag and Rope, and Bag, Rope and Bag again are clicked → the grid stays open throughout, and only Rope is picked
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_is_a_grid_that_toggles_and_stays_open`
-- the one where an Image Search holds twelve items in a narrow, a middling and a wide panel → their icons start at the form's left edge and fill its rows, and the entry box stands beside the picker
+- the one where an Image Search holds twelve items in a narrow, a middling and a wide panel → their icons start at the form's left edge and fill its rows, and the field has its picker and no entry box
   `Test: crates/sqyre-ui/src/test.rs::held_items_fill_the_width_of_their_form`
-- the one where an Image Search holds Bag, `{loot}` and an item that is gone → Bag is an icon and the others are chips, a click on each drops it, and typing `{loot}` adds it again
+- the one where an Image Search holds Bag, `{loot}` and an item that is gone → Bag is an icon and the others are chips, a click on each drops it
   `Test: crates/sqyre-app/src/data/lists/tests.rs::a_click_on_a_target_drops_it_and_a_variable_is_a_chip`
+- the one where the macro declares count and loot, and `{loot}` is clicked twice in an Image Search's Items picker → the first click adds `{loot}` and lights its row, the second drops it, and the picker stays open
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_offers_the_known_variables`
+- the one where an Image Search that writes `{foundX}` holds `{Cols}`, which Sqyre sets → its Items picker lists neither and has no Variables section, `{Cols}` is a chip that a click drops, and a gold the macro then declares is listed; a `cols` of the macro's own counts as its own
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_picker_leaves_out_what_sqyre_sets`
+  `Test: crates/sqyre-domain/src/known_vars.rs::a_macros_own_names_leave_the_builtins_out`
+- the one where a run's Prompt asks for items while the macro knows a variable → its picker has the items and no variables
+  `Test: crates/sqyre-app/src/run/tests.rs::a_prompt_for_items_offers_no_variables`
 - the one where an overlay button shows while Gem is on screen → its form shows Gem's icon, and none of the selected action's items
   `Test: crates/sqyre-app/src/data/draft/tests.rs::an_overlay_buttons_items_are_icons`
 - the one where Bag has Gold and Original icons → Bag's option and palette jump lead with Original, and in an Image Search's items Bag shows both and `Game~Bag~Gold` only Gold

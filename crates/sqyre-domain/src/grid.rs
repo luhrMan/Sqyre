@@ -124,6 +124,11 @@ impl CellSelection {
         cells
     }
 
+    /// Every cell of a grid of `rows` by `cols`.
+    pub fn whole(rows: i32, cols: i32) -> Self {
+        Self::from_range(1, 1, rows, cols)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }

@@ -79,9 +79,8 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     assert!(gap > 100.0, "the settings still stand apart: {rects:?}");
     let run = rects[0];
     let toolbar_bars: Vec<_> = harness
-        .scrollbar_rects()
+        .sideways_scrollbar_rects()
         .into_iter()
-        .filter(|bar| bar[2] - bar[0] > bar[3] - bar[1])
         .filter(|bar| bar[1] < run[3] && run[1] < bar[3])
         .collect();
     assert!(
@@ -100,9 +99,8 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     }
     let run = rects[0];
     let toolbar_bars: Vec<_> = harness
-        .scrollbar_rects()
+        .sideways_scrollbar_rects()
         .into_iter()
-        .filter(|bar| bar[2] - bar[0] > bar[3] - bar[1])
         .filter(|bar| bar[1] >= run[1])
         .collect();
     assert!(
@@ -128,7 +126,7 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
     harness.run_steps(2);
     for (button, inside) in [
         ("Add action", "Mouse Move"),
-        ("Hotkey", "Record Hotkey"),
+        ("Hotkey", "Save macro"),
         ("Tags", "Save macro"),
         ("Delays", "Increase Global delay"),
     ] {

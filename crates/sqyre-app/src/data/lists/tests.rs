@@ -142,6 +142,77 @@ fn the_items_picker_is_a_grid_that_toggles_and_stays_open() {
     }
 }
 
+/// The macro's own variables stand below the items of an items
+/// field's picker: a click picks one, another drops it (`fields.md`).
+#[test]
+fn the_items_picker_offers_the_known_variables() {
+    let (mut app, _dir, macro_id, action_id) = app_with_macro();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    for item in ["Bag", "Rope", "Sword", "Torch", "Gem", "Bow"] {
+        commit_item(&mut app, game, item);
+    }
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    for name in ["loot", "count"] {
+        crate::test_support::commit_variable(harness.state_mut(), macro_id, name);
+    }
+    harness.run_steps(2);
+    harness.open_picker("Items");
+    harness.pointer_click_largest_label_containing("Game~Rope");
+    harness.run_steps(2);
+    harness.audit_shot("picker-items-variables");
+    harness.type_into_label("Search Items", "loot");
+    harness.run_steps(2);
+    for held in [&["Game~Rope", "{loot}"][..], &["Game~Rope"]] {
+        harness.pointer_click_largest_label_containing("{loot}");
+        harness.run_steps(3);
+        if held.len() == 2 {
+            harness.audit_shot("picker-items-variable-found");
+        }
+        let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
+            panic!("expected Image Search");
+        };
+        let wires: Vec<_> = search.targets.iter().map(ItemRef::to_wire).collect();
+        assert_eq!(wires, held);
+        assert!(harness.has_label("Search Items"), "the picker stays");
+    }
+}
+
+/// What Sqyre sets while a macro runs is not in an items field's picker;
+/// held, it is a chip that a click drops (`fields.md`).
+#[test]
+fn the_items_picker_leaves_out_what_sqyre_sets() {
+    let (mut app, _dir, macro_id, action_id) = app_with_macro();
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    edit_action(&mut app, |action| {
+        let ActionKind::ImageSearch(search) = &mut action.kind else {
+            panic!("expected Image Search");
+        };
+        search.targets = vec![ItemRef::parse("{Cols}")];
+    });
+    app.sync_fields();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("{Cols}");
+    harness.run_steps(2);
+    let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
+        panic!("expected Image Search");
+    };
+    assert!(search.targets.is_empty(), "the chip dropped it");
+    let offered = |harness: &sqyre_ui::test::Harness<_>| {
+        ["{foundX}", "{Cols}", "{gold}", "{monitor1Width}"].map(|name| harness.has_label(name))
+    };
+    harness.open_picker("Items");
+    harness.audit_shot("picker-items-own-variables");
+    assert_eq!(offered(&harness), [false; 4]);
+    crate::test_support::commit_variable(harness.state_mut(), macro_id, "gold");
+    harness.run_steps(2);
+    assert_eq!(offered(&harness), [false, false, true, false]);
+}
+
 /// An Image Search's form shows its items only as icons, and what has no
 /// item as a chip; a click drops either, and an item a tag brings in stays
 /// (`fields.md`).
@@ -174,13 +245,6 @@ fn a_click_on_a_target_drops_it_and_a_variable_is_a_chip() {
         let wires: Vec<_> = search.targets.iter().map(ItemRef::to_wire).collect();
         assert_eq!(wires, left, "after a click on {target}");
     }
-    for key in "{loot}".chars() {
-        harness.type_into_text_box("Items by name", &key.to_string());
-        harness.run_steps(2);
-    }
-    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
-    harness.run_steps(2);
-    assert!(harness.has_label("{loot}"), "a typed variable is a chip");
 }
 
 /// Typing a tag filter offers the tags items have; picking one adds it
@@ -289,34 +353,57 @@ fn the_saved_program_icon_reaches_the_program_list_row() {
     assert_eq!(harness.state().data.selection.program, Some(game));
 }
 
+/// The search offers every order the items have, and the settings hold the
+/// one choice (`lists.md`).
 #[test]
-fn data_editor_items_sort_toggle_persists_the_name_order() {
-    let (app, _dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
+fn the_items_sort_every_way_and_share_the_settings_choice() {
+    use sqyre_domain::CatalogItemSort;
+    let (mut app, _dir) = fixture_app();
+    let program = commit_program(&mut app, "Game");
+    commit_item(&mut app, program, "Apple");
+    let library = app.core.library.handle.library();
+    let at = InProgram {
+        program: library
+            .target::<kind::Program>(program)
+            .expect("the program"),
+        at: (),
+        name: EntityName::<kind::Item>::new("Bag"),
+    };
+    let bag = Item {
+        rows: sqyre_domain::GridSize::new(std::num::NonZeroU32::MIN.saturating_add(2)),
+        ..Item::default()
+    };
+    assert!(app
+        .core
+        .commit(vec![Op::create::<Item>(at, bag)], &Path::root()));
+    app.data.selection.program = Some(program);
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
     harness.click_label("Items");
     harness.run_steps(2);
-    harness.click_label("Sorted items A to Z");
+    let labels = |app: &mut crate::SqyreApp| -> Vec<String> {
+        let rows = data_view(app).lists.entities.iter();
+        rows.map(|row| row.label.clone()).collect()
+    };
+    assert_eq!(labels(harness.state_mut()), ["Apple", "Bag"]);
+    harness.click_label("Sort items: Name A→Z");
+    harness.run_steps(3);
+    for sort in CatalogItemSort::ALL {
+        assert!(harness.has_label(sort.label()), "{sort:?}");
+    }
+    harness.audit_shot("sort-items");
+    harness.click_label("Larger footprint");
+    harness.run_steps(3);
+    assert_eq!(labels(harness.state_mut()), ["Bag", "Apple"]);
+    let saved = saved_settings(harness.state()).ui.data_editor_items_sort;
+    assert_eq!(saved.effective(), CatalogItemSort::FootprintLarge);
+
+    let settings = &mut harness.state_mut().core.settings.value;
+    settings.ui.data_editor_items_sort = Retained::Known(CatalogItemSort::Tags);
+    harness.state_mut().apply(vec![]);
     harness.run_steps(2);
-    let state = harness.state();
-    assert_eq!(
-        state
-            .core
-            .settings
-            .value
-            .ui
-            .data_editor_items_sort
-            .effective(),
-        sqyre_domain::CatalogItemSort::NameDesc,
-        "the toggle folds back into the persisted choice"
-    );
-    let loaded = saved_settings(state);
-    assert_eq!(
-        loaded.ui.data_editor_items_sort,
-        state.core.settings.value.ui.data_editor_items_sort
-    );
+    assert!(harness.has_label("Sort items: Tags"));
+    assert_eq!(labels(harness.state_mut()), ["Apple", "Bag"]);
 }
 
 #[test]
@@ -337,6 +424,7 @@ fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
         (Tags, ["apple", "Mango", "Zebra"]),
     ] {
         app.core.settings.value.ui.data_editor_items_sort = Retained::Known(sort);
+        app.data.follow_settings(&app.core);
         app.data.rebuild_entities(&app.core);
         let shown: Vec<&str> = app
             .data
@@ -350,8 +438,8 @@ fn items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case() {
     }
 }
 
-/// A line stands after Programs and before Screen Cap, and between no
-/// other two editor tabs (`shell.md`).
+/// A line stands after Programs, after Masks and before Screen Cap, and
+/// between no other two editor tabs (`shell.md`).
 #[test]
 fn separators_part_the_editor_tabs_by_group() {
     let (app, _dir) = fixture_app();
@@ -382,6 +470,7 @@ fn separators_part_the_editor_tabs_by_group() {
         parted,
         [
             (DataTab::Programs, DataTab::Items),
+            (DataTab::Masks, DataTab::Points),
             (DataTab::OverlayButtons, DataTab::ScreenCap),
         ]
     );
@@ -661,35 +750,6 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
     harness.type_into_text_box("Search points", "nothing like it");
     harness.run_steps(3);
     assert!(on_game(&mut harness), "the search hides the point's row");
-}
-
-/// Typing an item's name into an items field's box offers the items it does
-/// not hold (`fields.md`).
-#[test]
-fn an_items_box_suggests_the_items_by_name() {
-    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
-    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
-    commit_item(&mut app, game, "Bag");
-    commit_item(&mut app, game, "Rope");
-    app.apply(vec![Intent::Select(Path::action(action_id))]);
-    app.sync_forms();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.type_into_text_box("Items by name", "ro");
-    harness.run_steps(3);
-    assert!(!harness.has_label("Game~Bag"));
-    harness.click_label("Game~Rope");
-    harness.run_steps(3);
-    let held = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
-        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
-            panic!("expected Image Search");
-        };
-        search.targets.clone()
-    };
-    assert_eq!(held(&mut harness), [ItemRef::parse("Game~Rope")]);
-    harness.type_into_text_box("Items by name", "ro");
-    harness.run_steps(3);
-    assert!(!harness.has_label("Game~Rope"), "it is held already");
 }
 
 /// What each page's search suggests comes from its whole list, however it

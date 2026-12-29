@@ -7,10 +7,10 @@ mod tests;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use sqyre_domain::{kind, shared_spelling, EntityName, MacroMeta, TagName};
+use sqyre_domain::{kind, shared_spelling, EntityName, ListSort, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
-use sqyre_persist::{Library, ListSort, Op, Retained, Settings, UiSettings};
-use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems, SortDir};
+use sqyre_persist::{Library, Op, Settings, UiSettings};
+use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems};
 
 use super::{macro_in, saved_problems, templates, MacroId, Selection};
 use crate::catalog::suggestions;
@@ -24,7 +24,7 @@ pub(super) struct MacroList {
     open: Open,
     query: String,
     /// The order chosen, which the settings keep.
-    sort: SortDir,
+    sort: ListSort,
     /// Groups collapsed for this session, by joined segment keys.
     collapsed: HashSet<String>,
     /// The macros to start from.
@@ -132,13 +132,6 @@ struct Listed {
     tags: Vec<TagName>,
 }
 
-fn saved_sort(ui: &UiSettings) -> SortDir {
-    match ui.macro_sort.effective() {
-        ListSort::Ascending => SortDir::Ascending,
-        ListSort::Descending => SortDir::Descending,
-    }
-}
-
 /// Commit `op`, which makes a macro, and find the macro it made.
 pub(super) fn commit_new_macro(core: &mut Core, op: Op, scope: &Path) -> Option<MacroId> {
     core.commit_new(op, scope, |library| {
@@ -146,13 +139,14 @@ pub(super) fn commit_new_macro(core: &mut Core, op: Op, scope: &Path) -> Option<
     })
 }
 
-/// Make a macro with the settings' defaults.
-pub(super) fn new_macro(core: &mut Core) -> Option<MacroId> {
+/// Make a macro `name`, or as New names one when that is blank, with the settings'
+/// defaults. When it cannot be made, `scope` says why.
+pub(super) fn new_macro(core: &mut Core, scope: &Path, name: &str) -> Option<MacroId> {
     let created = Op::create::<MacroMeta>(
-        EntityName::<kind::Macro>::new("New Macro"),
+        EntityName::<kind::Macro>::new(name),
         new_macro_meta(&core.settings.value),
     );
-    commit_new_macro(core, created, &Path::root())
+    commit_new_macro(core, created, scope)
 }
 
 fn new_macro_meta(settings: &Settings) -> MacroMeta {
@@ -176,7 +170,7 @@ impl MacroList {
         Self {
             open: Open::default(),
             query: String::new(),
-            sort: saved_sort(ui),
+            sort: ui.macro_sort.effective(),
             collapsed: HashSet::new(),
             templates: templates::options(),
         }
@@ -187,18 +181,15 @@ impl MacroList {
         self.open = Open::default();
     }
 
-    /// Take the order from other settings.
-    pub(super) fn follow_settings(&mut self, ui: &UiSettings) {
-        self.sort = saved_sort(ui);
+    /// Take the order from the settings. Returns whether it is another.
+    pub(super) fn follow_settings(&mut self, ui: &UiSettings) -> bool {
+        let saved = ui.macro_sort.effective();
+        std::mem::replace(&mut self.sort, saved) != saved
     }
 
-    /// Put the order into the settings: the search row's toggle changes
-    /// only the list's own.
+    /// Put the order into the settings, when the search changed it.
     pub(super) fn keep_sort(&self, ui: &mut UiSettings) {
-        ui.macro_sort = Retained::Known(match self.sort {
-            SortDir::Ascending => ListSort::Ascending,
-            SortDir::Descending => ListSort::Descending,
-        });
+        ui.macro_sort.keep(self.sort);
     }
 
     /// List the macros of `library` again. The rows follow with
@@ -319,7 +310,7 @@ impl MacroList {
                 untagged.push(index);
             }
         }
-        let descending = self.sort == SortDir::Descending;
+        let descending = self.sort == ListSort::Descending;
         // Each bound program's name-or-tag paths with its saved
         // icon: a group header at one of those paths leads with
         // the icon (`lists.md`). Built owned so the rows borrow
@@ -353,7 +344,7 @@ impl MacroList {
             out: &mut Vec<MacroListRow>,
         ) {
             let depth = prefix.len();
-            let descending = list.sort == SortDir::Descending;
+            let descending = list.sort == ListSort::Descending;
             let macro_row = |index: usize, out: &mut Vec<MacroListRow>| {
                 let listed = &list.open.macros[index];
                 out.push(MacroListRow::Macro {

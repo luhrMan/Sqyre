@@ -96,6 +96,62 @@ pub(crate) fn icon_button_kind(
     icon_button_tinted(ui, icon, label, kind.color(ui, theme), enabled, tip)
 }
 
+/// A button over a preview: its glyph, its accessible name and tooltip,
+/// and what a click asks for.
+pub(super) struct PreviewButton {
+    pub(super) glyph: &'static str,
+    pub(super) label: String,
+    pub(super) intent: crate::Intent,
+}
+
+/// A preview's own buttons, in a row ending at the top right corner of
+/// `picture`: bare glyphs with no frame or fill, edged so they read on a
+/// light or a dark picture; hovered or focused, only the colour changes
+/// (`layout.md`). Each takes the pointer from the picture under it, a
+/// drag too.
+pub(super) fn preview_buttons<const N: usize>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    under: egui::Id,
+    picture: egui::Rect,
+    intents: &mut Vec<crate::Intent>,
+    buttons: [Option<PreviewButton>; N],
+) {
+    let side = icon_button_size(ui);
+    let shown: Vec<PreviewButton> = buttons.into_iter().flatten().collect();
+    let left = picture.right() - side.x * shown.len() as f32;
+    for (at, button) in shown.into_iter().enumerate() {
+        let corner = egui::pos2(left + side.x * at as f32, picture.top());
+        let rect = egui::Rect::from_min_size(corner, side);
+        let id = under.with(("preview-button", &button.label));
+        let response = ui.interact(rect, id, egui::Sense::click_and_drag());
+        let palette = theme.palette();
+        let color = if response.hovered() || response.has_focus() {
+            palette.accent
+        } else {
+            palette.text_strong
+        };
+        let icon = ActionIconSpec::Glyph(button.glyph);
+        let square = egui::Vec2::splat(Size::ButtonIcon.points());
+        let glyph = egui::Rect::from_center_size(rect.center(), square);
+        let edge = Line::Hairline.width();
+        let shadow = crate::shell::to_egui_color(palette.capture_underlay);
+        for x in [-edge, 0.0, edge] {
+            for y in [-edge, 0.0, edge] {
+                let glyph = glyph.translate(egui::vec2(x, y));
+                paint(ui.painter(), glyph, &icon, shadow);
+            }
+        }
+        let color = crate::shell::to_egui_color(color);
+        paint(ui.painter(), glyph, &icon, color);
+        super::labeled(&response, egui::Role::Button, true, &button.label);
+        crate::surface::tip(ui, &response, &button.label);
+        if response.clicked() {
+            intents.push(button.intent);
+        }
+    }
+}
+
 /// Run: green while it can be pressed (`layout.md`).
 pub(crate) fn run_button(ui: &mut egui::Ui, theme: &Theme, enabled: bool, tip: &str) -> bool {
     let icon = ActionIconSpec::Glyph(super::icon::glyph::PLAY);

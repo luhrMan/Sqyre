@@ -674,10 +674,10 @@ pub struct Point {
     #[serde(default, skip_serializing_if = "MonitorSlot::is_first")]
     pub monitor: MonitorSlot,
     /// Pixels from the monitor's left edge.
-    #[field(kind = NumberExpr, icon_only)]
+    #[field(kind = NumberExpr)]
     pub x: ScalarValue,
     /// Pixels from the monitor's top edge.
-    #[field(kind = NumberExpr, icon_only)]
+    #[field(kind = NumberExpr)]
     pub y: ScalarValue,
 }
 
@@ -702,19 +702,19 @@ pub struct SearchArea {
     pub monitor: MonitorSlot,
     /// Pixels from the monitor's left edge to the area's.
     #[serde(rename = "leftx")]
-    #[field(label = "Left", kind = NumberExpr, icon_only, section = "Edges")]
+    #[field(label = "Left", kind = NumberExpr, section = "Edges")]
     pub left_x: ScalarValue,
     /// Pixels from the monitor's top edge to the area's.
     #[serde(rename = "topy")]
-    #[field(label = "Top", kind = NumberExpr, icon_only)]
+    #[field(label = "Top", kind = NumberExpr)]
     pub top_y: ScalarValue,
     /// Pixels from the monitor's left edge to the area's right edge.
     #[serde(rename = "rightx")]
-    #[field(label = "Right", kind = NumberExpr, icon_only)]
+    #[field(label = "Right", kind = NumberExpr)]
     pub right_x: ScalarValue,
     /// Pixels from the monitor's top edge to the area's bottom edge.
     #[serde(rename = "bottomy")]
-    #[field(label = "Bottom", kind = NumberExpr, icon_only)]
+    #[field(label = "Bottom", kind = NumberExpr)]
     pub bottom_y: ScalarValue,
     /// The grid's rows.
     #[serde(default, skip_serializing_if = "GridSize::is_one")]

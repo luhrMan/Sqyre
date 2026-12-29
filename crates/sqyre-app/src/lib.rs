@@ -29,6 +29,7 @@ mod hotkey_tags;
 mod launch;
 mod logs;
 mod macros;
+mod making;
 mod monitor_looks;
 mod name_edit;
 mod overlay;
@@ -379,9 +380,9 @@ impl SqyreApp {
     /// What each pushes elsewhere follows at the end of the batch.
     pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
         self.core.library.live_filters = hotkey_tags::saved_hotkey_tags(&settings.value);
-        self.macros.follow_settings(&settings.value.ui);
-        self.data.follow_settings(&settings.value.ui);
         self.core.settings = settings;
+        self.macros.follow_settings(&self.core);
+        self.data.follow_settings(&self.core);
         self.overlay.follow_settings(&self.core);
     }
 
@@ -556,6 +557,8 @@ impl SqyreApp {
         let (gate, showing) = (self.gate(), self.showing(PageKind::Data));
         self.data.run_tools(&self.core, &gate, showing);
         self.show_looks();
+        let making = self.making();
+        self.core.cx.set_making(making);
     }
 
     /// Give the canvases the looks at the monitors that are of what shows.
@@ -892,7 +895,7 @@ impl SqyreApp {
                 self.macros.pick_on_screen(&self.core, default, path);
             }
             (Control::OnPage, PageKind::Macros) => {
-                self.macros.edited(&self.core, path);
+                self.macros.edited(&mut self.core, path);
             }
             (Control::OnPage, PageKind::Data) => {
                 self.data.control_edited(&mut self.core, &gate, path);
@@ -980,6 +983,7 @@ impl SqyreApp {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);
             }
+            Intent::Make(new) => self.make(new),
             Intent::SelectRows(rows) => self.select_rows(rows),
             Intent::Paste(text) => {
                 let gate = self.gate();
@@ -1181,13 +1185,13 @@ impl App for SqyreApp {
     }
 
     fn apply(&mut self, intents: Vec<Intent>) {
+        // The frame showed the fields: what none took has none.
+        self.core.cx.set_made(None);
         for intent in intents {
             self.take(intent);
             self.refresh_if_changed();
             self.sync_forms();
         }
-        // The list's own order changed during the frame, if it did.
-        self.macros.keep_sort(&mut self.core.settings.value.ui);
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
         self.macros.warn_unknown_variables(&mut self.core);
@@ -1207,6 +1211,8 @@ impl App for SqyreApp {
         self.macros.keep_last(&mut self.core);
         if self.core.settings.save(&self.core.platform.jobs) {
             self.overlay.follow_settings(&self.core);
+            self.macros.follow_settings(&self.core);
+            self.data.follow_settings(&self.core);
             self.data.rebuild_programs(&self.core);
         }
         // A settled settings change rebuilds the Android kit (its

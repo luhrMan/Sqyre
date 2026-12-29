@@ -136,6 +136,16 @@ pub(crate) fn pretend_run(app: &mut SqyreApp) {
     app.run.started(EntityName::new("Farm"), None, job);
 }
 
+/// Have Farm run until what this returns is dropped.
+pub(crate) fn pretend_long_run(app: &mut SqyreApp) -> std::sync::mpsc::Sender<()> {
+    let (running, over) = std::sync::mpsc::channel::<()>();
+    let job = app.core.platform.jobs.spawn(move || {
+        let _ = over.recv();
+    });
+    app.run.started(EntityName::new("Farm"), None, job);
+    running
+}
+
 /// Forget the run, as though it had ended.
 pub(crate) fn forget_run(app: &mut SqyreApp) {
     app.run = RunState::default();
@@ -513,7 +523,7 @@ pub(crate) fn macro_rows(app: &mut SqyreApp) -> &[MacroListRow] {
 /// The Data Editor's own parts as they show, to read and edit through.
 pub(crate) fn data_view(app: &mut SqyreApp) -> data::Shown<'_> {
     let library = app.core.library.handle.library();
-    app.data.view(library, &app.core.settings.value.ui)
+    app.data.view(library)
 }
 
 /// The Data Editor's open form.
@@ -577,7 +587,7 @@ pub(crate) fn edit_macro_settings(app: &mut SqyreApp, edit: impl FnOnce(&mut Mac
     let field = macro_settings_path()
         .child(Segment::Named("Tags"))
         .child(Segment::Field("tags"));
-    assert!(app.macros.edited(&app.core, &field));
+    assert!(app.macros.edited(&mut app.core, &field));
 }
 
 /// Change the global delay in the YAML Builder's text.

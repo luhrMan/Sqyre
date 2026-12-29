@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, ActionKind, ActionType, EntityName, MacroMeta, NameKey, ProgramMeta, TagName,
+    kind, ActionKind, ActionType, EntityName, ListSort, MacroMeta, NameKey, ProgramMeta, TagName,
 };
-use sqyre_persist::{DataDir, ListSort, Op, Retained};
+use sqyre_persist::{DataDir, Op, Retained};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
@@ -21,11 +21,35 @@ fn sort_toggle_persists_the_choice() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    harness.click_label("Sorted macros A to Z");
+    harness.click_label("Sort macros: A to Z");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
     harness.run_steps(2);
     let state = harness.state();
     let loaded = saved_settings(state);
     assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
+}
+
+/// Settings has the same choice, so the list follows it (`lists.md`).
+#[test]
+fn the_macro_list_follows_the_order_chosen_in_settings() {
+    let (mut app, _dir) = fixture_app();
+    for name in ["Farm", "Barn"] {
+        tagged_macro(&mut app, name, &[]);
+    }
+    app.core.settings.value.ui.macro_sort = Retained::Known(ListSort::Descending);
+    app.apply(vec![]);
+    let rows = macro_rows(&mut app).iter();
+    let names: Vec<&str> = rows
+        .filter_map(|row| match row {
+            MacroListRow::Macro { name, .. } => Some(name.as_str()),
+            MacroListRow::Group { .. } | MacroListRow::Broken { .. } => None,
+        })
+        .collect();
+    assert_eq!(names, ["Farm", "Barn"]);
+    app.apply(vec![]);
+    let chosen = app.core.settings.value.ui.macro_sort.effective();
+    assert_eq!(chosen, ListSort::Descending, "and it stays chosen");
 }
 
 /// A macro is marked with its unknown variables while its action tree, which
@@ -201,7 +225,9 @@ fn macro_list_search_filters_and_sort_reverses() {
 
     clear_search(harness.state_mut());
     harness.run_steps(1);
-    harness.click_label("Sorted macros A to Z");
+    harness.click_label("Sort macros: A to Z");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(
@@ -762,7 +788,9 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
     harness.run_steps(2);
     let selected = harness.state().macros.selection.loaded;
     assert!(selected.is_some(), "Solo is selected");
-    harness.click_label("Sorted macros A to Z");
+    harness.click_label("Sort macros: A to Z");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
     harness.run_steps(2);
     assert_eq!(
         harness.state().macros.selection.loaded,

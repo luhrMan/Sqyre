@@ -23,7 +23,7 @@ use sqyre_domain::{
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
-use sqyre_ui::{Command, Path, Problem, Segment, TreeMove, TreeNode, TreeRow};
+use sqyre_ui::{Command, NewEntity, Path, Problem, Segment, TreeMove, TreeNode, TreeRow};
 use sqyre_validate::{FieldWarning, WarningSeg};
 
 use crate::confirms::PendingRename;
@@ -193,14 +193,11 @@ impl MacroPage {
         self.builders.reload(report);
     }
 
-    /// Take the list's order from other settings.
-    pub(crate) fn follow_settings(&mut self, ui: &UiSettings) {
-        self.list.follow_settings(ui);
-    }
-
-    /// Put the list's order into the settings.
-    pub(crate) fn keep_sort(&self, ui: &mut UiSettings) {
-        self.list.keep_sort(ui);
+    /// Take the list's order from the settings.
+    pub(crate) fn follow_settings(&mut self, core: &Core) {
+        if self.list.follow_settings(&core.settings.value.ui) {
+            self.list.rebuild_rows(&core.library);
+        }
     }
 
     /// Remember the selected macro for the next start.
@@ -327,7 +324,7 @@ impl MacroPage {
 
     /// Make a new macro and select it.
     pub(crate) fn new_macro(&mut self, core: &mut Core) -> Option<MacroId> {
-        let id = list::new_macro(core)?;
+        let id = list::new_macro(core, &Path::root(), "")?;
         self.select_macro(core, id);
         Some(id)
     }
@@ -360,6 +357,18 @@ impl MacroPage {
     fn show_made(&mut self, core: &Core, id: MacroId) {
         self.select_macro(core, id);
         self.center = MacroCenterKind::Tree;
+    }
+
+    /// The first program that a tag of the selected macro names.
+    pub(crate) fn program_of_tags<'a>(
+        &self,
+        library: &'a Library,
+    ) -> Option<&'a EntityName<kind::Program>> {
+        let (_, macro_) = library.macros().by_id(self.selection.loaded?)?;
+        macro_.meta.tags.iter().find_map(|tag| {
+            let program = tag.key().segments().first()?;
+            library.programs().name(program)
+        })
     }
 
     /// Show the list row of macro `id`, whatever hides it.
@@ -625,11 +634,12 @@ impl MacroPage {
 
     /// Whether `path` is one of the page's controls, which is then carried
     /// out.
-    pub(crate) fn edited(&mut self, core: &Core, path: &Path) -> bool {
+    pub(crate) fn edited(&mut self, core: &mut Core, path: &Path) -> bool {
         if self.meta.edited(path) {
             return true;
         }
         if path.has_field("search") || path.has_field("group") || path.has_field("groups") {
+            self.list.keep_sort(&mut core.settings.value.ui);
             self.list.rebuild_rows(&core.library);
             return true;
         }
@@ -975,6 +985,13 @@ impl MacroPage {
             recorded: self.recorded.view(),
         }
     }
+}
+
+/// Make the macro `new` for its field: its name.
+pub(crate) fn make_for_field(core: &mut Core, new: &NewEntity) -> Option<String> {
+    let id = list::new_macro(core, &new.field, &new.name)?;
+    let (name, _) = core.library.handle.library().macros().by_id(id)?;
+    Some(name.as_str().to_string())
 }
 
 /// Whether the list has the left panel.

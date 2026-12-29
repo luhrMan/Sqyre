@@ -1,11 +1,11 @@
 //! Tests of the Settings page: its sections and search, saving settings when they
 
-use sqyre_domain::NameKey;
+use sqyre_domain::{ListSort, NameKey, OwnSort};
 use sqyre_persist::DataDir;
-use sqyre_ui::{App, Intent, Path, Segment, SortDir};
+use sqyre_ui::{App, Intent, Path, Segment};
 
 use super::theme;
-use crate::test_support::{fixture_app, macros_view, saved_settings};
+use crate::test_support::{fixture_app, macros_view, saved_settings, settings_view};
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -17,8 +17,9 @@ fn settings_save_only_when_they_change() {
     app.apply(vec![]);
     app.apply(vec![]);
     assert!(!file.exists(), "an unchanged settings writes nothing");
-    *macros_view(&mut app).list.sort = SortDir::Descending;
-    app.apply(vec![]);
+    *macros_view(&mut app).list.sort = ListSort::Descending;
+    let search = Path::root().child(Segment::Field("search"));
+    app.apply(vec![Intent::Edited(search)]);
     app.core.settings.file().write_now();
     let text = std::fs::read_to_string(&file).expect("settings saved");
     assert!(text.contains("macro_sort: descending"), "{text}");
@@ -567,4 +568,25 @@ fn every_setting_has_its_own_icon() {
     ] {
         sqyre_ui::test::assert_field_icons(form, fields);
     }
+}
+
+#[test]
+fn the_settings_sections_sort() {
+    let (mut app, _dir) = fixture_app();
+    app.apply(vec![Intent::Select(PageKind::Settings.path())]);
+    let mut sorted = |sort| {
+        *settings_view(&mut app).sort = sort;
+        let search = Path::root().child(Segment::Field("search"));
+        app.apply(vec![Intent::Edited(search)]);
+        settings_view(&mut app).sections.to_vec()
+    };
+    let mut labels: Vec<_> = SettingsSection::ALL.iter().map(|s| s.label()).collect();
+    labels.sort_unstable();
+    labels.reverse();
+    let shown: Vec<_> = sorted(OwnSort::Descending)
+        .iter()
+        .map(|section| section.label())
+        .collect();
+    assert_eq!(shown, labels);
+    assert_eq!(sorted(OwnSort::Own), SettingsSection::ALL);
 }

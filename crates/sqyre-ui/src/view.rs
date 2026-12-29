@@ -22,7 +22,6 @@ use crate::path::{Path, Segment};
 use crate::problem::Problem;
 use crate::widgets;
 use crate::widgets::icon::{glyph, ActionIconSpec};
-use crate::widgets::list::SortDir;
 
 /// One view in the walk. Derived for view-state types
 /// (`#[derive(View)]`), written by hand only where drawing is the
@@ -90,10 +89,29 @@ pub trait ViewCx: Send + Sync {
         Vec::new()
     }
 
+    /// What the pickers' `+` may make now (`lists.md`). Default: anything
+    /// that needs no program.
+    fn making(&self) -> Making {
+        Making::default()
+    }
+
+    /// Take the reference text of what was made for the field at `path`
+    /// ([`Intent::Make`]): once, then cleared. Default: none.
+    fn take_made(&self, path: &Path) -> Option<String> {
+        let _ = path;
+        None
+    }
+
     /// The selected macro's known variable names, spelled as
     /// declared, for `{variable}` and `@` completion (`fields.md`).
     /// The default (no macro in context) offers none.
     fn variable_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// Those of [`Self::variable_names`] that may name an item: the macro's
+    /// own, but for numbers, for the Items picker (`fields.md`).
+    fn item_variable_names(&self) -> Vec<String> {
         Vec::new()
     }
 
@@ -339,15 +357,16 @@ fn window_options(
         id,
         list: "windows",
         empty: (!waiting).then_some("No windows yet"),
-        columns: 1,
         add: None,
     };
-    let find = |query: &str| -> Vec<&WindowPickerRow> {
+    let find = |query: &str, sort: sqyre_domain::OwnSort| -> Vec<&WindowPickerRow> {
         let found = |row: &&WindowPickerRow| {
             let mut words = row.words.iter();
             words.any(|word| crate::name_matches(query, word))
         };
-        picker.rows.iter().filter(found).collect()
+        let mut found: Vec<&WindowPickerRow> = picker.rows.iter().filter(found).collect();
+        sort.sort(&mut found, |row| &row.label);
+        found
     };
     let current = |row: &&WindowPickerRow| row.current;
     let picked = widgets::searched_rows(ui, theme, &of, find, current, |ui, row, current| {
@@ -387,6 +406,25 @@ impl RefOptions {
     }
 }
 
+/// What the pickers' `+` may make now, and where it goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Making {
+    /// Why nothing may be made.
+    pub blocked: Option<&'static str>,
+    /// The program that what is made for the open form goes in, or why
+    /// none can be told.
+    pub program: Result<String, String>,
+}
+
+impl Default for Making {
+    fn default() -> Self {
+        Self {
+            blocked: None,
+            program: Err(String::from("There is no program to put it in")),
+        }
+    }
+}
+
 /// The `ViewCx` the shell hands the walk: the session problems, what the
 /// app derived from its library and selection, and what app and shell
 /// tell each other about the window. The app keeps one for its whole
@@ -403,10 +441,12 @@ pub struct FrameCx {
     field_marks: FieldMarks,
     /// The selected macro's known variable spellings, for completion.
     variables: Vec<String>,
+    item_variables: Vec<String>,
     /// The items of the open form's items field, as they are grouped.
     target_groups: std::sync::Arc<[crate::TargetGroup]>,
     /// What new values start with, as the settings say.
     new_values: NewValues,
+    making: Making,
     /// The app's looks at monitors, for the canvases drawn over them.
     monitor_looks: Vec<(MonitorSlot, crate::widgets::coord::MonitorLook)>,
     /// The connected monitors, for the fields that name one.
@@ -462,6 +502,8 @@ struct WindowCx {
     focus_requested: bool,
     close_popups_requested: bool,
     quit_requested: bool,
+    /// What was made for a field, by its path, and its reference text.
+    made: Option<(Path, String)>,
     /// Text waiting to go to the clipboard.
     copied_text: Option<String>,
     /// The layer that held keyboard focus at this frame's
@@ -481,8 +523,10 @@ impl FrameCx {
             form_scope: None,
             field_marks: FieldMarks::default(),
             variables: Vec::new(),
+            item_variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
             new_values: NewValues::default(),
+            making: Making::default(),
             monitor_looks: Vec::new(),
             monitors: Vec::new(),
             window: parking_lot::Mutex::default(),
@@ -534,9 +578,11 @@ impl FrameCx {
     }
 
     /// Set the selected macro's known variable spellings (the
-    /// app's derived data, rebuilt at commit and selection).
-    pub fn set_variable_names(&mut self, names: Vec<String>) {
+    /// app's derived data, rebuilt at commit and selection), and those of
+    /// them that may name an item, `for_items`.
+    pub fn set_variable_names(&mut self, names: Vec<String>, for_items: Vec<String>) {
         self.variables = names;
+        self.item_variables = for_items;
     }
 
     /// Set the app's looks at monitors.
@@ -556,6 +602,18 @@ impl FrameCx {
     /// grouped (the app's derived data).
     pub fn set_target_groups(&mut self, groups: std::sync::Arc<[crate::TargetGroup]>) {
         self.target_groups = groups;
+    }
+
+    /// Set what the pickers' `+` may make.
+    pub fn set_making(&mut self, making: Making) {
+        self.making = making;
+    }
+
+    /// Give the field at `path` what was made for it, by its reference
+    /// text, as if it were picked there in the next frame. `None` takes
+    /// back what no field took.
+    pub fn set_made(&self, made: Option<(Path, String)>) {
+        self.window.lock().made = made;
     }
 
     /// Set what new values start with.
@@ -661,6 +719,10 @@ impl ViewCx for FrameCx {
         self.variables.clone()
     }
 
+    fn item_variable_names(&self) -> Vec<String> {
+        self.item_variables.clone()
+    }
+
     fn hidden_for_recording(&self) -> bool {
         self.window.lock().hidden_for_recording
     }
@@ -682,6 +744,15 @@ impl ViewCx for FrameCx {
 
     fn take_close_popups_request(&self) -> bool {
         std::mem::take(&mut self.window.lock().close_popups_requested)
+    }
+
+    fn making(&self) -> Making {
+        self.making.clone()
+    }
+
+    fn take_made(&self, path: &Path) -> Option<String> {
+        let made = &mut self.window.lock().made;
+        made.take_if(|(at, _)| at == path).map(|(_, wire)| wire)
     }
 
     fn take_copied_text(&self) -> Option<String> {
@@ -929,6 +1000,16 @@ impl<'a> ShowCx<'a> {
         crate::ProblemMark::of(&problems)
     }
 
+    /// What the pickers' `+` may make now.
+    pub(crate) fn making(&self) -> Making {
+        self.cx.making()
+    }
+
+    /// What was made for the field at `path`, once.
+    pub(crate) fn take_made(&self, path: &Path) -> Option<String> {
+        self.cx.take_made(path)
+    }
+
     /// Reference options of `kind` for a picker.
     pub fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
         self.cx.ref_options(kind)
@@ -1026,11 +1107,18 @@ impl<'a> ShowCx<'a> {
         self.ui.label(text);
     }
 
-    /// [`Self::text`] naming a `place`, which its tooltip pictures.
-    pub fn place_text(&mut self, text: &str, place: Option<&crate::PlaceRef>) {
+    /// The text of a row with `buttons` icon buttons after it, cut short
+    /// where the row has no room for all of it (`layout.md`). Its tooltip
+    /// pictures the `place` it names, else holds what was cut.
+    pub fn row_text(&mut self, text: &str, buttons: usize, place: Option<&crate::PlaceRef>) {
         let (ui, mut rest) = self.split();
-        let label = ui.label(text);
-        widgets::place_tip::place_tip(ui, &mut rest, &label, place);
+        let room = widgets::elide::room_before(ui, buttons);
+        let body = egui::TextStyle::Body;
+        let (label, cut) = widgets::elide::elided_label(ui, text, body, room, egui::Label::new);
+        let pictured = widgets::place_tip::place_tip(ui, &mut rest, &label, place);
+        if cut && !pictured {
+            crate::surface::tip(ui, &label, text);
+        }
     }
 
     /// The row `contents` show, naming `place`: wherever the pointer is on
@@ -1109,7 +1197,7 @@ impl<'a> ShowCx<'a> {
 
     /// The green `+` that adds to a list, named `label`.
     pub fn add_button(&mut self, label: &str) -> bool {
-        widgets::list::add_button(self.ui, self.theme, label)
+        widgets::list::add_button(self.ui, self.theme, label, Ok(label))
     }
 
     /// An icon-only toggle tab (a page tab): keeps its frame while
@@ -1221,10 +1309,7 @@ impl<'a> ShowCx<'a> {
     /// Space that pushes the next `buttons` icon buttons to the row's right
     /// end; none in a row with no room to spare.
     pub fn space_before_last(&mut self, buttons: usize) {
-        let gap = self.ui.spacing().item_spacing.x;
-        let taken = widgets::bare_icon_width(self.ui) * buttons as f32 - gap;
-        let spare = self.ui.available_width() - taken;
-        self.ui.add_space(spare.max(0.0));
+        widgets::space_before_last(self.ui, buttons);
     }
 
     /// The line between two groups of buttons in a row (`layout.md`).
@@ -1325,6 +1410,11 @@ impl<'a> ShowCx<'a> {
     /// `{variable}` completion in editors (`fields.md`).
     pub fn variable_names(&self) -> Vec<String> {
         self.cx.variable_names()
+    }
+
+    /// Those of [`Self::variable_names`] that may name an item.
+    pub(crate) fn item_variable_names(&self) -> Vec<String> {
+        self.cx.item_variable_names()
     }
 
     /// The selected macro's known variables, for chips (`fields.md`):
@@ -1429,26 +1519,6 @@ impl<'a> ShowCx<'a> {
         widgets::described::described_picker(self.ui, self.theme, id, list, options)
     }
 
-    /// What `row` shows, with room after it on the same line for the
-    /// `buttons` icon buttons that `end` shows.
-    pub fn before_buttons<R>(
-        &mut self,
-        buttons: usize,
-        row: impl FnOnce(&mut ShowCx<'_>) -> R,
-        end: impl FnOnce(&mut ShowCx<'_>),
-    ) -> R {
-        let path = self.path.clone();
-        let (ui, mut rest) = self.split();
-        // One of the two at a time has the rest.
-        let rest = std::cell::RefCell::new(&mut rest);
-        widgets::before_buttons(
-            ui,
-            buttons,
-            |ui| row(&mut rest.borrow_mut().at(ui, path.clone())),
-            |ui| end(&mut rest.borrow_mut().at(ui, path.clone())),
-        )
-    }
-
     /// A section's title row (`layout.md`): bold body-size title,
     /// a weak `(n)` count when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.
@@ -1472,8 +1542,8 @@ impl<'a> ShowCx<'a> {
         widgets::heading::group_heading(ui, rest.theme, title);
     }
 
-    /// A list's search row (lists.md): filter field, sort toggle
-    /// when `sort` is given, expand/collapse all when the list is
+    /// A list's search row (lists.md): filter field, whose magnifier
+    /// offers the orders that `sort` may hold, expand/collapse all when the list is
     /// grouped (`any_collapsed`: whether any group is closed),
     /// and the list's `New` command button when `new` is given.
     /// Emits `Edited` at the search path when the query or sort
@@ -1487,17 +1557,37 @@ impl<'a> ShowCx<'a> {
         names: &[String],
         new: Option<Command>,
         query: &mut String,
-        sort: Option<&mut SortDir>,
+        sort: &mut dyn sqyre_domain::WireEnum,
         any_collapsed: Option<bool>,
     ) -> SearchOutcome {
+        let none = (0, |_: &mut ShowCx<'_>| {});
+        self.search_row_ending((list, names), new, query, sort, any_collapsed, none)
+    }
+
+    /// [`Self::search_row`] with buttons of the caller's own after the
+    /// list's: how many, and what shows them.
+    pub fn search_row_ending(
+        &mut self,
+        (list, names): (&str, &[String]),
+        new: Option<Command>,
+        query: &mut String,
+        sort: &mut dyn sqyre_domain::WireEnum,
+        any_collapsed: Option<bool>,
+        (buttons, mut end): (usize, impl FnMut(&mut ShowCx<'_>)),
+    ) -> SearchOutcome {
+        let path = self.path.clone();
+        let (ui, mut rest) = self.split();
+        let theme = rest.theme;
         let outcome = widgets::list::search_row(
-            self.ui,
-            self.theme,
+            ui,
+            theme,
             (list, names),
             query,
             sort,
-            new.is_some(),
-            any_collapsed,
+            (new.is_some(), any_collapsed),
+            (buttons, |ui: &mut egui::Ui| {
+                end(&mut rest.at(ui, path.clone()));
+            }),
         );
         if outcome.changed {
             let path = self.child_path(Segment::Field("search"));
@@ -1754,6 +1844,7 @@ impl<'a> ShowCx<'a> {
                         rows: &shell_rows,
                         selected: selected.as_slice(),
                         follow: None,
+                        widths: None,
                     },
                     widgets::tree::ShellConfig {
                         allow_drag_and_drop: false,
@@ -2010,11 +2101,12 @@ impl<'a> ShowCx<'a> {
     /// its search field (focused when it appears), the rows the
     /// app derived, and the keys Sqyre decides (surfaces.md: Esc
     /// clears a typed query, then closes). `selected` is the
-    /// keyboard selection, adjusted here in place.
+    /// keyboard selection, adjusted here in place. While the menu of
+    /// the orders of `sort` is open, the keys are that menu's.
     pub fn palette(
         &mut self,
         path: &Path,
-        query: &mut String,
+        (query, sort): (&mut String, &mut dyn sqyre_domain::WireEnum),
         rows: &[PaletteRowView],
         selected: &mut usize,
         open_now: bool,
@@ -2023,9 +2115,12 @@ impl<'a> ShowCx<'a> {
         // clear the query first and keep the palette open. The
         // popup still shows this frame (forced open): skipping
         // a frame of showing would let it close itself.
-        let escape = self
-            .ui
-            .input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
+        let ctx = self.ui.ctx();
+        let id = self.ui.make_persistent_id(path);
+        let covered = crate::surface::menu_over(ctx, id);
+        // A button the keyboard is on is pressed with Enter.
+        let typing = ctx.text_edit_focused() || ctx.memory(|memory| memory.focused().is_none());
+        let escape = !covered && ctx.input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
         let mut escape_clear = false;
         if escape {
             if query.is_empty() {
@@ -2036,12 +2131,14 @@ impl<'a> ShowCx<'a> {
             escape_clear = true;
         }
         let mut outcome = PaletteOutcome::Open;
-        if let Some(step) = widgets::list::take_arrow(self.ui) {
+        let keys = !covered && typing;
+        if let Some(step) = keys.then(|| widgets::list::take_arrow(self.ui)).flatten() {
             *selected = widgets::list::stepped(Some(*selected), step, rows.len()).unwrap_or(0);
             outcome = PaletteOutcome::Moved;
-        } else if self
-            .ui
-            .input_mut(|i| take_key(&mut i.events, egui::Key::Enter))
+        } else if keys
+            && self
+                .ui
+                .input_mut(|i| take_key(&mut i.events, egui::Key::Enter))
         {
             if rows.is_empty() {
                 return PaletteOutcome::Open;
@@ -2056,7 +2153,6 @@ impl<'a> ShowCx<'a> {
             egui::vec2(width, 0.0),
         );
         let (ui, mut rest) = self.split();
-        let id = ui.make_persistent_id(path);
         let mut picked = None;
         let mut changed = false;
         let shown = crate::surface::Surface::context_menu(
@@ -2065,12 +2161,12 @@ impl<'a> ShowCx<'a> {
             open_now || escape_clear,
         )
         .show(ui, |ui| {
-            let (response, cleared) =
-                widgets::list::search_field(ui, rest.theme, "Search commands", query);
-            if open_now {
-                response.request_focus();
+            let field = widgets::list::search_field(ui, rest.theme, "commands", query, sort);
+            let editor = field.editor;
+            if open_now || field.sorted || ui.memory(|memory| memory.focused().is_none()) {
+                editor.request_focus();
             }
-            changed = response.changed() || cleared;
+            changed = editor.changed() || field.cleared || field.sorted;
             if rows.is_empty() {
                 rest.at(ui, path.clone()).empty_list(query, "No commands");
             } else {
@@ -2160,13 +2256,15 @@ impl<'a> ShowCx<'a> {
             ) {
                 outcome.clear_clicked = true;
             }
-            let name_response = ui.monospace(&name);
-            crate::surface::tip(
-                ui,
-                &name_response,
-                "Process and window title that must own focus for this \
-                         program's overlay buttons to show.",
-            );
+            let mark = widgets::problem_mark::problem_mark_width(ui, problem.as_ref());
+            let room = widgets::elide::room_before(ui, usize::from(!path.is_empty())) - mark;
+            let mono = egui::TextStyle::Monospace;
+            let (shown, cut) =
+                widgets::elide::elided_label(ui, &name, mono, room, egui::Label::new);
+            let help = "Process and window title that must own focus for this \
+                        program's overlay buttons to show.";
+            let whole = cut.then(|| format!("{name}\n\n"));
+            crate::surface::tip(ui, &shown, whole.unwrap_or_default() + help);
             if let Some(problem) = &problem {
                 widgets::problem_mark::problem_mark(ui, rest.theme, problem);
             }
@@ -2181,8 +2279,10 @@ impl<'a> ShowCx<'a> {
         });
         if let Some(picker) = picker {
             // Esc closes the picker (taken here, before the popup
-            // and any other surface sees it).
-            let mut open = !ui.input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
+            // and any other surface sees it),
+            // unless its sort menu is open over it.
+            let mut open = crate::surface::popup_open(ui.ctx())
+                || !ui.input_mut(|i| take_key(&mut i.events, egui::Key::Escape));
             let id = ui.make_persistent_id(row_path);
             crate::surface::Surface::form(id, &anchor, &mut open).show(ui, |ui| {
                 outcome.picked = window_options(ui, rest.textures, rest.theme, id, picker);
@@ -2452,7 +2552,7 @@ pub struct PaletteRowView {
 pub enum PaletteOutcome {
     /// The row at this index into the shown rows was picked.
     Picked(usize),
-    /// The search text changed: the app refilters its rows.
+    /// The search text or the order changed: the app refilters its rows.
     QueryChanged,
     /// Arrow keys moved the keyboard selection.
     Moved,

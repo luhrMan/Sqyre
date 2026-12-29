@@ -290,7 +290,7 @@ impl View for ShellRootView<'_> {
 }
 
 /// Why a button that changes the library stands disabled.
-const CHANGE_BLOCKED: &str = "A macro is running, or the library is read-only";
+pub(crate) const CHANGE_BLOCKED: &str = "A macro is running, or the library is read-only";
 
 /// The centre for a selected macro or program that does not load: why,
 /// and the Delete commanded at `path`.
@@ -343,7 +343,7 @@ fn draft_form(
 /// A command to run in a terminal, and the button that copies it.
 fn show_command(cx: &mut ShowCx<'_>, command: &str) {
     cx.horizontal(|cx| {
-        cx.text(command);
+        cx.row_text(command, 1, None);
         if cx.icon_button(ActionIconSpec::Glyph(glyph::COPY), "Copy command") {
             cx.copy_text(command);
         }

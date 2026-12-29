@@ -5,7 +5,7 @@ mod tests;
 
 use std::collections::HashSet;
 
-use sqyre_domain::{kind, EntityId};
+use sqyre_domain::{kind, EntityId, OwnSort};
 use sqyre_persist::Library;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
@@ -24,6 +24,8 @@ type FindAt = (usize, usize);
 #[derive(Default)]
 pub(crate) struct LogsWindow {
     following: Option<Following>,
+    /// The order of each group's lines, whichever action it follows.
+    sort: OwnSort,
     /// Each image's zoom, by its place in the log.
     zoom_states: Vec<ImageViewState>,
 }
@@ -133,6 +135,7 @@ impl LogsWindow {
         following.rows = build_log_rows(
             &entries,
             &following.query,
+            self.sort,
             &following.collapsed,
             following.pinned,
             following.hot_find(),
@@ -195,6 +198,7 @@ impl LogsWindow {
             rows: &following.rows,
             names: &following.names,
             query: &mut following.query,
+            sort: &mut self.sort,
             expanded_image: following.expanded,
             zoom_states: &mut self.zoom_states,
             hovered: &mut following.hovered,

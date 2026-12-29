@@ -88,8 +88,11 @@ impl View for MaskEditor<'_> {
             textures,
             self.zoom,
             [image.as_ref(), scrim.as_ref()],
-            box_size,
-            "Mask preview",
+            super::image_view::PreviewBox {
+                size: box_size,
+                edge: super::image_view::Edge::Checkered,
+                alt: "Mask preview",
+            },
             theme,
         );
     }

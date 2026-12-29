@@ -644,13 +644,14 @@ impl View for MatchCheckView<'_> {
         let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
         super::labeled(&response, egui::Role::Label, true, "Match check");
         let underlay = built.underlay.clone();
-        let content = super::image_view::paint_image(
+        let [content, _] = super::image_view::paint_image(
             ui.painter(),
             textures,
             theme,
             rect,
             [underlay.as_ref(), Some(&built.heatmap)],
             self.zoom,
+            super::image_view::Edge::Checkered,
         );
         let pen = Pen::new(ui.painter());
         let image_size = egui::vec2(

@@ -82,13 +82,12 @@ pub mod glyph {
     pub const CAMERA: &str = regular::CAMERA;
     pub const CROSSHAIR: &str = regular::CROSSHAIR;
     pub const PALETTE: &str = regular::PALETTE;
+    pub const EYEDROPPER: &str = regular::EYEDROPPER;
     pub const PAUSE: &str = regular::PAUSE;
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;
     pub const PLAY: &str = regular::PLAY;
     pub const PLUS: &str = regular::PLUS;
-    pub const SORT_ASCENDING: &str = regular::SORT_ASCENDING;
-    pub const SORT_DESCENDING: &str = regular::SORT_DESCENDING;
     pub const SPARKLE: &str = regular::SPARKLE;
     pub const NEWSPAPER: &str = regular::NEWSPAPER;
     pub const STOP: &str = regular::STOP;

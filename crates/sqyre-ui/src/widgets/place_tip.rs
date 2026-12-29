@@ -113,7 +113,14 @@ impl Pictured {
     /// Its picture, no larger than `max`, and its size or place in words.
     fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, max: egui::Vec2) {
         if let Some(tex) = self.whole_image() {
-            saved_image_row(ui, rest.textures, rest.theme, tex, max);
+            saved_image_row(
+                ui,
+                rest.textures,
+                rest.theme,
+                tex,
+                max,
+                ImageKind::Screen.edge(),
+            );
             return;
         }
         crate::layout::centred_row(ui, |ui| {
@@ -126,7 +133,7 @@ impl Pictured {
             let (canvas, response) = allocate_fitted(ui, size_of(shown), max);
             let look = self.look.as_ref();
             let screen = look.and_then(|look| look.picture.as_ref());
-            let (map, painter) =
+            let (map, painter, _) =
                 paint_close_up(ui, rest.textures, rest.theme, canvas, shown, *on, screen);
             if look.is_some_and(MonitorLook::under_way) {
                 // In the picture's corner, so the tooltip keeps its size.

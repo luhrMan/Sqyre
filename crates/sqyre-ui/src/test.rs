@@ -92,6 +92,21 @@ pub struct Harness<A: App> {
     inner: egui_kittest::Harness<'static, Fixture<A>>,
 }
 
+/// Whether a line of `galley` ends inside a word that a line `width` wide
+/// would hold.
+fn breaks_a_word(galley: &egui::Galley, width: f32) -> bool {
+    galley.rows.windows(2).any(|lines| {
+        let [line, next] = lines else { return false };
+        let (before, after) = (line.text(), next.text());
+        let part = |text: &str| text.chars().all(|letter| letter.is_alphanumeric());
+        let last = before.rsplit(' ').next().unwrap_or("");
+        let first = after.split(' ').next().unwrap_or("");
+        let first = first.trim_end_matches('\u{2026}');
+        let whole = !last.is_empty() && !first.is_empty() && part(last) && part(first);
+        !line.ends_with_newline && whole && line.size.x + next.size.x < width
+    })
+}
+
 impl<A: App> Harness<A> {
     pub fn new(app: A) -> Self {
         Self::with_size(app, [960.0, 640.0])
@@ -268,6 +283,17 @@ impl<A: App> Harness<A> {
             self.click_label(&title);
             self.run_steps(2);
         }
+    }
+
+    /// [`Self::open_advanced`] for every group that shows.
+    pub fn open_all_advanced(&mut self) {
+        let groups = self
+            .inner
+            .query_all_by_label_contains(crate::walk::ADVANCED);
+        for group in groups {
+            group.click_accesskit();
+        }
+        self.run_steps(3);
     }
 
     /// Click the largest node whose label contains `needle`
@@ -601,8 +627,7 @@ impl<A: App> Harness<A> {
     /// The rect of the text box labelled `label`, whose icon carries the
     /// same name.
     pub fn text_box_rect(&self, label: &str) -> [f32; 4] {
-        let role = egui::accesskit::Role::TextInput;
-        let rect = self.inner.get_by_role_and_label(role, label).rect();
+        let rect = self.rect_of(egui::Role::TextInput, label);
         [rect.min.x, rect.min.y, rect.max.x, rect.max.y]
     }
 
@@ -745,6 +770,200 @@ impl<A: App> Harness<A> {
             .collect()
     }
 
+    /// Those of [`Self::scrollbar_rects`] that scroll sideways.
+    pub fn sideways_scrollbar_rects(&self) -> Vec<[f32; 4]> {
+        let mut bars = self.scrollbar_rects();
+        bars.retain(|bar| bar[2] - bar[0] > bar[3] - bar[1]);
+        bars
+    }
+
+    /// Where the widget of `role` named exactly `label` stands.
+    pub(crate) fn rect_of(&self, role: egui::Role, label: &str) -> egui::Rect {
+        self.inner.get_by_role_and_label(role, label).rect()
+    }
+
+    /// The bordered pairs of the last frame, in drawing order.
+    pub(crate) fn pair_frames(&self) -> Vec<egui::Rect> {
+        let brand = sqyre_theme::Theme::brand();
+        let fill = crate::shell::to_egui_color(brand.palette().control);
+        let line = crate::shell::to_egui_color(brand.palette().accent_line);
+        let shapes = self.inner.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == fill && rect.stroke.color == line => {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The pairs of the fields `label` names, in the form's order.
+    pub(crate) fn field_pair_frames(&self, label: &str) -> Vec<egui::Rect> {
+        let role = egui::accesskit::Role::Label;
+        let icons = self.inner.query_all_by_role_and_label(role, label);
+        let frames = self.pair_frames();
+        icons
+            .filter_map(|icon| {
+                // Around the icon where the field shows it alone, else the
+                // next one on its line.
+                let centre = icon.rect().center();
+                let on_line = frames
+                    .iter()
+                    .copied()
+                    .filter(|frame| frame.y_range().contains(centre.y) && frame.right() > centre.x);
+                on_line.min_by(|a, b| a.left().total_cmp(&b.left()))
+            })
+            .collect()
+    }
+
+    /// The pair of the field `label` names, for a label the form
+    /// shows once.
+    pub(crate) fn field_pair_frame(&self, label: &str) -> Option<egui::Rect> {
+        match self.field_pair_frames(label)[..] {
+            [pair] => Some(pair),
+            _ => None,
+        }
+    }
+
+    /// Where the value of the field named `label` starts and ends, on its
+    /// line.
+    pub fn value_edges(&self, label: &str) -> [f32; 2] {
+        let pair = self.field_pair_frame(label);
+        let pair = pair.expect("one value beside the name");
+        [pair.left(), pair.right()]
+    }
+
+    /// How far into `pair` its text starts, if it holds any beside its
+    /// icons.
+    #[cfg(test)]
+    pub(crate) fn text_inset(&self, pair: egui::Rect) -> Option<f32> {
+        let texts = self.inner.output().shapes.iter();
+        let starts = texts.filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => {
+                let icon = |c: char| ('\u{e000}'..='\u{f8ff}').contains(&c);
+                let written = !text.galley.text().chars().all(icon);
+                let rect = text.galley.rect.translate(text.pos.to_vec2());
+                (written && pair.contains(rect.left_center())).then(|| rect.left() - pair.left())
+            }
+            _ => None,
+        });
+        starts.min_by(f32::total_cmp)
+    }
+
+    /// Where the one open surface of `order` stands: a popup's is the
+    /// foreground.
+    #[cfg(test)]
+    pub(crate) fn surface_rect(&self, order: egui::Order) -> egui::Rect {
+        let surface = self.inner.ctx.memory(|m| {
+            m.layer_ids()
+                .filter(|layer| layer.order == order)
+                .find_map(|layer| m.area_rect(layer.id))
+        });
+        surface.expect("the surface shows")
+    }
+
+    /// What the last frame's layout got wrong (`layout.md`): text or a
+    /// pair cut off at the side of what it stands in, a word broken that
+    /// fits a line, one text over another, a pair wider than a value gets,
+    /// and pairs closer than a gap.
+    /// Ask while no surface stands over the page.
+    pub fn layout_faults(&self) -> Vec<String> {
+        let mut faults = Vec::new();
+        let pairs = self.pair_frames();
+        // An editor scrolls its own text.
+        let role = egui::accesskit::Role::TextInput;
+        let editors: Vec<_> = self.inner.query_all_by_role(role).collect();
+        let editors: Vec<_> = editors.iter().map(|node| node.rect().expand(2.0)).collect();
+        let row = self.inner.ctx.global_style().spacing.interact_size.y;
+        let bars = self.sideways_scrollbar_rects().into_iter();
+        let bars: Vec<_> = bars
+            .map(|[left, top, right, bottom]| {
+                egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom))
+            })
+            .collect();
+        let mut texts: Vec<(egui::Rect, String)> = Vec::new();
+        for clipped in &self.inner.output().shapes {
+            let clip = clipped.clip_rect;
+            // A strip one row tall that scrolls sideways shows the rest
+            // when it is scrolled.
+            let scrolled = clip.height() < row * 2.0
+                && bars.iter().any(|bar| bar.expand(1.0).intersects(clip));
+            let leaves = |rect: egui::Rect| {
+                if scrolled {
+                    return false;
+                }
+                rect.left() < clip.left() - 1.0 || rect.right() > clip.right() + 1.0
+            };
+            match &clipped.shape {
+                egui::Shape::Rect(shape) if pairs.contains(&shape.rect) => {
+                    if shape.rect.intersects(clip) && leaves(shape.rect) {
+                        faults.push(format!("a pair at {:?} is cut off", shape.rect));
+                    }
+                }
+                egui::Shape::Text(text) => {
+                    let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
+                    let edited = editors.iter().any(|editor| editor.contains_rect(clip));
+                    if edited || !rect.is_positive() || !rect.intersects(clip) {
+                        continue;
+                    }
+                    let what = text.galley.text();
+                    if leaves(rect) {
+                        faults.push(format!("{what:?} at {rect:?} is cut off"));
+                    }
+                    if breaks_a_word(&text.galley, clip.width()) {
+                        faults.push(format!("{what:?} at {rect:?} breaks a word"));
+                    }
+                    // Each line by itself: a text may start after another.
+                    for row in &text.galley.rows {
+                        let line = row.visuals.mesh_bounds;
+                        let line = line.translate(row.pos.to_vec2() + text.pos.to_vec2());
+                        let line = line.intersect(clip).shrink(1.0);
+                        if !line.is_positive() {
+                            continue;
+                        }
+                        // The copies of a glyph that give it its edge are
+                        // one glyph.
+                        let edge = sqyre_theme::Line::Hairline.width() * 2.0 + 0.5;
+                        let one = |other: &egui::Rect, text: &str| {
+                            text == what && (line.center() - other.center()).abs().max_elem() < edge
+                        };
+                        let under = texts
+                            .iter()
+                            .filter(|(other, text)| line.intersects(*other) && !one(other, text));
+                        faults.extend(
+                            under.map(|(_, under)| {
+                                format!("{what:?} at {line:?} is over {under:?}")
+                            }),
+                        );
+                        texts.push((line, what.to_owned()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let style = self.inner.ctx.global_style();
+        // A pair is measured in a `Ui`, which a frame of its own has.
+        let mut widest = 0.0;
+        let measure = egui::Context::default();
+        measure.set_global_style(style.clone());
+        let mut measured = measure.run_ui(egui::RawInput::default(), |ui| {
+            widest = crate::widgets::pair_cap(ui, 1);
+        });
+        measured.textures_delta.clear();
+        let wide = pairs.iter().filter(|pair| pair.width() > widest + 1.0);
+        faults.extend(wide.map(|pair| format!("a pair at {pair:?} is too wide")));
+        let gap = style.spacing.item_spacing - egui::Vec2::splat(0.5);
+        for (index, pair) in pairs.iter().enumerate() {
+            let near = pair.expand2(gap);
+            let close = pairs[index + 1..]
+                .iter()
+                .filter(|other| near.intersects(**other));
+            faults.extend(close.map(|other| format!("pairs {pair:?} and {other:?} are too close")));
+        }
+        faults
+    }
+
     /// Keep the last frame as the audit scene `name` in `target/audit`,
     /// when asked to (`SQYRE_AUDIT=1`; rendering needs a GPU adapter).
     pub fn audit_shot(&mut self, name: &str) {
@@ -768,6 +987,7 @@ pub(crate) mod tests {
     use crate::path::Path;
     use crate::problem::Problems;
     use crate::view::{Frame, FrameCx, Rest, ShowCx, View};
+    use sqyre_domain::ListSort;
     use sqyre_theme::Theme;
 
     /// How often the shell polled the app and asked it for a frame.
@@ -1082,9 +1302,10 @@ pub(crate) mod tests {
                     place: None,
                 },
             ];
+            let mut sort = ListSort::default();
             let outcome = cx.palette(
                 &Path::named("palette"),
-                &mut self.query,
+                (&mut self.query, &mut sort),
                 &rows,
                 &mut self.selected,
                 self.open_now,
@@ -1719,6 +1940,8 @@ pub(crate) mod tests {
         framed: String,
         bare: String,
         several: Vec<String>,
+        /// What `several` has below its items.
+        variables: Vec<crate::RefOption>,
     }
 
     impl PickersRoot {
@@ -1744,16 +1967,22 @@ pub(crate) mod tests {
             if let Some(wire) = slot {
                 self.slot = wire;
             }
-            let framed = widgets::picker(ui, &mut rest, "Framed", &self.framed, &options);
+            let framed =
+                widgets::picker(ui, &mut rest, "Framed", &self.framed, &options, None, 0.0);
             if let Some(wire) = framed {
                 self.framed = wire;
             }
-            let bare = widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options);
+            let bare =
+                widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options, None, 0.0);
             if let Some(wire) = bare {
                 self.bare = wire;
             }
+            let several = widgets::Several {
+                items: &options,
+                variables: &self.variables,
+            };
             let held = |option: &RefOption| self.several.contains(&option.wire);
-            let picked = widgets::grid_picker(ui, &mut rest, "Several", &options, held);
+            let picked = widgets::grid_picker(ui, &mut rest, "Several", several, None, true, held);
             if let Some(option) = picked {
                 self.several.push(option.wire.clone());
             }
@@ -1766,9 +1995,59 @@ pub(crate) mod tests {
             framed: "barn".into(),
             bare: String::new(),
             several: Vec::new(),
+            variables: Vec::new(),
         }));
         harness.run_steps(3);
         harness
+    }
+
+    /// The variables below a grid's items are searched, sorted and stepped
+    /// to with them, each section in its place (`lists.md`).
+    #[test]
+    fn a_grids_variables_are_searched_sorted_and_reached_by_keyboard() {
+        let mut harness = pickers();
+        harness.open_picker("Several");
+        assert!(!harness.has_label("Variables"), "none are known");
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(2);
+        let variables = ["{count}", "{loot}"].map(|wire| crate::RefOption::new(wire, wire));
+        harness.state_mut().view.variables = variables.to_vec();
+        harness.open_picker("Several");
+        assert!(harness.has_label("Variables"));
+        let press = |harness: &mut Harness<_>, keys: &[TestKey]| {
+            for key in keys {
+                harness.press_test_key(*key);
+                harness.run_steps(2);
+            }
+        };
+        let (right, down, enter) = (TestKey::ArrowRight, TestKey::ArrowDown, TestKey::Enter);
+        press(
+            &mut harness,
+            &[right, enter, down, enter, down, enter, down, enter],
+        );
+        let picked = |harness: &mut Harness<TestApp<PickersRoot>>| {
+            std::mem::take(&mut harness.state_mut().view.several)
+        };
+        assert_eq!(picked(&mut harness), ["farm", "{count}", "{loot}", "barn"]);
+
+        // Z to A in each section.
+        harness.click_label("Sort Several: Own order");
+        harness.run_steps(3);
+        harness.click_label("Z to A");
+        harness.run_steps(3);
+        let top = |harness: &Harness<_>, name: &str| harness.label_rect(name).expect("shown");
+        assert!(top(&harness, "Field")[0] < top(&harness, "Barn")[0]);
+        let tops = ["Barn", "Variables", "{loot}", "{count}"].map(|name| top(&harness, name)[1]);
+        assert!(tops.is_sorted_by(|a, b| a < b), "{tops:?}");
+
+        harness.type_into_label("Search Several", "co");
+        harness.run_steps(2);
+        assert!(!harness.has_label("Barn") && !harness.has_label("{loot}"));
+        press(&mut harness, &[enter]);
+        assert_eq!(picked(&mut harness), ["{count}"]);
+        harness.type_into_label("Search Several", "zzz");
+        harness.run_steps(2);
+        assert!(!harness.has_label("Variables"), "nothing under it");
     }
 
     /// Every picker opens on its search, which has the keyboard, filters
@@ -1826,6 +2105,81 @@ pub(crate) mod tests {
         harness.press_test_key(TestKey::Enter);
         harness.run_steps(2);
         assert_eq!(harness.state().framed, "farm");
+    }
+
+    /// The sort menu stands over the picker's popup, and what it picks
+    /// lasts (`lists.md`).
+    #[test]
+    fn a_picker_sorts_and_its_keys_follow() {
+        for picker in ["Slot", "Framed", "Bare"] {
+            let mut harness = pickers();
+            harness.state_mut().framed = String::new();
+            harness.click_label(picker);
+            harness.run_steps(3);
+            let (search, own) = (
+                format!("Search {picker}"),
+                format!("Sort {picker}: Own order"),
+            );
+            harness.click_label(&own);
+            harness.run_steps(3);
+            assert!(harness.has_label("Z to A"), "{picker}: the menu");
+            harness.audit_shot(&format!("picker-sort-{picker}"));
+            harness.press_test_key(TestKey::Escape);
+            harness.run_steps(3);
+            assert!(!harness.has_label("Z to A"), "{picker}: Esc closes it");
+            assert!(harness.label_is_focused(&search), "{picker}: alone");
+            harness.click_label(&own);
+            harness.run_steps(3);
+            harness.click_label("Z to A");
+            harness.run_steps(3);
+            assert!(!harness.has_label("A to Z"), "{picker}: a pick closes it");
+            assert!(harness.label_is_focused(&search), "{picker}: alone");
+            let top = |harness: &Harness<TestApp<PickersRoot>>, name| {
+                harness.label_rects(name).last().expect("a row")[1]
+            };
+            assert!(top(&harness, "Field") < top(&harness, "Farm"), "{picker}");
+            assert!(top(&harness, "Farm") < top(&harness, "Barn"), "{picker}");
+            harness.press_test_key(TestKey::ArrowDown);
+            harness.run_steps(2);
+            harness.press_test_key(TestKey::Enter);
+            harness.run_steps(3);
+            let root = harness.state();
+            let picked = [&root.slot, &root.framed, &root.bare];
+            assert!(picked.into_iter().any(|wire| wire == "farm"), "{picker}");
+            harness.click_label(picker);
+            harness.run_steps(3);
+            let sorted = format!("Sort {picker}: Z to A");
+            assert!(harness.has_label(&sorted), "{picker}: it lasts");
+            harness.click_at([900.0, 600.0]);
+            harness.run_steps(3);
+            assert!(!harness.has_label(&search), "{picker}: a click closes it");
+        }
+    }
+
+    #[test]
+    fn action_types_sort_inside_their_categories() {
+        use sqyre_domain::{action_type_table, ActionCategory};
+        let mut harness = action_types([900.0, 1200.0]);
+        harness.click_label("Sort action types: Own order");
+        harness.run_steps(3);
+        harness.click_label("Z to A");
+        harness.run_steps(3);
+        let at = |label: &str| {
+            let rects = harness.label_rects(label);
+            let rect = rects.last().unwrap_or_else(|| panic!("{label} shows"));
+            (rect[1].round() as i32, rect[0].round() as i32)
+        };
+        let mut above = i32::MIN;
+        for category in ActionCategory::ALL {
+            let types = action_type_table().iter();
+            let types = types.filter(|meta| meta.category == *category);
+            let mut labels: Vec<_> = types.map(|meta| meta.label).collect();
+            labels.sort_by_key(|label| std::cmp::Reverse(label.to_lowercase()));
+            let places: Vec<_> = labels.iter().map(|label| at(label)).collect();
+            assert!(places.is_sorted(), "{labels:?} at {places:?}");
+            assert!(places[0].0 > above, "{category:?} keeps its place");
+            above = places[places.len() - 1].0;
+        }
     }
 
     /// The popup that adds an action, open until a type is picked.
@@ -1993,7 +2347,15 @@ pub(crate) mod tests {
 
     impl View for NamesRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.search_row("things", &self.names, None, &mut self.query, None, None);
+            let mut sort = ListSort::default();
+            cx.search_row(
+                "things",
+                &self.names,
+                None,
+                &mut self.query,
+                &mut sort,
+                None,
+            );
         }
     }
 
@@ -2090,26 +2452,16 @@ pub(crate) mod tests {
             let mut harness =
                 Harness::new(TestApp::new(LongRoot(long, LongText { clip_right: 0.0 })));
             harness.run_steps(8);
-            let ctx = &harness.inner.ctx;
             let bar = harness
                 .inner
                 .query_all_by_role(egui::accesskit::Role::ScrollBar)
                 .next()
                 .unwrap_or_else(|| panic!("{long:?} scrolls"))
                 .rect();
-            let floating = |order| {
-                ctx.memory(|m| {
-                    m.layer_ids()
-                        .filter(|layer| layer.order == order)
-                        .find_map(|layer| m.area_rect(layer.id))
-                        .expect("the surface shows")
-                        .right()
-                })
-            };
             let edge = match long {
                 LongIn::Place(_) => harness.state().1.clip_right,
-                LongIn::Window => floating(egui::Order::Middle),
-                LongIn::Popup => floating(egui::Order::Foreground),
+                LongIn::Window => harness.surface_rect(egui::Order::Middle).right(),
+                LongIn::Popup => harness.surface_rect(egui::Order::Foreground).right(),
             };
             // At most the container's own border between them.
             let gap = edge - bar.right();
@@ -2161,9 +2513,9 @@ pub(crate) mod tests {
         );
         harness.run_steps(8);
         let bar = harness
-            .scrollbar_rects()
+            .sideways_scrollbar_rects()
             .into_iter()
-            .find(|r| r[2] - r[0] > r[3] - r[1])
+            .next()
             .expect("the foot scrolls sideways");
         let gap = harness.state().clip_bottom - bar[3];
         assert!(
@@ -2193,10 +2545,10 @@ pub(crate) mod tests {
         }
     }
 
-    /// A popup holding a section's card hugs it, and follows its
-    /// entry box as the text in it grows and goes (`layout.md`).
+    /// A popup holding a section's card keeps one width whatever is typed
+    /// in it, its entry box filling the card (`layout.md`).
     #[test]
-    fn a_popup_is_as_wide_as_the_card_it_holds() {
+    fn a_popup_keeps_its_width_whatever_its_fields_hold() {
         let mut harness = Harness::new(TestApp::new(SectionPopupRoot {
             meta: sqyre_domain::MacroMeta::default(),
             section: "Grouping",
@@ -2204,50 +2556,29 @@ pub(crate) mod tests {
         }));
         // The popup's width, and its entry box's.
         let widths = |harness: &Harness<TestApp<SectionPopupRoot>>| {
-            let popup = harness.inner.ctx.memory(|m| {
-                m.layer_ids()
-                    .filter(|layer| layer.order == egui::Order::Foreground)
-                    .find_map(|layer| m.area_rect(layer.id))
-                    .expect("the popup shows")
-            });
-            let entry = harness
-                .inner
-                .query_all_by_role(egui::accesskit::Role::TextInput)
-                .next()
-                .expect("the entry box shows")
-                .rect();
+            let popup = harness.surface_rect(egui::Order::Foreground);
+            let entry = harness.rect_of(egui::Role::TextInput, "Tags");
             (popup.width(), entry.width())
         };
         harness.run_steps(4);
-        let (empty, empty_box) = widths(&harness);
+        let empty = widths(&harness);
         // The field's icon and separator, and the frames' padding.
-        let around = empty - empty_box;
-        assert!(
-            around < 80.0,
-            "slack around the box: {empty} vs {empty_box}"
-        );
+        assert!(empty.0 - empty.1 < 80.0, "slack around the box: {empty:?}");
 
         harness.type_into_text_box("Tags", "Game Inventory Slots");
-        harness.run_steps(4);
+        harness.run_steps(20);
         harness.audit_shot("section-popup");
-        let (long, long_box) = widths(&harness);
-        assert!(long_box > empty_box, "the box grew: {long_box}");
-        assert!(
-            (long - long_box - around).abs() < 1.0,
-            "{long} vs {long_box}"
-        );
-
+        assert_eq!(widths(&harness), empty, "typed");
         harness.press_test_key(TestKey::Enter);
         harness.run_steps(4);
-        harness.click_label("Remove Game Inventory Slots");
-        harness.run_steps(4);
-        assert_eq!(widths(&harness), (empty, empty_box), "it shrank back");
+        assert!(harness.has_label("Remove Game Inventory Slots"));
+        assert_eq!(widths(&harness), empty, "added");
     }
 
-    /// A popup's fields stand on columns too, the same ones frame
-    /// after frame (`layout.md`).
+    /// A popup's fields stand one below the other, as wide as each other,
+    /// and stay so frame after frame (`layout.md`).
     #[test]
-    fn a_popups_fields_keep_their_columns() {
+    fn a_popups_fields_fill_its_width() {
         let mut harness = Harness::new(TestApp::new(SectionPopupRoot {
             meta: sqyre_domain::MacroMeta::default(),
             section: "Delays",
@@ -2255,16 +2586,26 @@ pub(crate) mod tests {
         }));
         let pairs = |harness: &Harness<_>| {
             ["Global delay", "Keyboard delay", "Mouse delay"]
-                .map(|label| field_pair_frame(harness, label).expect(label))
+                .map(|label| harness.field_pair_frame(label).expect(label))
         };
         harness.run_steps(4);
         let first = pairs(&harness);
-        let [global, keyboard, mouse] = first;
-        assert_eq!(global.top(), keyboard.top(), "side by side: {first:?}");
-        assert_eq!(global.top(), mouse.top(), "side by side: {first:?}");
+        for two in first.windows(2) {
+            assert_eq!(two[0].x_range(), two[1].x_range(), "{first:?}");
+            assert!(two[0].bottom() < two[1].top(), "{first:?}");
+        }
+        let popup = harness.surface_rect(egui::Order::Foreground);
+        let sides = [
+            first[0].left() - popup.left(),
+            popup.right() - first[0].right(),
+        ];
+        assert!(
+            (sides[0] - sides[1]).abs() < 1.5,
+            "in the middle: {sides:?}"
+        );
         harness.run_steps(20);
         assert_eq!(pairs(&harness), first);
-        harness.audit_shot("section-popup-columns");
+        harness.audit_shot("section-popup-fields");
     }
 
     struct TooltipRoot;
@@ -2478,48 +2819,81 @@ pub(crate) mod tests {
             let has_else = action.has_else();
             let mut harness = Harness::new(TestApp::new(ActionForm(action)));
             harness.run_steps(2);
-            let names = field_pair_frames(&harness, "Name");
+            let names = harness.field_pair_frames("Name");
             assert_eq!(names.len(), usize::from(has_name), "{ty:?}: {names:?}");
             let Some(name) = names.first() else {
                 continue;
             };
             named.push(*ty);
-            for other in pair_frames(&harness) {
+            for other in harness.pair_frames() {
                 assert!(
                     other == *name || name.bottom() <= other.top(),
                     "{ty:?}: {other:?} is not under the name {name:?}"
                 );
             }
-            let disabled = field_pair_frame(&harness, "Disabled").expect("a Disabled field");
+            let disabled = harness
+                .field_pair_frame("Disabled")
+                .expect("a Disabled field");
             assert_eq!(name.left(), disabled.left(), "{ty:?}");
-            let add_else = field_pair_frame(&harness, "Add else");
+            let add_else = harness.field_pair_frame("Add else");
             assert_eq!(add_else.is_some(), has_else, "{ty:?}");
         }
         assert_eq!(named.len(), 8, "the actions that have a name: {named:?}");
     }
 
+    /// One value that has a form.
+    pub(crate) enum AForm {
+        Macro(sqyre_domain::MacroMeta),
+        Point(sqyre_domain::Point),
+        SearchArea(sqyre_domain::SearchArea),
+        Item(sqyre_domain::Item),
+        Mask(sqyre_domain::Mask),
+        OverlayButton(sqyre_domain::OverlayButton),
+        Action(sqyre_domain::ActionKind),
+    }
+
+    impl AForm {
+        /// The value, to show its form.
+        pub(crate) fn boxed(self) -> Box<dyn sqyre_domain::Visit> {
+            match self {
+                Self::Macro(value) => Box::new(value),
+                Self::Point(value) => Box::new(value),
+                Self::SearchArea(value) => Box::new(value),
+                Self::Item(value) => Box::new(value),
+                Self::Mask(value) => Box::new(value),
+                Self::OverlayButton(value) => Box::new(value),
+                Self::Action(value) => Box::new(value),
+            }
+        }
+    }
+
+    /// A blank form of every kind, by name.
+    pub(crate) fn every_form() -> Vec<(String, AForm)> {
+        use sqyre_domain::{ActionKind, ActionType};
+
+        let mut forms = vec![
+            ("Macro".into(), AForm::Macro(Default::default())),
+            ("Point".into(), AForm::Point(Default::default())),
+            ("Search area".into(), AForm::SearchArea(Default::default())),
+            ("Item".into(), AForm::Item(Default::default())),
+            ("Mask".into(), AForm::Mask(Default::default())),
+            (
+                "Overlay button".into(),
+                AForm::OverlayButton(Default::default()),
+            ),
+        ];
+        let actions = ActionType::ALL.iter();
+        forms.extend(actions.map(|ty| (format!("{ty:?}"), AForm::Action(ActionKind::blank(*ty)))));
+        forms
+    }
+
     /// Every small field of every form, showing the widest of its
     /// choices or its range's end.
     fn widest_forms() -> Vec<(String, Box<dyn sqyre_domain::Visit>)> {
-        use sqyre_domain::{ActionKind, ActionType, FieldMut, NumberMut};
+        use sqyre_domain::{FieldMut, NumberMut};
 
-        let mut forms: Vec<(String, Box<dyn sqyre_domain::Visit>)> = vec![
-            ("Macro".into(), Box::<sqyre_domain::MacroMeta>::default()),
-            ("Point".into(), Box::<sqyre_domain::Point>::default()),
-            (
-                "Search area".into(),
-                Box::<sqyre_domain::SearchArea>::default(),
-            ),
-            ("Item".into(), Box::<sqyre_domain::Item>::default()),
-            ("Mask".into(), Box::<sqyre_domain::Mask>::default()),
-            (
-                "Overlay button".into(),
-                Box::<sqyre_domain::OverlayButton>::default(),
-            ),
-        ];
-        for ty in ActionType::ALL {
-            forms.push((format!("{ty:?}"), Box::new(ActionKind::blank(*ty))));
-        }
+        let forms = every_form().into_iter();
+        let mut forms: Vec<_> = forms.map(|(name, form)| (name, form.boxed())).collect();
         for (_, form) in &mut forms {
             form.visit_mut(&mut |_, field| match field {
                 FieldMut::Enum(value) => {
@@ -2537,68 +2911,17 @@ pub(crate) mod tests {
         forms
     }
 
-    /// The frames of the fields' pairs drawn in the last frame.
-    fn pair_frames<A: App>(harness: &Harness<A>) -> Vec<egui::Rect> {
-        let palette = Theme::brand();
-        let fill = crate::shell::to_egui_color(palette.palette().control);
-        let line = crate::shell::to_egui_color(palette.palette().accent_line);
-        let shapes = harness.inner.output().shapes.iter();
-        shapes
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(rect) if rect.fill == fill && rect.stroke.color == line => {
-                    Some(rect.rect)
-                }
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// The pairs of the fields `label` names, in the form's order.
-    fn field_pair_frames<A: App>(harness: &Harness<A>, label: &str) -> Vec<egui::Rect> {
-        let role = egui::accesskit::Role::Label;
-        let icons = harness.inner.query_all_by_role_and_label(role, label);
-        let frames = pair_frames(harness);
-        icons
-            .filter_map(|icon| {
-                // Around the icon where the field shows it alone, else the
-                // next one on its line.
-                let centre = icon.rect().center();
-                let on_line = frames
-                    .iter()
-                    .copied()
-                    .filter(|frame| frame.y_range().contains(centre.y) && frame.right() > centre.x);
-                on_line.min_by(|a, b| a.left().total_cmp(&b.left()))
-            })
-            .collect()
-    }
-
-    /// The pair of the field `label` names, for a label the form
-    /// shows once.
-    fn field_pair_frame<A: App>(harness: &Harness<A>, label: &str) -> Option<egui::Rect> {
-        match field_pair_frames(harness, label)[..] {
-            [pair] => Some(pair),
-            _ => None,
-        }
-    }
-
-    /// From one form column's left edge to the next one's.
-    fn column_step() -> f32 {
-        let theme = Theme::brand();
-        sqyre_theme::Size::FieldColumn.points() + theme.space(sqyre_theme::Space::Sm)
-    }
-
-    /// In every form at every width, the fields that show their names
-    /// each have a line, with their values starting at one x; those shown
-    /// by icon alone start on columns. All stay in the panel, and no pair
-    /// reaches into another (`layout.md`).
+    /// In every form at every width, each value has a line of its own, all
+    /// share one left and one right edge, and lines are at least a gap apart
+    /// (`layout.md`).
     #[test]
-    fn a_forms_values_start_at_one_x_at_every_width() {
+    fn a_forms_values_share_their_edges_at_every_width() {
         use sqyre_domain::FieldKind;
 
         let mut checked = 0;
-        for width in [260.0, 600.0, 1200.0] {
+        for width in [200.0, 260.0, 320.0, 420.0, 600.0, 1200.0] {
             for (name, form) in widest_forms() {
-                let (mut named, mut by_icon) = (Vec::new(), Vec::new());
+                let mut fields: Vec<&'static str> = Vec::new();
                 form.visit(&mut |spec, _| {
                     let one_pair = !matches!(
                         spec.kind,
@@ -2611,59 +2934,48 @@ pub(crate) mod tests {
                             | FieldKind::Keys
                             | FieldKind::Refs(_)
                     );
-                    if one_pair {
-                        let fields = if spec.icon_only {
-                            &mut by_icon
-                        } else {
-                            &mut named
-                        };
-                        fields.push(spec.label);
-                    }
+                    fields.extend(one_pair.then_some(spec.label));
                 });
-                let mut harness = Harness::with_size(TestApp::new(AnyForm(form)), [width, 2000.0]);
+                let mut harness = Harness::with_size(TestApp::new(AnyForm(form)), [width, 2500.0]);
                 harness.run_steps(2);
                 harness.open_advanced();
-                let what = format!("{name} at {width}");
-                let pairs_of = |labels: &[&'static str]| -> Vec<(&'static str, egui::Rect)> {
-                    let found = labels
-                        .iter()
-                        .filter_map(|label| Some((*label, field_pair_frame(&harness, label)?)));
-                    found.collect()
-                };
-                let named = pairs_of(&named);
-                for (label, pair) in &named {
-                    let first = named[0].1;
-                    assert!(
-                        (pair.left() - first.left()).abs() < 1.0,
-                        "{what}: {label} starts at {pair:?}, not {first:?}"
-                    );
-                    checked += 1;
-                }
-                let by_icon = pairs_of(&by_icon);
-                for (label, pair) in &by_icon {
-                    let columns = (pair.left() - by_icon[0].1.left()) / column_step();
-                    assert!(
-                        (columns - columns.round()).abs() < 0.02,
-                        "{what}: {label} starts {columns} columns in"
-                    );
-                    checked += 1;
-                }
                 if name == "Overlay button" {
                     harness.audit_shot(&format!("form-overlay-button-{width}"));
                 }
-                let pairs = pair_frames(&harness);
-                for (index, pair) in pairs.iter().enumerate() {
-                    assert!(pair.right() <= width, "{what}: {pair:?} leaves the panel");
-                    for other in &pairs[index + 1..] {
-                        assert!(
-                            !pair.shrink(1.0).intersects(other.shrink(1.0)),
-                            "{what}: {pair:?} reaches into {other:?}"
-                        );
+                // Where every value stands. One under its name may be wider.
+                let mut edges: Option<egui::Rangef> = None;
+                // How far in the texts start.
+                let mut inset: Option<f32> = None;
+                let ticks = harness.inner.query_all_by_role(egui::Role::CheckBox);
+                let ticks: Vec<_> = ticks.map(|tick| tick.rect().center()).collect();
+                let mut lines: Vec<egui::Rangef> = Vec::new();
+                for label in fields {
+                    let what = format!("{name} at {width}: {label}");
+                    let Some(pair) = harness.field_pair_frame(label) else {
+                        continue;
+                    };
+                    let edges = edges.get_or_insert(pair.x_range());
+                    let off = (edges.min - pair.left()).abs();
+                    let off = off.max((edges.max - pair.right()).abs());
+                    assert!(off < 1.0, "{what}: {pair:?}, not {edges:?}");
+                    let line = pair.y_range();
+                    let shared = lines.iter().any(|other| other.intersects(line));
+                    assert!(!shared, "{what} has no line of its own");
+                    lines.push(line);
+                    // What is set by a tick starts after it.
+                    let ticked = ticks.iter().any(|tick| pair.contains(*tick));
+                    if let Some(found) = harness.text_inset(pair).filter(|_| !ticked) {
+                        let same = *inset.get_or_insert(found);
+                        let off = (found - same).abs();
+                        assert!(off < 0.6, "{what}: its text is {found} in, not {same}");
                     }
+                    checked += 1;
                 }
+                let faults = harness.layout_faults();
+                assert!(faults.is_empty(), "{name} at {width}: {faults:?}");
             }
         }
-        assert!(checked > 200, "the forms' pairs were found: {checked}");
+        assert!(checked > 400, "the forms' pairs were found: {checked}");
     }
 
     /// A colour's button opens a picker that writes what is pressed in
@@ -2683,11 +2995,11 @@ pub(crate) mod tests {
             harness.click_label(&button);
             harness.run_steps(4);
             assert_eq!(harness.state().view.value, value, "{label}: only opened");
-            let [left, _, _, bottom] = harness.label_rect(&button).expect("its button");
+            let picker = harness.surface_rect(egui::Order::Foreground);
             // Right of the middle of the square, and then the same place
             // again: the picker stays open.
             for _ in 0..2 {
-                harness.click_at([left + 180.0, bottom + 180.0]);
+                harness.click_at([picker.left() + 180.0, picker.top() + 180.0]);
                 harness.run_steps(2);
                 assert_ne!(harness.state().view.value, value, "{label}: picked");
             }
@@ -2768,10 +3080,9 @@ pub(crate) mod tests {
                 rects[11][1] == rects[0][1] || width - end < cell * 1.5,
                 "at {width}: the first row ends at {end}"
             );
-            let entry = harness.text_box_rect("Items by name");
-            let tags = harness.text_box_rect("Tags");
-            assert!(entry[0] > tags[0] + 10.0, "at {width}: under its picker");
-            assert!(entry[2] <= width, "at {width}: {entry:?}");
+            assert!(!harness.has_label("Items by name"), "no entry box");
+            let picker = harness.nth_picker("Items", 0).rect();
+            assert!(picker.right() <= width, "at {width}: {picker:?}");
         }
     }
 
@@ -2784,7 +3095,7 @@ pub(crate) mod tests {
             FieldRef::Nested(inner) => shown_names(inner, names),
             // A pair for each entry they hold, or their entries' forms.
             FieldRef::Keys(_) | FieldRef::Rows(_) | FieldRef::Keyed(_) | FieldRef::Action(_) => {}
-            _ => names.extend((!spec.icon_only).then_some(spec.label)),
+            _ => names.push(spec.label),
         });
     }
 
@@ -2803,17 +3114,16 @@ pub(crate) mod tests {
         if let Some(shot) = shot {
             harness.audit_shot(shot);
         }
-        let pairs = pair_frames(&harness);
+        let pairs = harness.pair_frames();
         assert!(pairs.iter().all(|pair| pair.right() <= width), "{pairs:?}");
-        names
-            .retain(|name| harness.has_label(name) && field_pair_frames(&harness, name).is_empty());
+        names.retain(|name| harness.has_label(name) && harness.field_pair_frames(name).is_empty());
         names
     }
 
-    /// In a panel a little narrower than it starts, every value but the one
-    /// too wide for it stands beside its name (`layout.md`).
+    /// In a panel a little narrower than it starts, every value stands
+    /// beside its name (`layout.md`).
     #[test]
-    fn only_a_value_too_wide_for_its_panel_stands_under_its_name() {
+    fn every_value_stands_beside_its_name_in_a_panel_as_it_starts() {
         let width = sqyre_theme::Size::FormPanel.points() - 10.0;
         let mut under = Vec::new();
         for (form_name, form) in widest_forms() {
@@ -2821,7 +3131,7 @@ pub(crate) mod tests {
             let names = values_under_names(form, width, shot);
             under.extend(names.into_iter().map(|name| (form_name.clone(), name)));
         }
-        assert_eq!(under, [("ImageSearch".to_owned(), "Method")]);
+        assert!(under.is_empty(), "{under:?}");
     }
 
     /// Where a value has no room beside its name it stands on the line
@@ -2891,13 +3201,13 @@ pub(crate) mod tests {
         }
     }
 
-    /// A Prompt's questions stand one below the other, and a question's
-    /// fields wrap where the panel has no room for them (`layout.md`).
+    /// A Prompt's questions stand one below the other, and so do the fields
+    /// of each, filling the entry beside its remove button (`layout.md`).
     #[test]
-    fn the_entries_of_a_rows_block_wrap_inside_the_panel() {
+    fn the_entries_of_a_rows_block_fill_the_panel() {
         use sqyre_domain::{ActionKind, Prompt, PromptQuestion};
 
-        for (width, lines) in [(200.0, 3), (260.0, 2), (1200.0, 1)] {
+        for width in [200.0, 260.0, 1200.0] {
             let questions = vec![PromptQuestion::default(); 3];
             let prompt = ActionKind::Prompt(Prompt {
                 questions,
@@ -2906,23 +3216,22 @@ pub(crate) mod tests {
             let mut harness = Harness::with_size(form_app(prompt), [width, 2000.0]);
             harness.run_steps(3);
             let fields =
-                ["Label", "Variable", "Ask for"].map(|label| field_pair_frames(&harness, label));
-            for pairs in &fields {
-                assert_eq!(pairs.len(), 3, "each question's pair is in the panel");
-            }
+                ["Label", "Variable", "Ask for"].map(|label| harness.field_pair_frames(label));
             let mut last = f32::NEG_INFINITY;
             for question in 0..3 {
-                let mut tops = Vec::new();
+                let remove = format!("Remove Questions {}", question + 1);
+                let remove = harness.rect_of(egui::Role::Button, &remove);
+                let first = fields[0][question];
+                let centres = (first.center().y - remove.center().y).abs();
+                assert!(centres < 1.0, "at {width}: {remove:?} beside {first:?}");
                 for pairs in &fields {
                     let pair = pairs[question];
-                    assert!(pair.right() <= width, "at {width}: {pair:?} leaves it");
-                    tops.push(pair.top());
+                    assert_eq!(pair.x_range(), first.x_range(), "at {width}");
+                    assert!(remove.right() < pair.left(), "at {width}: {pair:?}");
+                    assert!(width - pair.right() < 20.0, "at {width}: {pair:?}");
+                    assert!(pair.top() > last, "at {width}: {pair:?} under {last}");
+                    last = pair.bottom();
                 }
-                assert!(tops[0] > last, "at {width}: questions share a line");
-                assert!(tops.is_sorted(), "at {width}: out of order: {tops:?}");
-                last = tops[2];
-                tops.dedup();
-                assert_eq!(tops.len(), lines, "lines at {width}: {tops:?}");
             }
             harness.audit_shot(&format!("form-prompt-{width}"));
         }
@@ -2993,13 +3302,8 @@ pub(crate) mod tests {
             }
         }
 
-        let horizontal = |harness: &Harness<TestApp<FitRoot>>| {
-            harness
-                .scrollbar_rects()
-                .into_iter()
-                .filter(|r| r[2] - r[0] > r[3] - r[1])
-                .count()
-        };
+        let horizontal =
+            |harness: &Harness<TestApp<FitRoot>>| harness.sideways_scrollbar_rects().len();
 
         let mut fitting = Harness::new(TestApp::new(FitRoot { wide: false }));
         fitting.set_pixels_per_point(1.25);
@@ -3021,67 +3325,10 @@ pub(crate) mod tests {
         );
     }
 
-    /// A section's fields that show their icons alone fill the columns the panel has room
-    /// for, and stack where it has room for one (`layout.md`).
+    /// A problem mark takes its room at the right end of its field's pair
+    /// and moves no other (`layout.md`).
     #[test]
-    fn a_wider_panel_puts_more_small_fields_on_a_row() {
-        let fields = ["Left", "Top", "Right", "Bottom"];
-        for (width, rows) in [(200.0, 4), (260.0, 2), (600.0, 1)] {
-            let area = sqyre_domain::SearchArea::default();
-            let mut harness = Harness::with_size(form_app(area), [width, 2000.0]);
-            harness.run_steps(2);
-            let mut tops: Vec<i32> = fields
-                .iter()
-                .map(|label| field_pair_frame(&harness, label).expect(label).top() as i32)
-                .collect();
-            assert!(tops.is_sorted(), "the fields keep their order: {tops:?}");
-            tops.dedup();
-            assert_eq!(tops.len(), rows, "rows at {width}: {tops:?}");
-            let pairs = fields.map(|label| field_pair_frame(&harness, label).expect(label));
-            let gap = column_step() - sqyre_theme::Size::FieldColumn.points();
-            for pair in pairs
-                .windows(2)
-                .filter(|pair| pair[0].top() == pair[1].top())
-            {
-                assert!(
-                    (pair[1].left() - pair[0].right() - gap).abs() < 1.0,
-                    "a pair fills its columns: {pair:?}"
-                );
-            }
-            harness.audit_shot(&format!("form-columns-{width}"));
-        }
-    }
-
-    /// A field that gains a problem mark gives it room out of its own
-    /// columns, so the others stay where they are (`layout.md`).
-    #[test]
-    fn a_problem_mark_fits_in_its_fields_columns() {
-        let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
-        let mut app = form_app(sqyre_domain::SearchArea::default());
-        app.cx = FrameCx::new(problems.clone());
-        let mut harness = Harness::new(app);
-        harness.run_steps(3);
-        let pairs = |harness: &Harness<_>| {
-            ["Left", "Top"].map(|label| field_pair_frame(harness, label).expect(label))
-        };
-        let [clean, next] = pairs(&harness);
-        let field = Path::root().child(crate::path::Segment::Field("leftx"));
-        problems.lock().error(field, "bad left");
-        harness.run_steps(3);
-        let [marked, after] = pairs(&harness);
-        assert_eq!(after, next, "its neighbour stays");
-        assert!(marked.width() < clean.width(), "{marked:?} vs {clean:?}");
-        let mark = harness.label_rects("Error: bad left")[0];
-        assert!(
-            mark[0] >= marked.right() && mark[2] <= next.left(),
-            "the mark stands between them: {mark:?}"
-        );
-    }
-
-    /// A field that shows its name keeps its place and width with a
-    /// problem mark, which stands after its pair (`layout.md`).
-    #[test]
-    fn a_marked_number_keeps_its_width_and_moves_no_other() {
+    fn a_mark_takes_its_room_from_its_own_pair() {
         use sqyre_domain::{ActionKind, ActionType};
 
         let problems = std::sync::Arc::new(parking_lot::Mutex::new(Problems::new()));
@@ -3090,35 +3337,68 @@ pub(crate) mod tests {
         let mut harness = Harness::with_size(app, [600.0, 900.0]);
         harness.run_steps(3);
         let pairs = |harness: &Harness<_>| {
-            ["Tolerance", "Search area"].map(|label| field_pair_frame(harness, label).expect(label))
+            ["Tolerance", "Search area"].map(|label| harness.field_pair_frame(label).expect(label))
         };
         let clean = pairs(&harness);
         let field = Path::root().child(crate::path::Segment::Field("tolerance"));
         problems.lock().error(field, "bad tolerance");
         harness.run_steps(3);
-        assert_eq!(pairs(&harness), clean);
+        let marked = pairs(&harness);
+        assert_eq!(marked[1], clean[1], "its neighbour stays");
+        assert_eq!(marked[0].left(), clean[0].left());
         let mark = harness.label_rects("Error: bad tolerance")[0];
-        assert!(mark[0] >= clean[0].right(), "{mark:?}");
+        assert!(mark[0] >= marked[0].right(), "{mark:?}");
+        assert!((mark[2] - clean[0].right()).abs() < 1.0, "{mark:?}");
     }
 
-    /// Typing in a field moves none of the others, and its box stays
-    /// in its columns (`layout.md`).
+    /// A number starts at the left of its pair, and at the same place while
+    /// it is dragged and typed (`layout.md`).
+    #[test]
+    fn a_number_keeps_its_place_while_it_is_changed() {
+        let search = sqyre_domain::ActionKind::blank(sqyre_domain::ActionType::ImageSearch);
+        let mut harness = Harness::with_size(form_app(search), [600.0, 900.0]);
+        harness.run_steps(3);
+        let pair = harness.field_pair_frame("Tolerance").expect("its pair");
+        let shown = harness.text_inset(pair).expect("the number");
+        assert!(shown < 20.0, "it starts at the left: {shown}");
+        let at = [pair.left() + 60.0, pair.center().y];
+        harness.press(false, egui::TouchPhase::Start, at, 1);
+        for step in 1..4 {
+            let to = [at[0] - 8.0 * step as f32, at[1]];
+            harness.press(false, egui::TouchPhase::Move, to, 1);
+            harness.run_steps(1);
+            assert_eq!(harness.text_inset(pair), Some(shown), "dragged");
+            harness.audit_shot("form-number-dragged");
+        }
+        harness.press(false, egui::TouchPhase::End, at, 1);
+        harness.run_steps(2);
+        harness.click_at(at);
+        harness.run_steps(3);
+        let mut numbers = harness.inner.query_all_by_label("Tolerance");
+        assert!(numbers.any(|node| node.is_focused()), "it is typed in");
+        drop(numbers);
+        harness.audit_shot("form-number-typed");
+        let typed = harness.text_inset(pair).expect("the number");
+        assert!((typed - shown).abs() < 0.6, "typed: {typed}, not {shown}");
+    }
+
+    /// Typing in a field moves none of the others, and its box keeps its
+    /// width (`layout.md`).
     #[test]
     fn typing_in_a_small_field_moves_no_other() {
         let area = sqyre_domain::SearchArea::default();
         let mut harness = Harness::with_size(form_app(area), [600.0, 900.0]);
         harness.run_steps(3);
         let others = |harness: &Harness<_>| {
-            ["Top", "Right", "Bottom", "Rows", "Cols"].map(|label| field_pair_frame(harness, label))
+            ["Left", "Top", "Right", "Bottom", "Rows", "Cols"]
+                .map(|label| harness.field_pair_frame(label))
         };
         let before = others(&harness);
         assert!(before.iter().all(Option::is_some), "{before:?}");
         harness.type_into_text_box("Left", "{inventoryleft} + {column} * 48");
         harness.run_steps(3);
         assert_eq!(others(&harness), before);
-        let typed = field_pair_frame(&harness, "Left").expect("its pair");
-        assert!(typed.width() < column_step() * 5.0, "{typed:?}");
-        harness.audit_shot("form-columns-typed");
+        harness.audit_shot("form-field-typed");
     }
 
     /// Every action's and every saved entity's fields have icons
@@ -3168,8 +3448,8 @@ pub(crate) mod tests {
 
     struct SearchRoot {
         query: String,
-        sort: crate::SortDir,
-        persisted: Option<crate::SortDir>,
+        sort: ListSort,
+        persisted: Option<ListSort>,
         saved_queries: Vec<String>,
     }
 
@@ -3180,7 +3460,7 @@ pub(crate) mod tests {
                 &[],
                 Some(Command::New),
                 &mut self.query,
-                Some(&mut self.sort),
+                &mut self.sort,
                 None,
             );
         }
@@ -3189,7 +3469,7 @@ pub(crate) mod tests {
     /// A search row whose sort choice persists the way settings
     /// will: it is saved when the search row reports a change,
     /// and a fresh app loads it back.
-    fn search_app(persisted: Option<crate::SortDir>) -> TestApp<SearchRoot> {
+    fn search_app(persisted: Option<ListSort>) -> TestApp<SearchRoot> {
         TestApp::new(SearchRoot {
             query: String::new(),
             sort: persisted.unwrap_or_default(),
@@ -3209,12 +3489,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn search_row_sorts_queries_and_saves_the_choice() {
+    fn a_search_sorts_from_its_magnifier() {
         let mut harness = Harness::new(search_app(None));
         harness.run_steps(2);
         assert!(harness.has_label("Search things"), "search field renders");
         assert!(
-            harness.has_label("Sorted things A to Z"),
+            harness.has_label("Sort things: A to Z"),
             "sort starts A to Z"
         );
         assert!(
@@ -3223,15 +3503,22 @@ pub(crate) mod tests {
         );
         harness.audit_shot("search-row");
 
-        harness.click_label("Sorted things A to Z");
-        harness.run_steps(2);
-        assert_eq!(harness.state().sort, crate::SortDir::Descending);
+        let field = harness.label_rect("Search things");
+        harness.click_label("Sort things: A to Z");
+        harness.run_steps(3);
+        assert!(harness.has_label("A to Z"));
+        harness.audit_shot("sort-menu");
+        harness.click_label("Z to A");
+        harness.run_steps(3);
+        assert!(!harness.has_label("A to Z"), "a pick closes the menu");
+        assert_eq!(harness.label_rect("Search things"), field, "no resize");
+        assert_eq!(harness.state().sort, ListSort::Descending);
         assert_eq!(
             harness.state().persisted,
-            Some(crate::SortDir::Descending),
-            "the toggle saved the choice (as settings will)"
+            Some(ListSort::Descending),
+            "the pick saved the choice (as settings will)"
         );
-        assert!(harness.has_label("Sorted things Z to A"));
+        assert!(harness.has_label("Sort things: Z to A"));
 
         harness.type_into_label("Search things", "ab");
         harness.run_steps(2);
@@ -3286,9 +3573,27 @@ pub(crate) mod tests {
         let mut restarted = Harness::new(search_app(saved));
         restarted.run_steps(1);
         assert!(
-            restarted.has_label("Sorted things Z to A"),
+            restarted.has_label("Sort things: Z to A"),
             "the choice survived"
         );
+    }
+
+    #[test]
+    fn a_sort_is_picked_by_keyboard() {
+        let mut harness = Harness::new(search_app(None));
+        harness.run_steps(2);
+        harness.focus_label("Sort things: A to Z");
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert!(harness.has_label("Z to A"), "Enter opens it");
+        for _ in 0..2 {
+            harness.press_test_key(TestKey::ArrowDown);
+            harness.run_steps(2);
+        }
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert_eq!(harness.state().sort, ListSort::Descending);
+        assert!(harness.label_is_focused("Sort things: Z to A"));
     }
 
     /// The search field is one bordered pair (`layout.md`): its
@@ -3365,15 +3670,15 @@ pub(crate) mod tests {
             .label_rect("Search things")
             .expect("the search field renders");
         let sort = harness
-            .label_rect("Sorted things A to Z")
-            .expect("the sort button renders");
+            .label_rect("Sort things: A to Z")
+            .expect("the magnifier renders");
         harness.run_steps(8);
         let later = harness
             .label_rect("Search things")
             .expect("the search field still renders");
         let sort_later = harness
-            .label_rect("Sorted things A to Z")
-            .expect("the sort button still renders");
+            .label_rect("Sort things: A to Z")
+            .expect("the magnifier still renders");
         assert_eq!(
             (early[1], early[3] - early[1]),
             (later[1], later[3] - later[1]),
@@ -3391,6 +3696,21 @@ pub(crate) mod tests {
             later[1] < 24.0,
             "the search row sits at the panel top: {later:?}"
         );
+    }
+
+    /// In a panel too narrow for a search field and its list's actions the
+    /// actions stand under the field, inside the panel (`layout.md`).
+    #[test]
+    fn a_search_rows_buttons_drop_under_it_in_a_narrow_panel() {
+        for (width, dropped) in [(100.0, true), (400.0, false)] {
+            let mut harness = Harness::with_size(search_app(None), [width, 300.0]);
+            harness.run_steps(3);
+            let field = harness.pair_frames()[0];
+            assert!(field.right() <= width + 1.0, "at {width}: {field:?}");
+            let new = harness.label_rect("New things").expect("its New");
+            assert!(new[2] <= width + 1.0, "at {width}: {new:?}");
+            assert_eq!(new[1] >= field.bottom(), dropped, "at {width}");
+        }
     }
 
     /// Form rows align on the field pair (`layout.md`):
@@ -3439,19 +3759,23 @@ pub(crate) mod tests {
     fn a_separator_stands_between_a_pairs_icon_and_its_editor() {
         let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
 
-        let mut form = Harness::new(form_app(sqyre_domain::SearchArea::default()));
+        let prompt = sqyre_domain::Prompt {
+            questions: vec![Default::default()],
+            ..Default::default()
+        };
+        let mut form = Harness::new(form_app(sqyre_domain::ActionKind::Prompt(prompt)));
         form.run_steps(2);
         let icon = form
             .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::Label, "Left")
+            .query_all_by_role_and_label(egui::accesskit::Role::Label, "Label")
             .next()
-            .expect("the Left icon renders")
+            .expect("the Label icon renders")
             .rect();
         let entry = form
             .inner
-            .query_all_by_role_and_label(egui::accesskit::Role::TextInput, "Left")
+            .query_all_by_role_and_label(egui::accesskit::Role::TextInput, "Label")
             .next()
-            .expect("the Left entry renders")
+            .expect("the Label entry renders")
             .rect();
         let entry = [entry.min.x, entry.min.y, entry.max.x, entry.max.y];
         let lines = form.lines_across(entry);
@@ -3670,7 +3994,8 @@ pub(crate) mod tests {
             let mark = self.mark.as_ref();
             cx.marked_row(mark, |cx| cx.selectable_row(&"Long row ".repeat(40), false));
             let theme = cx.theme();
-            crate::widgets::form_pair_frame(cx.ui(), theme, mark, |ui| {
+            let width = cx.ui().available_width();
+            crate::widgets::form_pair_frame(cx.ui(), theme, width, mark, |ui| {
                 crate::widgets::singleline_bounded_frameless(ui, "Entry", &mut self.text, 0.0)
             });
         }
@@ -3818,8 +4143,11 @@ pub(crate) mod tests {
                 textures,
                 &mut self.state,
                 &self.bytes,
-                egui::vec2(200.0, 150.0),
-                "Preview",
+                crate::widgets::image_view::PreviewBox {
+                    size: egui::vec2(200.0, 150.0),
+                    edge: crate::widgets::image_view::Edge::Checkered,
+                    alt: "Preview",
+                },
                 theme,
             );
         }
@@ -3838,6 +4166,16 @@ pub(crate) mod tests {
         // image_view.rs (the harness input plumbing does not carry
         // a synthetic wheel through); here the widget renders.
         harness.audit_shot("image-view");
+
+        // A white picture, whole and then zoomed past its box: the ring
+        // round each is there to be looked at.
+        let white = png_bytes(32, 32, &[255u8; 32 * 32 * 4]);
+        harness.state_mut().bytes = white;
+        harness.run_steps(2);
+        harness.audit_shot("image-view-ring");
+        harness.state_mut().state.zoom = 8.0;
+        harness.run_steps(2);
+        harness.audit_shot("image-view-ring-zoomed");
     }
 
     struct MatchCheckRoot {
@@ -4165,6 +4503,68 @@ pub(crate) mod tests {
         (harness, rect)
     }
 
+    /// The middle of the refresh button, which lies over the top right
+    /// corner of the preview `canvas`.
+    fn refresh_over<A: App>(harness: &Harness<A>, canvas: [f32; 4]) -> egui::Pos2 {
+        let [left, top, right, bottom] = harness
+            .label_rect("Look at the screen again")
+            .expect("the refresh button");
+        let [canvas_left, canvas_top, canvas_right, canvas_bottom] = canvas;
+        assert!(left > (canvas_left + canvas_right) / 2.0, "at the right");
+        assert!(right <= canvas_right, "inside the picture");
+        assert!(top >= canvas_top, "inside the picture");
+        assert!(bottom < (canvas_top + canvas_bottom) / 2.0, "at the top");
+        egui::pos2((left + right) / 2.0, (top + bottom) / 2.0)
+    }
+
+    /// Whether a box is filled or framed where the refresh button is.
+    fn refresh_has_chrome<A: App>(harness: &Harness<A>) -> bool {
+        let [left, top, right, bottom] = harness
+            .label_rect("Look at the screen again")
+            .expect("the refresh button");
+        let button = egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom));
+        let shapes = harness.inner.output().shapes.iter();
+        shapes
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some(rect.rect),
+                _ => None,
+            })
+            .any(|rect| button.expand(2.0).contains_rect(rect))
+    }
+
+    /// The refresh button takes the pointer from the canvas under it: a
+    /// click looks again and a drag does nothing (`layout.md`).
+    #[test]
+    fn the_refresh_button_lies_over_the_preview_and_takes_the_pointer() {
+        let first = sqyre_domain::MonitorSlot::FIRST;
+        let looked = Intent::Look(first);
+        // The area covers the corner the button is in.
+        let (mut harness, canvas) = area_harness((20, 0, 200, 90), (200, 100));
+        let looks = vec![(first, patterned_look((200, 100)))];
+        harness.state_mut().cx.set_monitor_looks(looks);
+        harness.run_steps(2);
+        let area = harness.state().area.clone();
+        let button = refresh_over(&harness, canvas);
+        assert!(!refresh_has_chrome(&harness), "bare at rest");
+        harness.hover_label("Look at the screen again");
+        harness.run_steps(2);
+        assert!(!refresh_has_chrome(&harness), "bare when hovered");
+        harness.audit_shot("refresh-overlay-hovered");
+        pointer_drag(&mut harness, button, button);
+        assert!(harness.state().intents.contains(&looked));
+        pointer_drag(&mut harness, button, button + egui::vec2(-60.0, 20.0));
+        assert_eq!(harness.state().area, area, "nothing moved");
+
+        let (mut harness, canvas) = point_harness((10, 10), (200, 100));
+        let button = refresh_over(&harness, canvas);
+        pointer_drag(&mut harness, button, button);
+        assert!(harness.state().intents.contains(&looked));
+        pointer_drag(&mut harness, button, button + egui::vec2(-60.0, 20.0));
+        let point = &harness.state().point;
+        assert_eq!(point.x, sqyre_domain::ScalarValue::Int(10), "not placed");
+        harness.audit_shot("refresh-overlay-point");
+    }
+
     /// What names a place, each in its own kind of widget.
     struct PlacesRoot {
         options: Vec<crate::RefOption>,
@@ -4178,7 +4578,7 @@ pub(crate) mod tests {
             for option in &self.options {
                 crate::widgets::combo::option_row(ui, &mut rest, option, false);
             }
-            cx.place_text("Member", self.options[0].place.as_ref());
+            cx.row_text("Member", 0, self.options[0].place.as_ref());
             cx.form(&mut self.action);
             cx.tree_view(&self.rows, &[], &Default::default(), None);
         }
@@ -4823,6 +5223,36 @@ pub(crate) mod tests {
         }
     }
 
+    /// The pin that picks cells on the desktop lies over the cells
+    /// preview, left of its refresh button (`layout.md`).
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    fn the_cells_pin_lies_over_the_preview_left_of_refresh() {
+        let (mut harness, _) = cells_harness(None);
+        assert!(!harness.has_label("Pick cells on screen"), "no preview yet");
+        harness.click_label("Cells grid");
+        harness.run_steps(2);
+        let canvas = harness
+            .label_rect("Cell selection canvas")
+            .expect("the preview");
+        let pin = harness.label_rect("Pick cells on screen").expect("the pin");
+        let again = harness
+            .label_rect("Look at the screen again")
+            .expect("refresh");
+        assert_eq!(pin[2], again[0], "beside it");
+        assert_eq!((pin[1], pin[3]), (again[1], again[3]));
+        assert!(pin[0] >= canvas[0] && again[2] <= canvas[2] && pin[1] >= canvas[1]);
+        let before = selected_cells(&harness);
+        let at = egui::pos2((pin[0] + pin[2]) / 2.0, (pin[1] + pin[3]) / 2.0);
+        pointer_drag(&mut harness, at, at);
+        assert!(harness.state().intents.iter().any(|intent| {
+            matches!(intent, Intent::Edited(path)
+                if path.segments().last() == Some(&crate::Segment::Field("pick-cells")))
+        }));
+        assert_eq!(selected_cells(&harness), before, "no cell picked");
+        harness.audit_shot("cells-pin-overlay");
+    }
+
     #[test]
     fn tooltip_surface_shows_on_hover() {
         let mut harness = Harness::new(TestApp::new(TooltipRoot));
@@ -4965,21 +5395,14 @@ pub(crate) mod tests {
     struct SlashRoot {
         name: String,
         query: String,
-        sort: crate::SortDir,
+        sort: ListSort,
     }
 
     impl View for SlashRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.text_edit("Name", "", &mut self.name, false);
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
-            cx.search_row(
-                "things",
-                &[],
-                None,
-                &mut self.query,
-                Some(&mut self.sort),
-                None,
-            );
+            cx.search_row("things", &[], None, &mut self.query, &mut self.sort, None);
         }
     }
 
@@ -5215,7 +5638,8 @@ pub(crate) mod tests {
     impl View for HintRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let (ui, Rest { theme, .. }) = cx.split();
-            crate::widgets::list::search_field(ui, theme, "Search things", &mut self.query);
+            let mut sort = ListSort::default();
+            crate::widgets::list::search_field(ui, theme, "things", &mut self.query, &mut sort);
         }
     }
 
@@ -5515,12 +5939,6 @@ pub(crate) mod tests {
                 "{what} left the hotkey row centre: {rect:?} vs {pair:?}"
             );
         };
-        on_centre(
-            harness
-                .label_rect("Record Hotkey")
-                .expect("Record Hotkey renders"),
-            "Record Hotkey",
-        );
         let picker = harness
             .inner
             .query_all_by_role_and_label(egui::accesskit::Role::ComboBox, "Hotkey")
@@ -5531,6 +5949,74 @@ pub(crate) mod tests {
             [picker.min.x, picker.min.y, picker.max.x, picker.max.y],
             "the add picker",
         );
+    }
+
+    /// A key's picker records it, from the circle where another picker has
+    /// its `+` (`fields.md`).
+    #[test]
+    fn a_key_is_recorded_from_its_picker() {
+        use sqyre_domain::{Key, MacroMeta, Press, PressInput, PressState};
+
+        fn record<T: sqyre_domain::Visit>(value: T, label: &str) {
+            let mut harness = Harness::with_size(form_app(value), [500.0, 500.0]);
+            harness.run_steps(3);
+            let record = format!("Record {label}");
+            assert!(!harness.has_label(&record), "{label}: none beside it");
+            harness.open_picker(label);
+            harness.audit_shot(&format!("picker-record-{label}"));
+            let search = harness.text_box_rect(&format!("Search {label}"));
+            let circle = harness.label_rect(&record).expect("in the picker");
+            assert!(circle[0] >= search[2], "{label}: right of the search");
+            harness.click_label(&record);
+            harness.run_steps(3);
+            assert!(!harness.has_label(&record), "{label}: it closed");
+            let asked = harness.state().intents.iter().filter(|intent| {
+                matches!(intent, Intent::Edited(path)
+                    if path.segments().last() == Some(&crate::Segment::Field("record")))
+            });
+            assert_eq!(asked.count(), 1, "{label}: asked to record");
+        }
+
+        let hotkey = vec![Key::Ctrl, Key::Shift, Key::A];
+        record(
+            MacroMeta {
+                hotkey,
+                ..MacroMeta::default()
+            },
+            "Hotkey",
+        );
+        let press = Press::new(PressInput::Key(Key::A), PressState::Tap);
+        record(press, "Key");
+    }
+
+    /// A colour is sampled off the screen from its picker, where that is
+    /// offered (`fields.md`).
+    #[test]
+    fn a_colour_is_sampled_from_its_picker() {
+        let find = sqyre_domain::FindPixel::default();
+        let mut harness = Harness::with_size(form_app(find), [900.0, 900.0]);
+        harness.run_steps(3);
+        let sample = "Sample Target color on screen";
+        assert!(!harness.has_label(sample), "none beside the field");
+        harness.click_label("Pick Target color");
+        harness.run_steps(4);
+        harness.audit_shot("color-picker-dropper");
+        harness.click_label(sample);
+        harness.run_steps(3);
+        assert!(!harness.has_label(sample), "the picker closed");
+        let asked = harness.state().intents.iter().filter(|intent| {
+            matches!(intent, Intent::Edited(path)
+                if path.segments().last() == Some(&crate::Segment::Field("pick-screen")))
+        });
+        assert_eq!(asked.count(), 1, "asked to sample");
+
+        let button = sqyre_domain::OverlayButton::default();
+        let mut harness = Harness::with_size(form_app(button), [900.0, 1600.0]);
+        harness.run_steps(3);
+        harness.open_advanced();
+        harness.click_label("Pick Border color");
+        harness.run_steps(4);
+        assert!(!harness.has_label_contains("Sample "), "no dropper there");
     }
 
     /// A key is plain text in a pair only as wide as its name and
