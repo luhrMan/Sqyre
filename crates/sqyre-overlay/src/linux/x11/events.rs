@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::popup_menu::MenuEvent;
+use sqyre_domain::LogType;
 
 pub(super) fn drain_x_events(state: &mut HostState) -> bool {
     let mut saw_pointer = false;
@@ -157,15 +158,19 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 let id = button_id_for_event_win(state, win)
                     .or_else(|| button_id_at_root(state, root_x, root_y));
                 if let Some(id) = id {
-                    note(&format!(
-                        "overlay-x11: ButtonPress-context id={id} at {root_x},{root_y}"
-                    ));
+                    note(
+                        LogType::OverlayButtons,
+                        &format!("overlay-x11: ButtonPress-context id={id} at {root_x},{root_y}"),
+                    );
                     mark_site(&format!("overlay:btn3-context:{id}"));
                     open_overlay_context_menu(state, &id, root_x, root_y);
                 } else {
-                    note(&format!(
-                        "overlay-x11: ButtonPress-context miss win={win} at {root_x},{root_y}"
-                    ));
+                    note(
+                        LogType::OverlayButtons,
+                        &format!(
+                            "overlay-x11: ButtonPress-context miss win={win} at {root_x},{root_y}"
+                        ),
+                    );
                 }
                 continue;
             }
@@ -183,7 +188,10 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                         open.menu.press_local(x, y)
                     }
                     Some(_) => {
-                        note("overlay-x11: menu dismiss (other win)");
+                        note(
+                            LogType::OverlayButtons,
+                            "overlay-x11: menu dismiss (other win)",
+                        );
                         mark_site("overlay:menu:dismiss=other_win");
                         MenuEvent::Close(None)
                     }
@@ -235,7 +243,7 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                     // Release is detected by poll_relocate_pointer (ungrabbed).
                     continue;
                 }
-                note("overlay-x11: relocate-release");
+                note(LogType::OverlayMoving, "overlay-x11: relocate-release");
                 mark_site("overlay-x11:relocate-release");
                 commit_drag(state);
                 continue;

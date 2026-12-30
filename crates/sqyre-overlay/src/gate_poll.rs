@@ -18,6 +18,7 @@
 
 use crate::focus_gate::{button_is_focus_gated, program_owns_focus};
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use sqyre_domain::{
     kind, variant_name, EntityName, Mask, MatchMethod, NameKey, Percent, PlaneFlip,
 };
@@ -251,7 +252,10 @@ impl GatePoller {
             .ok();
         *slot = join.map(Some).unwrap_or(None);
         if slot.is_none() {
-            note("overlay-gate: worker spawn failed");
+            note(
+                LogType::OverlayVisibility.failed(),
+                "overlay-gate: worker spawn failed",
+            );
         }
     }
 
@@ -274,8 +278,15 @@ impl GatePoller {
                 let mut map = self.found_map.lock();
                 if !map.is_empty() {
                     map.clear();
-                    note("overlay-gate: paused (run active), found map cleared");
-                    event_log("SQYRE_OVERLAY", &[("gate", "paused_cleared")]);
+                    note(
+                        LogType::OverlayVisibility,
+                        "overlay-gate: paused (run active), found map cleared",
+                    );
+                    event_log(
+                        LogType::OverlayVisibility,
+                        "SQYRE_OVERLAY",
+                        &[("gate", "paused_cleared")],
+                    );
                 }
             }
             return Duration::from_millis(50);
@@ -310,9 +321,16 @@ impl GatePoller {
         let prev = self.found_map.lock().insert(watch.id.clone(), found);
         if prev != Some(found) {
             let tag = if found { "found" } else { "miss" };
-            note(&format!("overlay-gate: {tag} id={}", watch.id));
+            note(
+                LogType::OverlayVisibility,
+                &format!("overlay-gate: {tag} id={}", watch.id),
+            );
             mark_site(&format!("overlay-gate:{tag}:{}", watch.id));
-            event_log("SQYRE_OVERLAY", &[("gate", tag), ("id", watch.id.as_str())]);
+            event_log(
+                LogType::OverlayVisibility,
+                "SQYRE_OVERLAY",
+                &[("gate", tag), ("id", watch.id.as_str())],
+            );
         }
         next_wait(&rows, &state.last_poll, now)
     }
@@ -331,7 +349,10 @@ impl GatePoller {
         let capture = match capture {
             Ok(c) => c,
             Err(e) => {
-                note(&format!("overlay-gate: capture id={}: {e}", watch.id));
+                note(
+                    LogType::OverlayVisibility.failed(),
+                    &format!("overlay-gate: capture id={}: {e}", watch.id),
+                );
                 return false;
             }
         };
@@ -367,10 +388,10 @@ impl GatePoller {
                 match self.search.search(&input) {
                     Ok(out) if !out.hits.is_empty() => return true,
                     Ok(_) => {}
-                    Err(e) => note(&format!(
-                        "overlay-gate: search {} failed: {e}",
-                        path.display()
-                    )),
+                    Err(e) => note(
+                        LogType::OverlayVisibility.failed(),
+                        &format!("overlay-gate: search {} failed: {e}", path.display()),
+                    ),
                 }
             }
         }

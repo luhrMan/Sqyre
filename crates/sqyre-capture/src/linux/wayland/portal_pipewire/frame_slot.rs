@@ -5,6 +5,7 @@ use crate::error::CaptureError;
 use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::DesktopRect;
 use std::sync::atomic::Ordering;
@@ -72,6 +73,7 @@ pub(super) fn release_slot_cache(slot: &mut FrameSlot) {
     shrink_cpu_frame_cache(&mut slot.cache);
     if before > 0 {
         cap_log(
+            LogType::CaptureWaits,
             "PORTAL",
             "cache",
             &format!("release_kib={} gen={gen}", before / 1024),
@@ -163,6 +165,7 @@ pub(super) fn note_starved_kick(slot: &mut FrameSlot, dest: DesktopRect) {
         1
     };
     cap_log(
+        LogType::CaptureWaits,
         "PORTAL",
         "wait",
         &format!(

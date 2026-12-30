@@ -5,6 +5,7 @@
 
 use crate::host_common::{HostQueues, OverlayButtonSpec, WakeFn};
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
@@ -192,10 +193,10 @@ impl HostHandle {
         self.send(HostCmd::Shutdown);
         if let Some(join) = self.join.lock().take() {
             if sqyre_ports::diag::process_exiting() {
-                sqyre_ports::diag::note(&format!(
-                    "overlay-{}: shutdown abandon join",
-                    self.backend.tag()
-                ));
+                sqyre_ports::diag::note(
+                    LogType::OverlayButtons,
+                    &format!("overlay-{}: shutdown abandon join", self.backend.tag()),
+                );
                 std::mem::forget(join);
             } else {
                 let _ = join.join();

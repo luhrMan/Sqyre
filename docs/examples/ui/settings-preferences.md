@@ -51,6 +51,13 @@ A preference the user changes is saved once it settles and comes back next time,
 - An installed update is used from the next start. Restart Sqyre quits and starts it at once; not during a run.
 - A copy that cannot replace itself says why instead: a Flatpak, a development build, Android.
 
+### Logging
+
+- Logging has a checkbox for each type of line Sqyre writes to the terminal it was started from, in groups by what they are about. A change counts at once. Lines written before the settings are read always show.
+- The types that repeat, during a run or all the time, start off; the others start on.
+- A failure shows in the terminal whatever its type.
+- The diagnostic log file has every line, whatever is ticked. Its own setting, in General, says whether it is written.
+
 ### Permissions
 
 - Default state is not-running / not-all-granted until probes say otherwise.
@@ -158,6 +165,12 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/tests.rs::unknown_panic_key_row_says_so`
 - the one where Settings → Permissions opens before any probe reports → it says "No permission data yet" and nothing shows granted
   `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permissions_default_to_nothing_granted_until_probed`
+- the one where Modifier keys is ticked in Logging → its lines show in the terminal, and Input frames' still do not  
+  `Test: crates/sqyre-app/src/settings/tests.rs::a_log_type_ticked_in_settings_shows_in_the_terminal`
+- the one where the settings are untouched → the types that repeat are off  
+  `Test: crates/sqyre-persist/src/settings/logging.rs::the_types_that_repeat_start_off`
+- the one where a type is hidden and the diagnostic log is on → the terminal still shows its failures, and the file has its lines  
+  `Test: crates/sqyre-ports/src/diag/tests.rs::diag_writes_only_where_and_when_asked`
 
 ## Out of scope
 

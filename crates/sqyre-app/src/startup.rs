@@ -1,6 +1,7 @@
 //! What starting Sqyre asks and sets (`shell.md`, Starting): the
 //! first-start permissions prompt, and starting at login.
 
+use sqyre_domain::LogType;
 use sqyre_persist::Settings;
 use sqyre_ui::Path;
 
@@ -135,7 +136,7 @@ impl Startup {
             self.login_item = !on;
             let what = if on { "start" } else { "stop starting" };
             let problem = format!("Sqyre could not {what} at login: {error}");
-            sqyre_ports::diag::note(&problem);
+            sqyre_ports::diag::note(LogType::Application.failed(), &problem);
             core.report.error(Path::root(), problem);
         }
     }

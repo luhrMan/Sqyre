@@ -587,6 +587,7 @@ fn every_setting_has_its_own_icon() {
         ("Overlay", sqyre_persist::OverlaySettings::FIELDS),
         ("Sound", sqyre_persist::SoundSettings::FIELDS),
         ("Data", sqyre_persist::DataSettings::FIELDS),
+        ("Logging", sqyre_persist::LoggingSettings::FIELDS),
         ("Match Check", crate::data::tools::MatchSettings::FIELDS),
     ] {
         sqyre_ui::test::assert_field_icons(form, fields);
@@ -612,4 +613,28 @@ fn the_settings_sections_sort() {
         .collect();
     assert_eq!(shown, labels);
     assert_eq!(sorted(OwnSort::Own), SettingsSection::ALL);
+}
+
+/// The terminal shows the log types that are ticked
+/// (settings-preferences.md). What it shows is one state for the whole
+/// process, so this reads the setting it follows.
+#[test]
+fn a_log_type_ticked_in_settings_shows_in_the_terminal() {
+    use sqyre_domain::LogType;
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 1000.0]);
+    harness.run_steps(2);
+    let shows = |harness: &sqyre_ui::test::Harness<SqyreApp>, log_type| {
+        let settings = &harness.state().core.settings.value;
+        settings.logging.shows(log_type)
+    };
+    assert!(!shows(&harness, LogType::ModifierKeys));
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.click_label("Logging");
+    harness.run_steps(2);
+    harness.click_checkbox_label("Modifier keys");
+    harness.run_steps(2);
+    assert!(shows(&harness, LogType::ModifierKeys));
+    assert!(!shows(&harness, LogType::InputFrames));
 }

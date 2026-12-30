@@ -3,6 +3,7 @@
 use crate::{timed, Capability, CapabilityResult};
 use sqyre_hotkeys::{HotkeyBackend, OsHooks};
 use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::LogType;
 use std::collections::BTreeMap;
 
 /// The evdev hook reads `/dev/input`; say so up front when it cannot.
@@ -10,7 +11,12 @@ fn evdev_unreadable(backend: HotkeyBackend) -> Option<CapabilityResult> {
     if backend != HotkeyBackend::Evdev || crate::permissions::user_can_open_evdev() {
         return None;
     }
-    cap_log("HOTKEY", "fail", "reason=evdev_unreadable");
+    cap_log(
+        LogType::PermissionChecks.failed(),
+        "HOTKEY",
+        "fail",
+        "reason=evdev_unreadable",
+    );
     Some(CapabilityResult::fail(
         "cannot open /dev/input (evdev unavailable)",
     ))
@@ -25,7 +31,12 @@ pub(crate) fn probe_hotkeys_inferred(caps: &mut BTreeMap<Capability, CapabilityR
                 return fail;
             }
             let backend = backend.as_str();
-            cap_log("HOTKEY", "ok", &format!("backend={backend} inferred"));
+            cap_log(
+                LogType::PermissionChecks,
+                "HOTKEY",
+                "ok",
+                &format!("backend={backend} inferred"),
+            );
             CapabilityResult {
                 backend: Some(backend.into()),
                 reason: Some("inferred (global hooks already owned by Sqyre)".into()),
@@ -43,12 +54,18 @@ pub(crate) fn probe_hotkeys(caps: &mut BTreeMap<Capability, CapabilityResult>) {
             let backend = OsHooks::backend().as_str();
             match OsHooks::check() {
                 Ok(()) => {
-                    cap_log("HOTKEY", "ok", &format!("backend={backend}"));
+                    cap_log(
+                        LogType::PermissionChecks,
+                        "HOTKEY",
+                        "ok",
+                        &format!("backend={backend}"),
+                    );
                     CapabilityResult::ok_on(backend)
                 }
                 Err(e) => {
                     let error = e.with_causes();
                     cap_log(
+                        LogType::PermissionChecks.failed(),
                         "HOTKEY",
                         "fail",
                         &format!("backend={backend} error={error}"),

@@ -172,6 +172,7 @@ Most options are edited under **Settings** in the app. Notable areas:
 | Sound | Sound cues and volume |
 | Permissions | What Sqyre may see, control and listen to; portal grants on Wayland |
 | Data | Scheduled zip backups and how many to keep, restore, update checks, start on login |
+| Logging | Which types of log messages the terminal shows |
 
 ### Environment variables
 

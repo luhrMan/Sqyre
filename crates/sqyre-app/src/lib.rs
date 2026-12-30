@@ -64,6 +64,7 @@ pub const VERSION: &str = env!("SQYRE_VERSION");
 pub use android::{ActiveRun, AndroidKit, ShellEvents};
 pub use updates::AfterQuit;
 
+use sqyre_domain::LogType;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
@@ -318,7 +319,10 @@ impl SqyreApp {
                 .error(Path::root(), format!("Settings did not load: {error}"));
         }
         if let Some(error) = prune_error {
-            sqyre_ports::diag::note(&format!("could not prune old trash: {error}"));
+            sqyre_ports::diag::note(
+                LogType::Application.failed(),
+                &format!("could not prune old trash: {error}"),
+            );
             app.core
                 .report
                 .problems
@@ -328,7 +332,7 @@ impl SqyreApp {
         #[cfg(target_os = "android")]
         app.shell_events.install();
         settings::push_panic_key(&app.core);
-        settings::sync_disk_logging(&app.core.settings.value);
+        settings::sync_logging(&app.core.settings.value);
         app.feedback.follow_settings(&mut app.core);
         app.macros.restore_last(&app.core);
         app.overlay.follow_settings(&app.core);
@@ -448,7 +452,11 @@ impl SqyreApp {
                 TrayCommand::Focus => self.set_tray_visible(true),
                 TrayCommand::ToggleHidden => self.set_tray_visible(self.tray_hidden),
                 TrayCommand::Quit => {
-                    sqyre_ports::diag::event_log("SQYRE_TRAY", &[("quit", "yes")]);
+                    sqyre_ports::diag::event_log(
+                        LogType::SystemTray,
+                        "SQYRE_TRAY",
+                        &[("quit", "yes")],
+                    );
                     self.quit();
                 }
             }
@@ -468,6 +476,7 @@ impl SqyreApp {
             self.core.cx.request_focus();
         }
         sqyre_ports::diag::event_log(
+            LogType::SystemTray,
             "SQYRE_TRAY",
             &[("visible", if visible { "yes" } else { "no" })],
         );
@@ -1243,7 +1252,7 @@ impl App for SqyreApp {
                 || self.core.platform.bridges.recording.is_armed());
         self.core.cx.set_hidden_for_recording(hide_for_recording);
         settings::push_panic_key(&self.core);
-        settings::sync_disk_logging(&self.core.settings.value);
+        settings::sync_logging(&self.core.settings.value);
         self.feedback.follow_settings(&mut self.core);
         self.sync_startup();
         self.macros.keep_last(&mut self.core);
@@ -1290,15 +1299,19 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
         .map(sqyre_persist::Home::at)
         .or_else(|| sqyre_persist::Home::from_env().ok());
     let Some(home) = home else {
-        sqyre_ports::diag::note("android: could not find the home directory");
+        sqyre_ports::diag::note(
+            LogType::Application.failed(),
+            "android: could not find the home directory",
+        );
         return;
     };
     let data_dir = match home.data_dir() {
         Ok(data_dir) => data_dir,
         Err(error) => {
-            sqyre_ports::diag::note(&format!(
-                "android: could not resolve the data directory: {error}"
-            ));
+            sqyre_ports::diag::note(
+                LogType::Application.failed(),
+                &format!("android: could not resolve the data directory: {error}"),
+            );
             return;
         }
     };
@@ -1306,7 +1319,10 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
     let app = match SqyreApp::load(&data_dir) {
         Ok(app) => app,
         Err(error) => {
-            sqyre_ports::diag::note(&format!("android: could not start: {error}"));
+            sqyre_ports::diag::note(
+                LogType::Application.failed(),
+                &format!("android: could not start: {error}"),
+            );
             return;
         }
     };
@@ -1332,6 +1348,6 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
         ..sqyre_ui::ShellOptions::default()
     };
     if let Err(error) = sqyre_ui::run_android(options, app, android_app) {
-        sqyre_ports::diag::note(&format!("android: {error}"));
+        sqyre_ports::diag::note(LogType::Application.failed(), &format!("android: {error}"));
     }
 }

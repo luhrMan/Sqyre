@@ -60,7 +60,7 @@ impl PortalRemoteInput for PortalEisInput {
         portal_input_scroll(up).map_err(|e| input_error("scroll", e))
     }
 
-    fn note(&self, msg: &str) {
-        sqyre_ports::diag::note(msg);
+    fn note(&self, tag: sqyre_domain::LogTag, msg: &str) {
+        sqyre_ports::diag::note(tag, msg);
     }
 }

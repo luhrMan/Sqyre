@@ -6,6 +6,7 @@
 //! again only configures: `XMapRaised` over a fullscreen XWayland game is what
 //! delayed the outline by seconds.
 
+use sqyre_domain::LogType;
 use std::os::raw::{c_int, c_uint, c_ulong};
 use std::ptr;
 use x11::xfixes::{
@@ -153,6 +154,7 @@ impl Marks for X11Marks {
             "opaque"
         };
         event_log(
+            LogType::DesktopMarks,
             "SQYRE_OUTLINE",
             &[
                 ("backend", "x11"),

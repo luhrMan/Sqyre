@@ -415,10 +415,16 @@ fn prefer_x11() -> Option<eframe::EventLoopBuilderHook> {
     use winit::platform::x11::EventLoopBuilderExtX11 as _;
     let display = crate::env::var_os("DISPLAY")?;
     if !x_server_answers(&display.to_string_lossy()) {
-        sqyre_ports::diag::note("ui: DISPLAY names no X server; the window uses Wayland");
+        sqyre_ports::diag::note(
+            sqyre_domain::LogType::Application,
+            "ui: DISPLAY names no X server; the window uses Wayland",
+        );
         return None;
     }
-    sqyre_ports::diag::note("ui: the window uses X11");
+    sqyre_ports::diag::note(
+        sqyre_domain::LogType::Application,
+        "ui: the window uses X11",
+    );
     Some(Box::new(|builder| {
         builder.with_x11();
     }))

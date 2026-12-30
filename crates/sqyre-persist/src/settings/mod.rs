@@ -12,12 +12,14 @@
 
 pub mod bounds;
 mod data;
+mod logging;
 mod overlay;
 mod runtime;
 mod sound;
 mod ui;
 
 pub use data::DataSettings;
+pub use logging::LoggingSettings;
 pub use overlay::{default_quick_access_hub_button, repair_quick_access_hub, OverlaySettings};
 pub use runtime::RuntimeSettings;
 pub use sound::SoundSettings;
@@ -141,6 +143,7 @@ nested_field_type!(UiSettings);
 nested_field_type!(OverlaySettings);
 nested_field_type!(SoundSettings);
 nested_field_type!(DataSettings);
+nested_field_type!(LoggingSettings);
 nested_field_type!(ActionColorPrefs);
 
 /// All preferences, one group per concern.
@@ -157,6 +160,8 @@ pub struct Settings {
     pub sound: SoundSettings,
     /// Backup, update-check and session preferences.
     pub data: DataSettings,
+    /// The log types the terminal shows.
+    pub logging: LoggingSettings,
 }
 
 impl sqyre_domain::Unused for Settings {}

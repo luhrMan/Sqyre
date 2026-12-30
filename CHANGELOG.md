@@ -4,6 +4,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ## 3.1
 
+### Added
+
+- Settings has a Logging page: choose which types of messages Sqyre writes to the terminal. The ones that repeat all the time start off, and failures always show.
+
 ### Changed
 
 - The lists and forms slide over the page from the side, one at a time. Click or tap the dimmed page beside them to close them.

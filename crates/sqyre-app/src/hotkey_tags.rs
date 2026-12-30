@@ -105,7 +105,10 @@ impl HotkeyTags {
         let others = core.library.followed_tags != before;
         if others {
             let tags = &core.library.followed_tags;
-            sqyre_ports::diag::note(&format!("hotkey tags: following {before:?} -> {tags:?}"));
+            sqyre_ports::diag::note(
+                sqyre_domain::LogType::Hotkeys,
+                &format!("hotkey tags: following {before:?} -> {tags:?}"),
+            );
         }
         others
     }

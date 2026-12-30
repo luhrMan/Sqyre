@@ -10,7 +10,10 @@ pub fn catch_ffi<R>(site: &str, fallback: R, f: impl FnOnce() -> R) -> R {
         Ok(v) => v,
         Err(_) => {
             crate::diag::mark_site(site);
-            crate::diag::note(&format!("ffi panic at {site}"));
+            crate::diag::note(
+                sqyre_domain::LogType::Application.failed(),
+                &format!("ffi panic at {site}"),
+            );
             fallback
         }
     }

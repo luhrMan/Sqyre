@@ -282,7 +282,7 @@ Logs live in `~/.sqyre/logs` (one over 4 MB is set aside as `*.old` at startup):
 | `crash.log` | On panic | Location, payload, backtrace, last site |
 | `diag.log` | With `SQYRE_DIAG=1` or Settings → General → Diagnostic logging | Timeline of `note` / `event_log` / `cap_log` lines |
 
-Stderr always carries `sqyre: …` diag lines. Macro and action problems show in the app's action log, not `diag.log`.
+Stderr carries `sqyre: …` diag lines of the types ticked in Settings → Logging, and every failure; `diag.log` has all types. Every line names its `LogType` (`sqyre-domain/src/log_type.rs`); one that reports a failure uses `LogType::X.failed()`. A new type also needs its checkbox in `LoggingSettings`. Macro and action problems show in the app's action log, not `diag.log`.
 
 Desktop, capture, input or hotkey problems on Linux: run the probe first (see Linux desktops below).
 

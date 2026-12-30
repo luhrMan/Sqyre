@@ -1,6 +1,7 @@
 //! The Freedesktop entries of an unsandboxed Linux install: the launcher
 //! and the one that starts it at login.
 
+use sqyre_domain::LogType;
 use std::path::{Path, PathBuf};
 
 /// Freedesktop `.desktop` entry + icon for unsandboxed Linux runs:
@@ -32,7 +33,10 @@ pub(crate) fn install(app_id: &str, title: &str, appimage: Option<PathBuf>) {
         (icon, sqyre_theme::app_icon::APP_ICON_SVG.to_vec()),
     ] {
         if let Err(error) = write_if_changed(&path, &contents) {
-            sqyre_ports::diag::note(&format!("desktop entry: {}: {error}", path.display()));
+            sqyre_ports::diag::note(
+                LogType::Application.failed(),
+                &format!("desktop entry: {}: {error}", path.display()),
+            );
         }
     }
 }

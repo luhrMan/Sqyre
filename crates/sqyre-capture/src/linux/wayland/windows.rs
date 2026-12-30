@@ -7,6 +7,7 @@ use crate::window_match::{focus_target, paths_equal, titles_equal};
 use crate::AutomationError;
 use crate::WindowFocuser;
 use crate::{CaptureError, WindowInfo};
+use sqyre_domain::LogType;
 
 /// Bring a window to the front by executable path + window title.
 #[derive(Debug, Default, Clone, Copy)]
@@ -30,6 +31,7 @@ pub(crate) fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
         x11.as_deref().unwrap_or(&[]),
     ]);
     sqyre_ports::diag::cap_log(
+        LogType::OpenWindows.failed_if(merged.is_empty()),
         "FOCUS",
         if merged.is_empty() { "fail" } else { "ok" },
         &format!(

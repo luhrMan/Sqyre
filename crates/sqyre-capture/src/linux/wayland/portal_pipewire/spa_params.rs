@@ -8,6 +8,7 @@ use pw::spa::buffer::{
 };
 use pw::spa::param::video::VideoFormat;
 use pw::spa::pod::Pod;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 
 pub(super) fn pw_video_enum_format_bytes() -> Result<Vec<u8>, CaptureError> {
@@ -229,7 +230,12 @@ pub(super) fn ensure_spa_plugin_dir() {
         if support.exists() {
             // SAFETY: called on the portal thread before PipeWire worker threads exist.
             unsafe { std::env::set_var("SPA_PLUGIN_DIR", dir) };
-            cap_log("PORTAL", "spa", &format!("SPA_PLUGIN_DIR={dir}"));
+            cap_log(
+                LogType::PipewireStreams,
+                "PORTAL",
+                "spa",
+                &format!("SPA_PLUGIN_DIR={dir}"),
+            );
             return;
         }
     }

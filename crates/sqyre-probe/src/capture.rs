@@ -5,6 +5,7 @@ use crate::{
 };
 use sqyre_capture::DesktopRect;
 use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::LogType;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_capture(
@@ -23,11 +24,21 @@ pub(crate) fn probe_capture(
             if opts.in_app && sqyre_capture::shared_capturer_open_may_block() {
                 return match sqyre_capture::shared_capturer_if_ready() {
                     Some(Ok(_)) => {
-                        cap_log("CAP", "ok", &format!("backend={backend} op=open"));
+                        cap_log(
+                            LogType::PermissionChecks,
+                            "CAP",
+                            "ok",
+                            &format!("backend={backend} op=open"),
+                        );
                         CapabilityResult::ok_on(backend.clone())
                     }
                     Some(Err(e)) => {
-                        cap_log("CAP", "fail", &format!("error={e} op=open"));
+                        cap_log(
+                            LogType::PermissionChecks.failed(),
+                            "CAP",
+                            "fail",
+                            &format!("error={e} op=open"),
+                        );
                         CapabilityResult {
                             backend: Some(backend.clone()),
                             ..CapabilityResult::fail(e.to_string())
@@ -38,11 +49,21 @@ pub(crate) fn probe_capture(
             }
             match sqyre_capture::shared_capturer() {
                 Ok(_) => {
-                    cap_log("CAP", "ok", &format!("backend={backend} op=open"));
+                    cap_log(
+                        LogType::PermissionChecks,
+                        "CAP",
+                        "ok",
+                        &format!("backend={backend} op=open"),
+                    );
                     CapabilityResult::ok_on(backend.clone())
                 }
                 Err(e) => {
-                    cap_log("CAP", "fail", &format!("error={e} op=open"));
+                    cap_log(
+                        LogType::PermissionChecks.failed(),
+                        "CAP",
+                        "fail",
+                        &format!("error={e} op=open"),
+                    );
                     CapabilityResult {
                         backend: Some(backend.clone()),
                         ..CapabilityResult::fail(e.to_string())
@@ -87,6 +108,7 @@ pub(crate) fn probe_capture(
                     let checksum = fnv1a_hex(img.as_raw());
                     let size = format!("{}x{}", img.width(), img.height());
                     cap_log(
+                        LogType::PermissionChecks,
                         "CAP",
                         "ok",
                         &format!("backend={backend} rect={size} checksum={checksum}"),
@@ -99,7 +121,12 @@ pub(crate) fn probe_capture(
                     }
                 }
                 Err(e) => {
-                    cap_log("CAP", "fail", &format!("error={e} op=rect"));
+                    cap_log(
+                        LogType::PermissionChecks.failed(),
+                        "CAP",
+                        "fail",
+                        &format!("error={e} op=rect"),
+                    );
                     CapabilityResult::fail(e.to_string())
                 }
             }
@@ -142,7 +169,12 @@ pub(crate) fn probe_capture(
                 };
                 match cap.pointer_position() {
                     Ok((x, y)) => {
-                        cap_log("CAP", "ok", &format!("pointer={x},{y}"));
+                        cap_log(
+                            LogType::PermissionChecks,
+                            "CAP",
+                            "ok",
+                            &format!("pointer={x},{y}"),
+                        );
                         CapabilityResult {
                             size: Some(format!("{x},{y}")),
                             ..CapabilityResult::ok()

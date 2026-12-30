@@ -1,6 +1,7 @@
 //! Portal session grants helpers.
 
 use super::*;
+use sqyre_domain::LogType;
 
 /// Gate the grant on at least one PipeWire stream, then mark the session granted.
 pub(super) fn grant_screencast_streams(
@@ -32,12 +33,17 @@ pub fn request_portal_screencast_picker() {
     forget_live_portal_grant();
     super::tokens::clear_restore_tokens();
     crate::linux::reset_shared_capturer();
-    cap_log("PORTAL", "picker", "requested");
+    cap_log(LogType::DesktopPortal, "PORTAL", "picker", "requested");
     let _ = thread::Builder::new()
         .name("sqyre-portal-picker".into())
         .spawn(|| {
             if let Err(e) = crate::linux::shared_capturer() {
-                cap_log("PORTAL", "picker", &format!("reopen failed: {e}"));
+                cap_log(
+                    LogType::DesktopPortal.failed(),
+                    "PORTAL",
+                    "picker",
+                    &format!("reopen failed: {e}"),
+                );
             }
         });
 }
@@ -58,7 +64,12 @@ pub fn revoke_portal_grants() {
     super::tokens::clear_restore_tokens();
     super::tokens::wipe_portal_permission_store(&tokens);
     forget_live_portal_grant();
-    cap_log("PORTAL", "revoke", &format!("tokens={}", tokens.len()));
+    cap_log(
+        LogType::DesktopPortal,
+        "PORTAL",
+        "revoke",
+        &format!("tokens={}", tokens.len()),
+    );
 }
 
 pub(super) fn forget_live_portal_grant() {
