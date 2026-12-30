@@ -217,7 +217,7 @@ fn an_overlay_buttons_macro_is_made_from_its_form() {
     tagged_macro(&mut app, "Farm", &[]);
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");

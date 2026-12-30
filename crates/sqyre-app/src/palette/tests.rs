@@ -174,12 +174,12 @@ fn a_refused_new_from_the_palette_lists_the_tab_it_lands_on() {
     tagged_macro(&mut app, "Farm", &[]);
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     let listed = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| -> Vec<String> {

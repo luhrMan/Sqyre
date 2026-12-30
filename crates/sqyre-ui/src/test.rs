@@ -958,8 +958,10 @@ impl<A: App> Harness<A> {
         if !self.a_side_panel_clips() {
             return false;
         }
-        let window = self.inner.ctx.viewport_rect().width();
-        clip.top() > 1.0 && clip.width() >= window - 2.0 && rect.intersects(clip)
+        // A row that scrolls in the middle's foot stops at its padding.
+        let padding = self.inner.ctx.global_style().spacing.window_margin.sum().x;
+        let middle = self.inner.ctx.viewport_rect().width() - padding - 2.0;
+        clip.top() > 1.0 && clip.width() >= middle && rect.intersects(clip)
     }
 
     /// What the last frame's layout got wrong (`layout.md`): text or a

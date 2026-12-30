@@ -84,7 +84,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     assert!(
@@ -654,7 +654,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
@@ -766,7 +766,7 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
@@ -935,7 +935,7 @@ fn the_overlay_button_form_shows_the_selected_buttons_macro() {
     tagged_macro(&mut app, "Bake", &[]);
     crate::test_support::select_program(&mut app, game);
     let mut harness = open_data_editor(app);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     for _ in ["Bake", "Farm"] {
