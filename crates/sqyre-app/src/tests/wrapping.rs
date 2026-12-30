@@ -80,8 +80,13 @@ fn show_tab(harness: &mut Harness<SqyreApp>, tab: DataTab, entity: &str) {
         Intent::Select(tab.path()),
     ]);
     harness.run_steps(3);
+    crate::test_support::use_middle(harness);
     if !entity.is_empty() {
         harness.pointer_click_largest_label_containing(entity);
+        harness.run_steps(3);
+        crate::test_support::show_right(harness);
+    } else if matches!(tab, DataTab::OverlayButtons | DataTab::MatchCheck) {
+        crate::test_support::show_right(harness);
     }
     harness.run_steps(3);
 }
@@ -96,19 +101,24 @@ fn every_page_wraps_inside_its_panels_at_every_width() {
         let (app, _dir) = full_app();
         let mut harness = Harness::with_size(app, [width, 1000.0]);
         harness.run_steps(3);
+        crate::test_support::hide_left(&mut harness);
         for &section in SettingsSection::ALL {
             harness.state_mut().apply(vec![
                 Intent::Select(PageKind::Settings.path()),
                 Intent::Select(section.path()),
             ]);
+            crate::test_support::hide_right(&mut harness);
             let name = format!("settings-{section:?}");
             faults.extend(scene(&mut harness, &name, width));
+            crate::test_support::show_right(&mut harness);
+            faults.extend(scene(&mut harness, &format!("{name}-advanced"), width));
         }
         for view in MacroCenterKind::LANDED {
             harness.state_mut().apply(vec![
                 Intent::Select(PageKind::Macros.path()),
                 Intent::Select(view.path()),
             ]);
+            crate::test_support::hide_right(&mut harness);
             faults.extend(scene(&mut harness, &format!("macros-{view:?}"), width));
         }
         for (tab, entity) in [
@@ -146,6 +156,9 @@ fn an_entitys_name_stands_where_its_forms_values_do() {
         (DataTab::Masks, "Round", "Shape"),
     ] {
         show_tab(&mut harness, tab, entity);
+        if tab == DataTab::Programs {
+            crate::test_support::hide_right(&mut harness);
+        }
         let name = harness.value_edges("Name");
         let other = harness.value_edges(other);
         for (name, other) in name.into_iter().zip(other) {
@@ -168,8 +181,8 @@ fn a_tree_too_deep_for_its_panel_scrolls_sideways() {
         bars.filter(tree).count()
     };
     for (levels, scrolls) in [
-        (2, [true, false, false, false, false]),
-        (16, [true, true, true, false, false]),
+        (2, [false, false, false, false, false]),
+        (16, [true, false, false, false, false]),
     ] {
         for (width, scrolls) in WIDTHS.into_iter().zip(scrolls) {
             let (mut app, _dir, ..) = app_with_macro();
@@ -179,6 +192,7 @@ fn a_tree_too_deep_for_its_panel_scrolls_sideways() {
             insert_action(&mut app, ActionType::Wait);
             let mut harness = Harness::with_size(app, [width, 1000.0]);
             harness.run_steps(6);
+            crate::test_support::use_middle(&mut harness);
             harness.audit_shot(&format!("tree-{levels}-{width}"));
             let what = format!("{levels} deep at {width}");
             assert_eq!(sideways(&harness) > 0, scrolls, "{what}");

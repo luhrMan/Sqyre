@@ -27,8 +27,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - Where the system draws over the window's edges (Android's status and navigation bars, its keyboard while that is open, and a display's cutout), everything Sqyre shows keeps clear of them, and the panels' background reaches the window's edges behind them. Where it covers nothing, as on a desktop, the panels have the whole window.
 - When the room a field scrolls in changes while it is typed in, as when Android's keyboard opens or closes or the phone is turned, the field keeps the keyboard and scrolls into view; an editor taller than the room shows its text cursor. Scrolling the field out of sight does not close the keyboard.
 - An on-screen keyboard that covers more than a quarter of a window wider than it is tall, as on a phone held sideways, leaves the page too little height. The page then keeps its height under the keyboard and slides up only as far as it takes to show the field being typed in, or its text cursor when the field is taller than the room; it is back in its place when the keyboard closes. While the page is touched it stays where it is, and the next key shows the field again. Upright, the whole page fits above the keyboard and nothing slides.
-- An open side panel takes 15 to 40 percent of the window's width, so the middle always has at least 20 percent. Only the user sets its width: what it holds, wide or narrow, never does. The right panel starts 300 pt wide, within those shares, so a form's names fit beside their values.
-- On an Android screen held upright the middle has the whole width, and a side panel slides over it from its own side, over 85 percent of the width. One is open at a time, the one opened last. The strip of the middle beside it is dimmed, and a tap there only closes the panel. Selecting something in the left panel, or renaming something whose name shows in another panel, closes that panel, so what was selected or renamed shows. A question that rename asks stays up. Held sideways, the panels stand side by side again at the widths they had.
+- The middle has the whole width, and a side panel slides over it from its own side. One is open at a time, the one opened last. The rest of the middle beside it is dimmed, and a click or tap there only closes the panel. Selecting something in the left panel, or renaming something whose name shows in another panel, closes that panel, so what was selected or renamed shows. A double click that starts a rename in the list keeps that panel, so the second click still lands on the row. A question that rename asks stays up.
+- On a window taller than it is wide, a side panel takes 85 percent of the width. On any other window an open side panel takes 15 to 40 percent of the width. Only the user sets that width: what it holds, wide or narrow, never does. The right panel starts 300 pt wide, within those shares, so a form's names fit beside their values.
 - On Android a press up to 12 pt beside a button or a field is that button's or field's, the nearest one's; elsewhere it is 5 pt.
 - The foot strips of the left, centre and right panels are one height at one level, and each strip's separator reaches both edges of its panel.
 - Clusters in one area and the buttons within a cluster sit at the density's one gap.
@@ -190,7 +190,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::a_pair_editors_text_sits_at_its_vertical_centre`
 - the one where a long list stands in its panel → the panel's view-switch tabs still render at the panel's bottom, pinned in its foot
   `Test: crates/sqyre-app/src/macros/list/tests.rs::panel_foot_tabs_stay_visible_with_a_long_list`
-- the one where the left, centre and right panels each have a foot strip → the three separators stand at one height and meet at the panel edges, crossing the whole window
+- the one where the left, centre and right panels each have a foot strip → the three separators stand at one height, and each reaches both edges of its panel
   `Test: crates/sqyre-ui/src/layout/mod.rs::panel_feet_share_one_line_across_the_window`
 - the one where the system covers part of all four edges of a zoomed window → the toolbar and panels fill what is clear, and one background fills the window behind them
   `Test: crates/sqyre-ui/src/shell.rs::a_page_keeps_clear_of_the_edges_the_system_covers`
@@ -200,6 +200,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/shell.rs::an_editor_stays_in_view_when_the_keyboard_covers_it`
 - the one where a field low in a form is typed in while a keyboard opens over a wide window, a navigation bar covers its edge, or a keyboard opens over a tall one → only in the first does the toolbar slide up out of the way, and each time the field is in view; there, dragging the form leaves the page where it is, the next key shows the field again, and closing the keyboard puts the toolbar back
   `Test: crates/sqyre-ui/src/shell.rs::the_page_slides_up_to_what_is_typed_in_when_the_keyboard_leaves_no_room`
+- the one where a view tab is pressed, an action is selected, each panel's toggle is pressed, and the dimmed middle beside each panel is clicked → the list is open first, then only the view shows, then the action's form is open, then the list and the form in turn, never two at once and each leaving the middle in view; the clicks close them
+  `Test: crates/sqyre-app/src/tests.rs::a_side_panel_slides_one_over_the_middle`
 - the one where a phone is held upright, a view tab is pressed, an action is selected, each panel's toggle is pressed, and the strip beside each panel is tapped → the list is open first, then only the view shows, then the action's form is open, then the list and the form in turn, never two at once and each leaving its strip free; the taps close them
   `Test: crates/sqyre-app/src/tests.rs::a_phone_held_upright_slides_one_panel_over_the_middle`
 - the one where a phone is held upright and Rename is picked for a program in the list, then for an item in the middle → the program's form shows with no panel over it, then the item's form slides in; a question the rename asks stays up
@@ -210,7 +212,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/layout/mod.rs::a_drawer_slides_in_the_first_time_it_opens`
 - the one where a finger lands 8 pt beside a button, on Android and elsewhere → on Android the button is pressed, elsewhere nothing is
   `Test: crates/sqyre-ui/src/test.rs::a_finger_beside_a_button_presses_it`
-- the one where each side panel's edge is dragged across a wide window, then the window is made narrower → the panels go from 15 to 40 percent of it and stop, and the middle keeps 20 percent at either width
+- the one where each side panel's edge is dragged across a wide window, then the window is made narrower → the panels go from 15 to 40 percent of it and stop
   `Test: crates/sqyre-ui/src/layout/mod.rs::side_panels_keep_to_their_share_of_the_window`
 - the one where the side panels hold something wider than the window, then something narrow → both keep their width  
   `Test: crates/sqyre-ui/src/layout/mod.rs::contents_too_wide_for_a_side_panel_leave_its_width_alone`

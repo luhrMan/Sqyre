@@ -30,6 +30,7 @@ fn on_tab(app: SqyreApp, tab: DataTab) -> sqyre_ui::test::Harness<SqyreApp> {
     state.refresh_derived();
     state.select(&tab.path());
     harness.run_steps(2);
+    crate::test_support::hide_left(&mut harness);
     harness
 }
 
@@ -44,6 +45,7 @@ fn the_edited_place_is_outlined_and_the_one_under_the_pointer_first() {
     harness.run_steps(2);
     let saved = harness.state().previewed_place().expect("outlined");
     // An edit moves the outline before it is saved.
+    crate::test_support::show_right(&mut harness);
     let DataDraft::SearchArea(open) = data_draft(harness.state_mut()) else {
         panic!("the area's draft");
     };
@@ -52,6 +54,7 @@ fn the_edited_place_is_outlined_and_the_one_under_the_pointer_first() {
     let moved = harness.state().previewed_place().expect("outlined");
     assert_eq!((moved.x, moved.w), (saved.x + 10, saved.w - 10));
 
+    crate::test_support::hide_right(&mut harness);
     harness.hover_label(other);
     harness.run_steps(2);
     let hovered = data_view(harness.state_mut()).lists.hovered.clone();
@@ -108,6 +111,7 @@ fn a_pickers_option_under_the_pointer_is_outlined() {
     harness.run_steps(1);
     harness.click_label("Mouse Move");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     assert_eq!(harness.state().previewed_place(), None, "no menu is open");
     harness.click_nth_label("Point", 2);
     harness.run_steps(2);
@@ -124,6 +128,7 @@ fn a_pickers_option_under_the_pointer_is_outlined() {
 fn match_checks_area_under_the_pointer_is_outlined() {
     let (app, _dir, _, _) = app_with_macro();
     let mut harness = on_tab(app, DataTab::MatchCheck);
+    crate::test_support::show_right(&mut harness);
     harness.open_picker("Search area");
     assert_eq!(harness.state().previewed_place(), None, "none pointed at");
     harness.hover_label("General~Monitor 1 Center Square");

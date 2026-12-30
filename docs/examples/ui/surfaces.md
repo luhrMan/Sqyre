@@ -126,7 +126,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
 - the one where an action's form and the Delays popup over it both hold unsaved edits, and Delete, Ctrl+A, then Enter are pressed → neither shortcut acts, and Enter saves the popup, not the form
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_takes_the_shortcuts_and_enter`
-- the one where an action form is dirty and Enter is pressed with the macro search holding focus, then with the keyboard free → the focused press saves nothing, the free press saves the form
+- the one where an action form is dirty and Enter is pressed with the action's name holding focus, then with the keyboard free → the focused press saves nothing, the free press saves the form
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::enter_saves_a_dirty_form_when_no_field_holds_the_keyboard`
 
 ### Accessible names

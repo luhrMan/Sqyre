@@ -1,9 +1,9 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 //! Panel placement (I15 depth → place): the only module that names
-//! egui panels. This is a thin match over egui's native panels —
-//! top (the toolbar), left, right, then the centre panel last —
-//! with no machinery of our own around them. The `View` derive emits a view's placed fields in that
+//! egui panels. The toolbar is egui's top panel; a side panel slides
+//! over the middle (`layout.md`); the centre panel last has the rest.
+//! The `View` derive emits a view's placed fields in that
 //! order, so panels show from the root `Ui` panel-safely whatever
 //! the declaration order; egui's own panel state does the rest.
 
@@ -126,12 +126,11 @@ pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&m
     set_temp_state(ui.ctx(), key, now);
 }
 
-/// Whether the side panels slide over the middle, one at a time
-/// (`layout.md`): on a phone held upright, whose width three panels
-/// cannot share.
-pub(crate) fn one_panel(ctx: &egui::Context) -> bool {
+/// Whether the window is taller than it is wide, so a side panel
+/// takes most of the width (`layout.md`).
+fn upright(ctx: &egui::Context) -> bool {
     let window = ctx.viewport_rect();
-    ctx.os() == egui::os::OperatingSystem::Android && window.height() > window.width()
+    window.height() > window.width()
 }
 
 /// Show `contents` in the container `place` picks. Only a side panel
@@ -178,8 +177,7 @@ pub(crate) fn show_place(
     }
 }
 
-/// The left or right panel, beside the middle or, on a phone held
-/// upright, a [`drawer`] over it.
+/// The left or right panel, a [`drawer`] over the middle.
 fn side_panel(
     ui: &mut egui::Ui,
     name: &str,
@@ -190,31 +188,12 @@ fn side_panel(
     contents: impl FnOnce(&mut egui::Ui),
 ) {
     let id = ui.make_persistent_id(name);
-    if one_panel(ui.ctx()) {
-        drawer(ui, id, side, theme, open, contents);
-        return;
-    }
-    // Sizing is egui's: the panel's `first` width (else egui's default)
-    // and persisted panel state decide, within a share of the window that leaves the centre a
-    // fifth of it with both panels at their widest. Neither side
-    // panel scrolls as a whole: each view owns its scrolling (a
-    // list's virtual rows, a form's scroll area) above its pinned
-    // foot via [`foot`], so navigation and form actions stay
-    // visible (`layout.md`).
-    let window = ui.max_rect().width();
-    let mut panel = side(id);
-    if let Some(first) = first {
-        panel = panel.default_size(first.points());
-    }
-    panel
-        .size_range(window * 0.15..=window * 0.4)
-        .frame(panel_frame(ui))
-        .show_collapsible(ui, open, |ui| side_contents(ui, id, contents));
+    drawer(ui, id, side, first, theme, open, contents);
 }
 
-/// A side panel's `contents`, under `id` whether it stands beside the
-/// middle or slides over it, so what is typed in keeps the keyboard when
-/// a phone is turned (`layout.md`).
+/// A side panel's `contents`, under `id` whether the window is upright
+/// or wide, so what is typed in keeps the keyboard when the window
+/// turns (`layout.md`).
 fn side_contents(ui: &mut egui::Ui, id: egui::Id, contents: impl FnOnce(&mut egui::Ui)) {
     // egui remembers a panel at its content's width. The contents get
     // a `Ui` of their own that the panel does not measure, so only
@@ -225,15 +204,22 @@ fn side_contents(ui: &mut egui::Ui, id: egui::Id, contents: impl FnOnce(&mut egu
     contents(&mut ui.new_child(builder));
 }
 
-/// How much of the window's width a [`drawer`] takes.
+/// How much of the window's width a [`drawer`] takes when the window
+/// is taller than it is wide.
 const DRAWER_SHARE: f32 = 0.85;
 
-/// A side panel over the middle, on a phone held upright (`layout.md`).
-/// The strip it leaves free is dimmed, and a tap there closes it.
+/// The least and most of the window's width a side panel takes on any
+/// other window (`layout.md`).
+const PANEL_SHARE_MIN: f32 = 0.15;
+const PANEL_SHARE_MAX: f32 = 0.4;
+
+/// A side panel over the middle (`layout.md`). The rest of the middle
+/// is dimmed, and a click or tap there closes the panel.
 fn drawer(
     ui: &mut egui::Ui,
     id: egui::Id,
     side: fn(egui::Id) -> egui::Panel,
+    first: Option<sqyre_theme::Size>,
     theme: &sqyre_theme::Theme,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
@@ -247,12 +233,25 @@ fn drawer(
         .layer_id(layer)
         .max_rect(page);
     let mut over = ui.new_child(builder);
-    let widest = page.width() * DRAWER_SHARE;
-    let shown = side(id)
-        .exact_size(widest)
-        .resizable(false)
-        .frame(panel_frame(ui))
-        .show_collapsible(&mut over, open, |ui| side_contents(ui, id, contents));
+    // Sizing is egui's on a wide window: the panel's `first` width
+    // (else egui's default) and persisted panel state decide, within
+    // 15 to 40 percent of the window. Neither side panel scrolls as a
+    // whole: each view owns its scrolling (a list's virtual rows, a
+    // form's scroll area) above its pinned foot via [`foot`], so
+    // navigation and form actions stay visible (`layout.md`).
+    let mut panel = side(id).frame(panel_frame(ui));
+    if upright(ui.ctx()) {
+        panel = panel
+            .exact_size(page.width() * DRAWER_SHARE)
+            .resizable(false);
+    } else {
+        let window = page.width();
+        if let Some(first) = first {
+            panel = panel.default_size(first.points());
+        }
+        panel = panel.size_range(window * PANEL_SHARE_MIN..=window * PANEL_SHARE_MAX);
+    }
+    let shown = panel.show_collapsible(&mut over, open, |ui| side_contents(ui, id, contents));
     if shown.is_none() {
         // Closed, there is no layer to catch what is meant for the middle.
         return;
@@ -268,13 +267,28 @@ fn drawer(
     });
     // What the panel left, down to the window's edge. It dims as the
     // panel slides in.
-    let beside = over
-        .available_rect_before_wrap()
-        .with_max_y(ui.ctx().viewport_rect().bottom());
-    let slid = ((page.width() - beside.width()) / widest).clamp(0.0, 1.0);
+    let beside = over.available_rect_before_wrap();
+    let current = (page.width() - beside.width()).max(0.0);
+    let span = if upright(ui.ctx()) {
+        page.width() * DRAWER_SHARE
+    } else {
+        current.max(page.width() * PANEL_SHARE_MIN)
+    };
+    let slid = (current / span).clamp(0.0, 1.0);
     let dim = to_egui_color(theme.palette().scrim).gamma_multiply(slid);
     Pen::new(over.painter()).rect_filled(beside, Points::measured(0.0), dim);
-    let tapped = over.interact(beside, id.with("beside"), egui::Sense::click());
+    // Leave the resize edge free on a wide window, so a drag or a
+    // double click there still belongs to the panel (`shell.md`).
+    let mut hit = beside;
+    if !upright(ui.ctx()) {
+        let grab = over.style().interaction.resize_grab_radius_side;
+        if beside.min.x > page.min.x {
+            hit.min.x += grab;
+        } else {
+            hit.max.x -= grab;
+        }
+    }
+    let tapped = over.interact(hit, id.with("beside"), egui::Sense::click());
     if tapped.clicked() {
         *open = false;
     }
@@ -409,7 +423,7 @@ mod tests {
 
     /// The feet of the left, centre and right panels are one band
     /// (`layout.md`): one separator height, each line reaching the
-    /// panel edges, so together they cross the whole window.
+    /// panel edges.
     #[test]
     fn panel_feet_share_one_line_across_the_window() {
         let ctx = egui::Context::default();
@@ -445,7 +459,7 @@ mod tests {
             });
             output.textures_delta.clear();
         }
-        let mut lines: Vec<(egui::Rangef, f32)> = output
+        let lines: Vec<(egui::Rangef, f32)> = output
             .shapes
             .iter()
             .filter_map(|clipped| {
@@ -456,27 +470,41 @@ mod tests {
                 (a.y == b.y).then_some((visible, a.y))
             })
             .collect();
-        lines.sort_by(|a, b| a.0.min.total_cmp(&b.0.min));
-        let [left, centre, right] = lines[..] else {
-            panic!("one separator per foot: {lines:?}");
-        };
-        assert_eq!(left.1, centre.1, "left and centre feet: {lines:?}");
-        assert_eq!(right.1, centre.1, "right and centre feet: {lines:?}");
-        // A side panel keeps its own vertical separator's width free.
+        assert_eq!(lines.len(), 3, "one separator per foot: {lines:?}");
+        let y = lines[0].1;
+        assert!(lines.iter().all(|line| line.1 == y), "{lines:?}");
         let close = |a: f32, b: f32| (a - b).abs() <= 1.0;
-        assert!(close(left.0.min, screen.left()), "{lines:?}");
-        assert!(close(left.0.max, centre.0.min), "{lines:?}");
-        assert!(close(centre.0.max, right.0.min), "{lines:?}");
-        assert!(close(right.0.max, screen.right()), "{lines:?}");
+        let spans: Vec<_> = lines.iter().map(|line| line.0).collect();
+        assert!(
+            spans
+                .iter()
+                .any(|span| close(span.min, screen.left()) && close(span.max, screen.right())),
+            "the centre foot crosses the window: {lines:?}"
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|span| { close(span.min, screen.left()) && span.max < screen.right() - 1.0 }),
+            "the left foot reaches its panel: {lines:?}"
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|span| { span.min > screen.left() + 1.0 && close(span.max, screen.right()) }),
+            "the right foot reaches its panel: {lines:?}"
+        );
     }
 
     /// The widths of the left, centre and right panels after `frames`
     /// of a `window` points wide window, each with its own events. The
-    /// side panels hold something `content` points wide.
+    /// side panels hold something `content` points wide. `open` is
+    /// whether each side panel shows: one at a time, as the page has
+    /// them (`layout.md`).
     fn panel_widths(
         ctx: &egui::Context,
         window: f32,
         content: f32,
+        open: [bool; 2],
         frames: Vec<Vec<egui::Event>>,
     ) -> [f32; 3] {
         let mut widths = [0.0; 3];
@@ -491,22 +519,33 @@ mod tests {
             };
             widths = [0.0; 3];
             ctx.run_ui(input, |ui| {
-                for (place, slot) in [(Place::Left, 0), (Place::Right, 2), (Place::Center, 1)] {
+                let mut left = open[0];
+                let mut right = open[1];
+                for (place, slot, shown) in
+                    [(Place::Left, 0, &mut left), (Place::Right, 2, &mut right)]
+                {
                     show_place(
                         ui,
                         place,
                         &Path::root(),
                         &sqyre_theme::Theme::default(),
-                        &mut true,
+                        shown,
                         |ui| {
-                            // A panel clips its contents to its own rect.
                             widths[slot] = ui.clip_rect().width();
-                            if place != Place::Center {
-                                ui.allocate_space(egui::vec2(content, 10.0));
-                            }
+                            ui.allocate_space(egui::vec2(content, 10.0));
                         },
                     );
                 }
+                show_place(
+                    ui,
+                    Place::Center,
+                    &Path::root(),
+                    &sqyre_theme::Theme::default(),
+                    &mut true,
+                    |ui| {
+                        widths[1] = ui.clip_rect().width();
+                    },
+                );
             })
             .textures_delta
             .clear();
@@ -572,7 +611,6 @@ mod tests {
     #[test]
     fn a_drawer_slides_in_the_first_time_it_opens() {
         let ctx = egui::Context::default();
-        ctx.set_os(egui::os::OperatingSystem::Android);
         let theme = sqyre_theme::Theme::default();
         let mut widths = Vec::new();
         for frame in 0..40_u8 {
@@ -603,22 +641,40 @@ mod tests {
         assert!((widths[39] - 340.0).abs() <= 1.0, "{widths:?}");
     }
 
-    /// Each side panel stays within 15 and 40 percent of the window
-    /// (`layout.md`), so together they leave the centre a fifth.
+    /// Each side panel stays within 15 and 40 percent of a wide window
+    /// (`layout.md`). The middle keeps the whole width under them.
     #[test]
     fn side_panels_keep_to_their_share_of_the_window() {
-        let shares = |ctx: &egui::Context, window: f32, frames| {
-            panel_widths(ctx, window, 0.0, frames).map(|width| (width / window * 100.0).round())
+        let shares = |ctx: &egui::Context, window: f32, open: [bool; 2], frames| {
+            panel_widths(ctx, window, 0.0, open, frames)
+                .map(|width| (width / window * 100.0).round())
         };
-        let ctx = egui::Context::default();
+        let left = egui::Context::default();
         let settle = || vec![vec![]; 3];
-        assert_eq!(shares(&ctx, 2000.0, settle()), [15.0, 70.0, 15.0]);
         assert_eq!(
-            shares(&ctx, 2000.0, drag(300.0, 1990.0)),
-            [40.0, 45.0, 15.0]
+            shares(&left, 2000.0, [true, false], settle()),
+            [15.0, 100.0, 0.0]
         );
-        assert_eq!(shares(&ctx, 2000.0, drag(1700.0, 10.0)), [40.0, 20.0, 40.0]);
-        assert_eq!(shares(&ctx, 500.0, settle()), [40.0, 20.0, 40.0]);
+        assert_eq!(
+            shares(&left, 2000.0, [true, false], drag(300.0, 1990.0)),
+            [40.0, 100.0, 0.0]
+        );
+        let right = egui::Context::default();
+        assert_eq!(
+            shares(&right, 2000.0, [false, true], settle()),
+            [0.0, 100.0, 15.0]
+        );
+        assert_eq!(
+            shares(&right, 2000.0, [false, true], drag(1700.0, 10.0)),
+            [0.0, 100.0, 40.0]
+        );
+        let narrow = egui::Context::default();
+        let shares_narrow = shares(&narrow, 800.0, [true, false], settle());
+        assert!(
+            (15.0..=40.0).contains(&shares_narrow[0]),
+            "{shares_narrow:?}"
+        );
+        assert_eq!(shares_narrow[1], 100.0);
     }
 
     /// What a side panel holds never sets its width (`layout.md`).
@@ -626,7 +682,7 @@ mod tests {
     fn contents_too_wide_for_a_side_panel_leave_its_width_alone() {
         let ctx = egui::Context::default();
         let widths = [10.0, 10.0, 3000.0, 3000.0, 3000.0, 10.0]
-            .map(|content| panel_widths(&ctx, 2000.0, content, vec![vec![]]));
+            .map(|content| panel_widths(&ctx, 2000.0, content, [true, false], vec![vec![]]));
         assert!(widths.iter().all(|width| *width == widths[0]), "{widths:?}");
     }
 

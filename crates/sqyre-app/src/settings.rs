@@ -304,8 +304,8 @@ pub(crate) fn zoom(ui: &mut UiSettings, press: ZoomPress) {
     *scale = sqyre_persist::settings::bounds::UI_SCALE.clamp(to / 10.0);
 }
 
-/// Whether the settings have the panel at `side` open.
-fn panel_open(ui: &mut UiSettings, side: SidePanel) -> &mut bool {
+/// The saved open flag of the panel at `side`.
+pub(crate) fn panel_open(ui: &mut UiSettings, side: SidePanel) -> &mut bool {
     match side {
         SidePanel::Left => &mut ui.left_panel_open,
         SidePanel::Right => &mut ui.right_panel_open,

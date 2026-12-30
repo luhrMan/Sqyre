@@ -22,8 +22,10 @@ fn with_a_shot() -> (Harness<SqyreApp>, tempfile::TempDir) {
     let game = commit_program(&mut app, "Game");
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Screen Cap");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_button_label("Pick two corners on the screen");
     harness.run_steps(2);
     let click = &harness.state().core.platform.bridges.screen_click;
@@ -305,6 +307,7 @@ fn match_check_shows_its_fields_and_settings() {
     let (app, _search, _dir) = matching(vec![Ok(one_hit()); 8]);
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     for field in [
         "Search area",
         "Icon variant",
@@ -385,6 +388,7 @@ fn no_tool_looks_at_the_screen_unshown_or_during_a_run() {
 fn reload_and_come_back(harness: &mut Harness<SqyreApp>) {
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_left(harness);
     harness.click_label("Data");
     harness.run_steps(2);
     let before = harness.state().core.library.generation;
@@ -394,6 +398,7 @@ fn reload_and_come_back(harness: &mut Harness<SqyreApp>) {
     assert_ne!(app.core.library.generation, before, "loaded again");
     harness.click_label("Data Editor");
     harness.run_steps(3);
+    crate::test_support::hide_left(harness);
     assert_eq!(harness.state().data.selection.entity, None);
 }
 
@@ -423,6 +428,8 @@ fn loading_the_library_again_drops_match_checks_failure() {
     };
     let (app, _search, _dir) = matching(vec![Err(failed)]);
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    crate::test_support::hide_left(&mut harness);
+    crate::test_support::show_right(&mut harness);
     settle(&mut harness, "the failure", |app| {
         app.data.tools.check.error.is_some()
     });

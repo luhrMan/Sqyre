@@ -356,6 +356,15 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
+    if !harness.has_label("Barley") {
+        harness.click_label("Farm (2)");
+        harness.run_steps(2);
+    }
+    if !harness.has_label("Wheat") {
+        harness.click_label("Wheat (1)");
+        harness.run_steps(2);
+    }
     let selected_name = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let state = harness.state();
         state
@@ -370,9 +379,11 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     assert_eq!(selected_name(&harness).as_deref(), Some("Barley"));
     // Enter opens the focused row, not the selected one:
     // select Wheat, focus Barley, press Enter.
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Wheat");
     harness.run_steps(2);
     assert_eq!(selected_name(&harness).as_deref(), Some("Wheat"));
+    crate::test_support::show_left(&mut harness);
     harness.focus_label("Barley");
     harness.run_steps(1);
     assert!(
@@ -387,6 +398,11 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
         "Enter opened the focused row"
     );
     let arrow = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, key: sqyre_ui::test::TestKey| {
+        crate::test_support::show_left(harness);
+        if let Some(name) = selected_name(harness) {
+            harness.focus_label(&name);
+            harness.run_steps(1);
+        }
         harness.press_test_key(key);
         harness.run_steps(2);
     };
@@ -461,6 +477,8 @@ fn a_drag_scrolls_the_macro_list() {
         // One is selected, and the list does not go back to it.
         let first = macro_named(&app, "M00");
         app.macros.select_macro(&app.core, first);
+        app.core.settings.value.ui.left_panel_open = true;
+        crate::settings::show_panels(&mut app.core);
         let mut harness = sqyre_ui::test::Harness::on_phone(app);
         let selected = harness.state().macros.selection.loaded;
         let top = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
@@ -651,6 +669,7 @@ fn a_broken_macro_lists_untagged_and_deletes() {
     // Selecting it opens its YAML in the YAML Builder (shell.md);
     // back in the tree view its load error and Delete show.
     assert_eq!(state.macros.center, MacroCenterKind::YamlBuilder);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Macro tree");
     harness.run_steps(2);
     assert!(
@@ -788,6 +807,7 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
     harness.run_steps(2);
     let selected = harness.state().macros.selection.loaded;
     assert!(selected.is_some(), "Solo is selected");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Sort macros: A to Z");
     harness.run_steps(3);
     harness.click_label("Z to A");

@@ -86,10 +86,12 @@ fn advanced_counts_against_the_default_of_the_type() {
     app.apply(vec![edited("blur")]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     assert!(harness.has_label("Advanced (1 changed)"), "not blank");
 
     added(harness.state_mut());
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     assert!(harness.has_label("Advanced"), "a new one is as the default");
 
     open(harness.state_mut(), ActionType::ImageSearch);
@@ -98,6 +100,7 @@ fn advanced_counts_against_the_default_of_the_type() {
         .state_mut()
         .apply(vec![Intent::Select(PageKind::Macros.path())]);
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     assert!(
         harness.has_label("Advanced (1 changed)"),
         "the one made before now differs"
@@ -166,6 +169,7 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     assert!(!harness.has_label("Run macro"), "other types are hidden");
     harness.click_label("Image Search");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     assert!(harness.label_rects("Name").is_empty(), "no name to set");
     harness.click_label("Increase Tolerance");
     harness.run_steps(2);
@@ -174,9 +178,12 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     assert!(!harness.has_label("Image Search (changed)"));
 
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Clear search");
     harness.run_steps(2);
     harness.click_label("Run macro");
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.run_steps(2);
     harness.click_button_label("Macro");
     harness.run_steps(2);
@@ -240,7 +247,7 @@ fn the_types_stand_under_their_categories() {
     assert_eq!(above, ActionCategory::MouseKeyboard);
 }
 
-/// The right panel stands beside the middle, whole, in every section.
+/// The right panel stands over the middle, whole, in every section.
 #[test]
 fn the_right_panel_is_on_show_in_every_section() {
     let (app, _dir) = fixture_app();
@@ -253,8 +260,10 @@ fn the_right_panel_is_on_show_in_every_section() {
         ("Action defaults", "Reset to blank"),
         ("Permissions", "Permissions has no advanced settings."),
     ] {
+        crate::test_support::show_left(&mut harness);
         harness.click_label(section);
         harness.run_steps(2);
+        crate::test_support::show_right(&mut harness);
         let rects = harness.rects_containing(held);
         assert!(!rects.is_empty(), "{section} shows {held}");
         for [x0, y0, x1, y1] in rects {

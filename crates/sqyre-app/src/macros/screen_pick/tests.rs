@@ -146,6 +146,7 @@ fn screen_pick_point_writes_a_temporary_point() {
     harness.run_steps(1);
     harness.click_label("Mouse Move");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_button_label("Point");
     harness.run_steps(3);
     harness.click_button_label("Pick Point on screen");

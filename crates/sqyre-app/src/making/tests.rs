@@ -26,6 +26,7 @@ fn form_of(kind: ActionType, tags: &[&str]) -> (Harness<SqyreApp>, tempfile::Tem
     app.refresh_derived();
     let mut harness = Harness::with_size(app, [1200.0, 900.0]);
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     (harness, dir)
 }
 
@@ -216,10 +217,12 @@ fn an_overlay_buttons_macro_is_made_from_its_form() {
     tagged_macro(&mut app, "Farm", &[]);
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_nth_label("Macro", 1);
     harness.run_steps(3);
     harness.type_into_label("Search Macro", "Bake");
