@@ -34,6 +34,7 @@ pub(crate) mod stripe;
 pub(crate) mod temp;
 pub mod text_edit;
 pub mod texture;
+pub mod title;
 pub mod tree;
 pub(crate) mod yaml;
 

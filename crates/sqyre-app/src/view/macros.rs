@@ -392,15 +392,11 @@ impl View for MacroListView<'_> {
         let outcome = cx.grouped_rows(&grouped, selected_node, rename);
         if let Some((id, did)) = renamed.zip(outcome.renamed) {
             let path = Path::macro_(id);
-            match did {
-                RowRenameEvent::Changed => cx.intent(Intent::Edited(path)),
-                RowRenameEvent::Submitted if self.may_change => {
-                    cx.intent(super::name_entered(&path));
-                }
-                RowRenameEvent::Cancelled => self.renaming.close(),
-                // With nothing typed there is nothing to come back to.
-                RowRenameEvent::Left if !self.renaming.is_dirty() => self.renaming.close(),
-                RowRenameEvent::Submitted | RowRenameEvent::Left => {}
+            if did == RowRenameEvent::Changed {
+                cx.intent(Intent::Edited(path.clone()));
+            }
+            if super::name_field_did(self.renaming, did, self.may_change) {
+                cx.intent(super::name_entered(&path));
             }
         }
         // A group toggled (its closer, or a click on the header):
@@ -483,7 +479,6 @@ pub struct MacroCenterView<'a> {
     /// What a run of this macro highlights.
     pub run: sqyre_ports::HighlightSnapshot,
     pub macro_path: Path,
-    pub run_button: RunButton,
     /// Whether the macro may change now.
     pub may_change: bool,
     /// What Undo and Redo would do now, for the tree's menu.
@@ -509,30 +504,6 @@ pub struct MacroCenterView<'a> {
     pub ai: AiBuilderView<'a>,
     /// While recording: how many events were captured so far.
     pub recording_events: Option<usize>,
-}
-
-/// The tree toolbar's Run, which is Stop while a macro runs (`shell.md`).
-#[derive(Clone, Copy, Debug)]
-pub struct RunButton {
-    /// A macro runs, this one or another.
-    pub running: bool,
-    pub can_run: bool,
-}
-
-impl RunButton {
-    /// The button for the macro at `path`.
-    fn show(self, cx: &mut ShowCx<'_>, path: &Path) {
-        let (pressed, command) = if self.running {
-            let stop = cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop");
-            (stop, Command::StopRun)
-        } else {
-            let tip = "Select a runnable macro";
-            (cx.run_button(self.can_run, tip), Command::RunMacro)
-        };
-        if pressed {
-            cx.intent(Intent::Run(path.clone(), command));
-        }
-    }
 }
 
 /// Centre, AI Macro Builder view: describe the macro, generate a
@@ -879,7 +850,6 @@ impl View for MacroCenterView<'_> {
             let popup = &mut *self.popup;
             let meta = &mut self.meta;
             let dirty = self.meta_dirty;
-            let run = self.run_button;
             let adding = if *popup == Some(TreePopup::AddActionAtEnd) {
                 TreePopup::AddActionAtEnd
             } else {
@@ -892,8 +862,6 @@ impl View for MacroCenterView<'_> {
             cx.panel_foot(Segment::Field("tree-actions"), |cx| {
                 // Scrolls sideways where the panel is too narrow.
                 cx.horizontal_scrolled(|cx| {
-                    run.show(cx, &macro_path);
-                    cx.row_separator();
                     let mut picked = false;
                     let add = cx.child_path(Segment::Field("add-action"));
                     adding.show(cx, &add, popup, |cx| {

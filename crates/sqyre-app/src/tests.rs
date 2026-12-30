@@ -1044,8 +1044,8 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
     harness.type_into_label("Search macros", "wheat");
     harness.run_steps(2);
     assert!(
-        harness.rects_containing("Barley").is_empty()
-            && !harness.rects_containing("Wheat").is_empty()
+        harness.label_rects("Barley").is_empty()
+            && !harness.label_rects("Wheat").is_empty()
             && macros_view(harness.state_mut()).list.query == "wheat",
         "the filter holds Barley back"
     );
@@ -1202,6 +1202,47 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
     );
 }
 
+/// On Macros, Run stands once in the window, after Settings and a line, clear
+/// of Undo on a narrow window too, and can run the selected macro. No other
+/// page has it (`shell.md`).
+#[test]
+fn run_stands_after_the_page_tabs_on_macros_only() {
+    for page in PageKind::LANDED {
+        for width in [1200.0, 400.0] {
+            let (mut app, _dir) = fixture_app();
+            tagged_macro(&mut app, "Farm", &[]);
+            app.apply(vec![Intent::Select(page.path())]);
+            let mut harness = sqyre_ui::test::Harness::with_size(app, [width, 800.0]);
+            harness.run_steps(2);
+            harness.audit_shot(&format!("toolbar-run-{page:?}-{width}"));
+            let what = format!("{page:?} at {width}");
+            let run = harness.label_rects("Run");
+            if *page != PageKind::Macros {
+                assert!(run.is_empty(), "{what}: {run:?}");
+                continue;
+            }
+            assert_eq!(run.len(), 1, "{what}: {run:?}");
+            let run = run[0];
+            let topmost = |label: &str| {
+                let rects = harness.label_rects(label).into_iter();
+                rects.min_by(|a, b| a[1].total_cmp(&b[1])).expect(label)
+            };
+            let [data, settings, undo] = ["Data Editor", "Settings", "Undo"].map(topmost);
+            assert!((run[1] - settings[1]).abs() < 1.0, "{what}: one row");
+            assert!(
+                run[0] - settings[2] > settings[0] - data[2],
+                "{what}: a line between {settings:?} and {run:?}"
+            );
+            assert!(run[2] <= undo[0], "{what}: {run:?} is clear of {undo:?}");
+            let state = harness.state();
+            assert!(
+                state.command_enabled(&Path::root(), Command::RunMacro),
+                "{what}: it can run"
+            );
+        }
+    }
+}
+
 /// The status line says for a moment what was undone or redone: before a
 /// warning, never before an error (shell.md).
 #[test]
@@ -1273,7 +1314,6 @@ fn the_disabled_run_button_says_why() {
     assert!(!app.macros.selected_can_run());
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::use_middle(&mut harness);
     harness.hover_label("Run");
     harness.run();
     assert!(harness.has_label("Select a runnable macro"));

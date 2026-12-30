@@ -4,11 +4,12 @@
 mod tests;
 
 use sqyre_domain::{Action, EntityKind};
-use sqyre_ui::{Making, NewEntity, Path, Segment};
+use sqyre_ui::{Command, Making, NewEntity, Path, Segment, TitlePart};
 
 use crate::data::entities;
 use crate::macros;
 use crate::making::making;
+use crate::title::{self, TitleOf};
 use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -123,5 +124,56 @@ impl SqyreApp {
         } else {
             self.macros.edit_action(change);
         }
+    }
+
+    /// What the page on show has selected, the outermost first.
+    pub(crate) fn titled(&self) -> Vec<TitleOf> {
+        match self.page {
+            PageKind::Macros => {
+                let selected = self.macros.selected().into_iter();
+                selected.map(TitleOf::Macro).collect()
+            }
+            PageKind::Data => {
+                let selected = self.data.selected_targets();
+                selected.map(TitleOf::Data).collect()
+            }
+            PageKind::Settings => Vec::new(),
+        }
+    }
+
+    /// The names of the title. One that does not load has nothing to rename.
+    pub(crate) fn title_parts(&self) -> Vec<TitlePart<Option<TitleOf>>> {
+        let library = self.core.library.handle.library();
+        let broken = match self.page {
+            PageKind::Macros => {
+                let name = self.macros.selected_broken();
+                name.map(|name| (EntityKind::Macro, name.as_str()))
+            }
+            PageKind::Data => {
+                let name = self.data.selected_broken();
+                name.map(|name| (EntityKind::Program, name.as_str()))
+            }
+            PageKind::Settings => None,
+        };
+        if let Some((kind, name)) = broken {
+            return vec![TitlePart {
+                id: None,
+                label: title::label(kind, name),
+                name: name.to_string(),
+                editable: false,
+            }];
+        }
+        let titled = self.titled().into_iter();
+        titled
+            .filter_map(|of| {
+                let name = of.name(library)?;
+                Some(TitlePart {
+                    id: Some(of),
+                    label: title::label(of.kind(), &name),
+                    name,
+                    editable: self.command_enabled(&of.path(), Command::Rename),
+                })
+            })
+            .collect()
     }
 }

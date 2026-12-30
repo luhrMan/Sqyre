@@ -10,8 +10,10 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - The left and right panels slide over the middle, one at a time ([layout.md](layout.md)). Each closes and opens by its toolbar toggle or a double click on its edge, sliding either way, and a click or tap on the dimmed middle beside it closes it. On a window wider than it is tall they are resizable. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
-- The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end. The second has the left panel's toggle at its left end, then a line, then the page tabs (icon buttons in the order Macros, Data Editor, Settings); at its right end, Undo, Redo, a line and the right panel's toggle, in that order.
-- The status line stands in the space between the page tabs and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)). A click on its problem mark goes to the worst problem, then the newest of those; a click on the problem text goes to the newest problem the line names ([layout.md](layout.md)).
+- The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end and has the title in the window's middle. The second has the left panel's toggle at its left end, then a line, then the page tabs (icon buttons in the order Macros, Data Editor, Settings), a line on every page, and on Macros then Run; at its right end, a line, Undo, Redo, a line and the right panel's toggle, in that order.
+- The title is the selected macro's name on Macros, and on the Data Editor the selected program's name, then after a "›" the name of what is selected of it on the active tab. Settings has none, and neither has a page with nothing selected. Names too long for the room between the shield and the window's buttons are cut short, a short one leaving its room to a long one.
+- A double click on a name of the title makes that name a field, all of it selected, without opening a panel or changing the tab. It is the same rename as everywhere ([entities.md](entities.md#names)): Enter renames, Esc or the field's X keeps the old name, and a name half typed is asked about before it would go. A name that cannot be renamed, or not now, stays text.
+- The status line stands in the space between the page tabs, or Run, and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)). A click on its problem mark goes to the worst problem, then the newest of those; a click on the problem text goes to the newest problem the line names ([layout.md](layout.md)).
 - The shield opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
 
 ### Pages
@@ -19,7 +21,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - The current page is the only "is it showing" state; there is no back stack. Leaving a page closes its surfaces first ([surfaces.md](surfaces.md)). Capture polling and settings saving keep running on every page.
 - **Macros:** the left panel is the macro list; the middle shows the selected macro as one of four views, switched at the left panel's pinned foot ([layout.md](layout.md)): its action tree, its variables, the AI Macro Builder, the YAML Macro Builder.
 - However a macro becomes selected (its list row, New, Duplicate, an AI import, a YAML save, the palette), all of it shows at once: its row in the list, action tree and variables. Nothing of the macro selected before it stays.
-- The action tree's bottom toolbar reads, from its left end, Run, a line, Add action and Record, and at its right end Delays, Hotkey and Tags. Run is Stop while any macro runs. No other button runs a macro. In a middle too narrow for them all, the row scrolls sideways.
+- The toolbar's Run runs the selected macro, and shows on the Macros page only. It is Stop while any macro runs; on the other pages the shield stops it. No other button runs a macro.
+- The action tree's bottom toolbar reads, from its left end, Add action and Record, and at its right end Delays, Hotkey and Tags. In a middle too narrow for them all, the row scrolls sideways.
 - **Macro settings:** a macro's delays, its hotkey and its tags are each a popup ([surfaces.md](surfaces.md)) from its own button on the action tree's bottom toolbar, beside Add action's popup and Record; one is open at a time. Each ends in the Save of the macro's settings, and closing one asks about what it did not save ([fields.md](fields.md#saving)).
 - **Variables:** Declared, Runtime and Built-ins are lists ([lists.md](lists.md)); selecting a declared variable edits it on the right. A Built-in row reads `name — description`. A declared Number variable whose starting value is not a number is reported on its row and its macro does not run until the value is fixed; an empty starting value is allowed.
 - **Data Editor:** the left panel is the program list with New program in its search row and the editor tabs (Programs; Items and Masks; Points, Search Areas, Atlases and Overlay Buttons, which have a place on screen; and the tools Screen Cap and Match Check) at its pinned foot, with one separator between those four groups, on one row that scrolls sideways, by the mouse wheel too, when the panel is too narrow for it, and scrolls to a tab when it opens; the middle is the selected program's entities for the active tab, and the right panel the selected entity's form. On the Programs tab the middle is the program's own form. On every other tab a program's row shows how many entities that tab lists for it, whatever the tab's search. With the setting for empty programs off, as it is to begin with, a tab leaves out the programs that have nothing on it, except the selected one and any a search finds.
@@ -157,7 +160,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::slice_page_renders_and_save_round_trips`  
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::variables_view_marks_and_gates_a_number_start`  
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::yaml_builder_applies_the_edited_document`
-- the one where the action tree's bottom toolbar stands in a middle wide enough for every button, on a display whose scale is not a whole number → Run, Add action, Record, Delays, Hotkey and Tags all show, and the row has no horizontal scrollbar; in a middle too narrow for them, the row still scrolls sideways  
+- the one where the action tree's bottom toolbar stands in a middle wide enough for every button, on a display whose scale is not a whole number → Add action, Record, Delays, Hotkey and Tags all show, and the row has no horizontal scrollbar; in a middle too narrow for them, the row still scrolls sideways  
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
 - the one where the Data Editor opens → the program list with New program in its search row is left, the nine editor tabs sit at its foot, the selected program's entities are in the middle and the selected entity's form is right
   `Test: crates/sqyre-app/src/data/lists/tests.rs::data_editor_new_program_and_tabs_render`
@@ -200,6 +203,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/unsaved/tests.rs::the_yaml_builder_offers_a_blank_macro_to_import`
 - the one where a change is made and the library is reloaded → history starts empty  
   `Test: crates/sqyre-app/src/tests.rs::reload_clears_undo`
+- the one where each page shows in a wide window, then in a narrow one → on Macros, Run stands once, after Settings and a line, clear of Undo, and can run the selected macro; the other pages have no Run
+  `Test: crates/sqyre-app/src/tests.rs::run_stands_after_the_page_tabs_on_macros_only`
 - the one where a problem is reported → the toolbar's page tabs stand Macros, Data Editor, Settings on the command row, and the status line on that row shows the newest problem
   `Test: crates/sqyre-app/src/tests.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where Settings shows and the status line names a problem of Farm's Image Search, then the mark or the text is clicked → the Macros page shows Farm, that action is selected, and its form is on the right
@@ -208,7 +213,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
 - the one where Farm runs while macro Mine is selected, on each page in turn → the shield is named Stop Farm, Ctrl/Cmd+K opens the palette, and a click on the shield stops Farm and opens nothing
   `Test: crates/sqyre-app/src/run/tests.rs::the_shield_stops_the_macro_that_runs_from_every_page`
-- the one where the action tree shows in a wide window, then in a very narrow one → its toolbar has Run, Add action and Record at the left and Delays, Hotkey and Tags at the right, with no Paste, and stays one row with no button on another
+- the one where the action tree shows in a wide window, then in a very narrow one → its toolbar has Add action and Record at the left and Delays, Hotkey and Tags at the right, with no Paste, and stays one row with no button on another
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::the_tree_toolbar_has_its_buttons_in_order`
 - the one where the Logs window is open and another page tab is clicked → the Logs window closes first, and a setting changed while another page shows still saves
   `Test: crates/sqyre-app/src/tests.rs::leaving_a_page_closes_its_logs_and_polling_keeps_running`
@@ -248,6 +253,21 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::a_library_change_leaves_a_hidden_window_in_the_tray`
 - the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden
   `Test: crates/sqyre-app/src/tests.rs::tray_quit_requests_close_without_showing_the_window`
+
+- the one where Farm is selected → its name stands in the middle of the shield's row; a double click makes it a field in place, Enter renames the macro, which stays selected, and Esc keeps the old name without asking
+  `Test: crates/sqyre-app/src/title/tests.rs::a_macros_name_stands_in_the_middle_and_a_double_click_renames_it`
+- the one where Game's item Bag is selected → the title is Game › Bag, and a double click on either renames that one
+  `Test: crates/sqyre-app/src/title/tests.rs::the_data_editors_title_renames_the_program_and_what_is_selected_of_it`
+- the one where Bag is selected and the Programs tab, Settings, then Macros with no macro show → the title is Game, then empty, then empty
+  `Test: crates/sqyre-app/src/title/tests.rs::the_title_names_what_the_page_shows`
+- the one where a name of the title is double clicked in Match Check, on General, or while a macro runs → it stays text
+  `Test: crates/sqyre-app/src/title/tests.rs::a_name_that_is_kept_is_no_field_in_the_title`
+- the one where a name is half typed in the title and the other name, or another page, is asked for → the unsaved name is asked about first; Save renames and goes on, Discard keeps the old name
+  `Test: crates/sqyre-app/src/title/tests.rs::a_name_half_typed_in_the_title_is_asked_about`
+- the one where Farm is renamed Barn in the title while Barn exists → it asks as every rename onto a taken name does, and Overwrite closes the field
+  `Test: crates/sqyre-app/src/title/tests.rs::a_taken_name_typed_in_the_title_asks_first`
+- the one where a very long item of Game is selected in a narrow window with Sqyre's own window buttons → Game stays whole, the item is cut short, and neither the names nor the field reach the shield or the buttons
+  `Test: crates/sqyre-app/src/title/tests.rs::long_names_stay_between_the_shield_and_the_windows_buttons`
 
 ## Out of scope
 

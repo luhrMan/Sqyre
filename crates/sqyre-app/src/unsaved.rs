@@ -20,12 +20,14 @@ use crate::SqyreApp;
 pub(crate) enum Edits {
     Macro(MacroEdits),
     Data(DataEdits),
+    /// The name typed in the window's top row.
+    Title,
 }
 
 impl Edits {
     /// In the order they are saved: the YAML last, as saving it makes the
     /// macro anew, its actions included.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
         Self::Macro(MacroEdits::Action),
         Self::Macro(MacroEdits::Name),
         Self::Macro(MacroEdits::Settings),
@@ -33,6 +35,7 @@ impl Edits {
         Self::Data(DataEdits::Form),
         Self::Data(DataEdits::Name),
         Self::Data(DataEdits::VariantName),
+        Self::Title,
         Self::Macro(MacroEdits::Yaml),
     ];
 }
@@ -101,6 +104,7 @@ impl SqyreApp {
         match edits {
             Edits::Macro(edits) => self.macros.is_unsaved(edits),
             Edits::Data(edits) => self.data.is_unsaved(edits),
+            Edits::Title => self.title.is_dirty(),
         }
     }
 
@@ -109,6 +113,7 @@ impl SqyreApp {
         match edits {
             Edits::Macro(edits) => self.macros.is_shown(edits, self.showing(PageKind::Macros)),
             Edits::Data(edits) => self.data.is_shown(edits, self.showing(PageKind::Data)),
+            Edits::Title => self.title_is_shown(),
         }
     }
 
@@ -128,6 +133,7 @@ impl SqyreApp {
         self.unsaved(|edits| match edits {
             Edits::Macro(edits) => self.macros.edits_gone_in(edits, library),
             Edits::Data(edits) => self.data.edits_gone_in(edits, library),
+            Edits::Title => self.title_gone_in(library),
         })
     }
 
@@ -186,8 +192,12 @@ impl SqyreApp {
     /// Ask about the unsaved edits of a macro that is about to be made
     /// anew from its YAML.
     pub(crate) fn ask_before_yaml(&mut self, then: Then) -> bool {
-        let lost = self
-            .unsaved(|edits| matches!(edits, Edits::Macro(MacroEdits::Action | MacroEdits::Name)));
+        let lost = self.unsaved(|edits| {
+            matches!(
+                edits,
+                Edits::Macro(MacroEdits::Action | MacroEdits::Name) | Edits::Title
+            )
+        });
         self.ask_first(lost, then)
     }
 
@@ -268,6 +278,7 @@ impl SqyreApp {
             match edits {
                 Edits::Macro(edits) => self.save_macro_edits(*edits),
                 Edits::Data(edits) => self.save_data_edits(*edits),
+                Edits::Title => self.save_title(),
             }
             self.refresh_if_changed();
             self.sync_names();
@@ -283,6 +294,7 @@ impl SqyreApp {
         match edits {
             Edits::Macro(edits) => self.macros.drop_edits(&self.core.report, edits),
             Edits::Data(edits) => self.data.drop_edits(&self.core, edits),
+            Edits::Title => self.title.close(),
         }
     }
 
@@ -292,6 +304,7 @@ impl SqyreApp {
         let showing = self.showing(PageKind::Macros);
         self.macros.sync_name(library, showing);
         self.data.sync_names(self.core.library.handle.library());
+        self.sync_title();
     }
 
     /// `edits` in words, as the question names it.
@@ -300,6 +313,7 @@ impl SqyreApp {
         match edits {
             Edits::Macro(edits) => self.macros.describe_edits(edits, library),
             Edits::Data(edits) => self.data.describe_edits(edits, library),
+            Edits::Title => self.describe_title(),
         }
     }
 
@@ -340,5 +354,34 @@ impl SqyreApp {
             || self.backup.opened().is_some()
             || self.macros.records_key()
             || self.run.asks(&self.core.platform.prompts)
+    }
+
+    /// Whether the title still shows what its field names.
+    pub(crate) fn title_is_shown(&self) -> bool {
+        let of = self.title.of();
+        of.is_some_and(|of| self.titled().contains(&of))
+    }
+
+    /// Whether `library` no longer holds what the title's field names.
+    pub(crate) fn title_gone_in(&self, library: &Library) -> bool {
+        let of = self.title.of();
+        of.is_some_and(|of| of.name(library).is_none())
+    }
+
+    /// Keep the title's field on the name it is of, and close it once the
+    /// title shows that no more.
+    pub(crate) fn sync_title(&mut self) {
+        let of = self.title.of().filter(|_| self.title_is_shown());
+        let library = self.core.library.handle.library();
+        match of.and_then(|of| Some((of, of.name(library)?))) {
+            Some((of, name)) => self.title.follow(of, &name),
+            None => self.title.close(),
+        }
+    }
+
+    /// The name being typed in the title, as a question names it.
+    pub(crate) fn describe_title(&self) -> String {
+        let noun = self.title.of().map_or("", |of| of.kind().spec().noun);
+        format!("the name of {noun} “{}”", self.title.saved)
     }
 }

@@ -12,6 +12,7 @@ use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
 use sqyre_ui::{Command, NewEntity, Path, Segment};
 
 use crate::catalog::program_ref;
+use crate::confirms::PendingRename;
 use crate::core::Core;
 use crate::data::draft::DataDesired;
 use crate::data::lists::active_bucket;
@@ -154,6 +155,31 @@ impl DataTarget {
             | Command::StopRun
             | Command::DismissWarnings => false,
         }
+    }
+
+    /// Its rename to what was `typed`, unless that is its name, spelled the
+    /// same.
+    pub(crate) fn renaming(self, library: &Library, typed: &str) -> Option<PendingRename> {
+        let to = typed.trim();
+        if self.name(library)? == to {
+            return None;
+        }
+        Some(match self {
+            DataTarget::Program(id) => {
+                let to = EntityName::new(to);
+                PendingRename::Program { id, to }
+            }
+            DataTarget::Variant(_, _, id) => {
+                let to = EntityName::new(to);
+                PendingRename::Variant { id, to }
+            }
+            // It has its macro's name, which its form picks.
+            DataTarget::Entity(_, DataSelection::OverlayButton(_)) => return None,
+            DataTarget::Entity(_, entity) => PendingRename::Entity {
+                entity,
+                to: to.to_string(),
+            },
+        })
     }
 
     /// Deleting it, and the question to ask first.

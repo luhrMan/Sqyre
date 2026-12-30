@@ -1371,10 +1371,18 @@ impl<'a> ShowCx<'a> {
         crate::window_frame::drag_bar(self.ui, self.theme);
     }
 
-    /// The window's buttons at the row's right end, while the desktop's
-    /// title bar is off.
-    pub fn window_buttons(&mut self) {
-        crate::window_frame::window_buttons(self.ui, self.theme);
+    /// The rest of the window's top row: the window's buttons at its right
+    /// end, while the desktop's title bar is off, and the title's `parts` in
+    /// the window's middle, the one that `rename` names as a field.
+    pub fn title_row<Id: PartialEq + Clone>(
+        &mut self,
+        parts: &[widgets::title::TitlePart<Id>],
+        rename: Option<widgets::list::RowRename<'_, Id>>,
+    ) -> widgets::title::TitleOutcome<Id> {
+        let path = self.path.child(Segment::Field("title"));
+        let from = self.ui.cursor().left();
+        let to = crate::window_frame::window_buttons(self.ui, self.theme);
+        widgets::title::title(self.ui, self.theme, &path, from..=to, parts, rename)
     }
 
     /// The one record button (`layout.md`): a filled red circle.

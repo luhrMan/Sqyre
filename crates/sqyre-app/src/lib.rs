@@ -50,6 +50,7 @@ mod surfaces;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod title;
 mod tray;
 mod unsaved;
 mod updates;
@@ -94,6 +95,7 @@ use logs::LogsWindow;
 use macros::page_view::Around;
 use macros::{templates, MacroEdits, MacroPage};
 use monitor_looks::MonitorLooks;
+use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use request::Request;
@@ -103,12 +105,15 @@ use settings::action_defaults::{new_action, type_named_in};
 use settings::SettingsPage;
 use startup::Startup;
 use surfaces::Surface;
+use title::TitleOf;
 use unsaved::Answer;
 use updates::UpdateState;
 use view::data::{DataSelection, DataTab};
 use view::macros::MacroCenterKind;
 use view::overlays::{unsaved_path, ShellOverlaysView};
-use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
+use view::{
+    PageKind, PageView, RunButton, ShellRootView, SqyreRoot, StatusView, TitleView, ToolbarView,
+};
 
 /// Whether hiding the window for an armed capture is possible
 /// here: never on Android, whose one window is the pick's
@@ -145,6 +150,8 @@ pub struct SqyreApp {
     shell_events: android::ShellEvents,
     overlay: OverlaySync,
     macros: MacroPage,
+    /// The name being typed in the window's top row.
+    title: NameEdit<TitleOf>,
     /// A delete awaiting its confirm prompt, with the message it shows.
     pending_delete: Option<PendingDelete>,
     /// A rename onto a taken name awaiting its answer.
@@ -299,6 +306,7 @@ impl SqyreApp {
             hotkey_tags: HotkeyTags::default(),
             palette: Palette::default(),
             logs: LogsWindow::default(),
+            title: NameEdit::default(),
         };
         if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
@@ -421,6 +429,7 @@ impl SqyreApp {
         self.core.library.replace(handle);
         self.macros.reload(&self.core.report);
         self.data.reload(&self.core);
+        self.title.close();
         self.close_page_surfaces();
         if let Some(message) = seed_error {
             self.core
@@ -922,6 +931,16 @@ impl SqyreApp {
                     self.save_entered_name(page, path);
                 }
             }
+            (Control::TitleRename, _) => {
+                if self.command_enabled(path, Command::Rename) {
+                    self.rename_in_title(path);
+                }
+            }
+            (Control::TitleEntered, _) => {
+                if self.command_enabled(path, Command::Rename) {
+                    self.save_title();
+                }
+            }
             (Control::ButtonMacro, PageKind::Data) => self.rename_button(),
             (Control::Backup(press), PageKind::Settings) => {
                 self.backup.pressed(&mut self.core, &gate, press);
@@ -1144,11 +1163,13 @@ impl App for SqyreApp {
         // What is read from several areas, before the views borrow them.
         let selected_path = self.shortcut_path();
         let choice = self.choice_prompt();
+        let title_parts = self.title_parts();
         let suspended = self.prompt_waiting() || self.leaving.is_some();
         let run_highlight = self.run_highlight();
         let recording = self.core.platform.bridges.recording.status();
         let library = self.core.library.handle.library();
         let selected = self.macros.describe_selected(library, &gate);
+        let can_run = self.macros.selected_can_run();
         let asking = self.pending_delete.as_ref();
         let theme = settings::theme(&self.core.settings.value.ui);
         // One view for each area.
@@ -1182,10 +1203,19 @@ impl App for SqyreApp {
         let toolbar = ToolbarView {
             pages: PageKind::LANDED,
             current: self.page,
+            run_button: (self.page == PageKind::Macros).then_some(RunButton {
+                running: gate.running,
+                can_run,
+            }),
             running_macro: run.running_macro,
             undo: undo.clone(),
             left_open: ui.left_panel_open,
             right_open: ui.right_panel_open,
+            title: TitleView {
+                parts: title_parts,
+                typed: &mut self.title,
+                may_change: gate.may_change(),
+            },
             status,
         };
         let overlays = ShellOverlaysView {

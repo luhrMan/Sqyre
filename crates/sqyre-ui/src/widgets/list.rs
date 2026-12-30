@@ -790,8 +790,8 @@ pub struct GroupedListOutcome<Id> {
     pub renamed: Option<RowRenameEvent>,
 }
 
-/// The leaf that shows a text field in place of its label, to change its
-/// name (`lists.md`).
+/// The leaf, or the name of the title, that shows a text field in place of
+/// its label, to change its name (`lists.md`).
 pub struct RowRename<'a, Id> {
     pub id: Id,
     /// The field's accessible name.
@@ -816,9 +816,9 @@ pub enum RowRenameEvent {
     Left,
 }
 
-/// The name field of a row being renamed (`lists.md`), on the row's own
-/// line, whose id comes from the list's `list_id`.
-fn rename_field(
+/// The name field of a row or of the title being renamed (`lists.md`), on
+/// its own line, whose id comes from `list_id`, the list's or the title's.
+pub(super) fn rename_field(
     ui: &mut egui::Ui,
     theme: &Theme,
     list_id: egui::Id,
