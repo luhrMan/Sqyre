@@ -10,7 +10,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - The left and right panels slide over the middle, one at a time ([layout.md](layout.md)). Each closes and opens by its toolbar toggle or a double click on its edge, sliding either way, and a click or tap on the dimmed middle beside it closes it. On a window wider than it is tall they are resizable. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
-- The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end. The second has the left panel's toggle at its left end, then a line, then the page tabs (icon buttons in the order Macros, Data Editor, Settings); at its right end, Undo, Redo, a line and the right panel's toggle, in that order.
+- The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end and has the title in the window's middle. The second has the left panel's toggle at its left end, then a line, then the page tabs (icon buttons in the order Macros, Data Editor, Settings); at its right end, Undo, Redo, a line and the right panel's toggle, in that order.
+- The title is the selected macro's name on Macros, and on the Data Editor the selected program's name, then after a "›" the name of what is selected of it on the active tab. Settings has none, and neither has a page with nothing selected. Names too long for the room between the shield and the window's buttons are cut short, a short one leaving its room to a long one.
+- A double click on a name of the title makes that name a field, all of it selected, without opening a panel or changing the tab. It is the same rename as everywhere ([entities.md](entities.md#names)): Enter renames, Esc or the field's X keeps the old name, and a name half typed is asked about before it would go. A name that cannot be renamed, or not now, stays text.
 - The status line stands in the space between the page tabs and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)). A click on its problem mark goes to the worst problem, then the newest of those; a click on the problem text goes to the newest problem the line names ([layout.md](layout.md)).
 - The shield opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
 
@@ -248,6 +250,21 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::a_library_change_leaves_a_hidden_window_in_the_tray`
 - the one where Quit is clicked while the window hides in the tray → a close is requested once and the window stays hidden
   `Test: crates/sqyre-app/src/tests.rs::tray_quit_requests_close_without_showing_the_window`
+
+- the one where Farm is selected → its name stands in the middle of the shield's row; a double click makes it a field in place, Enter renames the macro, which stays selected, and Esc keeps the old name without asking
+  `Test: crates/sqyre-app/src/title/tests.rs::a_macros_name_stands_in_the_middle_and_a_double_click_renames_it`
+- the one where Game's item Bag is selected → the title is Game › Bag, and a double click on either renames that one
+  `Test: crates/sqyre-app/src/title/tests.rs::the_data_editors_title_renames_the_program_and_what_is_selected_of_it`
+- the one where Bag is selected and the Programs tab, Settings, then Macros with no macro show → the title is Game, then empty, then empty
+  `Test: crates/sqyre-app/src/title/tests.rs::the_title_names_what_the_page_shows`
+- the one where a name of the title is double clicked in Match Check, on General, or while a macro runs → it stays text
+  `Test: crates/sqyre-app/src/title/tests.rs::a_name_that_is_kept_is_no_field_in_the_title`
+- the one where a name is half typed in the title and the other name, or another page, is asked for → the unsaved name is asked about first; Save renames and goes on, Discard keeps the old name
+  `Test: crates/sqyre-app/src/title/tests.rs::a_name_half_typed_in_the_title_is_asked_about`
+- the one where Farm is renamed Barn in the title while Barn exists → it asks as every rename onto a taken name does, and Overwrite closes the field
+  `Test: crates/sqyre-app/src/title/tests.rs::a_taken_name_typed_in_the_title_asks_first`
+- the one where a very long item of Game is selected in a narrow window with Sqyre's own window buttons → Game stays whole, the item is cut short, and neither the names nor the field reach the shield or the buttons
+  `Test: crates/sqyre-app/src/title/tests.rs::long_names_stay_between_the_shield_and_the_windows_buttons`
 
 ## Out of scope
 

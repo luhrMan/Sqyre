@@ -392,15 +392,11 @@ impl View for MacroListView<'_> {
         let outcome = cx.grouped_rows(&grouped, selected_node, rename);
         if let Some((id, did)) = renamed.zip(outcome.renamed) {
             let path = Path::macro_(id);
-            match did {
-                RowRenameEvent::Changed => cx.intent(Intent::Edited(path)),
-                RowRenameEvent::Submitted if self.may_change => {
-                    cx.intent(super::name_entered(&path));
-                }
-                RowRenameEvent::Cancelled => self.renaming.close(),
-                // With nothing typed there is nothing to come back to.
-                RowRenameEvent::Left if !self.renaming.is_dirty() => self.renaming.close(),
-                RowRenameEvent::Submitted | RowRenameEvent::Left => {}
+            if did == RowRenameEvent::Changed {
+                cx.intent(Intent::Edited(path.clone()));
+            }
+            if super::name_field_did(self.renaming, did, self.may_change) {
+                cx.intent(super::name_entered(&path));
             }
         }
         // A group toggled (its closer, or a click on the header):

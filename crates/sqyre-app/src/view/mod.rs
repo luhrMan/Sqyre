@@ -11,10 +11,12 @@ pub mod summary;
 use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, HistoryStep, Intent, Path, ProblemMark, Problems, Segment,
-    Severity, ShowCx, SidePanel, View,
+    glyph, ActionIconSpec, Command, HistoryStep, Intent, Path, ProblemMark, Problems, RowRename,
+    RowRenameEvent, Segment, Severity, ShowCx, SidePanel, TitlePart, View,
 };
 
+use crate::name_edit::NameEdit;
+use crate::title::TitleOf;
 use crate::updates::UpdateNotice;
 use crate::view::data::DataPageView;
 use crate::view::macros::MacroPageView;
@@ -89,9 +91,10 @@ impl PageKind {
     }
 }
 
-/// Two rows of buttons: the brand shield, then the panel toggles with
-/// the page tabs beside the left one and Undo and Redo beside the
-/// right one, and the status line in the space they leave.
+/// Two rows: the brand shield with the title in the middle, then the
+/// panel toggles with the page tabs beside the left one and Undo and
+/// Redo beside the right one, and the status line in the space they
+/// leave.
 pub struct ToolbarView<'a> {
     /// Landed pages, in tab order.
     pub pages: &'a [PageKind],
@@ -104,6 +107,7 @@ pub struct ToolbarView<'a> {
     pub left_open: bool,
     /// Whether the right panel shows.
     pub right_open: bool,
+    pub(crate) title: TitleView<'a>,
     pub status: StatusView<'a>,
 }
 
@@ -134,7 +138,7 @@ impl View for ToolbarView<'_> {
                     None => Intent::Open(palette_path()),
                 });
             }
-            cx.window_buttons();
+            self.title.show(cx);
         });
         cx.horizontal(|cx| {
             Self::panel_toggle(cx, SidePanel::Left, self.left_open);
@@ -165,6 +169,56 @@ impl View for ToolbarView<'_> {
             });
         });
     }
+}
+
+/// The names of what the page shows, in the middle of the toolbar's first
+/// row; a double click makes one a field (`shell.md`).
+pub(crate) struct TitleView<'a> {
+    /// Each with what it renames, if anything.
+    pub(crate) parts: Vec<TitlePart<Option<TitleOf>>>,
+    pub(crate) typed: &'a mut NameEdit<TitleOf>,
+    /// Whether the name typed may be saved now.
+    pub(crate) may_change: bool,
+}
+
+impl View for TitleView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let renamed = self.typed.of();
+        let rename = renamed.map(|of| RowRename {
+            id: Some(of),
+            label: "New name",
+            help: rename_help(self.may_change),
+            value: &mut self.typed.text,
+            asked_for: &mut self.typed.asked_for,
+        });
+        let outcome = cx.title_row(&self.parts, rename);
+        if let Some(of) = outcome.asked.flatten() {
+            let path = of.path().child(Segment::Field("title-rename"));
+            cx.intent(Intent::Edited(path));
+        }
+        if let Some((of, did)) = renamed.zip(outcome.renamed) {
+            let entered = of.path().child(Segment::Field("title-enter"));
+            if name_field_did(self.typed, did, self.may_change) {
+                cx.intent(Intent::Edited(entered));
+            }
+        }
+    }
+}
+
+/// Follow what the field of `typed` did: Esc closes it, and so does leaving
+/// it with nothing typed to come back to. Whether to save the name.
+fn name_field_did<T: Copy + PartialEq>(
+    typed: &mut NameEdit<T>,
+    did: RowRenameEvent,
+    may_change: bool,
+) -> bool {
+    match did {
+        RowRenameEvent::Submitted => return may_change,
+        RowRenameEvent::Cancelled => typed.close(),
+        RowRenameEvent::Left if !typed.is_dirty() => typed.close(),
+        RowRenameEvent::Changed | RowRenameEvent::Left => {}
+    }
+    false
 }
 
 /// Undo, then Redo, each with what its button or menu item says it would

@@ -207,19 +207,18 @@ fn macro_list_search_filters_and_sort_reverses() {
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    // Farm's list label carries its unrunnable marker, so rows
-    // are found by containment.
-    let barn_first = harness.rects_containing("Barn");
-    let farm_first = harness.rects_containing("Farm");
+    // By their whole names: the title names the selected one too.
+    let barn_first = harness.label_rects("Barn");
+    let farm_first = harness.label_rects("Farm");
     assert_eq!(barn_first.len(), 1, "Barn row renders");
     assert_eq!(farm_first.len(), 1, "Farm row renders");
     assert!(barn_first[0][1] < farm_first[0][1], "A-Z: Barn above Farm");
 
     harness.type_into_label("Search macros", "farm");
     harness.run_steps(2);
-    assert_eq!(harness.rects_containing("Farm").len(), 1);
+    assert_eq!(harness.label_rects("Farm").len(), 1);
     assert!(
-        harness.rects_containing("Barn").is_empty(),
+        harness.label_rects("Barn").is_empty(),
         "the filter hides Barn"
     );
 
@@ -235,8 +234,8 @@ fn macro_list_search_filters_and_sort_reverses() {
         Some(macro_id),
         "reversing keeps the selection on the same macro"
     );
-    let barn_after = harness.rects_containing("Barn");
-    let farm_after = harness.rects_containing("Farm");
+    let barn_after = harness.label_rects("Barn");
+    let farm_after = harness.label_rects("Farm");
     assert_eq!(barn_after.len(), 1);
     assert_eq!(farm_after.len(), 1);
     assert!(
@@ -302,11 +301,11 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let farm = harness.rects_containing("Farm (2)");
-    let barley = harness.rects_containing("Barley");
+    let barley = harness.label_rects("Barley");
     let wheat_header = harness.rects_containing("Wheat (1)");
     let wheat = harness.rects_containing("Wheat");
     let untagged = harness.rects_containing("Untagged (");
-    let solo = harness.rects_containing("Solo");
+    let solo = harness.label_rects("Solo");
     assert_eq!(farm.len(), 1, "Farm header renders once");
     assert_eq!(barley.len(), 1, "Barley renders");
     assert_eq!(wheat_header.len(), 1, "Wheat subgroup header renders");
@@ -334,14 +333,10 @@ fn macro_list_groups_by_tag_path_and_collapses() {
         "collapsed group hides its rows"
     );
     assert!(
-        harness.rects_containing("Barley").is_empty(),
+        harness.label_rects("Barley").is_empty(),
         "collapse covers direct rows too"
     );
-    assert_eq!(
-        harness.rects_containing("Solo").len(),
-        1,
-        "other groups stay"
-    );
+    assert_eq!(harness.label_rects("Solo").len(), 1, "other groups stay");
 }
 
 /// List keys (lists.md): with a row focused, ↑/↓ move the
@@ -444,7 +439,7 @@ fn an_outside_selection_scrolls_into_view() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     assert!(
-        harness.rects_containing("M39").is_empty(),
+        harness.label_rects("M39").is_empty(),
         "the last row starts below the fold"
     );
     let last_id = macro_named(harness.state(), "M39");
@@ -452,7 +447,7 @@ fn an_outside_selection_scrolls_into_view() {
         .state_mut()
         .apply(vec![Intent::Select(Path::macro_(last_id))]);
     harness.run_steps(3);
-    let rects = harness.rects_containing("M39");
+    let rects = harness.label_rects("M39");
     assert_eq!(rects.len(), 1, "the selected row painted");
     assert!(
         rects[0][1] >= 0.0 && rects[0][1] < 800.0,

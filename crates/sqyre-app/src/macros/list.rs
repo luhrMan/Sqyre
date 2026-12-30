@@ -571,9 +571,7 @@ impl MacroList {
 
     /// Renaming macro `id` to what was typed, when that is another name.
     pub(super) fn renaming(&self, library: &Library, id: MacroId) -> Option<PendingRename> {
-        let to = EntityName::<kind::Macro>::new(self.open.name.text.trim().to_string());
-        let (current, _) = library.macros().by_id(id)?;
-        (current.as_str() != to.as_str()).then_some(PendingRename::Macro { id, to })
+        PendingRename::of_macro(library, id, &self.open.name.text)
     }
 
     /// The list. `may_rename` is whether a name typed may be saved.

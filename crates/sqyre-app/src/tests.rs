@@ -1044,8 +1044,8 @@ fn esc_clears_the_page_list_query_before_leaving_the_page() {
     harness.type_into_label("Search macros", "wheat");
     harness.run_steps(2);
     assert!(
-        harness.rects_containing("Barley").is_empty()
-            && !harness.rects_containing("Wheat").is_empty()
+        harness.label_rects("Barley").is_empty()
+            && !harness.label_rects("Wheat").is_empty()
             && macros_view(harness.state_mut()).list.query == "wheat",
         "the filter holds Barley back"
     );

@@ -427,6 +427,22 @@ impl DataPage {
         self.form.sync_names(library, self.wanted(), self.variant());
     }
 
+    /// The selected program, then what is selected of it that the tab lists.
+    pub(crate) fn selected_targets(&self) -> impl Iterator<Item = DataTarget> {
+        let Selection {
+            program, entity, ..
+        } = self.selection;
+        let entity = entity.filter(|entity| self.tab.lists(*entity));
+        let of_it = program.zip(entity);
+        let program = program.map(DataTarget::Program).into_iter();
+        program.chain(of_it.map(|(program, entity)| DataTarget::Entity(program, entity)))
+    }
+
+    /// The selected program, when it does not load.
+    pub(crate) fn selected_broken(&self) -> Option<&EntityName<kind::Program>> {
+        self.selection.broken.as_ref()
+    }
+
     /// What the form on show edits, as it has it.
     pub(crate) fn edited(&self) -> Option<&DataDraft> {
         self.form.draft()

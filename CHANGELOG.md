@@ -8,6 +8,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - Settings has a Logging page: choose which types of messages Sqyre writes to the terminal. The ones that repeat all the time start off, and failures always show.
 - The YAML Macro Builder suggests keys, action types, choices and names as you type, colours the text, numbers the lines and indents new ones for you. Tab and Shift+Tab move lines in and out.
+- The top of the window names what you are working on: the macro, or the program and what you selected of it. Double-click a name there to change it.
 - Line wrapping, in Settings under Appearance: turn it off to scroll long lines in large text boxes sideways instead of breaking them.
 
 ### Changed
