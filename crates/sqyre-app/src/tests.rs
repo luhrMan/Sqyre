@@ -1202,6 +1202,44 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
     );
 }
 
+/// Run stands once in the window, after Settings and a line, on every page
+/// and clear of Undo on a narrow window, and runs the selected macro
+/// (`shell.md`).
+#[test]
+fn run_stands_after_the_page_tabs_on_every_page() {
+    for page in PageKind::LANDED {
+        for width in [1200.0, 400.0] {
+            let (mut app, _dir) = fixture_app();
+            tagged_macro(&mut app, "Farm", &[]);
+            app.apply(vec![Intent::Select(page.path())]);
+            let mut harness = sqyre_ui::test::Harness::with_size(app, [width, 800.0]);
+            harness.run_steps(2);
+            let what = format!("{page:?} at {width}");
+            let topmost = |label: &str| {
+                let rects = harness.label_rects(label).into_iter();
+                rects.min_by(|a, b| a[1].total_cmp(&b[1])).expect(label)
+            };
+            let run = harness.label_rects("Run");
+            assert_eq!(run.len(), 1, "{what}: {run:?}");
+            let run = run[0];
+            let [data, settings, undo] = ["Data Editor", "Settings", "Undo"].map(topmost);
+            assert!((run[1] - settings[1]).abs() < 1.0, "{what}: one row");
+            assert!(
+                run[0] - settings[2] > settings[0] - data[2],
+                "{what}: a line between {settings:?} and {run:?}"
+            );
+            assert!(run[2] <= undo[0], "{what}: {run:?} is clear of {undo:?}");
+            harness.audit_shot(&format!("toolbar-run-{page:?}-{width}"));
+            assert!(
+                harness
+                    .state()
+                    .command_enabled(&Path::root(), Command::RunMacro),
+                "{what}: it can run"
+            );
+        }
+    }
+}
+
 /// The status line says for a moment what was undone or redone: before a
 /// warning, never before an error (shell.md).
 #[test]
@@ -1273,7 +1311,6 @@ fn the_disabled_run_button_says_why() {
     assert!(!app.macros.selected_can_run());
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::use_middle(&mut harness);
     harness.hover_label("Run");
     harness.run();
     assert!(harness.has_label("Select a runnable macro"));

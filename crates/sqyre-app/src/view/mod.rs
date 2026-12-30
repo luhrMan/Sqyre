@@ -92,14 +92,15 @@ impl PageKind {
 }
 
 /// Two rows: the brand shield with the title in the middle, then the
-/// panel toggles with the page tabs beside the left one and Undo and
-/// Redo beside the right one, and the status line in the space they
+/// panel toggles with the page tabs and Run beside the left one and Undo
+/// and Redo beside the right one, and the status line in the space they
 /// leave.
 pub struct ToolbarView<'a> {
     /// Landed pages, in tab order.
     pub pages: &'a [PageKind],
     /// The page showing now.
     pub current: PageKind,
+    pub run_button: RunButton,
     pub running_macro: Option<String>,
     pub undo: UndoState,
     /// Whether the left panel shows (its toggle's label and the
@@ -148,6 +149,8 @@ impl View for ToolbarView<'_> {
                     cx.intent(Intent::Select(page.path()));
                 }
             }
+            cx.row_separator();
+            self.run_button.show(cx);
             cx.trailing(|cx| {
                 // From the right end, so these read Undo, Redo, line, toggle.
                 Self::panel_toggle(cx, SidePanel::Right, self.right_open);
@@ -168,6 +171,30 @@ impl View for ToolbarView<'_> {
                 });
             });
         });
+    }
+}
+
+/// The toolbar's Run, for the selected macro on every page, which is Stop
+/// while a macro runs (`shell.md`).
+#[derive(Clone, Copy, Debug)]
+pub struct RunButton {
+    /// A macro runs, the selected one or another.
+    pub running: bool,
+    pub can_run: bool,
+}
+
+impl RunButton {
+    fn show(self, cx: &mut ShowCx<'_>) {
+        let (pressed, command) = if self.running {
+            let stop = cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop");
+            (stop, Command::StopRun)
+        } else {
+            let tip = "Select a runnable macro";
+            (cx.run_button(self.can_run, tip), Command::RunMacro)
+        };
+        if pressed {
+            cx.intent(Intent::Run(Path::root(), command));
+        }
     }
 }
 

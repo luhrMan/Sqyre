@@ -111,7 +111,9 @@ use updates::UpdateState;
 use view::data::{DataSelection, DataTab};
 use view::macros::MacroCenterKind;
 use view::overlays::{unsaved_path, ShellOverlaysView};
-use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, TitleView, ToolbarView};
+use view::{
+    PageKind, PageView, RunButton, ShellRootView, SqyreRoot, StatusView, TitleView, ToolbarView,
+};
 
 /// Whether hiding the window for an armed capture is possible
 /// here: never on Android, whose one window is the pick's
@@ -1167,6 +1169,7 @@ impl App for SqyreApp {
         let recording = self.core.platform.bridges.recording.status();
         let library = self.core.library.handle.library();
         let selected = self.macros.describe_selected(library, &gate);
+        let can_run = self.macros.selected_can_run();
         let asking = self.pending_delete.as_ref();
         let theme = settings::theme(&self.core.settings.value.ui);
         // One view for each area.
@@ -1200,6 +1203,10 @@ impl App for SqyreApp {
         let toolbar = ToolbarView {
             pages: PageKind::LANDED,
             current: self.page,
+            run_button: RunButton {
+                running: gate.running,
+                can_run,
+            },
             running_macro: run.running_macro,
             undo: undo.clone(),
             left_open: ui.left_panel_open,
