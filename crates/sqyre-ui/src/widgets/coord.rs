@@ -16,7 +16,7 @@ use sqyre_domain::{
     ScalarValue, SearchArea,
 };
 use sqyre_ports::ImageBuf;
-use sqyre_theme::{Blink, Line, Radius, Size, Theme};
+use sqyre_theme::{Blink, Line, Marker, Picture, Radius, Theme};
 
 use super::button::{preview_buttons, PreviewButton};
 use super::drawn::{Pen, Points};
@@ -233,7 +233,7 @@ fn show_close_up(
 
     let size = size_of(shown);
     let available = ui.available_width();
-    let box_h = (available * size.y / size.x).clamp(Size::EditorMin.points(), 240.0);
+    let box_h = Picture::Form.height(available * size.y / size.x);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(available, box_h), egui::Sense::click_and_drag());
     let (map, painter, picture) = paint_close_up(ui, textures, theme, rect, shown, on, screen);
@@ -374,7 +374,7 @@ fn paint_monitor(pen: &Pen<'_>, theme: &Theme, map: &CanvasMap) {
     let size = egui::vec2(map.monitor_w, map.monitor_h) * map.scale;
     pen.rect_stroke(
         egui::Rect::from_min_size(map.origin, size),
-        Points::measured(0.0),
+        Points::ZERO,
         pen.stroke(
             Points::from(Line::Mark),
             to_egui_color(theme.palette().info_line),
@@ -408,8 +408,9 @@ fn corner_points(map: &CanvasMap, rect: (i32, i32, i32, i32)) -> [egui::Pos2; 4]
 }
 
 fn grab_at(map: &CanvasMap, rect: (i32, i32, i32, i32), pos: egui::Pos2) -> Option<Grab> {
+    let reach = Marker::HandleReach.points();
     for (index, corner) in corner_points(map, rect).iter().enumerate() {
-        if (pos - *corner).length() <= 10.0 {
+        if (pos - *corner).length() <= reach {
             return Some(Grab::Corner(index as u8));
         }
     }
@@ -599,21 +600,14 @@ pub(super) fn paint_area(
     // there is no screen to see either.
     match area.image {
         Some(tex) => pen.image(tex.id(), area_rect, full_uv(), egui::Color32::WHITE),
-        None if !screen => pen.rect_filled(
-            area_rect,
-            Points::measured(0.0),
-            to_egui_color(palette.accent_wash),
-        ),
+        None if !screen => {
+            pen.rect_filled(area_rect, Points::ZERO, to_egui_color(palette.accent_wash))
+        }
         None => {}
     }
     let stroke = pen.stroke(Points::from(Line::Hairline), to_egui_color(palette.accent));
     let outline = |rect| {
-        pen.rect_stroke(
-            rect,
-            Points::measured(0.0),
-            stroke,
-            egui::StrokeKind::Inside,
-        );
+        pen.rect_stroke(rect, Points::ZERO, stroke, egui::StrokeKind::Inside);
     };
     if area.boxed {
         outline(area_rect);
@@ -624,7 +618,7 @@ pub(super) fn paint_area(
         cells.filter_map(|(row, col)| cell_rect_canvas(map, area.rect, area.grid, row, col));
     for cell in cells {
         let fill = to_egui_color(palette.accent_selected);
-        pen.rect_filled(cell, Points::measured(0.0), fill);
+        pen.rect_filled(cell, Points::ZERO, fill);
         // Each selected cell paints its own stroke
         // inside the cell (`data-editor-forms.md`).
         outline(cell);
@@ -672,9 +666,10 @@ fn area_canvas(
         None => {
             let pen = Pen::new(&painter);
             let accent = to_egui_color(theme.palette().accent);
+            let side = egui::Vec2::splat(Marker::Handle.points());
             for corner in corner_points(&map, *rect) {
-                let handle = egui::Rect::from_center_size(corner, egui::Vec2::splat(9.0));
-                pen.rect_filled(handle, Points::measured(0.0), accent);
+                let handle = egui::Rect::from_center_size(corner, side);
+                pen.rect_filled(handle, Points::ZERO, accent);
             }
             update_rect_drag(ui, &response, &map, rect, on.monitor_size)
         }
@@ -810,21 +805,11 @@ pub(super) fn paint_point(
     let pen = Pen::new(painter);
     let centre = map.to_canvas(point.0, point.1);
     let stroke = pen.stroke(Points::from(Line::Hairline), to_egui_color(palette.accent));
-    pen.circle_stroke(centre, Points::measured(6.0), stroke);
-    pen.segment(
-        [
-            egui::pos2(centre.x - 10.0, centre.y),
-            egui::pos2(centre.x + 10.0, centre.y),
-        ],
-        stroke,
-    );
-    pen.segment(
-        [
-            egui::pos2(centre.x, centre.y - 10.0),
-            egui::pos2(centre.x, centre.y + 10.0),
-        ],
-        stroke,
-    );
+    pen.circle_stroke(centre, Points::from(Marker::PointRing), stroke);
+    let arm = Marker::PointArm.points();
+    for arm in [egui::vec2(arm, 0.0), egui::vec2(0.0, arm)] {
+        pen.segment([centre - arm, centre + arm], stroke);
+    }
 }
 
 fn point_canvas(

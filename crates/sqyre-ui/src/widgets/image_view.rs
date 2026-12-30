@@ -5,7 +5,7 @@
 //! temporary memory.
 
 use egui::emath::GuiRounding;
-use sqyre_theme::Theme;
+use sqyre_theme::{Picture, Size, Theme};
 
 use super::button::{preview_buttons, PreviewButton};
 use super::drawn::{Pen, Points};
@@ -211,16 +211,16 @@ impl ImageKind {
     /// The box it takes in a column `width` wide.
     fn preview_size(self, width: f32) -> egui::Vec2 {
         match self {
-            Self::Icon => egui::Vec2::splat(sqyre_theme::Size::GridCell.points()),
-            Self::Screen => preview_size(width),
+            Self::Icon => egui::Vec2::splat(Size::GridCell.points()),
+            Self::Screen => Picture::Form.size(width).into(),
         }
     }
 
-    /// The largest it gets in a tooltip.
+    /// The largest it gets in a tooltip of any width.
     fn hover_box(self) -> egui::Vec2 {
         match self {
-            Self::Icon => egui::Vec2::splat(sqyre_theme::Size::GridCell.points()),
-            Self::Screen => HOVER_BOX,
+            Self::Icon => egui::Vec2::splat(Size::GridCell.points()),
+            Self::Screen => Picture::Tip.size(f32::INFINITY).into(),
         }
     }
 
@@ -229,9 +229,7 @@ impl ImageKind {
     /// above a line of text.
     pub(super) fn hover_share(self, ui: &egui::Ui, count: usize) -> egui::Vec2 {
         let room = ui.available_height() - ui.spacing().interact_size.y;
-        let high = HOVER_BOX
-            .y
-            .min(room.max(sqyre_theme::Size::GridCell.points()));
+        let high = Picture::Tip.height(room.max(Size::GridCell.points()));
         let mut max = self.hover_box();
         max.y = max.y.min(high / count as f32);
         max
@@ -240,13 +238,9 @@ impl ImageKind {
     /// [`Self::hover_share`] in an action's tooltip, where a picture gets
     /// no larger than half a screen picture each way.
     pub(super) fn small_hover_share(self, ui: &egui::Ui, count: usize) -> egui::Vec2 {
-        self.hover_share(ui, count).min(HOVER_BOX / 2.0)
+        let small = Picture::TipSmall.size(f32::INFINITY);
+        self.hover_share(ui, count).min(small.into())
     }
-}
-
-/// The box a screen picture's preview takes in a column `width` wide.
-pub(crate) fn preview_size(width: f32) -> egui::Vec2 {
-    egui::vec2(width, (width * 0.75).clamp(80.0, 240.0))
 }
 
 /// UV rect covering a whole texture.
@@ -339,7 +333,7 @@ pub(crate) fn paint_checkered_image(
     rect: egui::Rect,
     tex: egui::TextureId,
 ) {
-    paint_checkerboard(pen, textures, theme, rect, Points::measured(0.0));
+    paint_checkerboard(pen, textures, theme, rect, Points::ZERO);
     pen.image(tex, rect, full_uv(), egui::Color32::WHITE);
 }
 
@@ -368,7 +362,7 @@ pub(super) fn paint_border(
     match edge {
         Edge::Hairline => pen.rect_stroke(
             shown,
-            Points::measured(0.0),
+            Points::ZERO,
             pen.stroke(width, to_egui_color(theme.palette().accent_line)),
             egui::StrokeKind::Outside,
         ),
@@ -394,7 +388,7 @@ pub(crate) fn paint_image(
     let pen = Pen::new(&clipped);
     let content = match tex {
         None => {
-            paint_checkerboard(&pen, textures, theme, viewport, Points::measured(0.0));
+            paint_checkerboard(&pen, textures, theme, viewport, Points::ZERO);
             viewport
         }
         Some(tex) => {
@@ -594,10 +588,6 @@ fn stroke_marks(
     stroke_rects(pen, theme, image_size, content, clip, rest, Line::Mark);
     stroke_rects(pen, theme, image_size, content, clip, hot, Line::Focus);
 }
-
-/// The largest a hover tooltip's screen picture gets: the old logs'
-/// hover box, in points.
-const HOVER_BOX: egui::Vec2 = egui::vec2(360.0, 270.0);
 
 /// Room in a tooltip for a picture of `size`, fitted to `max` and never
 /// wider than the tooltip offers.
@@ -928,17 +918,20 @@ mod tests {
     #[test]
     fn an_icons_preview_is_no_larger_than_a_grid_cell() {
         use sqyre_domain::{EntityKind, ProgramEntityKind};
-        let cell = sqyre_theme::Size::GridCell.points();
+        let cell = Size::GridCell.points();
         let icon = ImageKind::of(EntityKind::Of(ProgramEntityKind::Item));
         let area = ImageKind::of(EntityKind::Of(ProgramEntityKind::SearchArea));
 
         assert_eq!(tip_size([32, 32], icon), egui::Vec2::splat(cell));
         assert_eq!(tip_size([128, 256], icon), egui::vec2(cell / 2.0, cell));
-        assert_eq!(tip_size([720, 540], area), HOVER_BOX);
+        assert_eq!(
+            tip_size([720, 540], area),
+            Picture::Tip.size(f32::INFINITY).into()
+        );
 
         for width in [200.0, 600.0] {
             assert_eq!(icon.preview_size(width), egui::Vec2::splat(cell));
-            assert_eq!(area.preview_size(width), preview_size(width));
+            assert_eq!(area.preview_size(width), Picture::Form.size(width).into());
         }
     }
 

@@ -2494,11 +2494,12 @@ impl<'a> ShowCx<'a> {
     ) -> bool {
         let (ui, rest) = self.split();
         let available = ui.available_width();
-        let box_size = if expanded {
-            egui::vec2(available, (available * 1.5).clamp(240.0, 480.0))
+        let picture = if expanded {
+            sqyre_theme::Picture::Expanded
         } else {
-            widgets::image_view::preview_size(available)
+            sqyre_theme::Picture::Form
         };
+        let box_size = picture.size(available).into();
         let (clicked, response) = widgets::image_view::log_image_view(
             ui,
             rest.textures,
