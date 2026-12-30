@@ -316,9 +316,9 @@ fn side_panels_close_and_their_open_state_is_saved() {
     );
 }
 
-/// A side panel slides over the middle, one at a time, and closes once
-/// something is selected that shows in the middle or the dimmed middle
-/// beside it is clicked (`layout.md`).
+/// A side panel slides over the middle, one at a time, stays open while
+/// the list is used, and closes when the dimmed middle beside it is
+/// clicked (`layout.md`).
 #[test]
 fn a_side_panel_slides_one_over_the_middle() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
@@ -338,10 +338,12 @@ fn a_side_panel_slides_one_over_the_middle() {
     );
     harness.audit_shot("left-drawer");
 
-    crate::test_support::show_left(&mut harness);
+    harness.click_label("Farm");
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (true, false), "selecting a macro keeps it");
     harness.click_label("Variables");
     harness.run_steps(4);
-    assert_eq!(open(&harness), (false, false), "a view shows itself");
+    assert_eq!(open(&harness), (true, false), "a view tab keeps the list");
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
@@ -379,8 +381,8 @@ fn a_side_panel_slides_one_over_the_middle() {
 }
 
 /// On a phone held upright a side panel slides over the middle, one at a
-/// time, and closes once something is selected that shows in the middle or
-/// the strip beside it is tapped (`layout.md`).
+/// time, stays open while the list is used, and closes when the strip
+/// beside it is tapped (`layout.md`).
 #[test]
 fn a_phone_held_upright_slides_one_panel_over_the_middle() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
@@ -397,10 +399,12 @@ fn a_phone_held_upright_slides_one_panel_over_the_middle() {
     assert!(right <= 350.0, "the list leaves a strip free: {right}");
     harness.audit_shot("phone-left-drawer");
 
-    crate::test_support::show_left(&mut harness);
+    harness.click_label("Farm");
+    harness.run_steps(4);
+    assert_eq!(open(&harness), (true, false), "selecting a macro keeps it");
     harness.click_label("Variables");
     harness.run_steps(4);
-    assert_eq!(open(&harness), (false, false), "a view shows itself");
+    assert_eq!(open(&harness), (true, false), "a view tab keeps the list");
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);

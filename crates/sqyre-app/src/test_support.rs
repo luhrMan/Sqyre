@@ -253,7 +253,7 @@ fn set_panel(harness: &mut sqyre_ui::test::Harness<SqyreApp>, side: SidePanel, o
     harness.run_steps(2);
 }
 
-/// Show the left panel when a selection closed it (`layout.md`).
+/// Show the left panel when it is closed (`layout.md`).
 pub(crate) fn show_left(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
     set_panel(harness, SidePanel::Left, true);
 }
