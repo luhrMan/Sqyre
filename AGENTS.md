@@ -24,7 +24,7 @@ From a host shell, in the main checkout or a worktree:
 
 ## Several agents at once
 
-- One writer per checkout. Take a free worktree of `.claude/worktrees/agent-1` to `agent-3`, unless your tool already gave you one: [`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Agent worktrees.
+- One writer per checkout. Use only the worktrees `worktrees/agent-1` to `agent-3`: take a free one, and if none is free, ask. Never create another, with git, a tool's own worktree feature or a subagent's isolation: [`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Agent worktrees.
 - While working, check only the crate you change (`cargo check -p`, `cargo nextest run -p`); run the full gates once, at the end. Those `cargo` commands must use the checkout `target/`, not a sandbox `CARGO_TARGET_DIR`.
 - `make check`, `test`, `test-windows`, `coverage` and `coverage-floors` wait for each other over all worktrees. Run them in the background, with the output in a file, and read only the errors.
 
