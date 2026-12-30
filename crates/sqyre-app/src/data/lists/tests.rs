@@ -125,6 +125,7 @@ fn the_items_picker_is_a_grid_that_toggles_and_stays_open() {
     app.sync_forms();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_nth_label("Items", 1);
     harness.run_steps(2);
     for (cell, picked) in [
@@ -159,6 +160,7 @@ fn the_items_picker_offers_the_known_variables() {
         crate::test_support::commit_variable(harness.state_mut(), macro_id, name);
     }
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.open_picker("Items");
     harness.pointer_click_largest_label_containing("Game~Rope");
     harness.run_steps(2);
@@ -196,6 +198,7 @@ fn the_items_picker_leaves_out_what_sqyre_sets() {
     app.sync_fields();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_label("{Cols}");
     harness.run_steps(2);
     let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
@@ -276,6 +279,7 @@ fn a_tag_filter_offers_the_items_tags() {
     app.sync_forms();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     for key in "-ra".chars() {
         harness.type_into_text_box("Tags", &key.to_string());
         harness.run_steps(2);
@@ -379,6 +383,7 @@ fn the_items_sort_every_way_and_share_the_settings_choice() {
     app.data.selection.program = Some(program);
     app.refresh_derived();
     let mut harness = open_data_editor(app);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     let labels = |app: &mut crate::SqyreApp| -> Vec<String> {
@@ -494,6 +499,7 @@ fn the_editor_tabs_scroll_sideways_on_one_row() {
     let last = harness.label_rect("Match Check").expect("the tab renders");
     assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
     harness.audit_shot("data-editor-tabs-scrolled");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Match Check");
     harness.run_steps(2);
     assert_eq!(harness.state().data.tab, DataTab::MatchCheck);
@@ -506,6 +512,7 @@ fn the_mouse_drags_a_form_and_the_tabs() {
     let (app, _dir, _macro_id, _find) = crate::test_support::app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 420.0]);
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     // Long enough to scroll.
     harness.open_advanced();
     let [_, top, right, _] = harness.label_rect("Area").expect("a section");
@@ -561,13 +568,16 @@ fn audit_scene_data_editor_screenshot() {
     harness.run_steps(2);
     harness.click_label("Data Editor");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Search Areas");
     harness.run_steps(2);
+    crate::test_support::hide_left(&mut harness);
     assert!(harness.has_label("Data Editor"), "the page tab renders");
     assert!(
         harness.has_label_contains("Monitor 1 Center Square"),
         "General's seeded search area lists"
     );
+    crate::test_support::show_right(&mut harness);
     assert!(
         !harness.rects_containing("Select a search area").is_empty()
             || harness.has_label_contains("Select a search area"),
@@ -684,8 +694,10 @@ fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
     assert!(harness.has_label("Game"), "no count on Programs");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     assert!(harness.has_label("Game (2)"));
     harness.state_mut().data.lists.entity_queries[0] = "bag".to_string();
     harness.state_mut().apply(Vec::new());
@@ -693,9 +705,12 @@ fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     assert!(harness.has_label("Game (2)"), "a search does not change it");
     let _lamp = commit_item(harness.state_mut(), game, "Lamp");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     assert!(harness.has_label("Game (3)"), "a new item does");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Masks");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     assert!(harness.has_label("Game (0)"));
 }
 
@@ -708,6 +723,7 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
     let (game, _, close, _) = commit_atlas_game(&mut app);
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Points");
     harness.run_steps(2);
     harness.click_label("Close");

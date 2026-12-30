@@ -25,6 +25,7 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
         Command::New,
     )]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     let set_id = harness
         .state()
         .macros
@@ -67,6 +68,7 @@ fn yaml_builder_applies_the_edited_document() {
     let macro_id = first_macro(&app);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     {
@@ -112,6 +114,7 @@ fn yaml_save_ignores_enter() {
     tagged_macro(&mut app, "Farm", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     {
@@ -150,6 +153,7 @@ fn yaml_save_under_a_new_name_renames() {
     tagged_macro(&mut app, "Farm", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     {
@@ -287,6 +291,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     let (app, _dir, macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     harness.state_mut().macros.builders.yaml.text = "root: [broken\n".to_string();
@@ -518,6 +523,7 @@ fn ai_builder_tab_click_shows_the_ai_view() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("AI Macro Builder");
     harness.run_steps(2);
     assert_eq!(harness.state().macros.center, MacroCenterKind::AiBuilder);

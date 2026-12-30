@@ -849,13 +849,25 @@ impl<A: App> Harness<A> {
         fill: sqyre_theme::Color,
         line: sqyre_theme::Color,
     ) -> Vec<egui::Rect> {
+        self.framed_clips(fill, line)
+            .into_iter()
+            .map(|(rect, _)| rect)
+            .collect()
+    }
+
+    /// Those rects with the clip each was drawn under.
+    fn framed_clips(
+        &self,
+        fill: sqyre_theme::Color,
+        line: sqyre_theme::Color,
+    ) -> Vec<(egui::Rect, egui::Rect)> {
         let fill = crate::shell::to_egui_color(fill);
         let line = crate::shell::to_egui_color(line);
         let shapes = self.inner.output().shapes.iter();
         shapes
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Rect(rect) if rect.fill == fill && rect.stroke.color == line => {
-                    Some(rect.rect)
+                    Some((rect.rect, clipped.clip_rect))
                 }
                 _ => None,
             })
@@ -927,6 +939,29 @@ impl<A: App> Harness<A> {
         surface.expect("the surface shows")
     }
 
+    /// Whether a side panel's clip stands on a window edge, below the
+    /// toolbar (`layout.md`).
+    fn a_side_panel_clips(&self) -> bool {
+        let window = self.inner.ctx.viewport_rect();
+        self.inner.output().shapes.iter().any(|clipped| {
+            let clip = clipped.clip_rect;
+            clip.top() > 1.0
+                && clip.width() < window.width() - 2.0
+                && clip.height() > window.height() / 4.0
+                && (clip.left() <= window.left() + 2.0 || clip.right() >= window.right() - 2.0)
+        })
+    }
+
+    /// Whether `clip` is the middle's, under an open side panel
+    /// (`layout.md`). The toolbar stays in view.
+    fn under_an_open_panel(&self, clip: egui::Rect, rect: egui::Rect) -> bool {
+        if !self.a_side_panel_clips() {
+            return false;
+        }
+        let window = self.inner.ctx.viewport_rect().width();
+        clip.top() > 1.0 && clip.width() >= window - 2.0 && rect.intersects(clip)
+    }
+
     /// What the last frame's layout got wrong (`layout.md`): text or a
     /// pair cut off at the side of what it stands in, a word broken that
     /// fits a line, one text over another, a pair wider than a value gets,
@@ -934,7 +969,13 @@ impl<A: App> Harness<A> {
     /// Ask while no surface stands over the page.
     pub fn layout_faults(&self) -> Vec<String> {
         let mut faults = Vec::new();
-        let pairs = self.pair_frames();
+        let brand = sqyre_theme::Theme::brand();
+        let pairs: Vec<_> = self
+            .framed_clips(brand.palette().control, brand.palette().accent_line)
+            .into_iter()
+            .filter(|(pair, clip)| !self.under_an_open_panel(*clip, *pair))
+            .map(|(pair, _)| pair)
+            .collect();
         // An editor scrolls its own text.
         let role = egui::accesskit::Role::TextInput;
         let editors: Vec<_> = self.inner.query_all_by_role(role).collect();
@@ -968,7 +1009,11 @@ impl<A: App> Harness<A> {
                 egui::Shape::Text(text) => {
                     let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
                     let edited = editors.iter().any(|editor| editor.contains_rect(clip));
-                    if edited || !rect.is_positive() || !rect.intersects(clip) {
+                    if edited
+                        || !rect.is_positive()
+                        || !rect.intersects(clip)
+                        || self.under_an_open_panel(clip, rect)
+                    {
                         continue;
                     }
                     let what = text.galley.text();
@@ -5513,10 +5558,11 @@ pub(crate) mod tests {
             .first()
             .copied()
             .expect("right panel label");
-        // Left panel hugs the left edge, centre starts after it,
-        // the right panel sits at the right edge of the 960 harness.
+        // Left panel hugs the left edge, the centre has the whole
+        // width under them, the right panel sits at the right edge
+        // of the 960 harness.
         assert!(list[0] < 100.0, "left label at {list:?}");
-        assert!(centre[0] > 150.0, "centre label at {centre:?}");
+        assert!(centre[0] < 100.0, "centre label at {centre:?}");
         assert!(form[0] > 600.0, "right label at {form:?}");
     }
 

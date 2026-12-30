@@ -148,10 +148,12 @@ fn settings_page_edits_live_and_saves_when_settled() {
     for label in ["General", "Appearance", "Overlay", "Sound", "Data"] {
         assert!(harness.has_label(label), "section {label} in nav");
     }
+    crate::test_support::hide_left(&mut harness);
     assert!(
         !harness.rects_containing("Release held inputs").is_empty(),
         "basic field in the centre"
     );
+    crate::test_support::show_right(&mut harness);
     assert!(
         !harness.rects_containing("Restore last macro").is_empty(),
         "advanced field on the right"
@@ -251,6 +253,7 @@ fn settings_search_and_reload() {
     harness.run_steps(2);
     assert!(harness.has_label("Data"), "backup finds Data");
     assert!(!harness.has_label("Appearance"), "others filtered out");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Data");
     harness.run_steps(2);
     assert_eq!(
@@ -339,6 +342,7 @@ fn settings_search_hides_the_settings_it_does_not_find() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     let labelled = |section: SettingsSection, key: &str| {
         let mut specs = section.specs().iter();
         specs.find(|spec| spec.key == key).expect(key).label
@@ -369,8 +373,10 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         ("changelog", Data, &[running], &["Back up now"]),
     ];
     for (query, section, shown, hidden) in cases {
+        crate::test_support::show_left(&mut harness);
         harness.type_into_label("Search settings", query);
         harness.run_steps(2);
+        crate::test_support::show_left(&mut harness);
         harness.click_label(section.label());
         harness.run_steps(2);
         for label in shown {
@@ -379,6 +385,7 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         for label in hidden {
             assert!(harness.label_rects(label).is_empty(), "{query}: {label}");
         }
+        crate::test_support::show_left(&mut harness);
         harness.click_label("Clear search");
         harness.run_steps(2);
     }
@@ -423,6 +430,7 @@ fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.type_into_label("Search settings", "advanced");
     harness.run_steps(2);
     let shown = harness.state().settings.sections.clone();
@@ -433,6 +441,7 @@ fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
     ] {
         harness.state_mut().settings.selected = SettingsSection::Sound;
         harness.run_steps(1);
+        crate::test_support::show_left(&mut harness);
         harness.focus_label(shown[0].label());
         harness.run_steps(1);
         harness.press_test_key(key);

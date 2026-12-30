@@ -1162,19 +1162,45 @@ impl<'a> ShowCx<'a> {
         if let Some(side) = side.filter(|_| open != was_open) {
             rest.intents.push(side.toggle());
         }
-        if place == Place::Left && layout::one_panel(ui.ctx()) {
+        if place == Place::Left {
             // One side panel is open at a time: the one opened last, or none
             // once something is selected or renamed that shows elsewhere. A
-            // macro is renamed in the list itself.
+            // macro is renamed in the list itself. Closing after a select
+            // waits out a double click, so the second click still lands on
+            // the row (`lists.md`).
             let was_shown = ui.make_persistent_id("left-panel-was-shown");
+            let close_at_id = ui.make_persistent_id("left-panel-close-at");
             let elsewhere = |intent: &Intent| match intent {
                 Intent::Select(_) | Intent::GoTo(_) => true,
                 Intent::Run(path, Command::Rename) => path.program_id().is_some(),
                 _ => false,
             };
-            if was_open && rest.intents[raised..].iter().any(elsewhere) {
+            let renaming_in_list = rest.intents[raised..].iter().any(|intent| {
+                matches!(intent, Intent::Run(path, Command::Rename) if path.macro_id().is_some())
+            });
+            let now = ui.input(|input| input.time);
+            let delay = ui
+                .ctx()
+                .options(|options| options.input_options.max_double_click_delay);
+            let pointer_click =
+                ui.input(|input| input.pointer.any_click() || input.pointer.any_down());
+            let mut close_at: f64 = widgets::temp::temp_state(ui.ctx(), close_at_id);
+            let selected = was_open && rest.intents[raised..].iter().any(elsewhere);
+            if renaming_in_list {
+                close_at = 0.0;
+            } else if selected && pointer_click {
+                close_at = now + delay;
+            } else if selected {
                 // First, so that a question which the rest asks stays.
                 rest.intents.insert(raised, SidePanel::Left.toggle());
+                close_at = 0.0;
+            }
+            if close_at > 0.0 && now >= close_at {
+                rest.intents.insert(raised, SidePanel::Left.toggle());
+                close_at = 0.0;
+            } else if close_at > 0.0 {
+                let wait = std::time::Duration::from_secs_f64(close_at - now);
+                crate::Repaint::At(wait).apply(ui.ctx());
             } else if was_open && rest.cx.panel_open(SidePanel::Right) {
                 let earlier = if widgets::temp::temp_state(ui.ctx(), was_shown) {
                     SidePanel::Left
@@ -1183,6 +1209,7 @@ impl<'a> ShowCx<'a> {
                 };
                 rest.intents.push(earlier.toggle());
             }
+            widgets::temp::set_temp_state(ui.ctx(), close_at_id, close_at);
             widgets::temp::set_temp_state(ui.ctx(), was_shown, was_open);
         }
     }

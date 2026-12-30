@@ -419,6 +419,7 @@ fn running_program_reveal_failure_is_reported_at_the_row() {
         )
     };
     assert!(!listed(&mut harness), "its row in the form has the mark");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Points");
     harness.run_steps(3);
     assert!(

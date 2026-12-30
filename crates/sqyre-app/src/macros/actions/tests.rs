@@ -157,6 +157,7 @@ fn an_actions_flags_make_its_form_dirty_and_save() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
@@ -220,8 +221,8 @@ fn holding_a_finger_on_an_action_opens_its_menu() {
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::macro_(macro_id))]);
-    harness.click_label("Hide left panel");
-    harness.run_steps(4);
+    crate::test_support::hide_left(&mut harness);
+    harness.run_steps(2);
     let [left, top, right, bottom] = harness.rects_containing("Find")[0];
     let row = [(left + right) / 2.0, (top + bottom) / 2.0];
     harness.finger_down(row, 1);
@@ -241,10 +242,12 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
+    crate::test_support::hide_right(&mut harness);
     let add_else_before = harness.label_rects("Add else").len();
     harness.secondary_click_largest_label_containing("Find");
     harness.run();
@@ -256,6 +259,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
     assert!(!harness.label_rects("Delete").is_empty(), "and Delete");
     harness.click_button_label("Add else");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     assert!(
         harness
             .state()
@@ -273,6 +277,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
         .state_mut()
         .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     harness.run_steps(2);
+    crate::test_support::hide_right(&mut harness);
     assert!(
         !harness.label_rects("Else (0)").is_empty(),
         "the Else folder row shows after saving"
@@ -286,6 +291,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
     assert!(harness.label_rects("Delete").is_empty(), "but not Delete");
     harness.click_button_label("Disable");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     assert!(
         !harness
             .state()
@@ -303,6 +309,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
         .state_mut()
         .apply(vec![Intent::Run(Path::action(action_id), Command::Save)]);
     harness.run_steps(2);
+    crate::test_support::hide_right(&mut harness);
     assert!(
         harness.label_rects("Else (0)").is_empty(),
         "the hidden branch leaves the tree"
@@ -312,6 +319,7 @@ fn tree_row_menu_adds_else_and_toggles_disabled() {
     harness.run();
     harness.click_button_label("Disable");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     assert!(
         harness
             .state()
@@ -338,6 +346,7 @@ fn tree_rows_carry_field_pills_and_tips() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     // The fixture's blank Image Search: tip-only fields stay
     // out of its pills.
     {
@@ -466,6 +475,7 @@ fn tree_pills_with_variable_references_paint_as_chips() {
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
+    crate::test_support::use_middle(&mut harness);
     let state = harness.state();
     let row = state
         .macros
@@ -500,6 +510,7 @@ fn a_macro_is_picked_from_a_searchable_popup() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     {
         let state = harness.state_mut();
         tagged_macro(state, "Farm", &[]);
@@ -511,6 +522,7 @@ fn a_macro_is_picked_from_a_searchable_popup() {
         state.sync_forms();
     }
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     {
         let state = harness.state();
         let draft = state.macros.actions.open.draft.get().expect("draft");
@@ -524,13 +536,13 @@ fn a_macro_is_picked_from_a_searchable_popup() {
     harness.click_button_label("Macro");
     harness.run_steps(3);
     assert!(harness.has_label("Save action"), "the form stays");
-    // Its list row first, the picker's row second.
-    assert_eq!(harness.label_rects("Farm").len(), 2);
+    // The list is closed, so only the picker's row shows.
+    assert_eq!(harness.label_rects("Farm").len(), 1);
     assert!(harness.label_is_focused("Search Macro"));
     harness.type_into_label("Search Macro", "brn");
     harness.run_steps(2);
-    assert_eq!(harness.label_rects("Farm").len(), 1, "filtered out");
-    assert_eq!(harness.label_rects("Barn").len(), 2);
+    assert!(harness.label_rects("Farm").is_empty(), "filtered out");
+    assert_eq!(harness.label_rects("Barn").len(), 1);
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     assert!(!harness.has_label("Search Macro"), "picking closed it");
@@ -554,12 +566,17 @@ fn brace_completion_replaces_just_the_token() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     let state = harness.state_mut();
     tagged_macro(state, "Farm", &[]);
     state.apply(vec![Intent::Run(
         Path::root().child(Segment::Named("Set")),
         Command::New,
     )]);
+    state.sync_forms();
+    let _ = state;
+    crate::test_support::show_right(&mut harness);
+    let state = harness.state_mut();
     state.sync_forms();
     let action_id = state.macros.actions.selected().expect("set inserted");
     {
@@ -659,6 +676,7 @@ fn brace_completion_arrows_wrap_and_enter_picks() {
     }
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
+    crate::test_support::use_middle(&mut harness);
     assert!(harness.has_label("score"), "the menu offers score");
     assert!(harness.has_label("scone"), "and scone");
     // Highlight starts on the first offer (scone, name order):
@@ -935,6 +953,7 @@ fn an_action_moves_by_its_grip_and_the_tree_scrolls_under_any_other_drag() {
         }
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(3);
+        crate::test_support::use_middle(&mut harness);
         // Where Scroll stands among the actions, and its grip on screen.
         let place = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
             let rows = &harness.state().macros.actions.open.rows;
@@ -982,6 +1001,7 @@ fn clicking_an_actions_name_selects_it() {
     app.macros.actions.open.draft.clear();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.pointer_click_largest_label_containing("Find");
     harness.run_steps(6);
     assert_eq!(harness.state().macros.actions.selected(), Some(action_id));
@@ -1024,6 +1044,7 @@ fn alt_arrow_moves_the_selected_action() {
     app.macros.actions.open.selected = Some(TreeNode::Action(first_id));
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.alt_arrow(true);
     harness.run_steps(2);
     let state = harness.state();
@@ -1046,6 +1067,7 @@ fn add_action_is_searched_and_added_from_by_keyboard() {
         let (app, _dir, _, _) = app_with_macro();
         let mut harness = sqyre_ui::test::Harness::with_size(app, size);
         harness.run_steps(2);
+        crate::test_support::use_middle(&mut harness);
         harness.click_button_label("Add action");
         harness.run_steps(4);
         assert!(harness.label_is_focused("Search action types"));
@@ -1054,6 +1076,7 @@ fn add_action_is_searched_and_added_from_by_keyboard() {
         harness.run_steps(2);
         harness.press_test_key(sqyre_ui::test::TestKey::Enter);
         harness.run_steps(3);
+        crate::test_support::show_right(&mut harness);
         let state = harness.state();
         assert_eq!(state.macros.popup, None, "the pick closed it");
         let added = crate::test_support::form_action(state);
@@ -1068,10 +1091,12 @@ fn add_action_picker_inserts_a_mouse_move_and_saves_it() {
     let (app, _dir, macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Add action");
     harness.run_steps(1);
     harness.click_label("Mouse Move");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     let state = harness.state();
     let labels: Vec<&str> = state
         .macros
@@ -1289,18 +1314,20 @@ fn iteration_actions_insert_edit_and_save() {
 }
 
 /// Enter saves a dirty form (surfaces.md): with no field
-/// holding the keyboard it takes the strip's Save; while the
-/// search field holds the keyboard Enter stays the field's
+/// holding the keyboard it takes the strip's Save; while a
+/// field of the form holds the keyboard Enter stays the field's
 /// and nothing saves.
 #[test]
 fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     let saved_blur = |h: &sqyre_ui::test::Harness<SqyreApp>| {
         let state = h.state();
         let saved = state
@@ -1328,14 +1355,14 @@ fn enter_saves_a_dirty_form_when_no_field_holds_the_keyboard() {
     harness.run_steps(1);
     assert_ne!(saved_blur(&harness), 42, "dirty sits in the draft only");
 
-    harness.type_into_label("Search macros", "x");
+    harness.type_into_text_box("Name", "x");
     harness.run_steps(1);
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     assert_ne!(
         saved_blur(&harness),
         42,
-        "Enter in the focused search field saved nothing"
+        "Enter in the focused name field saved nothing"
     );
 
     harness.press_test_key(sqyre_ui::test::TestKey::Escape);
@@ -1384,6 +1411,7 @@ fn nested_tree() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
     tagged_macro(&mut app, "Wheat", &["Crops/Grain"]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
+    crate::test_support::use_middle(&mut harness);
     (harness, dir)
 }
 
@@ -1409,8 +1437,10 @@ fn tree_rows_are_striped_as_they_show() {
     let (mut harness, _dir) = nested_tree();
     let dark =
         |harness: &sqyre_ui::test::Harness<SqyreApp>, rows: &[&str]| harness.on_stripes(rows);
+    crate::test_support::show_left(&mut harness);
     let macros = ["Crops (2)", "Barley", "Grain (1)", "Wheat"];
     assert_eq!(dark(&harness, &macros), [false, true, false, true]);
+    crate::test_support::hide_left(&mut harness);
     let actions = [
         "Image Search: Find",
         "If: Bag full",
@@ -1424,6 +1454,7 @@ fn tree_rows_are_striped_as_they_show() {
     harness.click_at([at[0] - 33.0, (at[1] + at[3]) / 2.0]);
     harness.run_steps(3);
     assert_eq!(dark(&harness, &actions), [false, true, false, false, true]);
+    crate::test_support::show_left(&mut harness);
     harness.type_into_text_box("Search macros", "Wheat");
     harness.run_steps(3);
     let found = ["Crops (1)", "Grain (1)", "Wheat"];
@@ -1439,6 +1470,8 @@ fn form_rows_fit_the_window() {
     let (app, _dir, _, _) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run();
+    crate::test_support::use_middle(&mut harness);
+    crate::test_support::show_right(&mut harness);
     for label in [
         "Name",
         "Tolerance",
@@ -1597,7 +1630,10 @@ fn several_actions_are_copied_pasted_and_cut_with_the_keys() {
     let (app, _dir, ids) = app_with_actions(&["Find", "B", "C", "D"]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.pointer_click_largest_label_containing(": B");
+    harness.run_steps(2);
+    crate::test_support::hide_right(&mut harness);
     harness.command_click_largest_label_containing(": D");
     harness.run_steps(2);
     assert_eq!(
@@ -1663,6 +1699,7 @@ fn the_arrows_step_onto_an_else_and_past_it() {
     let (app, _dir, [find, wait, b]) = app_with_an_else();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.pointer_click_largest_label_containing("Else (1)");
     harness.run_steps(6);
     let shown = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
@@ -1782,6 +1819,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     {
         let state = harness.state_mut();
         tagged_macro(state, "Farm", &[]);
@@ -1791,6 +1829,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         )]);
         state.sync_forms();
     }
+    crate::test_support::show_right(&mut harness);
     let action_id = harness.state().macros.actions.selected().expect("inserted");
     let value_path = Path::action(action_id)
         .child(Segment::Field("assignments"))
@@ -1897,11 +1936,11 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         marked.map(|row| row.node.owner()).collect::<Vec<_>>()
     };
     assert_eq!(rows_that_warn(&mut harness), [], "its field has the mark");
-    harness.click_label("Hide right panel");
-    harness.run_steps(3);
+    crate::test_support::hide_right(&mut harness);
+    harness.run_steps(1);
     assert_eq!(rows_that_warn(&mut harness), [action_id]);
-    harness.click_label("Show right panel");
-    harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
+    harness.run_steps(1);
     assert_eq!(rows_that_warn(&mut harness), [], "the field is back");
     set_value(&mut harness, "plain text");
     assert!(
@@ -1998,6 +2037,7 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
         rows.any(|row| row.node.owner() == find && row.problem.is_some())
     };
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.state_mut().apply(vec![]);
     harness.state().core.settings.file().write_now();
     let file = harness.state().core.library.data_dir.settings_file();
@@ -2006,6 +2046,7 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
     harness.run_steps(2);
     assert!(marked(&mut harness), "marked to begin with");
 
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Barn");
     harness.run_steps(2);
     harness.state().core.settings.file().write_now();
@@ -2015,6 +2056,7 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
         "the settings cannot be saved"
     );
     assert!(!marked(&mut harness), "Barn does not have the action");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Farm");
     harness.run_steps(2);
     assert!(marked(&mut harness), "Farm's action has its mark again");
@@ -2056,6 +2098,7 @@ fn the_space_under_the_rows_pastes_and_adds_at_the_end() {
     let text = sqyre_serialize::encode_actions(&[b.expect("B")]).expect("encode");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     let at = under_the_rows(&harness);
     harness.secondary_click_at(at);
     harness.run_steps(3);
@@ -2077,6 +2120,7 @@ fn the_space_under_the_rows_pastes_and_adds_at_the_end() {
         .state_mut()
         .apply(vec![Intent::Select(Path::action(ids[0]))]);
     harness.run_steps(2);
+    crate::test_support::hide_right(&mut harness);
     harness.secondary_click_at(under_the_rows(&harness));
     harness.run_steps(2);
     let add = harness.label_rects("Add action").into_iter();
@@ -2108,6 +2152,7 @@ fn a_full_tree_ends_in_space_for_the_menu() {
     insert_action(&mut app, ActionType::Scroll);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(3);
+    crate::test_support::use_middle(&mut harness);
     let to_the_end = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
         harness.drag(false, [700.0, 700.0], [700.0, 200.0]);
         harness.run_steps(20);
@@ -2141,6 +2186,7 @@ fn a_full_tree_ends_in_space_for_the_menu() {
     let (app, _dir, _) = app_with_actions(&["Find", "B", "C"]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(3);
+    crate::test_support::use_middle(&mut harness);
     let still = last(&harness);
     to_the_end(&mut harness);
     assert_eq!(last(&harness), still, "nothing to scroll");
@@ -2179,6 +2225,7 @@ fn an_empty_macro_has_the_menu_too() {
     assert!(names(&app).is_empty());
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     let undos = harness.label_rects("Undo").len();
     harness.secondary_click_at([700.0, 200.0]);
     harness.run_steps(2);
@@ -2209,6 +2256,7 @@ fn the_trees_menus_are_off_while_a_macro_runs() {
         .started(sqyre_domain::EntityName::new("Farm"), None, job);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.secondary_click_at(under_the_rows(&harness));
     harness.run_steps(2);
     assert_eq!(harness.label_rects("Undo").len(), 1, "only the toolbar's");
@@ -2227,6 +2275,7 @@ fn a_rows_paste_goes_by_that_row() {
     app.apply(vec![Intent::Select(Path::action(ids[3]))]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.secondary_click_largest_label_containing(": B");
     harness.run_steps(2);
     assert_clipboard_row(&harness);

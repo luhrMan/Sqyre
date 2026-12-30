@@ -46,10 +46,12 @@ fn data_editor_on_item(
     harness.run_steps(2);
     harness.click_label(program);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     harness.click_label(item);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness
 }
 

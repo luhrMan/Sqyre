@@ -6,6 +6,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Changed
 
+- The lists and forms slide over the page from the side, one at a time. Click or tap the dimmed page beside them to close them.
 - Click a problem mark, or the problem text in the status line, to go to that problem: Sqyre opens what hides it and puts the keyboard in the field. A problem mark is an icon button, red for an error and orange for a warning.
 - Every search box sorts its list: click its magnifying glass for the orders to choose from. The separate sort button is gone, and pickers, Add Action, the settings, the command palette and logs can be sorted too.
 - A picker's new + makes the item, mask, atlas, macro or program you did not find, named as you typed it, and puts it in the field, without leaving the form.

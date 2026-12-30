@@ -10,7 +10,7 @@ use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEnti
 use sqyre_persist::{
     InProgram, Library, LibraryHandle, LiveHolders, Op, Replace, RestoreMode, Settings, Writer,
 };
-use sqyre_ui::{Command, Intent, Path};
+use sqyre_ui::{Command, Intent, Path, SidePanel};
 
 use crate::core::SettingsStore;
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
@@ -160,6 +160,7 @@ impl SqyreApp {
     /// typed in. The macro being renamed is the selected one, so unsaved
     /// edits of another are asked about first.
     pub(crate) fn rename_macro(&mut self, id: EntityId<kind::Macro>) {
+        crate::settings::open_panel(&mut self.core, SidePanel::Left);
         self.macros.select_macro(&self.core, id);
         self.sync_forms();
         let again = Intent::Run(Path::macro_(id), Command::Rename);
