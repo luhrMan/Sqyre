@@ -1624,7 +1624,7 @@ pub(crate) mod tests {
 
     /// Hovering a log thumbnail shows it larger in its tooltip
     /// (action-logs.md): the hover painting fits a 720×540 frame
-    /// to the 360×270 hover box.
+    /// to the 450×337.5 hover box.
     #[test]
     fn log_hover_image_paints_at_the_hover_box() {
         let mut harness = Harness::new(TestApp::new(HoverPaintRoot { painted: None }));
@@ -1632,7 +1632,7 @@ pub(crate) mod tests {
         let rect = harness.state().painted.expect("the hover image painted");
         assert_eq!(
             [rect.width(), rect.height()],
-            [360.0, 270.0],
+            [450.0, 337.5],
             "fitted to the hover box, larger than the thumbnail's fit"
         );
     }

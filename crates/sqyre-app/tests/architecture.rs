@@ -614,6 +614,56 @@ fn widget_ids_are_paths_not_ad_hoc_egui_ids() {
     }
 }
 
+/// The lengths typed into `code`: the arguments of `Points::measured`
+/// holding a number that does not scale (`* 0.5`, `/ 2.0`) a measured one.
+fn typed_in_lengths(code: &str) -> Vec<&str> {
+    let arguments = code.split("Points::measured(").skip(1).map(|rest| {
+        let mut depth = 1;
+        let end = rest.find(|c| {
+            depth += i32::from(c == '(') - i32::from(c == ')');
+            depth == 0
+        });
+        &rest[..end.unwrap_or(rest.len())]
+    });
+    arguments
+        .filter(|argument| {
+            argument.char_indices().any(|(at, c)| {
+                let before = &argument[..at];
+                let starts_number = c.is_ascii_digit()
+                    && !before.ends_with(|c: char| c.is_alphanumeric() || "_.".contains(c));
+                starts_number && !before.trim_end().ends_with(['*', '/'])
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn typed_in_lengths_are_told_from_scaled_ones() {
+    let typed = "Points::measured(6.0); Points::measured(if best { 2.0 } else { w });";
+    assert_eq!(
+        typed_in_lengths(typed),
+        ["6.0", "if best { 2.0 } else { w }"]
+    );
+    let scaled = "Points::measured(s * 0.08); Points::measured(rect.width().min(h2) / 2.0);";
+    assert!(typed_in_lengths(scaled).is_empty());
+}
+
+/// A drawn length is a theme step or a measurement (I16), so
+/// `Points::measured` is never handed a number typed at the call.
+#[test]
+fn drawn_lengths_are_theme_steps_not_typed_in_numbers() {
+    let root = crates_dir();
+    for path in rust_files_under(&root.join("sqyre-ui/src")) {
+        let rel = relative_path(&root, &path);
+        let content = std::fs::read_to_string(&path).expect("source file");
+        let typed = typed_in_lengths(&content);
+        assert!(
+            typed.is_empty(),
+            "{rel}: use a sqyre-theme step or Points::ZERO, not {typed:?}"
+        );
+    }
+}
+
 /// The paths the clippy config `text` bans.
 fn ban_paths(text: &str) -> Vec<String> {
     bans(text).iter().filter_map(|ban| ban_path(ban)).collect()

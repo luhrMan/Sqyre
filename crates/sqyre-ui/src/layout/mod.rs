@@ -82,7 +82,7 @@ pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&m
     let clear = ui.ctx().content_rect();
     let above = egui::Rect::everything_above(clear.top()).intersect(window);
     if clear != window {
-        Pen::new(ui.painter()).rect_filled(window, Points::measured(0.0), ui.visuals().panel_fill);
+        Pen::new(ui.painter()).rect_filled(window, Points::ZERO, ui.visuals().panel_fill);
     }
     let covered = window.bottom() - clear.bottom();
     let key = egui::Id::unique("page-slid");
@@ -96,7 +96,7 @@ pub(crate) fn clear_of_covered_edges(ui: &mut egui::Ui, contents: impl FnOnce(&m
     let page = clear.with_max_y(window.bottom());
     let page = page.translate(egui::vec2(0.0, -last.by));
     ui.scope_builder(egui::UiBuilder::new().max_rect(page), contents);
-    Pen::new(ui.painter()).rect_filled(above, Points::measured(0.0), ui.visuals().panel_fill);
+    Pen::new(ui.painter()).rect_filled(above, Points::ZERO, ui.visuals().panel_fill);
     let (typed, touched) = ui.input(|i| {
         let typed = |event: &egui::Event| {
             use egui::Event::{Ime, Key, Text};
@@ -276,7 +276,7 @@ fn drawer(
     };
     let slid = (current / span).clamp(0.0, 1.0);
     let dim = to_egui_color(theme.palette().scrim).gamma_multiply(slid);
-    Pen::new(over.painter()).rect_filled(beside, Points::measured(0.0), dim);
+    Pen::new(over.painter()).rect_filled(beside, Points::ZERO, dim);
     // Leave the resize edge free on a wide window, so a drag or a
     // double click there still belongs to the panel (`shell.md`).
     let mut hit = beside;

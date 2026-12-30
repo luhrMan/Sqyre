@@ -48,7 +48,7 @@ pub(crate) fn striped<R>(
         let across = crate::layout::container_width(ui);
         let stripe = egui::Rect::from_x_y_ranges(across, rows);
         let fill = ui.visuals().faint_bg_color;
-        Pen::new(ui.painter()).fill_behind(held, vec![(stripe, fill)], Points::measured(0.0));
+        Pen::new(ui.painter()).fill_behind(held, vec![(stripe, fill)], Points::ZERO);
     }
     shown
 }
@@ -73,7 +73,7 @@ pub(crate) fn stripes(
             selected(index).then_some(tint),
         ];
         for fill in fills.into_iter().flatten() {
-            pen.rect_filled(row, Points::measured(0.0), fill);
+            pen.rect_filled(row, Points::ZERO, fill);
         }
     }
 }

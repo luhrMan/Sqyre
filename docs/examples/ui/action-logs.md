@@ -25,7 +25,7 @@ Each action's log is one list of what it did, attempt by attempt: its text, the 
   `Test: crates/sqyre-app/src/logs/tests.rs::a_log_opens_with_its_images_unzoomed`
 - the one where a logged image's thumbnail, then its find row, is hovered → the tooltip shows the image with its marks, the hovered find on top and its screen rect in words, and leaves with the hover
   `Test: crates/sqyre-app/src/logs/tests.rs::logs_hover_shows_the_image_tooltip`
-- the one where a 720×540 logged image is painted for hover → it fits the 360×270 hover box, larger than its thumbnail fit
+- the one where a 720×540 logged image is painted for hover → it fits the 450×337.5 hover box, larger than its thumbnail fit
   `Test: crates/sqyre-ui/src/test.rs::log_hover_image_paints_at_the_hover_box`
 - the one where a logged find row is hovered, then pinned and hovered away from → while hovered it is the outlined find and its rect rides the image row as the zoom view's hot stroke; pinned, both stay after the hover leaves
   `Test: crates/sqyre-app/src/logs/tests.rs::hovering_a_find_outlines_it_and_marks_it_in_the_zoom`
