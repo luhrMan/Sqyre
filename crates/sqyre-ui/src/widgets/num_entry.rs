@@ -48,22 +48,29 @@ pub(crate) fn number<N: Numeric>(
             theme, textures, ..
         },
     ) = cx.split();
-    crate::layout::centred_row(ui, |ui| {
+    let (changed, entry) = crate::layout::centred_row(ui, |ui| {
         // The field's pair is the box, so the value rests bare in it.
         let rest = &mut ui.visuals_mut().widgets.inactive;
         rest.weak_bg_fill = egui::Color32::TRANSPARENT;
         rest.bg_stroke = egui::Stroke::NONE;
-        let room = crate::layout::fill_width(ui) - split_s_width(ui);
+        let room = ui.available_width() - split_s_width(ui);
         let least = &mut ui.spacing_mut().interact_size.x;
         *least = least.max(room);
-        let entry = ui.add(
-            egui::DragValue::new(value)
-                .speed(step)
-                .range(bounds.clone())
-                .clamp_existing_to_range(false)
-                .max_decimals(MOST_DECIMALS)
-                .suffix(suffix),
-        );
+        let entry = egui::DragValue::new(value)
+            .speed(step)
+            .range(bounds.clone())
+            .clamp_existing_to_range(false)
+            .max_decimals(MOST_DECIMALS)
+            .suffix(suffix);
+        // Shown or typed, the number starts at the left of the pair's own
+        // padding, like a text box's text.
+        let row = egui::Layout::left_to_right(egui::Align::Center);
+        let row = row.with_main_align(egui::Align::Min);
+        let entry = ui.with_layout(row, |ui| {
+            ui.spacing_mut().button_padding.x = 0.0;
+            ui.add(entry)
+        });
+        let entry = entry.inner;
         super::labeled(&entry, egui::Role::SpinButton, true, spec.label);
         super::text_edit::keep_in_view(ui, &entry);
         let accent = crate::shell::to_egui_color(theme.palette().accent);
@@ -72,8 +79,10 @@ pub(crate) fn number<N: Numeric>(
             let next = value.to_f64() + delta * step;
             *value = N::from_f64(next.clamp(*bounds.start(), *bounds.end()));
         }
-        entry.changed() || delta != 0.0
-    })
+        (entry.changed() || delta != 0.0, entry)
+    });
+    cx.field_control(&entry);
+    changed
 }
 
 /// The room the split S takes after the number.
@@ -156,7 +165,9 @@ pub(crate) fn optional<T>(
 ) -> bool {
     cx.horizontal(|row| {
         let mut on = value.is_some();
-        let toggled = super::checkbox::checkbox(row.ui(), "", &mut on, label);
+        let response = super::checkbox::checkbox_response(row.ui(), "", &mut on, label);
+        row.field_control(&response);
+        let toggled = response.changed();
         if toggled {
             *value = on.then_some(first);
         }

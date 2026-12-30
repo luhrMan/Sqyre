@@ -8,13 +8,13 @@ use egui::AtomExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use sqyre_domain::{EntityKind, NameKey, OpKind};
+use sqyre_domain::{EntityKind, NameKey, OpKind, WireEnum};
 use sqyre_theme::Theme;
 
 use super::button::ButtonKind;
 use super::drawn::Points;
 use super::icon::{glyph, ActionIconSpec};
-use crate::intent::Command;
+use crate::intent::{Command, Intent};
 use crate::path::Path;
 use crate::surface;
 use crate::view::RowOutcome;
@@ -32,20 +32,23 @@ pub(crate) fn scroll_at_edge<R>(
     let padding = crate::layout::container_padding(ui);
     let bottom = crate::layout::padding_below_at_container_bottom(ui);
     let mut room = ui.available_rect_before_wrap();
+    room.min.x -= f32::from(padding.left);
     room.max.x += f32::from(padding.right);
     room.max.y += f32::from(bottom);
     let mut wide = ui.new_child(egui::UiBuilder::new().max_rect(room));
     let area = area
         .scroll_source(ScrollSource::ALL)
         .content_margin(egui::Margin {
+            left: padding.left,
             right: padding.right,
+            top: 0,
             bottom,
-            ..egui::Margin::ZERO
         });
     let output = show(&mut wide, area);
     // The container pads its content itself: counting the padding again
     // would widen one that sizes to what it holds.
     let mut used = wide.min_rect();
+    used.min.x += f32::from(padding.left);
     used.max.x -= f32::from(padding.right);
     used.max.y -= f32::from(bottom);
     ui.advance_cursor_after_rect(used);
@@ -104,13 +107,7 @@ pub(crate) fn scroll_horizontal<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui
     .inner
 }
 
-/// One selectable list row. Returns whether it was clicked.
-pub(crate) fn list_row(ui: &mut egui::Ui, label: &str, selected: bool) -> bool {
-    list_row_response(ui, label, selected).clicked()
-}
-
-/// [`list_row`] with its response, for callers that hover-anchor
-/// a tooltip to the row.
+/// One selectable list row.
 pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     list_row_icon_response(ui, label, selected, None, None)
 }
@@ -237,6 +234,14 @@ pub(crate) fn stepped(current: Option<usize>, step: i32, len: usize) -> Option<u
     })
 }
 
+/// The row picked in a menu of `len`, one at least, which had `last`, after
+/// the arrow `step` that was pressed, if one was.
+pub(super) fn kept_step(last: usize, step: Option<i32>, len: usize) -> usize {
+    let last = last.min(len - 1);
+    let next = step.and_then(|step| stepped(Some(last), step, len));
+    next.unwrap_or(last)
+}
+
 /// What a list with no rows says: `empty`, or that nothing matches a
 /// typed `query` (`lists.md`).
 pub(crate) fn empty_text(query: &str, empty: &str) -> String {
@@ -253,42 +258,6 @@ pub(crate) fn take_arrow(ui: &egui::Ui) -> Option<i32> {
         Some(1)
     } else {
         take(egui::Key::ArrowUp).then_some(-1)
-    }
-}
-
-/// Name order in a named list's search row (lists.md): A–Z by
-/// default, Z–A when chosen. Saved per list in settings; the
-/// choice itself lives in the app's view state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum SortDir {
-    #[default]
-    Ascending,
-    Descending,
-}
-
-impl SortDir {
-    pub(crate) fn toggled(self) -> Self {
-        match self {
-            Self::Ascending => Self::Descending,
-            Self::Descending => Self::Ascending,
-        }
-    }
-
-    /// The sort button's accessible name: the order in effect,
-    /// scoped by list — a page can show two sorted lists at once
-    /// (the Data Editor's program list beside an entity list).
-    pub(crate) fn name_for(self, list: &str) -> String {
-        match self {
-            Self::Ascending => format!("Sorted {list} A to Z"),
-            Self::Descending => format!("Sorted {list} Z to A"),
-        }
-    }
-
-    fn glyph(self) -> &'static str {
-        match self {
-            Self::Ascending => glyph::SORT_ASCENDING,
-            Self::Descending => glyph::SORT_DESCENDING,
-        }
     }
 }
 
@@ -331,32 +300,79 @@ pub(crate) struct SearchRowOutcome {
     pub expand_clicked: bool,
 }
 
+/// What a search field did this frame.
+pub(crate) struct SearchField {
+    /// Its editor.
+    pub(crate) editor: egui::Response,
+    /// Clear emptied the query.
+    pub(crate) cleared: bool,
+    /// Another order was picked.
+    pub(crate) sorted: bool,
+}
+
+/// The magnifier of the search of `list`, which opens the orders that
+/// `sort` may hold, the one it holds marked. Returns whether another was
+/// picked.
+fn sort_menu(ui: &mut egui::Ui, list: &str, sort: &mut dyn WireEnum) -> bool {
+    let side = egui::Vec2::splat(sqyre_theme::Size::Icon.points());
+    let (rect, magnifier) = ui.allocate_exact_size(side, egui::Sense::click());
+    let lit = magnifier.hovered() || magnifier.has_focus();
+    let color = if lit {
+        ui.visuals().strong_text_color()
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    let icon = ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS);
+    super::icon::paint(ui.painter(), rect, &icon, color);
+    let name = format!("Sort {list}: {}", sort.label());
+    super::labeled(&magnifier, egui::Role::Button, true, &name);
+    crate::surface::tip(ui, &magnifier, &name);
+    if magnifier.clicked() {
+        // From here ↓ steps into the menu.
+        magnifier.request_focus();
+    }
+    let id = ui.make_persistent_id(("sort", list));
+    let mut picked = None;
+    surface::Surface::menu(id, &magnifier).show(ui, |ui| {
+        let labels = sort.choices().iter().map(|choice| choice.label);
+        super::combo::keep_width(ui, super::choice_width(ui, labels));
+        for (index, choice) in sort.choices().iter().enumerate() {
+            let current = choice.wire == sort.wire();
+            let row = |ui: &mut egui::Ui| list_row_response(ui, choice.label, current);
+            if super::stripe::striped(ui, index, row).clicked() {
+                picked = Some(choice.wire);
+                ui.close();
+            }
+        }
+    });
+    let Some(picked) = picked else {
+        return false;
+    };
+    magnifier.request_focus();
+    picked != sort.wire() && sort.set_wire(picked)
+}
+
 /// The one search field (`lists.md`, `layout.md`): a bordered
-/// pair with the magnifier inside at the left and the clear
-/// button inside at the right. The clear slot is always
+/// pair with the magnifier, which sorts, inside at the left and
+/// the clear button inside at the right. The clear slot is always
 /// reserved, so appearing or clearing never resizes the field.
-/// Returns the editor's response and whether Clear emptied
-/// the query this frame.
 pub(crate) fn search_field(
     ui: &mut egui::Ui,
     theme: &Theme,
-    label: &str,
+    list: &str,
     query: &mut String,
-) -> (egui::Response, bool) {
-    let mut cleared = false;
+    sort: &mut dyn WireEnum,
+) -> SearchField {
+    let label = format!("Search {list}");
+    let (mut cleared, mut sorted) = (false, false);
     let mut response = None;
     super::pair_frame(ui, theme, |ui| {
         crate::layout::centred_row(ui, |ui| {
-            super::icon::action_icon(
-                ui,
-                &super::icon::ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS),
-                Points::from(sqyre_theme::Size::Icon),
-                ui.visuals().weak_text_color(),
-            );
+            sorted = sort_menu(ui, list, sort);
             super::row_separator(ui, theme);
             let editor = super::singleline_frameless_hinted_response(
                 ui,
-                label,
+                &label,
                 query,
                 super::bare_icon_width(ui),
             );
@@ -372,64 +388,71 @@ pub(crate) fn search_field(
             response = Some(editor);
         });
     });
-    (
-        response.expect("the search field paints its editor"),
+    SearchField {
+        editor: response.expect("the search field paints its editor"),
         cleared,
-    )
+        sorted,
+    }
+}
+
+/// [`search_field`] in a row, leaving `buttons` of its width to what
+/// stands after it.
+pub(crate) fn search_field_beside(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    list: &str,
+    query: &mut String,
+    sort: &mut dyn WireEnum,
+    buttons: f32,
+) -> SearchField {
+    let width = (ui.available_width() - buttons).max(0.0);
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    ui.allocate_ui(size, |ui| search_field(ui, theme, list, query, sort))
+        .inner
 }
 
 /// The search row at a list's top (lists.md): the bordered
-/// search field, then the list's actions — the sort toggle
-/// when the list is name-sorted (`sort` given), expand or
-/// collapse all when it is grouped (`any_collapsed`), `New`
+/// search field, whose magnifier sorts, then the list's
+/// actions — expand or collapse all when it is grouped (`any_collapsed`), `New`
 /// when `show_new`. The row is always there, even over an
 /// empty list. The field's hint (`Search {list}`) shows while
 /// it is empty and is its accessible name (`surfaces.md`). What is
-/// typed is completed from `names`, those of the whole list.
+/// typed is completed from `names`, those of the whole list. After
+/// them stand as many buttons of the caller's as `end` says, which it shows.
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
     theme: &Theme,
     (list, names): (&str, &[String]),
     query: &mut String,
-    sort: Option<&mut SortDir>,
-    show_new: bool,
-    any_collapsed: Option<bool>,
+    sort: &mut dyn WireEnum,
+    (show_new, any_collapsed): (bool, Option<bool>),
+    (extra, mut end): (usize, impl FnMut(&mut egui::Ui)),
 ) -> SearchRowOutcome {
     let mut outcome = SearchRowOutcome::default();
+    let trailing = usize::from(any_collapsed.is_some()) + usize::from(show_new) + extra;
+    let buttons = super::bare_icon_width(ui) * trailing as f32;
+    // In a panel too narrow for both, the actions stand under the field.
+    let least = super::pair_width(ui, sqyre_theme::Size::ScrollMin.points(), 1);
+    let under = trailing > 0 && ui.available_width() - buttons < least;
+    let beside = if under { 0.0 } else { buttons };
     crate::layout::centred_row(ui, |ui| {
         // The search field is one bordered pair (`layout.md`):
         // magnifier inside at the left, clear slot inside at the
         // right (always reserved, so typing never shifts the
-        // field), hint as the accessible name. Sort / expand /
-        // new stay outside the pair, after it.
-        let trailing = usize::from(sort.is_some())
-            + usize::from(any_collapsed.is_some())
-            + usize::from(show_new);
+        // field), hint as the accessible name. Expand / new stay
+        // outside the pair, after it.
         // Bound the pair by the trailing buttons actually shown
         // beside it, so the row can never grow the panel past
         // its edge (the slice's clipping lesson).
-        // Capped like every editor (`layout.md`): the pair's
-        // width never derives from its container alone, or an
-        // auto-sized window or popup feeds it back each frame.
-        let pair_cap = super::pair_cap(ui, 1);
-        let pair_width = (ui.available_width() - super::bare_icon_width(ui) * trailing as f32)
-            .min(pair_cap)
-            .max(sqyre_theme::Size::ScrollMin.points());
-        let label = format!("Search {list}");
         // Last frame's focus, kept in egui memory: egui surrenders
         // a focused field's focus on Esc before the frame paints,
         // so only the previous frame still knows this field held
         // the keyboard when the Esc press lands.
         let focus_key = ui.make_persistent_id(("search-row-focus", list));
         let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
-        let mut field = None;
-        ui.allocate_ui(egui::vec2(pair_width, ui.spacing().interact_size.y), |ui| {
-            field = Some(search_field(ui, theme, &label, query));
-        });
-        let (response, cleared) = field.expect("the search field paints its editor");
-        if cleared {
-            outcome.changed = true;
-        }
+        let field = search_field_beside(ui, theme, list, query, sort, beside);
+        let response = field.editor;
+        outcome.changed = field.cleared || field.sorted;
         // `/` focuses this search unless another field has focus
         // (surfaces.md).
         let slash = !ui.ctx().text_edit_focused()
@@ -472,37 +495,60 @@ pub(crate) fn search_row(
             outcome.changed = true;
             response.request_focus();
         }
-        if let Some(sort) = sort {
-            let name = sort.name_for(list);
-            if super::icon_button(ui, &ActionIconSpec::Glyph(sort.glyph()), &name) {
-                *sort = sort.toggled();
-                outcome.changed = true;
-            }
-        }
-        // Expand or collapse all (lists.md): a grouped list's
-        // toggle, labelled by what it will do — expand while any
-        // group is closed, else collapse.
-        if let Some(any_collapsed) = any_collapsed {
-            let (icon, name) = if any_collapsed {
-                (glyph::TREE_STRUCTURE, "Expand all")
-            } else {
-                (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
-            };
-            if super::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
-                outcome.expand_clicked = true;
-            }
-        }
-        if show_new && add_button(ui, theme, &format!("New {list}")) {
-            outcome.new_clicked = true;
+        if !under {
+            search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
+            end(ui);
         }
     });
+    if under {
+        crate::layout::centred_row(ui, |ui| {
+            super::space_before_last(ui, trailing);
+            search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
+            end(ui);
+        });
+    }
     outcome
 }
 
-/// The `+` after a search field, named `label`.
-pub(super) fn add_button(ui: &mut egui::Ui, theme: &Theme, label: &str) -> bool {
+/// The list's actions of a [`search_row`].
+fn search_buttons(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    list: &str,
+    show_new: bool,
+    any_collapsed: Option<bool>,
+    outcome: &mut SearchRowOutcome,
+) {
+    // Expand or collapse all (lists.md): a grouped list's
+    // toggle, labelled by what it will do — expand while any
+    // group is closed, else collapse.
+    if let Some(any_collapsed) = any_collapsed {
+        let (icon, name) = if any_collapsed {
+            (glyph::TREE_STRUCTURE, "Expand all")
+        } else {
+            (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
+        };
+        if super::icon_button(ui, &ActionIconSpec::Glyph(icon), name) {
+            outcome.expand_clicked = true;
+        }
+    }
+    let new = format!("New {list}");
+    if show_new && add_button(ui, theme, &new, Ok(&new)) {
+        outcome.new_clicked = true;
+    }
+}
+
+/// The `+` that adds to a list, after its search field or its last row,
+/// named `label`: its hover tip, or why it is disabled.
+pub(crate) fn add_button(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label: &str,
+    tip: Result<&str, &str>,
+) -> bool {
     let icon = ActionIconSpec::Glyph(glyph::PLUS);
-    super::icon_button_kind(ui, &icon, label, ButtonKind::Create, theme, true, "")
+    let (enabled, tip) = (tip.is_ok(), tip.unwrap_or_else(|why| why));
+    super::icon_button_tipped(ui, &icon, label, ButtonKind::Create, theme, enabled, tip).clicked()
 }
 
 /// One entry of a row menu, built by the renderer from the row
@@ -667,7 +713,7 @@ pub(crate) fn menu_pick<P: Copy>(
             let MenuItem {
                 icon, label, kind, ..
             } = item;
-            if super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip) {
+            if super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip).clicked() {
                 picked = item.command;
                 surface::close_popups(ui.ctx());
             }
@@ -744,8 +790,8 @@ pub struct GroupedListOutcome<Id> {
     pub renamed: Option<RowRenameEvent>,
 }
 
-/// The leaf that shows a text field in place of its label, to change its
-/// name (`lists.md`).
+/// The leaf, or the name of the title, that shows a text field in place of
+/// its label, to change its name (`lists.md`).
 pub struct RowRename<'a, Id> {
     pub id: Id,
     /// The field's accessible name.
@@ -770,9 +816,9 @@ pub enum RowRenameEvent {
     Left,
 }
 
-/// The name field of a row being renamed (`lists.md`), on the row's own
-/// line, whose id comes from the list's `list_id`.
-fn rename_field(
+/// The name field of a row or of the title being renamed (`lists.md`), on
+/// its own line, whose id comes from `list_id`, the list's or the title's.
+pub(super) fn rename_field(
     ui: &mut egui::Ui,
     theme: &Theme,
     list_id: egui::Id,
@@ -841,6 +887,11 @@ pub(crate) struct GroupedRows<'a, Id> {
     pub toggled: Rc<RefCell<Vec<Id>>>,
     pub switched: Rc<RefCell<Option<Id>>>,
     pub menu_pick: Rc<RefCell<Option<(Path, Command)>>>,
+    /// A click on a problem mark, for the list to ask to go there.
+    pub mark_intents: Rc<RefCell<Vec<Intent>>>,
+    /// Whether a problem mark was clicked this frame, so the click is
+    /// not a row click (`layout.md`).
+    pub mark_clicked: Rc<Cell<bool>>,
     pub focused: Rc<Cell<bool>>,
     /// The row being renamed, until it is painted: a leaf listed in several
     /// groups shows its field in the first.
@@ -853,9 +904,21 @@ pub(crate) struct GroupedRows<'a, Id> {
 impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
     pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
         let problem = self.rows[index].problem.as_ref();
-        super::problem_mark::marked_row(ui, self.theme, problem, |ui| {
+        let clicked = self.clicked.borrow().clone();
+        let toggled = self.toggled.borrow().len();
+        let mut intents = Vec::new();
+        super::problem_mark::marked_row(ui, self.theme, problem, &mut intents, |ui| {
             self.paint_row(index, tree_focused, ui);
         });
+        if intents
+            .iter()
+            .any(|intent| matches!(intent, Intent::GoTo(_)))
+        {
+            self.mark_clicked.set(true);
+            *self.clicked.borrow_mut() = clicked;
+            self.toggled.borrow_mut().truncate(toggled);
+        }
+        self.mark_intents.borrow_mut().extend(intents);
     }
 
     fn paint_row(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {

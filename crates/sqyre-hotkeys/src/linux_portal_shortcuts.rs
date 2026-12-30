@@ -18,6 +18,7 @@ use sqyre_bridges::{
     ShortcutOffer,
 };
 use sqyre_domain::Key;
+use sqyre_domain::{LogTag, LogType};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -91,7 +92,7 @@ impl PortalShortcuts {
     pub(crate) fn spawn(
         bridges: Bridges,
         on_fire: Arc<dyn Fn(Fired) + Send + Sync>,
-        on_note: Arc<dyn Fn(String) + Send + Sync>,
+        on_note: Arc<dyn Fn(LogTag, String) + Send + Sync>,
     ) -> Self {
         let note = Arc::clone(&on_note);
         let run = Run(RUN.fetch_add(1, Ordering::SeqCst) + 1);
@@ -100,7 +101,10 @@ impl PortalShortcuts {
             .name("sqyre-shortcuts".into())
             .spawn(move || pollster::block_on(run.main(&shared, &*on_fire, &*note)));
         if let Err(e) = spawned {
-            on_note(format!("shortcuts: portal thread: {e}"));
+            on_note(
+                LogType::Hotkeys.failed(),
+                format!("shortcuts: portal thread: {e}"),
+            );
         }
         Self { bridges }
     }
@@ -145,19 +149,25 @@ impl Run {
         }
     }
 
-    async fn main(self, bridges: &Bridges, on_fire: &dyn Fn(Fired), note: &dyn Fn(String)) {
+    async fn main(self, bridges: &Bridges, on_fire: &dyn Fn(Fired), note: &dyn Fn(LogTag, String)) {
         // Register must be the first method on the shared portal connection.
         // A failed register does not cache an id; the next method (here,
         // GlobalShortcuts) would cache an empty one and the macro permission
         // dialog stays "unknown application".
         if let Err(e) = register_host_app().await {
-            note(format!("shortcuts: portal app id not registered ({e})"));
+            note(
+                LogType::Hotkeys.failed(),
+                format!("shortcuts: portal app id not registered ({e})"),
+            );
             return;
         }
         let proxy = match GlobalShortcuts::new().await {
             Ok(proxy) => proxy,
             Err(e) => {
-                note(format!("shortcuts: GlobalShortcuts unavailable ({e})"));
+                note(
+                    LogType::Hotkeys.failed(),
+                    format!("shortcuts: GlobalShortcuts unavailable ({e})"),
+                );
                 return;
             }
         };
@@ -165,7 +175,10 @@ impl Run {
         if self.alive() {
             CONFIGURABLE.store(version >= 2, Ordering::SeqCst);
         }
-        note(format!("shortcuts: GlobalShortcuts version {version}"));
+        note(
+            LogType::Hotkeys.into(),
+            format!("shortcuts: GlobalShortcuts version {version}"),
+        );
 
         let mut desktop = DesktopShortcuts::new(bridges.clone());
         let mut asked = false;
@@ -195,12 +208,18 @@ impl Run {
             match outcome {
                 Ok(Outcome::Rebind) => declined = None,
                 Ok(Outcome::Declined) => {
-                    note("shortcuts: the desktop's dialog was dismissed".into());
+                    note(
+                        LogType::Hotkeys.into(),
+                        "shortcuts: the desktop's dialog was dismissed".into(),
+                    );
                     self.set_status(SystemShortcutsStatus::Declined);
                     declined = Some(offers);
                 }
                 Err(e) => {
-                    note(format!("shortcuts: GlobalShortcuts failed ({e})"));
+                    note(
+                        LogType::Hotkeys.failed(),
+                        format!("shortcuts: GlobalShortcuts failed ({e})"),
+                    );
                     self.set_status(SystemShortcutsStatus::Failed(e.to_string()));
                     return;
                 }
@@ -214,7 +233,7 @@ impl Run {
         bridges: &Bridges,
         desktop: &mut DesktopShortcuts,
         on_fire: &dyn Fn(Fired),
-        note: &dyn Fn(String),
+        note: &dyn Fn(LogTag, String),
         offers: &[ShortcutOffer],
     ) -> Result<Outcome, ashpd::Error> {
         let activated = proxy.receive_activated().await?;
@@ -252,11 +271,14 @@ impl Run {
             .filter(|s| !s.trigger_description().is_empty())
             .map(|s| s.id())
             .collect();
-        note(format!(
-            "shortcuts: the desktop delivers {} of {}",
-            owned.len(),
-            offers.len()
-        ));
+        note(
+            LogType::Hotkeys.into(),
+            format!(
+                "shortcuts: the desktop delivers {} of {}",
+                owned.len(),
+                offers.len()
+            ),
+        );
         self.set_status(SystemShortcutsStatus::Active { bound: owned.len() });
         self.set_owned(desktop, owned);
 
@@ -286,7 +308,10 @@ impl Run {
                             break Outcome::Rebind;
                         }
                         if let Err(e) = configure(proxy, &session).await {
-                            note(format!("shortcuts: ConfigureShortcuts failed ({e})"));
+                            note(
+                                LogType::Hotkeys.failed(),
+                                format!("shortcuts: ConfigureShortcuts failed ({e})"),
+                            );
                         }
                     }
                     if shortcut_offers(bridges) == offers {

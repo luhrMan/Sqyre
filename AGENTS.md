@@ -15,7 +15,7 @@ From a host shell, in the main checkout or a worktree:
 .devcontainer/run make check
 ```
 
-- It runs the command in the checkout it belongs to, so call the copy in your own worktree. Each checkout has its own `target/`: do not set `CARGO_TARGET_DIR`.
+- It runs the command in the checkout it belongs to, so call the copy in your own worktree. Each checkout has its own `target/`: do not set `CARGO_TARGET_DIR`. If the environment already points it at `cursor-sandbox-cache`, unset it so cargo uses that checkout's `target/`.
 - `.devcontainer/run --android` for `make android-check` and `make android`; the desktop image has no NDK.
 - It says there is no devcontainer, or that it needs a rebuild → ask the user; do not build on the host or start a container of your own.
 - Tool missing in the container → add it to `.devcontainer/Dockerfile`; do not install it on the host.
@@ -24,8 +24,8 @@ From a host shell, in the main checkout or a worktree:
 
 ## Several agents at once
 
-- One writer per checkout. Take a free worktree of `.claude/worktrees/agent-1` to `agent-3`, unless your tool already gave you one: [`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Agent worktrees.
-- While working, check only the crate you change (`cargo check -p`, `cargo nextest run -p`); run the full gates once, at the end.
+- One writer per checkout. Use only the worktrees `worktrees/agent-1` to `agent-3`: take a free one, and if none is free, ask. Never create another, with git, a tool's own worktree feature or a subagent's isolation: [`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Agent worktrees.
+- While working, check only the crate you change (`cargo check -p`, `cargo nextest run -p`); run the full gates once, at the end. Those `cargo` commands must use the checkout `target/`, not a sandbox `CARGO_TARGET_DIR`.
 - `make check`, `test`, `test-windows`, `coverage` and `coverage-floors` wait for each other over all worktrees. Run them in the background, with the output in a file, and read only the errors.
 
 ## Done
@@ -58,7 +58,7 @@ Before changing files in an area, read its rules, unless your tool has already l
 - No backwards compatibility: change APIs, call sites and on-disk formats directly; no shims or dual code paths. Keep old behavior only when the user asks for it.
 - No silent exceptions to a shared rule (an excluded type, a skipped test, a special-case branch, an `#[allow]`). First change the code so the case fits, usually by splitting the concept that doesn't; if that's impossible, stop and ask, naming the exception and why.
 - Version: raise MINOR in the root `Cargo.toml` in the commit that adds a user-visible feature, unless it was already raised since the last release; raise MAJOR when saved data breaks. Never PATCH: CI picks it ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Versions).
-- Changelog: a change users can see adds a one-line note, in plain words, to the current version's section of [`CHANGELOG.md`](CHANGELOG.md) in the same commit.
+- Changelog: a change users can see adds a one-line note, in plain words, under its area in the current version's section of [`CHANGELOG.md`](CHANGELOG.md) in the same commit ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Changelog).
 - Git: author and committer are the repo owner; no AI/tool attribution, trailers or co-authors in commits, branches or PRs.
 - User-visible and runtime behavior is defined by the Example Maps ([`docs/examples/README.md`](docs/examples/README.md)): open the map before changing that behavior, and follow its rules for Questions and `Test:` citations.
 - Diagnose runtime, display, capture, input, hang and crash bugs from logs, not from code alone: quote the log lines, and add diag calls when the logs are missing ([`docs/DEVELOPING.md`](docs/DEVELOPING.md) → Debugging).

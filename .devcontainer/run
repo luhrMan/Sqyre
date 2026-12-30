@@ -32,7 +32,7 @@ main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-d
 case "$root" in
   "$main") workdir=/workspace ;;
   "$main"/*) workdir=$root ;;
-  *) fail "$root is outside $main, so the container cannot see it; put worktrees in $main/.claude/worktrees" ;;
+  *) fail "$root is outside $main, so the container cannot see it; put worktrees in $main/worktrees" ;;
 esac
 
 config=$main/.devcontainer/$kind/devcontainer.json

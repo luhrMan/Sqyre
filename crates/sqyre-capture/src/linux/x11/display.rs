@@ -8,6 +8,7 @@
 
 use crate::error::CaptureError;
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use std::ptr::{self, NonNull};
 use x11::xlib::{
     Button1Mask, Button3Mask, Display, Window, XCloseDisplay, XDefaultRootWindow, XDefaultScreen,
@@ -65,10 +66,13 @@ impl XDisplay {
         // SAFETY: a null name selects `$DISPLAY`; the result is null-checked.
         let raw = unsafe { XOpenDisplay(ptr::null()) };
         let Some(ptr) = NonNull::new(raw) else {
-            sqyre_ports::diag::note(&format!(
-                "x11: XOpenDisplay failed secondary={}",
-                super::secondary::count()
-            ));
+            sqyre_ports::diag::note(
+                LogType::DesktopSession.failed(),
+                &format!(
+                    "x11: XOpenDisplay failed secondary={}",
+                    super::secondary::count()
+                ),
+            );
             return Err(CaptureError::OpenDisplay);
         };
         super::secondary::register(ptr.as_ptr());
@@ -94,7 +98,10 @@ impl XDisplay {
             )
         };
         if has_xtest == 0 {
-            sqyre_ports::diag::note("x11: no XTEST extension; closing connections may race");
+            sqyre_ports::diag::note(
+                LogType::DesktopSession,
+                "x11: no XTEST extension; closing connections may race",
+            );
         }
     }
 
@@ -178,7 +185,10 @@ impl Drop for XDisplay {
                 .name("sqyre-xclose".into())
                 .spawn(close);
             if let Err(e) = spawned {
-                sqyre_ports::diag::note(&format!("x11: close thread failed, closing inline: {e}"));
+                sqyre_ports::diag::note(
+                    LogType::DesktopSession.failed(),
+                    &format!("x11: close thread failed, closing inline: {e}"),
+                );
                 close();
             }
         } else {

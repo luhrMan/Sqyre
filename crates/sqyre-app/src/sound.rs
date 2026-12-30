@@ -1,5 +1,6 @@
 //! Cue sounds through the machine's speakers.
 
+use sqyre_domain::LogType;
 use std::borrow::Cow;
 use std::io::Cursor;
 
@@ -40,9 +41,15 @@ fn sound(cue: Cue, file: &str) -> Decoder<Cursor<Cow<'static, [u8]>>> {
         match std::fs::read(file) {
             Ok(bytes) => match Decoder::new(Cursor::new(Cow::Owned(bytes))) {
                 Ok(sound) => return sound,
-                Err(error) => note(&format!("sound: the chosen file does not play: {error}")),
+                Err(error) => note(
+                    LogType::SoundCues.failed(),
+                    &format!("sound: the chosen file does not play: {error}"),
+                ),
             },
-            Err(error) => note(&format!("sound: the chosen file cannot be read: {error}")),
+            Err(error) => note(
+                LogType::SoundCues.failed(),
+                &format!("sound: the chosen file cannot be read: {error}"),
+            ),
         }
     }
     Decoder::new(Cursor::new(Cow::Borrowed(built_in(cue)))).expect("the built-in sounds are MP3s")
@@ -81,7 +88,10 @@ impl OsCues {
 impl CuePlayer for OsCues {
     fn play(&self, cue: Cue, volume: f32, file: &str) {
         if let Err(error) = self.try_play(cue, volume, file) {
-            note(&format!("sound: {cue:?} not played: {error}"));
+            note(
+                LogType::SoundCues.failed(),
+                &format!("sound: {cue:?} not played: {error}"),
+            );
         }
     }
 }

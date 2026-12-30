@@ -15,7 +15,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - An Else stands level with its action, after the actions inside it. The action's guide runs on down to the Else, and the guide around them does not branch to it. Closing the action hides its Else too; an Else also closes on its own.
 - An action dropped just before an Else goes last inside the Else's action, and one dropped just after a closed Else goes after that action. No action drops inside itself, its own Else included.
 - An action's form leaves out the actions inside it, its Else's included; the tree is where they show.
-- An action's row is its icon and its pills, with no other text; the tooltip's first line names the action's type. Under its fields it pictures the points and search areas they name ([data-editor-forms.md](data-editor-forms.md#previews-of-places)). An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
+- An action's row is its icon and its pills, all in its category's colour, with no other text; the tooltip's first line is that icon and the action's type. Under that line, before its fields, it always pictures the points and search areas they name, small and without their sizes and coordinates ([data-editor-forms.md](data-editor-forms.md#previews-of-places)). An action with no pills, and an Else, shows its name instead. A pill that does not fit is cut short, and the pills after it show only in the tooltip.
+- In a panel too narrow for its deepest rows the tree scrolls sideways, by the wheel, its scrollbar or a drag, and each row's grip stands after all the row shows, at one x. A row keeps the width of what it shows, up to that of the widest entry box and to what a row of the first level has; only a longer one is cut short. Selecting a row by a key, or adding one, scrolls it into view that way too. A tree that fits does not scroll sideways.
 - A row's pills and tooltip follow [fields.md](fields.md#pills-and-tips). Two summaries stand for several fields: a detection's wait (mode, seconds, loop) is one Wait mode line, and a condition's clauses are one line joined by "&" (all) or "|" (any). An unset point, search area or cell range shows as a pill even when a set one would be tooltip-only.
 - A row whose action references a program (a point, search area, item or program field) leads its pills with that program's saved icon when it has one ([lists.md](lists.md)); a Focus Window row leads with the icon of the bound program its app and title name. A row referencing no program, or an unbound one, carries none.
 
@@ -53,7 +54,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Loop repeats its actions up to its count, and, when its condition is on, while that condition holds; the condition is checked before each pass. A condition that is on needs a clause, as an If's does, and is saved even with none yet. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0, or to no number that fits (10 divided by 0), is a run error. Every other number a run works out is held to the same: a wait or a coordinate that does not fit is an error, not the nearest that does. There is no separate While.
 - A name is optional on every action that has one.
 - Image Search's items, in the form and its tooltip, are the set it will search: its picked items and the items its tag filters bring in, in the action's search order, each outlined by whether a filter includes or excludes it ([lists.md](lists.md)). An exclude filter never drops a picked item.
-- An Image Search's form and tooltip show its items as icon grids ([lists.md](lists.md)): one for each tag filter, in the filters' order, in a green card when it includes and a red one when it excludes, then the whole set it will search. The form's follow each edit; an item a tag brings in is not dropped by a click, since it comes from the tag. An include filter's grid holds the items that filter brings in once every filter is applied; an exclude filter's holds every item with its tag. The tooltip's grids share one cell size, larger when they hold few items, up to the size of a cell in the item grid. A grid too long for the tooltip ends with how many more there are.
+- An Image Search's form and tooltip show its items as icon grids ([lists.md](lists.md)): one for each tag filter, in the filters' order, in a green card when it includes and a red one when it excludes, then the whole set it will search. The form's follow each edit; an item a tag brings in is not dropped by a click, since it comes from the tag. An include filter's grid holds the items that filter brings in once every filter is applied; an exclude filter's holds every item with its tag. The tooltip's grids stand before its fields, which do not list or count the items and tags again, and their cells are smaller than the item grid's. A grid too long for the tooltip ends with how many more there are.
 - An action's unused fields ([fields.md](fields.md)): Wait's time in Continue Key mode, and its message and continue keys in Timed mode; Focus Window's app and title when it focuses the previous window; Mouse Move's smooth low, high and delay while Smooth is off; a detection's wait seconds and interval when it searches Once, and its max iterations unless it repeats as a loop; Image Search's then-order when sorted manually, and its tag priority unless sorted by tags; a clause's right side for "is set" and "is empty".
 - While Smooth is on, Mouse Move's smooth low is at most its smooth high; a glide with low above high is reported on the low field and the macro does not run until it is fixed. While Smooth is off, neither is checked.
 
@@ -145,6 +146,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::dragging_an_action_before_another_moves_it`
 - the one where a long tree is dragged by a row, then an action by its grip, with a finger and with the mouse → the first scrolls the tree with every action in its place and the same one selected, and the second moves that action while the tree stays
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::an_action_moves_by_its_grip_and_the_tree_scrolls_under_any_other_drag`
+- the one where an action stands two, then sixteen loops deep in windows from 760 to 1900 wide → only the deep one in the two narrower windows scrolls sideways; the action is in view with its grip after its pill, a drag to the right brings its loops back, and ↓ to the first row and ↑ to the last scroll to each
+  `Test: crates/sqyre-app/src/tests/wrapping.rs::a_tree_too_deep_for_its_panel_scrolls_sideways`
 
 ### Else
 
@@ -173,7 +176,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a picked item is tagged "holy" and the filters are "+rare" and "-holy" → the picked item stays in the search set, beside the rare items the filters bring in
   `Test: crates/sqyre-domain/src/item_sort.rs::an_explicit_target_survives_an_excluding_tag_filter`
-- the one where a Move goes to Game~Spot → its row's tooltip pictures that point
+- the one where a Move goes to Game~Spot → its row carries that point for its tooltip to picture
   `Test: crates/sqyre-app/src/view/summary/tests.rs::a_rows_places_are_those_its_fields_name`
 - the one where Sword is picked and tagged holy, the filters are `-holy` and `+rare`, and Gem is tagged rare → the form and the tree tooltip both show a `-holy` grid of Sword, a `+rare` grid of Gem, then both in search order, Gem included and Sword excluded
   `Test: crates/sqyre-app/src/macros/actions/targets/tests.rs::image_search_targets_tint_by_filter_inclusion`
@@ -196,6 +199,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a row has pills, another has none, and a third's one pill is longer than the row → the first shows only its pills, the second its name, and the third its pill cut short with "…"
   `Test: crates/sqyre-ui/src/test.rs::a_tree_row_shows_its_pills_in_place_of_its_name`
+- the one where a Loop has a pill and one that holds a variable, and a Wait has a pill → each pill is the colour of its own row's icon, none is the accent colour, and the variable's chip is outlined
+  `Test: crates/sqyre-ui/src/test.rs::a_tree_rows_pills_are_the_colour_of_its_icon`
 - the one where a condition holds two clauses, all or any → its row tip is one line joining the clauses with & or |
   `Test: crates/sqyre-app/src/view/summary/tests.rs::summaries_join_clauses_and_name_empty_needed_fields`
 

@@ -9,6 +9,7 @@ use crate::host_core::{
     SpecHost,
 };
 use crate::hub_fan::HUB_FAN_TICK_MS;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::{event_log, note};
 use sqyre_theme::brand_s::sweep_at;
 
@@ -22,19 +23,22 @@ pub(super) fn host_loop(
     let mut conn = match LayerShellConn::connect() {
         Ok(c) => c,
         Err(e) => {
-            note(&format!("overlay-wl: connect failed: {e}"));
+            note(
+                LogType::OverlayButtons.failed(),
+                &format!("overlay-wl: connect failed: {e}"),
+            );
             return;
         }
     };
     let outputs = conn.outputs();
     if outputs.is_empty() {
-        note("overlay-wl: no outputs");
+        note(LogType::OverlayButtons.failed(), "overlay-wl: no outputs");
         return;
     }
     let seat = match conn.state.seat.clone() {
         Some(s) => s,
         None => {
-            note("overlay-wl: no seat");
+            note(LogType::OverlayButtons.failed(), "overlay-wl: no seat");
             return;
         }
     };
@@ -58,8 +62,15 @@ pub(super) fn host_loop(
         started: Instant::now(),
     };
 
-    event_log("SQYRE_OVERLAY", &[("backend", "wayland-layer-shell")]);
-    note("overlay-wl: layer-shell host running");
+    event_log(
+        LogType::OverlayButtons,
+        "SQYRE_OVERLAY",
+        &[("backend", "wayland-layer-shell")],
+    );
+    note(
+        LogType::OverlayButtons,
+        "overlay-wl: layer-shell host running",
+    );
 
     let mut last_busy = Instant::now();
     while !stop.load(Ordering::Relaxed) {
@@ -115,7 +126,10 @@ fn handle_cmd(state: &mut HostState, cmd: HostCmd) {
         }
         HostCmd::SetHubFanDismiss(on) => {
             if state.core.set_hub_fan_dismiss(on) {
-                note(&format!("overlay-wl: hub_fan_dismiss={on}"));
+                note(
+                    LogType::OverlayButtons,
+                    &format!("overlay-wl: hub_fan_dismiss={on}"),
+                );
             }
         }
         HostCmd::SetHubFan { expanded, snap } => {
@@ -196,7 +210,10 @@ impl SpecHost for HostState {
     fn create(&mut self, spec: OverlayButtonSpec) {
         let id = spec.id.clone();
         if let Err(e) = create_button(self, spec) {
-            note(&format!("overlay-wl: create_button id={id}: {e}"));
+            note(
+                LogType::OverlayButtons.failed(),
+                &format!("overlay-wl: create_button id={id}: {e}"),
+            );
         }
     }
 

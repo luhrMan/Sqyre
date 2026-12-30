@@ -21,6 +21,7 @@ use sqyre_ports::DesktopRect;
 use sqyre_ports::WindowBinding;
 use sqyre_ui::{Command, Path, Segment};
 
+use crate::catalog::shown_programs;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform};
 use crate::draft_slot::OpenDraft;
@@ -61,11 +62,27 @@ pub(crate) struct DataPage {
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Selection {
     program: Option<ProgramId>,
+    /// While `program` is one the lists do not show, the one selected
+    /// before it.
+    listed: Option<ProgramId>,
     /// A program that does not load, by its typed name.
     broken: Option<EntityName<kind::Program>>,
     entity: Option<DataSelection>,
     /// The icon variant of the selected item that is shown.
     variant: Option<VariantId>,
+}
+
+impl Selection {
+    /// The program that what is made on the page goes in: one the lists
+    /// show, where it is found again.
+    fn makes_in(&self) -> Option<ProgramId> {
+        self.listed.or(self.program)
+    }
+}
+
+/// The first program that the lists show.
+fn first_shown(library: &Library) -> Option<ProgramId> {
+    shown_programs(library).next().map(|(id, _, _)| id)
 }
 
 /// What the page shows, to come back to.
@@ -130,9 +147,11 @@ impl DataPage {
         self.tools.reset();
     }
 
-    /// Take the item list's order from other settings.
-    pub(crate) fn follow_settings(&mut self, ui: &UiSettings) {
-        self.lists.follow_settings(ui);
+    /// Take the item list's order from the settings.
+    pub(crate) fn follow_settings(&mut self, core: &Core) {
+        if self.lists.follow_settings(&core.settings.value.ui) {
+            self.rebuild_entities(core);
+        }
     }
 
     /// Follow a library change under the page.
@@ -150,6 +169,7 @@ impl DataPage {
     fn follow_selection(&mut self, library: &Library) -> bool {
         let Selection {
             program,
+            listed,
             broken,
             entity,
             ..
@@ -157,13 +177,20 @@ impl DataPage {
         broken.take_if(|name| library.broken_program(name).is_none());
         let programs = library.programs();
         let held = program.and_then(|id| programs.by_id(id));
+        if listed.is_some_and(|id| programs.by_id(id).is_none()) {
+            *listed = first_shown(library);
+        }
         if broken.is_none() && held.is_none() {
-            *program = programs.entries().next().map(|(id, _, _)| id);
+            *program = first_shown(library);
+            *listed = None;
             *entity = None;
             return true;
         }
         let gone = entity
             .take_if(|entity| held.is_some_and(|(_, program)| name_in(program, *entity).is_none()));
+        if gone.is_some() && listed.is_some() {
+            *program = listed.take();
+        }
         gone.is_some()
     }
 
@@ -171,6 +198,20 @@ impl DataPage {
     pub(crate) fn rebuild_lists(&mut self, core: &Core) {
         self.rebuild_programs(core);
         self.rebuild_entities(core);
+    }
+
+    /// Show the row of what `path` names: a search that hides it is cleared.
+    pub(crate) fn reveal(&mut self, core: &Core, path: &Path) {
+        if let Some(id) = path.program_id() {
+            if !self.lists.shows_program(id) {
+                self.lists.clear_program_search();
+                self.rebuild_programs(core);
+            }
+        }
+        if path.segments().len() > 1 && !self.lists.shows_entity(path) {
+            self.lists.clear_entity_search(self.tab);
+            self.rebuild_entities(core);
+        }
     }
 
     /// List the programs again: with a library change, another selection or
@@ -386,6 +427,22 @@ impl DataPage {
         self.form.sync_names(library, self.wanted(), self.variant());
     }
 
+    /// The selected program, then what is selected of it that the tab lists.
+    pub(crate) fn selected_targets(&self) -> impl Iterator<Item = DataTarget> {
+        let Selection {
+            program, entity, ..
+        } = self.selection;
+        let entity = entity.filter(|entity| self.tab.lists(*entity));
+        let of_it = program.zip(entity);
+        let program = program.map(DataTarget::Program).into_iter();
+        program.chain(of_it.map(|(program, entity)| DataTarget::Entity(program, entity)))
+    }
+
+    /// The selected program, when it does not load.
+    pub(crate) fn selected_broken(&self) -> Option<&EntityName<kind::Program>> {
+        self.selection.broken.as_ref()
+    }
+
     /// What the form on show edits, as it has it.
     pub(crate) fn edited(&self) -> Option<&DataDraft> {
         self.form.draft()
@@ -423,9 +480,9 @@ impl DataPage {
             let item = DataSelection::Item(item);
             self.selection = Selection {
                 program: Some(program),
-                broken: None,
                 entity: Some(item),
                 variant: Some(variant),
+                ..Selection::default()
             };
             self.go_to_tab_of(item);
         } else if let Some(Segment::Program(id)) = last {
@@ -458,8 +515,12 @@ impl DataPage {
     }
 
     fn select_entity(&mut self, core: &Core, program: ProgramId, entity: DataSelection) {
+        let library = core.library.handle.library();
+        let is_shown = shown_programs(library).any(|(id, _, _)| id == program);
         let selection = &mut self.selection;
         let changed = selection.entity != Some(entity) || selection.program != Some(program);
+        let before = selection.makes_in().or_else(|| first_shown(library));
+        selection.listed = before.filter(|_| !is_shown);
         selection.program = Some(program);
         selection.broken = None;
         selection.entity = Some(entity);
@@ -494,8 +555,9 @@ impl DataPage {
     pub(crate) fn show_tab(&mut self, core: &Core, tab: DataTab) {
         self.tab = tab;
         if self.selection.entity.is_some_and(|held| !tab.lists(held)) {
-            self.selection.entity = None;
-            self.selection.variant = None;
+            if let Some(program) = self.selection.makes_in() {
+                self.select_program(program);
+            }
         }
         self.rebuild_lists(core);
         self.tools.reset();
@@ -505,7 +567,10 @@ impl DataPage {
     fn select_new(&mut self, made: DataTarget) {
         match made {
             DataTarget::Program(id) => self.select_program(id),
-            DataTarget::Entity(_, entity) => {
+            DataTarget::Entity(program, entity) => {
+                if self.selection.program != Some(program) {
+                    self.select_program(program);
+                }
                 self.selection.entity = Some(entity);
                 self.selection.variant = None;
                 self.tab = entity.tab();
@@ -549,24 +614,33 @@ impl DataPage {
         }
     }
 
+    /// The program selected.
+    pub(crate) fn program_name<'a>(
+        &self,
+        library: &'a Library,
+    ) -> Option<&'a EntityName<kind::Program>> {
+        let (name, _) = library.programs().by_id(self.selection.program?)?;
+        Some(name)
+    }
+
     /// Make a program and select it.
     fn new_program(&mut self, core: &mut Core) {
-        if let Some(made) = entities::new_program(core) {
-            self.select_new(made);
+        if let Some(made) = entities::new_program(core, &Path::root(), "") {
+            self.select_new(DataTarget::Program(made));
         }
     }
 
-    /// Make an entity of the tab's kind in the selected program and select
+    /// Make an entity of the tab's kind in the program selected and select
     /// it. `path` is where it was asked for.
     pub(crate) fn new_entity(&mut self, core: &mut Core, path: &Path) {
-        let Some(program) = self.selection.program else {
+        let Some(program) = self.selection.makes_in() else {
             core.report.error(path.clone(), "Select a program first");
             return;
         };
         let kind = self.tab.entity_kind();
-        let made = kind.and_then(|kind| entities::new_entity(core, path, program, kind));
+        let made = kind.and_then(|kind| entities::new_entity(core, path, program, kind, ""));
         if let Some(made) = made {
-            self.select_new(made);
+            self.select_new(DataTarget::Entity(program, made));
         }
     }
 
@@ -639,7 +713,7 @@ impl DataPage {
             if path.has_named("list") {
                 self.rebuild_programs(core);
             } else {
-                self.lists.keep_sort(&mut core.settings.value.ui, self.tab);
+                self.lists.keep_sort(&mut core.settings.value.ui);
                 self.rebuild_entities(core);
             }
             return;
@@ -745,12 +819,13 @@ impl DataPage {
         self.selection = place.selection;
     }
 
-    pub(crate) fn view(&mut self, library: &Library, ui: &UiSettings) -> Shown<'_> {
+    pub(crate) fn view(&mut self, library: &Library) -> Shown<'_> {
         let Selection {
             program,
             entity,
             broken,
             variant,
+            listed: _,
         } = &self.selection;
         let broken = broken.as_ref().and_then(|name| {
             let found = library.broken_program(name)?;
@@ -762,7 +837,7 @@ impl DataPage {
             selected_path: entity.zip(*program).map(|(held, id)| held.path(id)),
             program_selected: program.is_some(),
             selected_variant: *variant,
-            lists: self.lists.view(self.tab, &self.selection, ui),
+            lists: self.lists.view(self.tab, &self.selection),
             atlas: self.atlas.view(),
             images: self.images.view(library, self.form.draft()),
             running: self.running.view(),

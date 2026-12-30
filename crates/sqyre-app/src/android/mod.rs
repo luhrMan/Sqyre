@@ -9,6 +9,7 @@
 mod kit;
 mod shell;
 
+use sqyre_domain::LogType;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -121,10 +122,10 @@ impl ShellEvents {
     pub fn request_overlay_run(&self, name: &str) {
         let name = EntityName::<kind::Macro>::new(name);
         let Some(kit) = self.kit() else {
-            sqyre_ports::diag::note(&format!(
-                "overlay: start skipped no-kit name={}",
-                name.as_str()
-            ));
+            sqyre_ports::diag::note(
+                LogType::OverlayButtons,
+                &format!("overlay: start skipped no-kit name={}", name.as_str()),
+            );
             self.problems.lock().error(
                 Path::root(),
                 format!(
@@ -170,7 +171,10 @@ impl ShellEvents {
                 x,
                 y,
             });
-        sqyre_ports::diag::note(&format!("overlay: move queued id={id} x={x} y={y}"));
+        sqyre_ports::diag::note(
+            LogType::OverlayMoving,
+            &format!("overlay: move queued id={id} x={x} y={y}"),
+        );
     }
 
     /// A long-press context pick (`disable` / `open_settings`): queue
@@ -181,9 +185,10 @@ impl ShellEvents {
             "open_settings" => sqyre_overlay::CTX_OPEN_SETTINGS,
             "disable" => sqyre_overlay::CTX_DISABLE,
             other => {
-                sqyre_ports::diag::note(&format!(
-                    "overlay: unknown context action={other} id={id}"
-                ));
+                sqyre_ports::diag::note(
+                    LogType::OverlayButtons,
+                    &format!("overlay: unknown context action={other} id={id}"),
+                );
                 return;
             }
         };

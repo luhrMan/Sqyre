@@ -21,13 +21,14 @@ A preference the user changes is saved once it settles and comes back next time,
 
 ### Action defaults
 
-- Action defaults lists the action types that have fields to set, and shows the selected type's fields as new actions of that type start: all but its name and the actions inside it. An edit is kept at once, like any setting, and changes no action made before.
+- Action defaults lists the action types that have fields to set as Add action does ([action-tree.md](action-tree.md#add-action)), in sections by category and with their icons on their category's colour, and shows the selected type's fields as new actions of that type start: all but its name and the actions inside it. An edit is kept at once, like any setting, and changes no action made before.
 - A type whose default is not the blank one says so in the list, and Reset to blank makes it blank again. A default that could not be loaded again is reported and not kept.
 
 ### Appearance
 
 - UI scale multiplies the whole interface, the main window and the on-screen buttons alike. Ctrl/Cmd with + (or =) and - change it by a tenth and with 0 set it back to 1, everywhere but while keys are being recorded.
 - The font setting puts all text in the monospace font. An action colour that is empty, or is not a colour, is the built-in one.
+- Line wrapping is on at first: text boxes of several lines break a line that does not fit. With it off they scroll sideways ([layout.md](layout.md)).
 - With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
 
@@ -51,6 +52,13 @@ A preference the user changes is saved once it settles and comes back next time,
 - An installed update is used from the next start. Restart Sqyre quits and starts it at once; not during a run.
 - A copy that cannot replace itself says why instead: a Flatpak, a development build, Android.
 
+### Logging
+
+- Logging has a checkbox for each type of line Sqyre writes to the terminal it was started from, in groups by what they are about. A change counts at once. Lines written before the settings are read always show.
+- The types that repeat, during a run or all the time, start off; the others start on.
+- A failure shows in the terminal whatever its type.
+- The diagnostic log file has every line, whatever is ticked. Its own setting, in General, says whether it is written.
+
 ### Permissions
 
 - Default state is not-running / not-all-granted until probes say otherwise.
@@ -69,13 +77,15 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_like_the_blank_one_is_not_kept`
 - the one where the settings search is given "image search", and once it is cleared Run macro's default is given a macro → Action defaults stays and lists Image Search without Run macro, its form has no Name, and the macro is picked in the form's place  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_default_is_edited_and_its_reference_picked_in_settings`
+- the one where Action defaults shows with Image Search selected → the types stand under their categories in Add action's order, → selects OCR, ← goes back, and ↑ goes on into Mouse & Keyboard  
+  `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::the_types_stand_under_their_categories`
 - the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
 - the one where the new-button size is 40 and the accent #102030 → a new button has both; with the settings untouched it is the usual one  
   `Test: crates/sqyre-persist/src/settings/overlay.rs::a_new_button_takes_the_settings_and_untouched_ones_change_nothing`
 - the one where Ctrl+= is pressed twice, Ctrl+0, then Ctrl+- nine times → 1.1, 1.2, 1, and no lower than 0.5  
   `Test: crates/sqyre-app/src/settings/tests.rs::zoom_shortcuts_edit_the_ui_scale`
-- the one where the wait colour is #102030, the detection colour nonsense, the font monospace, the title bar off and the scale 99 → each shows, the detection colour is the built-in one and the scale is 2.5  
+- the one where the wait colour is #102030, the detection colour nonsense, the font monospace, line wrapping and the title bar off and the scale 99 → each shows, the detection colour is the built-in one and the scale is 2.5  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`  
   `Test: crates/sqyre-ui/src/shell.rs::zoom_font_and_title_bar_follow_the_look`
 - the one where the window border is on, then turned off → one rounded line runs around the window, then none  
@@ -156,6 +166,12 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/tests.rs::unknown_panic_key_row_says_so`
 - the one where Settings → Permissions opens before any probe reports → it says "No permission data yet" and nothing shows granted
   `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permissions_default_to_nothing_granted_until_probed`
+- the one where Modifier keys is ticked in Logging → its lines show in the terminal, and Input frames' still do not  
+  `Test: crates/sqyre-app/src/settings/tests.rs::a_log_type_ticked_in_settings_shows_in_the_terminal`
+- the one where the settings are untouched → the types that repeat are off  
+  `Test: crates/sqyre-persist/src/settings/logging.rs::the_types_that_repeat_start_off`
+- the one where a type is hidden and the diagnostic log is on → the terminal still shows its failures, and the file has its lines  
+  `Test: crates/sqyre-ports/src/diag/tests.rs::diag_writes_only_where_and_when_asked`
 
 ## Out of scope
 

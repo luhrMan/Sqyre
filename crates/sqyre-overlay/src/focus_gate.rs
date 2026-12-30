@@ -10,6 +10,7 @@
 //! Program bindings arrive as [`WindowBinding`] values the caller
 //! resolved from its catalog snapshot, never a catalog type.
 
+use sqyre_domain::LogType;
 use sqyre_domain::GENERAL_PROGRAM;
 use sqyre_ports::diag::{mark_site, note};
 use sqyre_ports::{WindowBinding, WindowInfo};
@@ -231,7 +232,10 @@ pub fn suppress_over_sqyre(show_over: bool, sqyre_focused: bool, relocate: bool)
 pub fn hide_cached_keep_foreign(g: &mut FocusSlot) -> bool {
     let had = g.cached.take().is_some();
     if had {
-        note("overlay: none-focus cleared cached (keep last_foreign for image gate)");
+        note(
+            LogType::OverlayVisibility,
+            "overlay: none-focus cleared cached (keep last_foreign for image gate)",
+        );
         mark_site("overlay:none-hide-cached");
     }
     had

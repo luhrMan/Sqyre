@@ -67,6 +67,8 @@ runs:
           # Off by default as the C library is not in the key. The linker is, and
           # both come from the image.
           -e SCCACHE_CACHE_PROC_MACROS=1
+          # Strip each checkout's git root so trim-paths remaps still hit across worktrees.
+          -e SCCACHE_BASEDIRS_GIT_ROOT=1
           -e CARGO_INCREMENTAL=0
         )
         # sccache aborts hard on SCCACHE_GHA_ENABLED without a cache URL — only

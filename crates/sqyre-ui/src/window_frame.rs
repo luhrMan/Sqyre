@@ -103,9 +103,10 @@ pub(crate) fn drag_bar(ui: &egui::Ui, theme: &Theme) {
 }
 
 /// Minimize, maximize and close, at the right end of the row `ui` lays out.
-pub(crate) fn window_buttons(ui: &mut egui::Ui, theme: &Theme) {
+/// Where the rest of the row ends.
+pub(crate) fn window_buttons(ui: &mut egui::Ui, theme: &Theme) -> f32 {
     if theme.window().decorations {
-        return;
+        return ui.max_rect().right();
     }
     let to = !maximized(ui.ctx());
     let (sized, name) = if to {
@@ -123,7 +124,9 @@ pub(crate) fn window_buttons(ui: &mut egui::Ui, theme: &Theme) {
                 ui.ctx().send_viewport_cmd(command);
             }
         }
-    });
+        ui.min_rect().left()
+    })
+    .inner
 }
 
 /// How many rings a halo has.

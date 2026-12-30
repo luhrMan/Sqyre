@@ -12,6 +12,7 @@ use reis::ei::{self, button::ButtonState, keyboard::KeyState};
 use reis::event::{Device, DeviceCapability, EiEvent, EiEventConverter, Region};
 use reis::handshake::EiHandshaker;
 use reis::PendingRequestResult;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use std::io::ErrorKind;
 use std::os::fd::OwnedFd;
@@ -38,7 +39,7 @@ struct DeviceSlot {
 
 impl EisInput {
     pub(crate) fn connect(fd: OwnedFd, stop: &AtomicBool) -> Result<Self, CaptureError> {
-        cap_log("INPUT", "eis", "handshake start");
+        cap_log(LogType::SentInput, "INPUT", "eis", "handshake start");
         let stream = UnixStream::from(fd);
         stream
             .set_nonblocking(true)
@@ -88,6 +89,7 @@ impl EisInput {
         // COSMIC resumes devices when it handles `ei_seat.bind`, which can land
         // after this wait. A zero here is not fatal — the session stays open.
         cap_log(
+            LogType::SentInput,
             "INPUT",
             if resumed == 0 { "wait" } else { "ok" },
             &format!(
@@ -104,7 +106,7 @@ impl EisInput {
             return;
         }
         self.logged_protocol_error = true;
-        cap_log("INPUT", "fail", detail);
+        cap_log(LogType::SentInput.failed(), "INPUT", "fail", detail);
     }
 
     pub(crate) fn has_usable_device(&self) -> bool {
@@ -152,8 +154,8 @@ impl EisInput {
 
     fn on_event(&mut self, ev: EiEvent) {
         // Compositor replies (pause/resume/region rebuild) explain a warp the
-        // client thought it sent. Rare; not the per-move hot path.
-        cap_log("INPUT", "eis-ev", &event_detail(&ev));
+        // client thought it sent. Modifier updates arrive all the time.
+        cap_log(event_type(&ev), "INPUT", "eis-ev", &event_detail(&ev));
         match ev {
             EiEvent::SeatAdded(e) => {
                 e.seat.bind_capabilities(
@@ -229,7 +231,12 @@ impl EisInput {
         match self.context.flush() {
             Ok(()) => true,
             Err(e) => {
-                cap_log("INPUT", "fail", &format!("flush {e}"));
+                cap_log(
+                    LogType::SentInput.failed(),
+                    "INPUT",
+                    "fail",
+                    &format!("flush {e}"),
+                );
                 false
             }
         }
@@ -250,7 +257,12 @@ impl EisInput {
             return;
         }
         self.last_move_log = Some(now);
-        cap_log("INPUT", "move", &format!("n={} {detail}", self.move_n));
+        cap_log(
+            LogType::PointerMoves,
+            "INPUT",
+            "move",
+            &format!("n={} {detail}", self.move_n),
+        );
     }
 
     fn missing(cap: DeviceCapability) -> AutomationError {
@@ -297,6 +309,7 @@ impl EisInput {
         let (lx, ly) =
             region_coords(self.devices[idx].device.regions(), x, y).map_err(|detail| {
                 cap_log(
+                    LogType::SentInput.failed(),
                     "INPUT",
                     "fail",
                     &format!("abs outside region pos={x},{y} {detail}"),
@@ -368,6 +381,7 @@ impl EisInput {
             let (lx, ly) =
                 region_coords(self.devices[ptr_idx].device.regions(), x, y).map_err(|detail| {
                     cap_log(
+                        LogType::SentInput.failed(),
                         "INPUT",
                         "fail",
                         &format!("click reseat outside region pos={x},{y} {detail}"),
@@ -403,6 +417,7 @@ impl EisInput {
             .map(|(x, y)| format!("{x},{y}"))
             .unwrap_or_else(|| "none".into());
         cap_log(
+            LogType::ClicksAndScrolls.failed_if(!flushed),
             "INPUT",
             "click",
             &format!(
@@ -430,6 +445,7 @@ impl EisInput {
         scroll.scroll(0.0, px);
         let flushed = self.emit_frame(idx);
         cap_log(
+            LogType::ClicksAndScrolls.failed_if(!flushed),
             "INPUT",
             "scroll",
             &format!(
@@ -511,6 +527,21 @@ fn device_brief(device: &Device) -> String {
         caps_label(device),
         regions_label(device.regions())
     )
+}
+
+/// The log type of a compositor event.
+fn event_type(ev: &EiEvent) -> LogType {
+    match ev {
+        EiEvent::Disconnected(_)
+        | EiEvent::SeatAdded(_)
+        | EiEvent::SeatRemoved(_)
+        | EiEvent::DeviceAdded(_)
+        | EiEvent::DeviceRemoved(_)
+        | EiEvent::DevicePaused(_)
+        | EiEvent::DeviceResumed(_) => LogType::InputDevices,
+        EiEvent::KeyboardModifiers(_) => LogType::ModifierKeys,
+        _ => LogType::InputFrames,
+    }
 }
 
 fn event_detail(ev: &EiEvent) -> String {
@@ -616,7 +647,12 @@ fn handshake_with_timeout(
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            cap_log("INPUT", "fail", "eis handshake timeout_ms=4000");
+            cap_log(
+                LogType::SentInput.failed(),
+                "INPUT",
+                "fail",
+                "eis handshake timeout_ms=4000",
+            );
             return Err(CaptureError::Message(
                 "EIS handshake timed out (ConnectToEIS fd never spoke ei protocol)".into(),
             ));

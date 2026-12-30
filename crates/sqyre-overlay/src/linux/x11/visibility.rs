@@ -2,6 +2,7 @@
 
 use super::paint::{apply_empty_input_shape, apply_rounded_region, paint_button};
 use super::*;
+use sqyre_domain::LogType;
 
 /// `XMapRaised` over a focused XWayland game freezes the next drag and drops
 /// held mouse buttons on Mutter. Same gate as relocate `keep_above=false`.
@@ -17,8 +18,15 @@ pub(super) fn raise_all_hits(state: &HostState) {
     if !allow_map_raised(state.click_through) {
         MAP_RAISED_SKIP_COUNT.fetch_add(1, Ordering::Relaxed);
         if !MAP_RAISED_SKIP_NOTED.swap(true, Ordering::Relaxed) {
-            note("overlay-x11: skip MapRaised while click-through");
-            event_log("SQYRE_OVERLAY", &[("map_raised", "skip_click_through")]);
+            note(
+                LogType::OverlayVisibility,
+                "overlay-x11: skip MapRaised while click-through",
+            );
+            event_log(
+                LogType::OverlayVisibility,
+                "SQYRE_OVERLAY",
+                &[("map_raised", "skip_click_through")],
+            );
         }
         return;
     }
@@ -44,11 +52,14 @@ pub(super) fn raise_all_hits(state: &HostState) {
 pub(super) fn apply_gate_visibility(state: &mut HostState) {
     let (shown, hidden) = crate::host_core::apply_hosted_visibility(state);
     if shown > 0 || hidden > 0 {
-        note(&format!(
-            "overlay-x11: gate-map show={shown} hide={hidden} relocate={} found={}",
-            state.core.relocate,
-            state.core.queues.visibility.lock().len()
-        ));
+        note(
+            LogType::OverlayVisibility,
+            &format!(
+                "overlay-x11: gate-map show={shown} hide={hidden} relocate={} found={}",
+                state.core.relocate,
+                state.core.queues.visibility.lock().len()
+            ),
+        );
         // SAFETY: HostState display invariant.
         unsafe {
             x_flush(state.display.as_ptr());

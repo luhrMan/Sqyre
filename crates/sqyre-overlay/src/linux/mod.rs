@@ -5,6 +5,7 @@ pub mod x11;
 
 use crate::host_common::HostQueues;
 use crate::host_handle::{HostHandle, HostStartError};
+use sqyre_domain::LogType;
 use sqyre_ports::{CaptureSession, MonitorLayout};
 use std::sync::Arc;
 
@@ -22,9 +23,10 @@ pub fn start(
         ) {
             Ok(host) => return Ok(host),
             Err(e) => {
-                sqyre_ports::diag::note(&format!(
-                    "overlay: layer-shell host failed, falling back to X11: {e}"
-                ));
+                sqyre_ports::diag::note(
+                    LogType::OverlayButtons.failed(),
+                    &format!("overlay: layer-shell host failed, falling back to X11: {e}"),
+                );
             }
         }
     }

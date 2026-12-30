@@ -62,7 +62,7 @@ pub struct HookSink {
     /// Gets why the watch ended early.
     pub on_end: Arc<dyn Fn(HooksError) + Send + Sync>,
     /// Gets lines for the app's log.
-    pub on_note: Arc<dyn Fn(String) + Send + Sync>,
+    pub on_note: Arc<dyn Fn(sqyre_domain::LogTag, String) + Send + Sync>,
 }
 
 /// The running OS hooks; dropping it stops them.

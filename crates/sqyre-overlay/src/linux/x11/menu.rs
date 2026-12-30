@@ -6,6 +6,7 @@
 use super::*;
 use crate::context_menu::OverlayButtonContextAction;
 use crate::popup_menu::{MenuEvent, PopupMenu};
+use sqyre_domain::LogType;
 
 pub(super) struct MenuWindow {
     /// Painted panel that also takes input. Unlike overlay buttons there is no
@@ -38,7 +39,10 @@ pub(super) fn apply_menu_event(state: &mut HostState, event: MenuEvent) {
         MenuEvent::None => {}
         MenuEvent::Repaint => repaint_menu(state),
         MenuEvent::Close(action) => {
-            note(&format!("overlay-x11: menu closed {action:?}"));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-x11: menu closed {action:?}"),
+            );
             mark_site("overlay:menu:close");
             close_menu(state, action);
         }
@@ -79,20 +83,27 @@ pub(super) fn open_overlay_context_menu(state: &mut HostState, id: &str, root_x:
         .filter(|t| !t.is_empty())
         .unwrap_or(id)
         .to_string();
-    note(&format!(
-        "overlay-x11: context menu id={id} at {root_x},{root_y}"
-    ));
+    note(
+        LogType::OverlayButtons,
+        &format!("overlay-x11: context menu id={id} at {root_x},{root_y}"),
+    );
     close_menu(state, None);
     hide_tip(state);
     let monitors = monitor_rects(state.monitors.as_ref());
     let Some((menu, rgba)) = PopupMenu::open(id.to_string(), title, root_x, root_y, &monitors)
     else {
-        note("overlay-x11: menu raster empty");
+        note(
+            LogType::OverlayButtons.failed(),
+            "overlay-x11: menu raster empty",
+        );
         return;
     };
     let (x, y, w, h) = (menu.x, menu.y, menu.w, menu.h);
     let Ok(win) = create_menu_window(state, x, y, w, h) else {
-        note("overlay-x11: menu create failed");
+        note(
+            LogType::OverlayButtons.failed(),
+            "overlay-x11: menu create failed",
+        );
         return;
     };
     paint::blit_rgba(state, win, w, h, &rgba, false);
@@ -136,7 +147,7 @@ pub(super) fn open_overlay_context_menu(state: &mut HostState, id: &str, root_x:
         XMapRaised(state.display.as_ptr(), win);
         x_flush(state.display.as_ptr());
     }
-    note(&format!(
+    note(LogType::OverlayButtons, &format!(
         "overlay-x11: menu shown rows={} at {x},{y} (wanted {root_x},{root_y}) grab_status={grab_status} grab_ok={grab_ok}",
         row_n.saturating_sub(1),
     ));
@@ -220,7 +231,10 @@ pub(super) fn poll_menu_outside_dismiss(state: &mut HostState, ptr: Option<(i32,
     {
         return;
     }
-    note("overlay-x11: menu dismiss (poll outside)");
+    note(
+        LogType::OverlayButtons,
+        "overlay-x11: menu dismiss (poll outside)",
+    );
     mark_site("overlay:menu:dismiss=poll_outside");
     close_menu(state, None);
 }

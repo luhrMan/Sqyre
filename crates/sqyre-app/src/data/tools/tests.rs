@@ -11,7 +11,7 @@ use sqyre_ui::{Path, Segment};
 use super::*;
 use crate::test_support::{
     commit_item, commit_mask, commit_program, commit_variant, fixture_app, open_data_editor,
-    select_program, settle, wait_for, ONE_PIXEL_PNG,
+    program_named, select_program, settle, wait_for, ONE_PIXEL_PNG,
 };
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -22,8 +22,10 @@ fn with_a_shot() -> (Harness<SqyreApp>, tempfile::TempDir) {
     let game = commit_program(&mut app, "Game");
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Screen Cap");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_button_label("Pick two corners on the screen");
     harness.run_steps(2);
     let click = &harness.state().core.platform.bridges.screen_click;
@@ -57,6 +59,37 @@ fn a_picked_area_is_selected_and_its_picture_shown() {
     assert!(harness.has_label("Search area picture"));
 }
 
+/// Take again is over the picture's top right corner while there is one,
+/// and in the panel's foot while there is none (`data-editor-forms.md`).
+#[test]
+fn take_again_lies_over_the_picture_and_stays_without_one() {
+    let (mut harness, _dir) = with_a_shot();
+    harness.run_steps(2);
+    let picture = harness.label_rect("Search area picture").expect("shown");
+    // One button, and it is over the picture.
+    let button = harness.label_rect("Take again").expect("one button");
+    assert!(button[0] > (picture[0] + picture[2]) / 2.0, "{button:?}");
+    assert!(button[2] <= picture[2] && button[1] >= picture[1]);
+    harness.audit_shot("screen-cap-picture");
+    harness.click_button_label("Take again");
+    harness.run_steps(1);
+    settle(&mut harness, "another picture", |app| {
+        app.data.tools.cap.working().is_none()
+    });
+
+    // A take that failed leaves no picture, and the foot's button.
+    let cap = &mut harness.state_mut().data.tools.cap;
+    cap.shot = None;
+    cap.said = "Taking the picture failed".into();
+    harness.run_steps(2);
+    assert!(!harness.has_label("Search area picture"));
+    harness.click_button_label("Take again");
+    harness.run_steps(1);
+    settle(&mut harness, "the retry", |app| {
+        app.data.tools.cap.shot.is_some()
+    });
+}
+
 #[test]
 fn a_picture_is_saved_beside_the_data() {
     let (mut harness, _dir) = with_a_shot();
@@ -87,8 +120,8 @@ fn an_item_made_of_a_picture_is_one_undo_step() {
     let library = app.core.library.handle.library();
     let (_, program) = library
         .programs()
-        .by_id(app.data.selection.program.expect("a program"))
-        .expect("it is there");
+        .by_id(program_named(app, "Game"))
+        .expect("the program selected before the pick");
     let id = program
         .items
         .id(&NameKey::of("Rec001"))
@@ -106,6 +139,32 @@ fn an_item_made_of_a_picture_is_one_undo_step() {
         before,
         "one undo takes it back"
     );
+}
+
+/// The Temporary program the picked area is in is not listed, so nothing
+/// new goes there (`data-editor-forms.md`).
+#[test]
+fn a_new_entity_after_a_pick_goes_in_the_program_selected_before() {
+    let (mut harness, _dir) = with_a_shot();
+    let app = harness.state_mut();
+    let game = program_named(app, "Game");
+    app.data.show_tab(&app.core, DataTab::SearchAreas);
+    assert!(app.data.selection.entity.is_some(), "the area stays");
+    app.data.new_entity(&mut app.core, &Path::root());
+    assert_eq!(app.data.selection.program, Some(game), "a search area");
+
+    let (mut harness, _dir) = with_a_shot();
+    let app = harness.state_mut();
+    let game = program_named(app, "Game");
+    app.data.show_tab(&app.core, DataTab::Items);
+    assert_eq!(app.data.selection.program, Some(game), "another tab");
+
+    let (mut harness, _dir) = with_a_shot();
+    let game = program_named(harness.state(), "Game");
+    harness.state_mut().core.undo();
+    harness.run_steps(1);
+    let selected = &harness.state().data.selection;
+    assert_eq!((selected.program, selected.entity), (Some(game), None));
 }
 
 #[test]
@@ -248,6 +307,7 @@ fn match_check_shows_its_fields_and_settings() {
     let (app, _search, _dir) = matching(vec![Ok(one_hit()); 8]);
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     for field in [
         "Search area",
         "Icon variant",
@@ -328,6 +388,7 @@ fn no_tool_looks_at_the_screen_unshown_or_during_a_run() {
 fn reload_and_come_back(harness: &mut Harness<SqyreApp>) {
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_left(harness);
     harness.click_label("Data");
     harness.run_steps(2);
     let before = harness.state().core.library.generation;
@@ -337,6 +398,7 @@ fn reload_and_come_back(harness: &mut Harness<SqyreApp>) {
     assert_ne!(app.core.library.generation, before, "loaded again");
     harness.click_label("Data Editor");
     harness.run_steps(3);
+    crate::test_support::hide_left(harness);
     assert_eq!(harness.state().data.selection.entity, None);
 }
 
@@ -366,6 +428,8 @@ fn loading_the_library_again_drops_match_checks_failure() {
     };
     let (app, _search, _dir) = matching(vec![Err(failed)]);
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    crate::test_support::hide_left(&mut harness);
+    crate::test_support::show_right(&mut harness);
     settle(&mut harness, "the failure", |app| {
         app.data.tools.check.error.is_some()
     });

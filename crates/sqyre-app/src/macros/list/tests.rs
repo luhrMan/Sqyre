@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, ActionKind, ActionType, EntityName, MacroMeta, NameKey, ProgramMeta, TagName,
+    kind, ActionKind, ActionType, EntityName, ListSort, MacroMeta, NameKey, ProgramMeta, TagName,
 };
-use sqyre_persist::{DataDir, ListSort, Op, Retained};
+use sqyre_persist::{DataDir, Op, Retained};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
@@ -21,11 +21,35 @@ fn sort_toggle_persists_the_choice() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    harness.click_label("Sorted macros A to Z");
+    harness.click_label("Sort macros: A to Z");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
     harness.run_steps(2);
     let state = harness.state();
     let loaded = saved_settings(state);
     assert_eq!(loaded.ui.macro_sort, Retained::Known(ListSort::Descending));
+}
+
+/// Settings has the same choice, so the list follows it (`lists.md`).
+#[test]
+fn the_macro_list_follows_the_order_chosen_in_settings() {
+    let (mut app, _dir) = fixture_app();
+    for name in ["Farm", "Barn"] {
+        tagged_macro(&mut app, name, &[]);
+    }
+    app.core.settings.value.ui.macro_sort = Retained::Known(ListSort::Descending);
+    app.apply(vec![]);
+    let rows = macro_rows(&mut app).iter();
+    let names: Vec<&str> = rows
+        .filter_map(|row| match row {
+            MacroListRow::Macro { name, .. } => Some(name.as_str()),
+            MacroListRow::Group { .. } | MacroListRow::Broken { .. } => None,
+        })
+        .collect();
+    assert_eq!(names, ["Farm", "Barn"]);
+    app.apply(vec![]);
+    let chosen = app.core.settings.value.ui.macro_sort.effective();
+    assert_eq!(chosen, ListSort::Descending, "and it stays chosen");
 }
 
 /// A macro is marked with its unknown variables while its action tree, which
@@ -183,25 +207,26 @@ fn macro_list_search_filters_and_sort_reverses() {
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    // Farm's list label carries its unrunnable marker, so rows
-    // are found by containment.
-    let barn_first = harness.rects_containing("Barn");
-    let farm_first = harness.rects_containing("Farm");
+    // By their whole names: the title names the selected one too.
+    let barn_first = harness.label_rects("Barn");
+    let farm_first = harness.label_rects("Farm");
     assert_eq!(barn_first.len(), 1, "Barn row renders");
     assert_eq!(farm_first.len(), 1, "Farm row renders");
     assert!(barn_first[0][1] < farm_first[0][1], "A-Z: Barn above Farm");
 
     harness.type_into_label("Search macros", "farm");
     harness.run_steps(2);
-    assert_eq!(harness.rects_containing("Farm").len(), 1);
+    assert_eq!(harness.label_rects("Farm").len(), 1);
     assert!(
-        harness.rects_containing("Barn").is_empty(),
+        harness.label_rects("Barn").is_empty(),
         "the filter hides Barn"
     );
 
     clear_search(harness.state_mut());
     harness.run_steps(1);
-    harness.click_label("Sorted macros A to Z");
+    harness.click_label("Sort macros: A to Z");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
     harness.run_steps(2);
     let state = harness.state();
     assert_eq!(
@@ -209,8 +234,8 @@ fn macro_list_search_filters_and_sort_reverses() {
         Some(macro_id),
         "reversing keeps the selection on the same macro"
     );
-    let barn_after = harness.rects_containing("Barn");
-    let farm_after = harness.rects_containing("Farm");
+    let barn_after = harness.label_rects("Barn");
+    let farm_after = harness.label_rects("Farm");
     assert_eq!(barn_after.len(), 1);
     assert_eq!(farm_after.len(), 1);
     assert!(
@@ -276,11 +301,11 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let farm = harness.rects_containing("Farm (2)");
-    let barley = harness.rects_containing("Barley");
+    let barley = harness.label_rects("Barley");
     let wheat_header = harness.rects_containing("Wheat (1)");
     let wheat = harness.rects_containing("Wheat");
     let untagged = harness.rects_containing("Untagged (");
-    let solo = harness.rects_containing("Solo");
+    let solo = harness.label_rects("Solo");
     assert_eq!(farm.len(), 1, "Farm header renders once");
     assert_eq!(barley.len(), 1, "Barley renders");
     assert_eq!(wheat_header.len(), 1, "Wheat subgroup header renders");
@@ -308,14 +333,10 @@ fn macro_list_groups_by_tag_path_and_collapses() {
         "collapsed group hides its rows"
     );
     assert!(
-        harness.rects_containing("Barley").is_empty(),
+        harness.label_rects("Barley").is_empty(),
         "collapse covers direct rows too"
     );
-    assert_eq!(
-        harness.rects_containing("Solo").len(),
-        1,
-        "other groups stay"
-    );
+    assert_eq!(harness.label_rects("Solo").len(), 1, "other groups stay");
 }
 
 /// List keys (lists.md): with a row focused, ↑/↓ move the
@@ -330,6 +351,15 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
+    if !harness.has_label("Barley") {
+        harness.click_label("Farm (2)");
+        harness.run_steps(2);
+    }
+    if !harness.has_label("Wheat") {
+        harness.click_label("Wheat (1)");
+        harness.run_steps(2);
+    }
     let selected_name = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let state = harness.state();
         state
@@ -344,9 +374,11 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     assert_eq!(selected_name(&harness).as_deref(), Some("Barley"));
     // Enter opens the focused row, not the selected one:
     // select Wheat, focus Barley, press Enter.
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Wheat");
     harness.run_steps(2);
     assert_eq!(selected_name(&harness).as_deref(), Some("Wheat"));
+    crate::test_support::show_left(&mut harness);
     harness.focus_label("Barley");
     harness.run_steps(1);
     assert!(
@@ -361,6 +393,11 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
         "Enter opened the focused row"
     );
     let arrow = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, key: sqyre_ui::test::TestKey| {
+        crate::test_support::show_left(harness);
+        if let Some(name) = selected_name(harness) {
+            harness.focus_label(&name);
+            harness.run_steps(1);
+        }
         harness.press_test_key(key);
         harness.run_steps(2);
     };
@@ -402,7 +439,7 @@ fn an_outside_selection_scrolls_into_view() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     assert!(
-        harness.rects_containing("M39").is_empty(),
+        harness.label_rects("M39").is_empty(),
         "the last row starts below the fold"
     );
     let last_id = macro_named(harness.state(), "M39");
@@ -410,7 +447,7 @@ fn an_outside_selection_scrolls_into_view() {
         .state_mut()
         .apply(vec![Intent::Select(Path::macro_(last_id))]);
     harness.run_steps(3);
-    let rects = harness.rects_containing("M39");
+    let rects = harness.label_rects("M39");
     assert_eq!(rects.len(), 1, "the selected row painted");
     assert!(
         rects[0][1] >= 0.0 && rects[0][1] < 800.0,
@@ -435,6 +472,8 @@ fn a_drag_scrolls_the_macro_list() {
         // One is selected, and the list does not go back to it.
         let first = macro_named(&app, "M00");
         app.macros.select_macro(&app.core, first);
+        app.core.settings.value.ui.left_panel_open = true;
+        crate::settings::show_panels(&mut app.core);
         let mut harness = sqyre_ui::test::Harness::on_phone(app);
         let selected = harness.state().macros.selection.loaded;
         let top = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
@@ -625,6 +664,7 @@ fn a_broken_macro_lists_untagged_and_deletes() {
     // Selecting it opens its YAML in the YAML Builder (shell.md);
     // back in the tree view its load error and Delete show.
     assert_eq!(state.macros.center, MacroCenterKind::YamlBuilder);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Macro tree");
     harness.run_steps(2);
     assert!(
@@ -762,7 +802,10 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
     harness.run_steps(2);
     let selected = harness.state().macros.selection.loaded;
     assert!(selected.is_some(), "Solo is selected");
-    harness.click_label("Sorted macros A to Z");
+    crate::test_support::show_left(&mut harness);
+    harness.click_label("Sort macros: A to Z");
+    harness.run_steps(3);
+    harness.click_label("Z to A");
     harness.run_steps(2);
     assert_eq!(
         harness.state().macros.selection.loaded,

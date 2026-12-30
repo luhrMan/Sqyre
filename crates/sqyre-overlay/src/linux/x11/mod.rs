@@ -38,6 +38,7 @@ use crate::host_common::{
 use crate::host_core::{HostCore, Live, RelocateDrag};
 use crate::host_handle::{ack_omit_hook, HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::raster::{self, tip_bg_rgb, tip_corner_px, ButtonPaint};
+use sqyre_domain::LogType;
 use sqyre_domain::MouseButton;
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::{CaptureSession, CursorSource, MonitorLayout};
@@ -287,7 +288,10 @@ impl crate::host_core::SpecHost for HostState {
         let live = match create_button(self, spec) {
             Ok(live) => live,
             Err(e) => {
-                note(&format!("overlay-x11: create_button id={create_id}: {e}"));
+                note(
+                    LogType::OverlayButtons.failed(),
+                    &format!("overlay-x11: create_button id={create_id}: {e}"),
+                );
                 return;
             }
         };
@@ -295,9 +299,10 @@ impl crate::host_core::SpecHost for HostState {
         // Hub satellites used to be created on first open; keep a breadcrumb
         // if any single create is still expensive on this compositor.
         if create_ms >= 50.0 || create_id.starts_with("__sqyre_hub") {
-            note(&format!(
-                "overlay-x11: create_button id={create_id} took_ms={create_ms:.1}"
-            ));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-x11: create_button id={create_id} took_ms={create_ms:.1}"),
+            );
             mark_site(&format!("overlay-x11:create:{create_id}:{create_ms:.0}ms"));
         }
         sync_hit_input(
@@ -616,16 +621,22 @@ fn create_button(
             }
         }
         mark_site(&format!("overlay-x11:map:{}", spec.id));
-        note(&format!(
-            "overlay-x11: mapped id={} {}x{}+{}+{} (face+hit)",
-            spec.id, spec.face.w, spec.face.h, spec.face.x, spec.face.y
-        ));
+        note(
+            LogType::OverlayButtons,
+            &format!(
+                "overlay-x11: mapped id={} {}x{}+{}+{} (face+hit)",
+                spec.id, spec.face.w, spec.face.h, spec.face.x, spec.face.y
+            ),
+        );
     } else {
         mark_site(&format!("overlay-x11:create-hidden:{}", spec.id));
-        note(&format!(
-            "overlay-x11: created-hidden id={} {}x{}+{}+{} (gated)",
-            spec.id, spec.face.w, spec.face.h, spec.face.x, spec.face.y
-        ));
+        note(
+            LogType::OverlayButtons,
+            &format!(
+                "overlay-x11: created-hidden id={} {}x{}+{}+{} (gated)",
+                spec.id, spec.face.w, spec.face.h, spec.face.x, spec.face.y
+            ),
+        );
     }
     let mut live = Live::new(
         spec,
@@ -720,7 +731,10 @@ fn show_tip_for(state: &mut HostState, button_id: &str) {
                 });
             }
             Err(e) => {
-                note(&format!("overlay-x11: tip create failed: {e}"));
+                note(
+                    LogType::OverlayButtons.failed(),
+                    &format!("overlay-x11: tip create failed: {e}"),
+                );
                 return;
             }
         }

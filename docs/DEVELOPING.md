@@ -14,18 +14,20 @@ From a host shell, `.devcontainer/run <command>` runs a command in the Desktop c
 
 ### Agent worktrees
 
-`.claude/worktrees/agent-1`, `agent-2` and `agent-3` are always there, so their `target/` stays warm. One is free when it is on no branch and has no changes:
+`worktrees/agent-1`, `agent-2` and `agent-3` are always there, so their `target/` stays warm. One is free when it is on no branch and has no changes:
 
 ```bash
 git worktree list                  # free ones say "(detached HEAD)"
-git -C .claude/worktrees/agent-1 status --short
+git -C worktrees/agent-1 status --short
 ```
 
-Take a free one by starting your branch in it, from the branch the work builds on: `git switch -c <branch> <base>`. When the work is committed, free it with `git switch --detach`; the branch stays. If none is free, ask instead of adding a fourth: each `target/` grows to tens of GB. To make a missing one: `git worktree add --detach --lock .claude/worktrees/agent-1`; the lock keeps Claude Code's clean-up of old worktrees away from it.
+Take a free one by starting your branch in it, from the branch the work builds on: `git switch -c <branch> <base>`. When the work is committed, free it with `git switch --detach`; the branch stays. If none is free, ask instead of adding a fourth: each `target/` grows to tens of GB. To make a missing one: `git worktree add --detach --lock worktrees/agent-1`; the lock keeps Claude Code's clean-up of old worktrees away from it.
 
-In Claude Desktop, open the worktree's folder as the project and leave the Worktree toggle off: the toggle is for a worktree the app makes for that one session.
+In VS Code or Cursor, use **File → Open Folder** in the window attached to the Desktop container, with the worktree's full host path. Reopen in Container on a worktree starts a second container, which cannot see the repository. The main window leaves `worktrees/` out of search, file watching and rust-analyzer; **Rebuild Container** once to get that.
 
-Compiled dependencies come from sccache, which all checkouts share. The workspace's own crates are built in each. `check`, `test`, `test-windows`, `coverage` and `coverage-floors` run one at a time over all checkouts: a second one says which checkout it is waiting for.
+In Claude Desktop, open the worktree's folder as the project and leave the Worktree toggle off: the toggle makes a new worktree for that one session instead of using these. For the same reason, do not pass `--worktree` to `claude`.
+
+Compiled dependencies come from sccache, which all checkouts share. The workspace's own crates are built in each. sccache strips each checkout's git root (`SCCACHE_BASEDIRS_GIT_ROOT`), so `trim-paths` remaps still hit across worktrees and across `/workspace` and the host path. **Rebuild Container** once so new terminals get that env; `make` exports it as well. `check`, `test`, `test-windows`, `coverage` and `coverage-floors` run one at a time over all checkouts: a second one says which checkout it is waiting for.
 
 ### Host permissions / SELinux / git
 
@@ -73,7 +75,7 @@ Build caches (all gitignored):
 
 | Path | Role |
 |------|------|
-| `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Trimmed by `make clean-sweep`. |
+| `target/` | Incremental compile artifacts (host + docker bind-mount; Windows under `target/x86_64-pc-windows-gnu/`). Coverage builds live in `target/llvm-cov-target/`. Trimmed by `make clean-sweep`. |
 | `.cargo-home/` | Optional workspace-local cargo/rustup install |
 | `.cache/cargo/` | Cargo registry/git cache used by CI and `make windows` |
 | Dev container volume `sqyre-sccache` | Compiled dependencies, shared by all worktrees and both devcontainers (up to 20 GB) |
@@ -97,7 +99,7 @@ The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) an
 | `clippy` | `cargo clippy --workspace --all-targets` (`-D warnings`) |
 | `deny` | `cargo deny check` (licenses / advisories / bans / sources) |
 | `machete` | `cargo machete` (unused dependencies) |
-| `diff-quality` | Diff-scoped checks: lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation. The rules on the tree itself (crate layers, `test-support` only in dev-dependencies, compat shims, platform checks in `cfg!`, platform capture imports, crate `clippy.toml` files that drop a root ban) are tests in `crates/sqyre-app/tests/architecture.rs`, so `make test` runs them |
+| `diff-quality` | Diff-scoped checks: lowered coverage floors, loosened `perf_budget_secs`, app/search changes without a new `docs/examples` `Test:` citation (deleting a whole file needs none). The rules on the tree itself (crate layers, `test-support` only in dev-dependencies, compat shims, platform checks in `cfg!`, platform capture imports, crate `clippy.toml` files that drop a root ban) are tests in `crates/sqyre-app/tests/architecture.rs`, so `make test` runs them |
 | `agent-review` | Local read-only review of commits since the merge-base with `origin/main` (`AGENT_REVIEW_BASE` overrides the base). Prints a per-commit verdict and exits non-zero on a Block finding. Not part of `check` or CI |
 | `agent-tokens` | Runs and tokens (input, cache write, cache read, output) of each agent in `.claude/agents/`, over this checkout and its worktrees, from the logs Claude Code keeps in `~/.claude/projects`. The desktop devcontainer mounts that directory read-only at `/claude-projects`, every project's logs included; **Rebuild Container** once to get the mount. Logs Claude Code has deleted are not counted |
 | `check` | `diff-quality` + `check-fmt` + `clippy` + `deny` + `machete`, then `clean-sweep` (CI quality gates) |
@@ -145,7 +147,7 @@ Releases before 3.0 were tagged with their date (`v2026.11.26`). Those tags are 
 
 ### Changelog
 
-[`CHANGELOG.md`](../CHANGELOG.md) has one section per `MAJOR.MINOR`, newest first, each with `###` groups of one-line notes. Write a note for users in the commit that makes the change; a patch release's notes go in the section of its minor version. A test checks the format and that the current version has notes, and a release without them fails.
+[`CHANGELOG.md`](../CHANGELOG.md) has one section per `MAJOR.MINOR`, newest first, each with `###` groups of short one-line notes. The groups are areas of the app, in this order, leaving out those with no notes: Before you update, Window and layout, Macros, Actions, Action tree, Forms, Search and pickers, Data Editor, Previews and pictures, Settings, Saved data and updates, Speed, Wayland, Android, Removed. Fixes go in their area and say what now works. Write a note for users in the commit that makes the change; a patch release's notes go in the section of its minor version. A test checks the format and that the current version has notes, and a release without them fails.
 
 The section is the text of the GitHub release and of the Flatpak's release notes. The whole file is built into the app and published with each release under the signed checksums, so the updater can show the notes of a version before it installs it.
 
@@ -260,11 +262,11 @@ Headless CI uses Null* backends / stub hotkeys where hooks are unavailable.
 
 ### Coverage
 
-`make coverage` instruments the full workspace (nextest when available), runs tests once, and writes HTML + LCOV + JSON under `target/coverage/` with **no** percentage gate. Requires `cargo-llvm-cov` and `llvm-tools-preview` (preinstalled in the dev container). CI uses this instead of a separate `make test` so the suite is not compiled twice. Normal local `make test` does **not** need these tools.
+`make coverage` instruments the full workspace (nextest when available), runs tests once, and writes HTML + LCOV + JSON under `target/coverage/` with **no** percentage gate. Requires `cargo-llvm-cov` and `llvm-tools-preview` (preinstalled in the dev container). CI uses this instead of a separate `make test` so the suite is not compiled twice. Normal local `make test` does **not** need these tools. Instrumented `sqyre-*` builds stay in `target/llvm-cov-target/` between runs; each run only clears the previous `.profraw` counters.
 
 `make coverage-floors` fails when line coverage drops below the floors in [`scripts/coverage-floors.json`](../scripts/coverage-floors.json). It leaves out code only tests compile, found by following each crate's `mod` declarations and `#[cfg(test)]` items, not by file name.
 
-The file lists whole crates (paths like `/sqyre-domain/`) and single modules, including the OS-neutral modules of `sqyre-capture`, `sqyre-input`, `sqyre-vision` and `sqyre-overlay`. OS-specific code is **not** gated. By default floors run a smaller instrumented pass over the crates it lists. After `make coverage`, pass `COVERAGE_REPORT_LCOV=target/coverage/lcov.info` to reuse that report (no second instrumented build) — CI does this. Set `COVERAGE_FLOORS=1` when running `make coverage` to run the floor check automatically after the report.
+The file lists whole crates (paths like `/sqyre-domain/`) and single modules, including the OS-neutral modules of `sqyre-capture`, `sqyre-input`, `sqyre-vision` and `sqyre-overlay`. OS-specific code is **not** gated. By default floors reuse `target/coverage/lcov.info` when that report is at least as new as the sources. Otherwise they run a smaller instrumented pass over the crates they list. `COVERAGE_REPORT_LCOV` still names a report to reuse. CI passes the report from the same job's `make coverage`. Set `COVERAGE_FLOORS=1` when running `make coverage` to run the floor check automatically after the report.
 
 ### Audit scenes
 
@@ -282,7 +284,7 @@ Logs live in `~/.sqyre/logs` (one over 4 MB is set aside as `*.old` at startup):
 | `crash.log` | On panic | Location, payload, backtrace, last site |
 | `diag.log` | With `SQYRE_DIAG=1` or Settings → General → Diagnostic logging | Timeline of `note` / `event_log` / `cap_log` lines |
 
-Stderr always carries `sqyre: …` diag lines. Macro and action problems show in the app's action log, not `diag.log`.
+Stderr carries `sqyre: …` diag lines of the types ticked in Settings → Logging, and every failure; `diag.log` has all types. Every line names its `LogType` (`sqyre-domain/src/log_type.rs`); one that reports a failure uses `LogType::X.failed()`. A new type also needs its checkbox in `LoggingSettings`. Macro and action problems show in the app's action log, not `diag.log`.
 
 Desktop, capture, input or hotkey problems on Linux: run the probe first (see Linux desktops below).
 

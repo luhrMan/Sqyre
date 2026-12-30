@@ -3,7 +3,7 @@
 
 use crate::macros::recording::Review;
 use crate::startup::IntroItem;
-use sqyre_domain::{CoordRef, ItemRef, PromptQuestionKind};
+use sqyre_domain::{CoordRef, ItemRef, ListSort, OwnSort, PromptQuestionKind};
 use sqyre_ui::{
     glyph, name_matches, ActionIconSpec, ClipboardPress, Command, ImageViewState, Intent, Path,
     RefOption, Segment, ShowCx, View, ZoomPress,
@@ -428,10 +428,12 @@ pub enum LogDisplayRow {
 
 /// Flatten log `entries` into display rows: the entries before
 /// the first attempt under "Start", each Section its own group;
-/// `query` filters entries by any of their lines.
+/// `query` filters entries by any of their lines, and `sort`
+/// orders them inside each group by the line they show first.
 pub fn build_log_rows(
     entries: &[sqyre_ports::LogEntry],
     query: &str,
+    sort: OwnSort,
     collapsed: &std::collections::HashSet<usize>,
     pinned: Option<(usize, usize)>,
     hot_find: Option<(usize, usize)>,
@@ -479,6 +481,12 @@ pub fn build_log_rows(
         }
     }
     let mut rows = Vec::new();
+    // The rows of each entry of the group so far, by its first line.
+    let mut group: Vec<(String, Vec<LogDisplayRow>)> = Vec::new();
+    let finish = |group: &mut Vec<(String, Vec<LogDisplayRow>)>, rows: &mut Vec<_>| {
+        sort.sort(group, |(line, _)| line);
+        rows.extend(group.drain(..).flat_map(|(_, rows)| rows));
+    };
     let mut section = 0usize;
     let mut ordinal = 0usize;
     let mut started = false;
@@ -488,6 +496,7 @@ pub fn build_log_rows(
                 section += 1;
             }
             started = true;
+            finish(&mut group, &mut rows);
             rows.push(LogDisplayRow::Section {
                 index: section,
                 label: label.clone(),
@@ -508,10 +517,14 @@ pub fn build_log_rows(
         if !matches(entry) {
             continue;
         }
-        match entry {
-            LogEntry::Text(text) => rows.push(LogDisplayRow::Text(text.clone())),
+        let mut shown = Vec::new();
+        let line = match entry {
+            LogEntry::Text(text) => {
+                shown.push(LogDisplayRow::Text(text.clone()));
+                text.clone()
+            }
             LogEntry::Image(image) => {
-                rows.push(LogDisplayRow::Image {
+                shown.push(LogDisplayRow::Image {
                     entry: index,
                     ordinal,
                     image: image.clone(),
@@ -520,9 +533,10 @@ pub fn build_log_rows(
                     }),
                 });
                 ordinal += 1;
+                image.label.clone()
             }
             LogEntry::Item(card) => {
-                rows.push(LogDisplayRow::Item {
+                shown.push(LogDisplayRow::Item {
                     entry: index,
                     ordinal,
                     card: card.clone(),
@@ -533,19 +547,23 @@ pub fn build_log_rows(
                 });
                 ordinal += 1;
                 for detail in &card.details {
-                    rows.push(LogDisplayRow::Detail(detail.clone()));
+                    shown.push(LogDisplayRow::Detail(detail.clone()));
                 }
                 let finds = card.finds.iter().enumerate();
-                rows.extend(finds.map(|(at, find)| find_row(index, at, find, Some(card))));
+                shown.extend(finds.map(|(at, find)| find_row(index, at, find, Some(card))));
+                card.title.clone()
             }
             LogEntry::Finds { text, finds } => {
-                rows.push(LogDisplayRow::FindsLine(text.clone()));
+                shown.push(LogDisplayRow::FindsLine(text.clone()));
                 let finds = finds.iter().enumerate();
-                rows.extend(finds.map(|(at, find)| find_row(index, at, find, None)));
+                shown.extend(finds.map(|(at, find)| find_row(index, at, find, None)));
+                text.clone()
             }
-            LogEntry::Section(_) => {}
-        }
+            LogEntry::Section(_) => continue,
+        };
+        group.push((line, shown));
     }
+    finish(&mut group, &mut rows);
     rows
 }
 
@@ -589,6 +607,7 @@ pub struct LogsWindowView<'a> {
     /// Its lines, for the search to suggest.
     pub names: &'a [String],
     pub query: &'a mut String,
+    pub sort: &'a mut OwnSort,
     pub expanded_image: Option<usize>,
     pub zoom_states: &'a mut Vec<ImageViewState>,
     /// The find row under the pointer, for its desktop outline
@@ -625,7 +644,7 @@ impl LogsWindowView<'_> {
 impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
-            cx.search_row("logs", self.names, None, self.query, None, None);
+            cx.search_row("logs", self.names, None, self.query, self.sort, None);
             if cx.icon_button_kind(
                 ActionIconSpec::Glyph(glyph::ERASER),
                 "Clear log",
@@ -645,14 +664,18 @@ impl View for LogsWindowView<'_> {
         let mut any_hovered = false;
         cx.scroll_vertical(|cx| {
             for row in self.rows {
-                match row {
+                if let LogDisplayRow::Section { collapsed, .. } = row {
+                    hidden = *collapsed;
+                } else if hidden {
+                    continue;
+                }
+                cx.row(|cx| match row {
                     LogDisplayRow::Section {
                         index,
                         label,
                         count,
                         collapsed: is_collapsed,
                     } => {
-                        hidden = *is_collapsed;
                         let icon = if *is_collapsed {
                             ActionIconSpec::Glyph(glyph::CARET_RIGHT)
                         } else {
@@ -671,7 +694,6 @@ impl View for LogsWindowView<'_> {
                             cx.intent(Intent::Edited(path));
                         }
                     }
-                    _ if hidden => {}
                     LogDisplayRow::Text(text)
                     | LogDisplayRow::Detail(text)
                     | LogDisplayRow::FindsLine(text) => {
@@ -732,7 +754,7 @@ impl View for LogsWindowView<'_> {
                             cx.intent(Intent::Edited(path));
                         }
                     }
-                }
+                });
             }
         });
         if !any_hovered {
@@ -777,22 +799,24 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
             let mut checkbox = |cx: &mut ShowCx<'_>| {
                 cx.checkbox(&label, &mut action.keep);
             };
-            match action.point.and_then(|point| review.points.get(point)) {
+            let point = action.point.and_then(|point| review.points.get(point));
+            cx.row(|cx| match point {
                 Some(point) => cx.place_row(&point.goes_to(), checkbox),
                 None => checkbox(cx),
-            }
+            });
         }
         for (index, point) in review.points.iter_mut().enumerate() {
-            cx.place_row(&point.place, |cx| {
-                cx.horizontal(|cx| {
-                    cx.text(&format!("Point {}", index + 1));
-                    cx.text_edit("Point name", "", &mut point.name, false);
-                });
-            });
+            let name = |cx: &mut ShowCx<'_>| {
+                cx.text(&format!("Point {}", index + 1));
+                cx.text_edit("Point name", "", &mut point.name, false);
+            };
+            cx.row(|cx| cx.place_row(&point.place, |cx| cx.horizontal(name)));
             if let Some(near) = &mut point.near {
-                cx.place_row(&near.place(), |cx| {
+                let place = near.place();
+                let checkbox = |cx: &mut ShowCx<'_>| {
                     cx.checkbox(&near.label, &mut near.used);
-                });
+                };
+                cx.row(|cx| cx.place_row(&place, checkbox));
             }
         }
     });
@@ -826,6 +850,7 @@ pub struct PaletteView<'a> {
     /// The last frame did not show it, so its search takes the focus.
     pub appeared: bool,
     pub query: &'a mut String,
+    pub sort: &'a mut ListSort,
     pub rows: &'a [sqyre_ui::PaletteRowView],
     /// The row the keyboard is on.
     pub selected: &'a mut usize,
@@ -895,7 +920,7 @@ impl View for ShellOverlaysView<'_> {
         if let Some(palette) = self.palette.as_mut().filter(|_| !blocked) {
             let outcome = cx.palette(
                 &palette_path(),
-                palette.query,
+                (palette.query, palette.sort),
                 palette.rows,
                 palette.selected,
                 palette.appeared,
@@ -961,7 +986,7 @@ impl View for ShellOverlaysView<'_> {
                 for (index, row) in rows.iter().enumerate() {
                     match row {
                         ChooserRow::Header(label) => {
-                            cx.text(label);
+                            cx.row(|cx| cx.text(label));
                         }
                         ChooserRow::Macro(name) => {
                             // A macro's name is the choice's

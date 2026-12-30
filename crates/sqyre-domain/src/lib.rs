@@ -26,6 +26,8 @@ mod item_sort;
 mod keys;
 mod kind_ops;
 mod known_vars;
+mod list_sort;
+mod log_type;
 mod macro_model;
 mod mask;
 mod match_map;
@@ -48,6 +50,7 @@ mod units;
 mod variables;
 pub mod varref;
 mod wire_default;
+mod yaml_text;
 
 pub use action::*;
 pub use sqyre_fields_derive::Fields;
@@ -93,11 +96,14 @@ pub use keys::{
 };
 pub use kind_ops::{Creatable, Deletable, Duplicable, Movable, OpKind, Referable, Renamable};
 pub use known_vars::*;
+pub use list_sort::{ListSort, OwnSort};
+pub use log_type::{LogTag, LogType};
 pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
 pub use names::{
-    kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey, TagName,
+    case_folded, kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey,
+    TagName,
 };
 pub use native_keys::{
     evdev_code, key_for_evdev_code, key_for_windows_vk, windows_is_extended, windows_vk,
@@ -122,3 +128,4 @@ pub use set_value::{
 pub use units::{Millis, Percent, Seconds};
 pub use variables::*;
 pub use wire_default::{is_default, SameAsWritten};
+pub use yaml_text::{reads_as_itself, reads_as_literal};

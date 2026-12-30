@@ -84,6 +84,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     assert!(
@@ -93,6 +94,7 @@ fn data_editor_item_new_edit_save_undo_and_delete_to_trash() {
     // New in the centre list's search row: a blank item, selected.
     harness.click_label("New items");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     let (new_item, new_path) = {
         let state = harness.state();
         let Some(DataSelection::Item(id)) = state.data.selection.entity else {
@@ -203,10 +205,16 @@ fn bag_with_three_icons() -> (Harness<SqyreApp>, [DataTarget; 3], tempfile::Temp
     });
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    for label in ["Data Editor", "Game", "Items", "Bag"] {
+    for label in ["Data Editor", "Game"] {
         harness.click_label(label);
         harness.run_steps(2);
     }
+    crate::test_support::show_left(&mut harness);
+    for label in ["Items", "Bag"] {
+        harness.click_label(label);
+        harness.run_steps(2);
+    }
+    crate::test_support::show_right(&mut harness);
     (harness, targets, dir)
 }
 
@@ -437,6 +445,15 @@ fn rename_in_any_menu_goes_to_the_name_field() {
             app.apply(vec![sqyre_ui::SidePanel::Right.toggle()]);
         }
         harness.run_steps(6);
+        if matches!(target, DataTarget::Program(_)) {
+            crate::test_support::show_left(&mut harness);
+            crate::test_support::hide_right(&mut harness);
+        } else if matches!(target, DataTarget::Variant(_, _, _)) {
+            crate::test_support::hide_left(&mut harness);
+            crate::test_support::show_right(&mut harness);
+        } else {
+            crate::test_support::use_middle(&mut harness);
+        }
         let old = target.name(library(&harness)).expect("listed");
         rename_in_menu(&mut harness, &old);
         let app = harness.state_mut();
@@ -448,7 +465,10 @@ fn rename_in_any_menu_goes_to_the_name_field() {
         assert_eq!(typed_for(harness.state_mut(), target), "Half", "{old}");
 
         // Asked for again, what is typed stays, all of it selected.
-        rename_in_menu(&mut harness, &old);
+        harness
+            .state_mut()
+            .apply(vec![Intent::Run(target.path(), Command::Rename)]);
+        harness.run_steps(6);
         assert!(harness.state().leaving.is_none(), "{old}: nothing is left");
         assert_eq!(typed_for(harness.state_mut(), target), "Half", "{old}");
         assert_eq!(target.name(library(&harness)), Some(old.clone()));
@@ -476,6 +496,7 @@ fn a_double_click_renames_an_item_in_its_form() {
     ]);
     let mut harness = open_data_editor(app);
     harness.run_steps(4);
+    crate::test_support::hide_left(&mut harness);
     let cell = harness.label_rect("Bag").expect("Bag's cell");
     let middle = [(cell[0] + cell[2]) / 2.0, (cell[1] + cell[3]) / 2.0];
     harness.double_click_at(middle);
@@ -568,6 +589,8 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     let other = commit_program(&mut app, "Other");
     let (item, game) = (entries[0].0, entries[6].0);
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
+    app.core.settings.value.ui.left_panel_open = true;
+    crate::settings::show_panels(&mut app.core);
     let mut harness = Harness::on_phone(app);
     let open = |harness: &Harness<SqyreApp>| {
         let ui = &harness.state().core.settings.value.ui;
@@ -581,8 +604,8 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     harness.run_steps(2);
     assert_eq!(typed_for(harness.state_mut(), game), "Half");
 
-    harness.click_label("Show left panel");
-    harness.run_steps(6);
+    crate::test_support::show_left(&mut harness);
+    harness.run_steps(4);
     rename_in_menu(&mut harness, "Other");
     assert!(
         harness.state().leaving.is_some(),
@@ -631,6 +654,7 @@ fn data_editor_overlay_button_names_first_free_macro() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
@@ -742,6 +766,7 @@ fn overlay_button_pick_onto_a_taken_macro_asks_first() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
@@ -891,6 +916,7 @@ fn a_button_newly_shown_when_found_looks_as_often_as_the_setting_says() {
     state.select(&DataTab::OverlayButtons.path());
     state.data.new_entity(&mut state.core, &Path::root());
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_checkbox_label("Show when found");
     harness.run_steps(2);
     let Some(DataDraft::OverlayButton(open)) = harness.state().data.edited() else {
@@ -909,12 +935,14 @@ fn the_overlay_button_form_shows_the_selected_buttons_macro() {
     tagged_macro(&mut app, "Bake", &[]);
     crate::test_support::select_program(&mut app, game);
     let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     for _ in ["Bake", "Farm"] {
         harness.click_label("New overlay buttons");
         harness.run_steps(2);
     }
+    crate::test_support::show_right(&mut harness);
     // Whose form it is, and what its Macro field shows.
     let shown = |harness: &mut sqyre_ui::test::Harness<crate::SqyreApp>| {
         let app = harness.state_mut();

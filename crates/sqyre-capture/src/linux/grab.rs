@@ -6,6 +6,7 @@ use crate::linux::wayland::layer_shell_surface_works;
 use crate::linux::x11::grab::X11SelectionGrab;
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
+use sqyre_domain::LogType;
 
 /// Fullscreen pointer-owning grab for screen-click recording.
 pub enum SelectionGrab {
@@ -21,6 +22,7 @@ impl SelectionGrab {
                 Ok(layer) => return Ok(Self::Layer(Box::new(layer))),
                 Err(e) => {
                     sqyre_ports::diag::cap_log(
+                        LogType::DesktopMarks.failed(),
                         "GRAB",
                         "layer-fail",
                         &format!("falling back to X11: {e}"),

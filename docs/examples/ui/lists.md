@@ -9,7 +9,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Rows
 
 - A row shows a label and, optionally, a leading icon or thumbnail, trailing text (a hotkey, a count), a problem mark after it ([layout.md](layout.md)) and a tooltip. Searching or sorting the list keeps its marks. A macro's row and its action tree know the same saved problems, errors and unknown variables alike, whichever macro is selected; only the tree also knows what the open form's unsaved edits bring. A label that does not fit is cut short ([surfaces.md](surfaces.md)), its count after it staying whole.
-- **One mark for a problem.** A problem is marked once in the lists, trees and forms on show, at the place nearest to it: its field, else its action's or entity's row, else the outermost closed row that hides that one, else the macro's or program's list row, else the outermost closed group around that. A place is hidden while its row, group, Advanced group, panel, view, tab or page is closed or a search leaves it out, and not while it is only scrolled away. A macro in several groups is marked in the first that shows it. An item's cell has no mark, so its program's row has it. The status line sums up every problem all the same ([shell.md](shell.md)).
+- Rows are light and dark in turn ([layout.md](layout.md#form-alignment)), in pickers, menus of suggestions and the action tree too. Sorting, filtering, and opening or closing a row or group keeps the turn over the rows left, whatever their level.
+- **One mark for a problem.** A problem is marked once in the lists, trees and forms on show, at the place nearest to it: its field, else its action's or entity's row, else the outermost closed row that hides that one, else the macro's or program's list row, else the outermost closed group around that. A place is hidden while its row, group, Advanced group, panel, view, tab or page is closed or a search leaves it out, and not while it is only scrolled away. A macro in several groups is marked in the first that shows it. An item's cell has no mark, so its program's row has it. The status line sums up every problem all the same ([shell.md](shell.md)). A click on the mark goes to the actual problem ([layout.md](layout.md)).
 - A row for a program shows that program's saved icon before its name when it has one, and a row for a window or a reference into a program shows that window's or program's icon likewise. A row for an item shows the item's own icon (its Original variant, or its first), and its program's only when it has none. An icon keeps its own proportions. The label stays the row's name and its click.
 - The Data Editor's items show as a grid of icon cells instead of rows. Its tooltip names the item and shows its icon variants, as any tooltip shows images. A cell selects, and opens its row menu, as a row does. The icon variants in an item's form are such a grid too, as tall as its cells, each cell showing its own image.
 - A row or picker option for something with saved images (a program, an item, an icon variant) shows them in its tooltip, each with its size in pixels and as large as a preview of it may be ([layout.md](layout.md)). One without has no such tooltip.
@@ -23,16 +24,23 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Order
 
 - Reversing a list reverses its groups too; a trailing group (the macro list's Untagged) stays at the end, and the selected row stays selected and in view.
-- The Data Editor's items sort by name, size or tags. Items that tie are in name order, whatever their case.
-- A list with its own order keeps it and offers no sort: action logs (in log order), Add Action, Image Search targets (in search order), runtime variables, the window picker and the hotkey chooser.
+- **Every search sorts its list.** The magnifier inside a search field opens a small menu of the orders its list has, the current one marked, and its tooltip names that order. A pick, by a click or with ↓ and Enter, closes the menu and sorts at once; Esc or a click elsewhere closes only the menu.
+- A list in name order offers A to Z and Z to A. So does the command palette.
+- The Data Editor's items sort by name either way, by size either way, or by tags. Items that tie are in name order, whatever their case.
+- A list with an order of its own starts in it and offers A to Z and Z to A besides: an action log (in log order), the settings' sections, the window picker, Add Action and every other picker. One in sections sorts inside each and keeps the sections where they are.
+- The macros' and the items' orders are saved, and are the same choices that Settings has; any other order lasts for the session.
+- A list with no search keeps its own order: Image Search targets (in search order), runtime variables and the hotkey chooser.
 
 ### Filter
 
-- A list that can grow past a screenful has one search row at its top: one bordered search field — magnifier inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (sort, expand or collapse all, refresh) after it. The row is always there.
-- A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and lists its matches A–Z.
+- A list that can grow past a screenful has one search row at its top: one bordered search field — the magnifier that sorts inside it at the left, clear inside it at the right in an always-reserved slot, so the field never resizes — and the list's actions (expand or collapse all, refresh) after it, or under it in a narrow panel ([layout.md](layout.md)). The row is always there.
+- A filter matches its query, trimmed, as a case-folding subsequence of each row's label and keywords (names, tags). The command palette is filtered the same way, and ranks none of its matches above another.
 - A filter opens the groups and the collapsed Advanced group that hold a match, hides groups left with nothing, and shows every row of a group whose title matches.
 - Typing in a list's search opens suggestions under it: the names in the whole list that match, each once. Picking one puts the whole name in the search. Nothing is suggested while the search is empty, holds a whole name, or does not have the keyboard, nor in the palette or a picker, which are searches themselves. The settings search suggests the names of sections, settings and action types, a log's search its lines.
-- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight, which starts at the current value and otherwise at the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open. The picker of a point or a search area has a **+** at its top right, after the search, that closes it and picks a new one on the screen ([recording-input.md](recording-input.md)). A menu of commands has no search.
+- Every picker is one popup from its field's button: a search, which has the keyboard and is empty each time it opens, over the options it finds, the current value marked. ↑ / ↓ move the highlight in the order shown, from the current value or otherwise the first found; Enter or a click picks and closes it; Esc closes it. A picker of several is a grid that stays open; the variables an items field's picker has below its items ([fields.md](fields.md)) are found by the same search and sorted among themselves. A menu of commands has no search.
+- **A picker's + makes what is not there yet.** The picker of an item, mask, atlas, macro or program has a **+** at its top right, after the search. It makes a blank one, named after what is typed in the search, or as New names one when nothing is, and puts it in the field; the picker closes, and one of several stays open with the new one picked. The form stays, its unsaved edits as they were, and making it is one undo step of its own. The name is made unique, checked and refused as New's is.
+- The picker of a point or a search area has the **+** too, but closes and picks a new one on the screen ([recording-input.md](recording-input.md)). A key's picker has the record circle in its place ([fields.md](fields.md)). Keys, colours, fixed choices, windows, monitors and variables are not made in a picker, and neither is anything while a run's Prompt asks.
+- What a picker makes in a program goes in the one typed before the name (`Game~Rope`), else the one the field already names, else the one its form is about: in the Data Editor the program selected, in Navigate and Select the action's Program, for any other action the program that one of the macro's tags names; else the only program there is. The **+** names the program in its tooltip. When none can be told, it is disabled and says to type one first. It is disabled as New is, too, while a macro runs or the library cannot be saved.
 - An empty list says what it would hold ("No macros yet"); a filter that matches nothing says so ("No match for …").
 
 ### Groups
@@ -49,7 +57,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - Dragging a list with the mouse or a finger scrolls it ([layout.md](layout.md)) and selects nothing; a click or a tap selects.
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
-- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, through every section of a grid that has them, and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, builder `@` completion, tag, item and search suggestions, pickers) wraps the same way.
+- ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, through every section of a grid that has them (a row across the whole grid is in every column), and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, the builders' suggestions, tag, item and search suggestions, pickers) wraps the same way.
 - A double click on a row that can be renamed, or Rename in its menu, starts that rename ([entities.md](entities.md#names)). A macro's row becomes a text field with the whole name selected. While it stands it has the keyboard: the arrows, Delete and the clipboard's keys act on its text, not on the list or the action tree. Enter saves the name, Esc and its Cancel button put the row back, and so does leaving it with nothing typed. A macro listed in several groups has the field in the first. Where the macro cannot be renamed no field opens. Any other kind shows its form and puts the keyboard in its name field, all of the name selected. A double click on a group's header opens and closes it as two clicks do.
 
 ## Examples
@@ -59,10 +67,16 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a focused row is right-clicked, or Shift+F10 is pressed on it → its menu offers only its kind's commands, and picking one runs it
   `Test: crates/sqyre-ui/src/widgets/list.rs::row_menu_offers_only_the_kinds_row_commands`
   `Test: crates/sqyre-ui/src/test.rs::row_menu_opens_on_secondary_click_and_picks_a_command`
+- the one where a picker's three options are sorted Z to A, then searched → the rows shown stay light and dark in turn, inside the popup  
+  `Test: crates/sqyre-ui/src/test.rs::a_pickers_rows_stay_striped_when_sorted_and_searched`
+- the one where a nested action tree's Else is closed, then the grouped macro list is searched → the rows shown stay light and dark in turn, whatever their level  
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::tree_rows_are_striped_as_they_show`
 - the one where Farm and one of its actions each have a problem → the action's row has the one and Farm's list row only the other, each tooltip saying its reason
   `Test: crates/sqyre-app/src/tests.rs::a_problem_marks_the_nearest_row_that_shows`
 - the one where a Wait inside an Image Search has a problem and the Image Search's row is closed → that row is marked, and no longer once it is open again
   `Test: crates/sqyre-app/src/tests.rs::a_closed_tree_row_is_marked_for_what_it_hides`
+- the one where a closed Image Search is marked for a Wait inside it, and that mark is clicked → the Image Search opens, the Wait is selected, and its form shows
+  `Test: crates/sqyre-app/src/tests.rs::clicking_a_problem_mark_goes_to_the_problem_it_hides`
 - the one where Barley, in Crops and in Farm/Fields, and Wheat, in Farm/Fields, each have a problem → each is marked once; with Crops and Farm closed, Crops is marked for Barley and Farm for Wheat
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_problem_marks_one_row_of_the_macro_list`
 - the one where Farm cannot run because its Image Search has no search area and a Mouse Move under another action's Else has no point → each of the two rows is marked with its own reason and no other open row is, while the Else row or any row above, when closed, has the reasons below it; with that Else hidden, the action that hides it is marked instead
@@ -104,11 +118,30 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::grouped_reversal_keeps_the_trailing_group_and_the_selection`
 - the one where Game's items Zebra, apple and Mango are one cell each, without tags → by size or by tags they show as apple, Mango, Zebra
   `Test: crates/sqyre-app/src/data/lists/tests.rs::items_that_tie_in_the_chosen_order_are_in_name_order_whatever_their_case`
-- the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise offers its types in table order with no sort
+- the one where runtime variables zeta, alpha, mid are published in that order → the Runtime list shows them in that order, not A–Z; Add Action likewise starts with its types in table order
   `Test: crates/sqyre-app/src/macros/variables/tests.rs::runtime_variables_keep_their_snapshot_order`  
   `Test: crates/sqyre-domain/src/action/meta.rs::table_is_every_type_in_order`
-- the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order with no sort
+- the one where macros sharing a chord queue Farm, Fish, Mine and Farm again → the chooser groups are Farm and Mine together on press and Fish on its own on release, each name once, in queue order
   `Test: crates/sqyre-bridges/src/pending/tests.rs::macros_sharing_a_chord_and_trigger_are_one_group`
+
+- the one where the magnifier of a list's search is clicked → a menu offers A to Z, marked, and Z to A; picking Z to A closes it, reverses the list and is still chosen after a restart, the field keeping its size
+  `Test: crates/sqyre-ui/src/test.rs::a_search_sorts_from_its_magnifier`
+- the one where a list's sort menu is opened and picked from with the keyboard alone → Enter on the magnifier opens it, ↓ and Enter pick
+  `Test: crates/sqyre-ui/src/test.rs::a_sort_is_picked_by_keyboard`
+- the one where a picker of Farm, Barn and Field is sorted A to Z → the picker stays open and lists Barn, Farm, Field; ↓ and Enter pick Farm, and opened again it is still A to Z; Esc over its sort menu closes only the menu
+  `Test: crates/sqyre-ui/src/test.rs::a_picker_sorts_and_its_keys_follow`
+- the one where Add Action is sorted Z to A → each category keeps its place and its types run Z to A
+  `Test: crates/sqyre-ui/src/test.rs::action_types_sort_inside_their_categories`
+- the one where the Data Editor's items are sorted by larger footprint from the search → the items follow, the choice is saved, and choosing Tags in Settings shows as the list's order
+  `Test: crates/sqyre-app/src/data/lists/tests.rs::the_items_sort_every_way_and_share_the_settings_choice`
+- the one where Settings sets the macro list's order to Z to A → the list follows and stays so
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::the_macro_list_follows_the_order_chosen_in_settings`
+- the one where a log's search sorts A to Z → each attempt keeps its place, its lines run A to Z, and the log's own order puts them back
+  `Test: crates/sqyre-app/src/logs/tests.rs::a_log_sorts_inside_each_attempt`
+- the one where the settings are sorted Z to A → the sections run Z to A, and the settings' own order puts General first again
+  `Test: crates/sqyre-app/src/settings/tests.rs::the_settings_sections_sort`
+- the one where the palette is sorted Z to A → its matches run Z to A and Enter picks the first shown
+  `Test: crates/sqyre-app/src/palette/tests.rs::the_palette_sorts_and_picks_in_that_order`
 
 ### Filter
 
@@ -129,6 +162,22 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-ui/src/test.rs::every_picker_is_searched_and_picked_from_by_keyboard`
 - the one where an Image Search's Search area picker is opened and its **+** clicked → the button is right of the search and not in the form, the picker closes, and the pick on the screen starts
   `Test: crates/sqyre-app/src/macros/screen_pick/tests.rs::a_places_picker_adds_one_from_the_screen_at_its_top_right`
+- the one where Rope is typed in an Image Search's Items picker, the macro is tagged Game, and **+** is clicked → item Rope is in Game and picked in the field, the picker stays open, the form's unsaved Blur is still there, and Undo takes only Rope away
+  `Test: crates/sqyre-app/src/making/tests.rs::a_pickers_plus_makes_an_item_and_picks_it`
+- the one where a Run Macro's Macro picker's **+** is clicked with nothing typed, then again with "New Macro" typed → New Macro, then New Macro 2, is in the field, and the picker closed
+  `Test: crates/sqyre-app/src/making/tests.rs::a_pickers_plus_names_what_it_makes_as_new_does`
+- the one where two programs stand and nothing tells which a new item goes in → the **+** is disabled and says why; with `Game~Rope` typed it makes Rope in Game, with `Nope~Rope` it says there is no program Nope
+  `Test: crates/sqyre-app/src/making/tests.rs::a_plus_that_cannot_tell_the_program_says_so`
+- the one where Navigate and Select has Program Game → its Atlas picker's **+** makes the atlas in Game, and with a program that does not exist it is disabled
+  `Test: crates/sqyre-app/src/making/tests.rs::an_atlas_is_made_in_the_actions_program`
+- the one where an item's Mask picker's **+** is clicked with "Ring" typed → mask Ring is in the item's program and in the field, and the item's form still shows
+  `Test: crates/sqyre-app/src/making/tests.rs::a_mask_is_made_from_an_items_form`
+- the one where an overlay button's Macro picker's **+** is clicked with "Bake" typed → macro Bake exists and the button is of it, as if it were picked
+  `Test: crates/sqyre-app/src/making/tests.rs::an_overlay_buttons_macro_is_made_from_its_form`
+- the one where a picker is open while a macro runs → its **+** is disabled and says why, and nothing is made
+  `Test: crates/sqyre-app/src/making/tests.rs::nothing_is_made_while_a_macro_runs`
+- the one where the typed name cannot be saved → nothing is made, the field keeps its value, and the reason is reported
+  `Test: crates/sqyre-app/src/making/tests.rs::a_name_that_cannot_be_saved_is_reported`
 - the one where a picker whose field holds Barn is opened and ↓, Enter pressed → Farm, the next, is picked
   `Test: crates/sqyre-ui/src/test.rs::a_picker_starts_at_its_value`
 - the one where a macro's Hotkey trigger is picked by typing "rel" → Release
@@ -136,7 +185,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 - the one where a Run Macro's Macro picker is opened, "brn" typed and Enter pressed → a popup over the form lists the macros, Barn alone is left, and it is written into the field
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_macro_is_picked_from_a_searchable_popup`
 - the one where a search row holds a query → its Clear button empties the query
-  `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+  `Test: crates/sqyre-ui/src/test.rs::a_search_sorts_from_its_magnifier`
 - the one where the grouped macro list stands with no groups, then every group open, then collapsed → the search row's toggle is absent with no groups, reads Collapse all while every group is open and Expand all once any is closed, and a click flips every group
   `Test: crates/sqyre-app/src/macros/list/tests.rs::search_row_expand_and_collapse_all_toggle_every_group`
 - the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back
@@ -188,6 +237,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/settings/tests.rs::arrows_start_at_the_ends_when_the_search_hides_the_section`
 - the one where seven items stand three to a grid row and ↓, ↑, → and ← are pressed → ↓ and ↑ stay in the column and wrap within it, → from the last item reaches the first, and ← goes back
   `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_and_wrap`
+- the one where an Items picker has three items on a row above two variables, and →, ↓, ↓, ↓ are pressed → the highlight goes to the second item, each variable in turn, and round to the first item; Enter on a variable picks it, "co" finds only `{count}`, Z to A turns each section round in its place, and with no variables there is no Variables heading
+  `Test: crates/sqyre-ui/src/test.rs::a_grids_variables_are_searched_sorted_and_reached_by_keyboard`
 - the one where a grid's sections hold four, one and three items, three to a row, and ↓ is pressed → it goes on in the same column of the next section, past a row too short for it, and ↑ comes back
   `Test: crates/sqyre-ui/src/widgets/icon_grid.rs::grid_keys_stay_in_the_column_across_sections`
 - the one where the last of forty macros is selected by command from outside the list → its row scrolls into the painted window

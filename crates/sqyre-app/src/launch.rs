@@ -1,5 +1,6 @@
 //! Starting and ending runs: the steps a run takes across the areas.
 
+use sqyre_domain::LogType;
 use sqyre_domain::{kind, EntityId, EntityName};
 use sqyre_executor::{Launch, RunKit};
 use sqyre_ports::HighlightSnapshot;
@@ -54,7 +55,10 @@ impl SqyreApp {
             }
             if self.core.settings.value.runtime.release_held_inputs {
                 if let Err(error) = self.core.platform.adapters.held.release_all() {
-                    sqyre_ports::diag::note(&format!("quit: held inputs not let go: {error}"));
+                    sqyre_ports::diag::note(
+                        LogType::Application.failed(),
+                        &format!("quit: held inputs not let go: {error}"),
+                    );
                 }
             }
             return;

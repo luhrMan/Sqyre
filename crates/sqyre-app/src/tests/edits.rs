@@ -129,7 +129,7 @@ fn field(name: &'static str) -> Path {
 }
 
 fn under(path: Path, segments: &[Segment]) -> Path {
-    segments.iter().fold(path, |at, segment| at.child(*segment))
+    path.join(segments.iter().copied())
 }
 
 /// A field of the action's or the action default's form.

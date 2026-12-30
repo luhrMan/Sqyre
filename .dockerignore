@@ -5,6 +5,7 @@
 .cargo-home
 .rustup-home
 target
+worktrees
 bin
 out
 AppDir

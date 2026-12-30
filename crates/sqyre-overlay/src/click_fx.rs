@@ -9,8 +9,9 @@
 //! so it is tested headless on a fake clock; the app installs
 //! [`ClickFxHost::listener`] on the ports `SharedClickFx`.
 
-use crate::marks::{PoolSurface, SelectionOutline};
-use sqyre_ports::diag::{cap_log, event_log, mark_site, note};
+use crate::marks::{log_if_slow, PoolSurface, SelectionOutline};
+use sqyre_domain::LogType;
+use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::outline_geometry::MarkFill;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{mpsc, Arc};
@@ -132,7 +133,7 @@ impl ClickFxHost {
     pub fn flash(&self, x: i32, y: i32) {
         // Unbounded channel + low press rate: never blocks the executor.
         if self.tx.send(Cmd::Flash { x, y }).is_err() {
-            note("clickfx: worker gone");
+            note(LogType::DesktopMarks.failed(), "clickfx: worker gone");
         }
     }
 
@@ -143,19 +144,32 @@ impl ClickFxHost {
     }
 }
 
+/// Hide the square once its duration has ended.
+fn expire(state: &mut FlashState, outline: &mut SelectionOutline<PoolSurface>) {
+    if state.poll(Instant::now()) == FlashStep::Clear {
+        outline.clear();
+        let fields = [("op", "clear"), ("reason", "expire")];
+        event_log(LogType::DesktopMarks, "SQYRE_CLICKFX", &fields);
+    }
+}
+
 fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>) {
     mark_site("clickfx:worker:open");
     let open_start = Instant::now();
     let mut outline = match PoolSurface::open(4, MarkFill::Solid).map(SelectionOutline::over) {
         Ok(o) => o,
         Err(e) => {
-            note(&format!("clickfx: outline open failed: {e}"));
+            note(
+                LogType::DesktopMarks.failed(),
+                &format!("clickfx: outline open failed: {e}"),
+            );
             // Drain until disconnect so senders do not hang forever.
             while rx.recv().is_ok() {}
             return;
         }
     };
     event_log(
+        LogType::DesktopMarks,
         "SQYRE_CLICKFX",
         &[
             ("op", "open"),
@@ -171,19 +185,13 @@ fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>) {
                 Err(_) => break,
             },
             Some(left) if left.is_zero() => {
-                if state.poll(Instant::now()) == FlashStep::Clear {
-                    outline.clear();
-                    event_log("SQYRE_CLICKFX", &[("op", "clear"), ("reason", "expire")]);
-                }
+                expire(&mut state, &mut outline);
                 continue;
             }
             Some(left) => match rx.recv_timeout(left) {
                 Ok(c) => c,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if state.poll(Instant::now()) == FlashStep::Clear {
-                        outline.clear();
-                        event_log("SQYRE_CLICKFX", &[("op", "clear"), ("reason", "expire")]);
-                    }
+                    expire(&mut state, &mut outline);
                     continue;
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -210,10 +218,9 @@ fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>) {
             outline.set_rect(left, top, right, bottom);
         }
         let set_ms = t0.elapsed().as_millis();
-        if set_ms >= 16 {
-            cap_log("CLICKFX", "slow", &format!("set_rect_ms={set_ms}"));
-        }
+        log_if_slow("CLICKFX", set_ms);
         event_log(
+            LogType::DesktopMarks,
             "SQYRE_CLICKFX",
             &[
                 ("op", "show"),
@@ -278,6 +285,21 @@ mod tests {
             state.press(10, 10, t0 + Duration::from_millis(720)),
             FlashStep::Show { .. }
         ));
+    }
+
+    /// Clicks go on when the marker's worker has ended.
+    #[test]
+    fn a_press_without_a_worker_is_dropped() {
+        let (tx, rx) = mpsc::channel();
+        let flash_ms = Arc::new(AtomicI32::new(FLASH_MS_DEFAULT));
+        let host = ClickFxHost { tx, flash_ms };
+        host.set_flash_ms(0);
+        assert_eq!(host.flash_ms.load(Ordering::Relaxed), 1);
+        let listener = host.listener();
+        listener(1, 2);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Flash { x: 1, y: 2 })));
+        drop(rx);
+        listener(3, 4);
     }
 
     #[test]

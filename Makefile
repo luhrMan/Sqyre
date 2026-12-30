@@ -72,6 +72,12 @@ ifneq ($(wildcard $(CARGO_HOME)/bin/cargo),)
   CARGO := $(CARGO_HOME)/bin/cargo
 endif
 
+# Share sccache hits across worktrees. Cargo's trim-paths remaps name this
+# checkout's target dir; stripping the git root keeps those keys the same.
+ifeq ($(origin SCCACHE_BASEDIRS_GIT_ROOT),undefined)
+  export SCCACHE_BASEDIRS_GIT_ROOT := 1
+endif
+
 # Debug builds use every CPU, Cargo's default. Optimized ones get 16 jobs on hosts with
 # ≥16 CPUs, else 4 (keeps release/LTO peak RAM sane). Env/CLI override wins.
 ifeq ($(origin CARGO_BUILD_JOBS),undefined)
@@ -302,12 +308,14 @@ check-now: diff-quality check-fmt clippy deny machete
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.
 # CI uses this instead of a separate `make test` to avoid compiling twice.
+# --no-report already keeps old builds; cargo-llvm-cov rejects --no-clean beside it.
 .PHONY: coverage coverage-now
 coverage: ## llvm-cov nextest -> HTML + lcov + summary.json (install: cargo-llvm-cov)
 coverage-now:
 	$(call require-cargo-tool,llvm-cov,rustup component add llvm-tools-preview)
 	@mkdir -p $(TARGET_DIR)/coverage
-	$(CARGO) llvm-cov clean --workspace
+	# Keep the instrumented sqyre-* builds; only last run's counters would mix in.
+	$(CARGO) llvm-cov clean --profraw-only
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
 		$(CARGO) llvm-cov nextest --workspace --no-report $(CARGO_FLAGS); \
 	else \

@@ -394,3 +394,39 @@ fn a_log_opens_with_its_images_unzoomed() {
         "and so is the first's, opened again"
     );
 }
+
+/// Sorted, each attempt keeps its place and its lines go by name.
+#[test]
+fn a_log_sorts_inside_each_attempt() {
+    use sqyre_domain::OwnSort;
+    use sqyre_ports::{ActionLogger, LogEntry};
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    let log = |entry| app.core.platform.shared.log.log(action_id, entry);
+    for (attempt, lines) in [
+        ("Second", ["seen", "looking"]),
+        ("First", ["wait", "click"]),
+    ] {
+        log(LogEntry::Section(attempt.into()));
+        for line in lines {
+            log(LogEntry::Text(line.into()));
+        }
+    }
+    let logs = Path::action(action_id).child(Segment::Named("logs"));
+    app.apply(vec![Intent::Open(logs)]);
+    let mut lines = |sort| {
+        app.logs.sort = sort;
+        app.logs.sync(&app.core);
+        let rows = shown(&app).rows.iter();
+        rows.map(|row| match row {
+            LogDisplayRow::Section { label, .. } => label.clone(),
+            LogDisplayRow::Text(text) => text.clone(),
+            other => panic!("unexpected {other:?}"),
+        })
+        .collect::<Vec<_>>()
+    };
+    let own = ["Second", "seen", "looking", "First", "wait", "click"];
+    assert_eq!(lines(OwnSort::Own), own);
+    let sorted = ["Second", "looking", "seen", "First", "click", "wait"];
+    assert_eq!(lines(OwnSort::Ascending), sorted);
+    assert_eq!(lines(OwnSort::Own), own);
+}

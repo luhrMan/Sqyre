@@ -2,137 +2,209 @@
 
 What each version of Sqyre brings, newest first. Releases, the app and the Flatpak all show this file.
 
+## 3.1
+
+### Window and layout
+
+- The top of the window names the macro, or the program and selection, you are working on. Double-click a name there to change it.
+- On the Macros page, Run is at the top of the window after the page tabs, in every view of the macro.
+- Lists and forms slide over the page from the side, one at a time. Click or tap the dimmed page to close them. Selecting in the list or using a tab at its foot keeps it open.
+- Rows in lists, forms and the action tree alternate light and dark, so they are easier to tell apart.
+
+### Macros
+
+- The YAML Macro Builder suggests keys, action types, choices and names as you type, colors the text, numbers lines and indents new ones. Tab and Shift+Tab move lines in and out.
+- The YAML Macro Builder fills the page, with Save always in view at its foot.
+
+### Action tree
+
+- An action's tooltip is shorter and clearer: its icon and type, then smaller pictures and item icons, then its fields in the same sections as its form.
+- Numbers that only fine-tune an action, such as tolerance and blur, show in its form and no longer in its tooltip.
+- An action's pills take the color of its icon and follow your action colors in Settings. A variable inside a pill has a thin outline.
+- An action tree too deep for its panel scrolls sideways.
+
+### Forms
+
+- Forms show one field per line, names on the left and equally wide boxes in one column on the right. A point's X and Y and a search area's edges now show their names this way too.
+- Sections in forms and Settings have larger titles in your accent color, each with a line to the edge, and no boxes around their fields.
+- Point anywhere on a field's box to see what the field is for.
+- Problem marks are icon buttons, red for errors and orange for warnings. Click one, or the problem text in the status line, and Sqyre reveals the problem and puts the cursor in its field.
+- Typing `{` anywhere in a field suggests variables, and typing `@` anywhere in a macro builder suggests names.
+- Large text boxes are as wide as the page. Turn off the new Line wrapping setting in Settings under Appearance to scroll long lines sideways.
+
+### Search and pickers
+
+- Click any search box's magnifying glass to choose a sort order. This replaces the separate sort button and adds sorting to pickers, Add action, Settings, the command palette and logs.
+- A picker's new + creates the item, mask, atlas, macro or program you searched for, with the name you typed, and fills in the field without leaving the form.
+- Record a key with the red circle beside the search in its picker, and sample a color with the dropper in the color picker.
+- An Items field is now only its picker, which lists the macro's variables below the items. The typing box beside it is gone.
+
+### Data Editor
+
+- The tabs are grouped: items and masks, then points, search areas, atlases and overlay buttons, then the tools.
+- The tabs are at the foot of the page as well as of its program list, so they stay in reach while that list is closed.
+
+### Previews and pictures
+
+- Pictures have a thin checkered border that shows where they end. Item icons look as before.
+- A picture's refresh button, including Screen Cap's Take again, sits over its top right corner. With the cells grid on, the pin for picking a search area's cells on screen sits beside it.
+- Screen pictures in tooltips, such as a search area's or a log's, are larger.
+
+### Settings
+
+- The new Logging page chooses which types of messages Sqyre writes to the terminal. Constantly repeating ones start off, and failures always show.
+- Action defaults lists actions by category with their colored icons, as Add action does.
+
 ## 3.0
 
 ### Before you update
 
 - Macros, programs and settings from earlier versions are not converted. Copy your `.sqyre` folder somewhere safe before you start 3.0.
-- Earlier versions cannot update to 3.0 by themselves. Download 3.0 once from the releases page; after that, updates work as before.
+- Earlier versions cannot update to 3.0 by themselves. Download 3.0 once from the releases page; later updates work as before.
 - Versions are now numbered 3.0, 3.1 and so on, instead of by date.
 
-### Added
+### Window and layout
 
-- Prompt: an action that asks you for a point, search area, item, atlas or text during a run and saves the answers in variables. Sqyre comes to the front to ask, and brings back the window you were in once you confirm.
-- Pick a search area's cells right on the screen, in an action or when a Prompt asks: click or drag over them, and press Esc when done. Picked cells are filled in see-through gold.
-- Scroll: turning the mouse wheel is an action of its own.
-- Point at a point or a search area anywhere it is named, in a list, a field or an action, to see where it is on the screen.
-- After recording a macro, point at a recorded move or point, or at the nearby point offered instead, to see where it is, in a close-up and on the desktop.
-- The markers on points and search areas blink, in Sqyre and on the desktop together, so they are easier to spot.
-- On Wayland, your desktop can deliver macro hotkeys itself, where it supports that. Set it up in Settings, under Permissions.
-- A macro that cannot be loaded or run is listed with the reason, and stays in your data file as it was written.
-- Every action that keeps a macro from running, or names an unknown variable, is marked with the reason, once: at its field or its row in the action list, or, while that is hidden, at the closed row, macro or group it is in.
-- Right-click the empty space in the action tree, or hold a finger on it, to add an action, paste, undo or redo. What you add or paste there goes to the end of the macro.
-- Undo and Redo say what they did in the toolbar's status line, and their tooltips say what they would do.
-- Search boxes suggest the names in their list as you type.
-- Every color has a color picker: Find Pixel's target color, an overlay button's colors and the colors in Settings. Its button shows the color.
-- Boxes that add tags or items suggest the ones you already use.
-- What's new: these notes show in Settings, under Data, and with every update before you install it.
-
-### Changed
-
-- Panels, cards, windows and menus keep a smaller margin around what they hold.
-- An item's icon variants show as a grid of icons. The field under them names the selected one: type there and press Enter to rename it, or pick Rename in its right-click menu.
-- Rename in a program's or entity's menu, or a double click on its row, opens its form with the name ready to type. Enter still saves the name.
-- A running macro's Prompt asks with the same searchable pickers as everywhere else, and shows the items you picked as icons.
-- Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selected thing in the middle, its details on the right.
-- Every field in a form and in Settings shows its icon and name, one field to a line, with the values lined up in one column. Point at the name for help. The right panel starts wider to fit them; in a narrow one, only a value too wide to fit beside its name moves under it.
-- Tooltips in the action tree and the command palette line up what follows each name too.
-- Form fields and search boxes are less tall, so more fit on the screen. Their text, icons and buttons keep their size.
-- An action's name is the first field of its form, above Disabled and Else.
-- Fields you rarely need are under Advanced, which starts closed and says how many of them differ from your defaults in Settings: in Image Search, OCR, Find Pixel, Navigate Select, a smooth Mouse Move and overlay buttons. In Settings, run limits, the log image size and how often updates are checked for are now in the right panel.
-- Search boxes, a Prompt's questions, a search area's edges, a point's X and Y and the action tree's toolbar popups show an icon for each field; point at it for its name. They stand side by side, as many as there is room for.
-- The side panels can no longer be widened until they cover the middle of the window.
-- A side panel keeps the width you give it, whatever it shows. A Prompt's questions, and other lists in a form, stand one below the other and wrap to fit.
-- Selecting something whose details show on the right opens the right panel if it is closed.
-- Buttons are a quarter smaller, and the Sqyre shield in the toolbar is a little larger.
-- To pick a new point or search area on the screen for an action, open the field's list and click the + at its top right. It replaces the pin beside the field.
-- Every list you pick from opens as a small window with a search box, ready to type in. A Run macro's macro is picked this way too.
+- Sqyre is rebuilt from the ground up. Every page has the same three panels: lists on the left, the selection in the middle and its details on the right.
+- The toolbar has two rows: the Sqyre shield, then a button at each end for that side's panel, set off by a line, with the pages by the left one and Undo and Redo by the right.
+- Side panels slide open and shut, keep the width you give them, and can no longer cover the middle. Double-click a panel's edge to close it.
+- Selecting something with details opens the right panel if it is closed.
+- Undo and Redo report what they did in the status line, and their tooltips say what they would do.
+- Buttons are a quarter smaller, margins in panels, cards, windows and menus are smaller, and the Sqyre shield is a little larger.
 - Tooltips, menus and other popups keep clear of the window's edges.
-- Add action has a search box, ready to type in, and lists every action by name and color, in groups: mouse and keyboard, detection and so on. Pick with the arrow keys and Enter, or a click.
-- Scrolled to its end, a long action tree leaves room under its last action to right-click.
-- Items are picked from a grid of their icons that stays open: click an icon to pick the item, and again to drop it.
-- An Image Search shows its items as icons, grouped by tag: green for tags it includes, red for tags it excludes. Click an item to drop it.
-- Tag filters are green or red. Click one to switch between including and excluding, right-click to remove it, and pick from your items' tags as you type.
-- Variables show as colored chips in text boxes, tooltips, Prompt questions and the Variables view, in a warning color when the macro does not know them.
-- In the Data Editor, each program shows how many items, points or other things it has on the open tab.
-- In the Data Editor, lines part the tab buttons at the bottom left: programs, what a program holds, and the tools. Turn the mouse wheel over the buttons, or swipe, when they do not all fit.
-- The Data Editor leaves out programs with nothing on the open tab. To list them all, turn on Show empty program headers in Settings.
-- The action tree shows less text: each action is its icon and its pills. Point at an action to see its type and all its fields.
-- Key presses and mouse clicks are one action, Press.
-- Focus Window waits until its window is really in front before the macro goes on.
-- Pause is now part of Wait, and While is now part of Loop.
-- With no hotkey tag chosen, every macro hotkey works.
-- The toolbar is two rows: the Sqyre shield, then a button at each end for the panel on that side, with the pages beside the left one and Undo and Redo beside the right one. A line parts each panel button from the rest of that row. The side panels slide open and shut, and a double click on a panel's edge closes it.
-- Run is on the action tree's own toolbar, at its left end; Delays, Hotkey and Tags are at its right end. While a macro runs, clicking the Sqyre shield stops it from any page.
-- Cut, Paste and Copy stand side by side in the right-click menu of an action. Paste there goes by the action you clicked. The Paste button is gone from the toolbar.
-- Rename a macro right in the macro list: double-click it, or right-click it and pick Rename. A new macro is ready to be named the same way.
-- Forms have no Revert button. Leaving a form with unsaved changes, or quitting, asks whether to save or discard them.
-- The YAML builder has a Save button in place of Apply, and always shows the macro as it is saved.
-- Save buttons glow yellow while there is something to save.
-- Everything that loads or waits shows the same moving Sqyre S as the shield, with words for what is under way.
-- Run is green while a macro can run. The Run button glow setting is gone.
-- On Wayland, overlay buttons follow the program in front with next to no processor use while nothing changes.
-- On COSMIC, overlay buttons follow every program, not only those that run through X11.
-- An Else in the action tree can be selected, with a click or the arrow keys. Actions you add or paste then go inside it.
-- An Else in the action tree stands level with its action instead of inside it, joined to it by the action's colored line.
-- Move an action by the grip at its right end. Dragging anywhere else in the action tree scrolls it.
+- Point at a grayed-out button to read why.
+- Everything that loads or waits shows the shield's moving Sqyre S, with words for what is under way.
 - Drag any list, form or menu with the mouse or a finger to scroll it.
-- Every scrollbar stands at the very edge of its panel, menu or window.
-- Scrollbars are thinner.
-- What new actions start with is set in Settings, under Action defaults.
-- Searching Settings shows only the settings that match, not every setting of the sections they are in.
-- Settings groups permissions by what they let Sqyre do, and each on Android has a button that opens where you grant it.
-- Preview images have a border, so you can see where they end.
-- Point at a program, item, icon variant or search area, in a list or a picker, to see its saved image and its size.
-- Icons in tooltips and in the item form are shown no larger than in the item grid.
-- Drag a zoomed preview image with the left mouse button to move it, as the middle button does.
-- The monitor of a point or search area is chosen from a list of your connected monitors, with their sizes. One that is not connected says so, there and in the preview.
-- The preview of a search area or a point shows the live screen around it, with a thin box or marker and a button to look again.
-- On Wayland, your screen is recorded only while a macro, a preview, a recording or an overlay button needs it, which saves power. There is no setting for it.
-- A decimal coordinate is the nearest pixel everywhere: 100.7 is pixel 101 in a run, the editor and overlay buttons.
-- An item's mask leaves its circle or rectangle out of every image search: in a macro, in Match Check and for an overlay button's "Show when found".
-- A mask's preview covers exactly what a search leaves out, and its centre and size are whole percentages from 0 to 100.
-- An overlay button whose point is on a monitor that is not connected goes to its own saved position.
-- Problem marks stand beside the field or row they are about, red for an error and orange for a warning. Point at one to read what is wrong.
-- Image searches that use Blur blur the picture in about half the time. A match's score can differ very slightly from before.
+- Scrollbars are thinner and sit at the very edge. Horizontal ones show only when needed, and one at the bottom of a panel sits on the window's bottom edge.
 
-### Fixed
+### Macros
 
-- On Wayland, the S on a running macro's overlay button moves.
-- A horizontal scrollbar shows only when what it scrolls is too wide for its panel.
-- A horizontal scrollbar at the bottom of a panel stands on the window's bottom edge.
-- A recorded macro plays back in the order you did things: a click with Shift held is a Shift-click, and a drag drags.
-- A key or button held down while recording is held as long when the macro plays.
-- The close match distance can be set back to 0, the matcher's own distance.
-- An action color in Settings that cannot be read is marked.
-- Point at a button that is grayed out to read why.
-- On Android, Sqyre keeps clear of the status bar, the navigation bar and the camera cutout.
-- On Android, the page moves up when the keyboard opens, so you can see the field you are typing in.
-- On an Android phone held sideways, the page slides up to show the field you are typing in, and back when the keyboard closes.
-- On an Android phone held upright, the lists and forms each fill the screen, one at a time, so none of their buttons are cut off.
-- On Android, hold a finger on a button to read what it does, or on an action to open its menu.
-- On Android, small buttons are easier to press: a tap beside one counts.
-- Items of the same size, or with the same tags, are listed by name whatever their capitals.
-- Choosing another macro or changing a setting no longer waits for the disk.
-- An Image Search for several items, or over a grid of cells, is faster: it looks for them at the same time. Stopping a macro no longer waits for the whole search.
-- Saving a change is many times faster in a large library, so the window no longer stutters.
-- Typing and clicking stay quick while a long macro is selected.
-- Find Pixel is much faster where large areas have the color it looks for.
-- An Image Search with Match scale below 100% is about twice as fast when it looks for several icons.
-- An Image Search for icons of many sizes needs less memory.
-- On Wayland, taking a picture of the screen no longer waits for a large search to finish.
-- On Wayland, the picture of the screen behind a point or a search area no longer stays black after Sqyre has not looked at the screen for a while, or when the desktop is slow to share it.
-- Deleting a macro or program that cannot be loaded leaves another one alone whose name differs only in capitals.
+- Templates: nine ready-made macros, such as an auto clicker, reading screen text and clicking every slot of a grid. Click the book beside New in the macro list, pick one and press Run; it asks for what it needs.
+- Run is at the left of the action tree's toolbar, with Delays, Hotkey and Tags at the right. Click the Sqyre shield to stop a macro from any page.
+- Run is green while a macro can run. The Run button glow setting is gone.
+- Double-click a macro in the list, or right-click it and pick Rename, to rename it there. New macros are named the same way.
+- The YAML Macro Builder has Save in place of Apply and always shows the macro as saved.
+- With no hotkey tag chosen, every macro hotkey works.
+- A macro that cannot be loaded or run is listed with the reason and stays in your data file as written.
+- Recorded macros play back in the right order and hold keys and buttons as long as you did, so Shift-clicks and drags work.
+- Quitting during a macro, or stopping it mid-click, no longer leaves a key or mouse button held down.
+
+### Actions
+
+- Prompt is a new action that asks for a point, search area, item, atlas or text during a run and saves the answers in variables.
+- Sqyre comes to the front for a Prompt, uses the usual searchable pickers, shows picked items as icons, and returns to your window when you confirm.
+- Scroll, which turns the mouse wheel, is a new action of its own.
+- Key presses and mouse clicks are one action, Press. Pause is now part of Wait, and While is part of Loop.
+- Focus Window waits until its window is really in front before the macro goes on.
+- Variables show as colored chips in text boxes, tooltips, Prompt questions and the Variables view, in a warning color when unknown to the macro.
+- A decimal coordinate is the nearest pixel in runs, the editor and overlay buttons: 100.7 is pixel 101.
+- A loop count, wait or coordinate with no usable number, such as 10 divided by 0, now stops the macro with an error instead of repeating for hours.
+- OCR and Find Pixel now look only in the cells you selected, and skip the ones between them.
+- An item's mask leaves its circle or rectangle out of every image search: in macros, in Match Check and for an overlay button's "Show when found".
+- Close match distance can be set back to 0, the matcher's own distance.
+
+### Action tree
+
+- Each action shows only its icon and pills. Point at it to see its type and all its fields.
+- Add action lists every action by name and color in groups such as mouse and keyboard or detection. Search as soon as it opens, and pick with the arrow keys and Enter or a click.
+- Right-click or long-press empty space in the tree, which a long tree leaves under its last action, to add, paste, undo or redo. Added and pasted actions go to the end.
+- Move an action by the grip at its right end. Dragging anywhere else scrolls the tree.
+- Cut, Paste and Copy sit side by side in an action's right-click menu, and Paste goes by that action. The toolbar's Paste button is gone.
+- An Else sits level with its action, joined by the action's colored line. Select it with a click or the arrow keys to add or paste actions inside it.
+- Tooltips in the action tree and the command palette line up what follows each name.
+
+### Forms
+
+- Every field in forms and Settings shows its icon and name on its own line, with values in one column. Point at the name for help.
+- The right panel starts wider for forms. In a narrow one, only a value too wide to fit moves under its name.
+- Form fields and search boxes are less tall, while their text, icons and buttons keep their size.
+- An action's name is the first field of its form, above Disabled and Else.
+- Rarely used fields of Image Search, OCR, Find Pixel, Navigate Select, smooth Mouse Move and overlay buttons sit under Advanced, which starts closed and counts those that differ from your defaults.
+- Search boxes, Prompt questions, search area edges, a point's X and Y and the action tree's toolbar popups show an icon per field, side by side as room allows. Point at an icon for its name.
+- Lists inside a form, such as a Prompt's questions, stack their entries and wrap to fit.
+- The + under an If's or Loop's clauses, a Set's assignments, a For Each Row's sources and a Prompt's questions adds an entry again.
+- Every color has a color picker, whose button shows the color: Find Pixel's target, overlay buttons and Settings.
+- Save buttons glow yellow while there is something to save. Revert is gone: leaving a changed form, or quitting, asks whether to save or discard.
+- Problem marks sit beside their field or row, red for errors and orange for warnings. Point at one to read what is wrong.
+- Each action that blocks a run or names an unknown variable is marked once. While its field or row is hidden, the mark is on the closed row, macro or group that holds it.
+
+### Search and pickers
+
+- Every list you pick from, including a Run Macro's macro, opens as a small window with a search box ready for typing.
+- Search boxes suggest names from their list, and boxes that add tags or items suggest ones you already use.
+- To pick a new point or search area on screen for an action, open the field's list and click the + at its top right. It replaces the pin beside the field.
+- Items are picked from a grid of icons that stays open. Click an icon to pick it and again to drop it.
+- An Image Search shows its items as icons grouped by tag, green for included tags and red for excluded ones. Click an item to drop it.
+- Click a tag filter to switch between including (green) and excluding (red), or right-click to remove it. Your items' tags are suggested as you type.
+
+### Data Editor
+
+- Lines divide the tab buttons at the bottom left into programs, what a program holds, and the tools. Use the mouse wheel or swipe over them when they do not fit.
+- Each program shows how many items, points or other things it has on the open tab.
+- Programs with nothing on the open tab are hidden. Turn on Show empty program headers in Settings to list them all.
+- The program holding recorded points and picked areas is hidden, and those no macro uses are removed when you close Sqyre.
+- Rename in a program's or entity's menu, or a double-click on its row, opens its form ready to type the name. Enter still saves it.
+- An item's icon variants show as a grid. Rename the selected one in the field below and press Enter, or use Rename in its right-click menu.
+- Items of the same size or with the same tags are now sorted by name regardless of capitals.
+- Choose a point's or search area's monitor from a list of connected monitors and their sizes. The list and the preview say when one is not connected.
+- An overlay button whose point is on a disconnected monitor goes to its own saved position.
+- A mask's preview covers exactly what a search leaves out. Its center and size are whole percentages from 0 to 100.
+
+### Previews and pictures
+
+- Point at a point or search area wherever it is named, in a list, field or action, to see where it is on screen.
+- After recording, point at a recorded move or point, or the nearby point offered in its place, to see it close up and on the desktop.
+- Markers on points and search areas blink together in Sqyre and on the desktop, so they are easier to spot.
+- A point's or search area's preview shows the live screen around it, with a thin box or marker and a button to look again.
+- Pick a search area's cells on screen, in an action or a Prompt: click or drag over them and press Esc when done. Picked cells are filled with see-through gold.
+- Point at a program, item, icon variant or search area in a list or picker to see its saved image and size.
+- Preview images have a border. Icons in tooltips and the item form are no larger than in the item grid.
+- Drag a zoomed preview with the left mouse button to move it, as with the middle button.
+
+### Settings
+
+- What new actions start with is set under Action defaults.
+- Run limits, the log image size and how often to check for updates are now in the right panel.
+- Searching Settings shows only the matching settings.
+- Permissions are grouped by what they let Sqyre do. On Android, each has a button that opens where you grant it.
+- An action color that cannot be read is now marked.
+
+### Saved data and updates
+
+- What's new: these notes appear in Settings under Data, and with every update before you install it.
+- Deleting a macro or program that cannot be loaded no longer touches another whose name differs only in capitals.
 - Changing only the capitals of a name no longer replaces a different file on Linux.
 - An update never replaces another program's AppImage when Sqyre was started from it.
-- Quitting during a macro, or stopping it in the middle of a click, no longer leaves a key or mouse button held down.
-- OCR and Find Pixel look only in the cells you selected, not in the ones between them.
-- On Wayland, hotkeys go on working after a keyboard or mouse is unplugged, and the status bar says so if none is left.
-- A loop count, wait or coordinate that works out to no usable number, such as 10 divided by 0, stops the macro with an error instead of repeating for hours.
+
+### Speed
+
+- Saving in a large library is many times faster, so the window no longer stutters.
+- Choosing another macro or changing a setting no longer waits for the disk, and typing and clicking stay quick with a long macro selected.
+- An Image Search for several items or over a grid looks for them at the same time. Stopping a macro no longer waits for the whole search.
+- An Image Search for several icons with Match scale below 100% is about twice as fast, and one for icons of many sizes needs less memory.
+- Image searches with Blur blur the picture in about half the time. A match's score can differ very slightly.
+- Find Pixel is much faster where large areas have the color it looks for.
+
+### Wayland
+
+- Your desktop can deliver macro hotkeys itself, where supported. Set it up in Settings under Permissions.
+- Hotkeys keep working after a keyboard or mouse is unplugged, and the status bar says so if none is left.
+- The screen is recorded only while a macro, preview, recording or overlay button needs it, which saves power. There is no setting for it.
+- Taking a picture of the screen no longer waits for a large search.
+- The screen behind a point or search area no longer stays black after a while without looking, or when the desktop is slow to share it.
+- Overlay buttons follow the program in front with next to no processor use while nothing changes. On COSMIC they follow every program, including those outside X11.
+- The S on a running macro's overlay button now moves.
+
+### Android
+
+- Sqyre keeps clear of the status bar, navigation bar and camera cutout.
+- When the keyboard opens, the page moves up to show the field you are typing in. Held sideways, it slides up and returns when the keyboard closes.
+- On a phone held upright, lists and forms slide over the page from the side, one at a time. Tap the visible strip of the page to close them.
+- Hold a finger on a button to read what it does, or on an action to open its menu. A tap beside a small button counts too.
 
 ### Removed
 
 - The performance and log settings: worker threads, saved log images, the log entry limit, memory logging and pausing capture when idle.
-- Mask images: a mask is only its shape now, a rectangle or a circle. Image files you picked for masks stay in your `.sqyre` folder, unused.
+- Mask images: a mask is only a rectangle or circle now. Image files you picked for masks stay unused in your `.sqyre` folder.
 - Copying a log.
 - On Android, the run status text, the notification request and the choice of screenshot method.

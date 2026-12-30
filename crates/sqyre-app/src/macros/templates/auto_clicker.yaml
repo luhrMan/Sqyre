@@ -1,0 +1,33 @@
+name: Auto Clicker
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Answer, confirm, then point at what to click and press F8. Esc stops the clicks.
+    questions:
+    - label: How many clicks?
+      variablename: clicks
+    - label: Milliseconds between clicks? 1000 is one second.
+      variablename: pause
+  - type: wait
+    waitmode: continuekey
+    message: Point at what to click, then press F8
+    continuekey: [f8]
+  - type: loop
+    name: Click again and again
+    count: '{clicks}'
+    subactions:
+    - type: press
+      button: left
+    - type: wait
+      time: '{pause}'
+variables:
+  clicks:
+    type: number
+    initialvalue: '10'
+    description: How many times to click. Delete the Prompt to always use this number.
+  pause:
+    type: number
+    initialvalue: '500'
+    description: Milliseconds between clicks. Delete the Prompt to always use this number.

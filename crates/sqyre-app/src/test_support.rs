@@ -6,7 +6,7 @@ use sqyre_domain::{
     VariableDecl,
 };
 use sqyre_persist::{DataDir, InItem, InMacro, InProgram, Op, Settings};
-use sqyre_ui::{App, Command, Intent, Path, Segment};
+use sqyre_ui::{App, Command, Intent, Path, Segment, SidePanel};
 
 use crate::data::{self, draft::DataDraft};
 use crate::macros::{MacroEdits, Shown};
@@ -136,6 +136,16 @@ pub(crate) fn pretend_run(app: &mut SqyreApp) {
     app.run.started(EntityName::new("Farm"), None, job);
 }
 
+/// Have Farm run until what this returns is dropped.
+pub(crate) fn pretend_long_run(app: &mut SqyreApp) -> std::sync::mpsc::Sender<()> {
+    let (running, over) = std::sync::mpsc::channel::<()>();
+    let job = app.core.platform.jobs.spawn(move || {
+        let _ = over.recv();
+    });
+    app.run.started(EntityName::new("Farm"), None, job);
+    running
+}
+
 /// Forget the run, as though it had ended.
 pub(crate) fn forget_run(app: &mut SqyreApp) {
     app.run = RunState::default();
@@ -225,6 +235,48 @@ pub(crate) fn open_data_editor(app: SqyreApp) -> sqyre_ui::test::Harness<SqyreAp
     harness.click_label("Data Editor");
     harness.run_steps(2);
     harness
+}
+
+/// Open or close `side`'s panel, when it is not already so (`layout.md`).
+fn set_panel(harness: &mut sqyre_ui::test::Harness<SqyreApp>, side: SidePanel, open: bool) {
+    let now = *crate::settings::panel_open(&mut harness.state_mut().core.settings.value.ui, side);
+    if now == open {
+        return;
+    }
+    let label = match (side, open) {
+        (SidePanel::Left, true) => "Show left panel",
+        (SidePanel::Left, false) => "Hide left panel",
+        (SidePanel::Right, true) => "Show right panel",
+        (SidePanel::Right, false) => "Hide right panel",
+    };
+    harness.click_label(label);
+    harness.run_steps(2);
+}
+
+/// Show the left panel when it is closed (`layout.md`).
+pub(crate) fn show_left(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    set_panel(harness, SidePanel::Left, true);
+}
+
+/// Hide the left panel so the middle can be used (`layout.md`).
+pub(crate) fn hide_left(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    set_panel(harness, SidePanel::Left, false);
+}
+
+/// Show the right panel so a form can be used (`layout.md`).
+pub(crate) fn show_right(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    set_panel(harness, SidePanel::Right, true);
+}
+
+/// Hide the right panel so the middle can be used (`layout.md`).
+pub(crate) fn hide_right(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    set_panel(harness, SidePanel::Right, false);
+}
+
+/// Hide both side panels so the middle can be used (`layout.md`).
+pub(crate) fn use_middle(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    hide_left(harness);
+    hide_right(harness);
 }
 
 /// Select `id` as the Data Editor's program (its draft
@@ -513,7 +565,7 @@ pub(crate) fn macro_rows(app: &mut SqyreApp) -> &[MacroListRow] {
 /// The Data Editor's own parts as they show, to read and edit through.
 pub(crate) fn data_view(app: &mut SqyreApp) -> data::Shown<'_> {
     let library = app.core.library.handle.library();
-    app.data.view(library, &app.core.settings.value.ui)
+    app.data.view(library)
 }
 
 /// The Data Editor's open form.
@@ -577,7 +629,7 @@ pub(crate) fn edit_macro_settings(app: &mut SqyreApp, edit: impl FnOnce(&mut Mac
     let field = macro_settings_path()
         .child(Segment::Named("Tags"))
         .child(Segment::Field("tags"));
-    assert!(app.macros.edited(&app.core, &field));
+    assert!(app.macros.edited(&mut app.core, &field));
 }
 
 /// Change the global delay in the YAML Builder's text.

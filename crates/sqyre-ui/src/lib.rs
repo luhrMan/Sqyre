@@ -32,7 +32,7 @@ mod window_frame;
 pub mod test;
 
 pub use autostart::set_autostart;
-pub use intent::{Command, HistoryStep, Intent, Place};
+pub use intent::{Command, HistoryStep, Intent, NewEntity, Place};
 pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};
 pub use problem::{Problem, ProblemMark, Problems, Severity};
@@ -41,26 +41,31 @@ pub use repaint::Repaint;
 pub use shell::run_android;
 pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
-    App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, PaletteOutcome, PaletteRowView,
-    ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome, ShowCx, SidePanel,
-    TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
+    App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, Making, PaletteOutcome,
+    PaletteRowView, ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome,
+    ShowCx, SidePanel, TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use walk::{FieldNames, FormPart};
+pub use widgets::action_types::ActionTypeRow;
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, MonitorLook, MonitorPicture, PointEditor, PointGeometry,
     RecordedOn, SearchAreaEditor,
 };
+pub use widgets::described::DescribedOption;
 pub use widgets::icon::{glyph, ActionIconSpec};
 pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};
 pub use widgets::image_view::{ImageKind, ImageView, ImageViewState};
 pub use widgets::list::{
     name_matches, text_matches, GroupSwitch, GroupedListOutcome, GroupedListRow, GroupedMenu,
-    RowRename, RowRenameEvent, SortDir,
+    RowRename, RowRenameEvent,
 };
 pub use widgets::mask::{MaskEditor, MaskScrimState};
 pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};
 pub use widgets::place_tip::PlaceRef;
-pub use widgets::tree::{TreeCommands, TreeMenuPick, TreeMove, TreeNode, TreeOutcome, TreeRow};
+pub use widgets::title::{TitleOutcome, TitlePart};
+pub use widgets::tree::{
+    RowTip, TipSection, TreeCommands, TreeMenuPick, TreeMove, TreeNode, TreeOutcome, TreeRow,
+};
 pub use widgets::ButtonKind;
 
 /// `#[derive(View)]` for view-state types; see the derive's docs.

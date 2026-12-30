@@ -2,6 +2,7 @@
 
 use crate::{timed, Capability, CapabilityResult, ProbeOptions};
 use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::LogType;
 use sqyre_ports::outline_geometry::MarkFill;
 use std::collections::BTreeMap;
 use std::fmt::Display;
@@ -62,11 +63,16 @@ pub(crate) fn probe_outline_grab(
 fn opened<T, E: Display>(what: &str, open: impl FnOnce() -> Result<T, E>) -> CapabilityResult {
     timed(|| match open() {
         Ok(_) => {
-            cap_log(what, "ok", "backend=x11");
+            cap_log(LogType::PermissionChecks, what, "ok", "backend=x11");
             CapabilityResult::ok_on("x11")
         }
         Err(e) => {
-            cap_log(what, "fail", &format!("error={e}"));
+            cap_log(
+                LogType::PermissionChecks.failed(),
+                what,
+                "fail",
+                &format!("error={e}"),
+            );
             CapabilityResult::fail(e.to_string())
         }
     })

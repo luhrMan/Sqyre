@@ -1,6 +1,7 @@
 //! What every area shares: the library and what derives from it. Nothing a
 //! page selects, types, filters or opens belongs here.
 
+use sqyre_domain::LogType;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
@@ -20,6 +21,7 @@ use crate::catalog::{
     build_coord_geometries, build_ref_options, item_tags, load_entity_images, load_program_icons,
     macro_tags, EntityImages, LibraryCatalog, LibraryLookup,
 };
+use crate::seed;
 use crate::services::{AdapterSet, PromptService, SharedSinks};
 
 /// How long the status line says what was undone or redone.
@@ -122,17 +124,8 @@ impl Core {
         } else {
             ops.iter().any(Op::deletes).then_some(Cue::Delete)
         };
-        let live = LiveHolders {
-            hotkey_tag_filters: &mut self.library.live_filters,
-        };
-        let result = match writer.preview(ops, &live) {
-            Ok(checked) => match checked.commit(live) {
-                Ok(_) => Ok(()),
-                Err(error) => Err(error.to_string()),
-            },
-            Err(error) => Err(error.to_string()),
-        };
-        let landed = self.landed(result, scope);
+        let done = seed::commit(writer, ops, &mut self.library.live_filters);
+        let landed = self.landed(done.map_err(|error| error.to_string()), scope);
         if let Some(cue) = cue.filter(|_| landed) {
             self.play(cue);
         }
@@ -447,10 +440,14 @@ impl SettingsFile {
         let written = settings.save(&self.0.data_dir);
         let took = format!("{:.1}", started.elapsed().as_secs_f64() * 1000.0);
         let saved = if written.is_ok() { "yes" } else { "no" };
-        sqyre_ports::diag::event_log("SQYRE_SETTINGS", &[("saved", saved), ("ms", &took)]);
+        sqyre_ports::diag::event_log(
+            LogType::Application.failed_if(written.is_err()),
+            "SQYRE_SETTINGS",
+            &[("saved", saved), ("ms", &took)],
+        );
         if let Err(error) = written {
             let problem = format!("Failed to save settings: {error}");
-            sqyre_ports::diag::note(&problem);
+            sqyre_ports::diag::note(LogType::Application.failed(), &problem);
             *self.0.failed.lock() = Some(problem);
         }
     }

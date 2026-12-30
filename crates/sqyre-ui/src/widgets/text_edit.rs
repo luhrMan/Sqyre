@@ -1,50 +1,47 @@
-//! Text entry, single- and multi-line. The label is the AccessKit
-//! name, so headless queries find the field exactly as a screen
-//! reader does.
+//! Text entry on one line; [`super::multiline`] has the boxes of several.
+//! The label is the AccessKit name, so headless queries find the field
+//! exactly as a screen reader does.
 
+use std::ops::Range;
+
+use egui::text::{ByteIndex, CCursor, CCursorRange, TextFormat};
+use egui::text_selection::text_cursor_state::{
+    byte_index_from_char_index, char_index_from_byte_index,
+};
 use sqyre_domain::{varref, NameKey, TagName};
-use sqyre_theme::{Color, Line, Radius, Size, Theme};
+use sqyre_theme::{Color, Radius, Theme};
 
+use super::combo::{completion_menu, var_completion, CompletionKeys};
 use super::drawn::{Pen, Points};
 use super::pill::chip_fill;
 use super::temp::{set_temp_state, temp_state};
 use crate::shell::to_egui_color;
 
-/// How wide a one-line editor stands (`layout.md`).
-#[derive(Clone, Copy)]
-enum Width {
-    /// The theme's widest editor.
-    Widest,
-    /// Its allocation, less this much for what follows it.
-    Fill(f32),
-    /// Its text, up to what [`Width::Fill`] would take.
-    Hug(f32),
-}
-
 /// Edit `value` in one line, in a box of its own. `label` names the
 /// entry for assistive tech; the visible label is drawn by the
 /// caller. A field's editor stands frameless in its pair instead
-/// ([`singleline_bounded_frameless`]).
+/// ([`singleline_bounded_frameless_response`]).
 pub(crate) fn singleline_response(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
 ) -> egui::Response {
-    singleline_sized(ui, label, value, Width::Widest, None, None, true)
+    singleline_sized(ui, label, value, 0.0, None, None, true)
 }
 
 /// A bounded frameless editor, for an editor inside a bordered
-/// pair ([`super::pair_frame`]): it is as wide as its text, up to
-/// its allocation minus the `reserve` for its trailing icons, and
+/// pair ([`super::pair_frame`]): it fills its
+/// allocation minus the `reserve` for its trailing icons, and
 /// the pair's frame owns the fill and stroke, so the editor paints
-/// none of its own.
-pub(crate) fn singleline_bounded_frameless(
+/// none of its own. Returns the response so a GoTo can put the
+/// keyboard in it.
+pub(crate) fn singleline_bounded_frameless_response(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
     reserve: f32,
-) -> bool {
-    singleline_sized(ui, label, value, Width::Hug(reserve), None, None, false).changed()
+) -> egui::Response {
+    singleline_sized(ui, label, value, reserve, None, None, false)
 }
 
 /// What happened to a one-line entry this frame.
@@ -56,7 +53,7 @@ pub struct TextEntry {
     pub submitted: bool,
 }
 
-/// [`singleline_bounded_frameless`], also telling when Enter
+/// [`singleline_bounded_frameless_response`], also telling when Enter
 /// submits the text. With `take_keys` it takes the keyboard, all its text
 /// selected, and scrolls into view.
 pub(crate) fn singleline_bounded_frameless_entry(
@@ -65,7 +62,7 @@ pub(crate) fn singleline_bounded_frameless_entry(
     value: &mut String,
     take_keys: bool,
 ) -> TextEntry {
-    let response = singleline_sized(ui, label, value, Width::Hug(0.0), None, None, false);
+    let response = singleline_sized(ui, label, value, 0.0, None, None, false);
     if take_keys {
         response.request_focus();
         response.scroll_to_me(None);
@@ -85,8 +82,9 @@ pub(crate) struct Variables<'a> {
     pub theme: &'a Theme,
 }
 
-/// [`singleline_bounded_frameless`] whose `{variable}` references are
-/// chips, offering the known ones after a `{`. Picking one changes it.
+/// [`singleline_bounded_frameless_response`] whose `{variable}` references are
+/// chips, offering the known ones for an unfinished `{…` at the text cursor,
+/// or at the end while there is none. Picking one changes it.
 pub(crate) fn singleline_bounded_frameless_with_var_completion(
     ui: &mut egui::Ui,
     label: &str,
@@ -94,11 +92,29 @@ pub(crate) fn singleline_bounded_frameless_with_var_completion(
     reserve: f32,
     variables: Variables<'_>,
 ) -> egui::Response {
-    let width = Width::Hug(reserve);
-    let mut response = singleline_sized(ui, label, value, width, None, Some(variables), false);
-    let picked = super::var_completion_menu(ui, &response, value, variables.names);
-    if picked {
-        response.mark_changed();
+    let open = ui.next_auto_id().with("var-completion-open");
+    // Taken before the editor, where they would move the text cursor or
+    // give up the keyboard.
+    let keys = if temp_state(ui.ctx(), open) {
+        CompletionKeys::take(ui)
+    } else {
+        CompletionKeys::default()
+    };
+    let mut response = singleline_sized(ui, label, value, reserve, None, Some(variables), false);
+    let selected = selection(ui.ctx(), response.id, value).unwrap_or(value.len()..value.len());
+    let offer = selected
+        .is_empty()
+        .then(|| var_completion(value, selected.end, variables.names))
+        .flatten();
+    set_temp_state(ui.ctx(), open, offer.is_some());
+    if let Some(offer) = offer {
+        let tag = "var-completion";
+        if let Some(end) = completion_menu(ui, &response, value, &offer, keys, tag) {
+            select(ui.ctx(), response.id, value, end..end);
+            // A click on a name took the keyboard.
+            response.request_focus();
+            response.mark_changed();
+        }
     }
     response
 }
@@ -110,9 +126,6 @@ pub(crate) enum Offers<'a> {
     Tags(&'a [String]),
     /// Known tags, after a filter's sign.
     TagFilters(&'a [String]),
-    /// The known variables after a `{`, else the known items the list does
-    /// not hold yet. A comma is part of the entry.
-    Items(Variables<'a>, &'a [String]),
 }
 
 /// The entry box of a list shown as pills (`fields.md`): Enter, a
@@ -127,15 +140,10 @@ pub(crate) fn list_entry<T: PartialEq>(
     offers: Offers<'_>,
     parse: impl Fn(&str) -> Option<T>,
     same: impl Fn(&T, &T) -> bool,
-) -> bool {
+) -> (bool, egui::Response) {
     let id = ui.next_auto_id().with("list-entry");
     let mut text: String = temp_state(ui.ctx(), id);
-    let (variables, commas) = match offers {
-        Offers::Items(variables, _) => (Some(variables), false),
-        Offers::Tags(_) | Offers::TagFilters(_) => (None, true),
-    };
-    let width = Width::Hug(0.0);
-    let response = singleline_sized(ui, label, &mut text, width, Some(hint), variables, false);
+    let response = singleline_sized(ui, label, &mut text, 0.0, Some(hint), None, false);
     let missing = |name: &str| {
         let new = parse(name);
         !new.is_some_and(|new| value.iter().any(|held| same(held, &new)))
@@ -149,26 +157,16 @@ pub(crate) fn list_entry<T: PartialEq>(
             let start = super::filter_tag_start(&text);
             super::name_completion_menu(ui, &response, &mut text, start, known, tag, |_| true)
         }
-        Offers::Items(variables, items) => {
-            let key = NameKey::of;
-            super::name_completion_menu(ui, &response, &mut text, 0, items, key, missing)
-                || super::var_completion_menu(ui, &response, &mut text, variables.names)
-        }
     };
     let whole = picked || !response.has_focus();
-    let unfinished = match text.rfind(',').filter(|_| commas) {
+    let unfinished = match text.rfind(',') {
         _ if whole => String::new(),
         Some(comma) => text[comma + 1..].to_string(),
         None => text.clone(),
     };
     let finished = &text[..text.len() - unfinished.len()];
-    let parts: Vec<&str> = if commas {
-        finished.split(',').collect()
-    } else {
-        vec![finished]
-    };
     let mut changed = false;
-    for entry in parts.into_iter().filter_map(|part| parse(part.trim())) {
+    for entry in finished.split(',').filter_map(|part| parse(part.trim())) {
         match value.iter().position(|held| same(held, &entry)) {
             Some(at) if value[at] == entry => continue,
             Some(at) => value[at] = entry,
@@ -180,7 +178,7 @@ pub(crate) fn list_entry<T: PartialEq>(
         response.request_focus();
     }
     set_temp_state(ui.ctx(), id, unfinished);
-    changed
+    (changed, response)
 }
 
 /// A frameless single-line editor returning its response, for a
@@ -193,53 +191,37 @@ pub(crate) fn singleline_frameless_hinted_response(
     value: &mut String,
     reserve: f32,
 ) -> egui::Response {
-    singleline_sized(
-        ui,
-        hint,
-        value,
-        Width::Fill(reserve),
-        Some(hint),
-        None,
-        false,
-    )
+    singleline_sized(ui, hint, value, reserve, Some(hint), None, false)
 }
 
 /// Select all of `value`, the text of the one-line `editor`.
 pub(crate) fn select_all(ctx: &egui::Context, editor: &egui::Response, value: &str) {
-    use egui::text::CCursorRange;
-    let mut state = egui::TextEdit::load_state(ctx, editor.id).unwrap_or_default();
-    let all = CCursorRange::select_all_str(value);
-    state.cursor.set_char_range(Some(all));
-    state.store(ctx, editor.id);
+    select(ctx, editor.id, value, 0..value.len());
 }
 
-/// The width `width` gives a one-line editor holding `value`.
-fn editor_width(ui: &egui::Ui, width: Width, value: &str, hint: Option<&str>) -> f32 {
-    let (Width::Fill(reserve) | Width::Hug(reserve)) = width else {
-        return ui.spacing().text_edit_width;
-    };
-    // The room derives from this editor's allocation — a pair's
-    // capped allocation ([`super::pair_frame`]) or a panel's width,
-    // both stable — never from an auto-sized container alone
-    // (`layout.md`).
-    let room = (ui.available_width() - reserve).max(Size::ScrollMin.points());
-    if matches!(width, Width::Fill(_)) {
-        return room;
-    }
-    let shown = if value.is_empty() {
-        hint.unwrap_or_default()
-    } else {
-        value
-    };
-    let font = egui::TextStyle::Body.resolve(ui.style());
-    let text = super::drawn::Measured::text(ui, shown, font, ui.visuals().text_color());
-    // The box's own padding, and the cursor after the last letter.
-    let around = ui.spacing().button_padding.x * 2.0 + Line::Focus.width();
-    (text.width().get() + around)
-        .max(Size::EditorMin.points())
-        .min(ui.spacing().text_edit_width)
-        .max(crate::layout::fill_width(ui) - reserve)
-        .min(room)
+/// What is selected in the editor `id` of `text`, in bytes.
+pub(super) fn selection(ctx: &egui::Context, id: egui::Id, text: &str) -> Option<Range<usize>> {
+    let state = egui::TextEdit::load_state(ctx, id)?;
+    let [start, end] = state.cursor.char_range()?.sorted_cursors();
+    let byte = |cursor: CCursor| byte_index_from_char_index(text, cursor.index).0;
+    Some(byte(start)..byte(end))
+}
+
+/// Select `range`, in bytes, in the editor `id` of `text`.
+pub(super) fn select(ctx: &egui::Context, id: egui::Id, text: &str, range: Range<usize>) {
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    let cursor = |byte| CCursor::new(char_index_from_byte_index(text, ByteIndex(byte)));
+    let range = CCursorRange::two(cursor(range.start), cursor(range.end));
+    state.cursor.set_char_range(Some(range));
+    state.store(ctx, id);
+}
+
+/// How wide a one-line editor is (`layout.md`): its allocation, less
+/// `reserve` for what follows it. That is a pair's
+/// ([`super::pair_frame`]) or a panel's width, both stable, never an
+/// auto-sized container's alone. egui keeps the least an editor takes.
+fn editor_width(ui: &egui::Ui, reserve: f32) -> f32 {
+    ui.available_width() - reserve
 }
 
 /// The fill of the chip a run of an editor's text is, if it is one.
@@ -249,24 +231,52 @@ fn run_fill(run: &varref::Segment, variables: &Variables<'_>) -> Option<Color> {
     run.is_ref.then(|| chip_fill(variables.theme, known()))
 }
 
+/// The colour of an editor's text.
+pub(super) fn editor_text_color(ui: &egui::Ui) -> egui::Color32 {
+    let visuals = ui.visuals();
+    let own = visuals.widgets.inactive.text_color();
+    visuals.override_text_color.unwrap_or(own)
+}
+
+/// Who paints the chips behind an editor's text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Chips {
+    /// The text does, itself.
+    Filled,
+    /// The editor does, under the text ([`chip_rects`]).
+    Under,
+}
+
+/// Add `text` to `job` in the `plain` format, each reference in its chip's
+/// colour.
+pub(super) fn append_runs(
+    job: &mut egui::text::LayoutJob,
+    text: &str,
+    plain: &TextFormat,
+    variables: Option<&Variables<'_>>,
+    chips: Chips,
+) {
+    for run in varref::segments(text) {
+        let mut format = plain.clone();
+        if let Some(fill) = variables.and_then(|variables| run_fill(&run, variables)) {
+            format.color = to_egui_color(fill.readable_on());
+            if chips == Chips::Filled {
+                format.background = to_egui_color(fill);
+            }
+        }
+        job.append(&run.text, 0.0, format);
+    }
+}
+
 /// An editor's `text` on one line, each reference in its chip's colour.
 fn chip_job(ui: &egui::Ui, text: &str, variables: Option<&Variables<'_>>) -> egui::text::LayoutJob {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let plain = ui.visuals().widgets.inactive.text_color();
-    let plain = ui.visuals().override_text_color.unwrap_or(plain);
+    let plain = TextFormat::simple(font, editor_text_color(ui));
     let mut job = egui::text::LayoutJob {
         break_on_newline: false,
         ..Default::default()
     };
-    for run in varref::segments(text) {
-        let fill = variables.and_then(|variables| run_fill(&run, variables));
-        let color = fill.map_or(plain, |fill| to_egui_color(fill.readable_on()));
-        job.append(
-            &run.text,
-            0.0,
-            egui::TextFormat::simple(font.clone(), color),
-        );
-    }
+    append_runs(&mut job, text, &plain, variables, Chips::Under);
     job
 }
 
@@ -348,12 +358,12 @@ fn singleline_sized(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
-    width: Width,
+    reserve: f32,
     hint: Option<&str>,
     variables: Option<Variables<'_>>,
     framed: bool,
 ) -> egui::Response {
-    let desired = editor_width(ui, width, value, hint);
+    let desired = editor_width(ui, reserve);
     // The text sits at the editor's vertical centre (`layout.md`).
     let mut edit = egui::TextEdit::singleline(value)
         .align(egui::Align2::LEFT_CENTER)
@@ -385,66 +395,6 @@ fn singleline_sized(
     super::labeled(&response, egui::Role::TextInput, true, label);
     keep_in_view(ui, &response);
     response
-}
-
-/// Edit `value` over about `rows` lines, monospace. Returns whether
-/// the text changed.
-pub(crate) fn multiline(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize) -> bool {
-    multiline_response(ui, label, value, rows).changed()
-}
-
-/// [`multiline`] returning its response: completion anchors its
-/// popup to the editor, which needs the response (`fields.md`).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
-pub(crate) fn multiline_response(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    rows: usize,
-) -> egui::Response {
-    let response = ui.add(
-        egui::TextEdit::multiline(value)
-            .desired_rows(rows)
-            .font(egui::TextStyle::Monospace),
-    );
-    super::labeled(&response, egui::Role::TextInput, true, label);
-    keep_in_view(ui, &response);
-    response
-}
-
-/// [`multiline_response`] with `@` completion (`fields.md`):
-/// while the value ends in an unfinished `@…`, its matching
-/// known names hang below the editor; picking one replaces just
-/// that token with `@name`. Returns whether it changed.
-pub(crate) fn multiline_with_at_completion(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    rows: usize,
-    known: &[String],
-) -> bool {
-    let response = multiline_response(ui, label, value, rows);
-    let picked = super::at_completion_menu(ui, &response, value, known);
-    response.changed() || picked
-}
-
-/// Show `value` read-only over about `rows` lines, monospace.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
-pub(crate) fn multiline_view(ui: &mut egui::Ui, label: &str, value: &str, rows: usize) {
-    let mut owned = value.to_string();
-    let response = ui.add(
-        egui::TextEdit::multiline(&mut owned)
-            .desired_rows(rows)
-            .interactive(false)
-            .font(egui::TextStyle::Monospace),
-    );
-    super::labeled(&response, egui::Role::TextInput, false, label);
 }
 
 #[cfg(test)]
@@ -513,7 +463,7 @@ mod tests {
         let paired = window_widths(|ui, v| {
             super::super::pair_frame(ui, &theme, |ui| {
                 crate::layout::centred_row(ui, |ui| {
-                    super::super::singleline_bounded_frameless(ui, "paired", v, 30.0);
+                    super::super::singleline_bounded_frameless_response(ui, "paired", v, 30.0);
                 });
             });
         });
@@ -531,7 +481,7 @@ mod tests {
                     egui::Modal::new(ui.make_persistent_id("probe-modal")).show(ui.ctx(), |ui| {
                         super::super::pair_frame(ui, &theme, |ui| {
                             crate::layout::centred_row(ui, |ui| {
-                                super::super::singleline_bounded_frameless(
+                                super::super::singleline_bounded_frameless_response(
                                     ui, "paired", &mut value, 30.0,
                                 );
                             });
@@ -548,49 +498,34 @@ mod tests {
         );
     }
 
-    /// A one-line entry box is as wide as its text, between the
-    /// theme's smallest and widest editors, inside its pair
-    /// (`layout.md`).
+    /// A one-line entry box fills its pair but for its buttons' room,
+    /// whatever it holds (`layout.md`).
     #[test]
-    fn an_entry_box_is_as_wide_as_its_text() {
+    fn an_entry_box_fills_its_pair() {
         let theme = sqyre_theme::Theme::brand();
         let ctx = egui::Context::default();
         crate::shell::install(&ctx, &theme);
         let measure = |text: &str| {
             let mut value = text.to_string();
-            let mut widths = (0.0, 0.0, 0.0);
+            let mut widths = (0.0, 0.0);
             ctx.run_ui(egui::RawInput::default(), |ui| {
-                let font = egui::TextStyle::Body.resolve(ui.style());
-                let color = ui.visuals().text_color();
-                let text = crate::widgets::drawn::Measured::text(ui, text, font, color);
-                // The pair's own room for its two icon buttons.
                 let reserve = super::super::bare_icon_width(ui) * 2.0;
-                let width = super::Width::Hug(reserve);
-                let editor = super::super::pair_frame(ui, &theme, |ui| {
-                    super::singleline_sized(ui, "box", &mut value, width, None, None, false)
+                widths = super::super::pair_frame(ui, &theme, |ui| {
+                    let room = ui.available_width() - reserve;
+                    let editor =
+                        singleline_sized(ui, "box", &mut value, reserve, None, None, false);
+                    (editor.rect.width(), room)
                 })
                 .inner;
-                widths = (
-                    editor.rect.width(),
-                    text.width().get(),
-                    ui.spacing().text_edit_width,
-                );
             })
             .drop_without_applying_deltas();
             widths
         };
-        let smallest = sqyre_theme::Size::EditorMin.points();
-        let (empty, ..) = measure("");
-        assert!((empty - smallest).abs() < 1.0, "empty: {empty}");
-        let (short, ..) = measure("ab");
-        assert!((short - smallest).abs() < 1.0, "short: {short}");
-        let (fits, text, widest) = measure("Game~Inventory~Slots");
-        assert!(
-            fits > text && fits < text + smallest / 2.0 && fits < widest,
-            "the box hugs its text: {fits} vs {text}"
-        );
-        let (long, _, widest) = measure(&"long text ".repeat(40));
-        assert!((long - widest).abs() < 1.0, "long: {long} vs {widest}");
+        let empty = measure("");
+        assert!((empty.0 - empty.1).abs() < 1.0, "{empty:?}");
+        for text in ["ab", "Game~Inventory~Slots", &"long text ".repeat(40)] {
+            assert_eq!(measure(text), empty, "{text:?}");
+        }
     }
 
     /// A pair's frameless editor centres its text in the editor

@@ -67,7 +67,10 @@ impl AdapterSet {
             match crate::tray::OsTray::install(crate::APP_ID, "Sqyre", wake) {
                 Ok(tray) => Some(Rc::new(tray)),
                 Err(error) => {
-                    sqyre_ports::diag::note(&format!("system tray unavailable: {error}"));
+                    sqyre_ports::diag::note(
+                        sqyre_domain::LogType::SystemTray.failed(),
+                        &format!("system tray unavailable: {error}"),
+                    );
                     None
                 }
             };

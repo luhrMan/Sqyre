@@ -1,11 +1,12 @@
 //! The Macros page: the macro list, the action tree and its popups, the
 //! Builders, the Variables view, and the forms on the right.
 
-use sqyre_domain::{kind, Action, EntityId, EntityKind, MacroMeta, TagName};
+use sqyre_domain::{kind, Action, EntityId, EntityKind, ListSort, MacroMeta, TagName};
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, GroupSwitch, GroupedListRow, GroupedMenu, Intent, Path,
-    ProblemMark, RowRename, RowRenameEvent, Segment, ShowCx, TreeCommands, TreeNode, TreeRow, View,
+    glyph, ActionIconSpec, ButtonKind, Command, DescribedOption, GroupSwitch, GroupedListRow,
+    GroupedMenu, Intent, Path, ProblemMark, RowRename, RowRenameEvent, Segment, ShowCx,
+    TreeCommands, TreeNode, TreeRow, View,
 };
 
 use crate::name_edit::NameEdit;
@@ -227,7 +228,7 @@ pub struct MacroListView<'a> {
     /// Every macro's name, for the search to suggest.
     pub names: &'a [String],
     pub query: &'a mut String,
-    pub sort: &'a mut sqyre_ui::SortDir,
+    pub sort: &'a mut ListSort,
     /// Groups collapsed for this session, by joined segment keys.
     pub collapsed: &'a mut std::collections::HashSet<String>,
     /// The tags whose macros' hotkeys are armed; none arms them all.
@@ -238,8 +239,11 @@ pub struct MacroListView<'a> {
     pub macro_view: MacroCenterKind,
     /// The macro whose row is a name field, if any, and what is typed.
     pub renaming: &'a mut NameEdit<EntityId<kind::Macro>>,
-    /// Whether the name typed may be saved now.
-    pub rename_enabled: bool,
+    /// Whether macros may be made, and the name typed saved, now.
+    pub may_change: bool,
+    /// The macros to start from, and whether their popup is open.
+    pub templates: &'a [DescribedOption],
+    pub templates_open: &'a mut bool,
 }
 
 impl View for MacroListView<'_> {
@@ -263,13 +267,14 @@ impl View for MacroListView<'_> {
             .macros
             .iter()
             .any(|row| matches!(row, MacroListRow::Group { .. }));
-        let outcome = cx.search_row(
-            "macros",
-            self.names,
+        let (templates, templates_open) = (self.templates, &mut *self.templates_open);
+        let outcome = cx.search_row_ending(
+            ("macros", self.names),
             Some(Command::New),
             self.query,
-            Some(self.sort),
+            self.sort,
             has_groups.then_some(any_collapsed),
+            (1, |cx| show_templates(cx, templates, templates_open)),
         );
         if outcome.expand_clicked {
             if any_collapsed {
@@ -290,6 +295,16 @@ impl View for MacroListView<'_> {
         let selected_broken = self.selected_broken;
         if macros.is_empty() {
             cx.empty_list(self.query, "No macros yet");
+            if self.query.trim().is_empty() && self.may_change {
+                cx.horizontal(|cx| {
+                    let icon = ActionIconSpec::Glyph(glyph::BOOK_OPEN);
+                    let label = "Start from a template";
+                    if cx.icon_button_kind(icon, label, ButtonKind::Create, true, "") {
+                        cx.intent(Intent::Open(templates_path()));
+                    }
+                    cx.text("New here? Try a template");
+                });
+            }
             return;
         }
         // The grouped tree view (`lists.md`, the one tree view):
@@ -370,22 +385,18 @@ impl View for MacroListView<'_> {
         let rename = renamed.map(|id| RowRename {
             id: MacroListNode::Macro(id),
             label: "Macro name",
-            help: super::rename_help(self.rename_enabled),
+            help: super::rename_help(self.may_change),
             value: &mut self.renaming.text,
             asked_for: &mut self.renaming.asked_for,
         });
         let outcome = cx.grouped_rows(&grouped, selected_node, rename);
         if let Some((id, did)) = renamed.zip(outcome.renamed) {
             let path = Path::macro_(id);
-            match did {
-                RowRenameEvent::Changed => cx.intent(Intent::Edited(path)),
-                RowRenameEvent::Submitted if self.rename_enabled => {
-                    cx.intent(super::name_entered(&path));
-                }
-                RowRenameEvent::Cancelled => self.renaming.close(),
-                // With nothing typed there is nothing to come back to.
-                RowRenameEvent::Left if !self.renaming.is_dirty() => self.renaming.close(),
-                RowRenameEvent::Submitted | RowRenameEvent::Left => {}
+            if did == RowRenameEvent::Changed {
+                cx.intent(Intent::Edited(path.clone()));
+            }
+            if super::name_field_did(self.renaming, did, self.may_change) {
+                cx.intent(super::name_entered(&path));
             }
         }
         // A group toggled (its closer, or a click on the header):
@@ -468,7 +479,6 @@ pub struct MacroCenterView<'a> {
     /// What a run of this macro highlights.
     pub run: sqyre_ports::HighlightSnapshot,
     pub macro_path: Path,
-    pub run_button: RunButton,
     /// Whether the macro may change now.
     pub may_change: bool,
     /// What Undo and Redo would do now, for the tree's menu.
@@ -494,30 +504,6 @@ pub struct MacroCenterView<'a> {
     pub ai: AiBuilderView<'a>,
     /// While recording: how many events were captured so far.
     pub recording_events: Option<usize>,
-}
-
-/// The tree toolbar's Run, which is Stop while a macro runs (`shell.md`).
-#[derive(Clone, Copy, Debug)]
-pub struct RunButton {
-    /// A macro runs, this one or another.
-    pub running: bool,
-    pub can_run: bool,
-}
-
-impl RunButton {
-    /// The button for the macro at `path`.
-    fn show(self, cx: &mut ShowCx<'_>, path: &Path) {
-        let (pressed, command) = if self.running {
-            let stop = cx.icon_button(ActionIconSpec::Glyph(glyph::STOP), "Stop");
-            (stop, Command::StopRun)
-        } else {
-            let tip = "Select a runnable macro";
-            (cx.run_button(self.can_run, tip), Command::RunMacro)
-        };
-        if pressed {
-            cx.intent(Intent::Run(path.clone(), command));
-        }
-    }
 }
 
 /// Centre, AI Macro Builder view: describe the macro, generate a
@@ -556,7 +542,7 @@ impl View for AiBuilderView<'_> {
         if cx.icon_button_kind(
             ActionIconSpec::Glyph(glyph::TRAY_ARROW_DOWN),
             "Import",
-            sqyre_ui::ButtonKind::Create,
+            ButtonKind::Create,
             !self.import.trim().is_empty(),
             "",
         ) {
@@ -580,26 +566,29 @@ pub struct YamlBuilderView<'a> {
 
 impl View for YamlBuilderView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        // Shown before the text, which fills what is left.
+        cx.panel_foot(Segment::Field("yaml-actions"), |cx| {
+            let blocked = "Nothing changed, a macro is running, or the library is read-only";
+            let pressed = if self.imports {
+                cx.icon_button_kind(
+                    ActionIconSpec::Glyph(glyph::TRAY_ARROW_DOWN),
+                    "Import",
+                    ButtonKind::Create,
+                    self.can_save,
+                    blocked,
+                )
+            } else {
+                let disk = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
+                cx.save_button(disk, "Save macro", self.can_save, blocked)
+            };
+            if pressed {
+                cx.intent(Intent::Run(self.path.clone(), Command::Save));
+            }
+        });
         cx.text("Macro YAML");
-        if cx.multiline_at_completion("Macro YAML", self.text, 12) {
+        if cx.yaml_edit("Macro YAML", self.text) {
             let path = cx.child_path(Segment::Field("yaml"));
             cx.intent(Intent::Edited(path));
-        }
-        let blocked = "Nothing changed, a macro is running, or the library is read-only";
-        let pressed = if self.imports {
-            cx.icon_button_kind(
-                ActionIconSpec::Glyph(glyph::TRAY_ARROW_DOWN),
-                "Import",
-                sqyre_ui::ButtonKind::Create,
-                self.can_save,
-                blocked,
-            )
-        } else {
-            let disk = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
-            cx.save_button(disk, "Save macro", self.can_save, blocked)
-        };
-        if pressed {
-            cx.intent(Intent::Run(self.path.clone(), Command::Save));
         }
     }
 }
@@ -633,26 +622,32 @@ impl View for VariablesCenterView<'_> {
         if self.declared.is_empty() {
             cx.text("No declared variables");
         }
-        for row in self.declared {
-            let label = format!("{}: {}", row.name, row.kind_label);
-            let selected = Some(row.id) == self.selected;
-            if cx.marked_row(row.problem.as_ref(), |cx| {
-                cx.selectable_row(&label, selected)
-            }) {
-                cx.intent(Intent::Select(variable_path(row.id)));
+        cx.list(|cx| {
+            for row in self.declared {
+                let label = format!("{}: {}", row.name, row.kind_label);
+                let selected = Some(row.id) == self.selected;
+                if cx.marked_row(row.problem.as_ref(), |cx| {
+                    cx.selectable_row(&label, selected)
+                }) {
+                    cx.intent(Intent::Select(variable_path(row.id)));
+                }
             }
-        }
+        });
         cx.text("Runtime");
         if self.runtime.is_empty() {
             cx.text("No runtime variables");
         }
-        for (name, value) in self.runtime {
-            cx.variable_line("", name, &format!("= {value}"));
-        }
+        cx.list(|cx| {
+            for (name, value) in self.runtime {
+                cx.row(|cx| cx.variable_line("", name, &format!("= {value}")));
+            }
+        });
         cx.text("Built-ins");
-        for (name, description) in self.builtins {
-            cx.variable_line("", name, &format!("— {description}"));
-        }
+        cx.list(|cx| {
+            for (name, description) in self.builtins {
+                cx.row(|cx| cx.variable_line("", name, &format!("— {description}")));
+            }
+        });
     }
 }
 
@@ -677,6 +672,46 @@ impl View for VariableFormView<'_> {
             cx.form(&mut draft.value);
         });
     }
+}
+
+/// The path the templates are opened at, and below it each is picked at.
+pub fn templates_path() -> Path {
+    Path::named("templates")
+}
+
+/// The button of the templates and, while it is `open`, their popup.
+fn show_templates(cx: &mut ShowCx<'_>, templates: &[DescribedOption], open: &mut bool) {
+    let mut picked = false;
+    let path = cx.child_path(Segment::Field("templates"));
+    let icon = ActionIconSpec::Glyph(glyph::BOOK_OPEN);
+    let button = (icon, "Templates", ButtonKind::Create);
+    let stays = popup_button(cx, &path, &templates_path(), button, *open, |cx| {
+        if let Some(index) = cx.described_picker("templates", templates) {
+            let pick = templates_path().child(Segment::Index(index));
+            cx.intent(Intent::Run(pick, Command::New));
+            picked = true;
+        }
+    });
+    *open = *open && stays && !picked;
+}
+
+/// The button at `path` and, while it is `open`, its popup. A press on a
+/// closed one asks to open the surface at `surface`. Returns whether an open
+/// one stays open.
+fn popup_button(
+    cx: &mut ShowCx<'_>,
+    path: &Path,
+    surface: &Path,
+    (icon, label, kind): (ActionIconSpec, &str, ButtonKind),
+    open: bool,
+    contents: impl FnOnce(&mut ShowCx<'_>),
+) -> bool {
+    let mut now = open;
+    cx.popup_button(path, icon, label, kind, &mut now, contents);
+    if now && !open {
+        cx.intent(Intent::Open(surface.clone()));
+    }
+    now && open
 }
 
 /// The popups on the action tree's bottom toolbar (`shell.md`), at
@@ -744,12 +779,10 @@ impl TreePopup {
         })
     }
 
-    fn kind(self) -> sqyre_ui::ButtonKind {
+    fn kind(self) -> ButtonKind {
         match self {
-            TreePopup::AddAction | TreePopup::AddActionAtEnd => sqyre_ui::ButtonKind::Create,
-            TreePopup::Delays | TreePopup::Hotkey | TreePopup::Tags => {
-                sqyre_ui::ButtonKind::Neutral
-            }
+            TreePopup::AddAction | TreePopup::AddActionAtEnd => ButtonKind::Create,
+            TreePopup::Delays | TreePopup::Hotkey | TreePopup::Tags => ButtonKind::Neutral,
         }
     }
 
@@ -762,18 +795,9 @@ impl TreePopup {
         contents: impl FnOnce(&mut ShowCx<'_>),
     ) {
         let was = *open == Some(self);
-        let mut now = was;
-        cx.popup_button(
-            path,
-            self.icon(),
-            self.label(),
-            self.kind(),
-            &mut now,
-            contents,
-        );
-        if now && !was {
-            cx.intent(Intent::Open(self.path()));
-        } else if was && !now {
+        let button = (self.icon(), self.label(), self.kind());
+        let stays = popup_button(cx, path, &self.path(), button, was, contents);
+        if was && !stays {
             *open = None;
         }
     }
@@ -796,7 +820,7 @@ impl View for MacroCenterView<'_> {
             return;
         }
         if self.view == MacroCenterKind::YamlBuilder {
-            cx.scroll_vertical(|cx| self.yaml.show(cx));
+            self.yaml.show(cx);
             return;
         }
         if self.view == MacroCenterKind::AiBuilder {
@@ -826,7 +850,6 @@ impl View for MacroCenterView<'_> {
             let popup = &mut *self.popup;
             let meta = &mut self.meta;
             let dirty = self.meta_dirty;
-            let run = self.run_button;
             let adding = if *popup == Some(TreePopup::AddActionAtEnd) {
                 TreePopup::AddActionAtEnd
             } else {
@@ -839,8 +862,6 @@ impl View for MacroCenterView<'_> {
             cx.panel_foot(Segment::Field("tree-actions"), |cx| {
                 // Scrolls sideways where the panel is too narrow.
                 cx.horizontal_scrolled(|cx| {
-                    run.show(cx, &macro_path);
-                    cx.row_separator();
                     let mut picked = false;
                     let add = cx.child_path(Segment::Field("add-action"));
                     adding.show(cx, &add, popup, |cx| {

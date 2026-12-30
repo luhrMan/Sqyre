@@ -9,7 +9,7 @@ use super::coord::{
     Edges, MonitorLook, PointGeometry, RecordedOn,
 };
 use super::drawn::Points;
-use super::image_view::{allocate_fitted, saved_image_row, ImageKind};
+use super::image_view::{allocate_fitted, paint_hover_texture, saved_image_row, ImageKind};
 use crate::view::{Rest, ViewCx};
 
 /// A place on a monitor, for the picture in the tooltip of what names it
@@ -110,10 +110,16 @@ impl Pictured {
         self.image.as_ref().filter(|_| whole)
     }
 
-    /// Its picture, no larger than `max`, and its size or place in words.
-    fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, max: egui::Vec2) {
+    /// Its picture, no larger than `max`, and where `worded` its size or
+    /// place in words.
+    fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, max: egui::Vec2, worded: bool) {
         if let Some(tex) = self.whole_image() {
-            saved_image_row(ui, rest.textures, rest.theme, tex, max);
+            let edge = ImageKind::Screen.edge();
+            if worded {
+                saved_image_row(ui, rest.textures, rest.theme, tex, max, edge);
+            } else {
+                paint_hover_texture(ui, rest.textures, rest.theme, tex, max, edge);
+            }
             return;
         }
         crate::layout::centred_row(ui, |ui| {
@@ -126,7 +132,7 @@ impl Pictured {
             let (canvas, response) = allocate_fitted(ui, size_of(shown), max);
             let look = self.look.as_ref();
             let screen = look.and_then(|look| look.picture.as_ref());
-            let (map, painter) =
+            let (map, painter, _) =
                 paint_close_up(ui, rest.textures, rest.theme, canvas, shown, *on, screen);
             if look.is_some_and(MonitorLook::under_way) {
                 // In the picture's corner, so the tooltip keeps its size.
@@ -140,7 +146,9 @@ impl Pictured {
                     if marked {
                         paint_point(&painter, rest.theme, &map, *point);
                     }
-                    ui.label(format!("{}, {}", point.0, point.1));
+                    if worded {
+                        ui.label(format!("{}, {}", point.0, point.1));
+                    }
                 }
                 Mark::Area {
                     rect, grid, cells, ..
@@ -153,10 +161,12 @@ impl Pictured {
                         boxed: marked,
                     };
                     paint_area(&painter, rest.theme, &map, &area, screen.is_some());
-                    let (left, top, right, bottom) = *rect;
-                    let across = i64::from(right) - i64::from(left);
-                    let down = i64::from(bottom) - i64::from(top);
-                    ui.label(format!("{across}×{down} px"));
+                    if worded {
+                        let (left, top, right, bottom) = *rect;
+                        let across = i64::from(right) - i64::from(left);
+                        let down = i64::from(bottom) - i64::from(top);
+                        ui.label(format!("{across}×{down} px"));
+                    }
                 }
             }
         });
@@ -208,8 +218,19 @@ impl PlacePictures {
     /// picture.
     pub(crate) fn show(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>) {
         let max = ImageKind::Screen.hover_share(ui, self.0.len());
+        self.show_each(ui, rest, max, true);
+    }
+
+    /// Show them in an action's tooltip: smaller, and without their sizes
+    /// and places in words.
+    pub(crate) fn show_small(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>) {
+        let max = ImageKind::Screen.small_hover_share(ui, self.0.len());
+        self.show_each(ui, rest, max, false);
+    }
+
+    fn show_each(&self, ui: &mut egui::Ui, rest: &mut Rest<'_>, max: egui::Vec2, worded: bool) {
         for pictured in &self.0 {
-            pictured.show(ui, rest, max);
+            pictured.show(ui, rest, max, worded);
         }
     }
 }

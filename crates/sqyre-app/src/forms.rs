@@ -3,9 +3,13 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::Action;
-use sqyre_ui::{Path, Segment};
+use sqyre_domain::{Action, EntityKind};
+use sqyre_ui::{Command, Making, NewEntity, Path, Segment, TitlePart};
 
+use crate::data::entities;
+use crate::macros;
+use crate::making::making;
+use crate::title::{self, TitleOf};
 use crate::view::macros::MacroCenterKind;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -46,9 +50,7 @@ impl SqyreApp {
         self.sync_names();
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
-        let form = ACTION_FORM
-            .iter()
-            .fold(Path::root(), |at, segment| at.child(*segment));
+        let form = Path::root().join(ACTION_FORM.iter().copied());
         let edited = self.macros.edited_action();
         let edited = edited.map(|action| Path::action(action.id));
         self.core
@@ -82,6 +84,39 @@ impl SqyreApp {
         }
     }
 
+    /// What the pickers of the form on show may make.
+    pub(crate) fn making(&self) -> Making {
+        let library = self.core.library.handle.library();
+        let (action, program) = match self.page {
+            PageKind::Data => (None, self.data.program_name(library)),
+            PageKind::Macros => (
+                self.macros.edited_action(),
+                self.macros.program_of_tags(library),
+            ),
+            PageKind::Settings => (self.settings.open_default(), None),
+        };
+        making(library, &self.gate(), action, program)
+    }
+
+    /// Make `new` and give it to its field. One that cannot be made is
+    /// reported there.
+    pub(crate) fn make(&mut self, new: NewEntity) {
+        // A run can start while the picker is open.
+        if !self.gate().may_change() {
+            return;
+        }
+        let made = match new.kind {
+            EntityKind::Macro => macros::make_for_field(&mut self.core, &new),
+            EntityKind::Program | EntityKind::Of(_) => {
+                entities::make_for_field(&mut self.core, &new)
+            }
+            // No picker offers these.
+            EntityKind::Action | EntityKind::Variable | EntityKind::Variant => None,
+        };
+        let made = made.map(|wire| (new.field, wire));
+        self.core.cx.set_made(made);
+    }
+
     /// Edit the action whose form shows; `change` says whether it did.
     pub(crate) fn edit_form_action(&mut self, change: impl FnOnce(&mut Action) -> bool) {
         if self.settings.open_default().is_some() {
@@ -89,5 +124,56 @@ impl SqyreApp {
         } else {
             self.macros.edit_action(change);
         }
+    }
+
+    /// What the page on show has selected, the outermost first.
+    pub(crate) fn titled(&self) -> Vec<TitleOf> {
+        match self.page {
+            PageKind::Macros => {
+                let selected = self.macros.selected().into_iter();
+                selected.map(TitleOf::Macro).collect()
+            }
+            PageKind::Data => {
+                let selected = self.data.selected_targets();
+                selected.map(TitleOf::Data).collect()
+            }
+            PageKind::Settings => Vec::new(),
+        }
+    }
+
+    /// The names of the title. One that does not load has nothing to rename.
+    pub(crate) fn title_parts(&self) -> Vec<TitlePart<Option<TitleOf>>> {
+        let library = self.core.library.handle.library();
+        let broken = match self.page {
+            PageKind::Macros => {
+                let name = self.macros.selected_broken();
+                name.map(|name| (EntityKind::Macro, name.as_str()))
+            }
+            PageKind::Data => {
+                let name = self.data.selected_broken();
+                name.map(|name| (EntityKind::Program, name.as_str()))
+            }
+            PageKind::Settings => None,
+        };
+        if let Some((kind, name)) = broken {
+            return vec![TitlePart {
+                id: None,
+                label: title::label(kind, name),
+                name: name.to_string(),
+                editable: false,
+            }];
+        }
+        let titled = self.titled().into_iter();
+        titled
+            .filter_map(|of| {
+                let name = of.name(library)?;
+                Some(TitlePart {
+                    id: Some(of),
+                    label: title::label(of.kind(), &name),
+                    name,
+                    editable: self.command_enabled(&of.path(), Command::Rename),
+                })
+            })
+            .collect()
     }
 }

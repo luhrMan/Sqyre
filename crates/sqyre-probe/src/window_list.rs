@@ -2,6 +2,7 @@
 
 use crate::{timed, Capability, CapabilityResult, ProbeOptions};
 use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::LogType;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_windows(
@@ -18,7 +19,12 @@ pub(crate) fn probe_windows(
         Capability::WindowsList,
         timed(|| match sqyre_capture::list_open_windows() {
             Ok(wins) => {
-                cap_log("FOCUS", "ok", &format!("list count={}", wins.len()));
+                cap_log(
+                    LogType::PermissionChecks,
+                    "FOCUS",
+                    "ok",
+                    &format!("list count={}", wins.len()),
+                );
                 CapabilityResult {
                     count: Some(wins.len()),
                     ..CapabilityResult::ok()

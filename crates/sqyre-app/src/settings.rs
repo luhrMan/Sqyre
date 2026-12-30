@@ -7,7 +7,7 @@ mod permissions;
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::Action;
+use sqyre_domain::{Action, OwnSort};
 use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Palette, Theme};
 use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
@@ -23,6 +23,7 @@ use permissions::Permissions;
 pub(crate) struct SettingsPage {
     selected: SettingsSection,
     query: String,
+    sort: OwnSort,
     /// What there is to find, for the search to suggest.
     names: Vec<String>,
     /// The sections the query finds.
@@ -40,6 +41,7 @@ impl Default for SettingsPage {
         Self {
             selected: SettingsSection::General,
             query: String::new(),
+            sort: OwnSort::default(),
             names: crate::catalog::suggestions(SettingsSection::names()),
             sections: SettingsSection::ALL.to_vec(),
             panic_capturing: false,
@@ -98,7 +100,7 @@ impl SettingsPage {
             // A filter opens the Advanced group that holds a match
             // (`lists.md`): here, the right panel.
             if self.selected.search(&self.query).finds_advanced() {
-                open_right_panel(core);
+                open_panel(core, SidePanel::Right);
             }
         } else if path.has_field("panic-save") {
             if let Some(wire) = self.panic_captured.take() {
@@ -118,8 +120,34 @@ impl SettingsPage {
     /// page asks for, so nothing in it stays hidden.
     pub(crate) fn unhide(&mut self, path: &Path) {
         if SettingsSection::ALL.iter().any(|s| s.path() == *path) {
-            self.query.clear();
-            self.filter();
+            self.clear_query();
+        }
+    }
+
+    /// Drop the settings search, so a section or field it hid can show.
+    fn clear_query(&mut self) {
+        self.query.clear();
+        self.filter();
+    }
+
+    /// Show the section that holds the problem at `path`, and the right
+    /// panel when that problem is an advanced setting.
+    pub(crate) fn reveal_problem(&mut self, core: &mut crate::core::Core, path: &Path) {
+        let Some(section) = section_holding(path) else {
+            return;
+        };
+        let key = path.first_field();
+        self.clear_query();
+        self.show(&core.platform, section);
+        let advanced = path.has_named("advanced")
+            || key.is_some_and(|key| {
+                section
+                    .specs()
+                    .iter()
+                    .any(|spec| spec.key == key && spec.advanced)
+            });
+        if advanced || self.fills_right_panel() {
+            open_panel(core, SidePanel::Right);
         }
     }
 
@@ -132,6 +160,8 @@ impl SettingsPage {
             .copied()
             .filter(|section| section.is_found(query))
             .collect();
+        self.sort
+            .sort(&mut self.sections, |section| section.label());
         if !self.sections.contains(&self.selected) {
             if let Some(first) = self.sections.first() {
                 self.selected = *first;
@@ -180,6 +210,7 @@ impl SettingsPage {
             sections: &self.sections,
             selected,
             query: &mut self.query,
+            sort: &mut self.sort,
             settings: &mut store.value,
             panic_capturing: &mut self.panic_capturing,
             panic_captured: &mut self.panic_captured,
@@ -217,10 +248,11 @@ pub(crate) fn push_panic_key(core: &Core) {
 }
 
 /// Write the diagnostic log while its setting is on; off, the
-/// environment still decides.
-pub(crate) fn sync_disk_logging(settings: &Settings) {
+/// environment still decides. The terminal shows the types that are on.
+pub(crate) fn sync_logging(settings: &Settings) {
     let on = settings.runtime.diagnostic_logging;
     sqyre_ports::diag::set_disk_logging(on.then_some(true));
+    sqyre_ports::diag::show_on_stderr(|log_type| settings.logging.shows(log_type));
 }
 
 /// The app's look, built from the persisted appearance preferences:
@@ -254,6 +286,7 @@ pub(crate) fn theme(ui: &UiSettings) -> Theme {
     };
     Theme::new(palette, base, mono, density)
         .with_mono_ui(ui.ui_font_family.effective() == sqyre_persist::UiFontFamily::Monospace)
+        .with_line_wrap(ui.line_wrap)
         .with_zoom(bounds::UI_SCALE.clamp(ui.ui_scale) as f32)
         .with_window(sqyre_theme::WindowLook {
             border: ui.window_border,
@@ -273,22 +306,49 @@ pub(crate) fn zoom(ui: &mut UiSettings, press: ZoomPress) {
     *scale = sqyre_persist::settings::bounds::UI_SCALE.clamp(to / 10.0);
 }
 
-/// Open or close a side panel.
-pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
-    let ui = &mut core.settings.value.ui;
-    let open = match side {
+/// The saved open flag of the panel at `side`.
+pub(crate) fn panel_open(ui: &mut UiSettings, side: SidePanel) -> &mut bool {
+    match side {
         SidePanel::Left => &mut ui.left_panel_open,
         SidePanel::Right => &mut ui.right_panel_open,
-    };
+    }
+}
+
+/// Open or close a side panel.
+pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
+    let open = panel_open(&mut core.settings.value.ui, side);
     *open = !*open;
     show_panels(core);
 }
 
-/// Open the right panel, if it is closed.
-pub(crate) fn open_right_panel(core: &mut Core) {
-    if !core.settings.value.ui.right_panel_open {
-        toggle_panel(core, SidePanel::Right);
+/// Open a side panel, if it is closed.
+pub(crate) fn open_panel(core: &mut Core, side: SidePanel) {
+    if !*panel_open(&mut core.settings.value.ui, side) {
+        toggle_panel(core, side);
     }
+}
+
+/// The settings section that holds the problem at `path`.
+pub(crate) fn section_holding(path: &Path) -> Option<SettingsSection> {
+    let named = path
+        .segments()
+        .iter()
+        .rev()
+        .find_map(|segment| match segment {
+            Segment::Named(name) => SettingsSection::from_path_name(name),
+            _ => None,
+        });
+    named.or_else(|| {
+        let key = path.first_field()?;
+        match key {
+            "reload" => Some(SettingsSection::Data),
+            "panic-save" | "panic-off" | "panic_key" => Some(SettingsSection::General),
+            key => SettingsSection::ALL
+                .iter()
+                .copied()
+                .find(|section| section.specs().iter().any(|spec| spec.key == key)),
+        }
+    })
 }
 
 /// Show the side panels the settings have open.
@@ -321,13 +381,14 @@ pub(crate) fn sync_problems(core: &mut Core) {
         .unusable_rows()
         .iter()
         .filter_map(|row| {
-            let (key, inner) = row.keys.split_first()?;
+            let key = row.keys.first()?;
             let section = match row.group {
                 "runtime" => SettingsSection::General,
                 "ui" => SettingsSection::Appearance,
                 "overlay" => SettingsSection::Overlay,
                 "sound" => SettingsSection::Sound,
                 "data" => SettingsSection::Data,
+                "logging" => SettingsSection::Logging,
                 _ => return None,
             };
             let spec = section.specs().iter().find(|spec| spec.key == *key);
@@ -336,11 +397,7 @@ pub(crate) fn sync_problems(core: &mut Core) {
             // The walk's path: a segment per key. The panic key, which has
             // no spec, is at its own.
             let panel = Path::named("page").child(Segment::Named(panel));
-            let path = inner
-                .iter()
-                .fold(panel.child(Segment::Field(key)), |path, key| {
-                    path.child(Segment::Field(key))
-                });
+            let path = panel.join(row.keys.iter().map(|key| Segment::Field(key)));
             Some((path, row.message.clone()))
         })
         .collect();

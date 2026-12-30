@@ -45,28 +45,28 @@ fn in_foot(harness: &sqyre_ui::test::Harness<SqyreApp>, label: &str) -> [f32; 4]
     rects.max_by(|a, b| a[1].total_cmp(&b[1])).expect(label)
 }
 
-/// The tree's toolbar reads Run, a line, Add action and Record at its left
-/// end, and Delays, Hotkey and Tags at its right (`shell.md`). In a panel
-/// too narrow for them all it stays one row, whose end scrolls into view.
+/// The tree's toolbar reads Add action and Record at its left end, and
+/// Delays, Hotkey and Tags at its right (`shell.md`). In a panel too narrow for
+/// them all it stays one row, whose end scrolls into view.
 #[test]
 fn the_tree_toolbar_has_its_buttons_in_order() {
     let (app, _dir, _, _) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    let order = ["Run", "Add action", "Record", "Delays", "Hotkey", "Tags"];
+    crate::test_support::use_middle(&mut harness);
+    let order = ["Add action", "Record", "Delays", "Hotkey", "Tags"];
     let rects = order.map(|label| in_foot(&harness, label));
     for pair in rects.windows(2) {
         assert!(pair[0][2] <= pair[1][0], "in order: {rects:?}");
         assert!((pair[0][1] - pair[1][1]).abs() < 1.0, "one row: {rects:?}");
     }
     let gap = |a: usize, b: usize| rects[b][0] - rects[a][2];
-    assert!(gap(2, 3) > 100.0, "the settings stand apart: {rects:?}");
-    assert!(gap(0, 1) > gap(1, 2), "a line after Run: {rects:?}");
+    assert!(gap(1, 2) > 100.0, "the settings stand apart: {rects:?}");
+    crate::test_support::show_right(&mut harness);
     let form = harness.label_rect("Save action").expect("the form");
-    let end = form[0] - rects[5][2];
     assert!(
-        (0.0..40.0).contains(&end),
-        "at the panel's right end: {end}"
+        form[0] > 600.0,
+        "the form stands over the middle, at the right: {form:?}"
     );
     assert!(!harness.has_label("Paste"), "Paste is in the tree's menus");
 
@@ -74,15 +74,15 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1346.0, 640.0]);
     harness.set_pixels_per_point(1.25);
     harness.run_steps(6);
+    crate::test_support::use_middle(&mut harness);
     let rects = order.map(|label| in_foot(&harness, label));
-    let gap = rects[3][0] - rects[2][2];
+    let gap = rects[2][0] - rects[1][2];
     assert!(gap > 100.0, "the settings still stand apart: {rects:?}");
-    let run = rects[0];
+    let first = rects[0];
     let toolbar_bars: Vec<_> = harness
-        .scrollbar_rects()
+        .sideways_scrollbar_rects()
         .into_iter()
-        .filter(|bar| bar[2] - bar[0] > bar[3] - bar[1])
-        .filter(|bar| bar[1] < run[3] && run[1] < bar[3])
+        .filter(|bar| bar[1] < first[3] && first[1] < bar[3])
         .collect();
     assert!(
         toolbar_bars.is_empty(),
@@ -91,19 +91,19 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     harness.audit_shot("tree-toolbar-fitting-ppp125");
 
     let (app, _dir, _, _) = app_with_macro();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [360.0, 800.0]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [100.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     let rects = order.map(|label| in_foot(&harness, label));
     for pair in rects.windows(2) {
         assert!(pair[0][2] <= pair[1][0], "none on another: {rects:?}");
         assert!((pair[0][1] - pair[1][1]).abs() < 1.0, "one row: {rects:?}");
     }
-    let run = rects[0];
+    let first = rects[0];
     let toolbar_bars: Vec<_> = harness
-        .scrollbar_rects()
+        .sideways_scrollbar_rects()
         .into_iter()
-        .filter(|bar| bar[2] - bar[0] > bar[3] - bar[1])
-        .filter(|bar| bar[1] >= run[1])
+        .filter(|bar| bar[1] >= first[1])
         .collect();
     assert!(
         !toolbar_bars.is_empty(),
@@ -126,9 +126,11 @@ fn the_tree_toolbar_opens_one_popup_at_a_time_and_saves() {
     let (app, _dir, macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
+    crate::test_support::show_right(&mut harness);
     for (button, inside) in [
         ("Add action", "Mouse Move"),
-        ("Hotkey", "Record Hotkey"),
+        ("Hotkey", "Save macro"),
         ("Tags", "Save macro"),
         ("Delays", "Increase Global delay"),
     ] {
@@ -272,6 +274,7 @@ fn a_tree_popup_takes_the_shortcuts_and_enter() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.click_label("Increase Tolerance");
     harness.run_steps(2);
     harness.click_button_label("Delays");

@@ -22,6 +22,7 @@ use crate::host_press::overlay_press_kind;
 use crate::overlay_windows::{OverlayWindowError, OverlayWindows};
 use crate::raster::{self, ButtonPaint};
 use parking_lot::{Condvar, Mutex};
+use sqyre_domain::LogType;
 use sqyre_domain::{kind, EntityName, NameKey};
 use sqyre_ports::diag::{event_log, note};
 use sqyre_ports::WindowFocuser;
@@ -161,7 +162,10 @@ impl AndroidButtonHost {
             }) {
             Ok(join) => join,
             Err(e) => {
-                note(&format!("overlay-android: host failed to start: {e}"));
+                note(
+                    LogType::OverlayButtons.failed(),
+                    &format!("overlay-android: host failed to start: {e}"),
+                );
                 windows_err.clear_input_handlers();
                 return None;
             }
@@ -243,15 +247,25 @@ fn install_input_handlers(
         let running = running_click.lock().clone();
         match classify_tap(&running, &name, press_stops.load(Ordering::Relaxed)) {
             TapDecision::Stop => {
-                note(&format!("overlay-android: press-stop id={id} name={name}"));
+                note(
+                    LogType::OverlayButtons,
+                    &format!("overlay-android: press-stop id={id} name={name}"),
+                );
                 stop_raiser();
             }
             TapDecision::Ignore => {
-                note(&format!("overlay-android: press-busy-ignore name={name}"));
+                note(
+                    LogType::OverlayButtons,
+                    &format!("overlay-android: press-busy-ignore name={name}"),
+                );
             }
             TapDecision::Fire => {
-                note(&format!("overlay-android: click id={id} macro={name}"));
+                note(
+                    LogType::OverlayButtons,
+                    &format!("overlay-android: click id={id} macro={name}"),
+                );
                 event_log(
+                    LogType::OverlayButtons,
                     "SQYRE_OVERLAY",
                     &[("click", "press"), ("id", id), ("name", name.as_str())],
                 );
@@ -271,7 +285,10 @@ fn install_input_handlers(
             }
         }
         on_move(id, x, y);
-        note(&format!("overlay-android: move id={id} x={x} y={y}"));
+        note(
+            LogType::OverlayMoving,
+            &format!("overlay-android: move id={id} x={x} y={y}"),
+        );
     });
 
     let on_context = Arc::clone(&services.on_context);
@@ -280,18 +297,25 @@ fn install_input_handlers(
         match action {
             "open_settings" | "disable" => {}
             other => {
-                note(&format!(
-                    "overlay-android: unknown context action={other} id={id}"
-                ));
+                note(
+                    LogType::OverlayButtons,
+                    &format!("overlay-android: unknown context action={other} id={id}"),
+                );
                 return;
             }
         }
-        note(&format!("overlay-android: context id={id} action={action}"));
+        note(
+            LogType::OverlayButtons,
+            &format!("overlay-android: context id={id} action={action}"),
+        );
         on_context(id, action);
         // Bring the shell forward so the app can drain (the activity
         // pauses when another app is in front).
         if let Err(e) = windows_ctx.show_shell() {
-            note(&format!("overlay-android: show_shell failed: {e}"));
+            note(
+                LogType::OverlayButtons.failed(),
+                &format!("overlay-android: show_shell failed: {e}"),
+            );
         }
     });
 
@@ -306,7 +330,10 @@ fn host_loop(
     omit: Arc<OmitState>,
     stop: Arc<AtomicBool>,
 ) {
-    note("overlay: using android accessibility button host");
+    note(
+        LogType::OverlayButtons,
+        "overlay: using android accessibility button host",
+    );
     let mut applied: HashMap<String, Applied> = HashMap::new();
     let mut phases: HashMap<String, f32> = HashMap::new();
     let mut logged_off = false;
@@ -334,9 +361,15 @@ fn host_loop(
     }
     applied.clear();
     if let Err(e) = services.windows.clear() {
-        note(&format!("overlay-android: clear on stop: {e}"));
+        note(
+            LogType::OverlayButtons.failed(),
+            &format!("overlay-android: clear on stop: {e}"),
+        );
     }
-    note("overlay: android button host stopped");
+    note(
+        LogType::OverlayButtons,
+        "overlay: android button host stopped",
+    );
 }
 
 fn request_capture_omit(omit: &OmitState, windows: &OverlayWindows, want: bool) {
@@ -379,7 +412,10 @@ fn sync_capture_omit(
     drop(gate);
     if want {
         if let Err(e) = windows.clear() {
-            note(&format!("overlay-android: capture omit clear: {e}"));
+            note(
+                LogType::OverlayButtons.failed(),
+                &format!("overlay-android: capture omit clear: {e}"),
+            );
         }
         applied.clear();
         phases.clear();
@@ -483,11 +519,17 @@ fn reconcile(
             }
             Err(OverlayWindowError::AccessibilityOff) => {
                 if !*logged_off {
-                    note("overlay-android: accessibility service is off; buttons hidden");
+                    note(
+                        LogType::OverlayButtons,
+                        "overlay-android: accessibility service is off; buttons hidden",
+                    );
                     *logged_off = true;
                 }
             }
-            Err(e) => note(&format!("overlay-android: upsert {} failed: {e}", spec.id)),
+            Err(e) => note(
+                LogType::OverlayButtons.failed(),
+                &format!("overlay-android: upsert {} failed: {e}", spec.id),
+            ),
         }
     }
     let stale: Vec<String> = applied
@@ -499,7 +541,10 @@ fn reconcile(
         applied.remove(&id);
         phases.remove(&id);
         if let Err(e) = services.windows.remove(&id) {
-            note(&format!("overlay-android: remove {id} failed: {e}"));
+            note(
+                LogType::OverlayButtons.failed(),
+                &format!("overlay-android: remove {id} failed: {e}"),
+            );
         }
     }
     any_busy

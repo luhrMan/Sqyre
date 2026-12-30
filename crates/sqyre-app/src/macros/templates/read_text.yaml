@@ -1,0 +1,26 @@
+name: Read Text to Clipboard
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Sqyre reads the text it sees there, even in a picture, and copies it.
+    questions:
+    - label: Where is the text?
+      variablename: where
+      kind: searcharea
+  - type: ocr
+    name: Read the text
+    searcharea: '{where}'
+    outputvariable: text
+    subactions:
+    - type: savevariable
+      variablename: text
+      destination: clipboard
+variables:
+  text:
+    type: text
+    description: What was read. Paste it anywhere after the run.
+  where:
+    type: text
+    description: The search area the Prompt asks for.

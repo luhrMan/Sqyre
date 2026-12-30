@@ -1,0 +1,36 @@
+name: Click When a Color Appears
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Sqyre watches part of the screen for a minute and clicks the color once it shows.
+    questions:
+    - label: Where should I look?
+      variablename: where
+      kind: searcharea
+    - label: Which color? Type its code, such as 2ECC40 for a green button.
+      variablename: color
+  - type: findpixel
+    name: Wait for the color
+    targetcolor: '{color}'
+    colortolerance: 5
+    searcharea: '{where}'
+    repeatmode: waituntilfound
+    waittilfoundseconds: 60
+    outputxvariable: foundX
+    outputyvariable: foundY
+    subactions:
+    - type: move
+      point: General~Image Search Reference
+    - type: press
+      button: left
+    - type: loopjump
+      mode: break
+variables:
+  color:
+    type: text
+    description: The color to wait for. Find Pixel can also pick one from the screen.
+  where:
+    type: text
+    description: The search area the Prompt asks for.

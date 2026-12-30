@@ -1,0 +1,48 @@
+name: Fill In a List Row by Row
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Answer, confirm, then click the first cell of a spreadsheet and press F8. Sqyre types a short sample list.
+    questions:
+    - label: Which row should I start at? 1 is the first.
+      variablename: first
+  - type: wait
+    waitmode: continuekey
+    message: Click the first cell, then press F8
+    continuekey: [f8]
+  - type: foreachrow
+    name: Each line of the list
+    startrow: '{first}'
+    sources:
+    - source: |-
+        Apples
+        Bread
+        Milk
+      outputvar: product
+    - source: |-
+        6
+        1
+        2
+      outputvar: amount
+    subactions:
+    - type: type
+      text: '{product}'
+    - type: press
+      key: tab
+    - type: type
+      text: '{amount}'
+    - type: press
+      key: enter
+variables:
+  amount:
+    type: text
+    description: The second column's line for this row.
+  first:
+    type: number
+    initialvalue: '1'
+    description: The row to start at, to go on where you left off.
+  product:
+    type: text
+    description: The first column's line for this row.

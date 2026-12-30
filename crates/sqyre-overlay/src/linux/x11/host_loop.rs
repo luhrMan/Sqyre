@@ -7,6 +7,7 @@ use super::visibility::{
 use super::*;
 use crate::host::blending_visual;
 use crate::host_core::{apply_hub_fan_cmd, tick_hub_fan, HostCore};
+use sqyre_domain::LogType;
 
 pub(super) fn host_loop(
     cmd_rx: Receiver<HostCmd>,
@@ -16,7 +17,10 @@ pub(super) fn host_loop(
     monitors: Arc<dyn MonitorLayout>,
 ) {
     let Ok(x_display) = XDisplay::open() else {
-        note("overlay-x11: XOpenDisplay failed");
+        note(
+            LogType::OverlayButtons.failed(),
+            "overlay-x11: XOpenDisplay failed",
+        );
         return;
     };
     // Separate Display for pointer samples — never issue ConfigureWindow on it.
@@ -31,7 +35,10 @@ pub(super) fn host_loop(
     // SAFETY: `display` is open and `root` belongs to it; valuemask 0 means `values` is unread.
     let gc = unsafe { XCreateGC(display, root, 0, std::ptr::null_mut()) };
     if gc.is_null() {
-        note("overlay-x11: XCreateGC failed");
+        note(
+            LogType::OverlayButtons.failed(),
+            "overlay-x11: XCreateGC failed",
+        );
         return;
     }
     // SAFETY: `display` non-null; fd is valid for poll until XCloseDisplay.
@@ -95,11 +102,12 @@ pub(super) fn host_loop(
         passthrough_hover: None,
     };
 
-    note(&format!(
+    note(LogType::OverlayButtons, &format!(
         "overlay-x11: host thread started (override-redirect buttons; ptr_conn={}; hit_input=shape; click_through=off)",
         ptr_conn,
     ));
     event_log(
+        LogType::OverlayButtons,
         "SQYRE_OVERLAY",
         &[
             ("hit_input", "shape"),
@@ -133,7 +141,10 @@ pub(super) fn host_loop(
                 Ok(HostCmd::SetRelocateKeepAbove(enabled)) => {
                     if state.relocate_keep_above != enabled {
                         state.relocate_keep_above = enabled;
-                        note(&format!("overlay-x11: relocate_keep_above={enabled}"));
+                        note(
+                            LogType::OverlayMoving,
+                            &format!("overlay-x11: relocate_keep_above={enabled}"),
+                        );
                         if enabled && state.core.relocate && state.drag.is_none() {
                             raise_all_hits(&state);
                             last_relocate_raise = Instant::now();
@@ -145,7 +156,10 @@ pub(super) fn host_loop(
                 }
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
                     if state.core.set_hub_fan_dismiss(enabled) {
-                        note(&format!("overlay-x11: hub_fan_dismiss={enabled}"));
+                        note(
+                            LogType::OverlayButtons,
+                            &format!("overlay-x11: hub_fan_dismiss={enabled}"),
+                        );
                     }
                 }
                 Ok(HostCmd::SetHubFan { expanded, snap }) => {
@@ -200,7 +214,10 @@ pub(super) fn host_loop(
             }
             flush_relocate_visual(&mut state);
             if release {
-                note("overlay-x11: relocate-release (poll)");
+                note(
+                    LogType::OverlayMoving,
+                    "overlay-x11: relocate-release (poll)",
+                );
                 mark_site("overlay-x11:relocate-release-poll");
                 commit_drag(&mut state);
             }
@@ -357,7 +374,7 @@ pub(super) fn host_loop(
     unsafe {
         x_free_gc(state.display.as_ptr(), state.gc);
     }
-    note("overlay-x11: host thread stopped");
+    note(LogType::OverlayButtons, "overlay-x11: host thread stopped");
 }
 
 /// A press held this long with the button already up lost its release.
@@ -380,10 +397,13 @@ fn note_lost_release(state: &HostState, ptr: Option<(i32, i32, bool)>, noted: &m
     if held < RELEASE_LOST_AFTER || !up || noted.as_deref() == Some(id) {
         return;
     }
-    note(&format!(
-        "overlay-x11: release lost id={id} held_ms={}",
-        held.as_millis()
-    ));
+    note(
+        LogType::OverlayButtons,
+        &format!(
+            "overlay-x11: release lost id={id} held_ms={}",
+            held.as_millis()
+        ),
+    );
     mark_site(&format!("overlay-x11:release-lost:{id}"));
     *noted = Some(id.to_string());
 }

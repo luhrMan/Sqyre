@@ -1,11 +1,11 @@
 //! Tests of the Settings page: its sections and search, saving settings when they
 
-use sqyre_domain::NameKey;
+use sqyre_domain::{ListSort, NameKey, OwnSort};
 use sqyre_persist::DataDir;
-use sqyre_ui::{App, Intent, Path, Segment, SortDir};
+use sqyre_ui::{App, Intent, Path, Segment};
 
 use super::theme;
-use crate::test_support::{fixture_app, macros_view, saved_settings};
+use crate::test_support::{fixture_app, macros_view, saved_settings, settings_view};
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -17,8 +17,9 @@ fn settings_save_only_when_they_change() {
     app.apply(vec![]);
     app.apply(vec![]);
     assert!(!file.exists(), "an unchanged settings writes nothing");
-    *macros_view(&mut app).list.sort = SortDir::Descending;
-    app.apply(vec![]);
+    *macros_view(&mut app).list.sort = ListSort::Descending;
+    let search = Path::root().child(Segment::Field("search"));
+    app.apply(vec![Intent::Edited(search)]);
     app.core.settings.file().write_now();
     let text = std::fs::read_to_string(&file).expect("settings saved");
     assert!(text.contains("macro_sort: descending"), "{text}");
@@ -118,6 +119,20 @@ fn unknown_panic_key_row_says_so() {
         harness.has_label_contains("Unknown key \"nonsensekey\""),
         "the panic key row shows why it cannot be used"
     );
+    // From another section, and another page, the status line goes to it.
+    for from in ["Sound", "Macros"] {
+        harness.click_label(from);
+        harness.run_steps(2);
+        let status = harness.rects_containing("problem(s): ");
+        let status = status.first().expect("the status line names it");
+        harness.click_at([status[0] + 20.0, (status[1] + status[3]) / 2.0]);
+        harness.run_steps(3);
+        assert_eq!(harness.state().page, PageKind::Settings, "{from}");
+        assert!(
+            harness.has_label("Record key"),
+            "{from}: the panic key shows"
+        );
+    }
 }
 
 /// The Settings page: sections left, basic centre, advanced
@@ -133,10 +148,12 @@ fn settings_page_edits_live_and_saves_when_settled() {
     for label in ["General", "Appearance", "Overlay", "Sound", "Data"] {
         assert!(harness.has_label(label), "section {label} in nav");
     }
+    crate::test_support::hide_left(&mut harness);
     assert!(
         !harness.rects_containing("Release held inputs").is_empty(),
         "basic field in the centre"
     );
+    crate::test_support::show_right(&mut harness);
     assert!(
         !harness.rects_containing("Restore last macro").is_empty(),
         "advanced field on the right"
@@ -236,6 +253,7 @@ fn settings_search_and_reload() {
     harness.run_steps(2);
     assert!(harness.has_label("Data"), "backup finds Data");
     assert!(!harness.has_label("Appearance"), "others filtered out");
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Data");
     harness.run_steps(2);
     assert_eq!(
@@ -324,6 +342,7 @@ fn settings_search_hides_the_settings_it_does_not_find() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     let labelled = |section: SettingsSection, key: &str| {
         let mut specs = section.specs().iter();
         specs.find(|spec| spec.key == key).expect(key).label
@@ -354,8 +373,10 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         ("changelog", Data, &[running], &["Back up now"]),
     ];
     for (query, section, shown, hidden) in cases {
+        crate::test_support::show_left(&mut harness);
         harness.type_into_label("Search settings", query);
         harness.run_steps(2);
+        crate::test_support::show_left(&mut harness);
         harness.click_label(section.label());
         harness.run_steps(2);
         for label in shown {
@@ -364,6 +385,7 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         for label in hidden {
             assert!(harness.label_rects(label).is_empty(), "{query}: {label}");
         }
+        crate::test_support::show_left(&mut harness);
         harness.click_label("Clear search");
         harness.run_steps(2);
     }
@@ -408,6 +430,7 @@ fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
     harness.run_steps(2);
     harness.click_label("Settings");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.type_into_label("Search settings", "advanced");
     harness.run_steps(2);
     let shown = harness.state().settings.sections.clone();
@@ -418,6 +441,7 @@ fn arrows_start_at_the_ends_when_the_search_hides_the_section() {
     ] {
         harness.state_mut().settings.selected = SettingsSection::Sound;
         harness.run_steps(1);
+        crate::test_support::show_left(&mut harness);
         harness.focus_label(shown[0].label());
         harness.run_steps(1);
         harness.press_test_key(key);
@@ -459,6 +483,7 @@ fn the_look_follows_the_appearance_settings() {
     ui.action_colors.detection = "nonsense".into();
     ui.ui_font_family = sqyre_persist::Retained::Known(sqyre_persist::UiFontFamily::Monospace);
     ui.window_decorations = false;
+    ui.line_wrap = false;
     ui.ui_scale = 99.0;
     let look = theme(&app.core.settings.value.ui);
     let (fills, before) = (
@@ -468,6 +493,7 @@ fn the_look_follows_the_appearance_settings() {
     assert_eq!(fills.wait, sqyre_theme::Color::rgb(16, 32, 48));
     assert_eq!(fills.detection, before.detection);
     assert!(look.mono_ui() && !usual.mono_ui());
+    assert!(usual.line_wrap() && !look.line_wrap());
     assert!(look.window().border && !look.window().decorations);
     assert_eq!((usual.zoom(), look.zoom()), (1.0, 2.5));
     app.core.settings.value.ui.window_border = false;
@@ -563,8 +589,54 @@ fn every_setting_has_its_own_icon() {
         ("Overlay", sqyre_persist::OverlaySettings::FIELDS),
         ("Sound", sqyre_persist::SoundSettings::FIELDS),
         ("Data", sqyre_persist::DataSettings::FIELDS),
+        ("Logging", sqyre_persist::LoggingSettings::FIELDS),
         ("Match Check", crate::data::tools::MatchSettings::FIELDS),
     ] {
         sqyre_ui::test::assert_field_icons(form, fields);
     }
+}
+
+#[test]
+fn the_settings_sections_sort() {
+    let (mut app, _dir) = fixture_app();
+    app.apply(vec![Intent::Select(PageKind::Settings.path())]);
+    let mut sorted = |sort| {
+        *settings_view(&mut app).sort = sort;
+        let search = Path::root().child(Segment::Field("search"));
+        app.apply(vec![Intent::Edited(search)]);
+        settings_view(&mut app).sections.to_vec()
+    };
+    let mut labels: Vec<_> = SettingsSection::ALL.iter().map(|s| s.label()).collect();
+    labels.sort_unstable();
+    labels.reverse();
+    let shown: Vec<_> = sorted(OwnSort::Descending)
+        .iter()
+        .map(|section| section.label())
+        .collect();
+    assert_eq!(shown, labels);
+    assert_eq!(sorted(OwnSort::Own), SettingsSection::ALL);
+}
+
+/// The terminal shows the log types that are ticked
+/// (settings-preferences.md). What it shows is one state for the whole
+/// process, so this reads the setting it follows.
+#[test]
+fn a_log_type_ticked_in_settings_shows_in_the_terminal() {
+    use sqyre_domain::LogType;
+    let (app, _dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 1000.0]);
+    harness.run_steps(2);
+    let shows = |harness: &sqyre_ui::test::Harness<SqyreApp>, log_type| {
+        let settings = &harness.state().core.settings.value;
+        settings.logging.shows(log_type)
+    };
+    assert!(!shows(&harness, LogType::ModifierKeys));
+    harness.click_label("Settings");
+    harness.run_steps(2);
+    harness.click_label("Logging");
+    harness.run_steps(2);
+    harness.click_checkbox_label("Modifier keys");
+    harness.run_steps(2);
+    assert!(shows(&harness, LogType::ModifierKeys));
+    assert!(!shows(&harness, LogType::InputFrames));
 }

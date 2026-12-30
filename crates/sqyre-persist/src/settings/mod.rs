@@ -12,12 +12,14 @@
 
 pub mod bounds;
 mod data;
+mod logging;
 mod overlay;
 mod runtime;
 mod sound;
 mod ui;
 
 pub use data::DataSettings;
+pub use logging::LoggingSettings;
 pub use overlay::{default_quick_access_hub_button, repair_quick_access_hub, OverlaySettings};
 pub use runtime::RuntimeSettings;
 pub use sound::SoundSettings;
@@ -26,7 +28,7 @@ pub use ui::{ActionColorPrefs, UiSettings};
 use serde::{Deserialize, Serialize};
 use sqyre_domain::{
     string_enum, CatalogItemSort, Choice, FieldKind, FieldMut, FieldRef, FieldType, HotkeyTrigger,
-    Key, Visit, WireEnum,
+    Key, ListSort, Visit, WireEnum,
 };
 
 fn io_error(path: std::path::PathBuf, error: crate::PersistError) -> SettingsError {
@@ -141,6 +143,7 @@ nested_field_type!(UiSettings);
 nested_field_type!(OverlaySettings);
 nested_field_type!(SoundSettings);
 nested_field_type!(DataSettings);
+nested_field_type!(LoggingSettings);
 nested_field_type!(ActionColorPrefs);
 
 /// All preferences, one group per concern.
@@ -157,6 +160,8 @@ pub struct Settings {
     pub sound: SoundSettings,
     /// Backup, update-check and session preferences.
     pub data: DataSettings,
+    /// The log types the terminal shows.
+    pub logging: LoggingSettings,
 }
 
 impl sqyre_domain::Unused for Settings {}
@@ -309,6 +314,17 @@ impl<E: RetainedChoice> Retained<E> {
             Self::Unknown(_) => E::default(),
         }
     }
+
+    /// Store `value`, unless it is acted on already: an unknown word then
+    /// stays as written.
+    pub fn keep(&mut self, value: E)
+    where
+        E: PartialEq,
+    {
+        if self.effective() != value {
+            *self = Self::Known(value);
+        }
+    }
 }
 
 impl<E: RetainedChoice> Serialize for Retained<E> {
@@ -450,24 +466,23 @@ string_enum! {
     }
 }
 
-string_enum! {
-    /// A list's name order.
-    #[derive(Default)]
-    pub enum ListSort {
-        /// A–Z by name key.
-        #[default]
-        Ascending = "ascending" => "A to Z",
-        /// Z–A by name key.
-        Descending = "descending" => "Z to A",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn data_dir(dir: &tempfile::TempDir) -> crate::DataDir {
         crate::DataDir::at(dir.path().join("data"))
+    }
+
+    #[test]
+    fn keeping_the_value_acted_on_leaves_an_unknown_word() {
+        use sqyre_domain::ListSort;
+        let unknown = Retained::Unknown("sideways".to_string());
+        let mut sort = unknown.clone();
+        sort.keep(ListSort::default());
+        assert_eq!(sort, unknown);
+        sort.keep(ListSort::Descending);
+        assert_eq!(sort, Retained::Known(ListSort::Descending));
     }
 
     #[test]

@@ -4,6 +4,7 @@
 use super::layer_surface::{attach_argb_pixels, output_desktop_rect, LayerShellConn, OutputGeom};
 use crate::marks::{alpha, premultiplied_stroke, Marks};
 use crate::CaptureError;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::event_log;
 use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::DesktopRect;
@@ -88,6 +89,7 @@ impl Marks for LayerMarks {
 
     fn log_open(&self) {
         event_log(
+            LogType::DesktopMarks,
             "SQYRE_OUTLINE",
             &[
                 ("input", "passthrough"),

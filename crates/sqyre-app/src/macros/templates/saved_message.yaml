@@ -1,0 +1,25 @@
+name: Type a Saved Message
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Answer, confirm, then click where the message should go and press F8.
+    questions:
+    - label: Who is the message for?
+      variablename: person
+  - type: wait
+    waitmode: continuekey
+    message: Click where the message should go, then press F8
+    continuekey: [f8]
+  - type: type
+    text: Hello {person}, {message}
+    delayms: 10
+variables:
+  message:
+    type: text
+    initialvalue: thank you for your message. I will get back to you soon.
+    description: The words that stay the same each time. Change them to your own.
+  person:
+    type: text
+    description: The name the Prompt asks for.

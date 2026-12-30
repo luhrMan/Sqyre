@@ -1,0 +1,39 @@
+name: Find an Item and Click It
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: prompt
+    message: Sqyre looks for a picture on the screen and clicks it. No items to pick yet? Cancel, then make one in the Data Editor.
+    questions:
+    - label: Which items should I look for?
+      variablename: items
+      kind: item
+    - label: Where should I look?
+      variablename: where
+      kind: searcharea
+  - type: imagesearch
+    name: Look for the items
+    targets:
+    - '{items}'
+    tolerance: 0.95
+    searcharea: '{where}'
+    repeatmode: waituntilfound
+    waittilfoundseconds: 10
+    outputxvariable: foundX
+    outputyvariable: foundY
+    subactions:
+    - type: move
+      point: General~Image Search Reference
+      smooth: true
+    - type: press
+      button: left
+    - type: wait
+      time: 200
+variables:
+  items:
+    type: text
+    description: The items the Prompt asks for, such as the loot in a bag.
+  where:
+    type: text
+    description: The search area the Prompt asks for.

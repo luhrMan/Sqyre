@@ -7,13 +7,12 @@ use sqyre_ui::{Command, Path};
 use super::{MacroPage, Shown};
 use crate::gate::Gate;
 use crate::view::macros::{
-    broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView, RunButton,
+    broken_path, MacroCenterKind, MacroCenterView, MacroPageView, RightFormView,
 };
 
 /// The selected macro, and what can be done to it now.
 pub(crate) struct Selected {
     pub(crate) path: Option<Path>,
-    can_run: bool,
     /// One that does not load: its name and why.
     broken: Option<(String, String)>,
     broken_delete_enabled: bool,
@@ -42,7 +41,6 @@ impl MacroPage {
             Some((name.as_str().to_string(), found.error().to_string()))
         });
         Selected {
-            can_run: self.selected_can_run(),
             broken_delete_enabled: broken.is_some()
                 && path.is_none()
                 && may(&broken_path(), Command::Delete),
@@ -56,7 +54,6 @@ impl<'a> Shown<'a> {
     pub(crate) fn into_page(self, around: Around<'_>) -> MacroPageView<'a> {
         let Selected {
             path,
-            can_run,
             broken,
             broken_delete_enabled,
         } = around.selected;
@@ -67,10 +64,6 @@ impl<'a> Shown<'a> {
                 selected_rows: self.selected_rows,
                 run: around.run,
                 macro_path: path.unwrap_or_default(),
-                run_button: RunButton {
-                    running: around.gate.running,
-                    can_run,
-                },
                 may_change: around.gate.may_change(),
                 undo: around.undo,
                 confirm_delete: around.confirm_delete,

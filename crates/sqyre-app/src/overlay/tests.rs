@@ -236,8 +236,10 @@ fn hub_button_can_be_disabled() {
     harness.run_steps(2);
     harness.click_label("Data Editor");
     harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("General");
     harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("Quick Access Hub");
@@ -288,10 +290,12 @@ fn a_new_buttons_advanced_counts_against_the_settings_look() {
     overlay.default_gate_interval_ms = 900;
     app.apply(vec![]);
     let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     harness.click_checkbox_label("Show when found");
     harness.run_steps(3);
     assert!(
@@ -325,10 +329,12 @@ fn the_previewed_button_follows_its_form() {
     tagged_macro(&mut app, "Farm", &[]);
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Overlay Buttons");
     harness.run_steps(2);
     harness.click_label("New overlay buttons");
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     let in_form = |harness: &Harness| match harness.state().data.edited() {
         Some(DataDraft::OverlayButton(open)) => open.draft.value.clone(),
         _other => panic!("the button's form is open"),

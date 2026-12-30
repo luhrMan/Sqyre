@@ -92,7 +92,8 @@ Macros, images, masks, and data tables live under **`~/.sqyre/`** (user home on 
 
 1. Download the Linux binary / AppImage / Flatpak, or Windows `sqyre.exe`.
 2. Run the binary.
-3. Create a macro — the root is always a **loop** — add actions from the picker or command palette, then **Run** from the action tree's toolbar, a hotkey, or an overlay button.
+3. New to Sqyre? Click the book above the macro list and pick a **template**: a ready-made macro that asks for what it needs when you run it.
+4. Create a macro — the root is always a **loop** — add actions from the picker or command palette, then **Run** from the toolbar at the top, a hotkey, or an overlay button.
 
 **Developers** — open the repo in the **dev container** (Rust and X11 link deps are preinstalled), then:
 
@@ -171,6 +172,7 @@ Most options are edited under **Settings** in the app. Notable areas:
 | Sound | Sound cues and volume |
 | Permissions | What Sqyre may see, control and listen to; portal grants on Wayland |
 | Data | Scheduled zip backups and how many to keep, restore, update checks, start on login |
+| Logging | Which types of log messages the terminal shows |
 
 ### Environment variables
 
@@ -192,7 +194,7 @@ The ocrs ONNX models are embedded into the binary at compile time (`include_byte
 2. Create a macro — the root is always a **loop**.
 3. Add child actions from the picker or **Ctrl+K**.
 4. Select an action to edit it in the right panel (coordinates, keys, templates, OCR regions, variables), picking reusable points, search areas, and images from entity pickers.
-5. Run from the action tree's toolbar, a **hotkey**, an **overlay button**, or after **recording** a sequence.
+5. Run from the toolbar at the top, a **hotkey**, an **overlay button**, or after **recording** a sequence.
 
 ### Control flow
 

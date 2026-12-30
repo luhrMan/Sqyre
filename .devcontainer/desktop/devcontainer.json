@@ -26,11 +26,13 @@
   },
   "containerEnv": {
     "CARGO_HOME": "/home/vscode/.cargo",
+    "PATH": "/home/vscode/.cargo/bin:/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "RUSTUP_HOME": "/usr/local/rustup",
     "RUSTC_WRAPPER": "/usr/local/bin/sccache",
     "SCCACHE_DIR": "/sccache",
     "SCCACHE_CACHE_SIZE": "20G",
     "SCCACHE_CACHE_PROC_MACROS": "1",
+    "SCCACHE_BASEDIRS_GIT_ROOT": "1",
     "LOCAL_WORKSPACE_FOLDER": "${localWorkspaceFolder}",
     "AGENT_LOGS": "/claude-projects",
     "HOST_DISPLAY": "${localEnv:DISPLAY}",
@@ -45,17 +47,20 @@
         "files.watcherExclude": {
           "**/target/**": true,
           "**/.cache/**": true,
-          "**/bin/sqyre-bundle/**": true
+          "**/bin/sqyre-bundle/**": true,
+          "worktrees/**": true
         },
         "search.exclude": {
           "**/target": true,
           "**/.cache": true,
-          "**/bin/sqyre-bundle": true
+          "**/bin/sqyre-bundle": true,
+          "worktrees": true
         },
         "rust-analyzer.files.excludeDirs": [
           "target",
           ".cache",
-          "bin/sqyre-bundle"
+          "bin/sqyre-bundle",
+          "worktrees"
         ]
       }
     }

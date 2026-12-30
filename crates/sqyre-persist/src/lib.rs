@@ -41,7 +41,7 @@ pub use op::{
 };
 pub use settings::{
     default_quick_access_hub_button, repair_quick_access_hub, ActionColorPrefs, DataSettings,
-    HotkeyWhileRunning, ListSort, OverlaySettings, PanicKey, Retained, RetainedChoice,
+    HotkeyWhileRunning, LoggingSettings, OverlaySettings, PanicKey, Retained, RetainedChoice,
     RuntimeSettings, Settings, SettingsError, SoundSettings, UiDensity, UiFontFamily, UiSettings,
     UnusableRow, DEFAULT_PANIC_KEY, SETTINGS_FILE,
 };

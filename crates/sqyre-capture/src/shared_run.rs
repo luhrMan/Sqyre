@@ -31,7 +31,7 @@ macro_rules! define_shared_capturer {
                 // ended) can never produce another frame — drop it and reopen
                 // below instead of serving a permanently failing Arc.
                 if matches!(slot.as_ref(), Some(Ok(c)) if c.is_dead()) {
-                    ::sqyre_ports::diag::cap_log(
+                    ::sqyre_ports::diag::cap_log(sqyre_domain::LogType::ScreenCapture.failed(),
                         "PORTAL",
                         "pw",
                         "capturer dead; reopening shared session",

@@ -12,7 +12,7 @@ use egui_ltreeview::{
 };
 use sqyre_domain::{kind, ActionCategory, EntityId, InsertSlot, TreeNodeRef};
 use sqyre_ports::HighlightSnapshot;
-use sqyre_theme::{ActionPastels, Color, Line, Radius, Theme};
+use sqyre_theme::{ActionPastels, Color, Line, Palette, Radius, Theme};
 
 use super::button::ButtonKind;
 use super::drawn::{Pen, Points};
@@ -108,13 +108,13 @@ pub struct TreeRow {
     /// Inline summary pill texts (`fields.md` pills and tips),
     /// derived by the app at commit.
     pub pills: Vec<String>,
-    /// The row tooltip's `(label, value)` lines, in form order.
-    pub tip: Vec<(String, String)>,
+    /// What the row's tooltip says; an Else has none.
+    pub tip: Option<RowTip>,
     /// The points and search areas its shown fields name, pictured
-    /// under the tip lines.
+    /// above the tip lines.
     pub places: Vec<crate::PlaceRef>,
     /// Image Search only: its tag filters' items, then the set it
-    /// will search, as icon grids under the tip lines
+    /// will search, as icon grids above the tip lines
     /// (`action-tree.md`).
     pub targets_tip: std::sync::Arc<[crate::TargetGroup]>,
     /// The saved process icon of the first program this action
@@ -123,11 +123,92 @@ pub struct TreeRow {
     pub program_icon: Option<std::sync::Arc<[u8]>>,
 }
 
+/// What an action row's tooltip says (`fields.md` pills and tips).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RowTip {
+    /// The action's type.
+    pub title: String,
+    /// Its shown fields, by the section they are in on the form.
+    pub sections: Vec<TipSection>,
+}
+
+/// The fields a tooltip shows of one section of a form.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TipSection {
+    /// The section's title, empty for fields in none.
+    pub title: &'static str,
+    /// The `(label, value)` lines, in form order.
+    pub lines: Vec<(String, String)>,
+}
+
+impl RowTip {
+    /// The lines of every section.
+    pub fn lines(&self) -> impl Iterator<Item = &(String, String)> {
+        self.sections.iter().flat_map(|section| &section.lines)
+    }
+
+    /// The type after its `badge`.
+    fn show_title(&self, ui: &mut egui::Ui, theme: &Theme, badge: (&ActionIconSpec, Color)) {
+        crate::layout::centred_row(ui, |ui| {
+            show_badge(ui, badge.0, badge.1);
+            super::heading::group_heading(ui, theme, &self.title);
+        });
+    }
+
+    /// The fields under their sections' titles, their values at one x in
+    /// all of them.
+    fn show_fields(
+        &self,
+        ui: &mut egui::Ui,
+        theme: &Theme,
+        known: &sqyre_domain::KnownVariableNames,
+    ) {
+        let names = self.lines().map(|(label, _)| label.as_str());
+        let names = super::names::widest(ui, egui::TextStyle::Body, names);
+        let width = names.min(super::names::most_width(ui.available_width()));
+        for section in &self.sections {
+            if !section.title.is_empty() {
+                super::heading::tip_section_heading(ui, theme, section.title);
+            }
+            for (label, value) in &section.lines {
+                let runs = super::pill::pill_runs(value, known);
+                let name = super::names::NameCell::delimited(ui, label, width);
+                let line = super::pill::chip_line_height(ui, &runs);
+                super::names::led_row(
+                    ui,
+                    name.height(),
+                    line,
+                    |ui| {
+                        let shown = name.show(ui);
+                        super::labeled(&shown, egui::Role::Label, true, label);
+                    },
+                    |ui| {
+                        // Brighter than its name.
+                        let strong = ui.visuals().strong_text_color();
+                        ui.visuals_mut().override_text_color = Some(strong);
+                        super::pill::chip_line(ui, theme, &runs);
+                    },
+                );
+            }
+        }
+    }
+}
+
 impl TreeRow {
     /// Whether this is the macro's root loop, which holds the tree
     /// but is not a row of it (`action-tree.md`).
     fn is_root(&self) -> bool {
         self.depth == 0
+    }
+
+    /// The problem mark it shows while it is `open`, or closed.
+    fn mark(&self, open: bool) -> Option<&crate::ProblemMark> {
+        let mark = if open {
+            &self.problem
+        } else {
+            &self.closed_problem
+        };
+        mark.as_ref()
     }
 
     /// Whether this row goes on from the one before it at its level, as
@@ -282,7 +363,17 @@ impl PreparedPill {
                     egui::pos2(x, band.min.y),
                     egui::vec2(run.width, band.height()),
                 );
-                pen.rect_filled(chip, Points::from(Radius::Xs), chip_fill);
+                // An action's fill may be close to the chip's.
+                pen.rect(
+                    chip,
+                    Points::from(Radius::Xs),
+                    chip_fill,
+                    pen.stroke(
+                        Points::from(Line::Hairline),
+                        to_egui_color(fill.outline_on()),
+                    ),
+                    egui::StrokeKind::Inside,
+                );
                 text_pos.x += gap;
             }
             let run_fg = run.chip.map_or(fg, |(_, fg)| fg);
@@ -302,12 +393,10 @@ struct Rows {
     /// What a run's highlight covers of each row, by place in the rows.
     marks: HashMap<usize, f32>,
     icon_side: Points,
-    pastels: ActionPastels,
+    palette: Palette,
     text_color: egui::Color32,
     /// The palette's success green, for a run's highlight.
     success_color: egui::Color32,
-    /// The pill fill (the palette's accent).
-    pill_fill: Color,
     /// The selected macro's known variable names: a pill
     /// reference chips known or unknown against them.
     known: sqyre_domain::KnownVariableNames,
@@ -319,6 +408,9 @@ struct Rows {
     blocked: Option<&'static str>,
     /// Whether the pointer is on a row's grip, made in its `label_ui`.
     on_grip: std::rc::Rc<Cell<bool>>,
+    /// Whether a problem mark was clicked this frame, so the click is
+    /// not a row click (`layout.md`).
+    mark_clicked: std::rc::Rc<Cell<bool>>,
     /// Rows' stamped program icons resolved to textures for this
     /// frame, by node.
     program_icons: HashMap<TreeNode, egui::TextureId>,
@@ -337,7 +429,54 @@ pub(super) fn pastel(category: ActionCategory, pastels: &ActionPastels) -> Color
     }
 }
 
+/// The one colour of an action's badge, pills and guide
+/// (`action-tree.md`); the accent where there is no action.
+fn action_fill(category: Option<ActionCategory>, palette: &Palette) -> Color {
+    category.map_or(palette.accent, |category| {
+        pastel(category, &palette.action_pastels)
+    })
+}
+
+/// The text of a row's label, and of its pills.
+const LABEL_STYLE: egui::TextStyle = egui::TextStyle::Body;
+const PILL_STYLE: egui::TextStyle = egui::TextStyle::Small;
+
+/// The room of the grip, `side` wide, at the right end of `node`'s row. An
+/// action is moved by one, and an Else only with its action
+/// (`action-tree.md`).
+fn grip_width(ui: &egui::Ui, node: TreeNode, side: Points) -> f32 {
+    match node {
+        TreeNode::Action(_) => side.get() + ui.spacing().item_spacing.x,
+        TreeNode::Else(_) => 0.0,
+    }
+}
+
 impl Rows {
+    /// How wide the row's contents are when nothing is cut short: what
+    /// [`Self::label_ui`] shows, and its grip.
+    fn width(&self, ui: &egui::Ui, theme: &Theme, row: &TreeRow, open: bool) -> f32 {
+        let gap = ui.spacing().item_spacing.x;
+        let icon = self.icon_side.get() + gap;
+        let program = self.program_icons.contains_key(&row.node);
+        let icons = icon * (1.0 + f32::from(program)) + grip_width(ui, row.node, self.icon_side);
+        let mark = super::problem_mark::problem_mark_width(ui, row.mark(open));
+        let text = if row.pills.is_empty() {
+            super::names::widest(ui, LABEL_STYLE, [row.label.as_str()]) + gap
+        } else {
+            let font = PILL_STYLE.resolve(ui.style());
+            let fill = action_fill(row.category, &self.palette);
+            let pills = row.pills.iter().map(|pill| {
+                let runs = super::pill::pill_runs(pill, &self.known);
+                PreparedPill::new(ui, theme, &font, &runs, fill, f32::INFINITY)
+                    .size
+                    .x
+                    + gap
+            });
+            pills.sum()
+        };
+        icons + mark + text
+    }
+
     fn label_ui(
         &self,
         row: &TreeRow,
@@ -346,55 +485,40 @@ impl Rows {
     ) -> impl FnMut(&mut egui::Ui, &mut Rest<'_>) {
         let icon = row.icon.clone();
         let label = row.label.clone();
-        let category = row.category;
+        let has_badge = row.category.is_some();
+        let fill = action_fill(row.category, &self.palette);
         let side = self.icon_side;
-        let pastels = self.pastels;
         let text = self.text_color;
         let disabled = row.disabled;
-        let problem = if open {
-            row.problem.clone()
-        } else {
-            row.closed_problem.clone()
-        };
+        let problem = row.mark(open).cloned();
         let node = row.node;
         let menu_lines = row_menu_lines(row, self.blocked);
         let is_selected = self.selected == Some(node);
         let menu_pick = self.menu_pick.clone();
         let over_grip = self.on_grip.clone();
+        let mark_clicked = self.mark_clicked.clone();
         let pills = row.pills.clone();
         let tip = row.tip.clone();
         let places = row.places.clone();
         let targets_tip = row.targets_tip.clone();
         let program_tex = self.program_icons.get(&row.node).copied();
-        let pill_fill = self.pill_fill;
         let known = self.known.clone();
         move |ui: &mut egui::Ui, rest: &mut Rest<'_>| {
             let theme = rest.theme;
             let label = label.clone();
             let rect = ui.available_rect_before_wrap();
-            let font = egui::TextStyle::Small.resolve(ui.style());
-            let gap = ui.spacing().item_spacing.x;
+            let font = PILL_STYLE.resolve(ui.style());
             let mark_w = super::problem_mark::problem_mark_width(ui, problem.as_ref());
-            // An action is moved by the grip at its row's right end, and an
-            // Else only with its action (`action-tree.md`).
-            let grip_w = match node {
-                TreeNode::Action(_) => side.get() + gap,
-                TreeNode::Else(_) => 0.0,
-            };
+            let grip_w = grip_width(ui, node, side);
             let mut on_mark = false;
             crate::layout::centred_row(ui, |ui| {
                 if disabled {
                     ui.multiply_opacity(ui.visuals().disabled_alpha());
                 }
-                match category {
-                    Some(category) => {
-                        let square = egui::Vec2::splat(side.get());
-                        let (rect, _) = ui.allocate_exact_size(square, egui::Sense::hover());
-                        paint_badge(ui.painter(), rect, &icon, pastel(category, &pastels));
-                    }
-                    None => {
-                        icon::action_icon(ui, &icon, side, text);
-                    }
+                if has_badge {
+                    show_badge(ui, &icon, fill);
+                } else {
+                    icon::action_icon(ui, &icon, side, text);
                 }
                 // The referenced program's icon leads the pills
                 // (`action-tree.md`).
@@ -405,18 +529,18 @@ impl Rows {
                     // A long name is cut short in its row, with its
                     // whole text as its accessible name and on hover
                     // (`surfaces.md`).
-                    let room = (ui.available_width() - mark_w - grip_w).max(0.0);
-                    let body = egui::TextStyle::Body.resolve(ui.style());
-                    let shown = super::elide::elided_shown(ui, &label, &body, room);
-                    let mut name = egui::RichText::new(&shown);
-                    if disabled {
-                        name = name.strikethrough();
-                    }
-                    // Not selectable: selecting its text would keep the
-                    // row's own clicks and drags from the tree.
-                    let response = ui.add(egui::Label::new(name).selectable(false));
-                    super::labeled(&response, egui::Role::Label, true, &label);
-                    if shown != label {
+                    let room = ui.available_width() - mark_w - grip_w;
+                    let look = |mut name: egui::RichText| {
+                        if disabled {
+                            name = name.strikethrough();
+                        }
+                        // Not selectable: selecting its text would keep the
+                        // row's own clicks and drags from the tree.
+                        egui::Label::new(name).selectable(false)
+                    };
+                    let (response, cut) =
+                        super::elide::elided_label(ui, &label, LABEL_STYLE, room, look);
+                    if cut {
                         crate::surface::tip(ui, &response, &label);
                     }
                 } else {
@@ -426,12 +550,12 @@ impl Rows {
                         // after it are left to the tooltip (`action-tree.md`).
                         let room = ui.available_width() - mark_w - grip_w;
                         let runs = super::pill::pill_runs(pill, &known);
-                        let prepared = PreparedPill::new(ui, theme, &font, &runs, pill_fill, room);
+                        let prepared = PreparedPill::new(ui, theme, &font, &runs, fill, room);
                         if prepared.size.x > room {
                             break;
                         }
                         let (rect, _) = ui.allocate_exact_size(prepared.size, egui::Sense::hover());
-                        prepared.paint(ui, rect, pill_fill, disabled);
+                        prepared.paint(ui, rect, fill, disabled);
                         pills_rect = pills_rect.union(rect);
                         if prepared.cut {
                             break;
@@ -450,8 +574,11 @@ impl Rows {
                     super::labeled(&name, egui::Role::Label, true, &label);
                 }
                 if let Some(problem) = &problem {
-                    let mark = super::problem_mark::problem_mark(ui, theme, problem);
+                    let mark = super::problem_mark::problem_mark(ui, theme, problem, rest.intents);
                     on_mark = mark.contains_pointer();
+                    if mark.clicked() {
+                        mark_clicked.set(true);
+                    }
                 }
             });
             let mut on_grip = false;
@@ -494,10 +621,10 @@ impl Rows {
             }
             // Hovering the row shows its fields in a tooltip
             // (`fields.md` pills and tips), anchored on the row;
-            // an Image Search row's item grids follow
-            // (`action-tree.md`). The problem mark and the grip have
+            // the pictures of its places and an Image Search row's
+            // item grids lead them (`action-tree.md`). The problem mark and the grip have
             // their own tips.
-            if !on_mark && !on_grip && (!tip.is_empty() || !targets_tip.is_empty()) {
+            if !on_mark && !on_grip && (tip.is_some() || !targets_tip.is_empty()) {
                 let named = if sense.contains_pointer() {
                     places.as_slice()
                 } else {
@@ -505,39 +632,24 @@ impl Rows {
                 };
                 let pictures = PlacePictures::of(ui.ctx(), rest, named);
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
-                    let names = tip.iter().map(|(label, _)| label.as_str());
-                    let names = super::names::widest(ui, egui::TextStyle::Body, names);
-                    let names = names.min(super::names::most_width(ui.available_width()));
-                    let width = super::names::cell_width(ui, names);
-                    for (label, value) in &tip {
-                        let runs = super::pill::pill_runs(value, &known);
-                        let name = super::names::NameCell::new(ui, label, width);
-                        let line = ui.text_style_height(&egui::TextStyle::Body);
-                        super::names::led_row(
-                            ui,
-                            name.height(),
-                            line,
-                            |ui| {
-                                let shown = name.show(ui);
-                                super::labeled(&shown, egui::Role::Label, true, label);
-                            },
-                            |ui| super::pill::chip_line(ui, theme, &runs),
-                        );
+                    if let Some(tip) = &tip {
+                        tip.show_title(ui, theme, (&icon, fill));
                     }
-                    pictures.show(ui, rest);
-                    // One cell size for every grid, by the longest.
-                    let longest = targets_tip.iter().map(|group| group.cells.len()).max();
-                    let side = super::icon_grid::tip_cell_side(ui, longest.unwrap_or(0));
+                    // Before the fields, which may be more than the window
+                    // has room for.
+                    pictures.show_small(ui, rest);
                     for group in targets_tip.iter() {
                         super::icon_grid::target_group(
                             ui,
                             rest.textures,
                             theme,
                             group,
-                            side,
                             &known,
                             None,
                         );
+                    }
+                    if let Some(tip) = &tip {
+                        tip.show_fields(ui, theme, &known);
                     }
                 });
             }
@@ -639,6 +751,13 @@ fn space_menu_lines(commands: &TreeCommands, selected: &[TreeNode]) -> MenuLines
     lines
 }
 
+/// An action's type badge, an icon wide.
+fn show_badge(ui: &mut egui::Ui, spec: &ActionIconSpec, fill: Color) {
+    let side = egui::Vec2::splat(sqyre_theme::Size::Icon.points());
+    let (rect, _) = ui.allocate_exact_size(side, egui::Sense::hover());
+    paint_badge(ui.painter(), rect, spec, fill);
+}
+
 /// The pastel type badge in `rect`: a rounded category fill with a
 /// hairline stroke, the type's icon centred in the fill's contrast colour
 /// (today's tree chrome, on theme steps).
@@ -707,6 +826,9 @@ pub(crate) struct ShellOutcome<Id> {
     pub(crate) space: Option<egui::Rect>,
 }
 
+/// How wide the contents of the row at a place in the rows are.
+type RowWidth<'a> = dyn Fn(&egui::Ui, usize) -> f32 + 'a;
+
 /// The rows a shell shows, and which of them matter most.
 pub(crate) struct ShellRows<'a, Id> {
     pub rows: &'a [ShellRow<Id>],
@@ -714,6 +836,9 @@ pub(crate) struct ShellRows<'a, Id> {
     pub selected: &'a [Id],
     /// The row to scroll to when it changes.
     pub follow: Option<&'a Id>,
+    /// How wide what a row shows is, where the rows scroll sideways when
+    /// they do not fit; else each is cut short in the panel.
+    pub widths: Option<&'a RowWidth<'a>>,
 }
 
 /// How the shared shell is shown: drag-and-drop or not, and the
@@ -756,6 +881,7 @@ where
         rows,
         selected,
         follow,
+        widths,
     } = shown;
     let id = ui.make_persistent_id(path);
     let mut state = TreeViewState::<Id>::load(ui, id).unwrap_or_default();
@@ -829,45 +955,48 @@ where
             }
         }
     }
+    let shown = visible_rows(rows, &|row| row.is_open(&state));
+    let room = ui.available_width();
+    let spans = widths.map(|width| row_spans(ui, rows, &shown, room, width));
     // The reveal scroll, in the scroll area's own offset terms: the
-    // target's row top against last frame's offset (kept in temp
+    // target's row against last frame's offset (kept in temp
     // state), moved only as far as showing it needs.
     let stride = config.row_height + ui.spacing().item_spacing.y;
-    let mut area = egui::ScrollArea::vertical()
+    let mut area = egui::ScrollArea::new([spans.is_some(), true])
         .id_salt(id)
         .auto_shrink([false, false]);
     if let Some(target) = &reveal {
-        let visible_index = visible_rows(rows, &|row| row.is_open(&state))
-            .iter()
-            .position(|&index| &rows[index].id == target);
-        if let Some(visible_index) = visible_index {
-            let viewport = ui.available_height();
-            let last_offset: f32 = super::temp::temp_state(ui.ctx(), id.with("scroll-offset"));
-            let top = visible_index as f32 * stride;
-            let offset = if top < last_offset {
-                top
-            } else if top + stride > last_offset + viewport {
-                top + stride - viewport
-            } else {
-                last_offset
-            };
-            area = area.vertical_scroll_offset(offset.max(0.0));
+        let line = shown.iter().position(|&index| &rows[index].id == target);
+        if let Some(line) = line {
+            let last: egui::Vec2 = super::temp::temp_state(ui.ctx(), id.with("scroll-offset"));
+            let top = line as f32 * stride;
+            let row = egui::Rangef::new(top, top + stride);
+            area = area.vertical_scroll_offset(revealing(last.y, row, ui.available_height()));
+            if let Some(spans) = &spans {
+                area = area.horizontal_scroll_offset(revealing(last.x, spans[line], room));
+            }
         }
     }
+    let widest = spans.iter().flatten().map(|span| span.max);
+    let widest = widest.fold(0.0, f32::max);
     // The view stores each row's label closure in its builder, so
     // the painter is shared behind a cell and borrowed per row.
     let paint = std::rc::Rc::new(std::cell::RefCell::new(paint));
     let show_rows = |ui: &mut egui::Ui| {
         super::list::fit_to_viewport(ui);
         // A finite max width (the scroll width) so row labels are
-        // laid out — and cut short — against the panel, not an
-        // infinite one (`surfaces.md` elision).
-        let width = ui.available_width();
+        // laid out — and cut short — against the panel, or the widest
+        // row that scrolls, not an infinite one (`surfaces.md` elision).
+        let width = ui.available_width().max(widest);
         // The guides are the shell's own: the view draws every
         // level's in one colour.
         let origin = ui.cursor().min;
-        let shown = visible_rows(rows, &|row| row.is_open(&state));
         let height = shown.len() as f32 * stride;
+        // The view's own mark of a selected row is lost on a stripe while
+        // the keyboard is elsewhere.
+        let marked = |line: usize| selected.contains(&rows[shown[line]].id);
+        let tint = ui.visuals().widgets.hovered.weak_bg_fill;
+        super::stripe::stripes(ui, origin.y, stride, shown.len(), marked, tint);
         // The view fills a panel taller than this, so only one that the
         // rows fill scrolls for it.
         let least = if config.space_below {
@@ -880,6 +1009,7 @@ where
             .allow_drag_and_drop(config.allow_drag_and_drop)
             .indent_hint_style(IndentHintStyle::None)
             .override_indent(Some(indent().get()))
+            .min_width(width)
             .max_width(width)
             .min_height(least)
             .show_state(ui, &mut state, |builder| {
@@ -936,7 +1066,7 @@ where
     super::temp::set_temp_state(
         ui.ctx(),
         id.with("scroll-offset"),
-        output.state.clamped_offset().y,
+        output.state.clamped_offset(),
     );
     state.store(ui, id);
     outcome
@@ -980,6 +1110,43 @@ fn visible_rows<Id>(rows: &[ShellRow<Id>], open_of: &impl Fn(&ShellRow<Id>) -> b
         }
     }
     visible
+}
+
+/// The scroll offset that shows `span` in a `viewport` that long: the
+/// `last` one, moved no further than that takes. Of a longer one the
+/// start shows.
+fn revealing(last: f32, span: egui::Rangef, viewport: f32) -> f32 {
+    last.max(span.max - viewport).min(span.min).max(0.0)
+}
+
+/// From where to where each of the `shown` rows reaches when it is not cut
+/// short. A long one is, in a panel `room` wide, once it is as wide as the
+/// widest entry box, or as a row of the first level gets there
+/// (`action-tree.md`). `width` measures only rows that may not fit.
+fn row_spans<Id>(
+    ui: &egui::Ui,
+    rows: &[ShellRow<Id>],
+    shown: &[usize],
+    room: f32,
+    width: &RowWidth<'_>,
+) -> Vec<egui::Rangef> {
+    let gap = ui.spacing().item_spacing.x;
+    let first = shown.iter().map(|&index| rows[index].depth).min();
+    // The arrow, with a gap on each side, and one after the row.
+    let around = ui.spacing().icon_width + gap * 3.0;
+    let most = ui.spacing().text_edit_width.min(room - around);
+    let spans = shown.iter().map(|&index| {
+        let level = rows[index].depth - first.unwrap_or_default();
+        let left = (indent() * level as f32).get();
+        let full = left + around + most;
+        let right = if full > room {
+            full.min(left + around + width(ui, index))
+        } else {
+            full
+        };
+        egui::Rangef::new(left, right)
+    });
+    spans.collect()
 }
 
 /// How far each level stands in from the one holding it.
@@ -1246,15 +1413,15 @@ pub(crate) fn tree_view(
     let mut view = Rows {
         marks: HashMap::new(),
         icon_side,
-        pastels: palette.action_pastels,
+        palette: *palette,
         text_color: ui.visuals().text_color(),
         success_color: to_egui_color(palette.success),
-        pill_fill: palette.accent,
         known: known.clone(),
         selected: selected.first().copied(),
         menu_pick: std::rc::Rc::new(std::cell::RefCell::new(None)),
         blocked: commands.and_then(|commands| commands.blocked),
         on_grip: std::rc::Rc::new(Cell::new(false)),
+        mark_clicked: std::rc::Rc::new(Cell::new(false)),
         program_icons,
     };
     let shell_rows: Vec<ShellRow<TreeNode>> = rows
@@ -1267,22 +1434,27 @@ pub(crate) fn tree_view(
             open: row.is_root().then_some(true),
             hidden: row.is_root(),
             continues: row.continues(),
-            guide: by_node
-                .get(&TreeNode::Action(row.node.owner()))
-                .and_then(|&owner| rows[owner].category)
-                .map_or(palette.accent, |category| {
-                    pastel(category, &palette.action_pastels)
-                }),
+            guide: action_fill(
+                by_node
+                    .get(&TreeNode::Action(row.node.owner()))
+                    .and_then(|&owner| rows[owner].category),
+                palette,
+            ),
         })
         .collect();
-    let state =
+    let mut state =
         TreeViewState::<TreeNode>::load(ui, ui.make_persistent_id(path)).unwrap_or_default();
+    if let Some(target) = rest.cx.problem_cue().as_ref().and_then(TreeNode::at) {
+        open_over(&mut state, &shell_rows, &target);
+        state.clone().store(ui, ui.make_persistent_id(path));
+    }
     let shown = visible_rows(&shell_rows, &|row| row.is_open(&state));
     view.marks = run_marks(rows, &shown, run);
     let running = run
         .running
         .and_then(|id| shown_holder(rows, &shown, id))
         .map(|index| rows[index].node);
+    let theme = rest.theme;
     // Only a drag that began on a grip moves a row.
     let grip_held = ui.make_persistent_id((path, "grip-held"));
     let shell = tree_shell(
@@ -1292,6 +1464,10 @@ pub(crate) fn tree_view(
             rows: &shell_rows,
             selected,
             follow: running.as_ref(),
+            widths: Some(&|ui, index| {
+                let open = shell_rows[index].is_open(&state);
+                view.width(ui, theme, &rows[index], open)
+            }),
         },
         ShellConfig {
             allow_drag_and_drop: super::temp::temp_state(ui.ctx(), grip_held),
@@ -1314,9 +1490,22 @@ pub(crate) fn tree_view(
         super::temp::set_temp_state(ui.ctx(), grip_held, view.on_grip.get());
     }
     let mut outcome = TreeOutcome {
-        selected: shell.selected,
+        selected: if view.mark_clicked.get() {
+            Vec::new()
+        } else {
+            shell.selected
+        },
         ..Default::default()
     };
+    if let Some(cue) = rest.cx.problem_cue() {
+        if cue.first_field().is_none() {
+            if let Some(target) = TreeNode::at(&cue) {
+                if shown.iter().any(|&index| shell_rows[index].id == target) {
+                    rest.cx.cue_arrived();
+                }
+            }
+        }
+    }
     for action in &shell.actions {
         match action {
             TreeAction::Move(dnd) => {
@@ -1375,6 +1564,24 @@ pub(crate) fn tree_view(
     });
     outcome.nudge = move_down.filter(|_| !selected.is_empty());
     outcome
+}
+
+/// Open every closed dir that hides `target`.
+fn open_over<Id: Clone + Eq + std::hash::Hash + std::fmt::Debug>(
+    state: &mut TreeViewState<Id>,
+    rows: &[ShellRow<Id>],
+    target: &Id,
+) {
+    let Some(index) = rows.iter().position(|row| &row.id == target) else {
+        return;
+    };
+    let mut depth = rows[index].depth;
+    for row in rows[..index].iter().rev() {
+        if row.depth < depth && row.is_dir {
+            state.set_openness(row.id.clone(), true);
+            depth = row.depth;
+        }
+    }
 }
 
 fn containing_list(
@@ -1457,7 +1664,7 @@ pub(crate) fn tree_row(
         has_else: false,
         else_visible: false,
         pills: Vec::new(),
-        tip: Vec::new(),
+        tip: None,
         places: Vec::new(),
         targets_tip: Vec::new().into(),
         program_icon: None,

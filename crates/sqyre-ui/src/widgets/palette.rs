@@ -6,6 +6,7 @@
 use super::drawn::Points;
 use super::icon::{action_icon, texture_icon};
 use super::names::{aligned_text, most_width, widest};
+use super::stripe;
 use crate::view::{PaletteRowView, Rest};
 
 /// Rows shown at once, in the palette and in a completion menu (the rest
@@ -46,7 +47,7 @@ pub(crate) fn palette_rows(
         } else {
             aligned_text(ui, &row.label, &format!(" — {}", row.hint), column).into()
         };
-        crate::layout::centred_row(ui, |ui| {
+        let show = |ui: &mut egui::Ui| {
             // A jump leads with its item's or program's saved icon
             // when it has one, in place of the entry's glyph
             // (shell.md).
@@ -72,7 +73,8 @@ pub(crate) fn palette_rows(
             if shown.clicked() {
                 picked = Some(index);
             }
-        });
+        };
+        stripe::striped(ui, index, |ui| crate::layout::centred_row(ui, show));
     }
     picked
 }

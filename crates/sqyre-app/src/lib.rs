@@ -29,6 +29,7 @@ mod hotkey_tags;
 mod launch;
 mod logs;
 mod macros;
+mod making;
 mod monitor_looks;
 mod name_edit;
 mod overlay;
@@ -49,6 +50,7 @@ mod surfaces;
 mod test_support;
 #[cfg(test)]
 mod tests;
+mod title;
 mod tray;
 mod unsaved;
 mod updates;
@@ -63,6 +65,7 @@ pub const VERSION: &str = env!("SQYRE_VERSION");
 pub use android::{ActiveRun, AndroidKit, ShellEvents};
 pub use updates::AfterQuit;
 
+use sqyre_domain::LogType;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime};
@@ -72,7 +75,8 @@ use sqyre_bridges::Bridges;
 use sqyre_persist::{DataDir, LibraryHandle, PersistError, Settings};
 use sqyre_ports::{InputError, Tray, TrayCommand};
 use sqyre_ui::{
-    App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity, TreeNode,
+    App, Command, Frame, FrameCx, Intent, Jobs, Path, Problems, Segment, Severity, SidePanel,
+    TreeNode,
 };
 
 use crate::core::{Core, LibraryData, Platform, Report, SettingsStore};
@@ -89,8 +93,9 @@ use hooks::Hooks;
 use hotkey_tags::HotkeyTags;
 use logs::LogsWindow;
 use macros::page_view::Around;
-use macros::{MacroEdits, MacroPage};
+use macros::{templates, MacroEdits, MacroPage};
 use monitor_looks::MonitorLooks;
+use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
 use request::Request;
@@ -100,12 +105,15 @@ use settings::action_defaults::{new_action, type_named_in};
 use settings::SettingsPage;
 use startup::Startup;
 use surfaces::Surface;
+use title::TitleOf;
 use unsaved::Answer;
 use updates::UpdateState;
 use view::data::{DataSelection, DataTab};
 use view::macros::MacroCenterKind;
 use view::overlays::{unsaved_path, ShellOverlaysView};
-use view::{PageKind, PageView, ShellRootView, SqyreRoot, StatusView, ToolbarView};
+use view::{
+    PageKind, PageView, RunButton, ShellRootView, SqyreRoot, StatusView, TitleView, ToolbarView,
+};
 
 /// Whether hiding the window for an armed capture is possible
 /// here: never on Android, whose one window is the pick's
@@ -142,6 +150,8 @@ pub struct SqyreApp {
     shell_events: android::ShellEvents,
     overlay: OverlaySync,
     macros: MacroPage,
+    /// The name being typed in the window's top row.
+    title: NameEdit<TitleOf>,
     /// A delete awaiting its confirm prompt, with the message it shows.
     pending_delete: Option<PendingDelete>,
     /// A rename onto a taken name awaiting its answer.
@@ -296,6 +306,7 @@ impl SqyreApp {
             hotkey_tags: HotkeyTags::default(),
             palette: Palette::default(),
             logs: LogsWindow::default(),
+            title: NameEdit::default(),
         };
         if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
@@ -316,7 +327,10 @@ impl SqyreApp {
                 .error(Path::root(), format!("Settings did not load: {error}"));
         }
         if let Some(error) = prune_error {
-            sqyre_ports::diag::note(&format!("could not prune old trash: {error}"));
+            sqyre_ports::diag::note(
+                LogType::Application.failed(),
+                &format!("could not prune old trash: {error}"),
+            );
             app.core
                 .report
                 .problems
@@ -326,7 +340,7 @@ impl SqyreApp {
         #[cfg(target_os = "android")]
         app.shell_events.install();
         settings::push_panic_key(&app.core);
-        settings::sync_disk_logging(&app.core.settings.value);
+        settings::sync_logging(&app.core.settings.value);
         app.feedback.follow_settings(&mut app.core);
         app.macros.restore_last(&app.core);
         app.overlay.follow_settings(&app.core);
@@ -378,9 +392,9 @@ impl SqyreApp {
     /// What each pushes elsewhere follows at the end of the batch.
     pub(crate) fn adopt_settings(&mut self, settings: core::SettingsStore) {
         self.core.library.live_filters = hotkey_tags::saved_hotkey_tags(&settings.value);
-        self.macros.follow_settings(&settings.value.ui);
-        self.data.follow_settings(&settings.value.ui);
         self.core.settings = settings;
+        self.macros.follow_settings(&self.core);
+        self.data.follow_settings(&self.core);
         self.overlay.follow_settings(&self.core);
     }
 
@@ -415,6 +429,7 @@ impl SqyreApp {
         self.core.library.replace(handle);
         self.macros.reload(&self.core.report);
         self.data.reload(&self.core);
+        self.title.close();
         self.close_page_surfaces();
         if let Some(message) = seed_error {
             self.core
@@ -446,7 +461,11 @@ impl SqyreApp {
                 TrayCommand::Focus => self.set_tray_visible(true),
                 TrayCommand::ToggleHidden => self.set_tray_visible(self.tray_hidden),
                 TrayCommand::Quit => {
-                    sqyre_ports::diag::event_log("SQYRE_TRAY", &[("quit", "yes")]);
+                    sqyre_ports::diag::event_log(
+                        LogType::SystemTray,
+                        "SQYRE_TRAY",
+                        &[("quit", "yes")],
+                    );
                     self.quit();
                 }
             }
@@ -466,6 +485,7 @@ impl SqyreApp {
             self.core.cx.request_focus();
         }
         sqyre_ports::diag::event_log(
+            LogType::SystemTray,
             "SQYRE_TRAY",
             &[("visible", if visible { "yes" } else { "no" })],
         );
@@ -555,6 +575,8 @@ impl SqyreApp {
         let (gate, showing) = (self.gate(), self.showing(PageKind::Data));
         self.data.run_tools(&self.core, &gate, showing);
         self.show_looks();
+        let making = self.making();
+        self.core.cx.set_making(making);
     }
 
     /// Give the canvases the looks at the monitors that are of what shows.
@@ -638,6 +660,7 @@ impl SqyreApp {
             }
             Some(Surface::Menu) => self.opening(Surface::Menu, None),
             Some(Surface::TreePopup) => self.open_tree_popup(path),
+            Some(Surface::Templates) => self.open_templates(),
             Some(Surface::WindowPicker) => self.open_window_picker(path),
             Some(Surface::Logs) => self.open_logs(path),
             // These open when something happens, not at a button.
@@ -674,11 +697,12 @@ impl SqyreApp {
                     self.close_surface(Surface::WindowPicker);
                 }
             }
-            // egui closes the first two itself. The others have controls of
+            // egui closes the first three itself. The others have controls of
             // their own.
             Some(
                 Surface::Menu
                 | Surface::TreePopup
+                | Surface::Templates
                 | Surface::KeyRecorder
                 | Surface::Recording
                 | Surface::DeletePrompt,
@@ -698,6 +722,7 @@ impl SqyreApp {
             // of their own.
             Some(
                 Surface::TreePopup
+                | Surface::Templates
                 | Surface::Logs
                 | Surface::Palette
                 | Surface::WindowPicker
@@ -780,7 +805,7 @@ impl SqyreApp {
             }
             (Segment::Variable(id), _) => {
                 self.macros.select_variable(id);
-                settings::open_right_panel(&mut self.core);
+                settings::open_panel(&mut self.core, SidePanel::Right);
             }
             // What does not load has no identity, only its row in the list.
             (Segment::Index(row), PageKind::Data) => self.data.select_broken(row),
@@ -812,7 +837,7 @@ impl SqyreApp {
     pub(crate) fn select_data(&mut self, path: &Path) {
         self.data.select(&self.core, path);
         if !matches!(path.segments().last(), Some(Segment::Program(_))) {
-            settings::open_right_panel(&mut self.core);
+            settings::open_panel(&mut self.core, SidePanel::Right);
         }
     }
 
@@ -828,7 +853,7 @@ impl SqyreApp {
         } else {
             let selected = self.settings.select(&self.core.platform, path);
             if selected && self.settings.fills_right_panel() {
-                settings::open_right_panel(&mut self.core);
+                settings::open_panel(&mut self.core, SidePanel::Right);
             }
         }
     }
@@ -836,7 +861,7 @@ impl SqyreApp {
     /// Select rows of the tree, with their form on show.
     fn select_rows(&mut self, rows: Vec<TreeNode>) {
         self.macros.select_rows(rows);
-        settings::open_right_panel(&mut self.core);
+        settings::open_panel(&mut self.core, SidePanel::Right);
     }
 
     fn edited(&mut self, path: &Path) {
@@ -888,7 +913,7 @@ impl SqyreApp {
                 self.macros.pick_on_screen(&self.core, default, path);
             }
             (Control::OnPage, PageKind::Macros) => {
-                self.macros.edited(&self.core, path);
+                self.macros.edited(&mut self.core, path);
             }
             (Control::OnPage, PageKind::Data) => {
                 self.data.control_edited(&mut self.core, &gate, path);
@@ -904,6 +929,16 @@ impl SqyreApp {
             (Control::NameEntered, page) => {
                 if self.command_enabled(path, Command::Rename) {
                     self.save_entered_name(page, path);
+                }
+            }
+            (Control::TitleRename, _) => {
+                if self.command_enabled(path, Command::Rename) {
+                    self.rename_in_title(path);
+                }
+            }
+            (Control::TitleEntered, _) => {
+                if self.command_enabled(path, Command::Rename) {
+                    self.save_title();
                 }
             }
             (Control::ButtonMacro, PageKind::Data) => self.rename_button(),
@@ -976,13 +1011,52 @@ impl SqyreApp {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);
             }
+            Intent::Make(new) => self.make(new),
             Intent::SelectRows(rows) => self.select_rows(rows),
             Intent::Paste(text) => {
                 let gate = self.gate();
                 self.macros.paste(&mut self.core, &gate, &text);
             }
             Intent::MoveActions(moved) => self.macros.move_actions(&mut self.core, &moved),
+            Intent::GoTo(path) => self.go_to_problem(&path),
         }
+    }
+
+    /// Go to the problem at `path`: open what hides it, select what holds
+    /// it, and ask the next frames to put the keyboard in its field.
+    fn go_to_problem(&mut self, path: &Path) {
+        if path.is_root() {
+            return;
+        }
+        settings::open_panel(&mut self.core, SidePanel::Left);
+        let holder = path.without_fields();
+        if settings::section_holding(path).is_some()
+            || path.has_named("basic")
+            || path.has_named("advanced")
+        {
+            self.show_page(PageKind::Settings);
+            self.settings.reveal_problem(&mut self.core, path);
+        } else if path.program_id().is_some() {
+            self.show_page(PageKind::Data);
+            self.data.reveal(&self.core, &holder);
+            self.select(&holder);
+            self.data.reveal(&self.core, &holder);
+        } else if let Some(id) = path.variable_id() {
+            self.show_page(PageKind::Macros);
+            self.macros.reveal_variable(&mut self.core, id);
+            self.select(&holder);
+        } else if let Some(id) = path.action_id() {
+            self.show_page(PageKind::Macros);
+            self.macros.reveal_action(&mut self.core, id);
+            self.select(&holder);
+        } else if let Some(id) = path.macro_id() {
+            self.show_page(PageKind::Macros);
+            self.macros.reveal(&self.core.library, id);
+            self.select(&holder);
+        } else {
+            self.select(path);
+        }
+        self.core.cx.cue_problem(path.clone());
     }
 
     fn run_command(&mut self, path: &Path, command: Command) {
@@ -1022,6 +1096,12 @@ impl SqyreApp {
             }
             Command::Cut => self.cut_actions(path),
             Command::New if self.page == PageKind::Data => self.data.new_at(&mut self.core, path),
+            Command::New if templates::is_pick(path) => {
+                if let Some(id) = self.macros.add_template(&mut self.core, path) {
+                    self.refresh_if_changed();
+                    self.macros.reveal(&self.core.library, id);
+                }
+            }
             Command::New => {
                 // A pick in Add action names its type in the path.
                 if let Some(picked) = type_named_in(path.segments()) {
@@ -1083,11 +1163,13 @@ impl App for SqyreApp {
         // What is read from several areas, before the views borrow them.
         let selected_path = self.shortcut_path();
         let choice = self.choice_prompt();
+        let title_parts = self.title_parts();
         let suspended = self.prompt_waiting() || self.leaving.is_some();
         let run_highlight = self.run_highlight();
         let recording = self.core.platform.bridges.recording.status();
         let library = self.core.library.handle.library();
         let selected = self.macros.describe_selected(library, &gate);
+        let can_run = self.macros.selected_can_run();
         let asking = self.pending_delete.as_ref();
         let theme = settings::theme(&self.core.settings.value.ui);
         // One view for each area.
@@ -1121,10 +1203,19 @@ impl App for SqyreApp {
         let toolbar = ToolbarView {
             pages: PageKind::LANDED,
             current: self.page,
+            run_button: (self.page == PageKind::Macros).then_some(RunButton {
+                running: gate.running,
+                can_run,
+            }),
             running_macro: run.running_macro,
             undo: undo.clone(),
             left_open: ui.left_panel_open,
             right_open: ui.right_panel_open,
+            title: TitleView {
+                parts: title_parts,
+                typed: &mut self.title,
+                may_change: gate.may_change(),
+            },
             status,
         };
         let overlays = ShellOverlaysView {
@@ -1171,13 +1262,13 @@ impl App for SqyreApp {
     }
 
     fn apply(&mut self, intents: Vec<Intent>) {
+        // The frame showed the fields: what none took has none.
+        self.core.cx.set_made(None);
         for intent in intents {
             self.take(intent);
             self.refresh_if_changed();
             self.sync_forms();
         }
-        // The list's own order changed during the frame, if it did.
-        self.macros.keep_sort(&mut self.core.settings.value.ui);
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
         self.macros.warn_unknown_variables(&mut self.core);
@@ -1191,12 +1282,14 @@ impl App for SqyreApp {
                 || self.core.platform.bridges.recording.is_armed());
         self.core.cx.set_hidden_for_recording(hide_for_recording);
         settings::push_panic_key(&self.core);
-        settings::sync_disk_logging(&self.core.settings.value);
+        settings::sync_logging(&self.core.settings.value);
         self.feedback.follow_settings(&mut self.core);
         self.sync_startup();
         self.macros.keep_last(&mut self.core);
         if self.core.settings.save(&self.core.platform.jobs) {
             self.overlay.follow_settings(&self.core);
+            self.macros.follow_settings(&self.core);
+            self.data.follow_settings(&self.core);
             self.data.rebuild_programs(&self.core);
         }
         // A settled settings change rebuilds the Android kit (its
@@ -1215,6 +1308,7 @@ impl App for SqyreApp {
 
     fn exit(&mut self) {
         self.end_run_for_good();
+        macros::temporary::clear_unused(&mut self.core.library, &self.core.settings.value);
         self.core.settings.file().write_now();
     }
 }
@@ -1235,15 +1329,19 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
         .map(sqyre_persist::Home::at)
         .or_else(|| sqyre_persist::Home::from_env().ok());
     let Some(home) = home else {
-        sqyre_ports::diag::note("android: could not find the home directory");
+        sqyre_ports::diag::note(
+            LogType::Application.failed(),
+            "android: could not find the home directory",
+        );
         return;
     };
     let data_dir = match home.data_dir() {
         Ok(data_dir) => data_dir,
         Err(error) => {
-            sqyre_ports::diag::note(&format!(
-                "android: could not resolve the data directory: {error}"
-            ));
+            sqyre_ports::diag::note(
+                LogType::Application.failed(),
+                &format!("android: could not resolve the data directory: {error}"),
+            );
             return;
         }
     };
@@ -1251,7 +1349,10 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
     let app = match SqyreApp::load(&data_dir) {
         Ok(app) => app,
         Err(error) => {
-            sqyre_ports::diag::note(&format!("android: could not start: {error}"));
+            sqyre_ports::diag::note(
+                LogType::Application.failed(),
+                &format!("android: could not start: {error}"),
+            );
             return;
         }
     };
@@ -1277,6 +1378,6 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
         ..sqyre_ui::ShellOptions::default()
     };
     if let Err(error) = sqyre_ui::run_android(options, app, android_app) {
-        sqyre_ports::diag::note(&format!("android: {error}"));
+        sqyre_ports::diag::note(LogType::Application.failed(), &format!("android: {error}"));
     }
 }

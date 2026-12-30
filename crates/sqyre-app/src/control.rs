@@ -44,6 +44,10 @@ pub(crate) enum Control {
     Restore(RestoreMode),
     /// Enter in the field of a name.
     NameEntered,
+    /// A double click on a name of the title.
+    TitleRename,
+    /// Enter in the title's field.
+    TitleEntered,
     /// An answer to a run's Prompt.
     PromptAnswer,
     /// The choice of an overlay button's macro.
@@ -116,6 +120,8 @@ impl Control {
             "restore-overwrite" => Self::Restore(RestoreMode::Overwrite),
             "restore-merge" => Self::Restore(RestoreMode::Merge),
             "name-enter" => Self::NameEntered,
+            "title-rename" => Self::TitleRename,
+            "title-enter" => Self::TitleEntered,
             "prompt-answer" => Self::PromptAnswer,
             "overlay-macro" => Self::ButtonMacro,
             "record-start" => Self::StartRecording,

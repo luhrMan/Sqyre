@@ -14,7 +14,7 @@ use crate::test_support::{
     app_with_macro, commit_program, edit_yaml, macros_view, select_program, set_global_delay,
     tagged_macro,
 };
-use crate::view::macros::{macro_settings_path, MacroCenterKind, TreePopup};
+use crate::view::macros::{macro_settings_path, templates_path, MacroCenterKind, TreePopup};
 use crate::view::overlays::palette_path;
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -23,6 +23,7 @@ use crate::SqyreApp;
 fn open(app: &mut SqyreApp) -> Vec<Surface> {
     [
         (Surface::TreePopup, macros_view(app).popup.is_some()),
+        (Surface::Templates, app.macros.shows_templates()),
         (Surface::Logs, app.logs.view().is_some()),
         (Surface::Palette, app.palette.view().is_some()),
         (Surface::WindowPicker, app.data.picks_window_for().is_some()),
@@ -131,6 +132,7 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     let farm = app.macros.selected().expect("Farm");
     match surface {
         Surface::TreePopup => app.open_path(&TreePopup::Delays.path()),
+        Surface::Templates => app.open_path(&templates_path()),
         Surface::Logs => {
             let action = app.macros.selected_action().expect("an action");
             app.open_path(&Path::action(action).child(Segment::Named("logs")));
@@ -186,8 +188,9 @@ fn open_one(app: &mut SqyreApp, surface: Surface) {
     }
 }
 
-const ON_THE_MACROS_PAGE: [Surface; 10] = [
+const ON_THE_MACROS_PAGE: [Surface; 11] = [
     Surface::TreePopup,
+    Surface::Templates,
     Surface::Logs,
     Surface::Palette,
     Surface::Chooser,

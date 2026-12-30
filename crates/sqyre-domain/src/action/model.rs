@@ -582,19 +582,19 @@ pub struct ImageSearch {
     /// Tags of items to search for too: every item with all the included
     /// tags and none of the excluded ones, found when the search runs.
     #[serde(rename = "targettags", default, skip_serializing_if = "Vec::is_empty")]
-    #[field(label = "Tags", summary = tree, section = "Targets")]
+    #[field(label = "Tags", section = "Targets")]
     pub target_tags: Vec<TagFilter>,
     /// The items searched for.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[field(label = "Items", summary = tree)]
+    #[field(label = "Items")]
     pub targets: Vec<crate::ItemRef>,
     /// How closely the screen must match an item to count.
     #[serde(default)]
-    #[field(kind = Bounded(Bounded::MATCH_TOLERANCE), summary = tip, section = "Matching")]
+    #[field(kind = Bounded(Bounded::MATCH_TOLERANCE), section = "Matching")]
     pub tolerance: f64,
     /// How much the screen and items are blurred before matching.
     #[serde(default = "ImageBlur::value", skip_serializing_if = "ImageBlur::is")]
-    #[field(advanced, kind = Bounded(Bounded::BLUR), summary = tip)]
+    #[field(advanced, kind = Bounded(Bounded::BLUR))]
     pub blur: i32,
     /// How much of the search crop's resolution is used for matching.
     #[serde(
@@ -610,7 +610,7 @@ pub struct ImageSearch {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(advanced, label = "Method", summary = tip)]
+    #[field(advanced, label = "Method")]
     pub match_method: MatchMethod,
     /// Mirror the items before matching.
     #[serde(
@@ -789,7 +789,7 @@ pub struct FindPixel {
         default,
         skip_serializing_if = "crate::is_default"
     )]
-    #[field(kind = Bounded(Bounded::COLOR_TOLERANCE), summary = tip)]
+    #[field(kind = Bounded(Bounded::COLOR_TOLERANCE))]
     pub color_tolerance: Percent<i32>,
     #[serde(flatten)]
     pub detection: DetectionBranch,
@@ -1437,7 +1437,7 @@ pub struct Move {
         default = "SmoothLow::value",
         skip_serializing_if = "SmoothLow::is"
     )]
-    #[field(advanced, kind = Bounded(Bounded::SMOOTH_LOW), summary = tip)]
+    #[field(advanced, kind = Bounded(Bounded::SMOOTH_LOW))]
     pub smooth_low: f64,
     /// The fastest a glide's step may be.
     #[serde(
@@ -1445,7 +1445,7 @@ pub struct Move {
         default = "SmoothHigh::value",
         skip_serializing_if = "SmoothHigh::is"
     )]
-    #[field(advanced, kind = Bounded(Bounded::SMOOTH_HIGH), summary = tip)]
+    #[field(advanced, kind = Bounded(Bounded::SMOOTH_HIGH))]
     pub smooth_high: f64,
     /// The pause between a glide's steps.
     #[serde(
@@ -1456,8 +1456,7 @@ pub struct Move {
     #[field(
         advanced,
         label = "Smooth delay ms",
-        kind = Bounded(Bounded::SMOOTH_DELAY),
-        summary = tip
+        kind = Bounded(Bounded::SMOOTH_DELAY)
     )]
     pub smooth_delay_ms: Millis<i32>,
 }
@@ -1506,8 +1505,7 @@ pub struct Type {
     #[serde(rename = "delayms", default, skip_serializing_if = "crate::is_default")]
     #[field(
         label = "Delay ms",
-        kind = Bounded(Bounded::TYPE_DELAY),
-        summary = tip
+        kind = Bounded(Bounded::TYPE_DELAY)
     )]
     pub delay_ms: Millis<i32>,
 }

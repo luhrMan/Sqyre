@@ -1,6 +1,7 @@
 //! Tests of the action defaults in Settings.
 
-use sqyre_domain::{Action, ActionKind, ActionType};
+use sqyre_domain::{Action, ActionCategory, ActionKind, ActionType};
+use sqyre_ui::test::TestKey;
 use sqyre_ui::{App, Intent, Path, Segment};
 
 use super::form_path;
@@ -32,7 +33,7 @@ fn edited(field: &'static str) -> Intent {
 fn changed(app: &SqyreApp) -> Vec<&'static str> {
     let rows = app.settings.defaults.rows(&app.core.settings.value);
     let changed = rows.iter().filter(|row| row.changed);
-    changed.map(|row| row.label).collect()
+    changed.map(|row| row.action_type.label()).collect()
 }
 
 fn tolerance(action: &mut Action) -> &mut f64 {
@@ -85,10 +86,12 @@ fn advanced_counts_against_the_default_of_the_type() {
     app.apply(vec![edited("blur")]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     assert!(harness.has_label("Advanced (1 changed)"), "not blank");
 
     added(harness.state_mut());
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     assert!(harness.has_label("Advanced"), "a new one is as the default");
 
     open(harness.state_mut(), ActionType::ImageSearch);
@@ -97,6 +100,7 @@ fn advanced_counts_against_the_default_of_the_type() {
         .state_mut()
         .apply(vec![Intent::Select(PageKind::Macros.path())]);
     harness.run_steps(3);
+    crate::test_support::show_right(&mut harness);
     assert!(
         harness.has_label("Advanced (1 changed)"),
         "the one made before now differs"
@@ -127,7 +131,7 @@ fn every_types_blank_default_opens_and_is_blank() {
             .defaults
             .rows(&app.core.settings.value)
             .iter()
-            .any(|row| row.label == meta.label)
+            .any(|row| row.action_type == meta.action_type)
         {
             continue;
         }
@@ -165,6 +169,7 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     assert!(!harness.has_label("Run macro"), "other types are hidden");
     harness.click_label("Image Search");
     harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     assert!(harness.label_rects("Name").is_empty(), "no name to set");
     harness.click_label("Increase Tolerance");
     harness.run_steps(2);
@@ -173,9 +178,12 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     assert!(!harness.has_label("Image Search (changed)"));
 
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Clear search");
     harness.run_steps(2);
     harness.click_label("Run macro");
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
     harness.run_steps(2);
     harness.click_button_label("Macro");
     harness.run_steps(2);
@@ -198,7 +206,48 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     }
 }
 
-/// The right panel stands beside the middle, whole, in every section.
+/// The types stand as in Add action: under their categories, in order, and
+/// the arrows go from one section to the next.
+#[test]
+fn the_types_stand_under_their_categories() {
+    let (mut app, _dir) = fixture_app();
+    open(&mut app, ActionType::ImageSearch);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(3);
+    harness.audit_shot("settings-action-defaults");
+    // The form names the selected type too, right of the list.
+    let top = |label: &str| {
+        let rects = harness.label_rects(label).into_iter();
+        let first = rects.min_by(|a, b| a[0].total_cmp(&b[0]));
+        first.expect(label)[1]
+    };
+    let order = [
+        "Mouse & Keyboard",
+        "Mouse Move",
+        "Detection",
+        "Image Search",
+        "Variables",
+        "Set",
+    ];
+    let tops = order.map(top);
+    assert!(tops.is_sorted_by(|a, b| a < b), "{order:?} at {tops:?}");
+
+    harness.focus_label("Press");
+    for (key, reached) in [
+        (TestKey::ArrowRight, ActionType::Ocr),
+        (TestKey::ArrowLeft, ActionType::ImageSearch),
+    ] {
+        harness.press_test_key(key);
+        harness.run_steps(2);
+        assert_eq!(harness.state().settings.defaults.selected, reached);
+    }
+    harness.press_test_key(TestKey::ArrowUp);
+    harness.run_steps(2);
+    let above = harness.state().settings.defaults.selected.meta().category;
+    assert_eq!(above, ActionCategory::MouseKeyboard);
+}
+
+/// The right panel stands over the middle, whole, in every section.
 #[test]
 fn the_right_panel_is_on_show_in_every_section() {
     let (app, _dir) = fixture_app();
@@ -211,8 +260,10 @@ fn the_right_panel_is_on_show_in_every_section() {
         ("Action defaults", "Reset to blank"),
         ("Permissions", "Permissions has no advanced settings."),
     ] {
+        crate::test_support::show_left(&mut harness);
         harness.click_label(section);
         harness.run_steps(2);
+        crate::test_support::show_right(&mut harness);
         let rects = harness.rects_containing(held);
         assert!(!rects.is_empty(), "{section} shows {held}");
         for [x0, y0, x1, y1] in rects {

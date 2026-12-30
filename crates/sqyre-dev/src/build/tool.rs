@@ -71,10 +71,22 @@ pub(super) fn installed(name: &str) -> bool {
 
 /// The Cargo running this command, with the extra arguments from `CARGO_FLAGS`
 /// left to the caller: they go after the subcommand.
-pub(super) fn cargo(root: &Path) -> Command {
+pub(crate) fn cargo(root: &Path) -> Command {
     let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     cargo.current_dir(root);
+    if sandbox_target_dir() {
+        cargo.env_remove("CARGO_TARGET_DIR");
+    }
     cargo
+}
+
+/// The editor sandbox points `CARGO_TARGET_DIR` at a throwaway tree; Cargo should
+/// use this checkout's `target/` instead.
+pub(crate) fn sandbox_target_dir() -> bool {
+    std::env::var_os("CARGO_TARGET_DIR").is_some_and(|dir| {
+        dir.to_str()
+            .is_some_and(|dir| dir.contains("cursor-sandbox-cache"))
+    })
 }
 
 /// `CARGO_FLAGS`, split at spaces.

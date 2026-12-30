@@ -96,7 +96,7 @@ dependencies = [
  "futures-lite",
  "futures-util",
  "serde",
- "zbus 5.19.1",
+ "zbus 5.19.2",
 ]
 
 [[package]]
@@ -309,7 +309,7 @@ dependencies = [
  "getrandom 0.4.4",
  "serde",
  "serde_repr",
- "zbus 6.9.0",
+ "zbus 6.11.0",
 ]
 
 [[package]]
@@ -468,7 +468,7 @@ dependencies = [
  "enumflags2",
  "serde",
  "static_assertions",
- "zbus 5.19.1",
+ "zbus 5.19.2",
  "zbus-lockstep",
  "zbus-lockstep-macros",
  "zbus_names",
@@ -483,7 +483,7 @@ checksum = "2230e48787ed3eb4088996eab66a32ca20c0b67bbd4fd6cdfe79f04f1f04c9fc"
 dependencies = [
  "atspi-common",
  "serde",
- "zbus 5.19.1",
+ "zbus 5.19.2",
 ]
 
 [[package]]
@@ -2589,8 +2589,8 @@ dependencies = [
  "rustc-hash 2.1.5",
  "serde",
  "task-local",
- "zbus 6.9.0",
- "zruntime",
+ "zbus 6.11.0",
+ "zruntime 0.2.5",
 ]
 
 [[package]]
@@ -4797,7 +4797,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-android"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "jni",
  "parking_lot 0.13.0",
@@ -4807,7 +4807,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-app"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "cpal",
  "image",
@@ -4846,7 +4846,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-bridges"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "parking_lot 0.13.0",
  "sqyre-domain",
@@ -4855,7 +4855,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-capture"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "ashpd",
  "cosmic-protocols",
@@ -4877,12 +4877,12 @@ dependencies = [
  "wayland-protocols-wlr",
  "windows",
  "x11",
- "zbus 5.19.1",
+ "zbus 5.19.2",
 ]
 
 [[package]]
 name = "sqyre-dev"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "proc-macro2",
  "regex",
@@ -4898,7 +4898,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-domain"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "caseless",
  "proptest",
@@ -4913,7 +4913,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-executor"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "parking_lot 0.13.0",
  "rayon",
@@ -4927,7 +4927,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-fields-derive"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4936,7 +4936,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-hotkeys"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "ashpd",
  "async-io",
@@ -4954,7 +4954,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-input"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "arboard",
  "parking_lot 0.13.0",
@@ -4967,7 +4967,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-match"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "criterion",
  "parking_lot 0.13.0",
@@ -4981,7 +4981,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-overlay"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "egui-phosphor",
  "epaint_default_fonts",
@@ -5004,7 +5004,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-persist"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "proptest",
  "serde",
@@ -5021,7 +5021,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-ports"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "image",
  "parking_lot 0.13.0",
@@ -5033,7 +5033,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-probe"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "ashpd",
  "pollster",
@@ -5049,7 +5049,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-serialize"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "criterion",
  "libyaml-safer",
@@ -5062,14 +5062,14 @@ dependencies = [
 
 [[package]]
 name = "sqyre-theme"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "resvg",
 ]
 
 [[package]]
 name = "sqyre-ui"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "eframe",
  "egui",
@@ -5089,7 +5089,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-update"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "ed25519-dalek",
  "serde",
@@ -5103,7 +5103,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-validate"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "sqyre-domain",
  "thiserror 2.0.24",
@@ -5111,7 +5111,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-vision"
-version = "3.0.0"
+version = "3.1.0"
 dependencies = [
  "criterion",
  "image",
@@ -6743,9 +6743,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.1"
+version = "5.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2da099b19fd41254aef284ef9072100ec53f8f456bad64bd819155c333253b0b"
+checksum = "ab2f4ff70bd33dde7eeb4f4cc8d227d919fdbb45227c26ea72e4e343fb9ffd7b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -6771,16 +6771,16 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winnow",
- "zbus_macros 5.19.1",
+ "zbus_macros 5.19.2",
  "zbus_names",
  "zvariant",
 ]
 
 [[package]]
 name = "zbus"
-version = "6.9.0"
+version = "6.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e4adc72f1c326825fe21d3f56b348c70f0c300910f33154204b9b661f0803142"
+checksum = "8be2b504253f0d71dd7b6ac3c8e192b8074715b8a1ab368be6701223a8f35788"
 dependencies = [
  "async-trait",
  "bitflags 2.13.2",
@@ -6795,11 +6795,11 @@ dependencies = [
  "uuid",
  "windows-sys 0.101.0",
  "winnow",
- "zbus_macros 6.9.0",
+ "zbus_macros 6.11.0",
  "zbus_utils",
  "zcheapstr",
  "zocket",
- "zruntime",
+ "zruntime 0.3.1",
 ]
 
 [[package]]
@@ -6828,9 +6828,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.1"
+version = "5.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6dc816465340e04d4ee24d162b2884cc783a034fa2ab235a7542a6cc6250abdb"
+checksum = "c7c03dd632319a517712c52b4839b3ea69b4fe702dc4d695886db808dc5307bd"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -6843,9 +6843,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "6.9.0"
+version = "6.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20a1d9475002d1c9c4384c132dc115c530a26780472885d271202e1c7366e375"
+checksum = "18e51f77d7cf7051b9b5857d3e9b96f441b6465aa7b32c50010ee87b67b9b404"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6866,9 +6866,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_utils"
-version = "6.2.0"
+version = "6.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7b180774785a9d3ae6695dbf0d0baac91eb4facef62f7be0007d3e3965d86fc6"
+checksum = "a7e8e49bed430910cae6500b5908ba2ed2cecdcf7a1a545a28cf0b7b31bc7434"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -7026,12 +7026,12 @@ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[package]]
 name = "zocket"
-version = "0.2.2"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17f93525a9098423fbb5e6106aec63a65c00ef72ead7e25b8c494b68ba6ce66c"
+checksum = "be8eafa6d56f6eb4297814ce6df32f8a08a4f48a045e6afcc64704ef7c5cb291"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -7056,6 +7056,18 @@ dependencies = [
  "futures-io",
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "zruntime"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2cd8a3fd6e3ebdf7f59450972a15f22d86fb97c6e6b07b574f9c7391ec20e4f"
+dependencies = [
+ "futures-core",
+ "futures-io",
+ "libc",
+ "windows-sys 0.101.0",
  "zocket",
 ]
 
@@ -7076,9 +7088,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant"
-version = "5.15.1"
+version = "5.15.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7"
+checksum = "e00fd8728c81d48b67a05acc60dae50faeefd3e22affd54593d1012f6d766346"
 dependencies = [
  "endi",
  "enumflags2",
@@ -7104,9 +7116,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant_utils"
-version = "4.2.0"
+version = "4.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
+checksum = "4ffb822eb6f6c1e6270fb5b36ed350e44ac6ae864ac333f9e055d72007b507da"
 dependencies = [
  "proc-macro2",
  "quote",

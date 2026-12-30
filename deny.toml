@@ -15,9 +15,7 @@ all-features = true
 # transitive via egui/winit until upstream migrates).
 unmaintained = "workspace"
 yanked = "warn"
-ignore = [
-    { id = "RUSTSEC-2026-0724", reason = "zbus 5.19.1 has the backported fix; remove once rustsec/advisory-db#3841 merges" },
-]
+ignore = []
 
 [licenses]
 # GPL-3.0 app: allow common OSI licenses compatible with distributing Sqyre.

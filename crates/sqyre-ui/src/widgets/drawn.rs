@@ -6,7 +6,7 @@
 //! this frame. Raw `f32` lengths appear only at the egui boundary
 //! (`Points::get`, allocation sizes built from them).
 
-use sqyre_theme::{Line, Radius, Size, Space};
+use sqyre_theme::{Line, Marker, Radius, Size, Space};
 
 /// A length in egui points, sealed: its field is private and the
 /// only constructors are the theme steps below, [`Points::measured`]
@@ -17,6 +17,9 @@ use sqyre_theme::{Line, Radius, Size, Space};
 pub(crate) struct Points(f32);
 
 impl Points {
+    /// No length: the radius of square corners.
+    pub(crate) const ZERO: Self = Self(0.0);
+
     /// A length measured from laid-out content this frame.
     pub(crate) const fn measured(points: f32) -> Self {
         Self(points)
@@ -50,6 +53,12 @@ impl From<Radius> for Points {
 impl From<Line> for Points {
     fn from(step: Line) -> Self {
         Self::measured(step.width())
+    }
+}
+
+impl From<Marker> for Points {
+    fn from(step: Marker) -> Self {
+        Self::measured(step.points())
     }
 }
 
@@ -280,7 +289,6 @@ mod tests {
             14.0
         );
         assert_eq!((Points::from(Size::Icon) * 0.5).get(), 9.0);
-        assert_eq!(Points::measured(2.5).get(), 2.5);
     }
 
     #[test]

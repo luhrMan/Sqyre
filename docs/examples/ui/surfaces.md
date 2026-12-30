@@ -11,7 +11,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
 | Kind | Opened by | Closes on |
 |------|-----------|-----------|
 | Tooltip | hovering help, elided text, or an action (its view tip), or holding a finger on it | the pointer leaving, or the finger lifting |
-| Popup | a choice, a suggestion list, a row menu (right-click, a held finger, or Shift+F10 on a focused row), a button of the action tree's bottom toolbar ([shell.md](shell.md)) | a pick, Esc, its button, a press outside it and its children; one that holds a form stays through picks made in it |
+| Popup | a choice, a suggestion list, a row menu (right-click, a held finger, or Shift+F10 on a focused row), a button of the action tree's bottom toolbar or the templates' button ([shell.md](shell.md)) | a pick, Esc, its button, a press outside it and its children; one that holds a form stays through picks made in it |
 | Prompt | a command that asks first, a recorder | its buttons |
 | Window | a node deeper than the right panel | Esc, ✕ |
 
@@ -101,7 +101,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-app/src/tests.rs::esc_on_a_page_with_nothing_open_returns_to_the_macros_page`
 - the one where the macro search holds "wheat", then the Settings and program searches hold typed queries, and Esc is pressed on each page in turn → each press clears that page's query and stays on the page, and the next Esc on Settings (query empty) returns to the macro page
   `Test: crates/sqyre-app/src/tests.rs::esc_clears_the_page_list_query_before_leaving_the_page`
-  `Test: crates/sqyre-ui/src/test.rs::search_row_sorts_queries_and_saves_the_choice`
+  `Test: crates/sqyre-ui/src/test.rs::a_search_sorts_from_its_magnifier`
 - the one where a delete confirm is cancelled, or a confirm prompt is closed without confirming → nothing it was editing is kept
   `Test: crates/sqyre-app/src/confirms/tests.rs::delete_asks_before_it_commits`
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
@@ -126,7 +126,7 @@ Everything that opens over a page is one of four kinds of surface, each an egui 
   `Test: crates/sqyre-ui/src/test.rs::confirm_prompt_emits_confirm_and_close`
 - the one where an action's form and the Delays popup over it both hold unsaved edits, and Delete, Ctrl+A, then Enter are pressed → neither shortcut acts, and Enter saves the popup, not the form
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_tree_popup_takes_the_shortcuts_and_enter`
-- the one where an action form is dirty and Enter is pressed with the macro search holding focus, then with the keyboard free → the focused press saves nothing, the free press saves the form
+- the one where an action form is dirty and Enter is pressed with the action's name holding focus, then with the keyboard free → the focused press saves nothing, the free press saves the form
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::enter_saves_a_dirty_form_when_no_field_holds_the_keyboard`
 
 ### Accessible names

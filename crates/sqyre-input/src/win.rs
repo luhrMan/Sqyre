@@ -9,6 +9,7 @@ use crate::desktop;
 use crate::held::{release_held_into, HeldReleaseSink, Leftover};
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
+use sqyre_domain::LogType;
 use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::{diag::note, InputError};
 use std::collections::HashSet;
@@ -160,17 +161,26 @@ pub fn prepare_for_automation() {
 
     // Warm the unlock HWND on the UI thread so Move workers never pay CreateWindow.
     if win_cursor::ensure_unlock_hwnd().is_none() {
-        note("input: no cursor-unlock window; a game holding the cursor may refuse moves");
+        note(
+            LogType::SentInput,
+            "input: no cursor-unlock window; a game holding the cursor may refuse moves",
+        );
     }
     // SAFETY: releases this thread's own mouse capture; no handles involved.
     if let Err(error) = unsafe { ReleaseCapture() } {
-        note(&format!("input: mouse capture not released: {error}"));
+        note(
+            LogType::SentInput.failed(),
+            &format!("input: mouse capture not released: {error}"),
+        );
     }
     // MSDN: SendInput does not clear already-pressed buttons — correct them
     // first. Only those: an up without a down opens a context menu in some apps.
     for button in buttons_down() {
         if let Err(error) = send_button(button, false) {
-            note(&format!("input: {button:?} not released: {error:?}"));
+            note(
+                LogType::SentInput.failed(),
+                &format!("input: {button:?} not released: {error:?}"),
+            );
         }
     }
 }
@@ -180,7 +190,10 @@ pub fn prepare_for_automation() {
 pub fn settle_for_automation() {
     let up = desktop::poll_until(|| buttons_down().is_empty(), std::thread::sleep);
     if !up {
-        note("input: a mouse button is still down as the run starts");
+        note(
+            LogType::SentInput,
+            "input: a mouse button is still down as the run starts",
+        );
     }
     // Let the Start-button mouse-up / capture release fully settle.
     std::thread::sleep(Duration::from_millis(50));

@@ -4,8 +4,7 @@
 mod tests;
 
 use sqyre_domain::{
-    kind, Atlas, EntityId, EntityKind, EntityName, Item, Mask, OverlayButton, Point, ProgramMeta,
-    SearchArea,
+    kind, Atlas, EntityId, EntityKind, Item, Mask, OverlayButton, Point, ProgramMeta, SearchArea,
 };
 use sqyre_persist::{Library, Op};
 use sqyre_ui::{Path, Segment};
@@ -309,26 +308,11 @@ impl Form {
     /// The rename of `target` to the name typed, unless that is its name,
     /// spelled the same.
     pub(super) fn renaming(&self, library: &Library, target: DataTarget) -> Option<PendingRename> {
-        match target {
-            DataTarget::Variant(_, item, id) => {
-                let (current, ()) = library.variants(item)?.by_id(id)?;
-                let to = EntityName::new(self.variant_name.text.trim());
-                (current.as_str() != to.as_str()).then_some(PendingRename::Variant { id, to })
-            }
-            DataTarget::Program(id) => {
-                let (current, _) = library.programs().by_id(id)?;
-                let to = EntityName::new(self.name.text.trim());
-                (current.as_str() != to.as_str()).then_some(PendingRename::Program { id, to })
-            }
-            // It has its macro's name, which its form picks.
-            DataTarget::Entity(_, DataSelection::OverlayButton(_)) => None,
-            DataTarget::Entity(_, entity) => {
-                let to = self.name.text.trim();
-                let current = selection_name(library, entity)?;
-                let to = (current != to).then(|| to.to_string())?;
-                Some(PendingRename::Entity { entity, to })
-            }
-        }
+        let typed = match target {
+            DataTarget::Program(_) | DataTarget::Entity(_, _) => &self.name.text,
+            DataTarget::Variant(_, _, _) => &self.variant_name.text,
+        };
+        target.renaming(library, typed)
     }
 
     pub(super) fn is_unsaved(&self, edits: DataEdits) -> bool {

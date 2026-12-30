@@ -59,6 +59,7 @@ pub mod glyph {
     pub const UPLOAD_SIMPLE: &str = regular::UPLOAD_SIMPLE;
     pub const ARROW_CLOCKWISE: &str = regular::ARROW_CLOCKWISE;
     pub const ARROW_COUNTER_CLOCKWISE: &str = regular::ARROW_COUNTER_CLOCKWISE;
+    pub const BOOK_OPEN: &str = regular::BOOK_OPEN;
     pub const BRACKETS_CURLY: &str = regular::BRACKETS_CURLY;
     pub const BRACKETS_SQUARE: &str = regular::BRACKETS_SQUARE;
     pub const CARET_DOWN: &str = regular::CARET_DOWN;
@@ -81,13 +82,12 @@ pub mod glyph {
     pub const CAMERA: &str = regular::CAMERA;
     pub const CROSSHAIR: &str = regular::CROSSHAIR;
     pub const PALETTE: &str = regular::PALETTE;
+    pub const EYEDROPPER: &str = regular::EYEDROPPER;
     pub const PAUSE: &str = regular::PAUSE;
     pub const MINUS: &str = regular::MINUS;
     pub const PENCIL: &str = regular::PENCIL;
     pub const PLAY: &str = regular::PLAY;
     pub const PLUS: &str = regular::PLUS;
-    pub const SORT_ASCENDING: &str = regular::SORT_ASCENDING;
-    pub const SORT_DESCENDING: &str = regular::SORT_DESCENDING;
     pub const SPARKLE: &str = regular::SPARKLE;
     pub const NEWSPAPER: &str = regular::NEWSPAPER;
     pub const STOP: &str = regular::STOP;

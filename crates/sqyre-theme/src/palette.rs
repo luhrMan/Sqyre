@@ -20,13 +20,14 @@ pub struct Palette {
     pub brand_cream: Color,
     /// Active accent: window stroke, hover/active strokes, links, cursor.
     pub accent: Color,
-    /// Section frame fill (α 13).
+    /// A search area's fill where there is no screen to show (α 13).
     pub accent_wash: Color,
-    /// Tag chips, hovered weak fill, related-row owner highlight (α 28).
+    /// Tag chips, hovered weak fill, related-row owner highlight, a
+    /// selected tree row (α 28).
     pub accent_tint: Color,
     /// Hovered widget fill (α 0x35).
     pub accent_hover: Color,
-    /// Selection fill, selected rows and grid cells, frame stroke (α 0x40).
+    /// Selection fill, selected rows and grid cells (α 0x40).
     pub accent_selected: Color,
     /// Pressed widget fill (α 0x50).
     pub accent_pressed: Color,
@@ -35,6 +36,8 @@ pub struct Palette {
 
     /// Window and panel fill.
     pub surface: Color,
+    /// Over every other row of a list or form.
+    pub row_stripe: Color,
     /// Resting button fill; neutral hairline.
     pub control: Color,
     /// Labels, captions, dim states.
@@ -148,6 +151,28 @@ impl ActionPastels {
 }
 
 impl Palette {
+    /// The titles of sections: the accent, where it reads on the surface.
+    pub fn section_title(&self) -> Color {
+        // Enough for text as large as they are.
+        self.accent_text(3.0)
+    }
+
+    /// The accent for small text, which needs more contrast than
+    /// [`Self::section_title`]: the titles of a tooltip's sections, and the
+    /// keys in the YAML Macro Builder.
+    pub fn small_accent_text(&self) -> Color {
+        self.accent_text(4.5)
+    }
+
+    /// The accent, or white where it has less than `contrast` on the surface.
+    fn accent_text(&self, contrast: f32) -> Color {
+        if self.accent.contrast_ratio(&self.surface) >= contrast {
+            self.accent
+        } else {
+            self.text_strong
+        }
+    }
+
     /// The palette for `accent`, with every tint derived from it.
     pub fn new(accent: Color) -> Self {
         let danger = Color::rgb(220, 80, 80);
@@ -164,6 +189,7 @@ impl Palette {
             accent_pressed: accent.with_alpha(0x50),
             accent_line: accent.with_alpha(0x80),
             surface: Color::gray(27),
+            row_stripe: Color::rgba(0, 0, 0, 90),
             control: Color::gray(60),
             text_muted: Color::gray(140),
             text: Color::gray(180),
@@ -320,21 +346,27 @@ mod tests {
         }
     }
 
-    /// Every tree guide reads on the panel, and the selected row's
-    /// stands out from the rest (lists.md).
-    #[test]
-    fn tree_guides_read_on_the_panel() {
-        let p = Palette::brand();
-        let pastels = p.action_pastels;
-        for fill in [
-            p.accent,
+    /// The fill of every action category.
+    fn category_fills(pastels: &ActionPastels) -> [Color; 6] {
+        [
             pastels.mouse_keyboard,
             pastels.detection,
             pastels.variables,
             pastels.control_flow,
             pastels.wait,
             pastels.miscellaneous,
-        ] {
+        ]
+    }
+
+    /// Every tree guide reads on the panel, and the selected row's
+    /// stands out from the rest (lists.md).
+    #[test]
+    fn tree_guides_read_on_the_panel() {
+        let p = Palette::brand();
+        for fill in category_fills(&p.action_pastels)
+            .into_iter()
+            .chain([p.accent])
+        {
             let (rest, selected) = (fill.guide(), fill.guide_selected());
             assert!(rest.contrast_ratio(&p.surface) >= 3.0, "{fill:?}");
             assert!(selected.luminance() > rest.luminance(), "{fill:?}");
@@ -346,13 +378,22 @@ mod tests {
     #[test]
     fn pills_and_their_chips_read() {
         let p = Palette::brand();
-        for fill in [
+        let actions = category_fills(&p.action_pastels);
+        for fill in actions {
+            let outline = over(fill.outline_on(), fill);
+            assert!(
+                outline.contrast_ratio(&fill) >= 3.0,
+                "{outline:?} on {fill:?}"
+            );
+        }
+        let others = [
             p.accent,
             p.var_ref,
             p.action_pastels.warning,
             p.run_start.text_fill(),
             p.run_stop.text_fill(),
-        ] {
+        ];
+        for fill in actions.into_iter().chain(others) {
             let text = fill.readable_on();
             assert!(fill.contrast_ratio(&text) >= 4.5, "{fill:?} under {text:?}");
         }
@@ -396,6 +437,51 @@ mod tests {
             p.text_on_light.contrast_ratio(&p.brand_cream) >= 4.5,
             "text_on_light on brand_cream is below AA"
         );
+    }
+
+    /// `top` painted over `under`.
+    fn over(top: Color, under: Color) -> Color {
+        let part = f32::from(top.a()) / 255.0;
+        let mix = |top: u8, under: u8| {
+            (f32::from(top) * part + f32::from(under) * (1.0 - part)).round() as u8
+        };
+        let red = mix(top.r(), under.r());
+        Color::rgb(red, mix(top.g(), under.g()), mix(top.b(), under.b()))
+    }
+
+    /// The dark rows of a list or form stand off the light ones, and
+    /// what stands on them reads as well (layout.md).
+    #[test]
+    fn striped_rows_stand_apart_and_read() {
+        for accent in [BRAND_GOLD, Color::rgb(40, 90, 230), Color::gray(255)] {
+            let p = Palette::new(accent);
+            let dark = over(p.row_stripe, p.surface);
+            assert!(p.surface.contrast_ratio(&dark) >= 1.05, "{dark:?}");
+            for text in [p.text, p.text_strong, p.text_muted, p.warning] {
+                assert!(text.contrast_ratio(&dark) >= 4.5, "{text:?} on {dark:?}");
+            }
+            assert!(p.danger.contrast_ratio(&dark) >= 4.0);
+            let selected = over(p.accent_tint, dark);
+            assert!(selected.contrast_ratio(&dark) >= 1.05, "{accent:?}");
+        }
+    }
+
+    /// A section's title reads whatever the accent (layout.md).
+    #[test]
+    fn section_titles_read_with_any_accent() {
+        assert_eq!(Palette::brand().section_title(), BRAND_GOLD);
+        for accent in [
+            BRAND_GOLD,
+            Color::rgb(40, 20, 90),
+            Color::gray(27),
+            Color::gray(120),
+        ] {
+            let p = Palette::new(accent);
+            let title = p.section_title();
+            assert!(title.contrast_ratio(&p.surface) >= 3.0, "{accent:?}");
+            let small = p.small_accent_text();
+            assert!(small.contrast_ratio(&p.surface) >= 4.5, "{accent:?}");
+        }
     }
 
     #[test]
@@ -460,14 +546,7 @@ mod tests {
     #[test]
     fn action_pastels_are_distinct_and_warning_is_none_of_them() {
         let pastels = ActionPastels::dark();
-        let fills = [
-            pastels.mouse_keyboard,
-            pastels.detection,
-            pastels.variables,
-            pastels.control_flow,
-            pastels.wait,
-            pastels.miscellaneous,
-        ];
+        let fills = category_fills(&pastels);
         for (index, fill) in fills.iter().enumerate() {
             assert!(
                 !fills[..index].contains(fill),

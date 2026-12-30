@@ -67,9 +67,15 @@ pub(crate) enum BuildError {
     Unusable(String),
 }
 
+pub(crate) use tool::cargo;
+
 /// Where Cargo builds to.
-fn target_dir(root: &Path) -> PathBuf {
-    std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root.join("target"), PathBuf::from)
+pub(crate) fn target_dir(root: &Path) -> PathBuf {
+    match std::env::var_os("CARGO_TARGET_DIR") {
+        Some(_) if tool::sandbox_target_dir() => root.join("target"),
+        Some(dir) => PathBuf::from(dir),
+        None => root.join("target"),
+    }
 }
 
 /// `bin/`, where every finished build goes.

@@ -76,7 +76,7 @@ impl View for MaskEditor<'_> {
         let theme: &Theme = cx.theme();
         let (ui, Rest { textures, .. }) = cx.split();
         let available = ui.available_width();
-        let box_size = super::image_view::preview_size(available);
+        let box_size = egui::Vec2::from(sqyre_theme::Picture::Form.size(available));
         let image = textures.bytes(ui.ctx(), "image-view", preview);
         let scrim = image.as_ref().map(|image| {
             let color = to_egui_color(theme.palette().scrim);
@@ -88,8 +88,11 @@ impl View for MaskEditor<'_> {
             textures,
             self.zoom,
             [image.as_ref(), scrim.as_ref()],
-            box_size,
-            "Mask preview",
+            super::image_view::PreviewBox {
+                size: box_size,
+                edge: super::image_view::Edge::Checkered,
+                alt: "Mask preview",
+            },
             theme,
         );
     }

@@ -41,12 +41,12 @@ fn summaries_join_clauses_and_name_empty_needed_fields() {
     };
     let (_, tip, _) = summary_params(&with_condition(MatchMode::All));
     assert!(
-        tip.iter().any(|(_, v)| v == "a == 1 & b == 2"),
+        tip.lines().any(|(_, v)| v == "a == 1 & b == 2"),
         "all clauses join with &: {tip:?}"
     );
     let (_, tip, _) = summary_params(&with_condition(MatchMode::Any));
     assert!(
-        tip.iter().any(|(_, v)| v == "a == 1 | b == 2"),
+        tip.lines().any(|(_, v)| v == "a == 1 | b == 2"),
         "any clauses join with |: {tip:?}"
     );
 
@@ -57,7 +57,7 @@ fn summaries_join_clauses_and_name_empty_needed_fields() {
     });
     let (_, tip, _) = summary_params(&wait);
     assert!(
-        tip.iter().any(|(_, v)| v == "Not set"),
+        tip.lines().any(|(_, v)| v == "Not set"),
         "an empty needed field tips Not set: {tip:?}"
     );
 }
@@ -81,7 +81,7 @@ fn an_empty_list_reads_not_set_or_is_left_out() {
         (without_clauses, "Clauses"),
     ] {
         let (_, tip, _) = summary_params(&action);
-        let line = tip.iter().find(|(name, _)| name == label);
+        let line = tip.lines().find(|(name, _)| name == label);
         let shown = line.map(|(_, value)| value.as_str());
         assert_eq!(shown, Some("Not set"), "{label}: {tip:?}");
     }
@@ -91,7 +91,50 @@ fn an_empty_list_reads_not_set_or_is_left_out() {
     }
     let (pills, tip, _) = summary_params(&each);
     assert!(!pills.iter().any(|pill| pill == "0"), "{pills:?}");
-    assert!(!tip.iter().any(|(_, value)| value == "0"), "{tip:?}");
+    assert!(!tip.lines().any(|(_, value)| value == "0"), "{tip:?}");
+}
+
+/// The tooltip groups an action's fields as its form does, a field in no
+/// section first, and names the action's type (action-tree.md).
+#[test]
+fn a_tooltip_has_the_sections_of_the_form() {
+    use sqyre_domain::ActionType;
+    let search = sqyre_domain::test_support::blank_with(ActionType::ImageSearch, |k| {
+        if let ActionKind::ImageSearch(search) = k {
+            search.name = "Find".into();
+        }
+    });
+    let (_, tip, _) = summary_params(&search);
+    assert_eq!(tip.title, ActionType::ImageSearch.label());
+    let titles: Vec<_> = tip.sections.iter().map(|section| section.title).collect();
+    assert_eq!(titles, ["", "Area", "Wait"], "{tip:?}");
+    let names = |at: usize| -> Vec<&str> {
+        let lines = tip.sections[at].lines.iter();
+        lines.map(|(name, _)| name.as_str()).collect()
+    };
+    assert_eq!(names(0), ["Name"]);
+    assert_eq!(names(1), ["Search area"]);
+}
+
+/// A number that only tunes how an action works is left to its form; one
+/// that says what it does shows (fields.md).
+#[test]
+fn a_tooltip_leaves_tuning_numbers_to_the_form() {
+    use sqyre_domain::{test_support::blank_with, ActionType};
+    let shown = |action: &Action| -> Vec<String> {
+        let (_, tip, _) = summary_params(action);
+        tip.lines().map(|(name, _)| name.clone()).collect()
+    };
+    let glide = blank_with(ActionType::Move, |k| {
+        if let ActionKind::Move(to) = k {
+            to.smooth = true;
+        }
+    });
+    assert_eq!(shown(&glide), ["Point", "Smooth"]);
+    let pixel = shown(&blank_with(ActionType::FindPixel, |_| {}));
+    assert!(!pixel.iter().any(|name| name.contains("olerance")));
+    let wait = shown(&blank_with(ActionType::Wait, |_| {}));
+    assert_eq!(wait, ["Time (ms)"]);
 }
 
 /// The place an action's field names goes with its row, for the row's

@@ -186,25 +186,6 @@ impl Library {
         let found = self.programs.by_id(id).map(|(name, _)| name.clone());
         found.ok_or(CommitError::NotFound(EntityKind::Program))
     }
-
-    /// The macro whose tree holds action `id`.
-    pub(super) fn action_macro(&self, id: EntityId<kind::Action>) -> Option<EntityId<kind::Macro>> {
-        self.macros
-            .iter()
-            .find(|(_, m)| m.root.contains_id(id))
-            .and_then(|(name, _)| self.macros.id(name.key()))
-    }
-
-    /// The macro declaring variable `id`.
-    pub(super) fn variable_macro(
-        &self,
-        id: EntityId<kind::Variable>,
-    ) -> Option<EntityId<kind::Macro>> {
-        self.macros
-            .iter()
-            .find(|(_, m)| m.variable_decls.by_id(id).is_some())
-            .and_then(|(name, _)| self.macros.id(name.key()))
-    }
 }
 
 pub(crate) fn read_macro(library: &Library, id: EntityId<kind::Macro>) -> Option<MacroMeta> {
@@ -336,6 +317,14 @@ fn fresh<K: Kind>(base: &str, taken: impl Fn(&NameKey) -> bool) -> EntityName<K>
     EntityName::new(name)
 }
 
+impl Library {
+    /// The name that a macro made as `base` gets: `base`, with a counter
+    /// while that is taken or reserved.
+    pub fn free_macro_name(&self, base: &str) -> EntityName<kind::Macro> {
+        fresh(base, |key| self.macro_holding(key).is_some())
+    }
+}
+
 /// Refuses `name` when it is not a name its kind may have.
 fn check_name<K: Kind>(name: &EntityName<K>) -> Result<()> {
     Ok(validate_named(K::KIND, name.as_str())?)
@@ -398,7 +387,7 @@ impl Preview {
         let library = &mut self.library;
         Ok(match created {
             Created::Macro(name, meta) => {
-                let name = fresh(name.as_str(), |k| library.macro_holding(k).is_some());
+                let name = library.free_macro_name(name.as_str());
                 check_name(&name)?;
                 let id = library.macros.add(name, Macro::with_meta(meta.clone()));
                 AnyTarget::Macro(id.expect(FOUND_FREE))
@@ -574,7 +563,7 @@ impl Preview {
                     .ok_or(CommitError::NotFound(EntityKind::Macro))?;
                 let (base, mut copy) = (name.as_str().to_string(), m.clone());
                 copy.renew_ids();
-                let name = fresh(&base, |k| library.macro_holding(k).is_some());
+                let name = library.free_macro_name(&base);
                 library.macros.add(name, copy);
             }
             AnyTarget::Program(id) => {

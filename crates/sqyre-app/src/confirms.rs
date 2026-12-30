@@ -10,7 +10,7 @@ use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEnti
 use sqyre_persist::{
     InProgram, Library, LibraryHandle, LiveHolders, Op, Replace, RestoreMode, Settings, Writer,
 };
-use sqyre_ui::{Command, Intent, Path};
+use sqyre_ui::{Command, Intent, Path, SidePanel};
 
 use crate::core::SettingsStore;
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
@@ -69,6 +69,20 @@ pub(crate) enum PendingRename {
         decoded_name: EntityName<kind::Macro>,
         decoded: Box<Macro>,
     },
+}
+
+impl PendingRename {
+    /// Macro `id` renamed to what was `typed`, unless that is its name,
+    /// spelled the same.
+    pub(crate) fn of_macro(
+        library: &Library,
+        id: EntityId<kind::Macro>,
+        typed: &str,
+    ) -> Option<Self> {
+        let to = EntityName::new(typed.trim());
+        let (current, _) = library.macros().by_id(id)?;
+        (current.as_str() != to.as_str()).then_some(Self::Macro { id, to })
+    }
 }
 
 /// The rename-onto prompt showing (its question and reference
@@ -160,6 +174,7 @@ impl SqyreApp {
     /// typed in. The macro being renamed is the selected one, so unsaved
     /// edits of another are asked about first.
     pub(crate) fn rename_macro(&mut self, id: EntityId<kind::Macro>) {
+        crate::settings::open_panel(&mut self.core, SidePanel::Left);
         self.macros.select_macro(&self.core, id);
         self.sync_forms();
         let again = Intent::Run(Path::macro_(id), Command::Rename);
@@ -699,6 +714,50 @@ impl SqyreApp {
             PendingRename::Program { .. }
             | PendingRename::Entity { .. }
             | PendingRename::Variant { .. } => {}
+        }
+        self.settle_title();
+    }
+
+    /// Make the title's name of what `path` names a field. A name half typed
+    /// for another one is asked about first.
+    pub(crate) fn rename_in_title(&mut self, path: &Path) {
+        let at = path.without_fields();
+        let Some(of) = self.titled().into_iter().find(|of| of.path() == at) else {
+            return;
+        };
+        let again = Then::Do(Intent::Edited(path.clone()));
+        if self.title.of() != Some(of)
+            && self.title.is_dirty()
+            && self.ask_first(vec![Edits::Title], again)
+        {
+            return;
+        }
+        if let Some(name) = of.name(self.core.library.handle.library()) {
+            self.title.follow(of, &name);
+            self.title.ask();
+        }
+    }
+
+    /// Give what the title's field names the name typed in it.
+    pub(crate) fn save_title(&mut self) {
+        let Some(of) = self.title.of() else {
+            return;
+        };
+        let library = self.core.library.handle.library();
+        match of.renaming(library, &self.title.text) {
+            Some(pending) => {
+                self.commit_rename(&pending, &of.path());
+            }
+            None => self.title.close(),
+        }
+    }
+
+    /// Close the title's field once its name is the one typed.
+    pub(crate) fn settle_title(&mut self) {
+        let library = self.core.library.handle.library();
+        let name = self.title.of().and_then(|of| of.name(library));
+        if name.is_some_and(|name| name == self.title.text.trim()) {
+            self.title.close();
         }
     }
 }

@@ -18,6 +18,7 @@ use crate::host_handle::{HostBackend, HostCmd, HostHandle, HostStartError};
 use crate::popup_menu::{MenuEvent, PopupMenu};
 use crate::raster::{self, tip_corner_px, ButtonPaint};
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use sqyre_ports::catch_ffi;
 use sqyre_ports::diag::{mark_site, note};
 use sqyre_theme::brand_s::SWEEP_PER_SEC;
@@ -150,13 +151,19 @@ fn host_loop(
     stop: Arc<AtomicBool>,
 ) {
     if ensure_class().is_err() {
-        note("overlay-win: RegisterClassW failed");
+        note(
+            LogType::OverlayButtons.failed(),
+            "overlay-win: RegisterClassW failed",
+        );
         return;
     }
     // SAFETY: module handle is the process image; cursors are shared stock objects.
     let (module, arrow, size_all) = unsafe {
         let Ok(instance) = GetModuleHandleW(None) else {
-            note("overlay-win: GetModuleHandleW failed");
+            note(
+                LogType::OverlayButtons.failed(),
+                "overlay-win: GetModuleHandleW failed",
+            );
             return;
         };
         let arrow = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
@@ -193,7 +200,10 @@ fn host_loop(
                 Ok(HostCmd::SetWake(wake)) => state.core.wake = Some(wake),
                 Ok(HostCmd::SetHubFanDismiss(enabled)) => {
                     if state.core.set_hub_fan_dismiss(enabled) {
-                        note(&format!("overlay-win: hub_fan_dismiss={enabled}"));
+                        note(
+                            LogType::OverlayButtons,
+                            &format!("overlay-win: hub_fan_dismiss={enabled}"),
+                        );
                     }
                 }
                 Ok(HostCmd::SetHubFan { expanded, snap }) => {
@@ -244,7 +254,10 @@ fn host_loop(
     }
     destroy_all(&mut state);
     HOST.with(|slot| slot.set(std::ptr::null_mut()));
-    note("overlay: windows button host stopped");
+    note(
+        LogType::OverlayButtons,
+        "overlay: windows button host stopped",
+    );
 }
 
 impl HubFanHost for HostState {
@@ -305,7 +318,10 @@ impl SpecHost for HostState {
             Some(live) => {
                 self.core.buttons.insert(id, live);
             }
-            None => note(&format!("overlay-win: create_button failed id={id}")),
+            None => note(
+                LogType::OverlayButtons.failed(),
+                &format!("overlay-win: create_button failed id={id}"),
+            ),
         }
     }
 
@@ -578,7 +594,10 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
     }
     let monitors = crate::host_common::monitor_rects(state.monitors.as_ref());
     let Some((menu, rgba)) = PopupMenu::open(id.to_string(), title, pt.x, pt.y, &monitors) else {
-        note("overlay-win: context menu raster empty");
+        note(
+            LogType::OverlayButtons.failed(),
+            "overlay-win: context menu raster empty",
+        );
         return;
     };
     let (x, y, w, h) = (menu.x, menu.y, menu.w, menu.h);
@@ -600,7 +619,10 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
         ) {
             Ok(hwnd) => hwnd,
             Err(_) => {
-                note("overlay-win: context menu CreateWindowExW failed");
+                note(
+                    LogType::OverlayButtons.failed(),
+                    "overlay-win: context menu CreateWindowExW failed",
+                );
                 return;
             }
         }
@@ -621,7 +643,10 @@ fn open_overlay_context_menu(state: &mut HostState, id: &str) {
         mapped: true,
     });
     sync_hwnd_list(state);
-    note(&format!("overlay-win: context menu id={id} at {x},{y}"));
+    note(
+        LogType::OverlayButtons,
+        &format!("overlay-win: context menu id={id} at {x},{y}"),
+    );
     if let Some(wake) = &state.core.wake {
         wake();
     }
@@ -695,7 +720,10 @@ fn poll_context_menu_outside_dismiss(state: &mut HostState) {
     if !ctx.menu.outside_press(btn1, pos) {
         return;
     }
-    note("overlay-win: context menu dismiss (poll outside)");
+    note(
+        LogType::OverlayButtons,
+        "overlay-win: context menu dismiss (poll outside)",
+    );
     mark_site("overlay-win:context-dismiss=poll_outside");
     close_context_menu(state, None);
 }

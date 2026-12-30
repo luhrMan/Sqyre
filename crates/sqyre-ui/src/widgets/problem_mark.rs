@@ -1,33 +1,43 @@
 //! The problem mark (`layout.md`): one warning triangle beside the
 //! control or row that has a problem, never inside it. Red for an
-//! error, orange for a warning; its tooltip says why.
+//! error, orange for a warning; its tooltip says why. A click goes
+//! to the problem it stands for.
 
-use sqyre_theme::{Size, Theme};
+use sqyre_theme::Theme;
 
-use super::drawn::Points;
-use super::icon::{action_icon, glyph, ActionIconSpec};
+use super::button::{icon_button_tipped, ButtonKind};
+use super::icon::{glyph, ActionIconSpec};
+use crate::intent::Intent;
 use crate::problem::{ProblemMark, Severity};
 
 /// The room a mark takes beside what it marks; none for no mark.
 pub(crate) fn problem_mark_width(ui: &egui::Ui, mark: Option<&ProblemMark>) -> f32 {
-    mark.map_or(0.0, |_| Size::Icon.points() + ui.spacing().item_spacing.x)
+    mark.map_or(0.0, |_| super::bare_icon_width(ui))
 }
 
-/// Paint `mark` with its tooltip.
-pub(crate) fn problem_mark(ui: &mut egui::Ui, theme: &Theme, mark: &ProblemMark) -> egui::Response {
-    let palette = theme.palette();
-    let color = match mark.severity() {
-        Severity::Error => palette.danger,
-        Severity::Warning => palette.warning,
+/// Paint `mark` with its tooltip. A click asks to go to its problem.
+pub(crate) fn problem_mark(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    mark: &ProblemMark,
+    intents: &mut Vec<Intent>,
+) -> egui::Response {
+    let kind = match mark.severity() {
+        Severity::Error => ButtonKind::Danger,
+        Severity::Warning => ButtonKind::Warning,
     };
-    let response = action_icon(
+    let response = icon_button_tipped(
         ui,
         &ActionIconSpec::Glyph(glyph::WARNING),
-        Points::from(Size::Icon),
-        crate::shell::to_egui_color(color),
+        mark.text(),
+        kind,
+        theme,
+        true,
+        mark.text(),
     );
-    super::labeled(&response, egui::Role::Label, true, mark.text());
-    crate::surface::tip(ui, &response, mark.text());
+    if response.clicked() {
+        intents.push(Intent::GoTo(mark.target().clone()));
+    }
     response
 }
 
@@ -39,6 +49,7 @@ pub(crate) fn marked_row<R>(
     ui: &mut egui::Ui,
     theme: &Theme,
     mark: Option<&ProblemMark>,
+    intents: &mut Vec<Intent>,
     row: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     crate::layout::centred_row(ui, |ui| {
@@ -50,7 +61,7 @@ pub(crate) fn marked_row<R>(
             })
             .inner;
         if let Some(mark) = mark {
-            problem_mark(ui, theme, mark);
+            problem_mark(ui, theme, mark, intents);
         }
         shown
     })

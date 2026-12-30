@@ -202,7 +202,8 @@ impl<'a> Surface<'a> {
                         None => *anchor,
                     };
                     let popup = egui::Popup::new(id, ui.ctx().clone(), anchor, ui.layer_id())
-                        .kind(egui::PopupKind::Menu);
+                        .kind(egui::PopupKind::Menu)
+                        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
                     let popup = if anchor == egui::PopupAnchor::PointerFixed {
                         // egui notes where the pointer is as it shows, so
                         // the menu is placed, and seen, from the next pass.
@@ -241,6 +242,13 @@ impl<'a> Surface<'a> {
                     }
                     return shown;
                 }
+                let under = ui.layer_id().id;
+                if egui::Popup::is_id_open(ui.ctx(), under) {
+                    return show_over_menu(ui, id, under, anchor, |ui| {
+                        keep_within(ui, cap);
+                        contents(ui);
+                    });
+                }
                 // What picks closes the menu itself (`close_popups`), so
                 // a grid that takes several picks can stay.
                 let popup = place(egui::Popup::menu(anchor).id(id), 0.0)
@@ -249,6 +257,10 @@ impl<'a> Surface<'a> {
                     keep_within(ui, cap);
                     contents(ui);
                 });
+                if shown {
+                    // Esc closed it, and does nothing more.
+                    ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape));
+                }
                 note_menu(ui, shown);
                 shown
             }
@@ -286,6 +298,51 @@ impl<'a> Surface<'a> {
     }
 }
 
+/// A menu hanging from `anchor` in the menu `under`, over it: egui keeps
+/// one menu open at a time, so this one's state is its own. While it is
+/// open, presses and Esc are its, and a pick closes it alone (`Ui::close`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "raw egui containers belong to surface/ (a permitted site)"
+)]
+fn show_over_menu(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    under: egui::Id,
+    anchor: &egui::Response,
+    contents: impl FnOnce(&mut egui::Ui),
+) -> bool {
+    use crate::widgets::temp::{set_temp_state, temp_state};
+    let key = id.with("over-menu");
+    let pass = ui.ctx().cumulative_pass_nr();
+    // The pass it was last left open in: it closes with the one under it.
+    let last: Option<u64> = temp_state(ui.ctx(), key);
+    let was_open = last.is_some_and(|last| last + 1 == pass);
+    let mut open = was_open != anchor.clicked();
+    if !open {
+        return false;
+    }
+    let popup = place(egui::Popup::menu(anchor).id(id), 0.0)
+        .open_bool(&mut open)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let shown = show_placed(popup, contents);
+    // The one under it leaves the presses of this pass to it.
+    egui::containers::menu::MenuState::from_id(ui.ctx(), under, |menu| {
+        menu.open_item = Some(id);
+    });
+    ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Escape));
+    set_temp_state(ui.ctx(), key, open.then_some(pass));
+    if !open {
+        ui.ctx().request_repaint();
+    }
+    shown
+}
+
+/// Whether another menu stands over the menu `id`.
+pub(crate) fn menu_over(ctx: &egui::Context, id: egui::Id) -> bool {
+    egui::containers::menu::MenuState::from_id(ctx, id, |menu| menu.open_item.is_some())
+}
+
 /// Where a surface may stand: the window without [`SURFACE_INSET`] of its
 /// size at each edge (`surfaces.md`).
 pub(crate) fn area(ctx: &egui::Context) -> egui::Rect {
@@ -293,16 +350,28 @@ pub(crate) fn area(ctx: &egui::Context) -> egui::Rect {
     window.shrink2(window.size() * SURFACE_INSET)
 }
 
+/// What a popup's frame takes around what it holds.
+fn popup_padding(ui: &egui::Ui) -> egui::Vec2 {
+    egui::Frame::popup(ui.style()).total_margin().sum()
+}
+
 /// Keep what a surface's `ui` holds inside the surfaces' [`area`], and no
 /// wider than `width`. Returns the room it has.
 fn keep_within(ui: &mut egui::Ui, width: f32) -> egui::Vec2 {
-    let around = egui::Frame::popup(ui.style()).total_margin().sum();
-    let room = (area(ui.ctx()).size() - around).max(egui::Vec2::ZERO);
+    let room = (area(ui.ctx()).size() - popup_padding(ui)).max(egui::Vec2::ZERO);
     let room = egui::vec2(room.x.min(width), room.y);
     // Its last size is no cap for what has grown since.
     ui.set_max_width(room.x);
     ui.set_max_height(room.y);
     room
+}
+
+/// How tall what a popup holds may be for it to stand above or below
+/// `anchor`, whichever has more room, and cover none of it.
+pub(crate) fn height_beside(ui: &egui::Ui, anchor: egui::Rect) -> f32 {
+    let area = area(ui.ctx());
+    let room = (anchor.top() - area.top()).max(area.bottom() - anchor.bottom());
+    room - popup_padding(ui).y
 }
 
 /// The places beside its anchor a popup is tried at, egui's own.
@@ -428,10 +497,11 @@ pub(crate) fn tip(ui: &mut egui::Ui, anchor: &egui::Response, text: impl Into<eg
 }
 
 /// The widest content of a surface that sizes to what it holds: one
-/// form row — the field icon, the widest editor, its icon buttons,
+/// form row — the field icon, the widest editor, its icon button,
 /// gaps — from theme steps.
 fn content_cap(ui: &egui::Ui) -> f32 {
-    crate::widgets::pair_cap(ui, crate::widgets::FORM_PAIR_BUTTONS)
+    // The field's icon is as wide as a button.
+    crate::widgets::pair_cap(ui, 2)
 }
 
 /// Close every popup (a pick in a menu closes it, egui's own rule

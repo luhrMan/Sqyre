@@ -1,0 +1,17 @@
+name: Paste the Clipboard
+root:
+  type: loop
+  name: root
+  subactions:
+  - type: wait
+    waitmode: continuekey
+    message: Click where to paste, then press F8
+    continuekey: [f8]
+  - type: press
+    key: ctrl
+    state: down
+  - type: press
+    key: v
+  - type: press
+    key: ctrl
+    state: up

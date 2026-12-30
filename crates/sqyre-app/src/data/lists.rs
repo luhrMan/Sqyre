@@ -6,14 +6,14 @@ mod tests;
 
 use sqyre_domain::{
     ordered_catalog_items, CatalogItemSort, EntityName, EntityRef, ItemRef, ItemSortInfo,
-    ItemTarget, Program, ProgramEntityKind, Resolution, TagName,
+    ItemTarget, ListSort, Program, ProgramEntityKind, Resolution, TagName, WireEnum,
 };
-use sqyre_persist::{Retained, UiSettings};
-use sqyre_ui::{name_matches, Path, Problem, ProblemMark, SortDir};
+use sqyre_persist::UiSettings;
+use sqyre_ui::{name_matches, Path, Problem, ProblemMark, Segment};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
-use crate::catalog::{place_named, suggestions};
+use crate::catalog::{place_named, shown_programs, suggestions};
 use crate::core::{Core, MarkedFrom};
 use crate::view::data::{
     program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
@@ -23,12 +23,12 @@ use crate::view::data::{
 pub(super) struct Lists {
     open: Open,
     program_query: String,
-    program_sort: SortDir,
+    program_sort: ListSort,
     /// The search and order of each tab's list, at `DataTab::entity_index`.
     entity_queries: [String; 6],
-    entity_sorts: [SortDir; 6],
-    /// The items' order while it is by name, which the settings keep.
-    items_sort: SortDir,
+    entity_sorts: [ListSort; 6],
+    /// The items' order, which the settings keep.
+    items_sort: CatalogItemSort,
 }
 
 /// What belongs to the loaded library; a reload starts it anew.
@@ -36,7 +36,7 @@ pub(super) struct Lists {
 struct Open {
     /// Filtered and ordered, the programs that do not load last.
     programs: Vec<ProgramListRow>,
-    /// Every program's name, for the search to suggest.
+    /// The names of all that the list could show, for the search to suggest.
     program_names: Vec<String>,
     entities: Vec<DataEntityRow>,
     /// The names of all that the tab could list.
@@ -54,7 +54,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) hovered: &'a mut Option<Path>,
     pub(crate) names: &'a [String],
     pub(crate) query: &'a mut String,
-    pub(crate) sort: Option<&'a mut SortDir>,
+    pub(crate) sort: &'a mut dyn WireEnum,
 }
 
 /// The resolution bucket the Data Editor lists points and search
@@ -76,26 +76,40 @@ fn tab_count(program: &Program, tab: DataTab, primary: Option<Resolution>) -> Op
     Some(entities_of(program, kind, bucket).len())
 }
 
-/// The item list's saved order, when it is one by name.
-fn saved_name_order(ui: &UiSettings) -> Option<SortDir> {
-    match ui.data_editor_items_sort.effective() {
-        CatalogItemSort::NameAsc => Some(SortDir::Ascending),
-        CatalogItemSort::NameDesc => Some(SortDir::Descending),
-        CatalogItemSort::FootprintLarge
-        | CatalogItemSort::FootprintSmall
-        | CatalogItemSort::Tags => None,
-    }
-}
-
 impl Lists {
+    /// Whether the program list shows program `id`.
+    pub(super) fn shows_program(&self, id: ProgramId) -> bool {
+        self.open
+            .programs
+            .iter()
+            .any(|row| matches!(row, ProgramListRow::Loaded { id: of, .. } if *of == id))
+    }
+
+    /// Drop the program search, so a row it hid can show.
+    pub(super) fn clear_program_search(&mut self) {
+        self.program_query.clear();
+    }
+
+    /// Whether the entity list shows `path`.
+    pub(super) fn shows_entity(&self, path: &Path) -> bool {
+        self.open.entities.iter().any(|row| row.path == *path)
+    }
+
+    /// Drop `tab`'s entity search, so a row it hid can show.
+    pub(super) fn clear_entity_search(&mut self, tab: DataTab) {
+        if let Some(index) = tab.entity_index() {
+            self.entity_queries[index].clear();
+        }
+    }
+
     pub(super) fn new(ui: &UiSettings) -> Self {
         Self {
             open: Open::default(),
             program_query: String::new(),
-            program_sort: SortDir::default(),
+            program_sort: ListSort::default(),
             entity_queries: Default::default(),
             entity_sorts: Default::default(),
-            items_sort: saved_name_order(ui).unwrap_or_default(),
+            items_sort: ui.data_editor_items_sort.effective(),
         }
     }
 
@@ -104,22 +118,16 @@ impl Lists {
         self.open = Open::default();
     }
 
-    /// Take the items' order from other settings.
-    pub(super) fn follow_settings(&mut self, ui: &UiSettings) {
-        self.items_sort = saved_name_order(ui).unwrap_or_default();
+    /// Take the items' order from the settings. Returns whether it is
+    /// another.
+    pub(super) fn follow_settings(&mut self, ui: &UiSettings) -> bool {
+        let saved = ui.data_editor_items_sort.effective();
+        std::mem::replace(&mut self.items_sort, saved) != saved
     }
 
-    /// Put the items' order into the settings, when `tab` lists them: the
-    /// search row's toggle changes only the list's own. An order that is
-    /// not by name has no toggle, and stays.
-    pub(super) fn keep_sort(&self, ui: &mut UiSettings, tab: DataTab) {
-        let items = tab.entity_kind() == Some(ProgramEntityKind::Item);
-        if items && saved_name_order(ui).is_some() {
-            ui.data_editor_items_sort = Retained::Known(match self.items_sort {
-                SortDir::Ascending => CatalogItemSort::NameAsc,
-                SortDir::Descending => CatalogItemSort::NameDesc,
-            });
-        }
+    /// Put the items' order into the settings, when a search changed it.
+    pub(super) fn keep_sort(&self, ui: &mut UiSettings) {
+        ui.data_editor_items_sort.keep(self.items_sort);
     }
 
     /// The program in row `index`, when it is one that does not load: it
@@ -150,19 +158,17 @@ impl Lists {
         tab: DataTab,
         selected: Option<ProgramId>,
     ) {
-        let descending = self.program_sort == SortDir::Descending;
+        let descending = self.program_sort == ListSort::Descending;
         let library = core.library.handle.library();
         let searching = !self.program_query.trim().is_empty();
         // A search finds any program, and the selected one stays.
         let all = searching || core.settings.value.ui.show_empty_program_headers;
         let primary = core.library.primary;
-        let programs = library.programs();
-        let names = programs.entries().map(|(_, name, _)| name.as_str());
+        let names = shown_programs(library).map(|(_, name, _)| name.as_str());
         let broken = library.broken_programs().iter();
         let broken = broken.map(|b| b.name().as_str());
         self.open.program_names = suggestions(names.chain(broken));
-        let mut loaded: Vec<ProgramListRow> = programs
-            .entries()
+        let mut loaded: Vec<ProgramListRow> = shown_programs(library)
             .filter(|(_, name, _)| !searching || name_matches(&self.program_query, name.as_str()))
             .map(|(id, name, program)| (id, name, tab_count(program, tab, primary)))
             .filter(|(id, _, count)| all || selected == Some(*id) || *count != Some(0))
@@ -183,14 +189,16 @@ impl Lists {
             .filter(|(name, _)| !searching || name_matches(&self.program_query, name))
             .collect();
         broken.sort();
-        loaded.extend(
-            broken
-                .into_iter()
-                .map(|(name, error)| ProgramListRow::Broken {
-                    name,
-                    problem: ProblemMark::error(&error),
-                }),
-        );
+        let first_broken = loaded.len();
+        loaded.extend(broken.into_iter().enumerate().map(|(at, (name, error))| {
+            ProgramListRow::Broken {
+                name,
+                problem: ProblemMark::error(
+                    Path::root().child(Segment::Index(first_broken + at)),
+                    &error,
+                ),
+            }
+        }));
         self.open.programs = loaded;
         self.mark_again();
     }
@@ -254,7 +262,7 @@ impl Lists {
                 let ui = &core.settings.value.ui;
                 let priority = ui.data_editor_items_tag_priority.iter();
                 let priority: Vec<TagName> = priority.map(TagName::new).collect();
-                ordered_catalog_items(&infos, ui.data_editor_items_sort.effective(), &priority)
+                ordered_catalog_items(&infos, self.items_sort, &priority)
                     .into_iter()
                     .map(|i| rows[i].clone())
                     .collect()
@@ -266,7 +274,7 @@ impl Lists {
             | ProgramEntityKind::OverlayButton => {
                 let mut listed = listed;
                 listed.retain(|(_, name)| matches(name));
-                if self.entity_sorts[index] == SortDir::Descending {
+                if self.entity_sorts[index] == ListSort::Descending {
                     listed.reverse();
                 }
                 let listed = listed.into_iter();
@@ -314,24 +322,18 @@ impl Lists {
         }
     }
 
-    pub(super) fn view<'a>(
-        &'a mut self,
-        tab: DataTab,
-        selection: &'a Selection,
-        ui: &UiSettings,
-    ) -> Shown<'a> {
+    pub(super) fn view<'a>(&'a mut self, tab: DataTab, selection: &'a Selection) -> Shown<'a> {
         let at = tab.entity_index().unwrap_or(0);
-        let sort = match tab {
-            DataTab::Programs => None,
-            DataTab::Items | DataTab::MatchCheck => {
-                saved_name_order(ui).map(|_| &mut self.items_sort)
-            }
-            DataTab::Points
+        let sort: &mut dyn WireEnum = match tab {
+            DataTab::Items | DataTab::MatchCheck => &mut self.items_sort,
+            // Programs lists no entities, so nothing shows its order.
+            DataTab::Programs
+            | DataTab::Points
             | DataTab::SearchAreas
             | DataTab::Masks
             | DataTab::Atlases
             | DataTab::OverlayButtons
-            | DataTab::ScreenCap => Some(&mut self.entity_sorts[at]),
+            | DataTab::ScreenCap => &mut self.entity_sorts[at],
         };
         Shown {
             programs: ProgramListView {

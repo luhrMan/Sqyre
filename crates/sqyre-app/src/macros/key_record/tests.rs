@@ -9,7 +9,14 @@ use crate::test_support::{app_with_macro, edit_action, fixture_app, form_action,
 use crate::view::macros::{macro_settings_path, TreePopup};
 use crate::SqyreApp;
 
-/// The macro hotkey's Record button opens the one recorder
+/// Click the record circle in the Hotkey popup's picker of keys.
+fn record_hotkey(harness: &mut sqyre_ui::test::Harness<SqyreApp>) {
+    harness.open_picker("Hotkey");
+    harness.pointer_click_largest_label_containing("Record Hotkey");
+    harness.run_steps(3);
+}
+
+/// The macro hotkey's record circle opens the one recorder
 /// prompt, suspended meanwhile; pressing keys shows the
 /// chord, Save writes it back to the meta form and hotkeys
 /// stay suspended until the chord is released; Cancel
@@ -21,7 +28,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
     harness.run_steps(2);
     harness.click_button_label("Hotkey");
     harness.run_steps(2);
-    harness.click_button_label("Record Hotkey");
+    record_hotkey(&mut harness);
     harness.run_steps(2);
     assert!(harness.state().macros.records_key(), "the recorder opened");
     assert!(
@@ -81,7 +88,7 @@ fn key_recorder_records_the_hotkey_and_resumes_on_release() {
         "releasing the chord resumes hotkeys"
     );
     // Cancel discards a second recording.
-    harness.click_button_label("Record Hotkey");
+    record_hotkey(&mut harness);
     harness.run_steps(2);
     {
         let state = harness.state_mut();
@@ -122,7 +129,7 @@ fn key_recorder_save_stays_disabled_until_a_key_is_pressed() {
     harness.run_steps(2);
     harness.click_button_label("Hotkey");
     harness.run_steps(2);
-    harness.click_button_label("Record Hotkey");
+    record_hotkey(&mut harness);
     harness.run_steps(2);
     assert!(harness.state().macros.records_key(), "the recorder opened");
     harness.click_button_label("Save");
@@ -362,7 +369,7 @@ fn the_hotkey_popup_records_into_the_macro_and_stays_open() {
     harness.run_steps(2);
     harness.click_button_label("Hotkey");
     harness.run_steps(3);
-    harness.click_button_label("Record Hotkey");
+    record_hotkey(&mut harness);
     harness.run_steps(3);
     assert!(harness.state().macros.records_key(), "the recorder opened");
     {
@@ -432,13 +439,13 @@ fn hotkey_popup() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
 fn recording_again_with_the_saved_chord_held_gives_the_hotkeys_back() {
     use sqyre_domain::Key;
     let (mut harness, _dir) = hotkey_popup();
-    click(&mut harness, "Record Hotkey");
+    record_hotkey(&mut harness);
     assert!(harness.state().macros.records_key(), "the recorder opened");
     hold(&mut harness, &[Key::Ctrl, Key::A]);
     click(&mut harness, "Save");
     assert!(!harness.state().macros.records_key(), "the first saved");
     hold(&mut harness, &[Key::Ctrl]);
-    click(&mut harness, "Record Hotkey");
+    record_hotkey(&mut harness);
     assert!(harness.state().macros.records_key(), "it opened again");
     hold(&mut harness, &[Key::Ctrl, Key::B]);
     click(&mut harness, "Save");
@@ -458,10 +465,10 @@ fn recording_again_with_the_saved_chord_held_gives_the_hotkeys_back() {
 fn cancelling_a_recording_with_the_saved_chord_held_gives_the_hotkeys_back() {
     use sqyre_domain::Key;
     let (mut harness, _dir) = hotkey_popup();
-    click(&mut harness, "Record Hotkey");
+    record_hotkey(&mut harness);
     hold(&mut harness, &[Key::Ctrl, Key::A]);
     click(&mut harness, "Save");
-    click(&mut harness, "Record Hotkey");
+    record_hotkey(&mut harness);
     assert!(harness.state().macros.records_key(), "it opened again");
     click(&mut harness, "Cancel");
     assert!(!harness.state().macros.records_key(), "cancelled");
@@ -479,6 +486,7 @@ fn cancelling_a_recording_with_the_saved_chord_held_gives_the_hotkeys_back() {
 #[test]
 fn a_quick_double_click_on_record_gives_the_hotkeys_back() {
     let (mut harness, _dir) = hotkey_popup();
+    harness.open_picker("Hotkey");
     harness.pointer_click_largest_label_containing("Record Hotkey");
     harness.pointer_click_largest_label_containing("Record Hotkey");
     harness.run_steps(3);

@@ -66,8 +66,6 @@ pub struct FieldSpec {
     /// field also blocks saving.
     pub needed: bool,
     pub show: Show,
-    /// A form shows its icon alone, its name on the tooltip.
-    pub icon_only: bool,
     /// Shown in the Advanced block rather than with the other fields.
     pub advanced: bool,
     /// The titled section of the form this field is in, or empty for none.
@@ -218,6 +216,40 @@ impl FieldKind {
             | Self::Actions => None,
         }
     }
+
+    /// Whether this field's value is written as a list.
+    pub const fn is_list(self) -> bool {
+        match self {
+            Self::Refs(_)
+            | Self::Keys
+            | Self::Tags(_)
+            | Self::TagFilters
+            | Self::Rows(_)
+            | Self::Actions => true,
+            Self::Text
+            | Self::Bool
+            | Self::Enum(_)
+            | Self::Value
+            | Self::NumberExpr
+            | Self::Number
+            | Self::Bounded(_)
+            | Self::Positive
+            | Self::Monitor
+            | Self::FixedColor
+            | Self::HexColor
+            | Self::Ref(_)
+            | Self::Color
+            | Self::Count
+            | Self::Coord(_)
+            | Self::Output(_)
+            | Self::Key
+            | Self::Keyed(..)
+            | Self::Nested(_)
+            | Self::OneOf(_)
+            | Self::Toggle(_)
+            | Self::Action => false,
+        }
+    }
 }
 
 /// One value of a [`FieldKind::Enum`] field: what is written, and what the
@@ -260,6 +292,16 @@ impl FieldSpec {
         match self.kind.alternatives() {
             Some(fields) => fields.iter().flat_map(FieldSpec::wire_keys).collect(),
             None => vec![self.key],
+        }
+    }
+
+    /// The spec a mapping key `key` is checked against, when this field is
+    /// written under it: the field itself, or a field of a
+    /// [`FieldKind::OneOf`] or [`FieldKind::Toggle`].
+    pub fn written_as(&'static self, key: &str) -> Option<&'static FieldSpec> {
+        match self.kind.alternatives() {
+            Some(fields) => fields.iter().find_map(|inner| inner.written_as(key)),
+            None => (self.key == key).then_some(self),
         }
     }
 }
@@ -372,11 +414,13 @@ pub trait RowList: Debug {
     }
     fn row(&self, i: usize) -> &dyn Visit;
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit;
+    /// Adds an empty row at the end.
+    fn add(&mut self);
     /// Takes row `i` out.
     fn remove(&mut self, i: usize);
 }
 
-impl<T: Visit> RowList for Vec<T> {
+impl<T: Visit + Default> RowList for Vec<T> {
     fn len(&self) -> usize {
         <[T]>::len(self)
     }
@@ -385,6 +429,9 @@ impl<T: Visit> RowList for Vec<T> {
     }
     fn row_mut(&mut self, i: usize) -> &mut dyn Visit {
         &mut self[i]
+    }
+    fn add(&mut self) {
+        self.push(T::default());
     }
     fn remove(&mut self, i: usize) {
         Vec::remove(self, i);
@@ -491,7 +538,7 @@ impl<K: crate::Referable> FieldType for EntityName<K> {
 }
 
 #[diagnostic::do_not_recommend]
-impl<T: Fields + Visit> FieldType for Vec<T> {
+impl<T: Fields + Visit + Default> FieldType for Vec<T> {
     const KIND: FieldKind = FieldKind::Rows(T::FIELDS);
     fn field_ref(&self) -> FieldRef<'_> {
         FieldRef::Rows(self)
@@ -837,8 +884,11 @@ macro_rules! enum_field_values {
 }
 
 enum_field_values!(
+    crate::CatalogItemSort,
     crate::HotkeyTrigger,
+    crate::ListSort,
     crate::MaskShape,
+    crate::OwnSort,
     VariableType,
     HorizontalOrder,
     ConditionOperator,
@@ -869,7 +919,6 @@ pub const fn concat<const N: usize>(parts: &[&[FieldSpec]]) -> [FieldSpec; N] {
         required: false,
         needed: false,
         show: Show::Never,
-        icon_only: false,
         advanced: false,
         section: "",
         unit: None,

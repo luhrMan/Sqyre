@@ -1,12 +1,12 @@
-//! Names in a column (`layout.md`): the delimiters after a group's
-//! names stand at one x, set by the widest name. The one place form
+//! Names in a column (`layout.md`): what follows a group's names stands
+//! at one x, set by the widest name. The one place form
 //! fields, a tree row's tooltip and the palette line up.
 
 use sqyre_theme::Size;
 
 use super::drawn::{Measured, Pen};
 
-/// What stands between a field's name and its value.
+/// What stands between a name and its value in a tooltip.
 const DELIMITER: &str = ":";
 
 /// The most lines a name takes in a panel too narrow for it.
@@ -27,15 +27,10 @@ pub(crate) fn widest<'a>(
     widths.fold(0.0, f32::max)
 }
 
-/// How wide a [`name_cell`] is that holds a name `name` wide.
-pub(crate) fn cell_width(ui: &egui::Ui, name: f32) -> f32 {
-    name + widest(ui, egui::TextStyle::Body, [DELIMITER])
-}
-
 /// A name laid out for a cell of one width.
 pub(crate) struct NameCell {
     name: std::sync::Arc<egui::Galley>,
-    delimiter: std::sync::Arc<egui::Galley>,
+    delimiter: Option<std::sync::Arc<egui::Galley>>,
     width: f32,
 }
 
@@ -45,17 +40,29 @@ impl NameCell {
     pub(crate) fn new(ui: &egui::Ui, name: &str, width: f32) -> Self {
         let font = egui::TextStyle::Body.resolve(ui.style());
         let color = ui.visuals().text_color();
-        let delimiter =
-            Pen::new(ui.painter()).layout_no_wrap(DELIMITER.into(), font.clone(), color);
         // A name exactly as wide as its room stays on one line.
-        let room = (width - delimiter.size().x).max(0.0) + sqyre_theme::Line::Hairline.width();
+        let room = width + sqyre_theme::Line::Hairline.width();
         let mut job = egui::text::LayoutJob::simple(name.to_owned(), font, color, room);
         job.wrap.max_rows = MOST_LINES;
         let name = ui.painter().layout_job(job);
         Self {
             name,
-            delimiter,
+            delimiter: None,
             width,
+        }
+    }
+
+    /// [`Self::new`] with a delimiter after the cell, a gap clear of what
+    /// stands on either side.
+    pub(crate) fn delimited(ui: &egui::Ui, name: &str, width: f32) -> Self {
+        let font = egui::TextStyle::Body.resolve(ui.style());
+        let color = ui.visuals().text_color();
+        let delimiter = Pen::new(ui.painter()).layout_no_wrap(DELIMITER.into(), font, color);
+        let gaps = ui.spacing().item_spacing.x * 2.0;
+        Self {
+            width: width + delimiter.size().x + gaps,
+            delimiter: Some(delimiter),
+            ..Self::new(ui, name, width)
         }
     }
 
@@ -63,17 +70,20 @@ impl NameCell {
         self.name.size().y
     }
 
-    /// Paint the name at the cell's left and the delimiter at its right
+    /// Paint the name at the cell's left and any delimiter near its right
     /// end. It has no widget node: what stands beside it is named.
     pub(crate) fn show(self, ui: &mut egui::Ui) -> egui::Response {
         let size = egui::vec2(self.width, self.height());
         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
         let color = ui.visuals().text_color();
-        let at = rect.right_center()
-            - egui::vec2(self.delimiter.size().x, self.delimiter.size().y / 2.0);
         let pen = Pen::new(ui.painter());
         pen.galley(rect.min, self.name, color);
-        pen.galley(at, self.delimiter, color);
+        if let Some(delimiter) = self.delimiter {
+            let size = delimiter.size();
+            let gap = ui.spacing().item_spacing.x;
+            let at = rect.right_center() - egui::vec2(size.x + gap, size.y / 2.0);
+            pen.galley(at, delimiter, color);
+        }
         response
     }
 }
@@ -166,10 +176,10 @@ mod tests {
         let mut starts = Vec::new();
         ctx.run_ui(egui::RawInput::default(), |ui| {
             let names = ["Blur", "Search area"];
-            let width = cell_width(ui, widest(ui, egui::TextStyle::Body, names));
+            let width = widest(ui, egui::TextStyle::Body, names);
             starts = names
                 .map(|name| {
-                    let cell = NameCell::new(ui, name, width);
+                    let cell = NameCell::delimited(ui, name, width);
                     let height = cell.height();
                     let line = ui.text_style_height(&egui::TextStyle::Body);
                     assert!(height < line * 1.5, "{name} fits on one line");

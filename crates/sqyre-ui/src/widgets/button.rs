@@ -8,7 +8,8 @@
 //!
 //! What a button *does* tints its icon ([`ButtonKind`]): a
 //! delete/clear paints danger red, an add/create paints the
-//! palette's success green, everything else the text colour.
+//! palette's success green, a problem mark paints danger red
+//! or warning orange, everything else the text colour.
 //! Save and Run are their own widgets: Save's icon is yellow
 //! while there is something to save, and Run's is green while
 //! it can be pressed. The tint is part of the one widget, so
@@ -20,9 +21,9 @@ use super::drawn::{Pen, Points};
 use super::icon::{paint, ActionIconSpec};
 use super::texture::{TextureKey, TextureStore};
 
-/// What a button does to saved or draft data, as its tint
-/// (`layout.md`): red destroys or clears, green adds or
-/// creates, neutral everything else (run, save, cancel,
+/// What a button does, as its tint (`layout.md`): red destroys
+/// or clears, or marks an error; green adds or creates; orange
+/// marks a warning; neutral everything else (run, save, cancel,
 /// navigate, edit). The caller picks the kind; the widget
 /// picks the colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,6 +34,8 @@ pub enum ButtonKind {
     Danger,
     /// New, add, create: success green.
     Create,
+    /// A warning: the palette's warning orange.
+    Warning,
 }
 
 impl ButtonKind {
@@ -41,6 +44,7 @@ impl ButtonKind {
             Self::Neutral => ui.visuals().text_color(),
             Self::Danger => ui.visuals().error_fg_color,
             Self::Create => crate::shell::to_egui_color(theme.palette().success),
+            Self::Warning => crate::shell::to_egui_color(theme.palette().warning),
         }
     }
 }
@@ -73,12 +77,12 @@ pub(crate) fn icon_button_tipped(
     theme: &Theme,
     enabled: bool,
     tip: &str,
-) -> bool {
+) -> egui::Response {
     let icon = RowIcon::Spec(icon.clone());
     let color = kind.color(ui, theme);
     let response = icon_row(ui, icon, label, enabled, false, color);
     finish_tip(ui, &response, tip, enabled, "");
-    response.clicked()
+    response
 }
 
 /// An icon-only button tinted by what it does, with an enabled
@@ -94,6 +98,62 @@ pub(crate) fn icon_button_kind(
     tip: &str,
 ) -> bool {
     icon_button_tinted(ui, icon, label, kind.color(ui, theme), enabled, tip)
+}
+
+/// A button over a preview: its glyph, its accessible name and tooltip,
+/// and what a click asks for.
+pub(super) struct PreviewButton {
+    pub(super) glyph: &'static str,
+    pub(super) label: String,
+    pub(super) intent: crate::Intent,
+}
+
+/// A preview's own buttons, in a row ending at the top right corner of
+/// `picture`: bare glyphs with no frame or fill, edged so they read on a
+/// light or a dark picture; hovered or focused, only the colour changes
+/// (`layout.md`). Each takes the pointer from the picture under it, a
+/// drag too.
+pub(super) fn preview_buttons<const N: usize>(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    under: egui::Id,
+    picture: egui::Rect,
+    intents: &mut Vec<crate::Intent>,
+    buttons: [Option<PreviewButton>; N],
+) {
+    let side = icon_button_size(ui);
+    let shown: Vec<PreviewButton> = buttons.into_iter().flatten().collect();
+    let left = picture.right() - side.x * shown.len() as f32;
+    for (at, button) in shown.into_iter().enumerate() {
+        let corner = egui::pos2(left + side.x * at as f32, picture.top());
+        let rect = egui::Rect::from_min_size(corner, side);
+        let id = under.with(("preview-button", &button.label));
+        let response = ui.interact(rect, id, egui::Sense::click_and_drag());
+        let palette = theme.palette();
+        let color = if response.hovered() || response.has_focus() {
+            palette.accent
+        } else {
+            palette.text_strong
+        };
+        let icon = ActionIconSpec::Glyph(button.glyph);
+        let square = egui::Vec2::splat(Size::ButtonIcon.points());
+        let glyph = egui::Rect::from_center_size(rect.center(), square);
+        let edge = Line::Hairline.width();
+        let shadow = crate::shell::to_egui_color(palette.capture_underlay);
+        for x in [-edge, 0.0, edge] {
+            for y in [-edge, 0.0, edge] {
+                let glyph = glyph.translate(egui::vec2(x, y));
+                paint(ui.painter(), glyph, &icon, shadow);
+            }
+        }
+        let color = crate::shell::to_egui_color(color);
+        paint(ui.painter(), glyph, &icon, color);
+        super::labeled(&response, egui::Role::Button, true, &button.label);
+        crate::surface::tip(ui, &response, &button.label);
+        if response.clicked() {
+            intents.push(button.intent);
+        }
+    }
 }
 
 /// Run: green while it can be pressed (`layout.md`).
@@ -500,7 +560,12 @@ mod tests {
                 RowIcon::Spec(ActionIconSpec::MouseDrag),
                 RowIcon::Spec(ActionIconSpec::PanelLeft),
             ] {
-                for kind in [ButtonKind::Neutral, ButtonKind::Danger, ButtonKind::Create] {
+                for kind in [
+                    ButtonKind::Neutral,
+                    ButtonKind::Danger,
+                    ButtonKind::Create,
+                    ButtonKind::Warning,
+                ] {
                     let response = icon_row(
                         ui,
                         match &icon {
@@ -577,15 +642,8 @@ mod tests {
             let output = egui::Context::default().run_ui(egui::RawInput::default(), |ui| {
                 save_button(ui, &theme, &icon, "Save", enabled, "");
             });
-            let mut rings = Vec::new();
-            for clipped in &output.shapes {
-                if let egui::Shape::Vec(shapes) = &clipped.shape {
-                    rings.extend(shapes.iter().filter_map(|shape| match shape {
-                        egui::Shape::Rect(ring) => Some(ring.fill),
-                        _ => None,
-                    }));
-                }
-            }
+            let fills = crate::test::fills(&output.shapes).into_iter();
+            let rings: Vec<_> = fills.map(|(_, fill)| fill).collect();
             output.drop_without_applying_deltas();
             rings
         };
@@ -659,18 +717,31 @@ mod tests {
         let theme = Theme::brand();
         let mut colors = Vec::new();
         ctx.run_ui(egui::RawInput::default(), |ui| {
-            for kind in [ButtonKind::Neutral, ButtonKind::Danger, ButtonKind::Create] {
+            for kind in [
+                ButtonKind::Neutral,
+                ButtonKind::Danger,
+                ButtonKind::Create,
+                ButtonKind::Warning,
+            ] {
                 colors.push(kind.color(ui, &theme));
             }
         })
         .drop_without_applying_deltas();
         assert_ne!(colors[0], colors[1], "danger differs from neutral");
         assert_ne!(colors[0], colors[2], "create differs from neutral");
+        assert_ne!(colors[0], colors[3], "warning differs from neutral");
         assert_ne!(colors[1], colors[2], "danger differs from create");
+        assert_ne!(colors[1], colors[3], "danger differs from warning");
+        assert_ne!(colors[2], colors[3], "create differs from warning");
         assert_eq!(
             colors[2],
             crate::shell::to_egui_color(theme.palette().success),
             "create is the palette's success green"
+        );
+        assert_eq!(
+            colors[3],
+            crate::shell::to_egui_color(theme.palette().warning),
+            "warning is the palette's warning orange"
         );
     }
 }

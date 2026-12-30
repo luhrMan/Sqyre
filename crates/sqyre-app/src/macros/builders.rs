@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, EntityName, MacroMeta};
+use sqyre_domain::{kind, EntityName, Macro, MacroMeta};
 use sqyre_persist::{Library, Op};
 use sqyre_ui::Path;
 
@@ -148,6 +148,18 @@ pub(crate) enum YamlName {
     /// Another macro has it, and one that does not load has no rename to
     /// ask with.
     Refused(String),
+}
+
+/// The macro that `document`, in a code block or not, holds, with its name.
+/// One that is no good macro is reported as `what`.
+pub(super) fn read_document(
+    core: &Core,
+    what: &str,
+    document: &str,
+) -> Option<(EntityName<kind::Macro>, Macro)> {
+    let read = sqyre_serialize::prepare_macro_yaml(document);
+    read.map_err(|error| core.report.error(Path::root(), format!("{what}: {error}")))
+        .ok()
 }
 
 impl Builders {
@@ -360,14 +372,7 @@ impl Builders {
     /// it as a new macro under a free name. A refused reply stays to be
     /// fixed.
     pub(super) fn import_ai(&mut self, core: &mut Core) -> Option<MacroId> {
-        let (name, macro_) = match sqyre_serialize::prepare_macro_yaml(&self.ai.import) {
-            Ok(prepared) => prepared,
-            Err(error) => {
-                core.report
-                    .error(Path::root(), format!("AI import: {error}"));
-                return None;
-            }
-        };
+        let (name, macro_) = read_document(core, "AI import", &self.ai.import)?;
         let op = Op::replace_macro_document(None, name, macro_);
         let made = commit_new_macro(core, op, &Path::root())?;
         self.ai.import.clear();

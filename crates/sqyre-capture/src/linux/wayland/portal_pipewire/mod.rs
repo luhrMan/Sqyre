@@ -9,6 +9,7 @@ use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
 use pipewire as pw;
 use pw::spa::param::video::VideoInfoRaw;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::diag::mark_site;
 use sqyre_ports::DesktopRect;
@@ -185,7 +186,12 @@ impl PortalCapturer {
                     ready_tx,
                     nudge_rx,
                 ) {
-                    cap_log("PORTAL", "fail", &format!("thread={e}"));
+                    cap_log(
+                        LogType::ScreenCapture.failed(),
+                        "PORTAL",
+                        "fail",
+                        &format!("thread={e}"),
+                    );
                 }
                 dead_thread.store(true, Ordering::SeqCst);
             })
@@ -217,6 +223,7 @@ impl PortalCapturer {
 
         let slot = frame.0.lock();
         cap_log(
+            LogType::ScreenCapture,
             "PORTAL",
             "ok",
             &format!(
@@ -273,6 +280,7 @@ impl PortalCapturer {
         }
         if demand.woke {
             cap_log(
+                LogType::CaptureWaits,
                 "PORTAL",
                 "wake",
                 &format!(
@@ -318,11 +326,17 @@ impl PortalCapturer {
                 };
                 match super::windows::activate_window(&w.process_path, &w.title) {
                     Ok(()) => cap_log(
+                        LogType::CaptureWaits,
                         "PORTAL",
                         "kick",
                         &format!("refocus=ok title={}", w.title.replace(' ', "_")),
                     ),
-                    Err(e) => cap_log("PORTAL", "kick", &format!("refocus=fail err={e}")),
+                    Err(e) => cap_log(
+                        LogType::CaptureWaits.failed(),
+                        "PORTAL",
+                        "kick",
+                        &format!("refocus=fail err={e}"),
+                    ),
                 }
             }
         }
@@ -411,6 +425,7 @@ impl PortalCapturer {
                 }
             }
             cap_log(
+                LogType::CaptureWaits,
                 "PORTAL",
                 "wait",
                 &format!(
@@ -459,7 +474,7 @@ impl PortalCapturer {
                     let dest = frame_slot::overlapping_stream_dest(&slot, rect);
                     frame_slot::note_starved_kick(&mut slot, dest);
                 }
-                cap_log(
+                cap_log(LogType::CaptureWaits,
                     "PORTAL",
                     "wait",
                     &format!(
@@ -478,6 +493,7 @@ impl PortalCapturer {
             (slot.generation, frame_slot::region_generation(&slot, rect))
         };
         cap_log(
+            LogType::CaptureWaits.failed(),
             "PORTAL",
             "wait",
             &format!(
@@ -635,6 +651,7 @@ impl PortalCapturer {
             let mut slot = self.frame.0.lock();
             let after = frame_slot::region_generation(&slot, rect);
             cap_log(
+                LogType::CaptureWaits,
                 "PORTAL",
                 "wait",
                 &format!("result=quiet-kick gen={min_gen}->{after} held={held}"),
@@ -651,7 +668,12 @@ impl PortalCapturer {
             return Ok(());
         }
         if !LOGGED_FRAME_DROUGHT.swap(true, Ordering::SeqCst) {
-            cap_log("PORTAL", "wait", &format!("result=no-frame gen={min_gen}"));
+            cap_log(
+                LogType::CaptureWaits.failed(),
+                "PORTAL",
+                "wait",
+                &format!("result=no-frame gen={min_gen}"),
+            );
         }
         Err(crate::NotReady::NoFrameYet.into())
     }
@@ -726,7 +748,7 @@ impl Drop for PortalCapturer {
             // Session::Close — the kernel reaps the thread and D-Bus disconnect
             // ends the screencast. Mid-session reset still joins.
             if sqyre_ports::diag::process_exiting() {
-                cap_log("PORTAL", "drop", "pw_join=abandon");
+                cap_log(LogType::ScreenCapture, "PORTAL", "drop", "pw_join=abandon");
                 mark_site("portal:drop:abandon_pw");
                 // Detach: dropping JoinHandle without join does not abort the thread.
                 std::mem::forget(handle);
@@ -737,6 +759,7 @@ impl Drop for PortalCapturer {
         let pw_ms = t_pw.elapsed().as_millis();
         mark_site("portal:drop:after_pw_join");
         cap_log(
+            LogType::ScreenCapture,
             "PORTAL",
             "drop",
             &format!(
@@ -775,6 +798,7 @@ fn log_fresh_ok(started: Instant, pulses: u32, min_gen: u64, region_after: u64, 
         return;
     }
     cap_log(
+        LogType::CaptureWaits,
         "PORTAL",
         "fresh",
         &format!(

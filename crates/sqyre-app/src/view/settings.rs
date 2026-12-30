@@ -3,11 +3,11 @@
 use std::iter::once;
 
 use sqyre_domain::{
-    Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, NewValues, Visit,
+    Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, NewValues, OwnSort, Visit,
 };
 use sqyre_ui::{
-    glyph, name_matches, text_matches, ActionIconSpec, FormPart, Intent, Path, ProblemMark,
-    Segment, ShowCx, View,
+    glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
+    ProblemMark, Segment, ShowCx, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -24,6 +24,7 @@ pub enum SettingsSection {
     Sound,
     Permissions,
     Data,
+    Logging,
 }
 
 impl SettingsSection {
@@ -35,6 +36,7 @@ impl SettingsSection {
             SettingsSection::Appearance => &mut settings.ui,
             SettingsSection::Overlay => &mut settings.overlay,
             SettingsSection::Sound => &mut settings.sound,
+            SettingsSection::Logging => &mut settings.logging,
             SettingsSection::ActionDefaults
             | SettingsSection::Permissions
             | SettingsSection::Data => &mut settings.data,
@@ -50,6 +52,7 @@ impl SettingsSection {
             SettingsSection::Overlay => <sqyre_persist::OverlaySettings as Fields>::FIELDS,
             SettingsSection::Sound => <sqyre_persist::SoundSettings as Fields>::FIELDS,
             SettingsSection::Data => <sqyre_persist::DataSettings as Fields>::FIELDS,
+            SettingsSection::Logging => <sqyre_persist::LoggingSettings as Fields>::FIELDS,
             SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
         }
     }
@@ -68,6 +71,7 @@ impl SettingsSection {
         SettingsSection::Sound,
         SettingsSection::Permissions,
         SettingsSection::Data,
+        SettingsSection::Logging,
     ];
 
     /// The section's nav label.
@@ -80,6 +84,7 @@ impl SettingsSection {
             SettingsSection::Sound => "Sound",
             SettingsSection::Permissions => "Permissions",
             SettingsSection::Data => "Data",
+            SettingsSection::Logging => "Logging",
         }
     }
 
@@ -105,6 +110,7 @@ impl SettingsSection {
                 "revoke",
             ],
             SettingsSection::Data => &["data"],
+            SettingsSection::Logging => &["logging", "logs", "terminal", "diagnostics"],
         }
     }
 
@@ -118,7 +124,8 @@ impl SettingsSection {
             | SettingsSection::Appearance
             | SettingsSection::Overlay
             | SettingsSection::Sound
-            | SettingsSection::Permissions => &[],
+            | SettingsSection::Permissions
+            | SettingsSection::Logging => &[],
         }
     }
 
@@ -174,6 +181,7 @@ impl SettingsSection {
             SettingsSection::Sound => "settings-sound",
             SettingsSection::Permissions => "settings-permissions",
             SettingsSection::Data => "settings-data",
+            SettingsSection::Logging => "settings-logging",
         }
     }
 
@@ -265,6 +273,7 @@ pub struct SettingsPageView<'a> {
     pub sections: &'a [SettingsSection],
     pub selected: SettingsSection,
     pub query: &'a mut String,
+    pub sort: &'a mut OwnSort,
     pub settings: &'a mut sqyre_persist::Settings,
     /// Panic-key capture state (General section, basic side).
     pub panic_capturing: &'a mut bool,
@@ -272,7 +281,7 @@ pub struct SettingsPageView<'a> {
     pub data_tools: DataToolsView,
     pub update: UpdateView,
     /// The Action defaults section's types, while it is selected.
-    pub defaults: Vec<DefaultRow>,
+    pub defaults: Vec<ActionTypeRow>,
     /// The selected type's default.
     pub default_form: Option<DefaultFormView<'a>>,
     /// The Permissions section's content (probe rows, not a
@@ -290,6 +299,7 @@ impl View for SettingsPageView<'_> {
             sections: self.sections,
             selected,
             query: self.query,
+            sort: self.sort,
             permissions_missing: self.permissions_missing,
         };
         // The middle goes last: it takes all the room that is left.
@@ -374,21 +384,27 @@ pub struct SettingsSectionsView<'a> {
     pub sections: &'a [SettingsSection],
     pub selected: SettingsSection,
     pub query: &'a mut String,
+    pub sort: &'a mut OwnSort,
     /// The Permissions nav row warns while a permission is missing.
     pub permissions_missing: bool,
 }
 
 impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.search_row("settings", self.names, None, self.query, None, None);
+        cx.search_row("settings", self.names, None, self.query, self.sort, None);
         if self.sections.is_empty() {
             cx.empty_list(self.query, "No settings");
             return;
         }
         let mut any_focused = false;
         for section in self.sections {
-            let mark = (*section == SettingsSection::Permissions && self.permissions_missing)
-                .then(|| ProblemMark::warning("Sqyre is missing a permission it needs"));
+            let mark =
+                (*section == SettingsSection::Permissions && self.permissions_missing).then(|| {
+                    ProblemMark::warning(
+                        SettingsSection::Permissions.path(),
+                        "Sqyre is missing a permission it needs",
+                    )
+                });
             let outcome = cx.marked_row(mark.as_ref(), |cx| {
                 cx.selectable_row_outcome(section.label(), *section == self.selected)
             });
@@ -406,54 +422,24 @@ impl View for SettingsSectionsView<'_> {
     }
 }
 
-/// One action type in the Action defaults section.
-pub struct DefaultRow {
-    pub label: &'static str,
-    pub selected: bool,
-    /// New actions of the type start as something but blank.
-    pub changed: bool,
-}
-
 /// Centre, Action defaults section: the action types.
 pub struct DefaultTypesView<'a> {
-    pub rows: &'a [DefaultRow],
+    pub rows: &'a [ActionTypeRow],
     pub search: SectionSearch<'a>,
 }
 
 impl View for DefaultTypesView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.section_heading("Action defaults", None, "", |_| {});
         cx.text("New actions of the selected type start with the settings on the right.");
-        let path = |row: &DefaultRow| {
-            SettingsSection::ActionDefaults
-                .path()
-                .child(Segment::Named(row.label))
-        };
-        let search = self.search;
-        let rows: Vec<&DefaultRow> = self
-            .rows
-            .iter()
-            .filter(|row| search.shows_type(row.label))
+        let rows = self.rows.iter().copied();
+        let rows: Vec<ActionTypeRow> = rows
+            .filter(|row| self.search.shows_type(row.action_type.label()))
             .collect();
         cx.scroll_vertical(|cx| {
-            let mut any_focused = false;
-            for row in &rows {
-                let label = if row.changed {
-                    format!("{} (changed)", row.label)
-                } else {
-                    row.label.to_string()
-                };
-                let outcome = cx.selectable_row_outcome(&label, row.selected);
-                any_focused |= outcome.focused;
-                if outcome.clicked {
-                    cx.intent(Intent::Select(path(row)));
-                }
-            }
-            if any_focused {
-                let current = rows.iter().position(|row| row.selected);
-                if let Some(next) = cx.step_row(current, rows.len()) {
-                    cx.intent(Intent::Select(path(rows[next])));
-                }
+            if let Some(action_type) = cx.action_type_list(&rows) {
+                let section = SettingsSection::ActionDefaults.path();
+                let row = section.child(Segment::Named(action_type.label()));
+                cx.intent(Intent::Select(row));
             }
         });
     }
@@ -631,11 +617,10 @@ impl View for PermissionsView<'_> {
                     continue;
                 }
                 cx.group_heading(section.title());
-                for (index, view) in self.rows.iter().enumerate() {
+                let rows = self.rows.iter().enumerate();
+                let rows = rows.filter(|(_, view)| view.row.section == section && shown(view.row));
+                let show = |cx: &mut ShowCx<'_>, index: usize, view: &PermissionRowView<'_>| {
                     let row = view.row;
-                    if row.section != section || !shown(row) {
-                        continue;
-                    }
                     cx.text(&format!("{} — {}", row.title, row.status.label()));
                     cx.text(&row.summary);
                     if let Some(detail) = &row.detail {
@@ -678,7 +663,12 @@ impl View for PermissionsView<'_> {
                             }
                         }
                     });
-                }
+                };
+                cx.list(|cx| {
+                    for (index, view) in rows {
+                        cx.row(|cx| show(cx, index, view));
+                    }
+                });
             }
         });
     }
@@ -896,7 +886,7 @@ impl View for PanicKeyRowView<'_> {
             });
             if *self.capturing {
                 let current = self.captured.as_deref().unwrap_or("");
-                if let Some(wire) = cx.key_choice(PANIC_KEY, current) {
+                if let Some(wire) = cx.key_choice(PANIC_KEY, current, 2) {
                     *self.captured = Some(wire);
                 }
                 if cx.save_button(
@@ -913,6 +903,7 @@ impl View for PanicKeyRowView<'_> {
                     *self.captured = None;
                 }
             } else {
+                cx.space_before_last(1 + usize::from(self.setting.is_some()));
                 if cx.record_button("Record key", true, "") {
                     *self.capturing = true;
                 }

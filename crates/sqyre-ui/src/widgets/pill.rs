@@ -113,7 +113,7 @@ pub(crate) fn chip_fill(theme: &Theme, known: bool) -> Color {
 /// `runs` as a wrapping line of text, its references as chips
 /// (`fields.md`).
 pub(crate) fn chip_line(ui: &mut egui::Ui, theme: &Theme, runs: &[PillRun]) {
-    if let [PillRun::Text(text)] = runs {
+    if let Some(text) = plain(runs) {
         ui.label(text);
         return;
     }
@@ -129,6 +129,23 @@ pub(crate) fn chip_line(ui: &mut egui::Ui, theme: &Theme, runs: &[PillRun]) {
             }
         }
     });
+}
+
+/// How tall the first line of [`chip_line`] is.
+pub(crate) fn chip_line_height(ui: &egui::Ui, runs: &[PillRun]) -> f32 {
+    let text = ui.text_style_height(&egui::TextStyle::Body);
+    match plain(runs) {
+        Some(_) => text,
+        None => text.max(ui.spacing().interact_size.y),
+    }
+}
+
+/// The text of `runs` that hold nothing else, which is no row of chips.
+fn plain(runs: &[PillRun]) -> Option<&str> {
+    match runs {
+        [PillRun::Text(text)] => Some(text),
+        _ => None,
+    }
 }
 
 /// A pill that is a button, `name` its accessible name.

@@ -61,6 +61,10 @@ pub struct UiSettings {
     pub ui_scale: f64,
     /// Spacing density: compact, normal, or spacious gaps.
     pub density: Retained<super::UiDensity>,
+    /// Break long lines in large text boxes to fit. When off, the box
+    /// scrolls sideways.
+    #[field(label = "Line wrapping")]
+    pub line_wrap: bool,
     /// Monospace text size in points (0 = the UI text size).
     #[field(kind = Bounded(bounds::MONO_FONT_SIZE))]
     #[field(advanced)]
@@ -101,6 +105,7 @@ impl Default for UiSettings {
             ui_font_size: 12,
             ui_scale: 1.0,
             density: Retained::Known(super::UiDensity::Normal),
+            line_wrap: true,
             mono_font_size: 0,
             ui_font_family: Retained::Known(super::UiFontFamily::Standard),
             accent_color: String::new(),

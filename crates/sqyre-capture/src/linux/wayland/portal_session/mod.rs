@@ -5,6 +5,7 @@ use crate::linux::wayland::eis::EisInput;
 use crate::AutomationError;
 use crate::APP_DIR_NAME;
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::DesktopRect;
 use std::os::fd::OwnedFd;
@@ -149,6 +150,7 @@ pub(super) fn note_portal_cursor(
         .is_ok()
     {
         cap_log(
+            LogType::PortalCursor,
             "PORTAL",
             "cursor",
             &format!(
@@ -195,7 +197,7 @@ pub(super) fn spawn_eis_thread(fd: OwnedFd) {
     EIS_SHUTDOWN.store(false, Ordering::SeqCst);
     eis::clear_eis_status();
     EIS_CONNECTING.store(true, Ordering::SeqCst);
-    cap_log("INPUT", "eis", "thread start");
+    cap_log(LogType::SentInput, "INPUT", "eis", "thread start");
     let spawned = thread::Builder::new()
         .name("sqyre-eis".into())
         .spawn(move || {
@@ -273,19 +275,29 @@ async fn register_portal_app_once() -> HostRegister {
     };
     match ashpd::register_host_app(app_id).await {
         Ok(()) => {
-            cap_log("PORTAL", "appid", PORTAL_APP_ID);
+            cap_log(LogType::DesktopSession, "PORTAL", "appid", PORTAL_APP_ID);
             HostRegister::Ready
         }
         Err(e) => {
             let msg = e.to_string();
             match host_register_outcome(&msg) {
                 HostRegister::Ready => {
-                    cap_log("PORTAL", "appid", "already associated");
+                    cap_log(
+                        LogType::DesktopSession,
+                        "PORTAL",
+                        "appid",
+                        "already associated",
+                    );
                     HostRegister::Ready
                 }
                 HostRegister::Retry => HostRegister::Retry,
                 HostRegister::Stop => {
-                    cap_log("PORTAL", "appid", &format!("register skipped: {msg}"));
+                    cap_log(
+                        LogType::DesktopSession.failed(),
+                        "PORTAL",
+                        "appid",
+                        &format!("register skipped: {msg}"),
+                    );
                     HostRegister::Stop
                 }
             }
@@ -296,6 +308,7 @@ async fn register_portal_app_once() -> HostRegister {
 async fn register_portal_app() {
     if matches!(register_portal_app_once().await, HostRegister::Retry) {
         cap_log(
+            LogType::DesktopSession,
             "PORTAL",
             "appid",
             &format!("register skipped: {PORTAL_APP_ID} not in desktop cache"),
@@ -317,6 +330,7 @@ pub fn register_portal_app_now() {
             HostRegister::Retry => {
                 if attempt + 1 == ATTEMPTS {
                     cap_log(
+                        LogType::DesktopSession,
                         "PORTAL",
                         "appid",
                         &format!("register skipped: {PORTAL_APP_ID} not in desktop cache"),
@@ -341,6 +355,7 @@ async fn cursor_mode(
         _ => CursorMode::HIDDEN,
     };
     cap_log(
+        LogType::PortalCursor,
         "PORTAL",
         "cursor",
         &format!("available={available:?} selected={mode:?}"),
@@ -361,11 +376,16 @@ async fn source_types(
 }
 
 pub(super) async fn open_portal_session() -> Result<(PortalHold, PwSetup), CaptureError> {
-    cap_log("PORTAL", "start", "interface=RemoteDesktop+ScreenCast");
+    cap_log(
+        LogType::DesktopPortal,
+        "PORTAL",
+        "start",
+        "interface=RemoteDesktop+ScreenCast",
+    );
     register_portal_app().await;
 
     let stored = if grants::take_force_screencast_picker() {
-        cap_log("PORTAL", "picker", "forcing dialog");
+        cap_log(LogType::DesktopPortal, "PORTAL", "picker", "forcing dialog");
         None
     } else {
         tokens::read_restore_token_at(&tokens::restore_token_path())
@@ -374,6 +394,7 @@ pub(super) async fn open_portal_session() -> Result<(PortalHold, PwSetup), Captu
         Ok(ok) => Ok(ok),
         Err(e) if stored.is_some() => {
             cap_log(
+                LogType::DesktopPortal.failed(),
                 "PORTAL",
                 "token",
                 &format!("restore failed ({e}); retrying with picker"),
@@ -398,6 +419,7 @@ async fn open_combined_session_with_token(
         Ok(remote) => remote,
         Err(e) => {
             cap_log(
+                LogType::DesktopPortal.failed(),
                 "PORTAL",
                 "rd",
                 &format!("RemoteDesktop unavailable ({e}); ScreenCast only"),
@@ -415,7 +437,7 @@ async fn open_combined_session_with_token(
         .await
         .map_err(portal_err("create_session"))?;
     if restore_token.is_some() {
-        cap_log("PORTAL", "token", "restoring");
+        cap_log(LogType::DesktopPortal, "PORTAL", "token", "restoring");
     }
     remote
         .select_devices(
@@ -451,6 +473,7 @@ async fn open_combined_session_with_token(
     let streams_meta = response.streams();
     grants::grant_screencast_streams(streams_meta)?;
     cap_log(
+        LogType::DesktopPortal,
         "PORTAL",
         "grant",
         &format!(
@@ -467,7 +490,7 @@ async fn open_combined_session_with_token(
             .await
         {
             Ok(fd) => {
-                cap_log("INPUT", "eis", "ConnectToEIS fd");
+                cap_log(LogType::SentInput, "INPUT", "eis", "ConnectToEIS fd");
                 spawn_eis_thread(fd);
                 true
             }
@@ -478,6 +501,7 @@ async fn open_combined_session_with_token(
         }
     } else {
         cap_log(
+            LogType::SentInput.failed(),
             "INPUT",
             "fail",
             "reason=no_remote_interaction enable Allow Remote Interaction in the share dialog",
@@ -534,6 +558,7 @@ async fn finish_pipewire_setup(
     let x11_layout = crate::linux::x11::capture::query_x11_monitor_rects();
     let monitor_rects = shared_monitor_rects(&mut streams, &x11_layout);
     cap_log(
+        LogType::PipewireStreams,
         "PORTAL",
         "pw",
         &format!(
@@ -545,6 +570,7 @@ async fn finish_pipewire_setup(
     );
     for (i, s) in streams.iter().enumerate() {
         cap_log(
+            LogType::PipewireStreams,
             "PORTAL",
             "pw",
             &format!(
@@ -618,7 +644,7 @@ async fn open_screencast_only_with_token(
         .await
         .map_err(portal_err("create_session"))?;
     if restore_token.is_some() {
-        cap_log("PORTAL", "token", "restoring");
+        cap_log(LogType::DesktopPortal, "PORTAL", "token", "restoring");
     }
     proxy
         .select_sources(
@@ -642,6 +668,7 @@ async fn open_screencast_only_with_token(
     let streams_meta = response.streams();
     grants::grant_screencast_streams(streams_meta)?;
     cap_log(
+        LogType::DesktopPortal,
         "PORTAL",
         "grant",
         &format!(
@@ -776,7 +803,12 @@ fn layout_stream_rects(streams: &mut [PwStreamSetup]) {
 
 fn portal_err(step: &'static str) -> impl Fn(ashpd::Error) -> CaptureError {
     move |e| {
-        cap_log("PORTAL", "fail", &format!("step={step} error={e}"));
+        cap_log(
+            LogType::DesktopPortal.failed(),
+            "PORTAL",
+            "fail",
+            &format!("step={step} error={e}"),
+        );
         CaptureError::Portal(format!("{step}: {e}"))
     }
 }

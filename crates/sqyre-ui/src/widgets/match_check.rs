@@ -9,7 +9,7 @@
 
 use sqyre_domain::{MatchMap, MatchMethod};
 use sqyre_ports::{Hit, ImageBuf};
-use sqyre_theme::Theme;
+use sqyre_theme::{Line, Picture, Size, Theme};
 
 use super::drawn::{Measured, Pen, Points};
 use super::image_view::ImageViewState;
@@ -640,17 +640,18 @@ impl View for MatchCheckView<'_> {
             self.stamp,
         );
         let available = ui.available_width();
-        let box_size = super::image_view::preview_size(available);
+        let box_size = egui::Vec2::from(Picture::Form.size(available));
         let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click_and_drag());
         super::labeled(&response, egui::Role::Label, true, "Match check");
         let underlay = built.underlay.clone();
-        let content = super::image_view::paint_image(
+        let [content, _] = super::image_view::paint_image(
             ui.painter(),
             textures,
             theme,
             rect,
             [underlay.as_ref(), Some(&built.heatmap)],
             self.zoom,
+            super::image_view::Edge::Checkered,
         );
         let pen = Pen::new(ui.painter());
         let image_size = egui::vec2(
@@ -725,8 +726,8 @@ fn paint_tolerance_match_boxes(
         let color = to_egui_color(palette.viz_fail);
         pen.rect_stroke(
             rect,
-            Points::measured(0.0),
-            pen.stroke(Points::from(sqyre_theme::Line::Focus), color),
+            Points::ZERO,
+            pen.stroke(Points::from(Line::Focus), color),
             egui::StrokeKind::Outside,
         );
         let pct = closeness_percent(summary.best_score, scoring.method);
@@ -741,10 +742,11 @@ fn paint_tolerance_match_boxes(
         } else {
             palette.viz_within
         });
+        let line = if is_best { Line::Focus } else { Line::Mark };
         pen.rect_stroke(
             rect,
-            Points::measured(0.0),
-            pen.stroke(Points::measured(if is_best { 2.0 } else { 1.5 }), color),
+            Points::ZERO,
+            pen.stroke(Points::from(line), color),
             egui::StrokeKind::Outside,
         );
         if is_best {
@@ -810,7 +812,8 @@ fn paint_legend(
     let summary = &built.summary;
     let palette = theme.palette();
     crate::layout::centred_row(ui, |ui| {
-        let (bar, _) = ui.allocate_exact_size(egui::vec2(120.0, 10.0), egui::Sense::hover());
+        let size = egui::vec2(Size::LegendWidth.points(), Size::LegendHeight.points());
+        let (bar, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         if ui.is_rect_visible(bar) {
             let n = 24usize;
             let w = bar.width() / n as f32;
@@ -822,7 +825,7 @@ fn paint_legend(
                     egui::pos2(bar.min.x + w * i as f32, bar.min.y),
                     egui::vec2(w.ceil(), bar.height()),
                 );
-                pen.rect_filled(seg, Points::measured(0.0), egui::Color32::from_rgb(r, g, b));
+                pen.rect_filled(seg, Points::ZERO, egui::Color32::from_rgb(r, g, b));
             }
         }
         ui.weak("weak → strong");

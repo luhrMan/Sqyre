@@ -10,6 +10,7 @@
 use super::secondary;
 use crate::error::CaptureError;
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use std::cell::Cell;
 use x11::xlib::{Display, XErrorEvent, XSetErrorHandler, XSync};
 
@@ -61,10 +62,13 @@ unsafe extern "C" fn on_x_error(display: *mut Display, event: *mut XErrorEvent) 
         return 0;
     };
     match CATCH.get() {
-        Catch::Off => sqyre_ports::diag::note(&format!(
-            "x11: request failed error={} request={} minor={} resource={:#x} serial={}",
-            e.error_code, e.request_code, e.minor_code, e.resourceid, e.serial
-        )),
+        Catch::Off => sqyre_ports::diag::note(
+            LogType::DesktopSession.failed(),
+            &format!(
+                "x11: request failed error={} request={} minor={} resource={:#x} serial={}",
+                e.error_code, e.request_code, e.minor_code, e.resourceid, e.serial
+            ),
+        ),
         Catch::Armed | Catch::Caught(_) => CATCH.set(Catch::Caught(X11Error {
             error_code: e.error_code,
             request_code: e.request_code,

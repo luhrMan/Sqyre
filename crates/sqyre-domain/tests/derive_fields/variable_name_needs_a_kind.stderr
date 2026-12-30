@@ -8,13 +8,13 @@ error[E0277]: `EntityName<sqyre_domain::kind::Variable>` is not a field type
   = note: implement `FieldType` for it, give the field a `kind` or `output` its type takes (a variable name: `output = ..` when the action sets it, `kind = Text` when it reads it), or mark it `#[field(skip)]` if it is not saved
   = help: the following other types implement trait `FieldType`:
             AtlasTarget
+            CatalogItemSort
             ColorSource
             ConditionOperator
             CoordRef<sqyre_domain::kind::Point>
             CoordRef<sqyre_domain::kind::SearchArea>
             GridSize
             HorizontalOrder
-            HotkeyTrigger
           and $N others
 
 error[E0277]: `EntityName<sqyre_domain::kind::Variable>` is not a field type
@@ -27,11 +27,11 @@ error[E0277]: `EntityName<sqyre_domain::kind::Variable>` is not a field type
   = note: implement `FieldType` for it, give the field a `kind` or `output` its type takes (a variable name: `output = ..` when the action sets it, `kind = Text` when it reads it), or mark it `#[field(skip)]` if it is not saved
   = help: the following other types implement trait `FieldType`:
             AtlasTarget
+            CatalogItemSort
             ColorSource
             ConditionOperator
             CoordRef<sqyre_domain::kind::Point>
             CoordRef<sqyre_domain::kind::SearchArea>
             GridSize
             HorizontalOrder
-            HotkeyTrigger
           and $N others
