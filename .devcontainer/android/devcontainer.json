@@ -44,17 +44,20 @@
         "files.watcherExclude": {
           "**/target/**": true,
           "**/.cache/**": true,
-          "**/bin/sqyre-bundle/**": true
+          "**/bin/sqyre-bundle/**": true,
+          "worktrees/**": true
         },
         "search.exclude": {
           "**/target": true,
           "**/.cache": true,
-          "**/bin/sqyre-bundle": true
+          "**/bin/sqyre-bundle": true,
+          "worktrees": true
         },
         "rust-analyzer.files.excludeDirs": [
           "target",
           ".cache",
-          "bin/sqyre-bundle"
+          "bin/sqyre-bundle",
+          "worktrees"
         ]
       }
     }

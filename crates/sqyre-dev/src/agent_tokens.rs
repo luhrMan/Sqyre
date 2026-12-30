@@ -129,10 +129,14 @@ fn project_name(path: &Path) -> String {
         .collect()
 }
 
-/// Whether `dir` holds the logs of `project` or of one of its worktrees.
+/// Whether `dir` holds the logs of `project` or of one of its worktrees: the agent
+/// ones in `worktrees/`, or those Claude Code makes in `.claude/worktrees/`.
 fn is_project(dir: &str, project: &str) -> bool {
-    dir.strip_prefix(project)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with("--claude-worktrees-"))
+    dir.strip_prefix(project).is_some_and(|rest| {
+        rest.is_empty()
+            || rest.starts_with("-worktrees-")
+            || rest.starts_with("--claude-worktrees-")
+    })
 }
 
 /// Adds the runs a session started. Agents without a tally are not counted.
@@ -268,6 +272,7 @@ mod tests {
             "-home-me-My-Sqyre--claude-worktrees-x",
             &project
         ));
+        assert!(is_project("-home-me-My-Sqyre-worktrees-agent-1", &project));
         assert!(!is_project("-home-me-My-Sqyre-docs", &project));
         assert!(!is_project("-home-me", &project));
     }

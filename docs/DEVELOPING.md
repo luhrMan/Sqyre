@@ -14,14 +14,16 @@ From a host shell, `.devcontainer/run <command>` runs a command in the Desktop c
 
 ### Agent worktrees
 
-`.claude/worktrees/agent-1`, `agent-2` and `agent-3` are always there, so their `target/` stays warm. One is free when it is on no branch and has no changes:
+`worktrees/agent-1`, `agent-2` and `agent-3` are always there, so their `target/` stays warm. One is free when it is on no branch and has no changes:
 
 ```bash
 git worktree list                  # free ones say "(detached HEAD)"
-git -C .claude/worktrees/agent-1 status --short
+git -C worktrees/agent-1 status --short
 ```
 
-Take a free one by starting your branch in it, from the branch the work builds on: `git switch -c <branch> <base>`. When the work is committed, free it with `git switch --detach`; the branch stays. If none is free, ask instead of adding a fourth: each `target/` grows to tens of GB. To make a missing one: `git worktree add --detach --lock .claude/worktrees/agent-1`; the lock keeps Claude Code's clean-up of old worktrees away from it.
+Take a free one by starting your branch in it, from the branch the work builds on: `git switch -c <branch> <base>`. When the work is committed, free it with `git switch --detach`; the branch stays. If none is free, ask instead of adding a fourth: each `target/` grows to tens of GB. To make a missing one: `git worktree add --detach --lock worktrees/agent-1`; the lock keeps Claude Code's clean-up of old worktrees away from it.
+
+In VS Code or Cursor, use **File → Open Folder** in the window attached to the Desktop container, with the worktree's full host path. Reopen in Container on a worktree starts a second container, which cannot see the repository. The main window leaves `worktrees/` out of search, file watching and rust-analyzer; **Rebuild Container** once to get that.
 
 In Claude Desktop, open the worktree's folder as the project and leave the Worktree toggle off: the toggle is for a worktree the app makes for that one session.
 
