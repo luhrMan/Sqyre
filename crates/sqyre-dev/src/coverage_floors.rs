@@ -355,10 +355,8 @@ mod tests {
     }
 
     fn set_time(path: &Path, time: std::time::SystemTime) {
-        std::fs::File::open(path)
-            .expect("open")
-            .set_modified(time)
-            .expect("mtime");
+        // Windows refuses to set the time through a read-only `File::open`.
+        std::fs::set_times(path, std::fs::FileTimes::new().set_modified(time)).expect("mtime");
     }
 
     fn set_tree(root: &Path, time: std::time::SystemTime) {
