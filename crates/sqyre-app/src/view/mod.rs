@@ -155,7 +155,7 @@ impl View for ToolbarView<'_> {
                 run.show(cx);
             }
             cx.trailing(|cx| {
-                // From the right end, so these read Undo, Redo, line, toggle.
+                // From the right end, so these read line, Undo, Redo, line, toggle.
                 Self::panel_toggle(cx, SidePanel::Right, self.right_open);
                 cx.row_separator();
                 for (step, does) in history_steps(&self.undo).into_iter().rev() {
@@ -165,6 +165,7 @@ impl View for ToolbarView<'_> {
                         cx.intent(step.intent());
                     }
                 }
+                cx.row_separator();
                 cx.space(Space::Lg);
                 cx.horizontal(|cx| {
                     if let Some(name) = &self.running_macro {
