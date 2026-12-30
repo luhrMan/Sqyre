@@ -308,6 +308,7 @@ check-now: diff-quality check-fmt clippy deny machete
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.
 # CI uses this instead of a separate `make test` to avoid compiling twice.
+# --no-report already keeps old builds; cargo-llvm-cov rejects --no-clean beside it.
 .PHONY: coverage coverage-now
 coverage: ## llvm-cov nextest -> HTML + lcov + summary.json (install: cargo-llvm-cov)
 coverage-now:
@@ -316,10 +317,10 @@ coverage-now:
 	# Keep the instrumented sqyre-* builds; only last run's counters would mix in.
 	$(CARGO) llvm-cov clean --profraw-only
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
-		$(CARGO) llvm-cov nextest --workspace --no-clean --no-report $(CARGO_FLAGS); \
+		$(CARGO) llvm-cov nextest --workspace --no-report $(CARGO_FLAGS); \
 	else \
 		echo "cargo-nextest not found; falling back to cargo llvm-cov (cargo test)"; \
-		$(CARGO) llvm-cov --workspace --no-clean --no-report $(CARGO_FLAGS); \
+		$(CARGO) llvm-cov --workspace --no-report $(CARGO_FLAGS); \
 	fi
 	$(CARGO) llvm-cov report --html --output-dir $(TARGET_DIR)/coverage
 	$(CARGO) llvm-cov report --lcov --output-path $(TARGET_DIR)/coverage/lcov.info
