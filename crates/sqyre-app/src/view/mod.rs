@@ -100,7 +100,8 @@ pub struct ToolbarView<'a> {
     pub pages: &'a [PageKind],
     /// The page showing now.
     pub current: PageKind,
-    pub run_button: RunButton,
+    /// Only on Macros.
+    pub run_button: Option<RunButton>,
     pub running_macro: Option<String>,
     pub undo: UndoState,
     /// Whether the left panel shows (its toggle's label and the
@@ -150,7 +151,9 @@ impl View for ToolbarView<'_> {
                 }
             }
             cx.row_separator();
-            self.run_button.show(cx);
+            if let Some(run) = self.run_button {
+                run.show(cx);
+            }
             cx.trailing(|cx| {
                 // From the right end, so these read Undo, Redo, line, toggle.
                 Self::panel_toggle(cx, SidePanel::Right, self.right_open);
@@ -174,8 +177,8 @@ impl View for ToolbarView<'_> {
     }
 }
 
-/// The toolbar's Run, for the selected macro on every page, which is Stop
-/// while a macro runs (`shell.md`).
+/// The toolbar's Run on Macros, for the selected macro, which is Stop while
+/// a macro runs (`shell.md`).
 #[derive(Clone, Copy, Debug)]
 pub struct RunButton {
     /// A macro runs, the selected one or another.

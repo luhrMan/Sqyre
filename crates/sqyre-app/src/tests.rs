@@ -1202,11 +1202,11 @@ fn toolbar_tabs_are_in_page_order_and_the_status_line_shows() {
     );
 }
 
-/// Run stands once in the window, after Settings and a line, on every page
-/// and clear of Undo on a narrow window, and runs the selected macro
-/// (`shell.md`).
+/// On Macros, Run stands once in the window, after Settings and a line, clear
+/// of Undo on a narrow window too, and can run the selected macro. No other
+/// page has it (`shell.md`).
 #[test]
-fn run_stands_after_the_page_tabs_on_every_page() {
+fn run_stands_after_the_page_tabs_on_macros_only() {
     for page in PageKind::LANDED {
         for width in [1200.0, 400.0] {
             let (mut app, _dir) = fixture_app();
@@ -1214,14 +1214,19 @@ fn run_stands_after_the_page_tabs_on_every_page() {
             app.apply(vec![Intent::Select(page.path())]);
             let mut harness = sqyre_ui::test::Harness::with_size(app, [width, 800.0]);
             harness.run_steps(2);
+            harness.audit_shot(&format!("toolbar-run-{page:?}-{width}"));
             let what = format!("{page:?} at {width}");
+            let run = harness.label_rects("Run");
+            if *page != PageKind::Macros {
+                assert!(run.is_empty(), "{what}: {run:?}");
+                continue;
+            }
+            assert_eq!(run.len(), 1, "{what}: {run:?}");
+            let run = run[0];
             let topmost = |label: &str| {
                 let rects = harness.label_rects(label).into_iter();
                 rects.min_by(|a, b| a[1].total_cmp(&b[1])).expect(label)
             };
-            let run = harness.label_rects("Run");
-            assert_eq!(run.len(), 1, "{what}: {run:?}");
-            let run = run[0];
             let [data, settings, undo] = ["Data Editor", "Settings", "Undo"].map(topmost);
             assert!((run[1] - settings[1]).abs() < 1.0, "{what}: one row");
             assert!(
@@ -1229,11 +1234,9 @@ fn run_stands_after_the_page_tabs_on_every_page() {
                 "{what}: a line between {settings:?} and {run:?}"
             );
             assert!(run[2] <= undo[0], "{what}: {run:?} is clear of {undo:?}");
-            harness.audit_shot(&format!("toolbar-run-{page:?}-{width}"));
+            let state = harness.state();
             assert!(
-                harness
-                    .state()
-                    .command_enabled(&Path::root(), Command::RunMacro),
+                state.command_enabled(&Path::root(), Command::RunMacro),
                 "{what}: it can run"
             );
         }

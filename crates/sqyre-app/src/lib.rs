@@ -1203,10 +1203,10 @@ impl App for SqyreApp {
         let toolbar = ToolbarView {
             pages: PageKind::LANDED,
             current: self.page,
-            run_button: RunButton {
+            run_button: (self.page == PageKind::Macros).then_some(RunButton {
                 running: gate.running,
                 can_run,
-            },
+            }),
             running_macro: run.running_macro,
             undo: undo.clone(),
             left_open: ui.left_panel_open,

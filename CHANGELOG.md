@@ -13,7 +13,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Changed
 
-- Run is at the top of the window, after the page tabs, so you can run or stop the selected macro from every page.
+- On the Macros page, Run is at the top of the window, after the page tabs, whichever view of the macro shows.
 - The lists and forms slide over the page from the side, one at a time. Click or tap the dimmed page beside them to close them. Selecting in the list, or a tab at its foot, leaves the list open.
 - Large text boxes are as wide as the page, and the YAML Macro Builder fills it, with Save always in view at its foot.
 - Click a problem mark, or the problem text in the status line, to go to that problem: Sqyre opens what hides it and puts the keyboard in the field. A problem mark is an icon button, red for an error and orange for a warning.
