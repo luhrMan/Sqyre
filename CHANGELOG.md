@@ -17,6 +17,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - On the Macros page, Run is at the top of the window, after the page tabs, whichever view of the macro shows.
 - The lists and forms slide over the page from the side, one at a time. Click or tap the dimmed page beside them to close them. Selecting in the list, or a tab at its foot, leaves the list open.
 - Large text boxes are as wide as the page, and the YAML Macro Builder fills it, with Save always in view at its foot.
+- The Data Editor's tabs are at the foot of the page as well as of its program list, so they stay in reach while that list is closed.
 - Click a problem mark, or the problem text in the status line, to go to that problem: Sqyre opens what hides it and puts the keyboard in the field. A problem mark is an icon button, red for an error and orange for a warning.
 - Every search box sorts its list: click its magnifying glass for the orders to choose from. The separate sort button is gone, and pickers, Add Action, the settings, the command palette and logs can be sorted too.
 - A picker's new + makes the item, mask, atlas, macro or program you did not find, named as you typed it, and puts it in the field, without leaving the form.

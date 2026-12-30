@@ -51,7 +51,7 @@ fn data_editor_point_new_edit_and_save_in_its_bucket() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Points");
     harness.run_steps(2);
     assert!(
@@ -122,7 +122,7 @@ fn data_editor_mask_form_edits_its_shape() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Masks");
     harness.run_steps(2);
     harness.click_label("Round");
@@ -169,7 +169,7 @@ fn atlas_candidates_offer_every_non_member_and_edit_opens_its_tab() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Atlases");
     harness.run_steps(2);
     harness.click_label("Grid");
@@ -189,7 +189,7 @@ fn atlas_candidates_offer_every_non_member_and_edit_opens_its_tab() {
         harness.state().data.selection.entity,
         Some(DataSelection::Point(point_id))
     );
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Atlases");
     harness.run_steps(2);
     harness.click_label("Grid");
@@ -217,7 +217,7 @@ fn atlas_member_remove_touches_only_the_draft() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Atlases");
     harness.run_steps(2);
     harness.click_label("Grid");
@@ -314,7 +314,7 @@ fn data_editor_atlas_adds_a_member_from_the_active_bucket() {
     harness.run_steps(2);
     harness.click_label("Game");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Atlases");
     harness.run_steps(2);
     harness.click_label("Grid");

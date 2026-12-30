@@ -632,7 +632,7 @@ fn a_name_typed_in_other_capitals_is_saved_with_them() {
     let app = harness.state_mut();
     app.data.drop_edits(&app.core, DataEdits::Name);
 
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     harness.click_label("Bag");

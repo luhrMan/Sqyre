@@ -22,7 +22,7 @@ fn with_a_shot() -> (Harness<SqyreApp>, tempfile::TempDir) {
     let game = commit_program(&mut app, "Game");
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Screen Cap");
     harness.run_steps(2);
     crate::test_support::show_right(&mut harness);

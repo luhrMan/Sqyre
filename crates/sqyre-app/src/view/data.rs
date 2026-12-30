@@ -295,9 +295,9 @@ pub struct DataEntityRow {
     pub place: Option<PlaceRef>,
 }
 
-/// The Data Editor page: program list left (editor tabs at its
-/// foot), the selected program's entities — or, on the Programs
-/// tab, its own form — centre, the selected entity's form right
+/// The Data Editor page: program list left, the selected program's
+/// entities — or, on the Programs tab, its own form — centre, both
+/// over the editor tabs, the selected entity's form right
 /// (`shell.md` Data Editor).
 #[derive(View)]
 pub struct DataPageView<'a> {
@@ -309,8 +309,8 @@ pub struct DataPageView<'a> {
     pub form: DataFormView<'a>,
 }
 
-/// Left: the program search row and rows, with the editor tabs at
-/// the panel's foot (`shell.md`, like the macro page's centre tabs).
+/// Left: the program search row and rows, over the editor tabs
+/// (`shell.md`).
 pub struct ProgramListView<'a> {
     pub programs: &'a [ProgramListRow],
     pub selected: Option<EntityId<kind::Program>>,
@@ -320,15 +320,32 @@ pub struct ProgramListView<'a> {
     pub names: &'a [String],
     pub query: &'a mut String,
     pub sort: &'a mut ListSort,
-    /// The editor tab showing now (the left panel foot's tabs).
+    /// The editor tab showing now.
     pub tab: DataTab,
+}
+
+/// The editor tabs in tab order from the left end of a panel's foot,
+/// `showing` selected (`shell.md`), then what `after` adds to the row.
+fn show_tabs_foot(cx: &mut ShowCx<'_>, showing: DataTab, after: impl FnOnce(&mut ShowCx<'_>)) {
+    cx.panel_foot(Segment::Field("foot"), |cx| {
+        cx.horizontal_scrolled(|cx| {
+            for tab in DataTab::ALL {
+                if tab.starts_group() {
+                    cx.row_separator();
+                }
+                if cx.scrolled_tab_button(tab.icon(), tab.label(), *tab == showing) {
+                    cx.intent(Intent::Select(tab.path()));
+                }
+            }
+            after(cx);
+        });
+    });
 }
 
 impl View for ProgramListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        // The editor tabs are this panel's pinned foot
-        // (`layout.md`): reserved before the list scrolls.
-        self.show_tabs(cx);
+        // Reserved before the list scrolls (`layout.md`).
+        show_tabs_foot(cx, self.tab, |_| {});
         cx.search_row(
             "programs",
             self.names,
@@ -395,29 +412,10 @@ impl View for ProgramListView<'_> {
     }
 }
 
-impl ProgramListView<'_> {
-    /// The editor tabs at the left panel's pinned foot
-    /// (`shell.md`): icon buttons in tab order, the showing one
-    /// selected, always visible (`layout.md`).
-    fn show_tabs(&mut self, cx: &mut ShowCx<'_>) {
-        cx.panel_foot(Segment::Field("foot"), |cx| {
-            cx.horizontal_scrolled(|cx| {
-                for tab in DataTab::ALL {
-                    if tab.starts_group() {
-                        cx.row_separator();
-                    }
-                    if cx.scrolled_tab_button(tab.icon(), tab.label(), *tab == self.tab) {
-                        cx.intent(Intent::Select(tab.path()));
-                    }
-                }
-            });
-        });
-    }
-}
-
 /// Centre: on the Programs tab the selected program's own form
 /// (or why a broken one does not load); on an entity tab the
-/// selected program's entities of that kind.
+/// selected program's entities of that kind. The editor tabs stand
+/// at its foot.
 pub struct DataCenterView<'a> {
     pub tab: DataTab,
     /// Entity rows for the active tab (empty on Programs).
@@ -446,6 +444,8 @@ pub struct DataCenterView<'a> {
 
 impl View for DataCenterView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        // Reserved before the content scrolls (`layout.md`).
+        self.show_foot(cx);
         if let Some((name, error)) = &self.broken {
             let enabled = self.broken_delete_enabled;
             super::show_broken(cx, name, error, broken_program_path(), enabled);
@@ -549,6 +549,17 @@ impl View for DataCenterView<'_> {
 }
 
 impl DataCenterView<'_> {
+    /// The centre's pinned foot (`shell.md`): the editor tabs, and the
+    /// program form's Save at its right end.
+    fn show_foot(&self, cx: &mut ShowCx<'_>) {
+        show_tabs_foot(cx, self.tab, |cx| {
+            if let Some(form) = self.program_form.as_ref().filter(|f| f.draft.is_some()) {
+                cx.space_before_last(1);
+                cx.update_strip(&form.name.path, "program", form.dirty);
+            }
+        });
+    }
+
     /// An entity's delete prompt, under its list.
     fn show_confirm_delete(&self, cx: &mut ShowCx<'_>) {
         if let Some((path, message)) = &self.confirm_delete {
@@ -592,8 +603,8 @@ impl View for NameRowView<'_> {
 const TAGS: &str = "Tags";
 
 /// Centre on the Programs tab: the selected program's name row,
-/// its running-program row and tags over its meta draft, with the
-/// Save strip. The binding itself is the row's picker and
+/// its running-program row and tags over its meta draft; its Save
+/// is in the centre's foot. The binding itself is the row's picker and
 /// eraser, never typed fields (`data-editor-forms.md`).
 pub struct ProgramFormView<'a> {
     pub name: NameRowView<'a>,
@@ -608,11 +619,6 @@ pub struct ProgramFormView<'a> {
 
 impl View for ProgramFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        if self.draft.is_some() {
-            cx.panel_foot(Segment::Field("actions"), |cx| {
-                cx.update_strip(&self.name.path, "program", self.dirty);
-            });
-        }
         let names = cx.shared_names_of(&[self.name.label, TAGS]);
         cx.sharing(names, |cx| self.name.show(cx));
         match self.draft.as_deref_mut() {

@@ -383,7 +383,7 @@ fn the_items_sort_every_way_and_share_the_settings_choice() {
     app.data.selection.program = Some(program);
     app.refresh_derived();
     let mut harness = open_data_editor(app);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     let labels = |app: &mut crate::SqyreApp| -> Vec<String> {
@@ -481,25 +481,67 @@ fn separators_part_the_editor_tabs_by_group() {
     );
 }
 
+/// The Data Editor in a window too narrow for all its tabs.
+fn narrow_data_editor() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+    let (app, dir) = fixture_app();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [NARROW, 420.0]);
+    harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
+    harness.click_label("Data Editor");
+    harness.run_steps(6);
+    (harness, dir)
+}
+
+/// A window's width that not all the editor tabs fit in.
+const NARROW: f32 = 160.0;
+
+/// The editor tabs start at the left end of the middle's foot, in view
+/// with the left panel closed, the program's Save at the right end of the
+/// same row. The open left panel has them at its own foot, where one
+/// opens its tab and leaves the panel open (`shell.md`).
+#[test]
+fn the_editor_tabs_stand_in_the_middles_foot_and_the_lists() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    select_program(&mut app, game);
+    let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
+    let first = harness.label_rect("Programs").expect("the first tab");
+    let last = harness.label_rect("Match Check").expect("the last tab");
+    let save = harness.label_rect("Save program").expect("Save");
+    assert!(first[0] < 20.0, "at the left end: {first:?}");
+    assert!(first[3] > 780.0, "at the window's bottom: {first:?}");
+    assert_eq!([first[1], first[1]], [last[1], save[1]], "one row");
+    assert!(last[2] < 600.0, "the tabs stay together: {last:?}");
+    assert!(save[2] > 1180.0, "at the right end: {save:?}");
+    crate::test_support::show_left(&mut harness);
+    for tab in DataTab::ALL {
+        let rects = harness.label_rects(tab.label());
+        assert_eq!(rects.len(), 2, "{tab:?} is in both feet: {rects:?}");
+        assert_eq!(rects[0][1], rects[1][1], "{tab:?} at one level");
+    }
+    harness.audit_shot("data-editor-programs-left");
+    // The panel's own lies over the middle's.
+    let [left, top, right, bottom] = harness.label_rects("Items")[0];
+    harness.click_at([(left + right) / 2.0, (top + bottom) / 2.0]);
+    harness.run_steps(2);
+    assert_eq!(harness.state().data.tab, DataTab::Items);
+    assert!(harness.has_label("Hide left panel"), "the panel stays open");
+}
+
 /// The editor tabs stay on one row, and the mouse wheel over them
-/// brings the last one into a panel too narrow for all (`shell.md`).
+/// brings the last one into a middle too narrow for all (`shell.md`).
 #[test]
 fn the_editor_tabs_scroll_sideways_on_one_row() {
-    let (app, _dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
-    let edge = harness.label_rect("New programs").expect("New renders")[2];
+    let (mut harness, _dir) = narrow_data_editor();
     let first = harness.label_rect("Items").expect("Items renders");
     let last = harness.label_rect("Match Check").expect("the tab renders");
     assert_eq!(first[1], last[1], "one row");
-    assert!(last[2] > edge, "the row is wider than the panel");
-    harness.wheel_largest_label_containing("Overlay Buttons", -200.0);
+    assert!(last[2] > NARROW, "the row is wider than the middle");
+    harness.wheel_largest_label_containing("Masks", -200.0);
     let last = harness.label_rect("Match Check").expect("the tab renders");
-    assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
+    assert!(last[2] <= NARROW, "{last:?} is in view");
     harness.audit_shot("data-editor-tabs-scrolled");
-    crate::test_support::show_left(&mut harness);
     harness.click_label("Match Check");
     harness.run_steps(2);
     assert_eq!(harness.state().data.tab, DataTab::MatchCheck);
@@ -521,16 +563,12 @@ fn the_mouse_drags_a_form_and_the_tabs() {
     assert!((80.0..=100.0).contains(&(top - now)), "from {top} to {now}");
 
     // Narrow enough that the tabs do not all fit.
-    let (app, _dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [500.0, 420.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(6);
-    let [left, top, right, bottom] = harness.label_rect("Atlases").expect("a tab");
+    let (mut harness, _dir) = narrow_data_editor();
+    let [left, top, right, bottom] = harness.label_rect("Points").expect("a tab");
     let from = [(left + right) / 2.0, (top + bottom) / 2.0];
     let tab = harness.state().data.tab;
     harness.drag(false, from, [from[0] - 20.0, from[1]]);
-    let [now, _, _, _] = harness.label_rect("Atlases").expect("a tab");
+    let [now, _, _, _] = harness.label_rect("Points").expect("a tab");
     assert!(
         (10.0..=20.0).contains(&(left - now)),
         "from {left} to {now}"
@@ -542,36 +580,27 @@ fn the_mouse_drags_a_form_and_the_tabs() {
 /// stays where the mouse wheel turns it (`shell.md`).
 #[test]
 fn the_open_editor_tab_scrolls_into_view_once() {
-    let (app, _dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
+    let (mut harness, _dir) = narrow_data_editor();
     let start = harness.label_rect("Overlay Buttons").expect("renders")[0];
-    let edge = harness.label_rect("New programs").expect("New renders")[2];
     harness.state_mut().data.tab = DataTab::MatchCheck;
     harness.run_steps(30);
     let last = harness.label_rect("Match Check").expect("the tab renders");
-    assert!(last[2] <= edge + 1.0, "{last:?} is inside {edge}");
+    assert!(last[2] <= NARROW, "{last:?} is in view");
     harness.wheel_largest_label_containing("Overlay Buttons", 200.0);
     harness.run_steps(30);
     let turned = harness.label_rect("Overlay Buttons").expect("renders")[0];
     assert_eq!(turned, start, "the row stays turned back to its start");
 }
 
-/// The Data Editor audit scene: program list with tabs, an
-/// entity list centre, an entity form right.
+/// The Data Editor audit scene: an entity list over
+/// the tabs centre, an entity form right.
 #[test]
 fn audit_scene_data_editor_screenshot() {
     let (app, _dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    harness.click_label("Data Editor");
-    harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Search Areas");
     harness.run_steps(2);
-    crate::test_support::hide_left(&mut harness);
     assert!(harness.has_label("Data Editor"), "the page tab renders");
     assert!(
         harness.has_label_contains("Monitor 1 Center Square"),
@@ -694,7 +723,7 @@ fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
     assert!(harness.has_label("Game"), "no count on Programs");
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     crate::test_support::show_left(&mut harness);
@@ -707,7 +736,7 @@ fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     harness.run_steps(2);
     crate::test_support::show_left(&mut harness);
     assert!(harness.has_label("Game (3)"), "a new item does");
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Masks");
     harness.run_steps(2);
     crate::test_support::show_left(&mut harness);
@@ -723,7 +752,7 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
     let (game, _, close, _) = commit_atlas_game(&mut app);
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::use_middle(&mut harness);
     harness.click_label("Points");
     harness.run_steps(2);
     harness.click_label("Close");
