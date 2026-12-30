@@ -2593,6 +2593,8 @@ pub(crate) mod tests {
         Rest,
         Popup,
         Window,
+        /// Of one line, as in a form.
+        Field,
     }
 
     struct BoxRoot {
@@ -2638,6 +2640,21 @@ pub(crate) mod tests {
                 BoxIn::Window => {
                     let mut inside = WindowBox(&mut self.text);
                     cx.window_surface(&path, "Box", &mut true, &mut inside);
+                }
+                BoxIn::Field => {
+                    let names = cx.variable_names();
+                    let theme = cx.theme();
+                    let variables = crate::widgets::Variables {
+                        names: &names,
+                        theme,
+                    };
+                    crate::widgets::singleline_bounded_frameless_with_var_completion(
+                        cx.ui(),
+                        "Notes",
+                        &mut self.text,
+                        0.0,
+                        variables,
+                    );
                 }
             }
         }
@@ -2708,6 +2725,54 @@ pub(crate) mod tests {
         harness.press_test_key(TestKey::Enter);
         harness.run_steps(2);
         assert!(text(&harness).ends_with("!\n"), "Enter is the text's again");
+    }
+
+    /// `@` and `{` complete at the text cursor, whatever follows it, and
+    /// typing goes on after the pick (`fields.md`).
+    #[test]
+    fn names_complete_in_the_middle_of_a_text() {
+        for (stands, sign, rest, picked) in [
+            (BoxIn::Field, "{", " + 1", "{speed}! + 1"),
+            (BoxIn::Page, "@", " a\nb", "@speed! a\nb"),
+        ] {
+            let mut harness = BoxRoot::harness(stands, true, "");
+            harness.type_into_text_box("Notes", rest);
+            harness.run_steps(2);
+            for _ in rest.chars() {
+                harness.press_test_key(TestKey::ArrowLeft);
+                harness.run_steps(1);
+            }
+            harness.type_text(&format!("{sign}s"));
+            harness.run_steps(3);
+            assert!(harness.has_label("score"), "{stands:?} offers them");
+            for key in [
+                TestKey::ArrowUp,
+                TestKey::ArrowDown,
+                TestKey::ArrowDown,
+                TestKey::Enter,
+            ] {
+                assert!(harness.has_label("speed"), "{stands:?} until {key:?}");
+                harness.press_test_key(key);
+                harness.run_steps(3);
+            }
+            harness.type_text("!");
+            harness.run_steps(3);
+            assert_eq!(harness.state().text, picked, "{stands:?}");
+            assert!(!harness.has_label("speed"), "{stands:?}: it is picked");
+        }
+
+        let mut harness = BoxRoot::harness(BoxIn::Field, true, "");
+        harness.type_into_text_box("Notes", "{sc}");
+        harness.run_steps(2);
+        assert!(!harness.has_label("score"), "it is closed");
+        harness.press_test_key(TestKey::ArrowLeft);
+        harness.run_steps(3);
+        harness.click_label("score");
+        harness.run_steps(3);
+        assert_eq!(harness.state().text, "{score}", "one brace closes it");
+        harness.type_text("!");
+        harness.run_steps(2);
+        assert_eq!(harness.state().text, "{score}!", "typing goes on");
     }
 
     /// With line wrapping off a box scrolls sideways when a line does not

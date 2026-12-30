@@ -50,7 +50,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Variables in fields
 
-- Every field that takes a value takes `{variable}` references the same way: typing an unfinished `{…` opens suggestions of the known variables, picking one replaces just that token, and the suggestions wrap like every list ([lists.md](lists.md)). `{` after `$`, and `{{`, open nothing. The AI and YAML builders complete `@` the same way, at the text cursor.
+- Every field that takes a value takes `{variable}` references the same way: an unfinished `{…` before the text cursor opens suggestions of the known variables, picking one replaces just that token (with the `}` that closes it, if there is one) and puts the cursor after it, and the suggestions wrap like every list ([lists.md](lists.md)). `{` after `$`, and `{{`, open nothing, nor does a cursor inside a word or a finished reference. The AI and YAML builders complete `@` the same way.
 - A reference to a variable the macro does not know is a warning, shown on the field and in its tooltip; it never stops a save.
 - A point, search-area or cells field holds a reference ([entities.md](entities.md#references)) or exactly one `{variable}` whose value is read as a reference when the macro runs; a variable inside other text (`Game~{name}`) is not accepted.
 - Variable names compare as names do ([entities.md](entities.md#names)): `{count}`, `{COUNT}` and `{ Count }` are one variable, and a name Sqyre sets while running is reserved in any case.
@@ -60,7 +60,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 - Its lines are numbered, each once however it is broken, with the text cursor's line brighter. Keys, quoted or many-line text, and numbers and `true`, `false` and `null` each have a colour of their own; dashes, colons and comments are weak.
 - It offers what may stand at the text cursor: the keys its action, or whatever it is in, does not have yet; the action types; a choice's words; the names a reference may have; and the variables an action may write to. `{…` and `@…` offer the variables. What begins with what is typed comes first. Nothing is offered inside a word, for a whole word, or where Sqyre does not know what belongs.
-- The suggestions stand at the text cursor, here and in the AI builder, and open only for typing, never for moving through the text. ↑ and ↓ move through them, Enter, Tab or a click picks one, and Esc closes them and leaves the keyboard in the text. A pick replaces just what was typed, with quotes around a name that needs them. After a key is picked its values are offered at once.
+- The suggestions stand at the text cursor, here and in the AI builder, and open only for typing, never for moving through the text. ↑ and ↓ move through them, Enter, Tab or a click picks one, and Esc closes them and leaves the keyboard in the text. A pick replaces just what was typed, with quotes around a name that needs them; a variable's braces are completed by the rule for fields ([above](#variables-in-fields)). After a key is picked its values are offered at once.
 - Enter indents the new line to where the next key or list entry goes; on an empty list entry it leaves the list. Tab moves the line's rest, or the selected lines, one step in, and Shift+Tab moves them out.
 
 ## Examples
@@ -212,6 +212,12 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/widgets/yaml/context.rs::the_lines_of_a_selection_move_in_and_out`
 - the one where a many-line text holds "b: 1" and `{score}` → it is all text, not a key, and score is a chip
   `Test: crates/sqyre-ui/src/widgets/yaml/highlight.rs::the_shown_text_is_the_text`
+- the one where "{s" is typed before " + 1" in a field, or "@s" before other text and lines in a builder → the suggestions open; ↑ and ↓ move through them, Enter picks speed, and typing goes on right after it with the rest kept
+  `Test: crates/sqyre-ui/src/test.rs::names_complete_in_the_middle_of_a_text`
+- the one where the cursor is before the brace of `{sc}` in the YAML builder and score is picked → `{score}`, with the cursor after its brace; inside `{my var}` nothing is offered
+  `Test: crates/sqyre-ui/src/widgets/multiline.rs::a_token_is_completed_at_the_cursor`
+- the one where the cursor is in `{sco}` before its brace, inside the word `score`, or in the finished `{my var}` → only the first is completed, brace and all
+  `Test: crates/sqyre-ui/src/widgets/combo.rs::a_variable_completes_at_the_cursor`
 - the one where a text box holds "{SCORE} + {gone}" and score is known → each reference has a chip, gone's in the warning colour
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::an_editors_references_have_chips`
 - the one where a Set row's pill reads "{score} + {missing}" with score declared → score chips as a known reference and missing in the warning colour, the pill's own text unchanged

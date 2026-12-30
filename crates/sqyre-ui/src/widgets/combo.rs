@@ -5,9 +5,10 @@
 //! under an entry box.
 
 use std::cell::Cell;
+use std::ops::Range;
 
 use egui::text_selection::text_cursor_state::is_word_char;
-use sqyre_domain::OwnSort;
+use sqyre_domain::{NameKey, OwnSort};
 use sqyre_theme::{Line, Radius, Theme};
 
 use super::drawn::{Pen, Points};
@@ -666,19 +667,6 @@ pub(super) fn unfinished_at_token(value: &str) -> Option<(usize, String)> {
     Some((start, query.to_string()))
 }
 
-/// What to suggest for an unfinished token: its byte index, and those of
-/// `known` that match its query as every list filter matches (`lists.md`)
-/// and `offered` takes. None when there are none.
-fn suggestions(
-    token: Option<(usize, String)>,
-    known: &[String],
-    offered: impl Fn(&str) -> bool,
-) -> Option<(usize, Vec<String>)> {
-    let (start, query) = token?;
-    let known = known.iter().filter(|name| offered(name)).cloned();
-    Some((start, found(&query, known, |name| name)?))
-}
-
 /// Those of `all` whose `label` matches `query` as every list filter matches
 /// (`lists.md`). None when there are none.
 pub(super) fn found<T>(
@@ -714,7 +702,7 @@ pub(crate) fn filter_tag_start(value: &str) -> usize {
 /// Completion of a whole name under a search or entry box, from byte
 /// `start` of its text: those of `known` that match what is typed and
 /// `offered` takes. Names with one `key` are the same. Picking one replaces
-/// the text from there. See [`var_completion_menu`].
+/// the text from there. See [`completion_menu`].
 pub(crate) fn name_completion_menu<K: PartialEq>(
     ui: &mut egui::Ui,
     anchor: &egui::Response,
@@ -728,70 +716,172 @@ pub(crate) fn name_completion_menu<K: PartialEq>(
     // the box loses in the frame a click on the menu ends.
     let typing = anchor.has_focus() || anchor.lost_focus();
     let token = typing.then(|| unfinished_name(value, start, known, key));
-    let names = suggestions(token.flatten(), known, offered);
-    let whole = |name: &str| name.to_string();
-    completion_menu(ui, anchor, value, names, "name-completion", whole)
-}
-
-/// `{variable}` completion under an editor (`fields.md`): while
-/// the value ends in an unfinished `{…`, its matching known
-/// names hang below the editor as a menu; picking one replaces
-/// just that token. Returns whether one was picked.
-pub(crate) fn var_completion_menu(
-    ui: &mut egui::Ui,
-    anchor: &egui::Response,
-    value: &mut String,
-    known: &[String],
-) -> bool {
-    completion_menu(
-        ui,
-        anchor,
-        value,
-        suggestions(unfinished_brace_token(value), known, |_| true),
-        "var-completion",
-        |name| format!("{{{name}}}"),
-    )
-}
-
-/// The menu of `suggestions` for the text from their byte index on.
-/// Returns whether one was picked, which changed the value.
-fn completion_menu(
-    ui: &mut egui::Ui,
-    anchor: &egui::Response,
-    value: &mut String,
-    suggestions: Option<(usize, Vec<String>)>,
-    id_tag: &str,
-    wrap: impl Fn(&str) -> String,
-) -> bool {
-    let Some((start, suggestions)) = suggestions else {
+    let offer = token.flatten().and_then(|(start, query)| {
+        let names = known.iter().filter(|name| offered(name));
+        Offer::found(start..value.len(), &query, names, str::to_string)
+    });
+    let Some(offer) = offer else {
         return false;
     };
+    let keys = CompletionKeys::take(ui);
+    completion_menu(ui, anchor, value, &offer, keys, "name-completion").is_some()
+}
+
+/// Something to offer for what is typed.
+pub(super) struct Suggestion {
+    pub(super) label: String,
+    /// What takes the place of what was typed.
+    pub(super) insert: String,
+    /// Whether what may follow it is offered at once.
+    pub(super) goes_on: bool,
+}
+
+impl Suggestion {
+    /// `name`, which `insert` writes as the text takes it.
+    fn name(name: &str, insert: impl Fn(&str) -> String) -> Self {
+        Self {
+            label: name.to_string(),
+            insert: insert(name),
+            goes_on: false,
+        }
+    }
+}
+
+/// What is offered at the text cursor.
+pub(super) struct Offer {
+    /// What a pick takes the place of, in bytes.
+    pub(super) range: Range<usize>,
+    pub(super) list: Vec<Suggestion>,
+}
+
+impl Offer {
+    /// Those of `all` that `query`, typed in `range`, finds as every list
+    /// filter does (`lists.md`), the ones it begins first. None when it is
+    /// one of them already.
+    pub(super) fn matching(range: Range<usize>, query: &str, all: Vec<Suggestion>) -> Option<Self> {
+        let typed = NameKey::of(query);
+        if all.iter().any(|one| NameKey::of(&one.label) == typed) {
+            return None;
+        }
+        let mut all = found(query, all, |one| &one.label)?;
+        let query = query.trim().to_lowercase();
+        all.sort_by_key(|one| !one.label.to_lowercase().starts_with(&query));
+        Some(Self { range, list: all })
+    }
+
+    /// The `known` names for the unfinished `token` at the cursor.
+    pub(super) fn names(
+        token: Option<(Range<usize>, String)>,
+        known: &[String],
+        insert: impl Fn(&str) -> String,
+    ) -> Option<Self> {
+        let (range, query) = token?;
+        let all = known.iter().map(|name| Suggestion::name(name, &insert));
+        Self::matching(range, &query, all.collect())
+    }
+
+    /// Those of `names` that `query`, typed in `range`, finds as every list
+    /// filter does (`lists.md`), in their order. None when there are none.
+    fn found<'n>(
+        range: Range<usize>,
+        query: &str,
+        names: impl IntoIterator<Item = &'n String>,
+        insert: impl Fn(&str) -> String,
+    ) -> Option<Self> {
+        let all = names
+            .into_iter()
+            .map(|name| Suggestion::name(name, &insert));
+        let list = found(query, all, |one| &one.label)?;
+        Some(Self { range, list })
+    }
+
+    /// Put the one at `picked` in `value`. Returns where it ends there, in
+    /// bytes.
+    pub(super) fn put(&self, value: &mut String, picked: usize) -> usize {
+        let insert = &self.list[picked].insert;
+        value.replace_range(self.range.clone(), insert);
+        self.range.start + insert.len()
+    }
+}
+
+/// The unfinished `{…` that the text cursor, at byte `cursor`, ends: what a
+/// pick replaces, with the `}` that already closes it, and what is typed of
+/// its name. None inside a word or a reference that goes on after the cursor
+/// (`fields.md`).
+pub(super) fn brace_token(text: &str, cursor: usize) -> Option<(Range<usize>, String)> {
+    let (before, after) = text.split_at(cursor);
+    if after.starts_with(is_word_char) {
+        return None;
+    }
+    let (start, query) = unfinished_brace_token(before)?;
+    // A brace past any of these closes something else.
+    let next = after.find(['}', '{', '"', '\'', ',', '\n']);
+    let closing = next.filter(|at| after[*at..].starts_with('}'));
+    let end = match closing {
+        Some(at) if after[..at].trim().is_empty() => cursor + at + 1,
+        Some(_) => return None,
+        None => cursor,
+    };
+    Some((start..end, query))
+}
+
+/// `name` as a reference to it.
+pub(super) fn braced(name: &str) -> String {
+    format!("{{{name}}}")
+}
+
+/// The `known` variables for the [`brace_token`] at byte `cursor` of a
+/// one-line `value`. A whole name is offered too, until a `}` closes it.
+pub(super) fn var_completion(value: &str, cursor: usize, known: &[String]) -> Option<Offer> {
+    let (range, query) = brace_token(value, cursor)?;
+    let name = NameKey::of(&query);
+    if range.end > cursor && known.iter().any(|one| NameKey::of(one) == name) {
+        return None;
+    }
+    Offer::found(range, &query, known, braced)
+}
+
+/// The presses of a frame that are for a completion menu.
+#[derive(Clone, Copy, Default)]
+pub(super) struct CompletionKeys {
+    pub(super) step: Option<i32>,
+    pub(super) pick: bool,
+}
+
+impl CompletionKeys {
+    pub(super) fn take(ui: &egui::Ui) -> Self {
+        Self {
+            step: super::list::take_arrow(ui),
+            pick: ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter)),
+        }
+    }
+}
+
+/// The menu of an `offer` under its editor, `anchor`. ↑/↓ move the
+/// highlighted name, wrapping (`lists.md`); Enter or a click picks one,
+/// which goes into the value. Returns where it ends there, in bytes.
+pub(super) fn completion_menu(
+    ui: &mut egui::Ui,
+    anchor: &egui::Response,
+    value: &mut String,
+    offer: &Offer,
+    keys: CompletionKeys,
+    id_tag: &str,
+) -> Option<usize> {
     let id = ui.make_persistent_id((id_tag, anchor.id));
-    // ↑/↓ move the highlighted suggestion, wrapping (lists.md);
-    // Enter picks it. The editor keeps its focus either way —
-    // the keys are taken here, above its caret's own handling.
     let last: usize = temp_state(ui.ctx(), id.with("selected"));
-    let step = super::list::take_arrow(ui);
-    let selected = super::list::kept_step(last, step, suggestions.len());
-    if step.is_some() {
+    let selected = super::list::kept_step(last, keys.step, offer.list.len());
+    if keys.step.is_some() {
         set_temp_state(ui.ctx(), id.with("selected"), selected);
     }
-    let mut picked: Option<String> = None;
-    if ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter)) {
-        picked = Some(suggestions[selected].clone());
+    if keys.pick {
         surface::close_popups(ui.ctx());
     }
-    let names = suggestions.iter().map(String::as_str);
-    let at = (selected, step.is_some());
-    if let Some(clicked) = suggestion_menu(ui, id, anchor, anchor.rect, names, at) {
-        picked = Some(suggestions[clicked].clone());
-    }
-    let Some(name) = picked else {
-        return false;
-    };
-    let prefix = value[..start].to_string();
-    *value = format!("{}{}", prefix, wrap(&name));
-    true
+    let labels = offer.list.iter().map(|one| one.label.as_str());
+    let at = (selected, keys.step.is_some());
+    let clicked = suggestion_menu(ui, id, anchor, anchor.rect, labels, at);
+    let picked = clicked.or(keys.pick.then_some(selected))?;
+    Some(offer.put(value, picked))
 }
 
 /// The menu `id` of the suggested `names`, at `by`, for what is typed in
@@ -879,6 +969,31 @@ mod tests {
             unfinished_at_token("mail me@example"),
             None,
             "a mid-word `@` opens nothing"
+        );
+    }
+
+    #[test]
+    fn a_variable_completes_at_the_cursor() {
+        let known = ["score", "my var"].map(String::from);
+        let replaced = |marked: &str| {
+            let cursor = marked.find('|').expect("a cursor");
+            let value = marked.replace('|', "");
+            let found = var_completion(&value, cursor, &known)?;
+            Some(value[found.range].to_string())
+        };
+        assert_eq!(replaced("{sco| + 1").as_deref(), Some("{sco"));
+        assert_eq!(replaced("é {sco| + {x}").as_deref(), Some("{sco"));
+        assert_eq!(replaced("{sco|} + 1").as_deref(), Some("{sco}"));
+        assert_eq!(replaced("{score| + 1").as_deref(), Some("{score"));
+        assert_eq!(replaced("{sco + 1|"), None, "the cursor left it");
+        assert_eq!(replaced("{sc|ore + 1"), None, "inside a word");
+        assert_eq!(replaced("{score|}"), None, "a finished reference");
+        assert_eq!(replaced("{my| var}"), None, "inside a reference");
+        assert_eq!(replaced("${sco| + 1"), None);
+        assert_eq!(
+            replaced("{a: \"{sco|\", b: 1}").as_deref(),
+            Some("{sco"),
+            "the brace closes the mapping around it"
         );
     }
 }

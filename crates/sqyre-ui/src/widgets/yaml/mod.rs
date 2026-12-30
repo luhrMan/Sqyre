@@ -8,7 +8,8 @@ use std::ops::Range;
 
 use sqyre_domain::{reads_as_itself, EntityKind};
 
-use super::multiline::{self, Completes, Look, Offer, Suggestion};
+use super::combo::{Offer, Suggestion};
+use super::multiline::{self, Completes, Look};
 use super::text_edit::Variables;
 use crate::view::RefOption;
 use context::{Enter, Typed, Wanted, INDENT};

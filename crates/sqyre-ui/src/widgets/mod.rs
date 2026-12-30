@@ -46,7 +46,7 @@ pub(crate) use checkbox::{checkbox, checkbox_response};
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
     filter_tag_start, grid_picker, keep_width, name_completion_menu, picker, picker_frameless,
-    picker_slot, searched_rows, var_completion_menu, AddBy, AddOption, Asked, Searched, Several,
+    picker_slot, searched_rows, AddBy, AddOption, Asked, Searched, Several,
 };
 pub(crate) use multiline::{multiline, multiline_view, multiline_with_at_completion};
 pub(crate) use num_entry::{number, number_width, optional};

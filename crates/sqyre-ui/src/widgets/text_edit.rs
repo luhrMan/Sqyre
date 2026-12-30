@@ -11,6 +11,7 @@ use egui::text_selection::text_cursor_state::{
 use sqyre_domain::{varref, NameKey, TagName};
 use sqyre_theme::{Color, Radius, Theme};
 
+use super::combo::{completion_menu, var_completion, CompletionKeys};
 use super::drawn::{Pen, Points};
 use super::pill::chip_fill;
 use super::temp::{set_temp_state, temp_state};
@@ -82,7 +83,8 @@ pub(crate) struct Variables<'a> {
 }
 
 /// [`singleline_bounded_frameless_response`] whose `{variable}` references are
-/// chips, offering the known ones after a `{`. Picking one changes it.
+/// chips, offering the known ones for an unfinished `{…` at the text cursor,
+/// or at the end while there is none. Picking one changes it.
 pub(crate) fn singleline_bounded_frameless_with_var_completion(
     ui: &mut egui::Ui,
     label: &str,
@@ -90,10 +92,29 @@ pub(crate) fn singleline_bounded_frameless_with_var_completion(
     reserve: f32,
     variables: Variables<'_>,
 ) -> egui::Response {
+    let open = ui.next_auto_id().with("var-completion-open");
+    // Taken before the editor, where they would move the text cursor or
+    // give up the keyboard.
+    let keys = if temp_state(ui.ctx(), open) {
+        CompletionKeys::take(ui)
+    } else {
+        CompletionKeys::default()
+    };
     let mut response = singleline_sized(ui, label, value, reserve, None, Some(variables), false);
-    let picked = super::var_completion_menu(ui, &response, value, variables.names);
-    if picked {
-        response.mark_changed();
+    let selected = selection(ui.ctx(), response.id, value).unwrap_or(value.len()..value.len());
+    let offer = selected
+        .is_empty()
+        .then(|| var_completion(value, selected.end, variables.names))
+        .flatten();
+    set_temp_state(ui.ctx(), open, offer.is_some());
+    if let Some(offer) = offer {
+        let tag = "var-completion";
+        if let Some(end) = completion_menu(ui, &response, value, &offer, keys, tag) {
+            select(ui.ctx(), response.id, value, end..end);
+            // A click on a name took the keyboard.
+            response.request_focus();
+            response.mark_changed();
+        }
     }
     response
 }

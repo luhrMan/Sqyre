@@ -9,10 +9,11 @@ use egui::text::{ByteIndex, CCursor, LayoutJob};
 use egui::text_selection::text_cursor_state::{
     byte_index_from_char_index, char_index_from_byte_index, is_word_char,
 };
-use sqyre_domain::NameKey;
 use sqyre_theme::{Line, Space, Theme};
 
-use super::combo::{found, suggestion_menu, unfinished_at_token, unfinished_brace_token};
+use super::combo::{
+    brace_token, braced, suggestion_menu, unfinished_at_token, CompletionKeys, Offer,
+};
 use super::drawn::{Pen, Points};
 use super::temp::{set_temp_state, temp_state};
 use super::text_edit::{editor_text_color, keep_in_view, select, selection};
@@ -66,71 +67,18 @@ impl<'a> Look<'a> {
     }
 }
 
-/// Something to offer for what is typed.
-pub(super) struct Suggestion {
-    pub(super) label: String,
-    /// What takes the place of what was typed.
-    pub(super) insert: String,
-    /// Whether what may follow it is offered at once.
-    pub(super) goes_on: bool,
-}
-
-/// What is offered at the text cursor.
-pub(super) struct Offer {
-    /// What is typed, in bytes: it ends at the cursor.
-    pub(super) range: Range<usize>,
-    pub(super) list: Vec<Suggestion>,
-}
-
-impl Offer {
-    /// Those of `all` that `query`, typed in `range`, finds as every list
-    /// filter does (`lists.md`), the ones it begins first. None when it is
-    /// one of them already.
-    pub(super) fn matching(range: Range<usize>, query: &str, all: Vec<Suggestion>) -> Option<Self> {
-        let typed = NameKey::of(query);
-        if all.iter().any(|one| NameKey::of(&one.label) == typed) {
-            return None;
-        }
-        let mut all = found(query, all, |one| &one.label)?;
-        let query = query.trim().to_lowercase();
-        all.sort_by_key(|one| !one.label.to_lowercase().starts_with(&query));
-        Some(Self { range, list: all })
-    }
-
-    /// The `known` names for the unfinished `token` before the cursor.
-    fn names(
-        token: Option<(usize, String)>,
-        cursor: usize,
-        known: &[String],
-        insert: impl Fn(&str) -> String,
-    ) -> Option<Self> {
-        let (start, query) = token?;
-        let name = |name: &String| Suggestion {
-            label: name.clone(),
-            insert: insert(name),
-            goes_on: false,
-        };
-        Self::matching(start..cursor, &query, known.iter().map(name).collect())
-    }
-}
-
 /// The `known` names for an unfinished `@…` before byte `cursor`
 /// (`fields.md`).
 pub(super) fn at_offer(text: &str, cursor: usize, known: &[String]) -> Option<Offer> {
     let token = unfinished_at_token(&text[..cursor]);
-    Offer::names(token, cursor, known, |name| format!("@{name}"))
+    let token = token.map(|(start, query)| (start..cursor, query));
+    Offer::names(token, known, |name| format!("@{name}"))
 }
 
 /// The `known` variables for an unfinished `{…` before byte `cursor`
 /// (`fields.md`).
 pub(super) fn brace_offer(text: &str, cursor: usize, known: &[String]) -> Option<Offer> {
-    let token = unfinished_brace_token(&text[..cursor]);
-    let close = if text[cursor..].starts_with('}') {
-        ""
-    } else {
-        "}"
-    };
-    Offer::names(token, cursor, known, |name| format!("{{{name}{close}"))
+    Offer::names(brace_token(text, cursor), known, braced)
 }
 
 /// Presses a box handles before its editor does, given its text and what is
@@ -169,9 +117,10 @@ impl MenuKeys {
     /// Take them before the editor sees them.
     fn take(ui: &egui::Ui) -> Self {
         let take = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));
+        let CompletionKeys { step, pick } = CompletionKeys::take(ui);
         Self {
-            step: super::list::take_arrow(ui),
-            pick: take(egui::Key::Enter) || take(egui::Key::Tab),
+            step,
+            pick: pick || take(egui::Key::Tab),
             close: take(egui::Key::Escape),
         }
     }
@@ -335,14 +284,13 @@ pub(super) fn completing(
             let selected = (state.selected, pressed.step.is_some());
             picked = suggestion_menu(ui, key.with("menu"), response, by, names, selected);
         }
-        if let Some(one) = picked.map(|at| &offer.list[at]) {
-            let after = offer.range.start + one.insert.len();
-            value.replace_range(offer.range, &one.insert);
+        if let Some(picked) = picked {
+            let after = offer.put(value, picked);
             select(ui.ctx(), id, value, after..after);
             response.request_focus();
             let after = CCursor::new(char_index_from_byte_index(value, ByteIndex(after)));
             state = Completing {
-                typed_at: one.goes_on.then_some(after),
+                typed_at: offer.list[picked].goes_on.then_some(after),
                 ..Completing::default()
             };
             changed = true;
@@ -599,14 +547,21 @@ mod tests {
 
     #[test]
     fn a_token_is_completed_at_the_cursor() {
-        let known = ["score".to_string(), "Spare".to_string()];
+        let known = ["score", "Spare", "my var"].map(String::from);
         let picks = |offer: Option<Offer>| -> Vec<String> {
             let list = offer.map(|offer| offer.list).unwrap_or_default();
             list.into_iter().map(|one| one.insert).collect()
         };
         assert_eq!(picks(at_offer("a @s\nb", 4, &known)), ["@score", "@Spare"]);
         assert_eq!(picks(at_offer("a @spare", 8, &known)), [""; 0]);
-        assert_eq!(picks(brace_offer("a {sc} b", 5, &known)), ["{score"]);
+        let picked = |text: &str, cursor| {
+            let mut text = text.to_string();
+            let end = brace_offer(&text, cursor, &known)?.put(&mut text, 0);
+            Some((text, end))
+        };
+        let closed = Some(("a {score} b".to_string(), 9));
+        assert_eq!(picked("a {sc} b", 5), closed, "after its brace");
+        assert_eq!(picked("a {my var} b", 5), None);
         assert_eq!(
             picks(brace_offer("a {re", 5, &known)),
             ["{score}", "{Spare}"]
