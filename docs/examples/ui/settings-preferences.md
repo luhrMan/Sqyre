@@ -28,6 +28,7 @@ A preference the user changes is saved once it settles and comes back next time,
 
 - UI scale multiplies the whole interface, the main window and the on-screen buttons alike. Ctrl/Cmd with + (or =) and - change it by a tenth and with 0 set it back to 1, everywhere but while keys are being recorded.
 - The font setting puts all text in the monospace font. An action colour that is empty, or is not a colour, is the built-in one.
+- Line wrapping is on at first: text boxes of several lines break a line that does not fit. With it off they scroll sideways ([layout.md](layout.md)).
 - With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
 
@@ -84,7 +85,7 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-persist/src/settings/overlay.rs::a_new_button_takes_the_settings_and_untouched_ones_change_nothing`
 - the one where Ctrl+= is pressed twice, Ctrl+0, then Ctrl+- nine times → 1.1, 1.2, 1, and no lower than 0.5  
   `Test: crates/sqyre-app/src/settings/tests.rs::zoom_shortcuts_edit_the_ui_scale`
-- the one where the wait colour is #102030, the detection colour nonsense, the font monospace, the title bar off and the scale 99 → each shows, the detection colour is the built-in one and the scale is 2.5  
+- the one where the wait colour is #102030, the detection colour nonsense, the font monospace, line wrapping and the title bar off and the scale 99 → each shows, the detection colour is the built-in one and the scale is 2.5  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`  
   `Test: crates/sqyre-ui/src/shell.rs::zoom_font_and_title_bar_follow_the_look`
 - the one where the window border is on, then turned off → one rounded line runs around the window, then none  

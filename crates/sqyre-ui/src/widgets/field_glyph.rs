@@ -102,6 +102,7 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Label" => regular::TAG_SIMPLE,
         "Launch on login" => regular::SIGN_IN,
         "Left" => regular::ARROW_LINE_LEFT,
+        "Line wrapping" => regular::ARROW_U_DOWN_LEFT,
         "Log image edge" | "Record move min distance" => regular::RULER,
         "Macro" => regular::FLOW_ARROW,
         "Macro sort" | "State" => regular::ARROWS_DOWN_UP,

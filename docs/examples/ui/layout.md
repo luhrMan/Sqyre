@@ -60,6 +60,8 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A form's related fields stand together in titled sections, in the order its first field comes, with no frame or colour around them: the title, its line and the room above it set a section off. Which section a field is in is part of the field, so every form of that value groups them alike. Fields in no section stand untitled.
 - The name of what a form edits, where the form has a field for it, is its first field: an action's stands above Disabled and Else.
 - A page, panel or menu whose content is taller than its space scrolls it, and a row's editor gives way to the buttons after it, so nothing is out of reach. What a page or panel holds is laid out to its width first, wrapping where it can; only what cannot get that narrow scrolls sideways.
+- A text box of several lines is as wide as what holds it, whatever is in it. With line wrapping on ([settings-preferences.md](settings-preferences.md#appearance)) it breaks a line that does not fit. With it off, the box scrolls sideways, to where is typed too, and its scrollbar stays in view, but only while a line does not fit.
+- The YAML builder's box fills the page and scrolls in it, with Save, or Import, in the page's pinned foot. Any other box of several lines is as tall as its text, and the page scrolls.
 - Whatever scrolls also scrolls by dragging it with the mouse or a finger: it follows, slides on when let go while moving, and springs back when pulled past its end. A drag that begins on a button or a row presses and selects nothing. What has a drag of its own keeps it: a grip, text being selected, a number, a preview image, a grid of cells, a panel's edge.
 - A vertical scrollbar stands on the edge of the panel, popup or window it scrolls, in the padding beside the content, so it covers none of the content until it is pointed at. A horizontal scrollbar at the bottom of a panel, popup or window stands on that container's bottom edge the same way, including a panel's foot at the window's bottom.
 - The one framed group is a tag filter's items: a card in that filter's colour, as wide as they are.
@@ -242,6 +244,17 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_zoomed_preview_is_dragged_with_the_left_or_middle_button`
 - the one where a bounded editor stands in an auto-sized window or modal → its width settles instead of drifting frame after frame
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::bounded_editors_settle_in_auto_sized_containers`
+
+- the one where a box of several lines holds nothing, a word or 500 words, in 300 pt and in 1500 pt → it is as wide as its room each time, and only with line wrapping on is the long line broken
+  `Test: crates/sqyre-ui/src/widgets/multiline.rs::a_box_of_several_lines_is_as_wide_as_its_container`
+- the one where line wrapping is off and a line is typed on past the edge of a box, in a page and filling one → the box alone gets a sideways scrollbar, in view, and the text cursor stays in view; a short text, and any text with line wrapping on, has none
+  `Test: crates/sqyre-ui/src/test.rs::a_box_scrolls_sideways_to_what_is_typed`
+- the one where a box of several lines with a long line stands in a popup or a window → it keeps one size, inside the window
+  `Test: crates/sqyre-ui/src/test.rs::a_box_of_several_lines_settles_in_a_popup_and_a_window`
+- the one where the YAML builder shows a text of 300 lines, one of them long → the box is as wide as the page and Save is in view; with line wrapping off one sideways scrollbar stands at the box's foot, and goes once every line fits
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::the_yaml_fills_the_page_and_long_lines_wrap_or_scroll`
+- the one where the box that fills the page is typed in over a phone's keyboard, held upright and sideways → its text cursor is in view
+  `Test: crates/sqyre-ui/src/shell.rs::a_box_that_fills_the_page_shows_what_is_typed_over_a_keyboard`
 
 ## Out of scope
 

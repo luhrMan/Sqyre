@@ -1509,7 +1509,7 @@ impl<'a> ShowCx<'a> {
     /// A multi-line text editor bound to `value`, named by `label`.
     /// Returns whether the text changed (callers emit `Edited`).
     pub fn multiline_edit(&mut self, label: &str, value: &mut String, rows: usize) -> bool {
-        widgets::multiline(self.ui, label, value, rows)
+        widgets::multiline(self.ui, self.theme, label, value, rows)
     }
 
     /// The selected macro's known variable names, for
@@ -1548,9 +1548,9 @@ impl<'a> ShowCx<'a> {
     }
 
     /// A multi-line builder editor with `@` completion
-    /// (`fields.md`): while `value` ends in an unfinished `@…`,
-    /// its matching known names hang below the editor; picking
-    /// one replaces just that token. Returns whether it changed.
+    /// (`fields.md`): while an unfinished `@…` is typed, its
+    /// matching known names show by the box; picking one replaces
+    /// just that token. Returns whether it changed.
     pub fn multiline_at_completion(
         &mut self,
         label: &str,
@@ -1558,12 +1558,24 @@ impl<'a> ShowCx<'a> {
         rows: usize,
     ) -> bool {
         let known = self.cx.variable_names();
-        widgets::multiline_with_at_completion(self.ui, label, value, rows, &known)
+        widgets::multiline_with_at_completion(self.ui, self.theme, label, value, rows, &known)
+    }
+
+    /// The editor of a macro's YAML (`fields.md`), which fills the room
+    /// that is left. Returns whether the text changed.
+    pub fn yaml_edit(&mut self, label: &str, value: &mut String) -> bool {
+        let names = self.cx.variable_names();
+        let variables = widgets::Variables {
+            names: &names,
+            theme: self.theme,
+        };
+        let named = |kind| self.cx.ref_options(kind);
+        widgets::yaml_edit(self.ui, label, value, variables, &named)
     }
 
     /// A read-only multi-line text display named by `label`.
     pub fn multiline_view(&mut self, label: &str, value: &str, rows: usize) {
-        widgets::multiline_view(self.ui, label, value, rows)
+        widgets::multiline_view(self.ui, self.theme, label, value, rows)
     }
 
     /// Keep in `slot` what the pointer is on `now`, and show another

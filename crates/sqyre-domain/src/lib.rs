@@ -50,6 +50,7 @@ mod units;
 mod variables;
 pub mod varref;
 mod wire_default;
+mod yaml_text;
 
 pub use action::*;
 pub use sqyre_fields_derive::Fields;
@@ -127,3 +128,4 @@ pub use set_value::{
 pub use units::{Millis, Percent, Seconds};
 pub use variables::*;
 pub use wire_default::{is_default, SameAsWritten};
+pub use yaml_text::{reads_as_itself, reads_as_literal};

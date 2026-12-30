@@ -38,10 +38,7 @@ pub(crate) fn section_heading(
 /// and with one gap above it.
 pub(crate) fn tip_section_heading(ui: &mut egui::Ui, theme: &Theme, title: &str) {
     let above = theme.space(Space::Lg);
-    let look = (
-        egui::TextStyle::Small,
-        theme.palette().small_section_title(),
-    );
+    let look = (egui::TextStyle::Small, theme.palette().small_accent_text());
     // Its line takes no room, so the tooltip is as wide as its fields.
     title_row(ui, above, title, look, |ui, _| line_across(ui));
 }

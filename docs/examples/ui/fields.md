@@ -50,11 +50,18 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 
 ### Variables in fields
 
-- Every field that takes a value takes `{variable}` references the same way: typing an unfinished `{…` opens suggestions of the known variables, picking one replaces just that token, and the suggestions wrap like every list ([lists.md](lists.md)). `{` after `$`, and `{{`, open nothing. The AI and YAML builders complete `@` the same way.
+- Every field that takes a value takes `{variable}` references the same way: typing an unfinished `{…` opens suggestions of the known variables, picking one replaces just that token, and the suggestions wrap like every list ([lists.md](lists.md)). `{` after `$`, and `{{`, open nothing. The AI and YAML builders complete `@` the same way, at the text cursor.
 - A reference to a variable the macro does not know is a warning, shown on the field and in its tooltip; it never stops a save.
 - A point, search-area or cells field holds a reference ([entities.md](entities.md#references)) or exactly one `{variable}` whose value is read as a reference when the macro runs; a variable inside other text (`Game~{name}`) is not accepted.
 - Variable names compare as names do ([entities.md](entities.md#names)): `{count}`, `{COUNT}` and `{ Count }` are one variable, and a name Sqyre sets while running is reserved in any case.
-- A variable shows as a chip wherever a value holds one, with the unknown-variable warning colour where it applies: in a pill, a tooltip, the text box it is typed in, an items field, a Prompt's question and the runtime and built-in lists of the Variables view. A variable an action writes to is a chip in its pills and tooltip too. The YAML and AI builders show plain text.
+- A variable shows as a chip wherever a value holds one, with the unknown-variable warning colour where it applies: in a pill, a tooltip, the text box it is typed in, an items field, a Prompt's question and the runtime and built-in lists of the Variables view. A variable an action writes to is a chip in its pills and tooltip too. So is one in the YAML builder's text. The AI builder shows plain text.
+
+### The YAML builder's text
+
+- Its lines are numbered, each once however it is broken, with the text cursor's line brighter. Keys, quoted or many-line text, and numbers and `true`, `false` and `null` each have a colour of their own; dashes, colons and comments are weak.
+- It offers what may stand at the text cursor: the keys its action, or whatever it is in, does not have yet; the action types; a choice's words; the names a reference may have; and the variables an action may write to. `{…` and `@…` offer the variables. What begins with what is typed comes first. Nothing is offered inside a word, for a whole word, or where Sqyre does not know what belongs.
+- The suggestions stand at the text cursor, here and in the AI builder, and open only for typing, never for moving through the text. ↑ and ↓ move through them, Enter, Tab or a click picks one, and Esc closes them and leaves the keyboard in the text. A pick replaces just what was typed, with quotes around a name that needs them. After a key is picked its values are offered at once.
+- Enter indents the new line to where the next key or list entry goes; on an empty list entry it leaves the list. Tab moves the line's rest, or the selected lines, one step in, and Shift+Tab moves them out.
 
 ## Examples
 
@@ -184,11 +191,27 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
 - the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own carry that icon, and Game's palette jump carries it too
   `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
-- the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` completes the same way to `@score`
+- the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` typed completes the same way to `@score`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::brace_completion_replaces_just_the_token`
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::at_completion_in_the_yaml_builder_replaces_just_the_token`
 - the one where a field ends in a dollar brace or a double brace → no suggestion opens
   `Test: crates/sqyre-ui/src/widgets/combo.rs::unfinished_tokens_open_and_close_by_the_rules`
+- the one where "two @s" is typed as the second line of a many-line box → the suggestions stand under the text cursor; ↑ goes to the last and Enter picks it without a new line; after Esc moving the cursor opens nothing and the next letter does; Tab and a click pick too, and typing goes on after the pick
+  `Test: crates/sqyre-ui/src/test.rs::suggestions_stand_at_the_text_cursor_of_a_box_of_several_lines`
+- the one where "root:", Enter and "ty" are typed in the YAML builder and the suggestion is picked → the text is `root:`, then `type: ` one step in, and the action types are offered at once; moving the cursor there later offers nothing
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::the_yaml_builder_offers_what_may_stand_there_while_typing`
+- the one where every field of every action type is typed in turn → each with a list of choices or names offers its own
+  `Test: crates/sqyre-ui/src/widgets/yaml/context.rs::every_field_with_known_values_offers_them`
+- the one where an Image Search has targets → its other keys are offered, targets and those of other actions are not
+  `Test: crates/sqyre-ui/src/widgets/yaml/context.rs::keys_are_those_the_mapping_still_lacks`
+- the one where "pot" and "stone" are typed as targets and `Shop~Health potion` and `Shop~Stone: big` are picked → only the second gets quotes
+  `Test: crates/sqyre-ui/src/widgets/yaml/mod.rs::a_pick_replaces_what_was_typed`
+- the one where Enter is pressed after `subactions:`, after an entry's key and on an empty entry → a new entry, a key under the first, and out of the list
+  `Test: crates/sqyre-ui/src/widgets/yaml/context.rs::enter_stands_where_the_next_line_goes`
+- the one where two lines are selected and Tab is pressed, then Shift+Tab → both move in, then back
+  `Test: crates/sqyre-ui/src/widgets/yaml/context.rs::the_lines_of_a_selection_move_in_and_out`
+- the one where a many-line text holds "b: 1" and `{score}` → it is all text, not a key, and score is a chip
+  `Test: crates/sqyre-ui/src/widgets/yaml/highlight.rs::the_shown_text_is_the_text`
 - the one where a text box holds "{SCORE} + {gone}" and score is known → each reference has a chip, gone's in the warning colour
   `Test: crates/sqyre-ui/src/widgets/text_edit.rs::an_editors_references_have_chips`
 - the one where a Set row's pill reads "{score} + {missing}" with score declared → score chips as a known reference and missing in the warning colour, the pill's own text unchanged
@@ -198,4 +221,3 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 ## Out of scope
 
 - How each action type behaves (see [action-tree.md](action-tree.md))
-- Free text editors with no fields: the YAML builder's document

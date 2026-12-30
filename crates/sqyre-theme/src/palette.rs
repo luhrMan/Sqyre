@@ -157,9 +157,10 @@ impl Palette {
         self.accent_text(3.0)
     }
 
-    /// The small titles of a tooltip's sections: as [`Self::section_title`],
-    /// but small text needs more contrast.
-    pub fn small_section_title(&self) -> Color {
+    /// The accent for small text, which needs more contrast than
+    /// [`Self::section_title`]: the titles of a tooltip's sections, and the
+    /// keys in the YAML Macro Builder.
+    pub fn small_accent_text(&self) -> Color {
         self.accent_text(4.5)
     }
 
@@ -478,7 +479,7 @@ mod tests {
             let p = Palette::new(accent);
             let title = p.section_title();
             assert!(title.contrast_ratio(&p.surface) >= 3.0, "{accent:?}");
-            let small = p.small_section_title();
+            let small = p.small_accent_text();
             assert!(small.contrast_ratio(&p.surface) >= 4.5, "{accent:?}");
         }
     }

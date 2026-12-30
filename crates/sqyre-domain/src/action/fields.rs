@@ -216,6 +216,40 @@ impl FieldKind {
             | Self::Actions => None,
         }
     }
+
+    /// Whether this field's value is written as a list.
+    pub const fn is_list(self) -> bool {
+        match self {
+            Self::Refs(_)
+            | Self::Keys
+            | Self::Tags(_)
+            | Self::TagFilters
+            | Self::Rows(_)
+            | Self::Actions => true,
+            Self::Text
+            | Self::Bool
+            | Self::Enum(_)
+            | Self::Value
+            | Self::NumberExpr
+            | Self::Number
+            | Self::Bounded(_)
+            | Self::Positive
+            | Self::Monitor
+            | Self::FixedColor
+            | Self::HexColor
+            | Self::Ref(_)
+            | Self::Color
+            | Self::Count
+            | Self::Coord(_)
+            | Self::Output(_)
+            | Self::Key
+            | Self::Keyed(..)
+            | Self::Nested(_)
+            | Self::OneOf(_)
+            | Self::Toggle(_)
+            | Self::Action => false,
+        }
+    }
 }
 
 /// One value of a [`FieldKind::Enum`] field: what is written, and what the
@@ -258,6 +292,16 @@ impl FieldSpec {
         match self.kind.alternatives() {
             Some(fields) => fields.iter().flat_map(FieldSpec::wire_keys).collect(),
             None => vec![self.key],
+        }
+    }
+
+    /// The spec a mapping key `key` is checked against, when this field is
+    /// written under it: the field itself, or a field of a
+    /// [`FieldKind::OneOf`] or [`FieldKind::Toggle`].
+    pub fn written_as(&'static self, key: &str) -> Option<&'static FieldSpec> {
+        match self.kind.alternatives() {
+            Some(fields) => fields.iter().find_map(|inner| inner.written_as(key)),
+            None => (self.key == key).then_some(self),
         }
     }
 }

@@ -22,6 +22,7 @@ pub mod image_view;
 pub mod list;
 pub mod mask;
 pub mod match_check;
+pub(crate) mod multiline;
 pub(crate) mod names;
 pub mod num_entry;
 pub mod palette;
@@ -34,6 +35,7 @@ pub(crate) mod temp;
 pub mod text_edit;
 pub mod texture;
 pub mod tree;
+pub(crate) mod yaml;
 
 pub use button::ButtonKind;
 pub(crate) use button::{
@@ -43,17 +45,17 @@ pub(crate) use button::{
 pub(crate) use checkbox::{checkbox, checkbox_response};
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
-    at_completion_menu, filter_tag_start, grid_picker, keep_width, name_completion_menu, picker,
-    picker_frameless, picker_slot, searched_rows, var_completion_menu, AddBy, AddOption, Asked,
-    Searched, Several,
+    filter_tag_start, grid_picker, keep_width, name_completion_menu, picker, picker_frameless,
+    picker_slot, searched_rows, var_completion_menu, AddBy, AddOption, Asked, Searched, Several,
 };
+pub(crate) use multiline::{multiline, multiline_view, multiline_with_at_completion};
 pub(crate) use num_entry::{number, number_width, optional};
 pub(crate) use text_edit::{
-    list_entry, multiline, multiline_view, multiline_with_at_completion,
-    singleline_bounded_frameless_entry, singleline_bounded_frameless_response,
+    list_entry, singleline_bounded_frameless_entry, singleline_bounded_frameless_response,
     singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
     singleline_response, Offers, Variables,
 };
+pub(crate) use yaml::yaml_edit;
 
 /// Space that pushes the next `buttons` icon buttons to the row's right
 /// end; none in a row with no room to spare.

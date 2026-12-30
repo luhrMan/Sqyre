@@ -53,6 +53,7 @@ pub struct Theme {
     mono_size: f32,
     density: Density,
     mono_ui: bool,
+    line_wrap: bool,
     zoom: f32,
     window: WindowLook,
 }
@@ -78,6 +79,7 @@ impl Theme {
             mono_size,
             density,
             mono_ui: false,
+            line_wrap: true,
             zoom: 1.0,
             window: WindowLook::default(),
         }
@@ -87,6 +89,12 @@ impl Theme {
     #[must_use]
     pub fn with_mono_ui(self, mono_ui: bool) -> Self {
         Self { mono_ui, ..self }
+    }
+
+    /// This look with long lines broken to fit their box, or not.
+    #[must_use]
+    pub fn with_line_wrap(self, line_wrap: bool) -> Self {
+        Self { line_wrap, ..self }
     }
 
     /// This look with everything `zoom` times its size.
@@ -123,6 +131,12 @@ impl Theme {
     /// Whether all text is in the monospace font.
     pub const fn mono_ui(&self) -> bool {
         self.mono_ui
+    }
+
+    /// Whether a multi-line box breaks long lines to fit; if not, it
+    /// scrolls sideways.
+    pub const fn line_wrap(&self) -> bool {
+        self.line_wrap
     }
 
     /// How many times its size everything is.

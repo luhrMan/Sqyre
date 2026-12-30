@@ -26,6 +26,7 @@ pub enum TestKey {
     Slash,
     Enter,
     Escape,
+    Tab,
     Delete,
     ArrowUp,
     ArrowDown,
@@ -45,6 +46,7 @@ impl TestKey {
             TestKey::Slash => egui::Key::Slash,
             TestKey::Enter => egui::Key::Enter,
             TestKey::Escape => egui::Key::Escape,
+            TestKey::Tab => egui::Key::Tab,
             TestKey::Delete => egui::Key::Delete,
             TestKey::ArrowUp => egui::Key::ArrowUp,
             TestKey::ArrowDown => egui::Key::ArrowDown,
@@ -939,10 +941,15 @@ impl<A: App> Harness<A> {
         surface.expect("the surface shows")
     }
 
+    /// The whole window.
+    pub(crate) fn window(&self) -> egui::Rect {
+        self.inner.ctx.viewport_rect()
+    }
+
     /// Whether a side panel's clip stands on a window edge, below the
     /// toolbar (`layout.md`).
     fn a_side_panel_clips(&self) -> bool {
-        let window = self.inner.ctx.viewport_rect();
+        let window = self.window();
         self.inner.output().shapes.iter().any(|clipped| {
             let clip = clipped.clip_rect;
             clip.top() > 1.0
@@ -958,7 +965,7 @@ impl<A: App> Harness<A> {
         if !self.a_side_panel_clips() {
             return false;
         }
-        let window = self.inner.ctx.viewport_rect().width();
+        let window = self.window().width();
         clip.top() > 1.0 && clip.width() >= window - 2.0 && rect.intersects(clip)
     }
 
@@ -2575,6 +2582,192 @@ pub(crate) mod tests {
         assert!(harness.label_is_focused("Search things"));
         assert!(harness.has_label_contains("Farm 1"), "they still show");
         assert_eq!(harness.state().query, "f");
+    }
+
+    /// Where a [`BoxRoot`]'s text box stands.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum BoxIn {
+        /// Low in a page that scrolls.
+        Page,
+        /// Filling the room.
+        Rest,
+        Popup,
+        Window,
+    }
+
+    struct BoxRoot {
+        stands: BoxIn,
+        text: String,
+    }
+
+    impl BoxRoot {
+        fn harness(stands: BoxIn, line_wrap: bool, text: &str) -> Harness<TestApp<Self>> {
+            let text = text.to_string();
+            let mut app = TestApp::new(Self { stands, text });
+            app.theme = Theme::brand().with_line_wrap(line_wrap);
+            let names = ["score", "speed", "spare"].map(String::from).to_vec();
+            app.cx.set_variable_names(names, Vec::new());
+            let mut harness = Harness::new(app);
+            harness.run_steps(8);
+            harness
+        }
+    }
+
+    impl View for BoxRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let path = Path::named("box");
+            match self.stands {
+                BoxIn::Page => cx.scroll_vertical(|cx| {
+                    (0..18).for_each(|_| cx.text("row"));
+                    cx.multiline_at_completion("Notes", &mut self.text, 3);
+                    (0..40).for_each(|_| cx.text("row"));
+                }),
+                BoxIn::Rest => {
+                    cx.yaml_edit("Notes", &mut self.text);
+                }
+                BoxIn::Popup => cx.popup_button(
+                    &path,
+                    crate::widgets::icon::ActionIconSpec::Glyph(crate::widgets::icon::glyph::TAG),
+                    "Open box",
+                    crate::widgets::ButtonKind::Neutral,
+                    &mut true,
+                    |cx| {
+                        cx.multiline_edit("Notes", &mut self.text, 3);
+                    },
+                ),
+                BoxIn::Window => {
+                    let mut inside = WindowBox(&mut self.text);
+                    cx.window_surface(&path, "Box", &mut true, &mut inside);
+                }
+            }
+        }
+    }
+
+    struct WindowBox<'a>(&'a mut String);
+
+    impl View for WindowBox<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.multiline_edit("Notes", self.0, 3);
+        }
+    }
+
+    impl<A: App> Harness<A> {
+        /// Where the text cursor is.
+        fn text_cursor(&self) -> egui::Rect {
+            let ime = self.inner.output().platform_output.ime;
+            ime.expect("a text is typed in").cursor_rect
+        }
+    }
+
+    /// In a box of several lines the suggestions stand at the text cursor,
+    /// only for typing, and their keys are not the text's (`fields.md`).
+    #[test]
+    fn suggestions_stand_at_the_text_cursor_of_a_box_of_several_lines() {
+        let mut harness = BoxRoot::harness(BoxIn::Page, true, "");
+        let text = |harness: &Harness<TestApp<BoxRoot>>| harness.state().text.clone();
+        harness.type_into_text_box("Notes", "one\ntwo @s");
+        harness.run_steps(4);
+        let (menu, cursor) = (
+            harness.surface_rect(egui::Order::Foreground),
+            harness.text_cursor(),
+        );
+        assert!((menu.top() - cursor.bottom()).abs() < 3.0, "{menu:?}");
+        assert!((menu.left() - cursor.left()).abs() < 3.0, "{cursor:?}");
+        harness.press_test_key(TestKey::ArrowUp);
+        harness.run_steps(2);
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert_eq!(text(&harness), "one\ntwo @spare", "up wraps to the last");
+        assert!(!harness.has_label("score"));
+
+        harness.type_text(" @s");
+        harness.run_steps(3);
+        assert!(harness.has_label("score"));
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(3);
+        assert!(!harness.has_label("score"), "Esc closes them");
+        harness.press_test_key(TestKey::ArrowLeft);
+        harness.run_steps(1);
+        harness.press_test_key(TestKey::ArrowRight);
+        harness.run_steps(3);
+        assert!(!harness.has_label("score"), "nothing for moving there");
+        harness.type_text("c");
+        harness.run_steps(3);
+        assert!(harness.has_label("score"), "Esc left the keyboard there");
+        harness.press_test_key(TestKey::Tab);
+        harness.run_steps(3);
+        assert_eq!(text(&harness), "one\ntwo @spare @score");
+
+        harness.type_text(" @sp");
+        harness.run_steps(3);
+        harness.click_label("speed");
+        harness.run_steps(3);
+        harness.type_text("!");
+        harness.run_steps(3);
+        assert_eq!(text(&harness), "one\ntwo @spare @score @speed!");
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(2);
+        assert!(text(&harness).ends_with("!\n"), "Enter is the text's again");
+    }
+
+    /// With line wrapping off a box scrolls sideways when a line does not
+    /// fit it, to where is typed, and what holds the box scrolls to that
+    /// too (`layout.md`).
+    #[test]
+    fn a_box_scrolls_sideways_to_what_is_typed() {
+        for stands in [BoxIn::Page, BoxIn::Rest] {
+            let mut harness = BoxRoot::harness(stands, false, "short");
+            assert!(harness.sideways_scrollbar_rects().is_empty(), "{stands:?}");
+            harness.type_into_text_box("Notes", &format!("{}\n", "line\n".repeat(60)));
+            harness.run_steps(60);
+            let cursor = harness.text_cursor();
+            assert!(harness.window().contains_rect(cursor), "{cursor:?}");
+            for _ in 0..30 {
+                harness.type_text("longer ");
+                harness.run_steps(1);
+            }
+            harness.run_steps(60);
+            let cursor = harness.text_cursor();
+            assert!(harness.window().contains_rect(cursor), "{cursor:?}");
+            let bars = harness.sideways_scrollbar_rects();
+            assert_eq!(bars.len(), 1, "{stands:?}, not the page: {bars:?}");
+        }
+        let long = "long ".repeat(200);
+        for stands in [BoxIn::Page, BoxIn::Rest] {
+            // Its scrollbar is in view though its last line is not.
+            let tall = format!("{long}\n").repeat(80);
+            let harness = BoxRoot::harness(stands, false, &tall);
+            let bars = harness.sideways_scrollbar_rects();
+            let [[_, _, _, bottom]] = bars[..] else {
+                panic!("{stands:?}: {bars:?}");
+            };
+            assert!(bottom <= harness.window().bottom(), "{stands:?}: {bars:?}");
+            let harness = BoxRoot::harness(stands, true, &long);
+            assert!(harness.sideways_scrollbar_rects().is_empty(), "{stands:?}");
+        }
+    }
+
+    /// A box in a surface as wide as what it holds stays the size it is
+    /// (`layout.md`).
+    #[test]
+    fn a_box_of_several_lines_settles_in_a_popup_and_a_window() {
+        for stands in [BoxIn::Popup, BoxIn::Window] {
+            for line_wrap in [true, false] {
+                for text in ["", &"long ".repeat(200)] {
+                    let mut harness = BoxRoot::harness(stands, line_wrap, text);
+                    harness.run();
+                    let early = harness.text_box_rect("Notes");
+                    harness.run_steps(60);
+                    assert_eq!(harness.text_box_rect("Notes"), early, "{stands:?}");
+                    let order = match stands {
+                        BoxIn::Window => egui::Order::Middle,
+                        _ => egui::Order::Foreground,
+                    };
+                    let surface = harness.surface_rect(order);
+                    assert!(harness.window().contains_rect(surface), "{surface:?}");
+                }
+            }
+        }
     }
 
     /// Every scrollbar stands on its container's edge, with the

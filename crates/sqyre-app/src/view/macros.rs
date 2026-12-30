@@ -595,26 +595,29 @@ pub struct YamlBuilderView<'a> {
 
 impl View for YamlBuilderView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        // Shown before the text, which fills what is left.
+        cx.panel_foot(Segment::Field("yaml-actions"), |cx| {
+            let blocked = "Nothing changed, a macro is running, or the library is read-only";
+            let pressed = if self.imports {
+                cx.icon_button_kind(
+                    ActionIconSpec::Glyph(glyph::TRAY_ARROW_DOWN),
+                    "Import",
+                    ButtonKind::Create,
+                    self.can_save,
+                    blocked,
+                )
+            } else {
+                let disk = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
+                cx.save_button(disk, "Save macro", self.can_save, blocked)
+            };
+            if pressed {
+                cx.intent(Intent::Run(self.path.clone(), Command::Save));
+            }
+        });
         cx.text("Macro YAML");
-        if cx.multiline_at_completion("Macro YAML", self.text, 12) {
+        if cx.yaml_edit("Macro YAML", self.text) {
             let path = cx.child_path(Segment::Field("yaml"));
             cx.intent(Intent::Edited(path));
-        }
-        let blocked = "Nothing changed, a macro is running, or the library is read-only";
-        let pressed = if self.imports {
-            cx.icon_button_kind(
-                ActionIconSpec::Glyph(glyph::TRAY_ARROW_DOWN),
-                "Import",
-                ButtonKind::Create,
-                self.can_save,
-                blocked,
-            )
-        } else {
-            let disk = ActionIconSpec::Glyph(glyph::FLOPPY_DISK);
-            cx.save_button(disk, "Save macro", self.can_save, blocked)
-        };
-        if pressed {
-            cx.intent(Intent::Run(self.path.clone(), Command::Save));
         }
     }
 }
@@ -846,7 +849,7 @@ impl View for MacroCenterView<'_> {
             return;
         }
         if self.view == MacroCenterKind::YamlBuilder {
-            cx.scroll_vertical(|cx| self.yaml.show(cx));
+            self.yaml.show(cx);
             return;
         }
         if self.view == MacroCenterKind::AiBuilder {

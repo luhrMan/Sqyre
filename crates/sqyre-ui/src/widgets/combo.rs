@@ -6,6 +6,7 @@
 
 use std::cell::Cell;
 
+use egui::text_selection::text_cursor_state::is_word_char;
 use sqyre_domain::OwnSort;
 use sqyre_theme::{Line, Radius, Theme};
 
@@ -632,7 +633,7 @@ fn picker_button(
 /// An unfinished `{…` token at the end of `value`: its `{` byte
 /// index and the query typed after it. `{` after `$`, and `{{`,
 /// open nothing (`fields.md`).
-fn unfinished_brace_token(value: &str) -> Option<(usize, String)> {
+pub(super) fn unfinished_brace_token(value: &str) -> Option<(usize, String)> {
     let start = value.rfind('{')?;
     if start > 0 {
         let prev = value[..start].chars().next_back()?;
@@ -650,11 +651,11 @@ fn unfinished_brace_token(value: &str) -> Option<(usize, String)> {
 /// An unfinished `@…` token at the end of `value`: its `@` byte
 /// index and the query typed after it. An `@` mid-word (after a
 /// letter, digit or `_`, as in an email address) opens nothing.
-fn unfinished_at_token(value: &str) -> Option<(usize, String)> {
+pub(super) fn unfinished_at_token(value: &str) -> Option<(usize, String)> {
     let start = value.rfind('@')?;
     if start > 0 {
         let prev = value[..start].chars().next_back()?;
-        if prev.is_alphanumeric() || prev == '_' {
+        if is_word_char(prev) {
             return None;
         }
     }
@@ -674,9 +675,20 @@ fn suggestions(
     offered: impl Fn(&str) -> bool,
 ) -> Option<(usize, Vec<String>)> {
     let (start, query) = token?;
-    let fits = |name: &&String| crate::name_matches(&query, name) && offered(name);
-    let names: Vec<String> = known.iter().filter(fits).cloned().collect();
-    (!names.is_empty()).then_some((start, names))
+    let known = known.iter().filter(|name| offered(name)).cloned();
+    Some((start, found(&query, known, |name| name)?))
+}
+
+/// Those of `all` whose `label` matches `query` as every list filter matches
+/// (`lists.md`). None when there are none.
+pub(super) fn found<T>(
+    query: &str,
+    all: impl IntoIterator<Item = T>,
+    label: impl Fn(&T) -> &str,
+) -> Option<Vec<T>> {
+    let fits = |one: &T| crate::name_matches(query, label(one));
+    let fitting: Vec<T> = all.into_iter().filter(fits).collect();
+    (!fitting.is_empty()).then_some(fitting)
 }
 
 /// The end of `value` from byte `start` as a name being typed: one that is
@@ -741,27 +753,6 @@ pub(crate) fn var_completion_menu(
     )
 }
 
-/// `@` completion under a builder editor (`fields.md`: the AI
-/// and YAML builders complete `@` the same way): while the value
-/// ends in an unfinished `@…`, its matching known names hang
-/// below the editor; picking one replaces just that token with
-/// `@name`.
-pub(crate) fn at_completion_menu(
-    ui: &mut egui::Ui,
-    anchor: &egui::Response,
-    value: &mut String,
-    known: &[String],
-) -> bool {
-    completion_menu(
-        ui,
-        anchor,
-        value,
-        suggestions(unfinished_at_token(value), known, |_| true),
-        "at-completion",
-        |name| format!("@{name}"),
-    )
-}
-
 /// The menu of `suggestions` for the text from their byte index on.
 /// Returns whether one was picked, which changed the value.
 fn completion_menu(
@@ -780,12 +771,9 @@ fn completion_menu(
     // Enter picks it. The editor keeps its focus either way —
     // the keys are taken here, above its caret's own handling.
     let last: usize = temp_state(ui.ctx(), id.with("selected"));
-    let mut selected = last.min(suggestions.len() - 1);
     let step = super::list::take_arrow(ui);
-    if let Some(next) =
-        step.and_then(|s| super::list::stepped(Some(selected), s, suggestions.len()))
-    {
-        selected = next;
+    let selected = super::list::kept_step(last, step, suggestions.len());
+    if step.is_some() {
         set_temp_state(ui.ctx(), id.with("selected"), selected);
     }
     let mut picked: Option<String> = None;
@@ -793,41 +781,61 @@ fn completion_menu(
         picked = Some(suggestions[selected].clone());
         surface::close_popups(ui.ctx());
     }
-    surface::Surface::context_menu(id, egui::PopupAnchor::ParentRect(anchor.rect), true).show(
-        ui,
-        |ui| {
-            ui.set_max_width(super::pair_cap(ui, 1));
-            let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-            let height = (row * super::palette::VISIBLE_ROWS as f32).min(ui.available_height());
-            surface::scroll_within(ui, height, |ui| {
-                for (index, name) in suggestions.iter().enumerate() {
-                    let row = super::stripe::striped(ui, index, |ui| {
-                        super::list::list_row_response(ui, name, index == selected)
-                    });
-                    if index == selected && step.is_some() {
-                        row.scroll_to_me(None);
-                    }
-                    if row.clicked() {
-                        picked = Some(name.clone());
-                        surface::close_popups(ui.ctx());
-                    }
-                }
-            });
-            // A click beside the names, as on the scrollbar, took the
-            // keyboard from the editor and picks nothing.
-            let clicked = ui.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()));
-            let on = clicked.flatten().and_then(|at| ui.ctx().layer_id_at(at));
-            if picked.is_none() && on == Some(ui.layer_id()) {
-                anchor.request_focus();
-            }
-        },
-    );
+    let names = suggestions.iter().map(String::as_str);
+    let at = (selected, step.is_some());
+    if let Some(clicked) = suggestion_menu(ui, id, anchor, anchor.rect, names, at) {
+        picked = Some(suggestions[clicked].clone());
+    }
     let Some(name) = picked else {
         return false;
     };
     let prefix = value[..start].to_string();
     *value = format!("{}{}", prefix, wrap(&name));
     true
+}
+
+/// The menu `id` of the suggested `names`, at `by`, for what is typed in
+/// `editor`. The one at `selected` is the one Enter picks, scrolled to when
+/// it just `moved` there. Returns the one clicked, which closes the menu.
+pub(super) fn suggestion_menu<'n>(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    editor: &egui::Response,
+    by: egui::Rect,
+    names: impl Iterator<Item = &'n str>,
+    (selected, moved): (usize, bool),
+) -> Option<usize> {
+    let mut picked = None;
+    let beside = surface::height_beside(ui, by);
+    surface::Surface::context_menu(id, egui::PopupAnchor::ParentRect(by), true).show(ui, |ui| {
+        ui.set_max_width(super::pair_cap(ui, 1));
+        let row = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
+        let height = (row * super::palette::VISIBLE_ROWS as f32)
+            .min(ui.available_height())
+            .min(beside);
+        surface::scroll_within(ui, height, |ui| {
+            for (index, name) in names.enumerate() {
+                let row = super::stripe::striped(ui, index, |ui| {
+                    super::list::list_row_response(ui, name, index == selected)
+                });
+                if index == selected && moved {
+                    row.scroll_to_me(None);
+                }
+                if row.clicked() {
+                    picked = Some(index);
+                    surface::close_popups(ui.ctx());
+                }
+            }
+        });
+        // A click beside the names, as on the scrollbar, took the
+        // keyboard from the editor and picks nothing.
+        let clicked = ui.input(|i| i.pointer.any_click().then(|| i.pointer.interact_pos()));
+        let on = clicked.flatten().and_then(|at| ui.ctx().layer_id_at(at));
+        if picked.is_none() && on == Some(ui.layer_id()) {
+            editor.request_focus();
+        }
+    });
+    picked
 }
 
 #[cfg(test)]

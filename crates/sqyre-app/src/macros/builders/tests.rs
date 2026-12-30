@@ -6,7 +6,7 @@ use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, edit_action, edit_yaml, first_macro, fixture_app, macro_named, problems_at,
-    tagged_macro,
+    tagged_macro, use_middle,
 };
 use crate::view::macros::MacroCenterKind;
 use crate::SqyreApp;
@@ -44,8 +44,9 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
     harness.run_steps(2);
     harness.state_mut().macros.center = MacroCenterKind::YamlBuilder;
     harness.run_steps(2);
-    harness.state_mut().macros.builders.yaml.text = "@sco".to_string();
-    harness.run_steps(2);
+    harness.state_mut().macros.builders.yaml.text = String::new();
+    harness.type_into_text_box("Macro YAML", "@sco");
+    harness.run_steps(3);
     assert!(
         harness.has_label("score"),
         "the unfinished `@` offers the known variable"
@@ -57,6 +58,125 @@ fn at_completion_in_the_yaml_builder_replaces_just_the_token() {
         "@score",
         "picking replaced just the token"
     );
+}
+
+/// The YAML builder open on `text` in a wide window.
+fn yaml_builder(text: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+    let (mut app, dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    app.macros.center = MacroCenterKind::YamlBuilder;
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(3);
+    use_middle(&mut harness);
+    harness.state_mut().macros.builders.yaml.text = text.to_string();
+    harness.run_steps(2);
+    (harness, dir)
+}
+
+/// What may stand at the text cursor is offered while it is typed, picked
+/// with Enter, and never for moving through the text (fields.md).
+#[test]
+fn the_yaml_builder_offers_what_may_stand_there_while_typing() {
+    use sqyre_ui::test::TestKey;
+
+    let (mut harness, _dir) = yaml_builder("");
+    let text = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        harness.state().macros.builders.yaml.text.clone()
+    };
+    harness.type_into_text_box("Macro YAML", "root:");
+    harness.run_steps(2);
+    harness.press_test_key(TestKey::Enter);
+    harness.run_steps(2);
+    assert_eq!(text(&harness), "root:\n  ", "the new line is indented");
+    harness.type_text("ty");
+    harness.run_steps(3);
+    assert!(harness.has_label("type"), "the key is offered");
+    harness.press_test_key(TestKey::Enter);
+    harness.run_steps(3);
+    assert_eq!(text(&harness), "root:\n  type: ");
+    assert!(
+        harness.has_label("imagesearch"),
+        "its values follow at once"
+    );
+    harness.type_text("loo");
+    harness.run_steps(3);
+    assert!(!harness.has_label("imagesearch"));
+    harness.press_test_key(TestKey::ArrowDown);
+    harness.run_steps(2);
+    harness.press_test_key(TestKey::Enter);
+    harness.run_steps(3);
+    assert_eq!(text(&harness), "root:\n  type: loopjump", "the second one");
+
+    harness.type_text(" wai");
+    harness.run_steps(2);
+    harness.state_mut().macros.builders.yaml.text = "root:\n  type: wai".to_string();
+    harness.run_steps(2);
+    harness.press_test_key(TestKey::ArrowLeft);
+    harness.press_test_key(TestKey::ArrowRight);
+    harness.run_steps(3);
+    assert!(!harness.has_label("wait"), "nothing for moving there");
+}
+
+/// The box of the YAML fills the page, its Save stays in view, and a line
+/// too long for it is broken or, with line wrapping off, scrolled to
+/// (layout.md).
+#[test]
+fn the_yaml_fills_the_page_and_long_lines_wrap_or_scroll() {
+    let long = format!(
+        "name: {}\n{}",
+        "long ".repeat(400),
+        "tags: []\n".repeat(300)
+    );
+    let (mut harness, _dir) = yaml_builder(&long);
+    assert!(
+        harness.draws_text("1") && harness.draws_text("2"),
+        "numbered"
+    );
+    let [left, _, right, _] = harness.text_box_rect("Macro YAML");
+    assert!(right - left > 1000.0, "{left}..{right}");
+    let save = harness.label_rect("Save macro").expect("Save");
+    assert!(save[3] <= 800.0, "{save:?}");
+    let bars = |harness: &sqyre_ui::test::Harness<SqyreApp>| harness.sideways_scrollbar_rects();
+    assert!(bars(&harness).is_empty(), "the line is broken");
+
+    harness.state_mut().core.settings.value.ui.line_wrap = false;
+    harness.run_steps(4);
+    let shown = bars(&harness);
+    let [bar] = shown.as_slice() else {
+        panic!("one sideways scrollbar, got {shown:?}");
+    };
+    assert!(
+        bar[1] > 600.0 && bar[3] <= save[1],
+        "in view at the foot: {bar:?}"
+    );
+
+    harness.state_mut().macros.builders.yaml.text = "name: Farm\n".to_string();
+    harness.run_steps(4);
+    assert!(bars(&harness).is_empty(), "nothing to scroll to");
+}
+
+/// The YAML builder's audit scene, its lines broken and not.
+#[test]
+fn audit_scene_yaml_builder_screenshot() {
+    let mut text = String::from("name: Farm\ntags: [ore]\nvariables:\n  score:\n    type: number\n    initialvalue: \"3\"\n# The loop\nroot:\n  type: loop\n  name: root\n  count: 1\n  subactions:\n  - type: imagesearch\n    name: \"find {score}\"\n    targets:\n    - Shop~Potion\n    tolerance: 0.95\n  - type: type\n    disabled: true\n    text: |-\n      Two lines\n      of text\n");
+    text.push_str(&format!(
+        "  - type: focuswindow\n    name: {}\n    ",
+        "a long name ".repeat(20)
+    ));
+    let (mut harness, _dir) = yaml_builder("");
+    harness.type_into_text_box("Macro YAML", &text);
+    harness.run_steps(3);
+    harness.type_text("d");
+    harness.run_steps(4);
+    assert!(harness.has_label("disabled"));
+    harness.audit_shot("yaml-builder");
+    harness.state_mut().core.settings.value.ui.line_wrap = false;
+    harness.run_steps(4);
+    harness.audit_shot("yaml-builder-unwrapped");
+    // The scrollbar shows while the pointer is over the box.
+    harness.click_at([600.0, 600.0]);
+    harness.run_steps(30);
+    harness.audit_shot("yaml-builder-scrollbar");
 }
 
 /// The YAML Builder loads the selected macro as a document;

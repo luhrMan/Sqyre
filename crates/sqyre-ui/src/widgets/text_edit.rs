@@ -1,7 +1,13 @@
-//! Text entry, single- and multi-line. The label is the AccessKit
-//! name, so headless queries find the field exactly as a screen
-//! reader does.
+//! Text entry on one line; [`super::multiline`] has the boxes of several.
+//! The label is the AccessKit name, so headless queries find the field
+//! exactly as a screen reader does.
 
+use std::ops::Range;
+
+use egui::text::{ByteIndex, CCursor, CCursorRange, TextFormat};
+use egui::text_selection::text_cursor_state::{
+    byte_index_from_char_index, char_index_from_byte_index,
+};
 use sqyre_domain::{varref, NameKey, TagName};
 use sqyre_theme::{Color, Radius, Theme};
 
@@ -169,11 +175,24 @@ pub(crate) fn singleline_frameless_hinted_response(
 
 /// Select all of `value`, the text of the one-line `editor`.
 pub(crate) fn select_all(ctx: &egui::Context, editor: &egui::Response, value: &str) {
-    use egui::text::CCursorRange;
-    let mut state = egui::TextEdit::load_state(ctx, editor.id).unwrap_or_default();
-    let all = CCursorRange::select_all_str(value);
-    state.cursor.set_char_range(Some(all));
-    state.store(ctx, editor.id);
+    select(ctx, editor.id, value, 0..value.len());
+}
+
+/// What is selected in the editor `id` of `text`, in bytes.
+pub(super) fn selection(ctx: &egui::Context, id: egui::Id, text: &str) -> Option<Range<usize>> {
+    let state = egui::TextEdit::load_state(ctx, id)?;
+    let [start, end] = state.cursor.char_range()?.sorted_cursors();
+    let byte = |cursor: CCursor| byte_index_from_char_index(text, cursor.index).0;
+    Some(byte(start)..byte(end))
+}
+
+/// Select `range`, in bytes, in the editor `id` of `text`.
+pub(super) fn select(ctx: &egui::Context, id: egui::Id, text: &str, range: Range<usize>) {
+    let mut state = egui::TextEdit::load_state(ctx, id).unwrap_or_default();
+    let cursor = |byte| CCursor::new(char_index_from_byte_index(text, ByteIndex(byte)));
+    let range = CCursorRange::two(cursor(range.start), cursor(range.end));
+    state.cursor.set_char_range(Some(range));
+    state.store(ctx, id);
 }
 
 /// How wide a one-line editor is (`layout.md`): its allocation, less
@@ -191,24 +210,52 @@ fn run_fill(run: &varref::Segment, variables: &Variables<'_>) -> Option<Color> {
     run.is_ref.then(|| chip_fill(variables.theme, known()))
 }
 
+/// The colour of an editor's text.
+pub(super) fn editor_text_color(ui: &egui::Ui) -> egui::Color32 {
+    let visuals = ui.visuals();
+    let own = visuals.widgets.inactive.text_color();
+    visuals.override_text_color.unwrap_or(own)
+}
+
+/// Who paints the chips behind an editor's text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Chips {
+    /// The text does, itself.
+    Filled,
+    /// The editor does, under the text ([`chip_rects`]).
+    Under,
+}
+
+/// Add `text` to `job` in the `plain` format, each reference in its chip's
+/// colour.
+pub(super) fn append_runs(
+    job: &mut egui::text::LayoutJob,
+    text: &str,
+    plain: &TextFormat,
+    variables: Option<&Variables<'_>>,
+    chips: Chips,
+) {
+    for run in varref::segments(text) {
+        let mut format = plain.clone();
+        if let Some(fill) = variables.and_then(|variables| run_fill(&run, variables)) {
+            format.color = to_egui_color(fill.readable_on());
+            if chips == Chips::Filled {
+                format.background = to_egui_color(fill);
+            }
+        }
+        job.append(&run.text, 0.0, format);
+    }
+}
+
 /// An editor's `text` on one line, each reference in its chip's colour.
 fn chip_job(ui: &egui::Ui, text: &str, variables: Option<&Variables<'_>>) -> egui::text::LayoutJob {
     let font = egui::TextStyle::Body.resolve(ui.style());
-    let plain = ui.visuals().widgets.inactive.text_color();
-    let plain = ui.visuals().override_text_color.unwrap_or(plain);
+    let plain = TextFormat::simple(font, editor_text_color(ui));
     let mut job = egui::text::LayoutJob {
         break_on_newline: false,
         ..Default::default()
     };
-    for run in varref::segments(text) {
-        let fill = variables.and_then(|variables| run_fill(&run, variables));
-        let color = fill.map_or(plain, |fill| to_egui_color(fill.readable_on()));
-        job.append(
-            &run.text,
-            0.0,
-            egui::TextFormat::simple(font.clone(), color),
-        );
-    }
+    append_runs(&mut job, text, &plain, variables, Chips::Under);
     job
 }
 
@@ -327,66 +374,6 @@ fn singleline_sized(
     super::labeled(&response, egui::Role::TextInput, true, label);
     keep_in_view(ui, &response);
     response
-}
-
-/// Edit `value` over about `rows` lines, monospace. Returns whether
-/// the text changed.
-pub(crate) fn multiline(ui: &mut egui::Ui, label: &str, value: &mut String, rows: usize) -> bool {
-    multiline_response(ui, label, value, rows).changed()
-}
-
-/// [`multiline`] returning its response: completion anchors its
-/// popup to the editor, which needs the response (`fields.md`).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
-pub(crate) fn multiline_response(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    rows: usize,
-) -> egui::Response {
-    let response = ui.add(
-        egui::TextEdit::multiline(value)
-            .desired_rows(rows)
-            .font(egui::TextStyle::Monospace),
-    );
-    super::labeled(&response, egui::Role::TextInput, true, label);
-    keep_in_view(ui, &response);
-    response
-}
-
-/// [`multiline_response`] with `@` completion (`fields.md`):
-/// while the value ends in an unfinished `@…`, its matching
-/// known names hang below the editor; picking one replaces just
-/// that token with `@name`. Returns whether it changed.
-pub(crate) fn multiline_with_at_completion(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut String,
-    rows: usize,
-    known: &[String],
-) -> bool {
-    let response = multiline_response(ui, label, value, rows);
-    let picked = super::at_completion_menu(ui, &response, value, known);
-    response.changed() || picked
-}
-
-/// Show `value` read-only over about `rows` lines, monospace.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "leaf controls are private to widgets/ (a permitted site)"
-)]
-pub(crate) fn multiline_view(ui: &mut egui::Ui, label: &str, value: &str, rows: usize) {
-    let mut owned = value.to_string();
-    let response = ui.add(
-        egui::TextEdit::multiline(&mut owned)
-            .desired_rows(rows)
-            .interactive(false)
-            .font(egui::TextStyle::Monospace),
-    );
-    super::labeled(&response, egui::Role::TextInput, false, label);
 }
 
 #[cfg(test)]

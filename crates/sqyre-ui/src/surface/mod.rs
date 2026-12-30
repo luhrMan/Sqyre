@@ -350,16 +350,28 @@ pub(crate) fn area(ctx: &egui::Context) -> egui::Rect {
     window.shrink2(window.size() * SURFACE_INSET)
 }
 
+/// What a popup's frame takes around what it holds.
+fn popup_padding(ui: &egui::Ui) -> egui::Vec2 {
+    egui::Frame::popup(ui.style()).total_margin().sum()
+}
+
 /// Keep what a surface's `ui` holds inside the surfaces' [`area`], and no
 /// wider than `width`. Returns the room it has.
 fn keep_within(ui: &mut egui::Ui, width: f32) -> egui::Vec2 {
-    let around = egui::Frame::popup(ui.style()).total_margin().sum();
-    let room = (area(ui.ctx()).size() - around).max(egui::Vec2::ZERO);
+    let room = (area(ui.ctx()).size() - popup_padding(ui)).max(egui::Vec2::ZERO);
     let room = egui::vec2(room.x.min(width), room.y);
     // Its last size is no cap for what has grown since.
     ui.set_max_width(room.x);
     ui.set_max_height(room.y);
     room
+}
+
+/// How tall what a popup holds may be for it to stand above or below
+/// `anchor`, whichever has more room, and cover none of it.
+pub(crate) fn height_beside(ui: &egui::Ui, anchor: egui::Rect) -> f32 {
+    let area = area(ui.ctx());
+    let room = (anchor.top() - area.top()).max(area.bottom() - anchor.bottom());
+    room - popup_padding(ui).y
 }
 
 /// The places beside its anchor a popup is tried at, egui's own.

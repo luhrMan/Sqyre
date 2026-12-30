@@ -286,6 +286,7 @@ pub(crate) fn theme(ui: &UiSettings) -> Theme {
     };
     Theme::new(palette, base, mono, density)
         .with_mono_ui(ui.ui_font_family.effective() == sqyre_persist::UiFontFamily::Monospace)
+        .with_line_wrap(ui.line_wrap)
         .with_zoom(bounds::UI_SCALE.clamp(ui.ui_scale) as f32)
         .with_window(sqyre_theme::WindowLook {
             border: ui.window_border,

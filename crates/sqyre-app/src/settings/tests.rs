@@ -483,6 +483,7 @@ fn the_look_follows_the_appearance_settings() {
     ui.action_colors.detection = "nonsense".into();
     ui.ui_font_family = sqyre_persist::Retained::Known(sqyre_persist::UiFontFamily::Monospace);
     ui.window_decorations = false;
+    ui.line_wrap = false;
     ui.ui_scale = 99.0;
     let look = theme(&app.core.settings.value.ui);
     let (fills, before) = (
@@ -492,6 +493,7 @@ fn the_look_follows_the_appearance_settings() {
     assert_eq!(fills.wait, sqyre_theme::Color::rgb(16, 32, 48));
     assert_eq!(fills.detection, before.detection);
     assert!(look.mono_ui() && !usual.mono_ui());
+    assert!(usual.line_wrap() && !look.line_wrap());
     assert!(look.window().border && !look.window().decorations);
     assert_eq!((usual.zoom(), look.zoom()), (1.0, 2.5));
     app.core.settings.value.ui.window_border = false;

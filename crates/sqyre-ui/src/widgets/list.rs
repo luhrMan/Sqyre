@@ -234,6 +234,14 @@ pub(crate) fn stepped(current: Option<usize>, step: i32, len: usize) -> Option<u
     })
 }
 
+/// The row picked in a menu of `len`, one at least, which had `last`, after
+/// the arrow `step` that was pressed, if one was.
+pub(super) fn kept_step(last: usize, step: Option<i32>, len: usize) -> usize {
+    let last = last.min(len - 1);
+    let next = step.and_then(|step| stepped(Some(last), step, len));
+    next.unwrap_or(last)
+}
+
 /// What a list with no rows says: `empty`, or that nothing matches a
 /// typed `query` (`lists.md`).
 pub(crate) fn empty_text(query: &str, empty: &str) -> String {

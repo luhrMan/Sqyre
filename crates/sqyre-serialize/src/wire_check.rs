@@ -150,7 +150,7 @@ impl Checker {
             if action_type && key == "type" {
                 continue;
             }
-            match fields().find_map(|f| written_as(f, key)) {
+            match fields().find_map(|f| f.written_as(key)) {
                 Some(f) => self.field(v, f, &at),
                 None => self.report(&at, WireFault::UnknownKey { key: key.into() }),
             }
@@ -307,16 +307,6 @@ impl Checker {
         if !ok {
             self.report(path, expected(shape));
         }
-    }
-}
-
-/// The spec a mapping key `key` is checked against, when `f` is written
-/// under it: `f` itself, or a field of a [`FieldKind::OneOf`] or
-/// [`FieldKind::Toggle`].
-fn written_as<'f>(f: &'f FieldSpec, key: &str) -> Option<&'f FieldSpec> {
-    match f.kind.alternatives() {
-        Some(fields) => fields.iter().find_map(|inner| written_as(inner, key)),
-        None => (f.key == key).then_some(f),
     }
 }
 

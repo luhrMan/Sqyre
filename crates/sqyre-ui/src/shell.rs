@@ -866,6 +866,19 @@ mod tests {
         platform
     }
 
+    /// The events of the two frames of a click at `at`.
+    fn click(at: egui::Pos2) -> [Vec<egui::Event>; 2] {
+        [true, false].map(|pressed| {
+            let press = egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            vec![egui::Event::PointerMoved(at), press]
+        })
+    }
+
     /// Android's keyboard opens after the tap that focuses an editor.
     /// The editor scrolls clear of it, keeps the focus, and is reported
     /// all the while (`layout.md`).
@@ -927,17 +940,8 @@ mod tests {
                 (bounds.y0 + bounds.y1) as f32 / 2.0,
             );
             assert!(at.y > clear.bottom(), "{label} is where the keyboard opens");
-            for pressed in [true, false] {
-                let press = egui::Event::PointerButton {
-                    pos: at,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                };
-                frame(
-                    CoveredEdges::default,
-                    vec![egui::Event::PointerMoved(at), press],
-                );
+            for events in click(at) {
+                frame(CoveredEdges::default, events);
             }
             let before = frame(CoveredEdges::default, Vec::new()).ime;
             let typed_in = ctx.memory(|memory| memory.focused());
@@ -1069,6 +1073,75 @@ mod tests {
             }
             let (back, _) = after(CoveredEdges::default, Vec::new());
             assert_eq!(back, before.0, "the toolbar is back");
+        }
+    }
+
+    /// A macro's YAML under a toolbar and over a foot.
+    struct YamlRoot(String);
+
+    impl View for YamlRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::intent::Place;
+            use crate::path::Segment;
+            let toolbar = &mut TextLine("toolbar");
+            cx.place(Place::Toolbar, Segment::Named("toolbar"), toolbar);
+            let text = &mut YamlBox(&mut self.0);
+            cx.place(Place::Center, Segment::Named("yaml"), text);
+        }
+    }
+
+    struct YamlBox<'a>(&'a mut String);
+
+    impl View for YamlBox<'_> {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::path::Segment;
+            cx.panel_foot(Segment::Field("foot"), |cx| cx.text("foot"));
+            cx.yaml_edit("YAML", self.0);
+        }
+    }
+
+    /// The box that fills its page shows what is typed over the keyboard of
+    /// a phone, held upright and sideways (`layout.md`).
+    #[test]
+    fn a_box_that_fills_the_page_shows_what_is_typed_over_a_keyboard() {
+        let keyboard: fn() -> CoveredEdges = || CoveredEdges {
+            bottom: 250,
+            ..CoveredEdges::default()
+        };
+        let cases = [[411.0, 700.0], [800.0, 400.0]].map(|size| [(size, true), (size, false)]);
+        for (size, line_wrap) in cases.into_iter().flatten() {
+            let mut app = TestApp::new(YamlRoot("name: Farm\n".repeat(80)));
+            app.theme = app.theme.with_line_wrap(line_wrap);
+            let mut shell_app = ShellApp {
+                app,
+                shell: Shell::default(),
+                covered_edges: None,
+            };
+            let ctx = egui::Context::default();
+            let mut frame =
+                |covered, events| covered_frame(&mut shell_app, &ctx, size, covered, events);
+            for _ in 0..4 {
+                frame(CoveredEdges::default, Vec::new());
+            }
+            let at = egui::pos2(size[0] / 2.0, 300.0);
+            for events in click(at) {
+                frame(CoveredEdges::default, events);
+            }
+            let clear = egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(size[0], size[1] - f32::from(keyboard().bottom)),
+            );
+            let mut typed = |events: Vec<egui::Event>| {
+                frame(keyboard, events);
+                let shown: Option<Vec<_>> =
+                    (0..60).map(|_| frame(keyboard, Vec::new()).ime).collect();
+                let shown = shown.expect("it keeps the keyboard");
+                let cursor = shown.last().expect("frames").cursor_rect;
+                assert!(clear.contains_rect(cursor), "{size:?}: {cursor:?}");
+            };
+            typed(Vec::new());
+            typed(vec![egui::Event::Text("tag, ".repeat(60))]);
+            typed(vec![egui::Event::Text("\n".repeat(30))]);
         }
     }
 
