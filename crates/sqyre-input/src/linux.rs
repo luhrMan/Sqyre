@@ -7,6 +7,7 @@ use crate::held::{release_held_into, HeldReleaseSink, Leftover};
 use crate::plan::{backend, MovePlan};
 use arboard::Clipboard;
 use sqyre_capture::{LinuxInput, PortalRemoteInput, X11Input};
+use sqyre_domain::LogType;
 use sqyre_domain::{Key, MouseButton};
 use sqyre_ports::InputError;
 use std::collections::HashSet;
@@ -158,19 +159,25 @@ fn move_mouse_portal(
     opts: MovePlan,
 ) {
     let Some(start) = start else {
-        portal.note("input: portal smooth has no start pos, instant warp");
+        portal.note(
+            LogType::PointerMoves.into(),
+            "input: portal smooth has no start pos, instant warp",
+        );
         if let Err(e) = portal.move_pointer(x, y) {
-            portal.note(&format!("input move: {e}"));
+            portal.note(LogType::SentInput.failed(), &format!("input move: {e}"));
         }
         return;
     };
     if start.0 == x && start.1 == y {
-        portal.note(&format!("input move skip already {x},{y}"));
+        portal.note(
+            LogType::PointerMoves.into(),
+            &format!("input move skip already {x},{y}"),
+        );
         return;
     }
     run_linux_smooth_move(start, (x, y), opts, |px, py| {
         if let Err(e) = portal.move_pointer(px, py) {
-            portal.note(&format!("input move: {e}"));
+            portal.note(LogType::SentInput.failed(), &format!("input move: {e}"));
         }
     });
 }
@@ -232,7 +239,10 @@ impl OsAutomation {
             return;
         };
         if let Err(e) = portal.ensure() {
-            portal.note(&format!("input move skipped: {e}"));
+            portal.note(
+                LogType::SentInput.failed(),
+                &format!("input move skipped: {e}"),
+            );
             return;
         }
         // Cosmic keeps only the first absolute warp of an emulation
@@ -245,7 +255,7 @@ impl OsAutomation {
                 .or_else(|| x11_of(&self.input).pointer());
             move_mouse_portal(portal.as_ref(), start, x, y, opts);
         } else if let Err(e) = portal.move_pointer(x, y) {
-            portal.note(&format!("input move: {e}"));
+            portal.note(LogType::SentInput.failed(), &format!("input move: {e}"));
         }
     }
 

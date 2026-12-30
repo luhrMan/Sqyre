@@ -19,6 +19,7 @@ use pw::spa::buffer::{meta::MetaCursor, ChunkFlags};
 use pw::spa::param::video::VideoInfoRaw;
 use pw::spa::pod::Pod;
 use pw::stream::StreamRc;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::diag::mark_site;
 use std::cell::{Cell, RefCell};
@@ -58,6 +59,7 @@ pub(super) fn portal_pw_thread(
     }
     let node_id = setup.streams[0].node_id;
     cap_log(
+        LogType::PipewireStreams,
         "PORTAL",
         "pw",
         &format!("connecting node={node_id} streams={stream_count}"),
@@ -109,6 +111,7 @@ pub(super) fn portal_pw_thread(
         let node_id = stream_setup.node_id;
         let serial = node_serials.get(&node_id).cloned();
         cap_log(
+            LogType::PipewireStreams,
             "PORTAL",
             "pw",
             &format!(
@@ -146,7 +149,7 @@ pub(super) fn portal_pw_thread(
                     monitor_rect: stream_setup.rect,
                 })
                 .state_changed(move |stream, _, old, new| {
-                    cap_log(
+                    cap_log(LogType::PipewireStreams,
                         "PORTAL",
                         "pw",
                         &format!("stream {index} {old:?} -> {new:?}"),
@@ -166,7 +169,7 @@ pub(super) fn portal_pw_thread(
                         // of our own is the streams' sleep and stays.
                         pw::stream::StreamState::Paused if awake => {
                             if let Err(e) = stream.set_active(true) {
-                                cap_log(
+                                cap_log(LogType::PipewireStreams.failed(),
                                     "PORTAL",
                                     "pw",
                                     &format!("stream {index} resume failed: {e}"),
@@ -213,7 +216,7 @@ pub(super) fn portal_pw_thread(
                     let fps = user_data.format.framerate();
                     let max_fps = user_data.format.max_framerate();
                     let size = user_data.format.size();
-                    cap_log(
+                    cap_log(LogType::PipewireStreams,
                         "PORTAL",
                         "pw",
                         &format!(
@@ -232,7 +235,7 @@ pub(super) fn portal_pw_thread(
                     // buffer fails to intersect COSMIC's real frame size and
                     // errors that stream while a sibling stream stays up.
                     if size.width == 0 || size.height == 0 {
-                        cap_log("PORTAL", "pw", &format!("stream {index} size empty"));
+                        cap_log(LogType::PipewireStreams.failed(), "PORTAL", "pw", &format!("stream {index} size empty"));
                         return;
                     }
                     let width = size.width as i32;
@@ -240,12 +243,12 @@ pub(super) fn portal_pw_thread(
                     let stride = width.saturating_mul(4);
                     let bytes = stride.saturating_mul(height);
                     match spa_params::apply_stream_buffer_params(stream, bytes, stride) {
-                        Ok(()) => cap_log(
+                        Ok(()) => cap_log(LogType::PortalCursor,
                             "PORTAL",
                             "cursor",
                             &format!("stream {index} params=buffers+header+cursor"),
                         ),
-                        Err(e) => cap_log(
+                        Err(e) => cap_log(LogType::PortalCursor.failed(),
                             "PORTAL",
                             "cursor",
                             &format!("stream {index} update_params: {e}"),
@@ -258,7 +261,7 @@ pub(super) fn portal_pw_thread(
                     }
                     let skip_once = |bit: u32, reason: &'static str| {
                         if logged_skip_stream.fetch_or(bit, Ordering::SeqCst) & bit == 0 {
-                            cap_log("PORTAL", "pw", &format!("skip={reason}"));
+                            cap_log(LogType::PipewireStreams, "PORTAL", "pw", &format!("skip={reason}"));
                         }
                     };
                     let dest = user_data.monitor_rect;
@@ -276,7 +279,7 @@ pub(super) fn portal_pw_thread(
                         .is_ok()
                     {
                         match cursor_info {
-                            Some((valid, x, y)) => cap_log(
+                            Some((valid, x, y)) => cap_log(LogType::PortalCursor,
                                 "PORTAL",
                                 "cursor",
                                 &format!(
@@ -289,7 +292,7 @@ pub(super) fn portal_pw_thread(
                                     dest.y
                                 ),
                             ),
-                            None => cap_log("PORTAL", "cursor", "meta=no"),
+                            None => cap_log(LogType::PortalCursor, "PORTAL", "cursor", "meta=no"),
                         }
                     }
                     // A frame still under way when the streams went to sleep must
@@ -326,7 +329,7 @@ pub(super) fn portal_pw_thread(
                     }
                     let ty = data.type_();
                     if !logged_type_stream.swap(true, Ordering::SeqCst) {
-                        cap_log(
+                        cap_log(LogType::PipewireStreams,
                             "PORTAL",
                             "pw",
                             &format!("data={ty:?} offset={offset} size={size} stride={row_stride}"),
@@ -390,12 +393,12 @@ pub(super) fn portal_pw_thread(
                     match copy_result {
                         None => {
                             if !logged_unmap_stream.swap(true, Ordering::SeqCst) {
-                                cap_log("PORTAL", "pw", "buffer not mapped");
+                                cap_log(LogType::PipewireStreams.failed(), "PORTAL", "pw", "buffer not mapped");
                             }
                         }
                         Some(Err(e)) => {
                             if !logged_copy_stream.swap(true, Ordering::SeqCst) {
-                                cap_log(
+                                cap_log(LogType::PipewireStreams.failed(),
                                     "PORTAL",
                                     "pw",
                                     &format!("copy failed format={format:?} {e}"),
@@ -487,6 +490,7 @@ pub(super) fn portal_pw_thread(
         let t = Instant::now();
         drop(portal_hold);
         cap_log(
+            LogType::PipewireStreams,
             "PORTAL",
             "pw",
             &format!("session_drop_ms={}", t.elapsed().as_millis()),
@@ -528,6 +532,7 @@ pub(super) fn pw_collect_node_serials(
                 .unwrap_or("")
                 .to_string();
             cap_log(
+                LogType::PipewireStreams,
                 "PORTAL",
                 "pw",
                 &format!("node id={} serial={serial} name={name}", global.id),
@@ -567,6 +572,7 @@ fn set_streams_active(streams: &[StreamRc], active: bool) {
     for (index, stream) in streams.iter().enumerate() {
         if let Err(e) = stream.set_active(active) {
             cap_log(
+                LogType::PipewireStreams.failed(),
                 "PORTAL",
                 "pw",
                 &format!("stream {index} active={active} failed: {e}"),
@@ -577,6 +583,7 @@ fn set_streams_active(streams: &[StreamRc], active: bool) {
         forget_portal_cursor();
     }
     cap_log(
+        LogType::PipewireStreams,
         "PORTAL",
         "pw",
         &format!("active={active} streams={}", streams.len()),

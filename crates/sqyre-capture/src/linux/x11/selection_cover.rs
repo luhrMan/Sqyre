@@ -12,6 +12,7 @@ use crate::linux::x11::grab::apply_x_event;
 use crate::linux::x11::window::{alloc_stroke_pixel, argb_stroke_pixel, OverlayWindow};
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
+use sqyre_domain::LogType;
 use sqyre_ports::outline_geometry::{edge_placements, outline_should_clear};
 use sqyre_ports::DesktopRect;
 use std::ffi::CString;
@@ -175,10 +176,10 @@ impl SelectionCover {
         }
         let ms = t0.elapsed().as_millis();
         if ms >= 32 {
-            sqyre_ports::diag::note(&format!(
-                "snapshot paint slow ms={ms} edges={}",
-                rect.is_some()
-            ));
+            sqyre_ports::diag::note(
+                LogType::DesktopMarks,
+                &format!("snapshot paint slow ms={ms} edges={}", rect.is_some()),
+            );
         }
     }
 }
@@ -206,6 +207,7 @@ impl Drop for SelectionCover {
             }
         }
         sqyre_ports::diag::cap_log(
+            LogType::DesktopMarks,
             "SNAPSHOT",
             "drop",
             &format!("ms={}", t0.elapsed().as_millis()),
@@ -315,6 +317,7 @@ unsafe fn map_input_overlay(
 
         let mode = if argb { "argb" } else { "opacity" };
         sqyre_ports::diag::event_log(
+            LogType::DesktopMarks,
             "SQYRE_SNAPSHOT",
             &[
                 ("op", "input_cover"),

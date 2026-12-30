@@ -1,4 +1,5 @@
-//! Overlay host FPS sampling when `SQYRE_DIAG` is on.
+//! Overlay host FPS sampling while its log type is written anywhere: the
+//! diagnostic log is on, or Settings → Logging shows Overlay fps.
 //!
 //! ~1 s window: host-loop wake rate plus portal ScreenCast
 //! stream Hz when capture has installed the frame counter. Not the game's
@@ -10,7 +11,8 @@
 //! new ports façade and the portal frame count through adapters.
 
 use parking_lot::Mutex;
-use sqyre_ports::diag::{disk_logging_enabled, event_log, note};
+use sqyre_domain::LogType;
+use sqyre_ports::diag::{event_log, is_logged, note};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -53,10 +55,10 @@ pub fn rate_hz(delta_count: u64, elapsed_secs: f64) -> f64 {
     delta_count as f64 / elapsed_secs
 }
 
-/// Count one host-loop iteration. When `SQYRE_DIAG` is on, emits
+/// Count one host-loop iteration. While its type is logged, emits
 /// `SQYRE_OVERLAY_FPS` about once per [`SAMPLE_MS`].
 pub fn host_tick(snap: OverlayFpsSnapshot) {
-    if !disk_logging_enabled() {
+    if !is_logged(LogType::OverlayFps) {
         return;
     }
     let ticks = HOST_TICKS.fetch_add(1, Ordering::Relaxed) + 1;
@@ -87,6 +89,7 @@ pub fn host_tick(snap: OverlayFpsSnapshot) {
     let poll = snap.poll_ms.to_string();
     let ct = if snap.click_through { "on" } else { "off" };
     event_log(
+        LogType::OverlayFps,
         "SQYRE_OVERLAY_FPS",
         &[
             ("overlay_host_hz", &host_s),
@@ -109,13 +112,13 @@ pub fn reset_for_test() {
 /// Announce once when the host starts under diag (optional breadcrumb).
 pub fn note_enabled_once() {
     static LOGGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if !disk_logging_enabled() {
+    if !is_logged(LogType::OverlayFps) {
         return;
     }
     if LOGGED.swap(true, Ordering::Relaxed) {
         return;
     }
-    note(&format!(
+    note(LogType::OverlayFps, &format!(
         "overlay-fps: sampling on (interval_ms={SAMPLE_MS}; portal_fps=stream0 when ScreenCast live)"
     ));
 }
@@ -136,10 +139,11 @@ mod tests {
     }
 
     #[test]
-    fn host_tick_is_noop_without_diag() {
+    fn host_tick_counts_only_while_its_type_is_logged() {
         let _guard = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_for_test();
         sqyre_ports::diag::set_disk_logging(Some(false));
+        sqyre_ports::diag::show_on_stderr(|_| false);
         for _ in 0..5 {
             host_tick(OverlayFpsSnapshot {
                 mapped_faces: 1,
@@ -149,6 +153,15 @@ mod tests {
             });
         }
         assert_eq!(HOST_TICKS.load(Ordering::Relaxed), 0);
+        sqyre_ports::diag::show_on_stderr(|log_type| log_type == LogType::OverlayFps);
+        host_tick(OverlayFpsSnapshot {
+            mapped_faces: 1,
+            mapped_hits: 1,
+            click_through: false,
+            poll_ms: 16,
+        });
+        assert_eq!(HOST_TICKS.load(Ordering::Relaxed), 1);
+        sqyre_ports::diag::show_on_stderr(|_| true);
         sqyre_ports::diag::set_disk_logging(None);
     }
 

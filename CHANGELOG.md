@@ -4,6 +4,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ## 3.1
 
+### Added
+
+- Settings has a Logging page: choose which types of messages Sqyre writes to the terminal. The ones that repeat all the time start off, and failures always show.
+
 ### Changed
 
 - Click a problem mark, or the problem text in the status line, to go to that problem: Sqyre opens what hides it and puts the keyboard in the field. A problem mark is an icon button, red for an error and orange for a warning.

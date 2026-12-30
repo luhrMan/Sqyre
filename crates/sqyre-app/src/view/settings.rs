@@ -24,6 +24,7 @@ pub enum SettingsSection {
     Sound,
     Permissions,
     Data,
+    Logging,
 }
 
 impl SettingsSection {
@@ -35,6 +36,7 @@ impl SettingsSection {
             SettingsSection::Appearance => &mut settings.ui,
             SettingsSection::Overlay => &mut settings.overlay,
             SettingsSection::Sound => &mut settings.sound,
+            SettingsSection::Logging => &mut settings.logging,
             SettingsSection::ActionDefaults
             | SettingsSection::Permissions
             | SettingsSection::Data => &mut settings.data,
@@ -50,6 +52,7 @@ impl SettingsSection {
             SettingsSection::Overlay => <sqyre_persist::OverlaySettings as Fields>::FIELDS,
             SettingsSection::Sound => <sqyre_persist::SoundSettings as Fields>::FIELDS,
             SettingsSection::Data => <sqyre_persist::DataSettings as Fields>::FIELDS,
+            SettingsSection::Logging => <sqyre_persist::LoggingSettings as Fields>::FIELDS,
             SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
         }
     }
@@ -68,6 +71,7 @@ impl SettingsSection {
         SettingsSection::Sound,
         SettingsSection::Permissions,
         SettingsSection::Data,
+        SettingsSection::Logging,
     ];
 
     /// The section's nav label.
@@ -80,6 +84,7 @@ impl SettingsSection {
             SettingsSection::Sound => "Sound",
             SettingsSection::Permissions => "Permissions",
             SettingsSection::Data => "Data",
+            SettingsSection::Logging => "Logging",
         }
     }
 
@@ -105,6 +110,7 @@ impl SettingsSection {
                 "revoke",
             ],
             SettingsSection::Data => &["data"],
+            SettingsSection::Logging => &["logging", "logs", "terminal", "diagnostics"],
         }
     }
 
@@ -118,7 +124,8 @@ impl SettingsSection {
             | SettingsSection::Appearance
             | SettingsSection::Overlay
             | SettingsSection::Sound
-            | SettingsSection::Permissions => &[],
+            | SettingsSection::Permissions
+            | SettingsSection::Logging => &[],
         }
     }
 
@@ -174,6 +181,7 @@ impl SettingsSection {
             SettingsSection::Sound => "settings-sound",
             SettingsSection::Permissions => "settings-permissions",
             SettingsSection::Data => "settings-data",
+            SettingsSection::Logging => "settings-logging",
         }
     }
 

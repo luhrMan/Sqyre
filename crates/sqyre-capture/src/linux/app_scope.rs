@@ -6,6 +6,7 @@
 //! `session-N.scope` does not match, so the portal id is empty and COSMIC
 //! shows "unknown application".
 
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use std::time::{Duration, Instant};
 use zbus::zvariant::Value;
@@ -26,7 +27,12 @@ pub fn enter_app_scope(app_id: &str) {
     let pid = std::process::id();
     let unit = format!("app-{app_id}-{pid}.scope");
     if let Err(e) = start_scope(&unit, pid) {
-        cap_log("PORTAL", "scope", &format!("fail unit={unit} error={e}"));
+        cap_log(
+            LogType::DesktopSession.failed(),
+            "PORTAL",
+            "scope",
+            &format!("fail unit={unit} error={e}"),
+        );
         return;
     }
     let deadline = Instant::now() + Duration::from_millis(500);
@@ -35,6 +41,7 @@ pub fn enter_app_scope(app_id: &str) {
     }
     let now = current_unit().unwrap_or_default();
     cap_log(
+        LogType::DesktopSession.failed_if(now != unit),
         "PORTAL",
         "scope",
         &format!(

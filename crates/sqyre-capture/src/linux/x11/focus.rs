@@ -5,6 +5,7 @@ use crate::window_match::{focus_target, pick_matching_icon, titles_equal};
 use crate::AutomationError;
 use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use std::collections::HashSet;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_ulong;
@@ -50,7 +51,12 @@ pub fn set_wm_class(win: u64, app_id: &str) {
         ok
     };
     if set {
-        sqyre_ports::diag::cap_log("PORTAL", "wmclass", &format!("xid={win:#x} class={app_id}"));
+        sqyre_ports::diag::cap_log(
+            LogType::DesktopSession,
+            "PORTAL",
+            "wmclass",
+            &format!("xid={win:#x} class={app_id}"),
+        );
     }
 }
 
@@ -88,7 +94,10 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
         unsafe { active_on_display(display) }
     });
     if let Err(ref e) = result {
-        sqyre_ports::diag::note(&format!("x11:get_active_window err: {e}"));
+        sqyre_ports::diag::note(
+            LogType::OpenWindows.failed(),
+            &format!("x11:get_active_window err: {e}"),
+        );
     }
     result
 }

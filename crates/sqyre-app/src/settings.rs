@@ -248,10 +248,11 @@ pub(crate) fn push_panic_key(core: &Core) {
 }
 
 /// Write the diagnostic log while its setting is on; off, the
-/// environment still decides.
-pub(crate) fn sync_disk_logging(settings: &Settings) {
+/// environment still decides. The terminal shows the types that are on.
+pub(crate) fn sync_logging(settings: &Settings) {
     let on = settings.runtime.diagnostic_logging;
     sqyre_ports::diag::set_disk_logging(on.then_some(true));
+    sqyre_ports::diag::show_on_stderr(|log_type| settings.logging.shows(log_type));
 }
 
 /// The app's look, built from the persisted appearance preferences:
@@ -386,6 +387,7 @@ pub(crate) fn sync_problems(core: &mut Core) {
                 "overlay" => SettingsSection::Overlay,
                 "sound" => SettingsSection::Sound,
                 "data" => SettingsSection::Data,
+                "logging" => SettingsSection::Logging,
                 _ => return None,
             };
             let spec = section.specs().iter().find(|spec| spec.key == *key);

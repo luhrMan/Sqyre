@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests;
 
+use sqyre_domain::LogType;
 use std::time::Duration;
 
 use sqyre_domain::{kind, EntityId, MonitorSlot};
@@ -145,7 +146,10 @@ impl MonitorLooks {
                     };
                 }
                 Err(error) => {
-                    sqyre_ports::diag::note(&format!("look: monitor {}: {error}", monitor.get()));
+                    sqyre_ports::diag::note(
+                        LogType::ScreenCapture.failed(),
+                        &format!("look: monitor {}: {error}", monitor.get()),
+                    );
                     self.of(monitor).error = Some(error.to_string());
                 }
             }

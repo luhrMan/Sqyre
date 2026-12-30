@@ -21,6 +21,7 @@ use crate::kept_marks::CoverOpenError;
 use crate::kept_marks::GrabSample;
 use crate::marks::{MarkSurface as _, PointMarkerOverlay, PoolSurface, SelectionOutline};
 use sqyre_bridges::{Recording, ScreenClick};
+use sqyre_domain::LogType;
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::outline_geometry::{MarkFill, MARKER_CAP};
 #[cfg(target_os = "linux")]
@@ -347,7 +348,7 @@ impl RecordingOverlay {
         let recording = screen_click.is_armed() || input.recording.is_some_and(|r| r.is_armed());
         if was_recording && !recording {
             mark_site("recording:complete_frame");
-            event_log("SQYRE_RECORD", &[("op", "complete")]);
+            event_log(LogType::DesktopMarks, "SQYRE_RECORD", &[("op", "complete")]);
             // Wake poller stops once disarmed; without this the main
             // window can stay hidden under the frozen snapshot cover.
             (self.wake)();
@@ -441,12 +442,18 @@ impl RecordingOverlay {
                     }
                     Err(e) => {
                         self.grab_failed = true;
-                        note(&format!("overlay-recording: grab arm failed: {e}"));
+                        note(
+                            LogType::DesktopMarks.failed(),
+                            &format!("overlay-recording: grab arm failed: {e}"),
+                        );
                     }
                 },
                 Err(e) => {
                     self.grab_failed = true;
-                    note(&format!("overlay-recording: grab unavailable: {e}"));
+                    note(
+                        LogType::DesktopMarks.failed(),
+                        &format!("overlay-recording: grab unavailable: {e}"),
+                    );
                 }
             }
         }
@@ -459,7 +466,10 @@ impl RecordingOverlay {
         };
         if !grab.is_armed() {
             if let Err(e) = grab.arm() {
-                note(&format!("overlay-recording: grab re-arm failed: {e}"));
+                note(
+                    LogType::DesktopMarks.failed(),
+                    &format!("overlay-recording: grab re-arm failed: {e}"),
+                );
                 self.release_grab(screen_click);
                 return;
             }
@@ -505,7 +515,10 @@ impl RecordingOverlay {
                 Err(CoverOpenError::Retryable) => return false,
                 Err(CoverOpenError::Failed(e)) => {
                     self.cover_failed = true;
-                    note(&format!("overlay-recording: cover unavailable: {e}"));
+                    note(
+                        LogType::DesktopMarks.failed(),
+                        &format!("overlay-recording: cover unavailable: {e}"),
+                    );
                     return false;
                 }
             }
@@ -608,6 +621,7 @@ impl RecordingOverlay {
             if !self.logged_macro_ptr {
                 self.logged_macro_ptr = true;
                 event_log(
+                    LogType::DesktopMarks,
                     "SQYRE_RECORD",
                     &[("ptr", "portal"), ("pos", &format!("{x},{y}"))],
                 );
@@ -747,7 +761,10 @@ fn open_once<T>(
         Ok(opened) => *slot = Some(opened),
         Err(e) => {
             *failed = true;
-            note(&format!("overlay-recording: {what} unavailable: {e}"));
+            note(
+                LogType::DesktopMarks.failed(),
+                &format!("overlay-recording: {what} unavailable: {e}"),
+            );
         }
     }
 }

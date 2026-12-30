@@ -7,7 +7,7 @@ fn diag_writes_only_where_and_when_asked() {
     let dir = tempfile::tempdir().expect("tempdir");
     set_log_dir(None);
     set_disk_logging(Some(true));
-    note("no folder yet");
+    note(LogType::ScreenCapture, "no folder yet");
     mark_site("before");
     assert_eq!(log_dir(), None);
     assert!(read_last_site().is_some_and(|l| l.ends_with("\tbefore")));
@@ -21,10 +21,14 @@ fn diag_writes_only_where_and_when_asked() {
     let history = fs::read_to_string(dir.path().join(SITE_HISTORY_FILE)).expect("history");
     assert_eq!(history.lines().count(), 2);
 
-    note("one");
-    event_log("SQYRE_CAP=ok", &[("backend", "x11"), ("size", "1920x1080")]);
-    cap_log("PORTAL", "denied", "");
-    cap_log("PORTAL", "granted", "after retry");
+    note(LogType::ScreenCapture, "one");
+    event_log(
+        LogType::ScreenCapture,
+        "SQYRE_CAP=ok",
+        &[("backend", "x11"), ("size", "1920x1080")],
+    );
+    cap_log(LogType::ScreenCapture, "PORTAL", "denied", "");
+    cap_log(LogType::ScreenCapture, "PORTAL", "granted", "after retry");
     let log = fs::read_to_string(dir.path().join(DIAG_LOG_FILE)).expect("diag log");
     let lines: Vec<&str> = log.lines().collect();
     assert_eq!(lines.len(), 4, "{log}");
@@ -33,11 +37,27 @@ fn diag_writes_only_where_and_when_asked() {
     assert!(lines[2].ends_with(" SQYRE_PORTAL=denied"));
     assert!(lines[3].ends_with(" SQYRE_PORTAL=granted after retry"));
 
+    show_on_stderr(|log_type| log_type != LogType::ModifierKeys);
+    assert!(!on_stderr(LogType::ModifierKeys.into()));
+    assert!(on_stderr(LogType::ModifierKeys.failed()), "failures show");
+    assert!(LogType::ALL
+        .iter()
+        .all(|t| *t == LogType::ModifierKeys || on_stderr((*t).into())));
+    note(LogType::ModifierKeys, "hidden");
+    let log = fs::read_to_string(dir.path().join(DIAG_LOG_FILE)).expect("diag log");
+    assert!(
+        log.trim_end().ends_with(" hidden"),
+        "the file has every type"
+    );
+
     set_disk_logging(Some(false));
+    assert!(!is_logged(LogType::ModifierKeys));
+    show_on_stderr(|_| true);
+    assert!(is_logged(LogType::ModifierKeys));
     assert!(!disk_logging_enabled());
-    note("not written");
+    note(LogType::ScreenCapture, "not written");
     let after = fs::read_to_string(dir.path().join(DIAG_LOG_FILE)).expect("diag log");
-    assert_eq!(after.lines().count(), 4);
+    assert_eq!(after.lines().count(), 5);
 
     *LAST_SITE.lock() = None;
     assert!(

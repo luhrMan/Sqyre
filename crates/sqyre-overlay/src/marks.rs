@@ -7,6 +7,7 @@
 //! at `f40e66e1`, over the ports crate's outline geometry and
 //! rect/diag.
 
+use sqyre_domain::LogType;
 use sqyre_ports::diag::{cap_log, event_log};
 use sqyre_ports::outline_geometry::{
     edge_placements, marker_rect, outline_should_clear, sample_marker_points,
@@ -23,6 +24,14 @@ pub trait MarkSurface {
 
     /// The backend's name, for logs.
     fn backend(&self) -> &'static str;
+}
+
+/// Log a rectangle that took longer than a frame to place.
+pub(crate) fn log_if_slow(category: &str, ms: u128) {
+    if ms >= 16 {
+        let detail = format!("set_rect_ms={ms}");
+        cap_log(LogType::DesktopMarks, category, "slow", &detail);
+    }
 }
 
 /// Hollow selection rectangle over the desktop: four edge rectangles.
@@ -54,6 +63,7 @@ impl<S: MarkSurface> SelectionOutline<S> {
         }
         if self.last.is_none() {
             event_log(
+                LogType::DesktopMarks,
                 "SQYRE_OUTLINE",
                 &[
                     ("op", "show"),
@@ -67,10 +77,7 @@ impl<S: MarkSurface> SelectionOutline<S> {
         }
         let start = Instant::now();
         self.surface.set_rects(&edge_placements(rect));
-        let ms = start.elapsed().as_millis();
-        if ms >= 16 {
-            cap_log("OUTLINE", "slow", &format!("set_rect_ms={ms}"));
-        }
+        log_if_slow("OUTLINE", start.elapsed().as_millis());
         self.last = Some(rect);
         self.lit = true;
     }

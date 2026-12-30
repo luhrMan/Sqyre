@@ -24,6 +24,7 @@ use crate::host_common::{HostQueues, OmitHook, OverlayButtonMove, StopFn, WakeFn
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use crate::host_handle::{HostHandle, HostStartError};
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use sqyre_domain::{
     kind, Bounded, EntityName, ItemRef, OverlayButton, Percent, Rgb, PROGRAM_DELIMITER,
 };
@@ -485,7 +486,7 @@ impl MacroOverlay {
                 .as_ref()
                 .map(|w| format!("{} ({})", w.process_name.trim(), w.process_path.trim()))
                 .unwrap_or_else(|| sqyre_domain::EMPTY_NONE.into());
-            note(&format!(
+            note(LogType::OverlayVisibility, &format!(
                 "overlay: sync shown={shown} busy={busy_shown} gated={any_gated} skips={gated_skips} preview={} relocate={} keep_above={keep_above} hide_over_sqyre={hide_over_sqyre} focus={focus_label}",
                 snapshot.preview.is_some(),
                 snapshot.relocate,
@@ -658,10 +659,13 @@ impl MacroOverlay {
         let started = crate::win::start(self.queues.clone(), Arc::clone(&host_services.monitors));
         match started {
             Ok(host) => {
-                note(&format!(
-                    "overlay: using native {} button host (direct enqueue)",
-                    host.backend().name()
-                ));
+                note(
+                    LogType::OverlayButtons,
+                    &format!(
+                        "overlay: using native {} button host (direct enqueue)",
+                        host.backend().name()
+                    ),
+                );
                 *self.omit_slot.lock() = Some(host.omit_hook());
                 host.set_wake(Arc::clone(&self.wake));
                 self.host = Some(host);
@@ -669,10 +673,13 @@ impl MacroOverlay {
                 self.last_relocate = None;
                 self.last_keep_above = None;
             }
-            Err(e) => note(&format!(
-                "overlay: native button host failed: {}",
-                start_error_detail(&e)
-            )),
+            Err(e) => note(
+                LogType::OverlayButtons.failed(),
+                &format!(
+                    "overlay: native button host failed: {}",
+                    start_error_detail(&e)
+                ),
+            ),
         }
     }
 
@@ -731,7 +738,10 @@ impl MacroOverlay {
                 .unwrap_or(true);
             if should_log {
                 self.last_focus_err_log = Some(now);
-                note(&format!("overlay: active window read failed: {err}"));
+                note(
+                    LogType::OverlayVisibility.failed(),
+                    &format!("overlay: active window read failed: {err}"),
+                );
             }
         }
         (g.cached.clone(), g.last_foreign.clone(), g.sqyre_focused)
@@ -794,7 +804,10 @@ impl MacroOverlay {
             return;
         }
         let Some(android) = self.android_services.as_ref() else {
-            note("overlay: android host not wired (no AndroidServices)");
+            note(
+                LogType::OverlayButtons.failed(),
+                "overlay: android host not wired (no AndroidServices)",
+            );
             return;
         };
         let services = crate::android::AndroidHostServices {
@@ -813,7 +826,10 @@ impl MacroOverlay {
                 *self.omit_slot.lock() = Some(host.omit_hook());
                 self.android_host = Some(host);
             }
-            None => note("overlay: android button host failed to start"),
+            None => note(
+                LogType::OverlayButtons.failed(),
+                "overlay: android button host failed to start",
+            ),
         }
     }
 }

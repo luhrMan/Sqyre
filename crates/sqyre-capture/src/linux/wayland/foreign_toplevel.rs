@@ -9,6 +9,7 @@ use cosmic_protocols::toplevel_info::v1::client::{
     zcosmic_toplevel_handle_v1, zcosmic_toplevel_info_v1,
 };
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -256,10 +257,13 @@ impl Watch {
                 .roundtrip(&mut state)
                 .map_err(|e| wayland_err("toplevel roundtrip", e))?;
         }
-        sqyre_ports::diag::note(&format!(
-            "wayland: following open windows, active window told={}",
-            state.windows.marks_active
-        ));
+        sqyre_ports::diag::note(
+            LogType::OpenWindows,
+            &format!(
+                "wayland: following open windows, active window told={}",
+                state.windows.marks_active
+            ),
+        );
         Ok(Self { conn, queue, state })
     }
 

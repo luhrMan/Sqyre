@@ -5,6 +5,7 @@ use crate::pixel_convert::zpixmap_to_rgb;
 use crate::RgbCapture;
 use image::RgbaImage;
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use sqyre_ports::DesktopRect;
 use windows::core::BOOL;
 use windows::Win32::Foundation::{LPARAM, POINT, RECT};
@@ -327,7 +328,10 @@ pub(crate) fn enable_per_monitor_dpi_v2() {
     // Already set, or an older Windows: Sqyre still runs, but on a scaled
     // monitor captures and clicks may miss, so the log has to say why.
     if let Err(error) = set {
-        sqyre_ports::diag::note(&format!("dpi: per-monitor awareness not set: {error}"));
+        sqyre_ports::diag::note(
+            LogType::DesktopSession.failed(),
+            &format!("dpi: per-monitor awareness not set: {error}"),
+        );
     }
 }
 

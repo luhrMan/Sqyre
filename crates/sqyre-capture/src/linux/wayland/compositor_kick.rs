@@ -13,6 +13,7 @@ use super::layer_surface::{
     attach_transparent, layer_shell_logical, output_desktop_rect, AttachedShm, OutputSlot,
     WaylandGlobals,
 };
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::diag::mark_site;
 use sqyre_ports::DesktopRect;
@@ -87,7 +88,12 @@ impl DamageKick {
             KickKind::LayerShell => "wayland-layer-shell",
             KickKind::XdgWindowed => "wayland-xdg-windowed",
         };
-        cap_log("PORTAL", "kick", &format!("backend={backend}"));
+        cap_log(
+            LogType::CaptureWaits,
+            "PORTAL",
+            "kick",
+            &format!("backend={backend}"),
+        );
         Some(Self {
             tx: cmd_tx,
             thread: Some(thread),
@@ -145,11 +151,17 @@ impl DamageKick {
             Ok(()) => {
                 let ms = t0.elapsed().as_millis();
                 if ms >= 20 {
-                    cap_log("PORTAL", "kick", &format!("release_wait_ms={ms}"));
+                    cap_log(
+                        LogType::CaptureWaits,
+                        "PORTAL",
+                        "kick",
+                        &format!("release_wait_ms={ms}"),
+                    );
                 }
             }
             Err(_) => {
                 cap_log(
+                    LogType::CaptureWaits.failed(),
                     "PORTAL",
                     "kick",
                     &format!(
@@ -175,6 +187,7 @@ impl Drop for DamageKick {
             // process exit abandon the kick thread (fds reclaimed on exit).
             if sqyre_ports::diag::process_exiting() {
                 cap_log(
+                    LogType::CaptureWaits,
                     "PORTAL",
                     "kick-drop",
                     &format!("pending={pending} join=abandon"),
@@ -184,6 +197,7 @@ impl Drop for DamageKick {
                 let _ = t.join();
                 let ms = t0.elapsed().as_millis();
                 cap_log(
+                    LogType::CaptureWaits,
                     "PORTAL",
                     "kick-drop",
                     &format!("pending={pending} join_ms={ms}"),
@@ -338,15 +352,30 @@ impl KickConn {
 
         let qh = self.queue.handle();
         let Some(compositor) = self.state.globals.compositor.clone() else {
-            cap_log("PORTAL", "kick", "skip layer pulse: compositor gone");
+            cap_log(
+                LogType::CaptureWaits,
+                "PORTAL",
+                "kick",
+                "skip layer pulse: compositor gone",
+            );
             return;
         };
         let Some(shm) = self.state.globals.shm.clone() else {
-            cap_log("PORTAL", "kick", "skip layer pulse: shm gone");
+            cap_log(
+                LogType::CaptureWaits,
+                "PORTAL",
+                "kick",
+                "skip layer pulse: shm gone",
+            );
             return;
         };
         let Some(layer_shell) = self.state.globals.layer_shell.clone() else {
-            cap_log("PORTAL", "kick", "skip layer pulse: layer_shell gone");
+            cap_log(
+                LogType::CaptureWaits,
+                "PORTAL",
+                "kick",
+                "skip layer pulse: layer_shell gone",
+            );
             return;
         };
 
@@ -382,6 +411,7 @@ impl KickConn {
         }
         let Some(serial) = self.state.configure_serial.take() else {
             cap_log(
+                LogType::CaptureWaits,
                 "PORTAL",
                 "kick",
                 "skip layer pulse: missing configure serial",
@@ -443,15 +473,30 @@ impl KickConn {
 
         let qh = self.queue.handle();
         let Some(compositor) = self.state.globals.compositor.clone() else {
-            cap_log("PORTAL", "kick", "skip xdg pulse: compositor gone");
+            cap_log(
+                LogType::CaptureWaits,
+                "PORTAL",
+                "kick",
+                "skip xdg pulse: compositor gone",
+            );
             return;
         };
         let Some(shm) = self.state.globals.shm.clone() else {
-            cap_log("PORTAL", "kick", "skip xdg pulse: shm gone");
+            cap_log(
+                LogType::CaptureWaits,
+                "PORTAL",
+                "kick",
+                "skip xdg pulse: shm gone",
+            );
             return;
         };
         let Some(wm) = self.state.xdg_wm_base.clone() else {
-            cap_log("PORTAL", "kick", "skip xdg pulse: xdg_wm_base gone");
+            cap_log(
+                LogType::CaptureWaits,
+                "PORTAL",
+                "kick",
+                "skip xdg pulse: xdg_wm_base gone",
+            );
             return;
         };
 
@@ -491,7 +536,12 @@ impl KickConn {
             return;
         }
         let Some(serial) = self.state.configure_serial.take() else {
-            cap_log("PORTAL", "kick", "skip xdg pulse: missing configure serial");
+            cap_log(
+                LogType::CaptureWaits,
+                "PORTAL",
+                "kick",
+                "skip xdg pulse: missing configure serial",
+            );
             if let Some(d) = decoration {
                 d.destroy();
             }

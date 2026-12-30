@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use sqyre_domain::LogType;
 use std::sync::Arc;
 
 use sqyre_domain::ProgramMeta;
@@ -249,6 +250,7 @@ impl RunningProgram {
                 let png = process_icon_png(icon);
                 if png.is_none() {
                     sqyre_ports::diag::note(
+                        LogType::Application.failed(),
                         "could not encode a program's process icon; its binding saved without one",
                     );
                 }

@@ -51,7 +51,7 @@ pub trait PortalRemoteInput: Send + Sync {
     /// ([`sqyre_domain::evdev_code`]).
     fn key(&self, evdev: u32, down: bool) -> Result<(), InputError>;
     fn scroll(&self, up: bool) -> Result<(), InputError>;
-    fn note(&self, _msg: &str) {}
+    fn note(&self, _tag: sqyre_domain::LogTag, _msg: &str) {}
 }
 
 /// The Linux input providers for this session, chosen once for both the

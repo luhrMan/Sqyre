@@ -1,6 +1,7 @@
 //! Portal session eis_input helpers.
 
 use super::*;
+use sqyre_domain::LogType;
 
 /// Whether EIS is ready to inject pointer/keyboard.
 pub fn portal_input_ready() -> bool {
@@ -75,7 +76,7 @@ pub(super) fn eis_wait_decision(snap: &EisWaitSnapshot) -> EisWaitDecision {
 }
 
 pub(super) fn note_eis_failure(err: String) {
-    cap_log("INPUT", "fail", &err);
+    cap_log(LogType::SentInput.failed(), "INPUT", "fail", &err);
     *EIS_FAILURE.lock() = Some(err);
     EIS_CONNECTING.store(false, Ordering::SeqCst);
 }
@@ -130,6 +131,7 @@ pub fn portal_input_click(
         Ok(()) => {
             note_stage_mutation();
             cap_log(
+                LogType::ClicksAndScrolls,
                 "INPUT",
                 "ok",
                 &format!(
@@ -140,6 +142,7 @@ pub fn portal_input_click(
         }
         Err(e) => {
             cap_log(
+                LogType::ClicksAndScrolls.failed(),
                 "INPUT",
                 "fail",
                 &format!("click={edge} button={button} pos={pos} err={e}"),
@@ -221,7 +224,7 @@ pub(super) fn publish_eis_ready(eis: &EisInput) {
     EIS_CONNECTING.store(false, Ordering::SeqCst);
     EIS_WAIT_EXHAUSTED.store(false, Ordering::SeqCst);
     *EIS_FAILURE.lock() = None;
-    cap_log("INPUT", "ok", "backend=eis");
+    cap_log(LogType::SentInput, "INPUT", "ok", "backend=eis");
 }
 
 /// Where a click should re-frame the pointer.

@@ -1,6 +1,7 @@
 //! Portal session tokens helpers.
 
 use super::*;
+use sqyre_domain::LogType;
 
 pub(super) fn restore_tokens_on_disk() -> Vec<String> {
     read_restore_token_at(&restore_token_path())
@@ -15,7 +16,12 @@ pub(super) fn clear_restore_tokens() {
 /// Best-effort: drop persist entries keyed by restore token and `com.sqyre.app`.
 pub(super) fn wipe_portal_permission_store(tokens: &[String]) {
     let Ok(conn) = zbus::blocking::Connection::session() else {
-        cap_log("PORTAL", "revoke", "permission-store: no session bus");
+        cap_log(
+            LogType::DesktopPortal.failed(),
+            "PORTAL",
+            "revoke",
+            "permission-store: no session bus",
+        );
         return;
     };
     let Ok(proxy) = zbus::blocking::Proxy::new(
@@ -24,7 +30,12 @@ pub(super) fn wipe_portal_permission_store(tokens: &[String]) {
         "/org/freedesktop/impl/portal/PermissionStore",
         "org.freedesktop.impl.portal.PermissionStore",
     ) else {
-        cap_log("PORTAL", "revoke", "permission-store: proxy failed");
+        cap_log(
+            LogType::DesktopPortal.failed(),
+            "PORTAL",
+            "revoke",
+            "permission-store: proxy failed",
+        );
         return;
     };
     const TABLES: &[&str] = &["remote-desktop", "screencast"];
@@ -69,15 +80,20 @@ pub(super) fn write_restore_token_at(path: &std::path::Path, token: Option<&str>
                 let _ = std::fs::create_dir_all(parent);
             }
             if let Err(e) = std::fs::write(path, token) {
-                cap_log("PORTAL", "token", &format!("save failed: {e}"));
+                cap_log(
+                    LogType::DesktopPortal.failed(),
+                    "PORTAL",
+                    "token",
+                    &format!("save failed: {e}"),
+                );
             } else {
-                cap_log("PORTAL", "token", "saved");
+                cap_log(LogType::DesktopPortal, "PORTAL", "token", "saved");
             }
         }
         None => {
             if path.exists() {
                 let _ = std::fs::remove_file(path);
-                cap_log("PORTAL", "token", "cleared");
+                cap_log(LogType::DesktopPortal, "PORTAL", "token", "cleared");
             }
         }
     }

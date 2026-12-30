@@ -8,6 +8,7 @@ use crate::window_match::titles_equal;
 use crate::AutomationError;
 use crate::{window_matches_process, CaptureError, WindowInfo};
 use parking_lot::Mutex;
+use sqyre_domain::LogType;
 use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::OwnedObjectPath;
 
@@ -55,6 +56,7 @@ pub(crate) fn list_windows() -> Result<Vec<WindowInfo>, CaptureError> {
         out.extend(app);
     }
     sqyre_ports::diag::cap_log(
+        LogType::OpenWindows,
         "FOCUS",
         if out.is_empty() { "atspi" } else { "ok" },
         &format!("atspi root_children={root_n} windows={}", out.len()),
@@ -226,10 +228,13 @@ fn log_empty_walk(conn: &Connection, kids: &[AtspiRef]) {
             .unwrap_or_else(|e| format!("err:{e}"));
         let name = name_of(conn, app).unwrap_or_else(|e| format!("err:{e}"));
         let frames = children(conn, app).map(|c| c.len()).unwrap_or(0);
-        sqyre_ports::diag::note(&format!(
-            "atspi: empty walk[{i}] dest={} role={role} name={name:?} frames={frames}",
-            app.dest
-        ));
+        sqyre_ports::diag::note(
+            LogType::OpenWindows,
+            &format!(
+                "atspi: empty walk[{i}] dest={} role={role} name={name:?} frames={frames}",
+                app.dest
+            ),
+        );
     }
 }
 
@@ -375,7 +380,10 @@ fn enable_toolkit_a11y(session: &Connection) {
         return;
     }
     if let Err(e) = status.set_property("IsEnabled", true) {
-        sqyre_ports::diag::note(&format!("atspi: enable IsEnabled: {e}"));
+        sqyre_ports::diag::note(
+            LogType::OpenWindows.failed(),
+            &format!("atspi: enable IsEnabled: {e}"),
+        );
     }
 }
 
@@ -390,7 +398,10 @@ fn register_event_listener(conn: &Connection) {
         "object:children-changed",
     ] {
         if let Err(e) = proxy.call::<_, _, ()>("RegisterEvent", &ev) {
-            sqyre_ports::diag::note(&format!("atspi: RegisterEvent {ev}: {e}"));
+            sqyre_ports::diag::note(
+                LogType::OpenWindows.failed(),
+                &format!("atspi: RegisterEvent {ev}: {e}"),
+            );
         }
     }
 }

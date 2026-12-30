@@ -1,6 +1,7 @@
 //! Backups from Settings → Data (`settings-preferences.md`, Backups):
 //! making them, on a schedule or now, and putting one back.
 
+use sqyre_domain::LogType;
 use std::path::{Path as FilePath, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -259,7 +260,7 @@ impl BackupState {
         let mut problems = core.report.problems.lock();
         problems.retain_not_at(&tools_scope());
         if let Some(problem) = problem {
-            sqyre_ports::diag::note(&problem);
+            sqyre_ports::diag::note(LogType::Application.failed(), &problem);
             problems.error(tools_scope(), problem);
         }
         asks
@@ -289,7 +290,7 @@ impl BackupState {
         let restored = opened.backup.restore(mode);
         if let Err(error) = &restored {
             let problem = format!("Nothing was restored: {error}");
-            sqyre_ports::diag::note(&problem);
+            sqyre_ports::diag::note(LogType::Application.failed(), &problem);
             report.error(tools_scope(), problem);
         }
         restored.is_ok()

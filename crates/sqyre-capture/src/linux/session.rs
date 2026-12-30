@@ -1,5 +1,6 @@
 //! Linux session / desktop environment detection for backend selection and probes.
 
+use sqyre_domain::LogType;
 use sqyre_ports::diag::event_log;
 
 use crate::LinuxSessionKind;
@@ -101,6 +102,7 @@ impl LinuxSessionInfo {
     /// Emit a stable log line for agents (`SQYRE_SESSION=…`).
     pub fn log_session(&self) {
         event_log(
+            LogType::DesktopSession,
             "SQYRE_SESSION",
             &[
                 ("type", self.session_kind.as_str()),

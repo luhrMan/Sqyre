@@ -15,6 +15,7 @@ use sqyre_android::{
     bridge, enter_screenshot_capture, frames, prefer_screenshot, screenshots_keep_up, AndroidError,
     Frame, LaunchableApp, Projection,
 };
+use sqyre_domain::LogType;
 use sqyre_ports::{DesktopRect, HeldSpan};
 use std::time::Duration;
 
@@ -107,13 +108,17 @@ impl OsCapturer {
 /// recording.
 pub(crate) fn pace(closest: Option<Duration>) -> HeldSpan {
     let supported = bridge::screenshot_supported().unwrap_or_else(|e| {
-        sqyre_ports::diag::note(&format!("cap: screenshot support unknown: {e}"));
+        sqyre_ports::diag::note(
+            LogType::ScreenCapture.failed(),
+            &format!("cap: screenshot support unknown: {e}"),
+        );
         false
     });
     let shots = supported && screenshots_keep_up(closest);
-    sqyre_ports::diag::note(&format!(
-        "cap: run paced shots={shots} supported={supported} closest={closest:?}"
-    ));
+    sqyre_ports::diag::note(
+        LogType::ScreenCapture,
+        &format!("cap: run paced shots={shots} supported={supported} closest={closest:?}"),
+    );
     if !shots {
         return HeldSpan::none();
     }
@@ -163,11 +168,14 @@ fn latest_frame() -> Result<(u64, Frame), CaptureError> {
         "cap:latest:err"
     });
     if t.elapsed() > Duration::from_millis(400) {
-        sqyre_ports::diag::note(&format!(
-            "cap: latest slow elapsed={}ms ok={}",
-            t.elapsed().as_millis(),
-            r.is_ok()
-        ));
+        sqyre_ports::diag::note(
+            LogType::ScreenCapture.failed_if(r.is_err()),
+            &format!(
+                "cap: latest slow elapsed={}ms ok={}",
+                t.elapsed().as_millis(),
+                r.is_ok()
+            ),
+        );
     }
     r
 }
@@ -184,11 +192,14 @@ fn fresh_frame() -> Result<(u64, Frame), CaptureError> {
         "cap:fresh:err"
     });
     if t.elapsed() > Duration::from_millis(400) {
-        sqyre_ports::diag::note(&format!(
-            "cap: fresh slow elapsed={}ms ok={}",
-            t.elapsed().as_millis(),
-            r.is_ok()
-        ));
+        sqyre_ports::diag::note(
+            LogType::ScreenCapture.failed_if(r.is_err()),
+            &format!(
+                "cap: fresh slow elapsed={}ms ok={}",
+                t.elapsed().as_millis(),
+                r.is_ok()
+            ),
+        );
     }
     r
 }
@@ -299,7 +310,10 @@ pub fn process_icon(process_path: &str) -> Option<ProcessIcon> {
             rgba: i.rgba,
         }),
         Err(e) => {
-            sqyre_ports::diag::note(&format!("app icon {package}: {e}"));
+            sqyre_ports::diag::note(
+                LogType::OpenWindows.failed(),
+                &format!("app icon {package}: {e}"),
+            );
             None
         }
     }

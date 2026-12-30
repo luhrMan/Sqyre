@@ -3,6 +3,7 @@
 use super::layer_surface::{attach_transparent, output_desktop_rect, GrabAccum, LayerShellConn};
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_surface};
 use wayland_protocols_wlr::layer_shell::v1::client::zwlr_layer_surface_v1;
@@ -29,7 +30,12 @@ impl LayerSelectionGrab {
                 "no wl_seat for layer-shell grab".into(),
             ));
         }
-        cap_log("GRAB", "open", "backend=wayland-layer-shell");
+        cap_log(
+            LogType::DesktopMarks,
+            "GRAB",
+            "open",
+            "backend=wayland-layer-shell",
+        );
         Ok(Self {
             conn,
             surface: None,

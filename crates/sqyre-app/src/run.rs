@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests;
 
+use sqyre_domain::LogType;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -152,10 +153,13 @@ impl RunState {
     fn fired_while_running(&mut self, core: &Core, name: EntityName<kind::Macro>, own: bool) {
         let runtime = &core.settings.value.runtime;
         let policy = runtime.hotkey_while_running.effective();
-        sqyre_ports::diag::note(&format!(
-            "hotkeys: {} fired while running own={own} policy={policy:?}",
-            name.as_str()
-        ));
+        sqyre_ports::diag::note(
+            LogType::Hotkeys,
+            &format!(
+                "hotkeys: {} fired while running own={own} policy={policy:?}",
+                name.as_str()
+            ),
+        );
         if !own {
             return;
         }

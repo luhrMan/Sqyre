@@ -2,6 +2,7 @@
 
 use crate::{CapStatus, Capability, CapabilityResult, ProbeOptions, SessionReport};
 use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::LogType;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -74,7 +75,12 @@ fn probe_screencast(
 
     // capture.open already negotiated ScreenCast + PipeWire — do not open a second session.
     if screencast_verified_via_capture(caps) {
-        cap_log("PORTAL", "ok", "interface=ScreenCast via=capture.open");
+        cap_log(
+            LogType::PermissionChecks,
+            "PORTAL",
+            "ok",
+            "interface=ScreenCast via=capture.open",
+        );
         return CapabilityResult::ok_on("portal");
     }
 
@@ -121,11 +127,21 @@ fn probe_screencast(
 
     match result {
         Ok(()) => {
-            cap_log("PORTAL", "ok", "interface=ScreenCast");
+            cap_log(
+                LogType::PermissionChecks,
+                "PORTAL",
+                "ok",
+                "interface=ScreenCast",
+            );
             CapabilityResult::ok_on("portal")
         }
         Err(ashpd::Error::Portal(_)) | Err(ashpd::Error::Response(_)) => {
-            cap_log("PORTAL", "denied", "interface=ScreenCast");
+            cap_log(
+                LogType::PermissionChecks.failed(),
+                "PORTAL",
+                "denied",
+                "interface=ScreenCast",
+            );
             CapabilityResult::fail("portal ScreenCast denied or unavailable")
         }
         Err(e) => CapabilityResult::fail(e.to_string()),
@@ -159,7 +175,12 @@ fn probe_global_shortcuts(session: &SessionReport) -> CapabilityResult {
 
     match result {
         Ok(_proxy) => {
-            cap_log("PORTAL", "ok", "interface=GlobalShortcuts");
+            cap_log(
+                LogType::PermissionChecks,
+                "PORTAL",
+                "ok",
+                "interface=GlobalShortcuts",
+            );
             CapabilityResult::ok_on("portal")
         }
         Err(e) => CapabilityResult::fail(format!("GlobalShortcuts: {e}")),

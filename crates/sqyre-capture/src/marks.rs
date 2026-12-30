@@ -5,6 +5,7 @@
 //! which rectangles to show.
 
 use crate::CaptureError;
+use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::outline_geometry::{edge_placements, MarkFill};
 use sqyre_ports::DesktopRect;
@@ -134,7 +135,12 @@ impl OsMarkSurface {
 
     fn log_failed(&self, what: &str, done: Result<(), CaptureError>) {
         if let Err(e) = done {
-            cap_log("OUTLINE", self.backend(), &format!("{what}: {e}"));
+            cap_log(
+                LogType::DesktopMarks.failed(),
+                "OUTLINE",
+                self.backend(),
+                &format!("{what}: {e}"),
+            );
         }
     }
 

@@ -15,6 +15,7 @@ use crate::host_press::{
     PressAction, PressMachine,
 };
 use crate::hub_fan::{hub_origin, is_hub_satellite_id, satellite_pos, HubFanState};
+use sqyre_domain::LogType;
 use sqyre_domain::MouseButton;
 use sqyre_ports::diag::{event_log, mark_site, note};
 use std::collections::{HashMap, HashSet};
@@ -172,7 +173,10 @@ pub fn sync_dismiss_arm<H: HubFanHost>(host: &mut H) {
         &mut core.last_hub_dismiss_btn1,
         want,
     ) {
-        note(&format!("overlay-{}: hub_fan_dismiss={want} (fan)", H::TAG));
+        note(
+            LogType::OverlayButtons,
+            &format!("overlay-{}: hub_fan_dismiss={want} (fan)", H::TAG),
+        );
     }
 }
 
@@ -253,8 +257,12 @@ pub fn enqueue_click<H: HubFanHost>(host: &H, id: &str, macro_name: &str) {
     let tag = H::TAG;
     let core = host.core();
     mark_site(&format!("overlay-{tag}:click:{id}"));
-    note(&format!("overlay-{tag}: click id={id} macro={macro_name}"));
+    note(
+        LogType::OverlayButtons,
+        &format!("overlay-{tag}: click id={id} macro={macro_name}"),
+    );
     event_log(
+        LogType::OverlayButtons,
         "SQYRE_OVERLAY",
         &[("click", "release"), ("id", id), ("name", macro_name)],
     );
@@ -263,10 +271,15 @@ pub fn enqueue_click<H: HubFanHost>(host: &H, id: &str, macro_name: &str) {
         // Hub expand/collapse is a toggle. Under a slow UI wake, stacked
         // presses invert the fan before the first drain lands — keep one.
         if should_coalesce_hub_click(&q, macro_name) {
-            note(&format!(
-                "overlay-{tag}: coalesce hub toggle (already queued)"
-            ));
-            event_log("SQYRE_OVERLAY", &[("click", "coalesce"), ("id", id)]);
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-{tag}: coalesce hub toggle (already queued)"),
+            );
+            event_log(
+                LogType::OverlayButtons,
+                "SQYRE_OVERLAY",
+                &[("click", "coalesce"), ("id", id)],
+            );
         } else {
             q.push(macro_name.to_string());
         }
@@ -294,11 +307,17 @@ pub fn press_button<H: HubFanHost>(host: &mut H, id: &str) -> OverlayPressKind {
     match kind {
         OverlayPressKind::Disabled => {
             mark_site(&format!("overlay-{tag}:press-disabled:{id}"));
-            note(&format!("overlay-{tag}: press-disabled id={id}"));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-{tag}: press-disabled id={id}"),
+            );
         }
         OverlayPressKind::IgnoreBusy => {
             mark_site(&format!("overlay-{tag}:press-busy:{id}"));
-            note(&format!("overlay-{tag}: press-busy-ignore id={id}"));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-{tag}: press-busy-ignore id={id}"),
+            );
         }
         OverlayPressKind::Stop | OverlayPressKind::Fire => {}
     }
@@ -313,14 +332,20 @@ pub fn release_button<H: HubFanHost>(host: &mut H, over: Option<&str>) -> Option
     let pressed = host.core().press.armed_id().map(str::to_string);
     let Some((id, action)) = host.core_mut().press.on_release(over) else {
         if let Some(id) = pressed {
-            note(&format!("overlay-{tag}: release-cancel id={id}"));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-{tag}: release-cancel id={id}"),
+            );
         }
         return None;
     };
     match action {
         PressAction::Stop => {
             mark_site(&format!("overlay-{tag}:press-stop:{id}"));
-            note(&format!("overlay-{tag}: press-stop id={id}"));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-{tag}: press-stop id={id}"),
+            );
             (host.core().queues.stop_raiser)();
         }
         PressAction::Fire => {
@@ -361,9 +386,10 @@ pub fn hub_fan_press_at<H: HubFanHost>(host: &H, x: i32, y: i32) -> bool {
         return false;
     }
     let tag = H::TAG;
-    note(&format!(
-        "overlay-{tag}: hub fan dismiss (outside) at {x},{y}"
-    ));
+    note(
+        LogType::OverlayButtons,
+        &format!("overlay-{tag}: hub fan dismiss (outside) at {x},{y}"),
+    );
     mark_site(&format!("overlay-{tag}:hub-dismiss=outside"));
     let dismiss = crate::HUB_DISMISS_TOKEN;
     enqueue_click(host, dismiss, dismiss);

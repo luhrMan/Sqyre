@@ -1,6 +1,7 @@
 //! Relocate-mode drag and the Wayland click-absorb shield for the X11 overlay host.
 
 use super::*;
+use sqyre_domain::LogType;
 
 /// The shared [`RelocateDrag`] plus X11-only coalescing state.
 pub(super) struct DragState {
@@ -90,16 +91,22 @@ pub(super) fn set_relocate_mode(state: &mut HostState, enabled: bool) {
         if raise && n > 0 {
             visibility::raise_all_hits(state);
         }
-        note(&format!(
-            "overlay-x11: relocate_mode=true shown={n} newly_mapped={newly} keep_above={raise}"
-        ));
+        note(
+            LogType::OverlayMoving,
+            &format!(
+                "overlay-x11: relocate_mode=true shown={n} newly_mapped={newly} keep_above={raise}"
+            ),
+        );
         sync_relocate_shield(state);
     } else {
         state.relocate_keep_above = false;
         // Leaving the Overlay editor — restore image/focus gate map state.
         visibility::apply_gate_visibility(state);
         sync_relocate_shield(state);
-        note("overlay-x11: relocate_mode=false gate-restored");
+        note(
+            LogType::OverlayMoving,
+            "overlay-x11: relocate_mode=false gate-restored",
+        );
     }
     // SAFETY: HostState display invariant.
     unsafe {
@@ -112,10 +119,13 @@ pub(super) fn cancel_drag(state: &mut HostState) {
         return;
     };
     let id = ds.id().to_string();
-    note(&format!(
-        "overlay-x11: relocate-cancel id={id} motions={} face_cfg={}",
-        ds.motion_n, ds.face_cfg_n
-    ));
+    note(
+        LogType::OverlayMoving,
+        &format!(
+            "overlay-x11: relocate-cancel id={id} motions={} face_cfg={}",
+            ds.motion_n, ds.face_cfg_n
+        ),
+    );
     mark_site(&format!("overlay-x11:relocate-cancel:{id}"));
     if ds.drag.cancel(&mut state.core).is_some() {
         place_button_windows(state, &id);
@@ -130,16 +140,22 @@ pub(super) fn commit_drag(state: &mut HostState) {
     // Face already tracks the pointer (coalesced); park hit and restore ShapeInput.
     place_button_windows(state, &id);
     match ds.drag.commit(&state.core) {
-        None => note(&format!(
-            "overlay-x11: relocate-noop id={id} motions={} face_cfg={}",
-            ds.motion_n, ds.face_cfg_n
-        )),
+        None => note(
+            LogType::OverlayMoving,
+            &format!(
+                "overlay-x11: relocate-noop id={id} motions={} face_cfg={}",
+                ds.motion_n, ds.face_cfg_n
+            ),
+        ),
         Some(mv) => {
             mark_site(&format!("overlay-x11:move:{}", mv.id));
-            note(&format!(
-                "overlay-x11: relocate id={} -> {},{} motions={} face_cfg={} (coalesced-face)",
-                mv.id, mv.x, mv.y, ds.motion_n, ds.face_cfg_n
-            ));
+            note(
+                LogType::OverlayMoving,
+                &format!(
+                    "overlay-x11: relocate id={} -> {},{} motions={} face_cfg={} (coalesced-face)",
+                    mv.id, mv.x, mv.y, ds.motion_n, ds.face_cfg_n
+                ),
+            );
         }
     }
 }
@@ -192,9 +208,10 @@ pub(super) fn relocate_drag_to(state: &mut HostState, root_x: i32, root_y: i32) 
         })
         .unwrap_or(0);
     if motion_n == 1 || motion_n == 10 || motion_n == 50 {
-        note(&format!(
-            "overlay-x11: relocate-motion id={id} n={motion_n} -> {nx},{ny} (coalesce)"
-        ));
+        note(
+            LogType::OverlayMoving,
+            &format!("overlay-x11: relocate-motion id={id} n={motion_n} -> {nx},{ny} (coalesce)"),
+        );
     }
     if motion_n == 1 || motion_n.is_multiple_of(15) {
         if let Some(wake) = &state.core.wake {
@@ -296,7 +313,10 @@ pub(super) fn note_relocate_portal_skip_once() {
     if LOGGED.swap(true, Ordering::Relaxed) {
         return;
     }
-    note("overlay-x11: relocate-portal-skip (unaligned; prefer X11/desktop)");
+    note(
+        LogType::OverlayMoving,
+        "overlay-x11: relocate-portal-skip (unaligned; prefer X11/desktop)",
+    );
 }
 
 /// Mapped button whose viewport contains root `(x, y)` (for poll-hit relocate).
@@ -341,10 +361,13 @@ pub(super) fn begin_relocate_drag(
         }
         x_flush(state.display.as_ptr());
     }
-    note(&format!(
-        "overlay-x11: relocate-press id={id} ({via} coalesced-face) evdev_btn={}",
-        state.core.left_down()
-    ));
+    note(
+        LogType::OverlayMoving,
+        &format!(
+            "overlay-x11: relocate-press id={id} ({via} coalesced-face) evdev_btn={}",
+            state.core.left_down()
+        ),
+    );
     mark_site(&format!("overlay-x11:relocate-press:{id}"));
     state.drag = Some(DragState {
         drag,
@@ -414,7 +437,10 @@ pub(super) fn destroy_relocate_shield(state: &mut HostState) {
         }
         x_flush(state.display.as_ptr());
     }
-    note("overlay-x11: relocate-shield destroyed");
+    note(
+        LogType::OverlayMoving,
+        "overlay-x11: relocate-shield destroyed",
+    );
 }
 
 /// Map / reshape the Wayland click-absorb shield while relocate mode is on.
@@ -473,7 +499,10 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
             }
         };
         let Some((win, colormap, argb)) = created else {
-            note("overlay-x11: relocate-shield create failed");
+            note(
+                LogType::OverlayMoving.failed(),
+                "overlay-x11: relocate-shield create failed",
+            );
             return;
         };
         state.shield = Some(RelocateShield {
@@ -486,10 +515,13 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
             mapped: false,
             shape_sig: Vec::new(),
         });
-        note(&format!(
-            "overlay-x11: relocate-shield created {}x{}+{}+{} class=InputOutput argb={argb}",
-            bw, bh, bx, by
-        ));
+        note(
+            LogType::OverlayMoving,
+            &format!(
+                "overlay-x11: relocate-shield created {}x{}+{}+{} class=InputOutput argb={argb}",
+                bw, bh, bx, by
+            ),
+        );
     }
 
     let Some(shield) = state.shield.as_mut() else {
@@ -557,9 +589,12 @@ pub(super) fn sync_relocate_shield(state: &mut HostState) {
     }
     if first_map {
         shield.mapped = true;
-        note(&format!(
-            "overlay-x11: relocate-shield mapped buttons={}",
-            shield.shape_sig.len()
-        ));
+        note(
+            LogType::OverlayMoving,
+            &format!(
+                "overlay-x11: relocate-shield mapped buttons={}",
+                shield.shape_sig.len()
+            ),
+        );
     }
 }

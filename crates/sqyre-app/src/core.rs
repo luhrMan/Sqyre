@@ -1,6 +1,7 @@
 //! What every area shares: the library and what derives from it. Nothing a
 //! page selects, types, filters or opens belongs here.
 
+use sqyre_domain::LogType;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::hash::Hash;
 use std::sync::Arc;
@@ -439,10 +440,14 @@ impl SettingsFile {
         let written = settings.save(&self.0.data_dir);
         let took = format!("{:.1}", started.elapsed().as_secs_f64() * 1000.0);
         let saved = if written.is_ok() { "yes" } else { "no" };
-        sqyre_ports::diag::event_log("SQYRE_SETTINGS", &[("saved", saved), ("ms", &took)]);
+        sqyre_ports::diag::event_log(
+            LogType::Application.failed_if(written.is_err()),
+            "SQYRE_SETTINGS",
+            &[("saved", saved), ("ms", &took)],
+        );
         if let Err(error) = written {
             let problem = format!("Failed to save settings: {error}");
-            sqyre_ports::diag::note(&problem);
+            sqyre_ports::diag::note(LogType::Application.failed(), &problem);
             *self.0.failed.lock() = Some(problem);
         }
     }

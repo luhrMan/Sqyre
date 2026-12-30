@@ -1,7 +1,7 @@
 //! The diag façade: best-effort native diagnostics.
 //!
-//! [`note`] writes a line to stderr, and to [`DIAG_LOG_FILE`] when disk
-//! logging is on. [`mark_site`] records the last code site before a hard
+//! [`note`] writes a line to stderr, unless its type is hidden there, and to
+//! [`DIAG_LOG_FILE`] when disk logging is on. [`mark_site`] records the last code site before a hard
 //! abort in [`LAST_SITE_FILE`], so it survives a crash the panic hook never
 //! sees. Nothing is written to disk until the app names the log folder
 //! ([`set_log_dir`]).
@@ -11,10 +11,11 @@
 //! Its state is plain data in statics: a process has one log folder.
 
 use parking_lot::Mutex;
+pub use sqyre_domain::{LogTag, LogType};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The one-line file holding the last code site marked.
@@ -33,6 +34,9 @@ static LOG_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 static LAST_SITE: Mutex<Option<String>> = Mutex::new(None);
 /// `None` follows `SQYRE_DIAG`; `Some` overrides it.
 static DISK_OVERRIDE: Mutex<Option<bool>> = Mutex::new(None);
+/// The types stderr leaves out, a bit for each.
+static HIDDEN: AtomicU32 = AtomicU32::new(0);
+const _: () = assert!(LogType::ALL.len() <= u32::BITS as usize);
 static PROCESS_EXITING: AtomicBool = AtomicBool::new(false);
 
 /// The folder diag files go to; `None` writes none. The app calls it once at
@@ -83,6 +87,29 @@ pub fn set_disk_logging(enabled: Option<bool>) {
 pub fn disk_logging_enabled() -> bool {
     let forced = *DISK_OVERRIDE.lock();
     forced.unwrap_or_else(crate::env::diag_files_requested)
+}
+
+/// Leave the lines of the types that `shows` refuses out of stderr. Until
+/// this is called every type shows there. Failures always do, and the disk
+/// log takes every line.
+pub fn show_on_stderr(shows: impl Fn(LogType) -> bool) {
+    let hidden = LogType::ALL.iter().filter(|log_type| !shows(**log_type));
+    let bits = hidden.fold(0, |bits, log_type| bits | bit(*log_type));
+    HIDDEN.store(bits, Ordering::Relaxed);
+}
+
+fn bit(log_type: LogType) -> u32 {
+    1 << log_type as u32
+}
+
+fn on_stderr(tag: LogTag) -> bool {
+    tag.failed || HIDDEN.load(Ordering::Relaxed) & bit(tag.log_type) == 0
+}
+
+/// Whether a line with this tag goes anywhere, for lines that cost
+/// something to gather.
+pub fn is_logged(tag: impl Into<LogTag>) -> bool {
+    on_stderr(tag.into()) || disk_logging_enabled()
 }
 
 /// Mark that the process is quitting, so teardown can skip blocking joins.
@@ -139,11 +166,13 @@ pub fn read_last_site() -> Option<String> {
     (!line.is_empty()).then(|| line.to_string())
 }
 
-/// A diagnostic line on stderr, and in [`DIAG_LOG_FILE`] when disk logging
-/// is on.
-pub fn note(message: &str) {
+/// A diagnostic line on stderr, unless its type is hidden there, and in
+/// [`DIAG_LOG_FILE`] when disk logging is on.
+pub fn note(tag: impl Into<LogTag>, message: &str) {
     let line = format!("{} {message}", stamp());
-    eprintln!("sqyre: {line}");
+    if on_stderr(tag.into()) {
+        eprintln!("sqyre: {line}");
+    }
     if disk_logging_enabled() {
         if let Some(dir) = log_dir() {
             write_file(&dir.join(DIAG_LOG_FILE), &line, true);
@@ -152,18 +181,18 @@ pub fn note(message: &str) {
 }
 
 /// A stable `prefix key=value …` line.
-pub fn event_log(prefix: &str, fields: &[(&str, &str)]) {
+pub fn event_log(tag: impl Into<LogTag>, prefix: &str, fields: &[(&str, &str)]) {
     let pairs: Vec<String> = fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
-    note(&format!("{prefix} {}", pairs.join(" ")));
+    note(tag, &format!("{prefix} {}", pairs.join(" ")));
 }
 
 /// A `SQYRE_{category}={status} detail` line.
-pub fn cap_log(category: &str, status: &str, detail: &str) {
+pub fn cap_log(tag: impl Into<LogTag>, category: &str, status: &str, detail: &str) {
     let head = format!("SQYRE_{category}={status}");
     if detail.is_empty() {
-        note(&head);
+        note(tag, &head);
     } else {
-        note(&format!("{head} {detail}"));
+        note(tag, &format!("{head} {detail}"));
     }
 }
 

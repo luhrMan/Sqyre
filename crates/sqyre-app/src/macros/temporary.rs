@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests;
 
+use sqyre_domain::LogType;
 use std::collections::HashSet;
 
 use sqyre_domain::{
@@ -160,7 +161,10 @@ pub(crate) fn clear_unused(data: &mut LibraryData, settings: &Settings) {
         })
     });
     if let Err(error) = cleared {
-        sqyre_ports::diag::note(&format!("temporary: could not clear unused: {error}"));
+        sqyre_ports::diag::note(
+            LogType::Application.failed(),
+            &format!("temporary: could not clear unused: {error}"),
+        );
     }
 }
 

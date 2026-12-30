@@ -1,6 +1,7 @@
 //! Focus-scoped click-through: hover and clicks polled while hit ShapeInput is empty.
 
 use super::*;
+use sqyre_domain::LogType;
 
 pub(super) struct PassthroughHover {
     pub(super) id: String,
@@ -16,13 +17,20 @@ pub(super) fn set_click_through(state: &mut HostState, click_through: bool) {
     state.click_through = click_through;
     state.follow_pointer();
     let mode = if click_through { "on" } else { "off" };
-    note(&format!("overlay-x11: click-through={mode}"));
+    note(
+        LogType::OverlayButtons,
+        &format!("overlay-x11: click-through={mode}"),
+    );
     mark_site(if click_through {
         "overlay-x11:click-through:on"
     } else {
         "overlay-x11:click-through:off"
     });
-    event_log("SQYRE_OVERLAY", &[("click_through", mode)]);
+    event_log(
+        LogType::OverlayButtons,
+        "SQYRE_OVERLAY",
+        &[("click_through", mode)],
+    );
     // Pointer still on a disk when leaving click-through — ShapeInput restore
     // does not synthesize Enter, so remember which id to resume as X-event hover.
     let resume_hover = if !click_through {
@@ -111,9 +119,10 @@ pub(super) fn resume_x_hover_after_click_through(state: &mut HostState, id: &str
     if !state.core.relocate {
         show_tip_for(state, id);
     }
-    note(&format!(
-        "overlay-x11: resume-hover after click-through id={id}"
-    ));
+    note(
+        LogType::OverlayButtons,
+        &format!("overlay-x11: resume-hover after click-through id={id}"),
+    );
 }
 
 /// One diag line per click-through session when Enter/Leave is ignored.
@@ -123,8 +132,15 @@ pub(super) fn note_click_through_crossing_ignored() {
     if CLICK_THROUGH_CROSSING_NOTED.swap(true, Ordering::Relaxed) {
         return;
     }
-    note("overlay-x11: ignore crossing while click-through");
-    event_log("SQYRE_OVERLAY", &[("crossing", "ignored_click_through")]);
+    note(
+        LogType::OverlayButtons,
+        "overlay-x11: ignore crossing while click-through",
+    );
+    event_log(
+        LogType::OverlayButtons,
+        "SQYRE_OVERLAY",
+        &[("crossing", "ignored_click_through")],
+    );
 }
 
 /// Keep X-event hover as polled hover when click-through engages mid-hover.
@@ -229,10 +245,12 @@ pub(super) fn update_portal_alignment(
     };
     if aligned != state.portal_aligned {
         state.portal_aligned = aligned;
-        note(&format!(
-            "overlay-x11: portal-aligned={aligned} x11={x},{y} portal={px},{py}"
-        ));
+        note(
+            LogType::OverlayButtons,
+            &format!("overlay-x11: portal-aligned={aligned} x11={x},{y} portal={px},{py}"),
+        );
         event_log(
+            LogType::OverlayButtons,
             "SQYRE_OVERLAY",
             &[("portal_aligned", if aligned { "yes" } else { "no" })],
         );
@@ -268,7 +286,7 @@ pub(super) fn note_passthrough_sample_once(x11: Option<RootPointer>, portal: Opt
         }
         (None, None) => "overlay-x11: passthrough sample unavailable".to_string(),
     };
-    note(&msg);
+    note(LogType::OverlayButtons, &msg);
 }
 
 /// True when `next` differs from a previous sample. The first sample is not motion.
@@ -399,22 +417,27 @@ pub(super) fn poll_passthrough_pointer(
         != id.as_deref();
     if hover_changed {
         if let Some(id) = id.as_deref() {
-            note(&format!(
-                "overlay-x11: passthrough-hover id={id} at {x},{y}"
-            ));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-x11: passthrough-hover id={id} at {x},{y}"),
+            );
         }
     }
     sync_passthrough_hover(state, id.as_deref());
     // Right-click before left so a chorded press opens the menu instead of firing.
     if btn3 && !was_btn3 {
         if let Some(id) = id.as_ref() {
-            note(&format!(
-                "overlay-x11: passthrough-context id={id} at {x},{y}"
-            ));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-x11: passthrough-context id={id} at {x},{y}"),
+            );
             mark_site(&format!("overlay:passthrough-context:{id}"));
             open_overlay_context_menu(state, id, x, y);
         } else {
-            note(&format!("overlay-x11: passthrough-context miss at {x},{y}"));
+            note(
+                LogType::OverlayButtons,
+                &format!("overlay-x11: passthrough-context miss at {x},{y}"),
+            );
         }
         return;
     }

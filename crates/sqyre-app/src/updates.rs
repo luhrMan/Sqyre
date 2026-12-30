@@ -1,6 +1,7 @@
 //! Updates (`settings-preferences.md`, Updates): looking for a newer
 //! release, installing it, and starting it in this one's place.
 
+use sqyre_domain::LogType;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -199,7 +200,7 @@ impl UpdateState {
         let jobs = core.platform.jobs.clone();
         let failed = |what: &str, cause: Option<BackendCause>| {
             let problem = format!("{what}: {}", why(cause));
-            sqyre_ports::diag::note(&problem);
+            sqyre_ports::diag::note(LogType::Application.failed(), &problem);
             Step::Failed(problem)
         };
         self.step = match &self.step {

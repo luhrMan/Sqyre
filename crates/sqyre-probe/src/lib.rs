@@ -19,6 +19,7 @@ mod window_list;
 use serde::Serialize;
 use sqyre_capture::LinuxSessionKind;
 use sqyre_ports::diag::event_log;
+use sqyre_ports::diag::LogType;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use web_time::Instant as WebInstant;
@@ -260,6 +261,7 @@ pub fn run_probe(opts: &ProbeOptions) -> ProbeReport {
 
     let elapsed = started.elapsed().as_millis();
     event_log(
+        LogType::PermissionChecks,
         "SQYRE_PROBE",
         &[("parity_tier", &parity_tier), ("ms", &elapsed.to_string())],
     );
@@ -383,6 +385,7 @@ impl SessionReport {
         #[cfg(not(target_os = "linux"))]
         {
             event_log(
+                LogType::PermissionChecks,
                 "SQYRE_SESSION",
                 &[
                     ("type", self.kind.as_str()),

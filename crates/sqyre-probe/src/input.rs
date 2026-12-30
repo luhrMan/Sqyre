@@ -2,6 +2,7 @@
 
 use crate::{timed, Capability, CapabilityResult, SessionReport};
 use sqyre_ports::diag::cap_log;
+use sqyre_ports::diag::LogType;
 use std::collections::BTreeMap;
 
 pub(crate) fn probe_input(
@@ -25,22 +26,37 @@ pub(crate) fn probe_input(
                     // precede the EIS device resume. Wait out that handshake.
                     return match portal.ensure() {
                         Ok(()) => {
-                            cap_log("INPUT", "ok", "backend=eis");
+                            cap_log(LogType::PermissionChecks, "INPUT", "ok", "backend=eis");
                             CapabilityResult::ok_on("eis")
                         }
                         Err(e) => {
-                            cap_log("INPUT", "fail", "reason=eis_not_ready");
+                            cap_log(
+                                LogType::PermissionChecks.failed(),
+                                "INPUT",
+                                "fail",
+                                "reason=eis_not_ready",
+                            );
                             CapabilityResult::fail(e.to_string())
                         }
                     };
                 }
                 if sqyre_capture::portal_screencast_granted() {
-                    cap_log("INPUT", "fail", "reason=no_remote_interaction");
+                    cap_log(
+                        LogType::PermissionChecks.failed(),
+                        "INPUT",
+                        "fail",
+                        "reason=no_remote_interaction",
+                    );
                     CapabilityResult::fail(String::from(
                         "enable Allow Remote Interaction in the screen share dialog",
                     ))
                 } else {
-                    cap_log("INPUT", "fail", "reason=portal_input_not_granted");
+                    cap_log(
+                        LogType::PermissionChecks.failed(),
+                        "INPUT",
+                        "fail",
+                        "reason=portal_input_not_granted",
+                    );
                     CapabilityResult::fail(String::from(
                         "grant screen share with Allow Remote Interaction so mouse playback works",
                     ))
@@ -83,11 +99,21 @@ pub(crate) fn probe_input(
             match opened {
                 None => CapabilityResult::skip("desktop sessions only"),
                 Some(Ok(backend)) => {
-                    cap_log("INPUT", "ok", &format!("backend={backend}"));
+                    cap_log(
+                        LogType::PermissionChecks,
+                        "INPUT",
+                        "ok",
+                        &format!("backend={backend}"),
+                    );
                     CapabilityResult::ok_on(backend)
                 }
                 Some(Err(e)) => {
-                    cap_log("INPUT", "fail", &format!("error={e}"));
+                    cap_log(
+                        LogType::PermissionChecks.failed(),
+                        "INPUT",
+                        "fail",
+                        &format!("error={e}"),
+                    );
                     CapabilityResult::fail(e.to_string())
                 }
             }

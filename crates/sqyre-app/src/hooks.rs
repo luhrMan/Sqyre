@@ -29,7 +29,10 @@ pub(crate) struct Hooks {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn report_hooks_error(problems: &Mutex<Problems>, error: &sqyre_hotkeys::HooksError) {
     let message = format!("Hotkeys and key recording are off: {}", error.with_causes());
-    sqyre_ports::diag::note(&format!("hooks: {message}"));
+    sqyre_ports::diag::note(
+        sqyre_domain::LogType::Hotkeys.failed(),
+        &format!("hooks: {message}"),
+    );
     problems.lock().error(Path::root(), message);
 }
 
@@ -98,12 +101,15 @@ impl Hooks {
                     report_hooks_error(&problems, &error);
                     end_jobs.wake();
                 }),
-                on_note: Arc::new(|line| sqyre_ports::diag::note(&line)),
+                on_note: Arc::new(|tag, line| sqyre_ports::diag::note(tag, &line)),
             },
         );
         match started {
             Ok(hooks) => {
-                sqyre_ports::diag::note("hooks: global key watch started");
+                sqyre_ports::diag::note(
+                    sqyre_domain::LogType::Hotkeys,
+                    "hooks: global key watch started",
+                );
                 self.os = Some(hooks);
             }
             Err(error) => report_hooks_error(&core.report.problems, &error),
