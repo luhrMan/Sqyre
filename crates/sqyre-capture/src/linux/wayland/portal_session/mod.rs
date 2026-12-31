@@ -4,7 +4,7 @@ use crate::error::CaptureError;
 use crate::linux::wayland::eis::EisInput;
 use crate::AutomationError;
 use parking_lot::Mutex;
-use sqyre_domain::LogType;
+use sqyre_domain::{LogType, APP_ID};
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::DesktopRect;
 use std::os::fd::OwnedFd;
@@ -104,9 +104,6 @@ pub(super) enum PortalHold {
         _session: ashpd::desktop::Session<ashpd::desktop::screencast::Screencast>,
     },
 }
-
-/// Same id as `sqyre-app` (`com.sqyre.app.desktop`). GNOME persist keys off this.
-const PORTAL_APP_ID: &str = "com.sqyre.app";
 
 static FORCE_SCREENCAST_PICKER: AtomicBool = AtomicBool::new(false);
 static SCREENCAST_SESSION_GRANTED: AtomicBool = AtomicBool::new(false);
@@ -247,7 +244,7 @@ fn stream_rect(stream: &ashpd::desktop::screencast::Stream) -> DesktopRect {
     DesktopRect { x, y, w, h }
 }
 enum HostRegister {
-    /// This connection is associated with [`PORTAL_APP_ID`].
+    /// This connection is associated with [`APP_ID`].
     Ready,
     /// Desktop file is not in GIO's cache yet (`App info not found`).
     Retry,
@@ -270,12 +267,12 @@ fn host_register_outcome(err: &str) -> HostRegister {
 }
 
 async fn register_portal_app_once() -> HostRegister {
-    let Ok(app_id) = PORTAL_APP_ID.parse::<ashpd::AppID>() else {
+    let Ok(app_id) = APP_ID.parse::<ashpd::AppID>() else {
         return HostRegister::Stop;
     };
     match ashpd::register_host_app(app_id).await {
         Ok(()) => {
-            cap_log(LogType::DesktopSession, "PORTAL", "appid", PORTAL_APP_ID);
+            cap_log(LogType::DesktopSession, "PORTAL", "appid", APP_ID);
             HostRegister::Ready
         }
         Err(e) => {
@@ -311,7 +308,7 @@ async fn register_portal_app() {
             LogType::DesktopSession,
             "PORTAL",
             "appid",
-            &format!("register skipped: {PORTAL_APP_ID} not in desktop cache"),
+            &format!("register skipped: {APP_ID} not in desktop cache"),
         );
     }
 }
@@ -333,7 +330,7 @@ pub fn register_portal_app_now() {
                         LogType::DesktopSession,
                         "PORTAL",
                         "appid",
-                        &format!("register skipped: {PORTAL_APP_ID} not in desktop cache"),
+                        &format!("register skipped: {APP_ID} not in desktop cache"),
                     );
                     return;
                 }

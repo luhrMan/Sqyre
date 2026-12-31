@@ -1,5 +1,6 @@
 use super::*;
-use crate::{flip_image_buf, rgba_to_rgb_buf, with_search_cache_test_lock};
+use crate::image_util::{flip_image_buf, rgba_to_rgb_buf};
+use crate::search_cache::with_search_cache_test_lock;
 use image::{Rgba, RgbaImage};
 use sqyre_domain::{MaskShape, Percent};
 
@@ -147,7 +148,7 @@ fn a_masked_search_compares_only_what_the_mask_keeps() {
 #[test]
 fn a_mask_that_leaves_nothing_is_an_error_and_one_that_leaves_all_is_none() {
     with_search_cache_test_lock(|| {
-        crate::reset_search_cache_for_testing();
+        crate::search_cache::clear_search_cache();
         let f = fixture();
         let region = SearchRegion::new(f.search.clone(), 0).expect("region");
         let run = |mask: Option<&Mask>, scale_percent| {
@@ -177,7 +178,7 @@ fn a_mask_that_leaves_nothing_is_an_error_and_one_that_leaves_all_is_none() {
         let plain = run(None, 100).expect("searches");
         let all = run(Some(&empty(false)), 100).expect("searches");
         assert_eq!(all.map.scores, plain.map.scores);
-        let prepared = crate::search_cache_stats().prepared;
+        let prepared = crate::search_cache::search_cache_stats().prepared;
         assert_eq!(prepared, 1, "both use the one unmasked icon");
     });
 }

@@ -198,7 +198,7 @@ mod tests {
     fn sqyre_in_front_hides_program_buttons() {
         let btn = spec("g", true);
         let found = HashMap::new();
-        let ours = win(crate::focus_gate::ANDROID_PACKAGE, "Sqyre");
+        let ours = win(sqyre_domain::APP_ID, "Sqyre");
         assert!(shown_buttons(&[btn], Some(&ours), false, true, &found).is_empty());
     }
 
@@ -208,7 +208,7 @@ mod tests {
         btn.program.clear();
         btn.process_path.clear();
         let found = HashMap::new();
-        let ours = win(crate::focus_gate::ANDROID_PACKAGE, "Sqyre");
+        let ours = win(sqyre_domain::APP_ID, "Sqyre");
         assert!(shown_buttons(
             std::slice::from_ref(&btn),
             Some(&ours),
@@ -263,7 +263,7 @@ mod tests {
             ["g"]
         );
         found.insert("g".into(), false);
-        let ours = win(crate::focus_gate::ANDROID_PACKAGE, "Sqyre");
+        let ours = win(sqyre_domain::APP_ID, "Sqyre");
         assert_eq!(
             ids(&shown_buttons(&[btn], Some(&ours), true, false, &found)),
             ["g"]

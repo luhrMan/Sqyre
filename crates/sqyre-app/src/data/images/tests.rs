@@ -36,7 +36,6 @@ fn commit_area(app: &mut SqyreApp, program: ProgramId, name: &str) -> EntityId<k
 /// for the area carries the same image under its grid.
 #[test]
 fn a_search_areas_saved_image_reaches_its_canvases() {
-    use sqyre_ui::ViewCx as _;
     let (mut app, dir) = fixture_app();
     let program_id = commit_program(&mut app, "Game");
     let image_dir = dir.path().join("data/images/SearchAreas/Game");
@@ -80,7 +79,6 @@ fn a_search_areas_saved_image_reaches_its_canvases() {
 #[test]
 fn a_saved_image_shows_in_the_tooltip_of_its_row_and_option() {
     use sqyre_domain::{EntityKind, ProgramEntityKind};
-    use sqyre_ui::ViewCx as _;
     let (mut app, dir) = fixture_app();
     let game = commit_program(&mut app, "Game");
     let areas = dir.path().join("data/images/SearchAreas/Game");

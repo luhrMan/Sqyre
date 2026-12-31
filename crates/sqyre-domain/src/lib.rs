@@ -9,6 +9,7 @@
 extern crate self as sqyre_domain;
 
 mod action;
+mod app_id;
 mod atlas;
 mod bindings;
 mod bounded;
@@ -69,10 +70,11 @@ pub mod __private {
 pub use action::meta::{
     action_type_table, ActionCategory, ActionTypeMeta, DelayClass, ACTION_KIND_COUNT,
 };
+pub use app_id::{APP_ID, BINARY_NAME};
 pub use atlas::{assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasNode, AtlasPos, NavDir};
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};
-pub use color::{normalize_hex_rgb, parse_hex_color, ColorSource, Rgb};
+pub use color::{ColorSource, Rgb};
 pub use coord_ref::{AreaTarget, CoordEntity, CoordRef, EntityRef, Follow, PointTarget};
 pub use count::{Count, CountError};
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};

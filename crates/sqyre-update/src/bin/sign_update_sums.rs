@@ -22,7 +22,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let version = sqyre_update::strip_v(version.trim());
-    let Ok(key_hex) = env::var("SQYRE_UPDATE_SIGNING_KEY") else {
+    let Some(key_hex) = sqyre_update::sign::signing_key_hex() else {
         eprintln!("SQYRE_UPDATE_SIGNING_KEY is not set");
         return ExitCode::from(1);
     };

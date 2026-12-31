@@ -12,13 +12,13 @@ use std::process::{Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
+use super::desktop_entry::APP_ID;
 use super::docker::{self, docker};
 use super::{android, bin_dir, create_dir, tool, BuildError};
 use crate::files::FileContext;
 
 const AVD: &str = "sqyre";
 const SYSTEM_IMAGE: &str = "system-images;android-35;google_apis;x86_64";
-const PACKAGE: &str = "com.sqyre.app";
 const CONTAINER: &str = "sqyre-android-emulator";
 const APK: &str = "bin/sqyre-debug.apk";
 /// The container's Android settings, in the checkout so they outlive it.
@@ -147,7 +147,7 @@ fn ensure_avd(tool: impl Fn(&str) -> Command) -> Result<(), BuildError> {
 /// a window; `SQYRE_EMULATOR_GPU` overrides the choice.
 fn arguments(gpu: bool) -> Vec<String> {
     let default = if gpu { "host" } else { "swangle_indirect" };
-    let gpu = std::env::var("SQYRE_EMULATOR_GPU").unwrap_or_else(|_| default.to_owned());
+    let gpu = crate::env::var("SQYRE_EMULATOR_GPU").unwrap_or_else(|| default.to_owned());
     let fixed = "-no-snapshot-save -no-boot-anim -memory 4096 -cores 4 -no-window -no-audio";
     ["-avd", AVD]
         .into_iter()
@@ -176,7 +176,7 @@ fn start_here(root: &Path) -> Result<(), BuildError> {
     let log = root.join("target/emulator.log");
     let (out, err) = log_file(&log)?;
     let render_node = File::options().read(true).write(true).open(RENDER_NODE);
-    let gpu = std::env::var_os("DISPLAY").is_some() && render_node.is_ok();
+    let gpu = crate::env::var_os("DISPLAY").is_some() && render_node.is_ok();
     spawn(
         Command::new("emulator")
             .args(arguments(gpu))
@@ -203,9 +203,9 @@ fn start_container(root: &Path, headless: bool) -> Result<(), BuildError> {
         None => {}
     }
     // An image the caller names is used as it is.
-    let image = match std::env::var("SQYRE_ANDROID_IMAGE") {
-        Ok(image) => image,
-        Err(_) => {
+    let image = match crate::env::var("SQYRE_ANDROID_IMAGE") {
+        Some(image) => image,
+        None => {
             android::IMAGE.ensure(root)?;
             android::IMAGE.name.to_owned()
         }
@@ -295,7 +295,7 @@ fn display_settings() -> Vec<String> {
     let variable = |names: [&str; 2]| {
         names
             .into_iter()
-            .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+            .find_map(|name| crate::env::var(name).filter(|value| !value.is_empty()))
     };
     let display = variable(["HOST_DISPLAY", "DISPLAY"]).unwrap_or_else(|| ":0".to_owned());
     let mut settings = vec![
@@ -366,12 +366,12 @@ fn install_apk(root: &Path, place: Place) -> Result<(), BuildError> {
             return unusable(format!("adb install failed: {}", why.trim()));
         }
         // Every new container signs debug builds with a new key.
-        println!("The signature changed: installing {PACKAGE} anew, without its data");
-        tool::run(&mut place.adb(["uninstall", PACKAGE]))?;
+        println!("The signature changed: installing {APP_ID} anew, without its data");
+        tool::run(&mut place.adb(["uninstall", APP_ID]))?;
         tool::run(&mut place.adb(["install", "-g", &apk]))?;
     }
     // On a phone, the user turns the accessibility service on in Settings.
-    let service = format!("{PACKAGE}/{PACKAGE}.SqyreAccessibilityService");
+    let service = format!("{APP_ID}/{APP_ID}.SqyreAccessibilityService");
     for (setting, value) in [
         ("enabled_accessibility_services", service.as_str()),
         ("accessibility_enabled", "1"),
@@ -379,9 +379,9 @@ fn install_apk(root: &Path, place: Place) -> Result<(), BuildError> {
         tool::run(&mut place.adb(["shell", "settings", "put", "secure", setting, value]))?;
     }
     wait_for_service(place)?;
-    let activity = format!("{PACKAGE}/.MainActivity");
+    let activity = format!("{APP_ID}/.MainActivity");
     tool::text(&mut place.adb(["shell", "am", "start", "-n", &activity]))?;
-    println!("Installed and opened {PACKAGE}");
+    println!("Installed and opened {APP_ID}");
     Ok(())
 }
 

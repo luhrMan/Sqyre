@@ -14,7 +14,7 @@ use crate::test_support::{
 /// `+rare` brings in included (`action-tree.md`).
 #[test]
 fn image_search_targets_tint_by_filter_inclusion() {
-    use sqyre_ui::{TargetTint, ViewCx as _};
+    use sqyre_ui::TargetTint;
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);

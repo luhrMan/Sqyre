@@ -1491,7 +1491,6 @@ fn form_rows_fit_the_window() {
 #[test]
 fn coordinate_geometries_come_from_the_library() {
     use sqyre_domain::CoordRef;
-    use sqyre_ui::ViewCx as _;
 
     let (app, _dir) = fixture_app();
     let coord: CoordRef<kind::SearchArea> =

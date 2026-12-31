@@ -20,8 +20,6 @@ use std::time::{Duration, Instant};
 pub const OVERLAY_WM_TITLE: &str = "sqyre-overlay";
 /// WM title of a hosted tooltip window (overlay chrome).
 pub const OVERLAY_TIP_WM_TITLE: &str = "sqyre-overlay-tip";
-/// Android application id: overlay focus treats this package as Sqyre.
-pub const ANDROID_PACKAGE: &str = "com.sqyre.app";
 
 /// True when `title` is a hosted overlay window's fixed WM title.
 fn title_is_overlay_chrome(title: &str) -> bool {
@@ -38,7 +36,7 @@ pub fn window_is_our_process(win: &WindowInfo) -> bool {
         return true;
     }
     // Android reports the app package, not `current_exe`.
-    if win.process_path.trim() == ANDROID_PACKAGE {
+    if win.process_path.trim() == sqyre_domain::APP_ID {
         return true;
     }
     let Some(exe) = crate::env::current_exe() else {

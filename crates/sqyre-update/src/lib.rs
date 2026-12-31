@@ -9,6 +9,7 @@
 //! version-bound manifest — see [`sign::manifest_message`]). The selected zip is
 //! size-capped and hash-verified before staging.
 
+mod env;
 pub mod sign;
 mod version;
 
@@ -27,8 +28,8 @@ use thiserror::Error;
 use version::{is_dev_build, version_newer};
 
 const USER_AGENT: &str = "Sqyre-Updater";
-/// Lowercase process/app-id name used for staged update payloads.
-const APP_ID: &str = "sqyre";
+/// The binary's name, which staged update payloads carry.
+const BINARY_NAME: &str = "sqyre";
 const API_LATEST: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases/latest";
 const API_RELEASES: &str = "https://api.github.com/repos/luhrMan/Sqyre/releases?per_page=10";
 const CHECKSUMS_NAME: &str = "SHA256SUMS";
@@ -162,18 +163,16 @@ struct GhAsset {
 
 /// True when running inside a Flatpak sandbox (`FLATPAK_ID` or `container=flatpak`).
 pub fn is_flatpak_install() -> bool {
-    if std::env::var_os("FLATPAK_ID").is_some() {
+    if env::var_os("FLATPAK_ID").is_some() {
         return true;
     }
-    std::env::var("container")
-        .map(|v| v.eq_ignore_ascii_case("flatpak"))
-        .unwrap_or(false)
+    env::var("container").is_some_and(|v| v.eq_ignore_ascii_case("flatpak"))
 }
 
 /// The AppImage this process runs from: the file to start or replace, as
 /// the running executable is in a mount that goes with the process.
 pub fn appimage_path() -> Option<PathBuf> {
-    let named = |name| std::env::var_os(name).map(PathBuf::from);
+    let named = |name| env::var_os(name).map(PathBuf::from);
     appimage_of(
         &std::env::current_exe().ok()?,
         named("APPIMAGE")?,
@@ -610,7 +609,7 @@ pub fn cleanup_stale_update() {
                         let Some(s) = name.to_str() else {
                             continue;
                         };
-                        if s.starts_with(APP_ID) && s.ends_with(".old") {
+                        if s.starts_with(BINARY_NAME) && s.ends_with(".old") {
                             let _ = fs::remove_file(entry.path());
                         }
                     }
@@ -768,7 +767,7 @@ fn apply_unix(staged: &Path, target: &Path) -> Result<(), UpdateError> {
         target
             .file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or(APP_ID)
+            .unwrap_or(BINARY_NAME)
     ));
     let replaced = fs::copy(staged, &new_path)
         .and_then(|_| fs::set_permissions(&new_path, fs::Permissions::from_mode(0o755)))
@@ -947,12 +946,12 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn apply_rejects_staged_payload_swapped_after_download() {
         let staging = tempfile::tempdir().unwrap();
-        let payload = staging.path().join(APP_ID);
+        let payload = staging.path().join(BINARY_NAME);
         fs::write(&payload, b"good").unwrap();
         let staged_sha256 = sha256_hex_file(&payload).unwrap();
 
         let target_dir = tempfile::tempdir().unwrap();
-        let target = target_dir.path().join(APP_ID);
+        let target = target_dir.path().join(BINARY_NAME);
         fs::write(&target, b"original").unwrap();
 
         // Attacker replaces the staged file between staging and apply.
@@ -977,12 +976,12 @@ fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210 *Sqyre.AppImage
     #[test]
     fn apply_installs_untampered_payload() {
         let staging = tempfile::tempdir().unwrap();
-        let payload = staging.path().join(APP_ID);
+        let payload = staging.path().join(BINARY_NAME);
         fs::write(&payload, b"new-build").unwrap();
         let staged_sha256 = sha256_hex_file(&payload).unwrap();
 
         let target_dir = tempfile::tempdir().unwrap();
-        let target = target_dir.path().join(APP_ID);
+        let target = target_dir.path().join(BINARY_NAME);
         fs::write(&target, b"original").unwrap();
 
         apply(StagedUpdate {

@@ -117,21 +117,30 @@ fn desktop_file_names(app_id: &str) -> Vec<String> {
     names
 }
 
-fn desktop_dirs() -> Vec<PathBuf> {
+/// The `share` folders that apps install into, the user's own first.
+fn share_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Some(home) = std::env::var_os("HOME") {
+    if let Some(home) = crate::env::var_os("HOME") {
         let home = PathBuf::from(home);
-        dirs.push(home.join(".local/share/applications"));
-        dirs.push(home.join(".local/share/flatpak/exports/share/applications"));
+        dirs.push(home.join(".local/share"));
+        dirs.push(home.join(".local/share/flatpak/exports/share"));
     }
     let data_dirs =
-        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-    for dir in data_dirs.split(':').filter(|s| !s.is_empty()) {
-        dirs.push(PathBuf::from(dir).join("applications"));
-    }
+        crate::env::var("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    dirs.extend(
+        data_dirs
+            .split(':')
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from),
+    );
     // Host Flatpak exports visible inside the Sqyre Flatpak sandbox.
-    dirs.push(PathBuf::from("/var/lib/flatpak/exports/share/applications"));
+    dirs.push(PathBuf::from("/var/lib/flatpak/exports/share"));
     dirs
+}
+
+fn desktop_dirs() -> Vec<PathBuf> {
+    let shares = share_dirs().into_iter();
+    shares.map(|share| share.join("applications")).collect()
 }
 
 fn parse_desktop_file(path: &Path) -> Option<DesktopFile> {
@@ -312,7 +321,7 @@ fn which(bin: &str) -> Option<String> {
     if path.is_absolute() && path.is_file() {
         return Some(bin.to_string());
     }
-    let search = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
+    let search = crate::env::var("PATH").unwrap_or_else(|| "/usr/bin:/bin".into());
     for dir in search.split(':').filter(|s| !s.is_empty()) {
         let candidate = Path::new(dir).join(bin);
         if candidate.is_file() {
@@ -499,24 +508,10 @@ fn load_named_icon(name: &str) -> Option<RgbaIcon> {
 }
 
 fn icon_search_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    let mut push_themes = |base: PathBuf| {
-        for theme in ["hicolor", "Adwaita", "Yaru", "breeze"] {
-            roots.push(base.join(theme));
-        }
+    let themes = |share: PathBuf| {
+        ["hicolor", "Adwaita", "Yaru", "breeze"].map(|theme| share.join("icons").join(theme))
     };
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
-        push_themes(home.join(".local/share/icons"));
-        push_themes(home.join(".local/share/flatpak/exports/share/icons"));
-    }
-    let data_dirs =
-        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
-    for dir in data_dirs.split(':').filter(|s| !s.is_empty()) {
-        push_themes(PathBuf::from(dir).join("icons"));
-    }
-    push_themes(PathBuf::from("/var/lib/flatpak/exports/share/icons"));
-    roots
+    share_dirs().into_iter().flat_map(themes).collect()
 }
 
 fn load_icon_file(path: &Path) -> Option<RgbaIcon> {

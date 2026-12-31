@@ -77,18 +77,10 @@ impl OcrPreprocessOptions {
     }
 }
 
-/// Preprocess an RGB (or gray) capture for OCR. Returns the processed buffer and the
-/// effective resize scale applied (1.0 when resize is off / invalid).
+/// Preprocess an RGB (or gray) capture for OCR. Returns the processed buffer, the
+/// effective resize scale applied (1.0 when resize is off / invalid), and with
+/// `collect_steps` each applied step, for UI logs.
 pub fn preprocess_for_ocr(
-    img: &ImageBuf,
-    opts: OcrPreprocessOptions,
-) -> Result<(ImageBuf, f64), VisionError> {
-    let (out, scale, _) = preprocess_for_ocr_with_steps(img, opts, false)?;
-    Ok((out, scale))
-}
-
-/// Like [`preprocess_for_ocr`], optionally collecting each applied step for UI logs.
-pub fn preprocess_for_ocr_with_steps(
     img: &ImageBuf,
     opts: OcrPreprocessOptions,
     collect_steps: bool,
@@ -326,7 +318,7 @@ mod tests {
             min_threshold: 128.0,
             ..Default::default()
         };
-        let (out, scale) = preprocess_for_ocr(&img, opts).unwrap();
+        let (out, scale, _) = preprocess_for_ocr(&img, opts, false).unwrap();
         assert_eq!(scale, 1.0);
         assert_eq!(out.channels(), 1);
         assert!(out.data().contains(&0) || out.data().contains(&255));
@@ -343,7 +335,7 @@ mod tests {
             resize_scale: 2.0,
             ..Default::default()
         };
-        let (out, scale) = preprocess_for_ocr(&img, opts).unwrap();
+        let (out, scale, _) = preprocess_for_ocr(&img, opts, false).unwrap();
         assert_eq!(scale, 2.0);
         assert_eq!((out.width(), out.height()), (8, 8));
     }
@@ -363,7 +355,7 @@ mod tests {
             min_threshold: 128.0,
             ..Default::default()
         };
-        let (_, _, steps) = preprocess_for_ocr_with_steps(&img, opts, true).unwrap();
+        let (_, _, steps) = preprocess_for_ocr(&img, opts, true).unwrap();
         assert!(steps.len() >= 3);
         assert!(steps[0].label.contains("Grayscale"));
         assert!(steps.iter().any(|s| s.label.contains("Threshold")));
@@ -377,7 +369,7 @@ mod tests {
                 OcrPreprocessStage::Ready
             ]
         );
-        let (_, _, none) = preprocess_for_ocr_with_steps(&img, opts, false).unwrap();
+        let (_, _, none) = preprocess_for_ocr(&img, opts, false).unwrap();
         assert!(none.is_empty());
     }
 }

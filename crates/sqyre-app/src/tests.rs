@@ -46,7 +46,6 @@ fn load_seeds_general_through_the_door() {
 #[test]
 fn tray_hide_toggle_and_focus_drive_the_window_hidden_state() {
     use sqyre_ports::test_support::FakeTray;
-    use sqyre_ui::ViewCx as _;
 
     let (mut app, _dir) = fixture_app();
     let tray = std::rc::Rc::new(FakeTray::new(true));
@@ -81,8 +80,6 @@ fn tray_hide_toggle_and_focus_drive_the_window_hidden_state() {
 /// overlay button's menu, leaves it there.
 #[test]
 fn a_library_change_leaves_a_hidden_window_in_the_tray() {
-    use sqyre_ui::ViewCx as _;
-
     let (mut app, _dir) = fixture_app();
     app.set_tray_visible(false);
     let refreshed = app.recomputes;
@@ -96,7 +93,6 @@ fn a_library_change_leaves_a_hidden_window_in_the_tray() {
 #[test]
 fn tray_quit_requests_close_without_showing_the_window() {
     use sqyre_ports::test_support::FakeTray;
-    use sqyre_ui::ViewCx as _;
 
     let (mut app, _dir) = fixture_app();
     let tray = std::rc::Rc::new(FakeTray::new(true));

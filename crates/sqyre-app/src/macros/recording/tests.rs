@@ -8,7 +8,7 @@ use sqyre_ports::outline_geometry::marker_rect;
 use sqyre_ports::test_support::{FixedMonitors, SolidCapturer};
 use sqyre_ports::DesktopRect;
 use sqyre_ui::test::Harness;
-use sqyre_ui::{App, Command, Intent, Path, ViewCx as _};
+use sqyre_ui::{App, Command, Intent, Path};
 
 use super::{temporary, Review};
 use crate::test_support::{

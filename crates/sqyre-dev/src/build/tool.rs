@@ -65,14 +65,14 @@ pub(super) fn answer(command: &mut Command) -> Option<String> {
 
 /// Whether `name` is a program on `PATH`.
 pub(super) fn installed(name: &str) -> bool {
-    std::env::var_os("PATH")
+    crate::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(name).is_file()))
 }
 
 /// The Cargo running this command, with the extra arguments from `CARGO_FLAGS`
 /// left to the caller: they go after the subcommand.
 pub(crate) fn cargo(root: &Path) -> Command {
-    let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    let mut cargo = Command::new(crate::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     cargo.current_dir(root);
     if sandbox_target_dir() {
         cargo.env_remove("CARGO_TARGET_DIR");
@@ -83,7 +83,7 @@ pub(crate) fn cargo(root: &Path) -> Command {
 /// The editor sandbox points `CARGO_TARGET_DIR` at a throwaway tree; Cargo should
 /// use this checkout's `target/` instead.
 pub(crate) fn sandbox_target_dir() -> bool {
-    std::env::var_os("CARGO_TARGET_DIR").is_some_and(|dir| {
+    crate::env::var_os("CARGO_TARGET_DIR").is_some_and(|dir| {
         dir.to_str()
             .is_some_and(|dir| dir.contains("cursor-sandbox-cache"))
     })
@@ -91,7 +91,7 @@ pub(crate) fn sandbox_target_dir() -> bool {
 
 /// `CARGO_FLAGS`, split at spaces.
 pub(super) fn cargo_flags() -> Vec<String> {
-    let flags = std::env::var("CARGO_FLAGS").unwrap_or_default();
+    let flags = crate::env::var("CARGO_FLAGS").unwrap_or_default();
     flags.split_whitespace().map(str::to_owned).collect()
 }
 

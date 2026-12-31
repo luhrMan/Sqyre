@@ -337,9 +337,7 @@ fn a11y_connection() -> Result<Connection, CaptureError> {
 /// Prefer the host `$XDG_RUNTIME_DIR/at-spi/bus` when visible (Flatpak:
 /// `--filesystem=xdg-run/at-spi`).
 fn resolve_a11y_address(session: &Connection) -> Result<String, CaptureError> {
-    let env_addr = std::env::var("AT_SPI_BUS_ADDRESS")
-        .ok()
-        .filter(|a| !a.is_empty());
+    let env_addr = crate::env::var("AT_SPI_BUS_ADDRESS").filter(|a| !a.is_empty());
     if let Some(addr) = env_addr
         .as_ref()
         .filter(|a| !is_flatpak_filtered_a11y_bus(a))
@@ -364,7 +362,7 @@ fn is_flatpak_filtered_a11y_bus(addr: &str) -> bool {
 }
 
 fn host_a11y_bus_address() -> Option<String> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")?;
+    let runtime = crate::env::var_os("XDG_RUNTIME_DIR")?;
     let path = std::path::Path::new(&runtime).join("at-spi/bus");
     path.exists()
         .then(|| format!("unix:path={}", path.display()))

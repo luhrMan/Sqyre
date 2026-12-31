@@ -2,13 +2,12 @@
 //! stays put, and the [`DataDir`] the user can move.
 
 use crate::error::{at, PersistError, Result};
+use sqyre_domain::BINARY_NAME;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The data folder's name in the home folder.
 pub const APP_DIR_NAME: &str = ".sqyre";
-/// The config folder's name in the OS config folder.
-pub const APP_ID: &str = "sqyre";
 /// The library file in the data folder.
 pub const DB_FILE: &str = "db.yaml";
 /// The logs' folder in the data folder.
@@ -47,7 +46,7 @@ impl Home {
 
     /// The folder that holds the data-folder pointer. It never moves.
     pub fn config_dir(&self) -> ConfigDir {
-        ConfigDir(self.config_base.join(APP_ID))
+        ConfigDir(self.config_base.join(BINARY_NAME))
     }
 
     /// The data folder when the user has not moved it.

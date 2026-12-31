@@ -291,7 +291,6 @@ fn a_surface_opened_from_inside_another_keeps_it() {
 /// front from the tray or from behind others (waiting-actions.md).
 #[test]
 fn a_run_prompt_brings_the_window_to_the_front() {
-    use sqyre_ui::ViewCx as _;
     let (mut app, _dir) = shared_hotkey_app();
     app.set_tray_visible(false);
     for from in ["the tray", "behind a window"] {

@@ -1,12 +1,10 @@
 //! Template and pixel search over this crate.
 
 use super::{cause, match_image};
-use crate::{
-    find_pixels_clustered, search, ImageBuf as MatchImage, SearchRegion,
-    DEFAULT_CLOSE_MATCHES_DISTANCE,
-};
+use crate::{find_pixels_clustered, search, SearchRegion};
 use parking_lot::Mutex;
 use sqyre_domain::Percent;
+use sqyre_match::{ImageBuf as MatchImage, DEFAULT_CLOSE_MATCHES_DISTANCE};
 use sqyre_ports::{
     Hit, ImageBuf, PixelInput, PixelSearch, PixelsId, SearchError, SearchInput, SearchOutput,
     TemplateSearch,
@@ -217,7 +215,7 @@ impl TemplateSearch for VisionSearch {
         let gone = std::mem::take(&mut *self.regions.lock());
         drop(gone);
         *self.pixels.lock() = None;
-        crate::clear_search_cache();
+        crate::search_cache::clear_search_cache();
     }
 
     fn search(&self, input: &SearchInput<'_>) -> Result<SearchOutput, SearchError> {
@@ -271,7 +269,7 @@ impl PixelSearch for VisionSearch {
         let pixels = self.pixels(input.region);
         find_pixels_clustered(
             &pixels,
-            &format!("#{}", input.color.to_wire()),
+            input.color,
             i32::try_from(input.tolerance.0).unwrap_or(i32::MAX),
             close_distance(input.close_distance),
         )

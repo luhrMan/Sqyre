@@ -39,8 +39,7 @@ pub(super) fn wipe_portal_permission_store(tokens: &[String]) {
             continue;
         };
         for id in ids {
-            let _ =
-                proxy.call::<_, _, ()>("DeletePermission", &(table, id.as_str(), PORTAL_APP_ID));
+            let _ = proxy.call::<_, _, ()>("DeletePermission", &(table, id.as_str(), APP_ID));
         }
     }
 }

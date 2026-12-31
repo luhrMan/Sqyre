@@ -25,7 +25,7 @@ use super::image_view::{fit_scale, full_uv, paint_border, Edge};
 use super::temp::{set_temp_state, temp_state};
 use crate::intent::Intent;
 use crate::shell::to_egui_color;
-use crate::view::{Rest, ShowCx, View, ViewCx};
+use crate::view::{FrameCx, Rest, ShowCx, View};
 
 /// `(left, top, right, bottom)` in recorded pixels.
 pub(super) type Edges = (i32, i32, i32, i32);
@@ -247,12 +247,7 @@ fn show_close_up(
 
 /// Whether the marker of `place` on canvas `id` shows now: it blinks, from
 /// when the canvas opens or the place changes. `cx` hears since when.
-pub(super) fn marker_shows(
-    ctx: &egui::Context,
-    cx: &dyn ViewCx,
-    id: egui::Id,
-    place: Edges,
-) -> bool {
+pub(super) fn marker_shows(ctx: &egui::Context, cx: &FrameCx, id: egui::Id, place: Edges) -> bool {
     let id = id.with("blink");
     let pass = ctx.cumulative_pass_nr();
     let (painted, blink, began) = temp_state::<(u64, Blink<Edges>, Option<Instant>)>(ctx, id);

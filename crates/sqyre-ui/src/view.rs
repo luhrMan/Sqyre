@@ -1,4 +1,4 @@
-//! The walk's vocabulary: [`View`], [`ShowCx`], [`ViewCx`], the
+//! The walk's vocabulary: [`View`], [`ShowCx`], [`FrameCx`], the
 //! app-facing [`App`]/[`Frame`] pair, and reference-picker options.
 //!
 //! A view type's fields say their [`Place`](crate::Place); the walk
@@ -48,8 +48,6 @@ pub trait SideView: View {
     fn strip(&self) -> Strip;
 }
 
-/// What one frame's rendering may ask: what
-/// problems sit at a path, and which references a picker may offer.
 /// How a tag filter tints an item, or the group of its items
 /// (`action-tree.md`): included by a `+` filter, excluded by a
 /// `-` filter, or neither (a picked item a filter does not
@@ -91,211 +89,6 @@ pub enum PanelOpening {
     Hover,
     /// Only a click or tap on the strip opens it.
     Click,
-}
-
-pub trait ViewCx: Send + Sync {
-    /// Whether `side`'s panel shows this frame. The default (both
-    /// show) is for fixtures; the app answers from saved settings.
-    fn panel_open(&self, side: SidePanel) -> bool {
-        let _ = side;
-        true
-    }
-
-    /// What opens a closed side panel, as the settings say.
-    fn panel_opening(&self) -> PanelOpening {
-        PanelOpening::default()
-    }
-
-    fn problems_at(&self, path: &Path) -> Vec<Problem> {
-        let _ = path;
-        Vec::new()
-    }
-
-    /// Every problem reported at `path` or below it, the form's edited
-    /// thing's too when the form is there.
-    fn problems_within(&self, path: &Path) -> Vec<Problem> {
-        let _ = path;
-        Vec::new()
-    }
-
-    /// The problem a GoTo is still taking the user to.
-    fn problem_cue(&self) -> Option<Path> {
-        None
-    }
-
-    /// Whether a GoTo asked for the field shown at `path`.
-    fn cue_matches(&self, path: &Path) -> bool {
-        let _ = path;
-        false
-    }
-
-    /// The GoTo reached what it asked for.
-    fn cue_arrived(&self) {}
-
-    /// Take note that a field marks `problems` this frame. Whether one of
-    /// them had no such mark in the last frame.
-    fn mark_at_field(&self, problems: &[Problem]) -> bool {
-        let _ = problems;
-        false
-    }
-
-    fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
-        let _ = kind;
-        std::sync::Arc::default()
-    }
-
-    /// What the pickers' `+` may make now (`lists.md`). Default: anything
-    /// that needs no program.
-    fn making(&self) -> Making {
-        Making::default()
-    }
-
-    /// Take the reference text of what was made for the field at `path`
-    /// ([`Intent::Make`]): once, then cleared. Default: none.
-    fn take_made(&self, path: &Path) -> Option<String> {
-        let _ = path;
-        None
-    }
-
-    /// The selected macro's known variable names, spelled as
-    /// declared, for `{variable}` and `@` completion (`fields.md`).
-    /// The default (no macro in context) offers none.
-    fn variable_names(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    /// Those of [`Self::variable_names`] that may name an item: the macro's
-    /// own, but for numbers, for the Items picker (`fields.md`).
-    fn item_variable_names(&self) -> Vec<String> {
-        Vec::new()
-    }
-
-    /// Whether the main window hides for an armed capture
-    /// (`recording-input.md`): while true the shell shows no
-    /// panels and keeps polling the app. Default: never.
-    fn hidden_for_recording(&self) -> bool {
-        false
-    }
-
-    /// Whether the main window hides in the system tray (the tray
-    /// menu's Hide item): like [`Self::hidden_for_recording`] the
-    /// shell unmaps the window and keeps polling the app, so the
-    /// tray's Focus can bring it back while hidden. Default: shown.
-    fn tray_hidden(&self) -> bool {
-        false
-    }
-
-    /// The user closed the window: `true` when it stays for the app to
-    /// say what happens (hide in the tray, or ask first). Default: the
-    /// app ends.
-    fn window_closed(&self) -> bool {
-        false
-    }
-
-    /// Take a pending request to focus the main window (a tray
-    /// Focus while shown): `true` once, then cleared. Default: none.
-    fn take_focus_request(&self) -> bool {
-        false
-    }
-
-    /// Take a pending request to close every row menu and choice
-    /// list: another surface opened (`surfaces.md`). `true` once,
-    /// then cleared. Default: none.
-    fn take_close_popups_request(&self) -> bool {
-        false
-    }
-
-    /// Take text waiting to go to the clipboard: once, then cleared.
-    /// Default: none.
-    fn take_copied_text(&self) -> Option<String> {
-        None
-    }
-
-    /// Take a pending request to quit (the tray's Quit): `true`
-    /// once, then cleared. The shell closes without showing the
-    /// window first. Default: none.
-    fn take_quit_request(&self) -> bool {
-        false
-    }
-
-    /// Snapshot the layer holding keyboard focus at this
-    /// frame's start (the root `ShowCx` creation, before
-    /// anything paints): a focused field surrenders its focus
-    /// while painting the very key press a later widget asks
-    /// about, so frame-start is the last moment the focus
-    /// still answers truthfully. Default: no snapshot.
-    fn snapshot_focus(&self, _ctx: &egui::Context) {}
-
-    /// The layer that held keyboard focus at this frame's
-    /// start, if the snapshot has one.
-    fn focus_layer_at_frame_start(&self) -> Option<egui::LayerId> {
-        None
-    }
-
-    /// The items of the open form's items field, as they are grouped
-    /// (`fields.md`). Default: none.
-    fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {
-        std::sync::Arc::default()
-    }
-
-    /// What new values start with, which a form's Advanced group counts
-    /// its changed fields against (`layout.md`). Default: Sqyre's own.
-    fn new_values(&self) -> &NewValues {
-        NewValues::built_in()
-    }
-
-    /// Every tag that something of `kind` has, for the completion of a
-    /// field that holds such tags. Default: none.
-    fn known_tags(&self, kind: EntityKind) -> &[String] {
-        let _ = kind;
-        &[]
-    }
-
-    /// The recorded geometry of the search area `coord` names, when
-    /// the app derived it (its cell canvas draws over it).
-    fn area_geometry(
-        &self,
-        coord: &CoordRef<kind::SearchArea>,
-    ) -> Option<crate::widgets::coord::AreaGeometry> {
-        let _ = coord;
-        None
-    }
-
-    /// The recorded geometry of the point `coord` names.
-    fn point_geometry(
-        &self,
-        coord: &CoordRef<kind::Point>,
-    ) -> Option<crate::widgets::coord::PointGeometry> {
-        let _ = coord;
-        None
-    }
-
-    /// What the app's look at `monitor` came to; `None` until one is
-    /// asked for ([`Intent::Look`]).
-    fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
-        let _ = monitor;
-        None
-    }
-
-    /// Take note that a place's marker shows this frame and has blinked
-    /// since `since`, for its outline on the desktop to blink with it.
-    fn marker_blinks(&self, since: Instant) {
-        let _ = since;
-    }
-
-    /// The monitors connected now, in the desktop's order.
-    fn monitors(&self) -> &[Monitor] {
-        &[]
-    }
-
-    /// The saved process icon of the program `program` names, when
-    /// the app derived one: rows and fields naming that program (or
-    /// a reference into it) paint it beside the name. Default: no
-    /// program has an icon.
-    fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
-        let _ = program;
-        None
-    }
 }
 
 /// One pickable reference: its label and its wire text, and the
@@ -481,7 +274,7 @@ impl Default for Making {
     }
 }
 
-/// The `ViewCx` the shell hands the walk: the session problems, what the
+/// What the shell hands the walk each frame: the session problems, what the
 /// app derived from its library and selection, and what app and shell
 /// tell each other about the window. The app keeps one for its whole
 /// life, so a library change replaces only [`LibraryCx`].
@@ -513,7 +306,7 @@ pub struct FrameCx {
     /// The connected monitors, for the fields that name one.
     monitors: Vec<Monitor>,
     /// Locked, not borrowed: the shell takes requests from it through
-    /// the `&dyn ViewCx` a frame lends out.
+    /// the `&FrameCx` a frame lends out.
     window: parking_lot::Mutex<WindowCx>,
 }
 
@@ -752,10 +545,9 @@ impl FrameCx {
     pub fn request_quit(&self) {
         self.window.lock().quit_requested = true;
     }
-}
 
-impl ViewCx for FrameCx {
-    fn problems_at(&self, path: &Path) -> Vec<Problem> {
+    /// The problems reported at `path`, or at what the open form edits there.
+    pub(crate) fn problems_at(&self, path: &Path) -> Vec<Problem> {
         let edited = self.form_edited(path);
         let problems = self.problems.lock();
         problems
@@ -765,7 +557,9 @@ impl ViewCx for FrameCx {
             .collect()
     }
 
-    fn problems_within(&self, path: &Path) -> Vec<Problem> {
+    /// Every problem reported at `path` or below it, the form's edited
+    /// thing's too when the form is there.
+    pub(crate) fn problems_within(&self, path: &Path) -> Vec<Problem> {
         let edited = self
             .form_scope
             .as_ref()
@@ -779,22 +573,27 @@ impl ViewCx for FrameCx {
             .collect()
     }
 
-    fn problem_cue(&self) -> Option<Path> {
+    /// The problem a GoTo is still taking the user to.
+    pub(crate) fn problem_cue(&self) -> Option<Path> {
         self.cue.lock().clone()
     }
 
-    fn cue_matches(&self, path: &Path) -> bool {
+    /// Whether a GoTo asked for the field shown at `path`.
+    pub(crate) fn cue_matches(&self, path: &Path) -> bool {
         let Some(want) = self.problem_cue() else {
             return false;
         };
         *path == want || self.form_edited(path).as_ref() == Some(&want)
     }
 
-    fn cue_arrived(&self) {
+    /// The GoTo reached what it asked for.
+    pub(crate) fn cue_arrived(&self) {
         *self.cue.lock() = None;
     }
 
-    fn mark_at_field(&self, problems: &[Problem]) -> bool {
+    /// Take note that a field marks `problems` this frame. Whether one of
+    /// them had no such mark in the last frame.
+    pub(crate) fn mark_at_field(&self, problems: &[Problem]) -> bool {
         if problems.is_empty() {
             return false;
         }
@@ -803,11 +602,13 @@ impl ViewCx for FrameCx {
         problems.iter().any(|p| !self.is_field_marked(&p.scope))
     }
 
-    fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
+    /// The references a picker of `kind` may offer.
+    pub fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
         self.library.options.for_kind(kind)
     }
 
-    fn panel_open(&self, side: SidePanel) -> bool {
+    /// Whether `side`'s panel shows this frame.
+    pub(crate) fn panel_open(&self, side: SidePanel) -> bool {
         let (left, right) = self.panels;
         match side {
             SidePanel::Left => left,
@@ -815,83 +616,125 @@ impl ViewCx for FrameCx {
         }
     }
 
-    fn panel_opening(&self) -> PanelOpening {
+    /// What opens a closed side panel, as the settings say.
+    pub fn panel_opening(&self) -> PanelOpening {
         self.panel_opening
     }
 
-    fn variable_names(&self) -> Vec<String> {
+    /// The selected macro's known variable names, spelled as
+    /// declared, for `{variable}` and `@` completion (`fields.md`).
+    pub fn variable_names(&self) -> Vec<String> {
         self.variables.clone()
     }
 
-    fn item_variable_names(&self) -> Vec<String> {
+    /// Those of [`Self::variable_names`] that may name an item: the macro's
+    /// own, but for numbers, for the Items picker (`fields.md`).
+    pub(crate) fn item_variable_names(&self) -> Vec<String> {
         self.item_variables.clone()
     }
 
-    fn hidden_for_recording(&self) -> bool {
+    /// Whether the main window hides for an armed capture
+    /// (`recording-input.md`): while true the shell shows no
+    /// panels and keeps polling the app.
+    pub fn hidden_for_recording(&self) -> bool {
         self.window.lock().hidden_for_recording
     }
 
-    fn tray_hidden(&self) -> bool {
+    /// Whether the main window hides in the system tray (the tray
+    /// menu's Hide item): like [`Self::hidden_for_recording`] the
+    /// shell unmaps the window and keeps polling the app, so the
+    /// tray's Focus can bring it back while hidden.
+    pub fn tray_hidden(&self) -> bool {
         self.window.lock().tray_hidden
     }
 
-    fn window_closed(&self) -> bool {
+    /// The user closed the window: `true` when it stays for the app to
+    /// say what happens (hide in the tray, or ask first).
+    pub fn window_closed(&self) -> bool {
         let mut window = self.window.lock();
         let stays = window.close_to_tray || window.ask_before_close;
         window.closed |= stays;
         stays
     }
 
-    fn take_focus_request(&self) -> bool {
+    /// Take a pending request to focus the main window (a tray
+    /// Focus while shown): `true` once, then cleared.
+    pub fn take_focus_request(&self) -> bool {
         std::mem::take(&mut self.window.lock().focus_requested)
     }
 
-    fn take_close_popups_request(&self) -> bool {
+    /// Take a pending request to close every row menu and choice
+    /// list: another surface opened (`surfaces.md`). `true` once,
+    /// then cleared.
+    pub(crate) fn take_close_popups_request(&self) -> bool {
         std::mem::take(&mut self.window.lock().close_popups_requested)
     }
 
-    fn making(&self) -> Making {
+    /// What the pickers' `+` may make now (`lists.md`).
+    pub(crate) fn making(&self) -> Making {
         self.making.clone()
     }
 
-    fn take_made(&self, path: &Path) -> Option<String> {
+    /// Take the reference text of what was made for the field at `path`
+    /// ([`Intent::Make`]): once, then cleared.
+    pub(crate) fn take_made(&self, path: &Path) -> Option<String> {
         let made = &mut self.window.lock().made;
         made.take_if(|(at, _)| at == path).map(|(_, wire)| wire)
     }
 
-    fn take_copied_text(&self) -> Option<String> {
+    /// Take text waiting to go to the clipboard: once, then cleared.
+    pub(crate) fn take_copied_text(&self) -> Option<String> {
         self.window.lock().copied_text.take()
     }
 
-    fn take_quit_request(&self) -> bool {
+    /// Take a pending request to quit (the tray's Quit): `true`
+    /// once, then cleared. The shell closes without showing the
+    /// window first.
+    pub fn take_quit_request(&self) -> bool {
         std::mem::take(&mut self.window.lock().quit_requested)
     }
 
-    fn snapshot_focus(&self, ctx: &egui::Context) {
+    /// Snapshot the layer holding keyboard focus at this
+    /// frame's start (the root `ShowCx` creation, before
+    /// anything paints): a focused field surrenders its focus
+    /// while painting the very key press a later widget asks
+    /// about, so frame-start is the last moment the focus
+    /// still answers truthfully.
+    pub(crate) fn snapshot_focus(&self, ctx: &egui::Context) {
         let layer = ctx.memory(|m| m.focused()).and_then(|focused| {
             ctx.viewport(|v| v.prev_pass.widgets.get(focused).map(|w| w.layer_id))
         });
         self.window.lock().focus_layer = layer;
     }
 
-    fn focus_layer_at_frame_start(&self) -> Option<egui::LayerId> {
+    /// The layer that held keyboard focus at this frame's
+    /// start, if the snapshot has one.
+    pub(crate) fn focus_layer_at_frame_start(&self) -> Option<egui::LayerId> {
         self.window.lock().focus_layer
     }
 
-    fn marker_blinks(&self, since: Instant) {
+    /// Take note that a place's marker shows this frame and has blinked
+    /// since `since`, for its outline on the desktop to blink with it.
+    pub(crate) fn marker_blinks(&self, since: Instant) {
         let newest = &mut self.window.lock().marker_since;
         *newest = (*newest).max(Some(since));
     }
 
-    fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {
+    /// The items of the open form's items field, as they are grouped
+    /// (`fields.md`).
+    pub fn target_groups(&self) -> std::sync::Arc<[crate::TargetGroup]> {
         self.target_groups.clone()
     }
 
-    fn new_values(&self) -> &NewValues {
+    /// What new values start with, which a form's Advanced group counts
+    /// its changed fields against (`layout.md`).
+    pub(crate) fn new_values(&self) -> &NewValues {
         &self.new_values
     }
 
-    fn known_tags(&self, kind: EntityKind) -> &[String] {
+    /// Every tag that something of `kind` has, for the completion of a
+    /// field that holds such tags.
+    pub fn known_tags(&self, kind: EntityKind) -> &[String] {
         match kind {
             EntityKind::Macro => &self.library.macro_tags,
             EntityKind::Of(sqyre_domain::ProgramEntityKind::Item) => &self.library.item_tags,
@@ -903,7 +746,9 @@ impl ViewCx for FrameCx {
         }
     }
 
-    fn area_geometry(
+    /// The recorded geometry of the search area `coord` names, when
+    /// the app derived it (its cell canvas draws over it).
+    pub fn area_geometry(
         &self,
         coord: &CoordRef<kind::SearchArea>,
     ) -> Option<crate::widgets::coord::AreaGeometry> {
@@ -917,7 +762,8 @@ impl ViewCx for FrameCx {
         }
     }
 
-    fn point_geometry(
+    /// The recorded geometry of the point `coord` names.
+    pub fn point_geometry(
         &self,
         coord: &CoordRef<kind::Point>,
     ) -> Option<crate::widgets::coord::PointGeometry> {
@@ -931,26 +777,32 @@ impl ViewCx for FrameCx {
         }
     }
 
-    fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
+    /// What the app's look at `monitor` came to; `None` until one is
+    /// asked for ([`Intent::Look`]).
+    pub fn monitor_look(&self, monitor: MonitorSlot) -> Option<crate::widgets::coord::MonitorLook> {
         let look = self.monitor_looks.iter().find(|(slot, _)| *slot == monitor);
         look.map(|(_, look)| look.clone())
     }
 
-    fn monitors(&self) -> &[Monitor] {
+    /// The monitors connected now, in the desktop's order.
+    pub(crate) fn monitors(&self) -> &[Monitor] {
         &self.monitors
     }
 
-    fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
+    /// The saved process icon of the program `program` names, when
+    /// the app derived one: rows and fields naming that program (or
+    /// a reference into it) paint it beside the name.
+    pub fn program_icon(&self, program: &NameKey) -> Option<std::sync::Arc<[u8]>> {
         self.library.program_icons.get(program).cloned()
     }
 }
 
 /// One frame's rendering context: the egui `Ui`, this node's path,
-/// the `ViewCx`, the theme, and the intents collected so far.
+/// the [`FrameCx`], the theme, and the intents collected so far.
 pub struct ShowCx<'a> {
     ui: &'a mut egui::Ui,
     path: Path,
-    cx: &'a dyn ViewCx,
+    cx: &'a FrameCx,
     intents: &'a mut Vec<Intent>,
     theme: &'a Theme,
     place: Place,
@@ -964,7 +816,7 @@ pub struct ShowCx<'a> {
 /// What a [`ShowCx`] holds beside its `Ui` and path: this frame's
 /// services, theme, textures and intent sink.
 pub(crate) struct Rest<'a> {
-    pub(crate) cx: &'a dyn ViewCx,
+    pub(crate) cx: &'a FrameCx,
     pub(crate) intents: &'a mut Vec<Intent>,
     pub(crate) theme: &'a Theme,
     pub(crate) place: Place,
@@ -1015,7 +867,7 @@ impl<'a> ShowCx<'a> {
     pub(crate) fn new(
         ui: &'a mut egui::Ui,
         path: Path,
-        cx: &'a dyn ViewCx,
+        cx: &'a FrameCx,
         intents: &'a mut Vec<Intent>,
         theme: &'a Theme,
         textures: &'a mut crate::widgets::texture::TextureStore,
@@ -2745,7 +2597,7 @@ pub enum ClipboardPress {
 /// frame and does not count. The panels share the background
 /// order: a field focused in any panel is in the same surface
 /// as a panel-layer caller.
-fn focused_in_layer(ctx: &egui::Context, cx: &dyn ViewCx, layer: egui::LayerId) -> bool {
+fn focused_in_layer(ctx: &egui::Context, cx: &FrameCx, layer: egui::LayerId) -> bool {
     let Some(focused_layer) = cx.focus_layer_at_frame_start() else {
         return false;
     };
@@ -2776,7 +2628,7 @@ fn surface_above(ctx: &egui::Context, base: egui::LayerId) -> bool {
 /// Enter meant for `layer`'s default button: no widget in the
 /// layer held the keyboard at the frame's start. Consumed when
 /// taken.
-fn take_enter_for_layer(ui: &mut egui::Ui, cx: &dyn ViewCx, layer: egui::LayerId) -> bool {
+fn take_enter_for_layer(ui: &mut egui::Ui, cx: &FrameCx, layer: egui::LayerId) -> bool {
     if focused_in_layer(ui.ctx(), cx, layer) {
         return false;
     }
@@ -2804,7 +2656,7 @@ fn take_lone_escape(input: &mut egui::InputState) -> bool {
 
 /// Put the keyboard in `response` and scroll it into view, when a GoTo
 /// asked for the field at `path`.
-fn offer_focus(cx: &dyn ViewCx, path: &Path, response: &egui::Response) {
+fn offer_focus(cx: &FrameCx, path: &Path, response: &egui::Response) {
     if cx.cue_matches(path) {
         response.request_focus();
         response.scroll_to_me(None);
@@ -2923,7 +2775,7 @@ impl RowOutcome {
 /// be held).
 pub struct Frame<'a, R> {
     pub root: R,
-    pub cx: &'a dyn ViewCx,
+    pub cx: &'a FrameCx,
     /// The app's look this frame. The shell installs it (the one
     /// `egui::Style` and font definitions) when it differs from the
     /// installed one, so a settings change lands on the next frame.

@@ -44,6 +44,8 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 - the one where a Find Pixel colour is "#FFF", "#00ffffff", "{Shade}", "red" or "#{Shade}" → the first two are white, saved as `ffffff`; the third is a variable; the last two are kept as written  
   `Test: crates/sqyre-domain/src/color.rs::a_colour_is_a_literal_or_one_variable`  
   `Test: crates/sqyre-domain/src/color.rs::colour_wire_round_trip`
+- the one where a colour is "é1", which has as many bytes as "#123" has digits → it is no colour, like any other text  
+  `Test: crates/sqyre-domain/src/color.rs::a_colour_is_read_in_each_spelling`
 - the one where a Find Pixel colour is "green" or "#{Shade}" → validation reports Target color, saving included; "0f0" and "{Shade}" pass  
   `Test: crates/sqyre-validate/src/lib.rs::a_colour_is_a_literal_or_one_variable`
 - the one where an Image Search, an OCR and a Find Pixel each wait up to half a second, 100 ms apart, for a target that never shows → each sleeps five times and looks six times: once, four times waiting, once after the time out  

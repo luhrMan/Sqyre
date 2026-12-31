@@ -12,6 +12,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Forms
 
 - A point's X and Y, a search area's edges, a wait's time and a row range now have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.
+- An accented letter in a color no longer closes Sqyre. The color shows as a problem instead.
 
 ### Data Editor
 

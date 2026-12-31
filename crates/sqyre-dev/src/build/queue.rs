@@ -21,7 +21,7 @@ pub(crate) fn run(root: &Path, program: &str, args: &[&str]) -> Result<(), Build
         .env(QUEUED, "1")
         // `cargo run` sets it, and cargo-machete then misreads its arguments.
         .env_remove("CARGO_PKG_NAME");
-    if std::env::var_os(QUEUED).is_some() {
+    if crate::env::var_os(QUEUED).is_some() {
         return tool::run(&mut command);
     }
     // Both devcontainers mount this directory.

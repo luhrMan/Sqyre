@@ -82,7 +82,7 @@ impl sqyre_ports::LoginItem for OsLoginItem {
         let appimage = sqyre_update::appimage_path();
         #[cfg(not(target_os = "linux"))]
         let appimage = None;
-        sqyre_ui::set_autostart(crate::APP_ID, "Sqyre", appimage, on)
+        sqyre_ui::set_autostart(sqyre_domain::APP_ID, "Sqyre", appimage, on)
     }
 }
 

@@ -973,7 +973,7 @@ fn prep_mask(tw: usize, th: usize, mask: Option<&[u8]>) -> Result<Vec<bool>, Mat
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::blur::{blur_image, search_blur_kernel};
+    use crate::blur::{blur_image_owned, search_blur_kernel};
     use crate::peaks::{find_peaks_for_method, DEFAULT_CLOSE_MATCHES_DISTANCE};
     use std::time::Instant;
 
@@ -1130,8 +1130,8 @@ mod tests {
         let mut search = gray(50, 50, 40);
         search.stamp(&tmpl, 15, 18);
         let k = search_blur_kernel(5);
-        let search_b = blur_image(&search, k).unwrap();
-        let tmpl_b = blur_image(&tmpl, k).unwrap();
+        let search_b = blur_image_owned(search.clone(), k).unwrap();
+        let tmpl_b = blur_image_owned(tmpl.clone(), k).unwrap();
         let map = match_template(&search_b, &tmpl_b, None, MatchMethod::CcoeffNormed).unwrap();
         let (bx, by, best) = map
             .scores

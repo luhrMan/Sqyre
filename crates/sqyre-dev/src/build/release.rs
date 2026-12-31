@@ -8,8 +8,8 @@ use crate::files::read;
 /// What a build calls itself: `RELEASE_VERSION` when releasing, else a `-dev`
 /// version, which never updates itself.
 pub(super) fn build_version() -> String {
-    match std::env::var("RELEASE_VERSION") {
-        Ok(version) if !version.is_empty() => version,
+    match crate::env::var("RELEASE_VERSION") {
+        Some(version) if !version.is_empty() => version,
         _ => concat!(env!("CARGO_PKG_VERSION"), "-dev").to_owned(),
     }
 }

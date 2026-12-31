@@ -5,13 +5,13 @@
 
 use criterion::{criterion_group, criterion_main, Criterion};
 use rayon::prelude::*;
-use sqyre_domain::{Mask, MaskShape, Percent, PlaneFlip};
+use sqyre_domain::{Mask, MaskShape, Percent, PlaneFlip, Rgb};
+use sqyre_match::ImageBuf;
 use sqyre_match::MatchMethod;
-use sqyre_match::{cluster_points, ImageBuf};
 use sqyre_ports::TemplateSearch;
 use sqyre_vision::{
-    find_pixels, find_pixels_clustered, preprocess_for_ocr, search, OcrPreprocessOptions,
-    SearchInput, SearchRegion, VisionSearch,
+    find_pixels_clustered, preprocess_for_ocr, search, OcrPreprocessOptions, SearchInput,
+    SearchRegion, VisionSearch,
 };
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -47,25 +47,19 @@ fn noisy_rgb(w: usize, h: usize, seed: u64) -> ImageBuf {
 
 fn bench_vision(c: &mut Criterion) {
     let img = noisy_rgb(640, 480, 9);
-    c.bench_function("find_pixels_640x480_exact", |b| {
-        b.iter(|| find_pixels(black_box(&img), black_box("#cc3399"), black_box(0)));
+    let color = Rgb::new(0xcc, 0x33, 0x99);
+    c.bench_function("find_pixels_clustered_640x480_noisy", |b| {
+        b.iter(|| find_pixels_clustered(black_box(&img), black_box(color), black_box(0), 10));
     });
 
-    // Worst case: every pixel matches. `find_pixels_clustered` streams runs into
-    // the clusterer; the two-step form below materializes all 307k points first.
+    // Worst case: every pixel matches.
     let flat = flat_rgb(640, 480, [0xcc, 0x33, 0x99]);
     c.bench_function("find_pixels_clustered_640x480_flat", |b| {
-        b.iter(|| find_pixels_clustered(black_box(&flat), black_box("#cc3399"), black_box(0), 10));
+        b.iter(|| find_pixels_clustered(black_box(&flat), black_box(color), black_box(0), 10));
     });
     let flat_screen = flat_rgb(1920, 1080, [0xcc, 0x33, 0x99]);
     c.bench_function("find_pixels_clustered_1920x1080_flat", |b| {
-        b.iter(|| find_pixels_clustered(black_box(&flat_screen), "#cc3399", 0, 10));
-    });
-    c.bench_function("find_pixels_then_cluster_640x480_flat", |b| {
-        b.iter(|| {
-            let pts = find_pixels(black_box(&flat), black_box("#cc3399"), black_box(0));
-            cluster_points(&pts, 10)
-        });
+        b.iter(|| find_pixels_clustered(black_box(&flat_screen), color, 0, 10));
     });
 
     let ocr_src = noisy_rgb(320, 80, 11);
@@ -81,7 +75,7 @@ fn bench_vision(c: &mut Criterion) {
         resize_scale: 1.0,
     };
     c.bench_function("ocr_preprocess_320x80_gray_blur_otsu", |b| {
-        b.iter(|| preprocess_for_ocr(black_box(&ocr_src), black_box(opts)).unwrap());
+        b.iter(|| preprocess_for_ocr(black_box(&ocr_src), black_box(opts), false).unwrap());
     });
 }
 

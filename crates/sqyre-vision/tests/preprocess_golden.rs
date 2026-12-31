@@ -6,6 +6,9 @@ use sqyre_match::ImageBuf;
 use sqyre_vision::{preprocess_for_ocr, OcrPreprocessOptions};
 use std::path::PathBuf;
 
+#[path = "support/env.rs"]
+mod env;
+
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/preprocess")
 }
@@ -39,7 +42,7 @@ fn expected_path(name: &str) -> PathBuf {
 }
 
 fn assert_variant(name: &str, opts: OcrPreprocessOptions) {
-    let (out, _scale) = preprocess_for_ocr(&source_rgb(), opts).expect(name);
+    let (out, _scale, _) = preprocess_for_ocr(&source_rgb(), opts, false).expect(name);
     let digest = fnv1a64(out.data());
     let body = format!(
         "{} {} {} {digest:016x}\n",
@@ -48,7 +51,7 @@ fn assert_variant(name: &str, opts: OcrPreprocessOptions) {
         out.channels()
     );
     let path = expected_path(name);
-    if std::env::var_os("SQYRE_UPDATE_VISION_GOLDENS").is_some() {
+    if env::update_goldens("SQYRE_UPDATE_VISION_GOLDENS") {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).unwrap();
         }
@@ -106,7 +109,7 @@ fn preprocess_threshold_invert_golden() {
 
 #[test]
 fn preprocess_blur_threshold_changes_pixels() {
-    let gray = preprocess_for_ocr(&source_rgb(), grayscale_only())
+    let gray = preprocess_for_ocr(&source_rgb(), grayscale_only(), false)
         .unwrap()
         .0;
     let mut opts = grayscale_only();
@@ -114,7 +117,7 @@ fn preprocess_blur_threshold_changes_pixels() {
     opts.blur_amount = 1;
     opts.threshold = true;
     opts.min_threshold = 64.0;
-    let blurred = preprocess_for_ocr(&source_rgb(), opts).unwrap().0;
+    let blurred = preprocess_for_ocr(&source_rgb(), opts, false).unwrap().0;
     assert_eq!(
         (blurred.width(), blurred.height(), blurred.channels()),
         (16, 8, 1)

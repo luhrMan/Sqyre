@@ -2,30 +2,36 @@ use crate::image::Point;
 use rayon::prelude::*;
 use sqyre_domain::MatchMap;
 use sqyre_domain::MatchMethod;
-use std::collections::HashMap;
 
 /// Default distance for spatially deduplicating nearby match peaks.
 pub const DEFAULT_CLOSE_MATCHES_DISTANCE: i32 = 10;
 
-/// Accept scores `>= threshold`, reject NaN/Inf, then spatial-dedup.
-/// Extract match peaks from a template-match result map (higher-is-better).
-pub fn find_peaks(map: &MatchMap, threshold: f32, close_matches_distance: i32) -> Vec<Point> {
-    find_peaks_polarity(map, threshold, close_matches_distance, true)
-}
-
-/// Method-aware peak extraction: `SQDIFF*` use `score <= threshold`.
+/// Accept scores on the better side of `threshold` (`<=` for `SQDIFF*`, else
+/// `>=`), reject NaN/Inf, then spatial-dedup.
 pub fn find_peaks_for_method(
     map: &MatchMap,
     threshold: f32,
     close_matches_distance: i32,
     method: MatchMethod,
 ) -> Vec<Point> {
-    find_peaks_polarity(
-        map,
-        threshold,
-        close_matches_distance,
-        method.higher_is_better(),
-    )
+    if map.width == 0 || map.height == 0 {
+        return Vec::new();
+    }
+    let w = map.width;
+    let scores = &map.scores;
+    let higher_is_better = method.higher_is_better();
+    // Parallel per-row scan off-pool; serial when already on a Rayon worker.
+    let row_runs: Vec<Vec<Run>> = if on_rayon_worker() {
+        (0..map.height)
+            .map(|y| row_peak_runs(scores, w, y, threshold, higher_is_better))
+            .collect()
+    } else {
+        (0..map.height)
+            .into_par_iter()
+            .map(|y| row_peak_runs(scores, w, y, threshold, higher_is_better))
+            .collect()
+    };
+    cluster_runs(&row_runs, close_matches_distance)
 }
 
 /// True when this thread is already a Rayon pool worker.
@@ -72,59 +78,10 @@ fn row_peak_runs(
     runs
 }
 
-fn find_peaks_polarity(
-    map: &MatchMap,
-    threshold: f32,
-    close_matches_distance: i32,
-    higher_is_better: bool,
-) -> Vec<Point> {
-    if map.width == 0 || map.height == 0 {
-        return Vec::new();
-    }
-    let w = map.width;
-    let scores = &map.scores;
-    // Parallel per-row scan off-pool; serial when already on a Rayon worker.
-    let row_runs: Vec<Vec<Run>> = if on_rayon_worker() {
-        (0..map.height)
-            .map(|y| row_peak_runs(scores, w, y, threshold, higher_is_better))
-            .collect()
-    } else {
-        (0..map.height)
-            .into_par_iter()
-            .map(|y| row_peak_runs(scores, w, y, threshold, higher_is_better))
-            .collect()
-    };
-    cluster_runs(&row_runs, close_matches_distance)
-}
-
-/// Keep the first point of each spatial cluster (scan order), dropping neighbors
-/// within `close_matches_distance` (Chebyshev).
-pub fn cluster_points(points: &[Point], close_matches_distance: i32) -> Vec<Point> {
-    cluster_points_from(points.iter().copied(), close_matches_distance)
-}
-
-/// [`cluster_points`] over an iterator, so callers that can generate points
-/// lazily never materialize the full pre-cluster list.
-///
-/// Yields the same result as `cluster_points` for the same point sequence:
-/// clustering is greedy in iteration order, so the order must match.
-pub fn cluster_points_from(
-    points: impl IntoIterator<Item = Point>,
-    close_matches_distance: i32,
-) -> Vec<Point> {
-    let mut dedup = PointClusterer::new(close_matches_distance);
-    let mut out = Vec::new();
-    for p in points {
-        if dedup.add_if_far(p) {
-            out.push(p);
-        }
-    }
-    out
-}
-
-/// [`cluster_points`] of every point of `rows`, each a row's runs, top to
-/// bottom, without testing each point: whole stretches of a run lie in a
-/// cluster that is already open.
+/// Keep the first point of each spatial cluster of `rows`, each a row's runs,
+/// top to bottom, dropping the points within `close_matches_distance`
+/// (Chebyshev) of a kept one. It does not test each point: whole stretches of
+/// a run lie in a cluster that is already open.
 pub fn cluster_runs(rows: &[Vec<Run>], close_matches_distance: i32) -> Vec<Point> {
     let distance = usize::try_from(close_matches_distance).unwrap_or(0);
     let reach = distance.saturating_add(1);
@@ -161,58 +118,28 @@ pub fn cluster_runs(rows: &[Vec<Run>], close_matches_distance: i32) -> Vec<Point
     out
 }
 
-/// Greedy spatial dedup: the first point of each cluster wins, and any later
-/// point within `distance` (Chebyshev) of a kept point is dropped.
-struct PointClusterer {
-    distance: i32,
-    buckets: HashMap<(i32, i32), Vec<Point>>,
-}
-
-impl PointClusterer {
-    fn new(distance: i32) -> Self {
-        Self {
-            distance: distance.max(0),
-            buckets: HashMap::new(),
-        }
-    }
-
-    /// Record `point` and return whether it starts a new cluster.
-    fn add_if_far(&mut self, point: Point) -> bool {
-        if self.distance <= 0 {
-            self.buckets.entry((0, 0)).or_default().push(point);
-            return true;
-        }
-        let cell = self.distance + 1;
-        let bx = point.x / cell;
-        let by = point.y / cell;
-        for dy in -1..=1 {
-            for dx in -1..=1 {
-                if let Some(existing) = self.buckets.get(&(bx + dx, by + dy)) {
-                    for e in existing {
-                        if (e.x - point.x).abs() <= self.distance
-                            && (e.y - point.y).abs() <= self.distance
-                        {
-                            return false;
-                        }
-                    }
-                }
-            }
-        }
-        self.buckets.entry((bx, by)).or_default().push(point);
-        true
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn dedup_rejects_nearby() {
-        let mut d = PointClusterer::new(5);
-        assert!(d.add_if_far(Point { x: 10, y: 10 }));
-        assert!(!d.add_if_far(Point { x: 12, y: 12 }));
-        assert!(d.add_if_far(Point { x: 20, y: 20 }));
+    fn find_peaks(map: &MatchMap, threshold: f32, distance: i32) -> Vec<Point> {
+        find_peaks_for_method(map, threshold, distance, MatchMethod::CcoeffNormed)
+    }
+
+    /// What [`cluster_runs`] must come to, by testing each point.
+    fn cluster_points(points: &[Point], distance: i32) -> Vec<Point> {
+        if distance <= 0 {
+            return points.to_vec();
+        }
+        let mut kept: Vec<Point> = Vec::new();
+        for p in points {
+            let near = |k: &Point| (k.x - p.x).abs() <= distance && (k.y - p.y).abs() <= distance;
+            // The nearest ones were kept last.
+            if !kept.iter().rev().any(near) {
+                kept.push(*p);
+            }
+        }
+        kept
     }
 
     #[test]

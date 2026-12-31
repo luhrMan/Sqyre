@@ -25,9 +25,7 @@ pub mod settings;
 pub use backup::{BackupError, Backups, OpenedBackup, RestoreMode};
 pub use broken::{BrokenEntry, EntryError};
 pub use db::{DbError, EncodeError, MAX_DB_YAML_BYTES};
-pub use dirs::{
-    ConfigDir, DataDir, Home, InstanceLock, APP_DIR_NAME, APP_ID, DB_FILE, POINTER_FILE,
-};
+pub use dirs::{ConfigDir, DataDir, Home, InstanceLock, APP_DIR_NAME, DB_FILE, POINTER_FILE};
 pub use error::{PersistError, Result};
 pub use files::{prune_trash, FileAction, FileError, TRASH_KEEP_DAYS};
 pub use handle::{

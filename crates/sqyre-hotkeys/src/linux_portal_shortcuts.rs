@@ -17,14 +17,11 @@ use sqyre_bridges::{
     is_macro_offer, shortcut_offers, Bridges, Chord, DesktopShortcuts, Fired, ShortcutEdge,
     ShortcutOffer,
 };
-use sqyre_domain::Key;
-use sqyre_domain::{LogTag, LogType};
+use sqyre_domain::{Key, LogTag, LogType, APP_ID};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// Same id as `sqyre-app` / `sqyre-capture` (`com.sqyre.app.desktop`).
-const PORTAL_APP_ID: &str = "com.sqyre.app";
 const TICK: Duration = Duration::from_millis(250);
 /// The offers must stay unchanged this long before the desktop is asked, so
 /// an edit, or the app still loading, does not show its dialog twice.
@@ -48,7 +45,7 @@ pub fn open_system_shortcuts() {
     OPEN_REQUESTED.store(true, Ordering::SeqCst);
 }
 
-/// `Ok` when this connection is associated with [`PORTAL_APP_ID`].
+/// `Ok` when this connection is associated with [`APP_ID`].
 ///
 /// "Already associated" means an earlier call (startup) won. Any other failure
 /// must not be followed by `GlobalShortcuts::new` — that call would cache an
@@ -56,7 +53,7 @@ pub fn open_system_shortcuts() {
 async fn register_host_app() -> Result<(), crate::HotkeyError> {
     const ATTEMPTS: u32 = 8;
     for attempt in 0..ATTEMPTS {
-        let app_id = PORTAL_APP_ID
+        let app_id = APP_ID
             .parse::<ashpd::AppID>()
             .map_err(|e| crate::HotkeyError::Install(e.to_string()))?;
         match ashpd::register_host_app(app_id).await {

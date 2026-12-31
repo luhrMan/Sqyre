@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use sqyre_domain::{MonitorSlot, Point, ScalarValue, SearchArea};
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::test::Harness;
-use sqyre_ui::{Path, ViewCx as _};
+use sqyre_ui::Path;
 
 use super::*;
 use crate::data::images::same_place;

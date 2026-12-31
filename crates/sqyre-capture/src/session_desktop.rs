@@ -32,14 +32,8 @@ pub fn cosmic_desktop_session() -> bool {
         "DESKTOP_SESSION",
     ]
     .into_iter()
-    .any(|key| {
-        std::env::var(key)
-            .ok()
-            .is_some_and(|value| desktop_name_is_cosmic(&value))
-    })
+    .any(|key| crate::env::var(key).is_some_and(|value| desktop_name_is_cosmic(&value)))
 }
 
 /// Human-readable application name (window titles, tray tooltip).
 pub const APP_NAME: &str = "Sqyre";
-/// Lowercase process/app-id name (`sqyre` binary, Wayland app_id, config dir).
-pub const APP_ID: &str = "sqyre";

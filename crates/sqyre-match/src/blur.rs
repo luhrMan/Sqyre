@@ -16,14 +16,8 @@ pub fn search_blur_kernel(blur: i32) -> i32 {
 
 /// Gaussian blur via PureCV with OpenCV-compatible σ=0 and `BORDER_REFLECT_101`.
 ///
-/// Clones the pixels of `img` into a PureCV matrix. Prefer [`blur_image_owned`] when the
-/// caller can give up the buffer.
-pub fn blur_image(img: &ImageBuf, blur: i32) -> Result<ImageBuf, MatchError> {
-    blur_image_owned(img.clone(), blur)
-}
-
-/// Like [`blur_image`] but takes ownership so the pixel buffer moves into PureCV
-/// without an extra clone. No-op (identity) when `blur <= 0`.
+/// Takes ownership so the pixel buffer moves into PureCV without a clone.
+/// No-op (identity) when `blur <= 0`.
 pub fn blur_image_owned(img: ImageBuf, blur: i32) -> Result<ImageBuf, MatchError> {
     let k = search_blur_kernel(blur);
     if k <= 0 || k as usize > img.width() || k as usize > img.height() {

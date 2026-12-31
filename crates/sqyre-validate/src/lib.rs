@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use sqyre_domain::{kind, EntityId, EntityName};
+use sqyre_domain::{kind, looks_like_arithmetic, EntityId, EntityName};
 
 use sqyre_domain::SaveVariable;
 use sqyre_domain::Wait;
@@ -173,27 +173,10 @@ impl std::fmt::Display for UnknownVariables {
 
 pub type Result<T> = std::result::Result<T, ValidateError>;
 
-/// The result of checking one entry or field.
-#[derive(Debug, PartialEq)]
-pub enum EntryCheck {
-    Ok,
-    Warn(UnknownVariables),
-    Error(ValidateError),
-}
-
-impl From<Result<()>> for EntryCheck {
-    fn from(result: Result<()>) -> Self {
-        match result {
-            Ok(()) => Self::Ok,
-            Err(error) => Self::Error(error),
-        }
-    }
-}
-
 /// Characters illegal in Windows filenames. Linux forbids `/` and NUL (included here /
 /// via the control-char check). Used for any catalog name that becomes a path component
 /// under `images/` (programs, items, search areas, masks, collections, icon variants, …).
-pub const FS_FORBIDDEN_FILENAME_CHARS: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+const FS_FORBIDDEN_FILENAME_CHARS: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
 /// True when `name` is safe to use as a catalog entity name: a single safe
 /// path component under a managed directory, and free of the `~` catalog
@@ -212,7 +195,7 @@ pub fn is_safe_fs_entity_name(name: &str) -> bool {
 /// delimiter, which is legal in filenames (icon files are `item~variant.png`).
 /// Use for joining literal filenames; catalog entity names go through
 /// [`validate_entity_name`].
-pub fn validate_fs_component_name(name: &str) -> Result<()> {
+fn validate_fs_component_name(name: &str) -> Result<()> {
     // Windows strips trailing spaces and periods when creating files, so
     // "Item " and "Item" alias the same on-disk name. Reject rather than
     // silently trim: callers join the original string, not this copy.
@@ -248,7 +231,7 @@ pub fn validate_fs_component_name(name: &str) -> Result<()> {
 
 /// Check `name` as a name for an entity of `kind`: the kind's
 /// [`NameRule`] and its reserved names. The one name check for every kind.
-pub fn validate_name(kind: EntityKind, name: &str) -> Result<()> {
+fn validate_name(kind: EntityKind, name: &str) -> Result<()> {
     let spec = kind.spec();
     match spec.name_rule {
         NameRule::FileName => validate_entity_name(name)?,
@@ -271,7 +254,7 @@ pub fn validate_name(kind: EntityKind, name: &str) -> Result<()> {
 
 /// Catalog entity name (program, item, search area, mask, collection, variant):
 /// [`validate_fs_component_name`] plus the `~` catalog-key delimiter.
-pub fn validate_entity_name(name: &str) -> Result<()> {
+fn validate_entity_name(name: &str) -> Result<()> {
     validate_fs_component_name(name)?;
     // `~` separates program~entity (and item~variant) composite catalog keys.
     // A name containing it makes keys unparseable at split sites and lets
@@ -312,7 +295,7 @@ fn is_windows_reserved_device_name(name: &str) -> bool {
     )
 }
 
-pub fn validate_variable_name(name: &str) -> Result<()> {
+fn validate_variable_name(name: &str) -> Result<()> {
     let name = name.trim();
     if name.is_empty() {
         return Err(ValidateError::EmptyName);
@@ -336,7 +319,7 @@ pub fn validate_variable_name(name: &str) -> Result<()> {
 /// True when `name` looks like an expression rather than a plain identifier
 /// (assignment-name check; arithmetic detection for names is broader — see
 /// [`looks_like_arithmetic`]).
-pub fn looks_like_expression(name: &str) -> bool {
+fn looks_like_expression(name: &str) -> bool {
     let t = name.trim();
     if t.is_empty() {
         return false;
@@ -344,7 +327,7 @@ pub fn looks_like_expression(name: &str) -> bool {
     t.contains(['+', '-', '*', '/', '(', ')', '%']) || sqyre_domain::varref::contains(t)
 }
 
-pub fn validate_variable_assignment_name(name: &str) -> Result<()> {
+fn validate_variable_assignment_name(name: &str) -> Result<()> {
     validate_variable_name(name)?;
     if looks_like_expression(name) {
         return Err(ValidateError::InvalidVariable(
@@ -352,12 +335,6 @@ pub fn validate_variable_assignment_name(name: &str) -> Result<()> {
         ));
     }
     Ok(())
-}
-
-/// The variables `text` names that `macro_` does not know; `None` when
-/// there are none or there is no macro to know them.
-pub fn unknown_variables(text: &str, macro_: Option<&Macro>) -> Option<UnknownVariables> {
-    VariableWarnings::new(macro_?).unknown(text)
 }
 
 /// The references to variables a macro does not know. Its actions are
@@ -409,17 +386,6 @@ impl<'a> VariableWarnings<'a> {
     }
 }
 
-/// [`EntryCheck::Ok`], or a warning naming `text`'s unknown variables.
-fn warn_unknown(text: &str, macro_: Option<&Macro>) -> EntryCheck {
-    match unknown_variables(text, macro_) {
-        Some(unknown) => EntryCheck::Warn(unknown),
-        None => EntryCheck::Ok,
-    }
-}
-
-/// Whether text will be evaluated as arithmetic at runtime (re-exported from domain).
-pub use sqyre_domain::looks_like_arithmetic;
-
 /// Parse/evaluate with placeholders for missing vars.
 /// Does not mutate the caller's runtime store — works on a scratch clone.
 /// When `macro_` is `None`, still validates literal/arithmetic structure on an empty scratch
@@ -457,33 +423,12 @@ fn scratch_variables(macro_: &Macro) -> VariableStore {
     vars
 }
 
-/// Set-variable value: plain text allowed; invalid arithmetic blocks.
-pub fn validate_set_variable_value(text: &str, macro_: Option<&Macro>) -> EntryCheck {
-    match check_set_value(text, macro_) {
-        Ok(()) => warn_unknown(text, macro_),
-        Err(e) => EntryCheck::Error(e),
-    }
-}
-
 /// The error in a Set Variable value: only text that is arithmetic has one.
 fn check_set_value(text: &str, macro_: Option<&Macro>) -> Result<()> {
     if looks_like_arithmetic(text) {
         validate_expression_structure(text, macro_)?;
     }
     Ok(())
-}
-
-/// Warning-only check for `{variable}` references.
-pub fn validate_variable_references(text: &str, macro_: Option<&Macro>) -> EntryCheck {
-    warn_unknown(text, macro_)
-}
-
-/// Numeric field: empty, literal number, or valid arithmetic.
-pub fn validate_numeric_expression(text: &str, macro_: Option<&Macro>) -> EntryCheck {
-    if let Err(e) = validate_expression_structure(text, macro_) {
-        return EntryCheck::Error(e);
-    }
-    warn_unknown(text, macro_)
 }
 
 /// One step from an action to a field a warning sits on, in the
@@ -638,7 +583,7 @@ enum ActionValidationMode {
 /// Checks minimum fields required to run an action (and for tree diagnostics).
 ///
 /// Image search with no target items or search area fails here so the macro tree
-/// can show the error; use [`validate_action_persist`] when applying an edit Save.
+/// can show the error; [`validate_action_tree_persist`] allows it, for an edit's Save.
 ///
 /// `macro_` enables Set expression structure checks; when
 /// `None`, those structure checks are skipped (empty-expression / name rules
@@ -647,10 +592,9 @@ pub fn validate_action(action: &Action, macro_: Option<&Macro>) -> Result<()> {
     validate_action_with(action, macro_, ActionValidationMode::Complete)
 }
 
-/// Like [`validate_action`], but allows incomplete image-search targets and an
-/// unset search area so the user can save and fix them later (tree still flags
-/// via [`validate_action`]).
-pub fn validate_action_persist(action: &Action, macro_: Option<&Macro>) -> Result<()> {
+/// [`validate_action_tree_persist`] of `action` alone.
+#[cfg(test)]
+fn validate_action_persist(action: &Action, macro_: Option<&Macro>) -> Result<()> {
     validate_action_with(action, macro_, ActionValidationMode::Persist)
 }
 
@@ -702,14 +646,13 @@ impl FieldCheck<'_> {
     }
 
     /// `error` in the field at `at`, unless it is only a warning.
-    fn in_field(&self, at: FieldAt, check: EntryCheck) -> Result<()> {
-        match check {
-            EntryCheck::Error(error) => Err(self.problem(ActionProblem::Field {
+    fn in_field(&self, at: FieldAt, check: Result<()>) -> Result<()> {
+        check.map_err(|error| {
+            self.problem(ActionProblem::Field {
                 at,
                 source: Box::new(error),
-            })),
-            EntryCheck::Ok | EntryCheck::Warn(_) => Ok(()),
-        }
+            })
+        })
     }
 
     /// `spec`'s value, inside the `outer` field when it is set: in its row
@@ -762,13 +705,11 @@ impl FieldCheck<'_> {
                 None => Ok(()),
             },
             FieldRef::NumberExpr(ScalarValue::String(text)) => {
-                self.in_field(at, validate_numeric_expression(text, self.macro_))
+                self.in_field(at, validate_expression_structure(text, self.macro_))
             }
             FieldRef::Value(v) => match yaml_string_value(v) {
-                Some(text) if looks_like_arithmetic(text) => {
-                    self.in_field(at, validate_expression_structure(text, self.macro_).into())
-                }
-                _ => Ok(()),
+                Some(text) => self.in_field(at, check_set_value(text, self.macro_)),
+                None => Ok(()),
             },
             FieldRef::Point(CoordRef::Malformed(text)) => {
                 malformed_coord(text, ProgramEntityKind::Point)
@@ -787,7 +728,7 @@ impl FieldCheck<'_> {
                 None => Ok(()),
             },
             FieldRef::Count(Some(sqyre_domain::Count::Expr(text))) => {
-                self.in_field(at, validate_numeric_expression(text, self.macro_))
+                self.in_field(at, validate_expression_structure(text, self.macro_))
             }
             FieldRef::Count(Some(sqyre_domain::Count::Malformed(text))) => {
                 Err(self.problem(ActionProblem::NotACount {
@@ -954,11 +895,13 @@ fn is_empty(value: FieldRef<'_>) -> bool {
 }
 
 /// Recursively validate `action` and every descendant via then/else children.
-pub fn validate_action_tree(action: &Action, macro_: Option<&Macro>) -> Result<()> {
+fn validate_action_tree(action: &Action, macro_: Option<&Macro>) -> Result<()> {
     validate_action_tree_with(action, macro_, ActionValidationMode::Complete)
 }
 
-/// Like [`validate_action_tree`] using [`validate_action_persist`] at each node.
+/// Like [`validate_action_tree`], but allows incomplete image-search targets and an
+/// unset search area so the user can save and fix them later (tree still flags
+/// via [`validate_action`]).
 pub fn validate_action_tree_persist(action: &Action, macro_: Option<&Macro>) -> Result<()> {
     validate_action_tree_with(action, macro_, ActionValidationMode::Persist)
 }
@@ -1273,17 +1216,6 @@ mod tests {
     }
 
     #[test]
-    fn entry_check_has_ok_warn_and_error_outcomes() {
-        assert_eq!(EntryCheck::Ok, EntryCheck::from(Ok(())));
-        assert_eq!(
-            EntryCheck::from(Err(ValidateError::EmptyName)),
-            EntryCheck::Error(ValidateError::EmptyName)
-        );
-        let unknown = || UnknownVariables(vec!["x".into()]);
-        assert_eq!(EntryCheck::Warn(unknown()), EntryCheck::Warn(unknown()));
-    }
-
-    #[test]
     fn out_of_range_names_action_field_and_bounds() {
         let field = ActionType::Ocr
             .fields()
@@ -1335,13 +1267,12 @@ mod tests {
             },
         );
         // No macro / empty text → no warning.
-        assert_eq!(unknown_variables("{x}", None), None);
-        assert_eq!(unknown_variables("  ", Some(&m)), None);
+        assert_eq!(VariableWarnings::new(&m).unknown("  "), None);
         // Known vars and empty-name refs produce no warning.
-        assert_eq!(unknown_variables("{known}", Some(&m)), None);
-        let one = unknown_variables("{a}", Some(&m)).unwrap();
+        assert_eq!(VariableWarnings::new(&m).unknown("{known}"), None);
+        let one = VariableWarnings::new(&m).unknown("{a}").unwrap();
         assert_eq!(one.to_string(), "unknown variable \"a\"");
-        let many = unknown_variables("{b} {a} {a}", Some(&m)).unwrap();
+        let many = VariableWarnings::new(&m).unknown("{b} {a} {a}").unwrap();
         assert_eq!(many.to_string(), "unknown variables: a, b");
     }
 
@@ -1578,7 +1509,7 @@ mod tests {
     }
 
     #[test]
-    fn validate_set_variable_value_examples() {
+    fn check_set_value_examples() {
         let mut m = Macro::new(0, vec![]);
         m.variable_decls.insert(
             sqyre_domain::EntityName::new("x"),
@@ -1590,24 +1521,12 @@ mod tests {
         );
         m.init_runtime_variables();
 
-        assert_eq!(
-            validate_set_variable_value("hello world", Some(&m)),
-            EntryCheck::Ok
-        );
-        assert_eq!(
-            validate_set_variable_value("Mistfall Hunter Item", None),
-            EntryCheck::Ok
-        );
-        assert_eq!(
-            validate_set_variable_value("1+{x}", Some(&m)),
-            EntryCheck::Ok
-        );
-        let missing = validate_set_variable_value("{missing}", Some(&m));
-        assert!(matches!(missing, EntryCheck::Warn(_)));
-        assert!(matches!(
-            validate_set_variable_value("1 + ", Some(&m)),
-            EntryCheck::Error(_)
-        ));
+        let check = |text, macro_| check_set_value(text, macro_);
+        assert_eq!(check("hello world", Some(&m)), Ok(()));
+        assert_eq!(check("Mistfall Hunter Item", None), Ok(()));
+        assert_eq!(check("1+{x}", Some(&m)), Ok(()));
+        assert_eq!(check("{missing}", Some(&m)), Ok(()), "only a warning");
+        assert!(check("1 + ", Some(&m)).is_err());
     }
 
     #[test]
@@ -1666,31 +1585,14 @@ mod tests {
 
     #[test]
     fn validate_numeric_without_macro_still_checks_structure() {
-        assert_eq!(validate_numeric_expression("100", None), EntryCheck::Ok);
-        assert_eq!(validate_numeric_expression("1+2", None), EntryCheck::Ok);
-        assert!(matches!(
-            validate_numeric_expression("1 + ", None),
-            EntryCheck::Error(_)
-        ));
-        assert_eq!(validate_numeric_expression("{x}", None), EntryCheck::Ok);
-    }
-
-    #[test]
-    fn validate_variable_references_warns_only() {
-        let mut m = Macro::new(0, vec![]);
-        m.variable_decls.insert(
-            sqyre_domain::EntityName::new("x"),
-            VariableDecl {
-                type_: VariableType::Number,
-                initial_value: "5".into(),
-                description: String::new(),
-            },
-        );
-        m.init_runtime_variables();
-        let ok = validate_variable_references("{x}", Some(&m));
-        assert!(matches!(ok, EntryCheck::Ok));
-        let warn = validate_variable_references("{missing}", Some(&m));
-        assert!(matches!(warn, EntryCheck::Warn(_)));
+        for text in ["", "100", "1+2", "{x}"] {
+            assert_eq!(
+                validate_expression_structure(text, None),
+                Ok(()),
+                "{text:?}"
+            );
+        }
+        assert!(validate_expression_structure("1 + ", None).is_err());
     }
 
     #[test]

@@ -34,7 +34,7 @@ fn with_exec(entry: &str, exec: &str) -> String {
 
 /// Installs both for the current user, to run `bin/sqyre`.
 pub(crate) fn install(root: &Path) -> Result<(), BuildError> {
-    let data = match std::env::var_os("XDG_DATA_HOME") {
+    let data = match crate::env::var_os("XDG_DATA_HOME") {
         Some(data) => PathBuf::from(data),
         None => std::env::home_dir()
             .ok_or(BuildError::NoVariable("HOME"))?

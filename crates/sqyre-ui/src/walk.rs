@@ -145,7 +145,7 @@ impl ShowCx<'_> {
     }
 
     /// [`Self::choice`] among the references of `kind` (the pickers'
-    /// options `ViewCx` derived), whose `+` makes one
+    /// options `FrameCx` derived), whose `+` makes one
     /// where a picker can (`lists.md`).
     pub fn ref_choice(
         &mut self,
@@ -1880,7 +1880,7 @@ fn key_options() -> &'static [RefOption] {
 fn paint_program_icon(
     ui: &mut egui::Ui,
     textures: &mut crate::widgets::texture::TextureStore,
-    cx: &dyn crate::ViewCx,
+    cx: &crate::FrameCx,
     program: &NameKey,
 ) {
     if let Some(bytes) = cx.program_icon(program) {

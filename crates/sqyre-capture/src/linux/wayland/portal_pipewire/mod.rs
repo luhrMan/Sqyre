@@ -4,12 +4,12 @@ use super::portal_session::stage_mutation_recent;
 use crate::error::CaptureError;
 use crate::linux::session::{LinuxCaptureBackend, LinuxSessionInfo};
 use crate::RgbCapture;
-use crate::APP_ID;
 use image::RgbaImage;
 use parking_lot::{Condvar, Mutex};
 use pipewire as pw;
 use pw::spa::param::video::VideoInfoRaw;
 use sqyre_domain::LogType;
+use sqyre_domain::BINARY_NAME;
 use sqyre_ports::diag::cap_log;
 use sqyre_ports::diag::mark_site;
 use sqyre_ports::DesktopRect;
@@ -817,7 +817,7 @@ fn is_sqyre_managed_window(w: &crate::WindowInfo) -> bool {
     }
     // Kick toplevel uses empty title / app_id sqyre-kick; process name may be sqyre.
     let name = w.process_name.to_ascii_lowercase();
-    name.contains(APP_ID)
+    name.contains(BINARY_NAME)
 }
 
 #[cfg(test)]

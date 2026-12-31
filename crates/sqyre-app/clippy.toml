@@ -1,19 +1,12 @@
-# Stricter Clippy policy for `crates`. Per-package `clippy.toml` files
-# repeat these bans before adding package-specific locks because Clippy reads
-# only the nearest configuration file.
-
-# Buttons, fields, checkboxes, numbers, dropdowns, and raw egui builders are
-# available only to the renderer's shared `widgets/`, `layout/`, and `surface/`
-# layers. A reasoned `#[expect(clippy::disallowed_methods)]` is permitted only
-# in those layers, `Jobs`, each crate's env module, and the build script.
+# The root clippy.toml's bans, and thread spawns. Clippy reads only the nearest
+# file, so this one repeats the root's.
 disallowed-methods = [
-    # Workspace bans carried forward.
     { path = "egui::Ui::button", reason = "use a widgets:: icon button (icon_button, icon_button_kind, save_button)" },
     { path = "egui::Ui::small_button", reason = "use a widgets:: icon button (one button size)" },
     { path = "egui::Ui::selectable_label", reason = "use widgets::tab_button, or widgets::list::list_row for a list row" },
     { path = "egui::Button::new", reason = "use a widgets:: icon button, or widgets::list::list_row for a list row" },
     { path = "egui::TextEdit::singleline", reason = "use widgets::text_edit's singleline fields" },
-    { path = "egui::TextEdit::multiline", reason = "use widgets::text_edit's multiline fields" },
+    { path = "egui::TextEdit::multiline", reason = "use widgets::multiline's boxes" },
     { path = "egui::Ui::checkbox", reason = "use widgets::checkbox (help tip)" },
     { path = "egui::Checkbox::new", reason = "use widgets::checkbox (help tip)" },
     { path = "egui::Window::new", reason = "use surface::Surface::window" },
@@ -55,7 +48,7 @@ disallowed-methods = [
     { path = "std::env::vars", reason = "read environment through the crate env module" },
     { path = "std::env::vars_os", reason = "read environment through the crate env module" },
 
-    # sqyre-app owns jobs; background work goes through `Jobs`.
+    # Background work goes through sqyre-ui's `Jobs`.
     { path = "std::thread::spawn", reason = "spawn background work through Jobs" },
     { path = "std::thread::Builder::spawn", reason = "spawn background work through Jobs" },
 ]

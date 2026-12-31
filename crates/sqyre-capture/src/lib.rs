@@ -3,6 +3,7 @@
 #[cfg(target_os = "android")]
 mod android;
 mod automation_error;
+mod env;
 mod error;
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod grab_stub;
@@ -35,7 +36,7 @@ pub use automation_error::{AutomationError, WindowFocuser};
 pub use error::{CaptureError, NotReady};
 pub use ports::{OsCapture, OsWindows};
 pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
-pub use session_desktop::{cosmic_desktop_session, LinuxSessionKind, APP_ID, APP_NAME};
+pub use session_desktop::{cosmic_desktop_session, LinuxSessionKind, APP_NAME};
 pub use sqyre_ports::{DesktopRect, RgbaIcon, WindowInfo};
 
 /// A window with no icon, for tests.

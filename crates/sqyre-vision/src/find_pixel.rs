@@ -1,78 +1,54 @@
 use rayon::prelude::*;
+use sqyre_domain::Rgb;
 use sqyre_match::{cluster_runs, ImageBuf, Point, Run};
 
-/// Find all pixels matching `#rrggbb` within `tolerance` (row-major order).
-pub fn find_pixels(img: &ImageBuf, hex: &str, tolerance: i32) -> Vec<Point> {
-    let Some(scan) = Scan::new(img, hex, tolerance) else {
-        return Vec::new();
-    };
-    let rows = scan.runs_by_row(img.height());
-    let mut out = Vec::with_capacity(rows.iter().flatten().map(|(s, e)| e - s).sum());
-    out.extend(expand_rows(&rows));
-    out
-}
-
-/// [`find_pixels`] followed by clustering, without materializing every matching
-/// pixel first.
+/// The pixels of `img` within `tolerance` of `color`, one per cluster: its
+/// first, in row order.
 ///
 /// A large flat-colored region matches on the order of `width * height` pixels
 /// but collapses to a handful of clusters. Rows are scanned into runs, which
 /// [`cluster_runs`] takes whole.
-///
-/// Equivalent to `cluster_points(&find_pixels(..), distance)`.
 pub fn find_pixels_clustered(
     img: &ImageBuf,
-    hex: &str,
+    color: Rgb,
     tolerance: i32,
     close_matches_distance: i32,
 ) -> Vec<Point> {
-    let Some(scan) = Scan::new(img, hex, tolerance) else {
+    let Some(scan) = Scan::new(img, color, tolerance) else {
         return Vec::new();
     };
     let rows = scan.runs_by_row(img.height());
     cluster_runs(&rows, close_matches_distance)
 }
 
-/// Row-major points for `rows`, matching the order [`find_pixels`] returns.
-fn expand_rows(rows: &[Vec<Run>]) -> impl Iterator<Item = Point> + '_ {
-    rows.iter().enumerate().flat_map(|(y, runs)| {
-        runs.iter().flat_map(move |&(start, end)| {
-            (start..end).map(move |x| Point {
-                x: x as i32,
-                y: y as i32,
-            })
-        })
-    })
-}
-
 /// Pixel predicate bound to one image + target color.
 struct Scan<'a> {
     data: &'a [u8],
     width: usize,
-    target: (i32, i32, i32),
-    tol: i32,
+    target: Rgb,
+    tol: u8,
 }
 
 impl<'a> Scan<'a> {
     /// `None` when the image is not 3-channel RGB.
-    fn new(img: &'a ImageBuf, hex: &str, tolerance: i32) -> Option<Self> {
+    fn new(img: &'a ImageBuf, color: Rgb, tolerance: i32) -> Option<Self> {
         if img.channels() != 3 {
             return None;
         }
         Some(Self {
             data: img.data(),
             width: img.width(),
-            target: parse_hex(hex).unwrap_or((0, 0, 0)),
-            tol: tolerance.clamp(0, 255),
+            target: color,
+            tol: tolerance.clamp(0, 255) as u8,
         })
     }
 
     fn matches(&self, y: usize, x: usize) -> bool {
         let o = (y * self.width + x) * 3;
-        let (tr, tg, tb) = self.target;
-        (self.data[o] as i32 - tr).abs() <= self.tol
-            && (self.data[o + 1] as i32 - tg).abs() <= self.tol
-            && (self.data[o + 2] as i32 - tb).abs() <= self.tol
+        let Rgb { r, g, b } = self.target;
+        self.data[o].abs_diff(r) <= self.tol
+            && self.data[o + 1].abs_diff(g) <= self.tol
+            && self.data[o + 2].abs_diff(b) <= self.tol
     }
 
     /// Matching spans per row. Runs keep a solid region to a couple of entries
@@ -109,14 +85,16 @@ impl<'a> Scan<'a> {
     }
 }
 
-fn parse_hex(s: &str) -> Option<(i32, i32, i32)> {
-    let [r, g, b, _] = sqyre_domain::parse_hex_color(s)?;
-    Some((r as i32, g as i32, b as i32))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RED: Rgb = Rgb::new(255, 0, 0);
+
+    /// Every match: no pixel is near another at distance 0.
+    fn find_pixels(img: &ImageBuf, color: Rgb, tolerance: i32) -> Vec<Point> {
+        find_pixels_clustered(img, color, tolerance, 0)
+    }
 
     #[test]
     fn finds_red_pixel() {
@@ -125,7 +103,7 @@ mod tests {
         img.data_mut()[o] = 255;
         img.data_mut()[o + 1] = 0;
         img.data_mut()[o + 2] = 0;
-        let pts = find_pixels(&img, "#ff0000", 0);
+        let pts = find_pixels(&img, RED, 0);
         assert_eq!(pts, vec![Point { x: 2, y: 1 }]);
     }
 
@@ -138,7 +116,7 @@ mod tests {
             img.data_mut()[o + 1] = 0;
             img.data_mut()[o + 2] = 0;
         }
-        let pts = find_pixels(&img, "#ff0000", 0);
+        let pts = find_pixels(&img, RED, 0);
         assert_eq!(pts.len(), 3);
         assert_eq!((pts[0].x, pts[0].y), (0, 0));
         assert_eq!((pts[1].x, pts[1].y), (3, 0));
@@ -146,28 +124,25 @@ mod tests {
     }
 
     #[test]
-    fn clustered_matches_scan_then_cluster() {
-        // Solid block plus a far-away speck: the block is exactly the case that
-        // used to materialize one Point per pixel before clustering.
+    fn a_solid_block_comes_to_one_pixel_per_cluster() {
+        // Solid block plus a far-away speck.
         let mut img = ImageBuf::new(40, 30, 3, 0);
         for y in 4..20 {
             for x in 3..28 {
                 let o = img.pixel_offset(x, y);
                 img.data_mut()[o] = 255;
-                img.data_mut()[o + 1] = 0;
-                img.data_mut()[o + 2] = 0;
             }
         }
         let o = img.pixel_offset(37, 27);
         img.data_mut()[o] = 255;
-        img.data_mut()[o + 1] = 0;
-        img.data_mut()[o + 2] = 0;
 
-        for distance in [0, 1, 5, 12, 50] {
-            let want = sqyre_match::cluster_points(&find_pixels(&img, "#ff0000", 0), distance);
-            let got = find_pixels_clustered(&img, "#ff0000", 0, distance);
-            assert_eq!(got, want, "distance={distance}");
-        }
+        let found = |distance| -> Vec<(i32, i32)> {
+            let points = find_pixels_clustered(&img, RED, 0, distance);
+            points.into_iter().map(|p| (p.x, p.y)).collect()
+        };
+        assert_eq!(found(0).len(), 25 * 16 + 1);
+        assert_eq!(found(12), [(3, 4), (16, 4), (3, 17), (16, 17), (37, 27)]);
+        assert_eq!(found(50), [(3, 4)]);
     }
 
     #[test]
@@ -179,7 +154,7 @@ mod tests {
             img.data_mut()[o + 1] = 0;
             img.data_mut()[o + 2] = 0;
         }
-        let pts = find_pixels(&img, "#ff0000", 0);
+        let pts = find_pixels(&img, RED, 0);
         assert_eq!(
             pts,
             vec![
@@ -195,7 +170,7 @@ mod tests {
     fn runs_span_whole_row_when_image_is_uniform() {
         let img = ImageBuf::new(6, 3, 3, 0);
         // Every pixel matches black, so each row is a single run.
-        let pts = find_pixels(&img, "#000000", 0);
+        let pts = find_pixels(&img, Rgb::new(0, 0, 0), 0);
         assert_eq!(pts.len(), 18);
         assert_eq!((pts[0].x, pts[0].y), (0, 0));
         assert_eq!((pts[6].x, pts[6].y), (0, 1));
@@ -209,8 +184,8 @@ mod tests {
         img.data_mut()[o] = 200;
         img.data_mut()[o + 1] = 10;
         img.data_mut()[o + 2] = 10;
-        assert!(find_pixels(&img, "#c80000", 0).is_empty());
-        let pts = find_pixels(&img, "#c80000", 15);
+        assert!(find_pixels(&img, Rgb::new(200, 0, 0), 0).is_empty());
+        let pts = find_pixels(&img, Rgb::new(200, 0, 0), 15);
         assert_eq!(pts, vec![Point { x: 4, y: 5 }]);
     }
 
@@ -223,7 +198,7 @@ mod tests {
             img.data_mut()[o + 1] = 0;
             img.data_mut()[o + 2] = 0;
         }
-        let off_pool = find_pixels(&img, "#ff0000", 0);
+        let off_pool = find_pixels(&img, RED, 0);
         let on_pool: Vec<_> = (0..4)
             .into_par_iter()
             .map(|_| {
@@ -231,7 +206,7 @@ mod tests {
                     rayon::current_thread_index().is_some(),
                     "expected Rayon worker"
                 );
-                find_pixels(&img, "#ff0000", 0)
+                find_pixels(&img, RED, 0)
             })
             .collect();
         for pts in &on_pool {

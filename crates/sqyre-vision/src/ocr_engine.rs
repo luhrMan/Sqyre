@@ -138,13 +138,7 @@ impl OcrsEngine {
     /// override is authoritative — a missing or incomplete dir is an error,
     /// not a silent fallback to the embedded pair.
     pub fn from_env_or_system() -> Result<Self, VisionError> {
-        Self::from_override_dir(
-            std::env::var("SQYRE_OCR_MODELS")
-                .ok()
-                .filter(|d| !d.trim().is_empty())
-                .as_deref()
-                .map(Path::new),
-        )
+        Self::from_override_dir(crate::env::ocr_models_dir().as_deref().map(Path::new))
     }
 
     /// `Some(dir)` loads from `dir` (errors are authoritative); `None` uses

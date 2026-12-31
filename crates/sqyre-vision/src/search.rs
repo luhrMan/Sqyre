@@ -6,11 +6,10 @@
 //! searched in it is blurred with the same kernel, so the two cannot
 //! disagree, and its prepared search is built once for all of them.
 
-use crate::match_scale::{scale_image, scale_mask};
+use crate::image_util::flip_mask_u8;
+use crate::match_scale::{remap_point_to_source, scale_image, scale_mask};
+use crate::search_cache::{get_cached_blurred_template, get_cached_prepared_template};
 use crate::VisionError;
-use crate::{
-    flip_mask_u8, get_cached_blurred_template, get_cached_prepared_template, remap_point_to_source,
-};
 use parking_lot::Mutex;
 use sqyre_domain::{Bounded, Mask, PlaneFlip, DEFAULT_MATCH_SCALE_PERCENT};
 use sqyre_match::{
