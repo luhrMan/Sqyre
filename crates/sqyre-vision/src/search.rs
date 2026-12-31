@@ -58,6 +58,21 @@ impl SearchRegion {
         &self.image
     }
 
+    /// Approximate heap bytes kept so far, which grow with what is searched
+    /// for; `None` while a part of it is being built.
+    pub(crate) fn approx_bytes(&self) -> Option<usize> {
+        let mut bytes = self.image.data().len();
+        if let Some(prep) = self.prep.get() {
+            bytes += prep.approx_bytes()?;
+        }
+        for slot in self.scaled.lock().values() {
+            if let Some(scaled) = slot.get() {
+                bytes += scaled.image.data().len() + scaled.prep.approx_bytes()?;
+            }
+        }
+        Some(bytes)
+    }
+
     /// Build what a search at `scale_percent` shares with the others now,
     /// before many need it at once.
     pub(crate) fn prepare(&self, scale_percent: i32) {

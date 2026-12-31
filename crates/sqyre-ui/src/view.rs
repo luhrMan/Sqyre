@@ -139,9 +139,9 @@ pub trait ViewCx: Send + Sync {
         false
     }
 
-    fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
+    fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
         let _ = kind;
-        Vec::new()
+        std::sync::Arc::default()
     }
 
     /// What the pickers' `+` may make now (`lists.md`). Default: anything
@@ -442,19 +442,23 @@ fn window_options(
 /// changes (derived data reaches the walk already made).
 #[derive(Clone, Debug, Default)]
 pub struct RefOptions {
-    by_kind: Vec<(EntityKind, Vec<RefOption>)>,
+    by_kind: Vec<(EntityKind, std::sync::Arc<[RefOption]>)>,
 }
 
 impl RefOptions {
     pub fn new(by_kind: Vec<(EntityKind, Vec<RefOption>)>) -> Self {
-        Self { by_kind }
+        let shared = by_kind.into_iter().map(|(kind, all)| (kind, all.into()));
+        Self {
+            by_kind: shared.collect(),
+        }
     }
 
-    pub fn for_kind(&self, kind: EntityKind) -> &[RefOption] {
+    pub fn for_kind(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
         self.by_kind
             .iter()
             .find(|(k, _)| *k == kind)
-            .map_or(&[], |(_, options)| options)
+            .map(|(_, options)| std::sync::Arc::clone(options))
+            .unwrap_or_default()
     }
 }
 
@@ -799,8 +803,8 @@ impl ViewCx for FrameCx {
         problems.iter().any(|p| !self.is_field_marked(&p.scope))
     }
 
-    fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
-        self.library.options.for_kind(kind).to_vec()
+    fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
+        self.library.options.for_kind(kind)
     }
 
     fn panel_open(&self, side: SidePanel) -> bool {
@@ -1162,7 +1166,7 @@ impl<'a> ShowCx<'a> {
     }
 
     /// Reference options of `kind` for a picker.
-    pub fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
+    pub fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
         self.cx.ref_options(kind)
     }
 
@@ -2954,7 +2958,12 @@ mod tests {
             EntityKind::Macro,
             vec![RefOption::new("Farm", "Farm")],
         )]);
-        assert_eq!(options.for_kind(EntityKind::Macro).len(), 1);
+        let macros = options.for_kind(EntityKind::Macro);
+        assert_eq!(macros.len(), 1);
+        assert!(
+            std::sync::Arc::ptr_eq(&macros, &options.for_kind(EntityKind::Macro)),
+            "asking again copies nothing"
+        );
         assert!(options.for_kind(EntityKind::Program).is_empty());
     }
 

@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 /// A rectangle in virtual-desktop pixels: `x` and `y` are its top-left
 /// corner (inclusive), `w` and `h` its size, so its right and bottom edges
 /// are exclusive.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct DesktopRect {
     pub x: i32,
     pub y: i32,

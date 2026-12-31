@@ -5,6 +5,7 @@ mod context;
 mod highlight;
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use sqyre_domain::{reads_as_itself, EntityKind};
 
@@ -22,7 +23,7 @@ pub(crate) fn yaml_edit(
     label: &str,
     value: &mut String,
     variables: Variables<'_>,
-    named: &dyn Fn(EntityKind) -> Vec<RefOption>,
+    named: &dyn Fn(EntityKind) -> Arc<[RefOption]>,
 ) -> bool {
     let job = |ui: &egui::Ui, text: &str| highlight::job(ui, text, &variables);
     let look = Look {
@@ -55,7 +56,7 @@ fn offer(
     text: &str,
     cursor: usize,
     variables: &[String],
-    named: &dyn Fn(EntityKind) -> Vec<RefOption>,
+    named: &dyn Fn(EntityKind) -> Arc<[RefOption]>,
 ) -> Option<Offer> {
     let Typed { range, wanted } = context::typed_at(text, cursor)?;
     let typed = &text[range.clone()];
@@ -163,7 +164,7 @@ mod tests {
         let text = text.replacen('|', "", 1);
         let named = |_| {
             let option = |name: &str| RefOption::new(name, name);
-            vec![option("Shop~Health potion"), option("Shop~Stone: big")]
+            Arc::from([option("Shop~Health potion"), option("Shop~Stone: big")])
         };
         let offer = offer(&text, cursor, &["score".to_string()], &named);
         let take = |offer: Offer| {

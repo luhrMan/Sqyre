@@ -8,6 +8,7 @@
 use std::collections::HashSet;
 use std::num::NonZeroU32;
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use sqyre_domain::{
     kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
@@ -113,10 +114,9 @@ impl ShowCx<'_> {
     /// picked this frame. It leaves room for `buttons` icon buttons after
     /// it.
     pub fn key_choice(&mut self, label: &str, current: &str, buttons: usize) -> Option<String> {
-        let options = key_options();
         let (ui, mut rest) = self.split();
         let reserve = widgets::bare_icon_width(ui) * buttons as f32;
-        widgets::picker_frameless(ui, &mut rest, label, current, &options, None, reserve)
+        widgets::picker_frameless(ui, &mut rest, label, current, key_options(), None, reserve)
     }
 
     /// A field's pair choosing among `options`, showing `current`: the
@@ -1293,7 +1293,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             }
         }
         FieldMut::Key(value) => {
-            let wire = recorded_key(cx, spec, value.as_str(), &key_options());
+            let wire = recorded_key(cx, spec, value.as_str(), key_options());
             let key = wire.and_then(|wire| Key::try_parse(&wire));
             if let Some(key) = key {
                 *value = key;
@@ -1301,10 +1301,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             key.is_some()
         }
         FieldMut::OptionalKey(value) => {
-            let mut options = vec![RefOption::new("Not set", "")];
-            options.extend(key_options());
             let current = value.map_or("", |k| k.as_str());
-            let wire = recorded_key(cx, spec, current, &options);
+            let wire = recorded_key(cx, spec, current, &KEY_OPTIONS);
             if let Some(wire) = &wire {
                 *value = Key::try_parse(wire);
             }
@@ -1609,7 +1607,7 @@ fn key_list_edit(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<
                 }
             }
             let options = key_options();
-            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", &options, add, 0.0) {
+            if let Some(wire) = widgets::picker(ui, &mut rest, spec.label, "", options, add, 0.0) {
                 if let Some(key) = Key::try_parse(&wire) {
                     value.push(key);
                     changed = true;
@@ -1864,11 +1862,17 @@ fn monitor_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut MonitorSlot) 
     }
 }
 
-fn key_options() -> Vec<RefOption> {
-    Key::ALL
-        .iter()
-        .map(|key| RefOption::new(key.as_str(), key.as_str()))
+/// What a key that may be left out is chosen from: none, then every key.
+static KEY_OPTIONS: LazyLock<Vec<RefOption>> = LazyLock::new(|| {
+    let keys = Key::ALL.iter().map(|key| key.as_str());
+    std::iter::once(RefOption::new(sqyre_domain::EMPTY_NOT_SET, ""))
+        .chain(keys.map(|key| RefOption::new(key, key)))
         .collect()
+});
+
+/// Every key.
+fn key_options() -> &'static [RefOption] {
+    &KEY_OPTIONS[1..]
 }
 
 /// Paint `program`'s saved process icon at the one icon size,

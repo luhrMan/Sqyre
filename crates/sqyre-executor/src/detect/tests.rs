@@ -605,6 +605,22 @@ fn over_cells_a_found_block_claims_its_cells() {
 }
 
 #[test]
+fn every_item_is_looked_for_in_the_same_cut_of_a_cell() {
+    let (mut h, a) = over_cells(&["Gem", "Ore", "Coal"], 4, |_, _| false);
+    let regions = Arc::new(Mutex::new(Vec::<ImageBuf>::new()));
+    let seen = Arc::clone(&regions);
+    h.templates = Arc::new(ScriptedSearch::by(move |input| {
+        seen.lock().push(input.region.clone());
+        ScriptedSearch::nothing()
+    }));
+    h.run(vec![a]).expect("runs");
+    let regions = regions.lock();
+    assert_eq!(regions.len(), 12, "three items in four cells");
+    let cuts: std::collections::HashSet<_> = regions.iter().map(ImageBuf::pixels_id).collect();
+    assert_eq!(cuts.len(), 4, "one a cell");
+}
+
+#[test]
 fn blocks_of_one_item_that_share_a_cell_are_one_find() {
     let (mut h, a) = over_cells(&["Gem"], 4, |_, column| column > 0);
     let wide = Item {

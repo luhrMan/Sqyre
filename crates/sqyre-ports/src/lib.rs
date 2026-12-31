@@ -52,7 +52,7 @@ pub use files::{
 };
 pub use geometry::{DesktopRect, Monitor};
 pub use highlight::{Highlight, HighlightSnapshot, Highlighter, SharedHighlighter};
-pub use image::{Capture, FrameToken, Freshness, ImageBuf, ImageSizeError};
+pub use image::{Capture, FrameToken, Freshness, ImageBuf, ImageSizeError, PixelsId};
 pub use input::{HeldInputs, Input, InputError, Motion, Stroke};
 pub use lookup::{LookupError, MacroLookup, NamedMacro, RunCatalog};
 pub use ocr::{
