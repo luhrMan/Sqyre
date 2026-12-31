@@ -335,7 +335,10 @@ fn prompt_options(kind: PromptQuestionKind, core: &Core) -> Vec<RefOption> {
             .into_iter()
             .map(|wire| named_place(ProgramEntityKind::SearchArea, wire, None))
             .collect(),
-        PromptQuestionKind::Item => core.cx.ref_options(EntityKind::Of(ProgramEntityKind::Item)),
+        PromptQuestionKind::Item => core
+            .cx
+            .ref_options(EntityKind::Of(ProgramEntityKind::Item))
+            .to_vec(),
         PromptQuestionKind::Atlas => {
             let programs = library.programs().iter();
             programs

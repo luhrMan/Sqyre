@@ -117,7 +117,8 @@ pub use macro_overlay::AndroidServices;
 pub use macro_overlay::HostServices;
 #[cfg(any(target_os = "linux", target_os = "windows", target_os = "android"))]
 pub use macro_overlay::{
-    GateServices, MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot, ResolvedButton,
+    button_icon, GateServices, MacroOverlay, OverlayClick, OverlayServices, OverlaySnapshot,
+    ResolvedButton,
 };
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 pub use os_popup::{

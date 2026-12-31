@@ -224,7 +224,7 @@ pub unsafe fn blending_visual(display: *mut Display) -> Option<XVisualInfo> {
     // zeroed `XVisualInfo` is a valid out-param.
     unsafe {
         let screen = XDefaultScreen(display);
-        let composited = LinuxSessionInfo::detect().has_wayland || {
+        let composited = LinuxSessionInfo::detect().is_wayland() || {
             let name = std::ffi::CString::new(format!("_NET_WM_CM_S{screen}")).unwrap_or_default();
             let atom = XInternAtom(display, name.as_ptr(), True);
             atom != 0 && XGetSelectionOwner(display, atom) != 0

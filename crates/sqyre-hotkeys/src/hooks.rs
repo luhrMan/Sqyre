@@ -14,16 +14,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
-/// True when the hook thread should use evdev (Wayland) instead of X11 listen.
-///
-/// The evdev path does **not** exclusive-grab devices (see [`crate::linux_evdev`]).
-pub(crate) fn linux_uses_evdev_grab() -> bool {
-    LinuxSessionInfo::detect().has_wayland
-}
-
 /// The hook watched in this session.
 pub(crate) fn session_backend() -> HotkeyBackend {
-    if linux_uses_evdev_grab() {
+    if LinuxSessionInfo::detect().is_wayland() {
         HotkeyBackend::Evdev
     } else {
         HotkeyBackend::X11Record
@@ -69,7 +62,7 @@ pub enum TapError {
 /// Watch the session's input (evdev on Wayland, RECORD on X11) until
 /// `stop`, handing each event to `on_event`.
 fn watch(stop: Arc<AtomicBool>, on_event: &mut dyn FnMut(HookEvent)) -> Result<(), TapError> {
-    if linux_uses_evdev_grab() {
+    if session_backend() == HotkeyBackend::Evdev {
         if !linux_can_open_evdev() {
             return Err(TapError::NoInputDevices);
         }
@@ -123,16 +116,4 @@ pub(crate) fn start_tap(tap: HookTap) -> Result<TapHandle, TapError> {
         stop,
         join: Some(join),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn wayland_detection_from_env() {
-        // Do not mutate env in parallel tests; just ensure the helper is callable.
-        let _ = linux_uses_evdev_grab();
-        let _ = linux_can_open_evdev();
-    }
 }

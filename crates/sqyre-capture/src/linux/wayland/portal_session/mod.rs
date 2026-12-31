@@ -3,7 +3,6 @@
 use crate::error::CaptureError;
 use crate::linux::wayland::eis::EisInput;
 use crate::AutomationError;
-use crate::APP_DIR_NAME;
 use parking_lot::Mutex;
 use sqyre_domain::{LogType, APP_ID};
 use sqyre_ports::diag::cap_log;
@@ -26,6 +25,7 @@ pub use grants::{
     portal_remote_desktop_granted, portal_screencast_granted, request_portal_screencast_picker,
     revoke_portal_grants,
 };
+pub use tokens::set_portal_token_file;
 
 static INPUT_TX: Mutex<Option<Sender<EisCmd>>> = Mutex::new(None);
 static LAST_ABS: Mutex<Option<(i32, i32)>> = Mutex::new(None);
@@ -385,7 +385,7 @@ pub(super) async fn open_portal_session() -> Result<(PortalHold, PwSetup), Captu
         cap_log(LogType::DesktopPortal, "PORTAL", "picker", "forcing dialog");
         None
     } else {
-        tokens::read_restore_token_at(&tokens::restore_token_path())
+        tokens::stored_restore_token()
     };
     match open_combined_session_with_token(stored.as_deref()).await {
         Ok(ok) => Ok(ok),
@@ -396,7 +396,7 @@ pub(super) async fn open_portal_session() -> Result<(PortalHold, PwSetup), Captu
                 "token",
                 &format!("restore failed ({e}); retrying with picker"),
             );
-            tokens::write_restore_token_at(&tokens::restore_token_path(), None);
+            tokens::store_restore_token(None);
             open_combined_session_with_token(None).await
         }
         Err(e) => Err(e),
@@ -463,7 +463,7 @@ async fn open_combined_session_with_token(
         .map_err(portal_err("start"))?
         .response()
         .map_err(portal_err("start response"))?;
-    tokens::write_restore_token_at(&tokens::restore_token_path(), response.restore_token());
+    tokens::store_restore_token(response.restore_token());
     let has_input = response.devices().contains(DeviceType::KEYBOARD)
         || response.devices().contains(DeviceType::POINTER);
     REMOTE_DESKTOP_GRANTED.store(has_input, Ordering::SeqCst);
@@ -581,7 +581,7 @@ async fn finish_pipewire_setup(
     // open re-prompts for every display.
     let usable_x11 = x11_layout.iter().filter(|r| r.w > 1 && r.h > 1).count();
     if usable_x11 >= 2 && streams.len() < usable_x11 {
-        tokens::clear_restore_tokens();
+        tokens::store_restore_token(None);
         return Err(CaptureError::Message(format!(
             "portal shared {} monitor(s) but desktop has {usable_x11}; share all displays",
             streams.len()
@@ -661,7 +661,7 @@ async fn open_screencast_only_with_token(
         .map_err(portal_err("start"))?
         .response()
         .map_err(portal_err("start response"))?;
-    tokens::write_restore_token_at(&tokens::restore_token_path(), response.restore_token());
+    tokens::store_restore_token(response.restore_token());
     let streams_meta = response.streams();
     grants::grant_screencast_streams(streams_meta)?;
     cap_log(

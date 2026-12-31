@@ -523,7 +523,10 @@ fn the_editor_tabs_stand_in_the_middles_foot_and_the_lists() {
     harness.click_at([(left + right) / 2.0, (top + bottom) / 2.0]);
     harness.run_steps(2);
     assert_eq!(harness.state().data.tab, DataTab::Items);
-    assert!(harness.has_label("Hide left panel"), "the panel stays open");
+    assert!(
+        harness.state().core.settings.value.ui.left_panel_open,
+        "the panel stays open"
+    );
 }
 
 /// The editor tabs stay on one row, and the mouse wheel over them
@@ -832,4 +835,38 @@ fn each_search_suggests_the_names_of_its_whole_list() {
     *app.logs.view().expect("open").1.query = "zzz".into();
     app.logs.sync(&app.core);
     assert_eq!(app.logs.view().expect("open").1.names, ["Found it"]);
+}
+
+/// An overlay button's row leads with the button as the overlay paints
+/// it, at the one icon size; a row of another kind has no such icon
+/// (`lists.md`).
+#[test]
+fn an_overlay_buttons_row_leads_with_its_face() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_program(&mut app, "Game");
+    crate::test_support::tagged_macro(&mut app, "Farm", &[]);
+    let _farm = crate::test_support::commit_overlay_button(&mut app, game, "Farm");
+    let _round = crate::test_support::commit_mask(&mut app, game, "Round", Default::default());
+    select_program(&mut app, game);
+    app.select(&DataTab::OverlayButtons.path());
+    let side = (sqyre_theme::Size::Icon.points() * crate::placement::ui_scale(&app.core)).round();
+    let rows = &app.data.lists.open.entities;
+    assert_eq!(rows.len(), 1);
+    let face = rows[0]
+        .icon
+        .as_ref()
+        .expect("Farm's row leads with its face");
+    assert_eq!((face.width, face.height), (side as u32, side as u32));
+    let drawn = sqyre_overlay::button_icon(&sqyre_domain::OverlayButton::default(), side as u32);
+    assert_eq!(*face, drawn, "as the overlay paints it");
+    app.select(&DataTab::Masks.path());
+    let rows = &app.data.lists.open.entities;
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].icon.is_none(), "a mask's row has none");
+    let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
+    harness.click_label("Overlay Buttons");
+    harness.run_steps(2);
+    assert!(harness.has_label("Farm"));
+    harness.audit_shot("data-editor-overlay-buttons");
 }

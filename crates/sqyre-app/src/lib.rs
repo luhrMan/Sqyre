@@ -189,15 +189,15 @@ pub struct SqyreApp {
 }
 
 impl SqyreApp {
-    /// Load the library at `data_dir`, seed General, and build the
-    /// services. A library that did not load still opens (read-only,
-    /// its error as a problem); only platform/input failure refuses.
     /// What to start once the app has ended: set when the user restarts
     /// into an update.
     pub fn after_quit(&self) -> AfterQuit {
         self.update.after_quit()
     }
 
+    /// Load the library at `data_dir`, seed General, and build the
+    /// services. A library that did not load still opens (read-only,
+    /// its error as a problem); only platform/input failure refuses.
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
         // The tray's wake closure is the jobs' wake: a menu pick on
         // the backend's thread repaints the frame that polls it.
@@ -237,7 +237,7 @@ impl SqyreApp {
         let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
         let lookup = Arc::new(LibraryLookup::new(snapshot));
         let mut cx = FrameCx::new(problems.clone());
-        cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
+        settings::show_panels(&mut cx, &settings.ui);
         let macros = MacroPage::new(adapters.monitors.monitors().len(), &settings.ui);
         let data = DataPage::new(&settings.ui);
         let tray = adapters.tray.clone();
@@ -491,7 +491,7 @@ impl SqyreApp {
         self.data.refresh(&self.core);
         // The icons are in the reference pickers.
         self.core.offer_library();
-        settings::show_panels(&mut self.core);
+        settings::show_panels(&mut self.core.cx, &self.core.settings.value.ui);
         // The followed selection's variables, and the item icons.
         self.sync_fields();
         // The armed tags pick the hotkeys.
@@ -1165,7 +1165,6 @@ impl App for SqyreApp {
             &mut self.core.library.live_filters,
             &gate,
         );
-        let ui = &self.core.settings.value.ui;
         let undo = if gate.running {
             sqyre_persist::UndoState::default()
         } else {
@@ -1180,8 +1179,6 @@ impl App for SqyreApp {
             }),
             running_macro: run.running_macro,
             undo: undo.clone(),
-            left_open: ui.left_panel_open,
-            right_open: ui.right_panel_open,
             title: TitleView {
                 parts: title_parts,
                 typed: &mut self.title,

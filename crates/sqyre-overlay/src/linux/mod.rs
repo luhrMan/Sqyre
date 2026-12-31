@@ -15,7 +15,7 @@ pub fn start(
     session: Arc<dyn CaptureSession>,
     monitors: Arc<dyn MonitorLayout>,
 ) -> Result<HostHandle, HostStartError> {
-    if crate::host::has_wayland() && crate::host::layer_overlay_available() {
+    if crate::host::uses_layer_shell() {
         match crate::linux::wayland::start(
             queues.clone(),
             Arc::clone(&session),

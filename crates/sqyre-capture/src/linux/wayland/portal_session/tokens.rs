@@ -2,16 +2,7 @@
 
 use super::*;
 use sqyre_domain::LogType;
-
-pub(super) fn restore_tokens_on_disk() -> Vec<String> {
-    read_restore_token_at(&restore_token_path())
-        .into_iter()
-        .collect()
-}
-
-pub(super) fn clear_restore_tokens() {
-    write_restore_token_at(&restore_token_path(), None);
-}
+use std::path::PathBuf;
 
 /// Best-effort: drop persist entries keyed by restore token and `com.sqyre.app`.
 pub(super) fn wipe_portal_permission_store(tokens: &[String]) {
@@ -53,14 +44,32 @@ pub(super) fn wipe_portal_permission_store(tokens: &[String]) {
     }
 }
 
-pub(super) fn restore_token_path() -> std::path::PathBuf {
-    dirs_home().join(APP_DIR_NAME).join("wayland-remote.token")
+/// Where the restore token is kept, once the app has said.
+static TOKEN_FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Keep the restore token in `file`. Until this is called none is read or
+/// saved, so the desktop asks what to share every time.
+pub fn set_portal_token_file(file: PathBuf) {
+    *TOKEN_FILE.lock() = Some(file);
 }
 
-pub(super) fn dirs_home() -> std::path::PathBuf {
-    crate::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("."))
+/// The token saved by an earlier grant.
+pub(super) fn stored_restore_token() -> Option<String> {
+    read_restore_token_at(TOKEN_FILE.lock().as_deref()?)
+}
+
+/// Save `token`, or forget the saved one with `None`.
+pub(super) fn store_restore_token(token: Option<&str>) {
+    match TOKEN_FILE.lock().as_deref() {
+        Some(file) => write_restore_token_at(file, token),
+        None if token.is_some() => cap_log(
+            LogType::DesktopPortal.failed(),
+            "PORTAL",
+            "token",
+            "not saved: no token file is set",
+        ),
+        None => {}
+    }
 }
 
 pub(super) fn read_restore_token_at(path: &std::path::Path) -> Option<String> {
@@ -72,12 +81,11 @@ pub(super) fn read_restore_token_at(path: &std::path::Path) -> Option<String> {
     Some(token.to_string())
 }
 
+/// The folder is not made: a missing data folder is not this file's to bring
+/// back.
 pub(super) fn write_restore_token_at(path: &std::path::Path, token: Option<&str>) {
     match token.map(str::trim).filter(|t| !t.is_empty()) {
         Some(token) => {
-            if let Some(parent) = path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
             if let Err(e) = std::fs::write(path, token) {
                 cap_log(
                     LogType::DesktopPortal.failed(),

@@ -50,14 +50,14 @@ pub fn preferred_monitor_rects() -> Vec<DesktopRect> {
 
 /// Whether this Linux session is Wayland (from environment facts).
 #[cfg(target_os = "linux")]
-pub fn has_wayland() -> bool {
-    sqyre_capture::LinuxSessionInfo::detect().has_wayland
+pub fn is_wayland() -> bool {
+    sqyre_capture::LinuxSessionInfo::detect().is_wayland()
 }
 
-/// Whether a layer-shell overlay surface can be configured here.
+/// Whether overlay buttons are layer-shell surfaces here.
 #[cfg(target_os = "linux")]
-pub fn layer_overlay_available() -> bool {
-    sqyre_capture::layer_overlay_available().is_ok()
+pub fn uses_layer_shell() -> bool {
+    sqyre_capture::LinuxSessionInfo::detect().uses_layer_shell()
 }
 
 /// Whether any session desktop env var names COSMIC.
@@ -83,8 +83,8 @@ mod tests {
         let _ = portal_stream_frames();
         #[cfg(target_os = "linux")]
         {
-            let _ = has_wayland();
-            let _ = layer_overlay_available();
+            let _ = is_wayland();
+            let _ = uses_layer_shell();
             let _ = cosmic_desktop_session();
         }
     }

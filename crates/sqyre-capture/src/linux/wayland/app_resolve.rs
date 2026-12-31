@@ -1,6 +1,6 @@
 //! Resolve a Wayland `app_id` / PID to a process name + executable path.
 
-use crate::ProcessIcon;
+use crate::RgbaIcon;
 use sqyre_ports::image_limits;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -65,7 +65,7 @@ pub(crate) fn resolve_app_id(app_id: &str) -> (String, String) {
 }
 
 /// Best-effort desktop theme icon for a compositor `app_id`.
-pub(crate) fn desktop_icon_for_app_id(app_id: &str) -> Option<ProcessIcon> {
+pub(crate) fn desktop_icon_for_app_id(app_id: &str) -> Option<RgbaIcon> {
     let app_id = app_id.trim();
     if app_id.is_empty() {
         return None;
@@ -426,7 +426,7 @@ pub(crate) fn desktop_app_id_for_pid(pid: u32, process_path: &str) -> Option<Str
 }
 
 /// Desktop theme icon for a live PID, when `_NET_WM_ICON` is missing.
-pub(crate) fn desktop_icon_for_pid(pid: u32, process_path: &str) -> Option<ProcessIcon> {
+pub(crate) fn desktop_icon_for_pid(pid: u32, process_path: &str) -> Option<RgbaIcon> {
     let id = desktop_app_id_for_pid(pid, process_path)?;
     desktop_icon_for_app_id(&id)
 }
@@ -476,7 +476,7 @@ fn environ_value(pid: u32, key: &str) -> Option<String> {
         .find_map(|kv| kv.strip_prefix(&prefix).map(str::to_string))
 }
 
-fn load_named_icon(name: &str) -> Option<ProcessIcon> {
+fn load_named_icon(name: &str) -> Option<RgbaIcon> {
     let name = name.trim();
     if name.is_empty() {
         return None;
@@ -514,7 +514,7 @@ fn icon_search_roots() -> Vec<PathBuf> {
     share_dirs().into_iter().flat_map(themes).collect()
 }
 
-fn load_icon_file(path: &Path) -> Option<ProcessIcon> {
+fn load_icon_file(path: &Path) -> Option<RgbaIcon> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
@@ -532,7 +532,7 @@ fn load_icon_file(path: &Path) -> Option<ProcessIcon> {
     if w == 0 || h == 0 {
         return None;
     }
-    Some(ProcessIcon {
+    Some(RgbaIcon {
         width: w,
         height: h,
         rgba: img.into_raw(),

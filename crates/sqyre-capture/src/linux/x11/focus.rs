@@ -3,7 +3,7 @@
 use crate::linux::x11::display::XDisplay;
 use crate::window_match::{focus_target, pick_matching_icon, titles_equal};
 use crate::AutomationError;
-use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
+use crate::{CaptureError, RgbaIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
 use parking_lot::Mutex;
 use sqyre_domain::LogType;
 use std::collections::HashSet;
@@ -103,12 +103,12 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
 }
 
 /// Icon for a bound process: matching open window's `_NET_WM_ICON`, if any.
-pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
+pub fn process_icon(process_path: &str, window_title: &str) -> Option<RgbaIcon> {
     let path = process_path.trim();
     if path.is_empty() {
         return None;
     }
-    with_display(|display| -> Result<Option<ProcessIcon>, CaptureError> {
+    with_display(|display| -> Result<Option<RgbaIcon>, CaptureError> {
         // SAFETY: `display` comes from `with_display`, which guarantees a live,
         // open connection held by `SHARED_FOCUS` for the duration of this call.
         let infos = unsafe {
@@ -373,7 +373,7 @@ unsafe fn window_class(display: *mut Display, win: Window) -> Option<(String, St
 // SAFETY: callers must pass a live, non-null Xlib `display` connection and a
 // valid `win` window; `prop`/`nitems`/`actual_format` are checked before the
 // slice is built, and `XFree` is called on every path that allocates `prop`.
-unsafe fn window_icon(display: *mut Display, win: Window) -> Option<ProcessIcon> {
+unsafe fn window_icon(display: *mut Display, win: Window) -> Option<RgbaIcon> {
     // SAFETY: caller guarantees live `display` + `win`; the slice covers exactly `nitems`
     // format-32 longs Xlib returned, and `prop` is `XFree`d once after it is dropped.
     unsafe {
@@ -388,7 +388,7 @@ unsafe fn window_icon(display: *mut Display, win: Window) -> Option<ProcessIcon>
 }
 
 /// Parse EWMH `_NET_WM_ICON` cardinals (ARGB in the low 32 bits of each long).
-fn pick_net_wm_icon(data: &[c_ulong]) -> Option<ProcessIcon> {
+fn pick_net_wm_icon(data: &[c_ulong]) -> Option<RgbaIcon> {
     let mut best: Option<(u32, u32, usize)> = None; // w, h, pixel_start
     let mut i = 0usize;
     while i + 2 <= data.len() {
@@ -419,7 +419,7 @@ fn pick_net_wm_icon(data: &[c_ulong]) -> Option<ProcessIcon> {
         let b = (argb & 0xff) as u8;
         rgba.extend_from_slice(&[r, g, b, a]);
     }
-    Some(ProcessIcon {
+    Some(RgbaIcon {
         width: w,
         height: h,
         rgba,

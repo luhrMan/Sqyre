@@ -36,8 +36,8 @@ pub use automation_error::{AutomationError, WindowFocuser};
 pub use error::{CaptureError, NotReady};
 pub use ports::{OsCapture, OsWindows};
 pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
-pub use session_desktop::{cosmic_desktop_session, LinuxSessionKind, APP_DIR_NAME, APP_NAME};
-pub use sqyre_ports::{DesktopRect, ProcessIcon, WindowInfo};
+pub use session_desktop::{cosmic_desktop_session, LinuxSessionKind, APP_NAME};
+pub use sqyre_ports::{DesktopRect, RgbaIcon, WindowInfo};
 
 /// A window with no icon, for tests.
 #[cfg(test)]
@@ -118,6 +118,16 @@ pub fn claim_app_id(app_id: &str) {
     let _ = app_id;
 }
 
+/// Keep the Wayland portal's restore token in `file`. Called before the first
+/// capture; without it the desktop asks what to share every time. No-op where
+/// there is no portal.
+pub fn set_portal_token_file(file: std::path::PathBuf) {
+    #[cfg(all(target_os = "linux", feature = "portal-capture"))]
+    linux::wayland::set_portal_token_file(file);
+    #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
+    let _ = file;
+}
+
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 pub use marks_stub::OsMarkSurface;
 
@@ -161,7 +171,7 @@ pub const PROCESS_ICON_TARGET_PX: u32 = 48;
 /// Android: launcher icon of the app package.
 /// Other platforms: always `None`.
 #[cfg(target_os = "linux")]
-pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
+pub fn process_icon(process_path: &str, window_title: &str) -> Option<RgbaIcon> {
     if let Some(icon) = linux::x11::focus::process_icon(process_path, window_title) {
         return Some(icon);
     }
@@ -174,17 +184,17 @@ pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIco
 }
 
 #[cfg(target_os = "windows")]
-pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
+pub fn process_icon(process_path: &str, window_title: &str) -> Option<RgbaIcon> {
     win::focus::process_icon(process_path, window_title)
 }
 
 #[cfg(target_os = "android")]
-pub fn process_icon(process_path: &str, _window_title: &str) -> Option<ProcessIcon> {
+pub fn process_icon(process_path: &str, _window_title: &str) -> Option<RgbaIcon> {
     android::process_icon(process_path)
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "android")))]
-pub fn process_icon(_process_path: &str, _window_title: &str) -> Option<ProcessIcon> {
+pub fn process_icon(_process_path: &str, _window_title: &str) -> Option<RgbaIcon> {
     None
 }
 

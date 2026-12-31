@@ -15,6 +15,15 @@ pub struct ImageBuf {
     rgb: Arc<[u8]>,
 }
 
+/// Which pixels an image has: equal for images that share theirs, not for
+/// merely equal ones. It holds while one of them is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PixelsId {
+    address: usize,
+    width: u32,
+    height: u32,
+}
+
 /// Bytes that are not `width * height` RGB pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[error("{len} bytes are not a {width}x{height} RGB image")]
@@ -52,6 +61,20 @@ impl ImageBuf {
     /// The pixels, three bytes each.
     pub fn rgb(&self) -> &[u8] {
         &self.rgb
+    }
+
+    /// Which pixels these are.
+    pub fn pixels_id(&self) -> PixelsId {
+        PixelsId {
+            address: self.rgb.as_ptr().addr(),
+            width: self.width,
+            height: self.height,
+        }
+    }
+
+    /// Whether another image has these same pixels, not merely equal ones.
+    pub fn is_shared(&self) -> bool {
+        Arc::strong_count(&self.rgb) > 1
     }
 
     /// The pixels inside `rect` (in this image's pixels), clipped to the

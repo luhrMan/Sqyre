@@ -41,6 +41,7 @@ fn main() -> ExitCode {
     sqyre_ports::diag::start(data_dir.logs());
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     sqyre_update::cleanup_stale_update();
+    sqyre_capture::set_portal_token_file(data_dir.portal_token_file());
     // Before the first portal call, which fixes the name its dialogs show.
     sqyre_capture::claim_app_id(sqyre_domain::APP_ID);
     let app = match sqyre_app::SqyreApp::load(&data_dir) {

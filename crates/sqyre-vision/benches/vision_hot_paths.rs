@@ -4,12 +4,14 @@
 //! Run: `cargo bench -p sqyre-vision` or `make bench`.
 
 use criterion::{criterion_group, criterion_main, Criterion};
+use rayon::prelude::*;
 use sqyre_domain::{Mask, MaskShape, Percent, PlaneFlip, Rgb};
 use sqyre_match::ImageBuf;
 use sqyre_match::MatchMethod;
+use sqyre_ports::TemplateSearch;
 use sqyre_vision::{
     find_pixels_clustered, preprocess_for_ocr, search, OcrPreprocessOptions, SearchInput,
-    SearchRegion,
+    SearchRegion, VisionSearch,
 };
 use std::hint::black_box;
 use std::path::PathBuf;
@@ -167,11 +169,56 @@ fn bench_scaled_search(c: &mut Criterion) {
     }
 }
 
+/// Items looked for in 10x6 cells of 64 pixels, as an Image Search over a
+/// range of cells does it: one item after another, each in every cell at once.
+/// Nothing is found, so no item takes a cell from the next.
+fn bench_cells(c: &mut Criterion) {
+    const CELL: u32 = 64;
+    const GRID: (u32, u32) = (10, 6);
+    let frame = noisy_rgb((CELL * GRID.0) as usize, (CELL * GRID.1) as usize, 5);
+    let capture =
+        sqyre_ports::ImageBuf::new(CELL * GRID.0, CELL * GRID.1, frame.data()).expect("capture");
+    let dir = tempfile::tempdir().expect("dir");
+    let paths = icons(&noisy_rgb(160, 120, 77), dir.path());
+    let side = CELL as i32;
+    let cells: Vec<_> = (0..GRID.0 * GRID.1)
+        .map(|n| ((n % GRID.0) as i32, (n / GRID.0) as i32))
+        .map(|(x, y)| sqyre_ports::DesktopRect::new(x * side, y * side, side, side))
+        .collect();
+    let search = VisionSearch::new();
+    for items in [1, 4, 16] {
+        c.bench_function(
+            &format!("search_{items}_items_60_cells_64x64_t16x12"),
+            |b| {
+                b.iter(|| {
+                    let crops: Vec<_> = cells.iter().filter_map(|&r| capture.crop(r)).collect();
+                    for path in paths.iter().cycle().take(items) {
+                        crops.par_iter().for_each(|region| {
+                            let input = sqyre_ports::SearchInput {
+                                region,
+                                template: path,
+                                mask: None,
+                                blur: 5,
+                                flip: PlaneFlip::None,
+                                method: MatchMethod::CcoeffNormed,
+                                scale: Percent(100),
+                                threshold: 0.95,
+                                close_distance: None,
+                            };
+                            black_box(search.search(&input).unwrap());
+                        });
+                    }
+                });
+            },
+        );
+    }
+}
+
 criterion_group! {
     name = benches;
     config = Criterion::default()
         .warm_up_time(Duration::from_millis(500))
         .measurement_time(Duration::from_secs(1));
-    targets = bench_vision, bench_search, bench_scaled_search
+    targets = bench_vision, bench_search, bench_scaled_search, bench_cells
 }
 criterion_main!(benches);

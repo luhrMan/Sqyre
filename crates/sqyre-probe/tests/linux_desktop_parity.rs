@@ -3,11 +3,18 @@
 //! Run on a machine with a graphical session:
 //!   cargo test -p sqyre-probe --test linux_desktop_parity -- --ignored --nocapture
 
-use sqyre_probe::{run_probe, CapStatus, Capability, ProbeOptions};
+use sqyre_probe::{
+    run_probe, use_app_portal_token, CapStatus, Capability, ProbeOptions, ProbeReport,
+};
+
+fn probe() -> ProbeReport {
+    use_app_portal_token().expect("the data folder");
+    run_probe(&ProbeOptions::default())
+}
 
 #[test]
 fn probe_json_serializes() {
-    let report = run_probe(&ProbeOptions::default());
+    let report = probe();
     let json = serde_json::to_string(&report).expect("serialize");
     assert!(json.contains("parity_tier"));
     assert!(json.contains("capture.open"));
@@ -16,7 +23,7 @@ fn probe_json_serializes() {
 #[test]
 #[ignore = "requires graphical Linux session (X11 or XWayland)"]
 fn linux_desktop_capture_open() {
-    let report = run_probe(&ProbeOptions::default());
+    let report = probe();
     let cap = report
         .capabilities
         .get(&Capability::CaptureOpen)
@@ -31,7 +38,7 @@ fn linux_desktop_capture_open() {
 #[test]
 #[ignore = "requires graphical Linux session"]
 fn linux_full_parity_tier() {
-    let report = run_probe(&ProbeOptions::default());
+    let report = probe();
     assert_eq!(
         report.parity_tier, "full",
         "permissions_needed: {:?}",

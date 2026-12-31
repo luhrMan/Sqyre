@@ -7,7 +7,7 @@ use sqyre_domain::{
 };
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
-    ProblemMark, Segment, ShowCx, View,
+    ProblemMark, Room, Segment, ShowCx, SidePanel, SideView, Strip, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -248,7 +248,7 @@ impl SectionSearch<'_> {
     }
 
     /// Whether it picks out a setting under Advanced.
-    pub(crate) fn finds_advanced(&self) -> bool {
+    fn finds_advanced(&self) -> bool {
         let mut specs = self.section.specs().iter();
         !self.whole && specs.any(|spec| spec.advanced && self.shows(spec))
     }
@@ -303,8 +303,8 @@ impl View for SettingsPageView<'_> {
             permissions_missing: self.permissions_missing,
         };
         // The middle goes last: it takes all the room that is left.
-        cx.place(
-            sqyre_ui::Place::Left,
+        cx.side(
+            SidePanel::Left,
             Segment::Named("sections"),
             &mut sections_view,
         );
@@ -315,17 +315,9 @@ impl View for SettingsPageView<'_> {
         let search = selected.search(self.query);
         if selected == SettingsSection::Permissions {
             let mut empty = TextView("Permissions has no advanced settings.");
-            cx.place(
-                sqyre_ui::Place::Right,
-                Segment::Named("advanced"),
-                &mut empty,
-            );
+            cx.side(SidePanel::Right, Segment::Named("advanced"), &mut empty);
             if let Some(permissions) = self.permissions.as_mut() {
-                cx.place(
-                    sqyre_ui::Place::Center,
-                    Segment::Named("permissions"),
-                    permissions,
-                );
+                cx.place(Room::Center, Segment::Named("permissions"), permissions);
             }
             return;
         }
@@ -335,13 +327,9 @@ impl View for SettingsPageView<'_> {
                 search,
             };
             if let Some(form) = self.default_form.as_mut() {
-                cx.place(sqyre_ui::Place::Right, Segment::Named("form"), form);
+                cx.side(SidePanel::Right, Segment::Named("form"), form);
             }
-            cx.place(
-                sqyre_ui::Place::Center,
-                Segment::Named("action-defaults"),
-                &mut types,
-            );
+            cx.place(Room::Center, Segment::Named("action-defaults"), &mut types);
             return;
         }
         let mut advanced = SettingsSectionFormView {
@@ -351,11 +339,7 @@ impl View for SettingsPageView<'_> {
             panic: None,
             data: None,
         };
-        cx.place(
-            sqyre_ui::Place::Right,
-            Segment::Named("advanced"),
-            &mut advanced,
-        );
+        cx.side(SidePanel::Right, Segment::Named("advanced"), &mut advanced);
         let panic_setting = self.settings.runtime.panic_key.clone();
         let panic_row =
             if selected == SettingsSection::General && search.shows_part(PANIC_KEY_WORDS) {
@@ -374,7 +358,7 @@ impl View for SettingsPageView<'_> {
             panic: panic_row,
             data: (selected == SettingsSection::Data).then_some((&self.data_tools, &self.update)),
         };
-        cx.place(sqyre_ui::Place::Center, Segment::Named("basic"), &mut basic);
+        cx.place(Room::Center, Segment::Named("basic"), &mut basic);
     }
 }
 
@@ -387,6 +371,16 @@ pub struct SettingsSectionsView<'a> {
     pub sort: &'a mut OwnSort,
     /// The Permissions nav row warns while a permission is missing.
     pub permissions_missing: bool,
+}
+
+impl SideView for SettingsSectionsView<'_> {
+    /// A list of the sections.
+    fn strip(&self) -> Strip {
+        Strip {
+            icon: ActionIconSpec::Glyph(glyph::LIST_BULLETS),
+            mark: None,
+        }
+    }
 }
 
 impl View for SettingsSectionsView<'_> {
@@ -518,6 +512,16 @@ pub struct DefaultFormView<'a> {
     pub changed: bool,
 }
 
+impl SideView for DefaultFormView<'_> {
+    /// The action type's icon.
+    fn strip(&self) -> Strip {
+        Strip {
+            icon: super::summary::icon_for(self.action),
+            mark: None,
+        }
+    }
+}
+
 impl View for DefaultFormView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let Self { action, changed } = self;
@@ -539,6 +543,21 @@ impl View for DefaultFormView<'_> {
 
 /// A plain line of text as a view (an empty panel's word).
 pub struct TextView(pub &'static str);
+
+impl SideView for TextView {
+    /// The settings it stands in for.
+    fn strip(&self) -> Strip {
+        settings_strip()
+    }
+}
+
+/// What a Settings form's strip shows.
+fn settings_strip() -> Strip {
+    Strip {
+        icon: super::PageKind::Settings.icon(),
+        mark: None,
+    }
+}
 
 impl View for TextView {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
@@ -681,6 +700,12 @@ pub struct SettingsSectionFormView<'a> {
     pub advanced: bool,
     pub panic: Option<PanicKeyRowView<'a>>,
     pub data: Option<(&'a DataToolsView, &'a UpdateView)>,
+}
+
+impl SideView for SettingsSectionFormView<'_> {
+    fn strip(&self) -> Strip {
+        settings_strip()
+    }
 }
 
 impl View for SettingsSectionFormView<'_> {

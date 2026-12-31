@@ -12,7 +12,7 @@ use sqyre_persist::UndoState;
 use sqyre_theme::Space;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, HistoryStep, Intent, Path, ProblemMark, Problems, RowRename,
-    RowRenameEvent, Segment, Severity, ShowCx, SidePanel, TitlePart, View,
+    RowRenameEvent, Segment, Severity, ShowCx, TitlePart, View,
 };
 
 use crate::name_edit::NameEdit;
@@ -104,27 +104,8 @@ pub struct ToolbarView<'a> {
     pub run_button: Option<RunButton>,
     pub running_macro: Option<String>,
     pub undo: UndoState,
-    /// Whether the left panel shows (its toggle's label and the
-    /// saved setting move together, `shell.md`).
-    pub left_open: bool,
-    /// Whether the right panel shows.
-    pub right_open: bool,
     pub(crate) title: TitleView<'a>,
     pub status: StatusView<'a>,
-}
-
-impl ToolbarView<'_> {
-    fn panel_toggle(cx: &mut ShowCx<'_>, side: SidePanel, open: bool) {
-        let (icon, label) = match (side, open) {
-            (SidePanel::Left, true) => (ActionIconSpec::PanelLeft, "Hide left panel"),
-            (SidePanel::Left, false) => (ActionIconSpec::PanelLeft, "Show left panel"),
-            (SidePanel::Right, true) => (ActionIconSpec::PanelRight, "Hide right panel"),
-            (SidePanel::Right, false) => (ActionIconSpec::PanelRight, "Show right panel"),
-        };
-        if cx.icon_button(icon, label) {
-            cx.intent(side.toggle());
-        }
-    }
 }
 
 impl View for ToolbarView<'_> {
@@ -143,8 +124,6 @@ impl View for ToolbarView<'_> {
             self.title.show(cx);
         });
         cx.horizontal(|cx| {
-            Self::panel_toggle(cx, SidePanel::Left, self.left_open);
-            cx.row_separator();
             for page in self.pages {
                 if cx.tab_button(page.icon(), page.label(), *page == self.current) {
                     cx.intent(Intent::Select(page.path()));
@@ -155,9 +134,7 @@ impl View for ToolbarView<'_> {
                 run.show(cx);
             }
             cx.trailing(|cx| {
-                // From the right end, so these read line, Undo, Redo, line, toggle.
-                Self::panel_toggle(cx, SidePanel::Right, self.right_open);
-                cx.row_separator();
+                // From the right end, so these read line, Undo, Redo.
                 for (step, does) in history_steps(&self.undo).into_iter().rev() {
                     let icon = ActionIconSpec::Glyph(step.icon());
                     let tip = does.as_deref().unwrap_or(step.label());

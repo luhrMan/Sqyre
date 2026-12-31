@@ -15,7 +15,7 @@ use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey, NewValues};
 use sqyre_ports::Monitor;
 use sqyre_theme::Theme;
 
-use crate::intent::{Command, Intent, Place};
+use crate::intent::{Command, Intent, Place, Room};
 use crate::jobs::Jobs;
 use crate::layout;
 use crate::path::{Path, Segment};
@@ -30,6 +30,22 @@ use crate::widgets::stripe::{self, RowCount};
 /// `walk.rs` (`ShowCx::form`).
 pub trait View {
     fn show(&mut self, cx: &mut ShowCx<'_>);
+}
+
+/// What the strip of a closed side panel shows of what the panel
+/// holds (`layout.md`): an icon for it, and the mark of its problems.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Strip {
+    pub icon: ActionIconSpec,
+    /// What the view itself marks, as a list its rows. The problems
+    /// reported within the panel join it.
+    pub mark: Option<crate::ProblemMark>,
+}
+
+/// A view that shows in a side panel, through [`ShowCx::side`]: it
+/// says what the panel's strip shows while the panel is closed.
+pub trait SideView: View {
+    fn strip(&self) -> Strip;
 }
 
 /// How a tag filter tints an item, or the group of its items
@@ -61,6 +77,18 @@ impl SidePanel {
             Self::Right => "right-panel-toggle",
         })))
     }
+}
+
+/// What opens a closed side panel from the strip it peeks out with
+/// (`layout.md`). A click or tap on the strip opens it either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PanelOpening {
+    /// Resting the pointer on the strip opens it until the pointer
+    /// leaves, or a click in it keeps it open.
+    #[default]
+    Hover,
+    /// Only a click or tap on the strip opens it.
+    Click,
 }
 
 /// One pickable reference: its label and its wire text, and the
@@ -117,12 +145,11 @@ impl RefOption {
     }
 }
 
-/// A running program's loaded process icon, as the row paints it:
-/// the OS icon a listed window carried (raw RGBA), or the saved
-/// process icon's PNG bytes. `None` at the row is the window glyph.
+/// An icon a row leads with: raw RGBA (an OS window's icon, an overlay
+/// button's face) or saved image bytes (a program's or process's PNG).
 #[derive(Clone, Copy, Debug)]
-pub enum ProcessIconView<'a> {
-    Rgba(&'a sqyre_ports::ProcessIcon),
+pub enum IconView<'a> {
+    Rgba(&'a sqyre_ports::RgbaIcon),
     Bytes(&'a [u8]),
 }
 
@@ -138,7 +165,7 @@ pub struct WindowPickerRow {
     pub words: [String; 3],
     /// The window's OS icon, when it carried one: painted beside
     /// its label like a program's saved icon beside its name.
-    pub icon: Option<sqyre_ports::ProcessIcon>,
+    pub icon: Option<sqyre_ports::RgbaIcon>,
 }
 
 /// The window picker's content while it shows: the windows in
@@ -190,12 +217,10 @@ fn window_options(
     };
     let current = |row: &&WindowPickerRow| row.current;
     let picked = widgets::searched_rows(ui, theme, &of, find, current, |ui, row, current| {
-        let icon = row.icon.as_ref().and_then(|icon| {
-            let (width, height) = (icon.width, icon.height);
-            textures.rgba(ui.ctx(), "process-icon", width, height, &icon.rgba)
-        });
-        let icon = icon.map(|icon| icon.id());
-        widgets::list::list_row_icon_response(ui, &row.label, current, icon, None)
+        let icon = row.icon.as_ref().map(IconView::Rgba);
+        let icon = icon.and_then(|icon| textures.icon(ui.ctx(), icon));
+        let lead = icon.map(widgets::list::RowLead::Texture);
+        widgets::list::list_row_icon_response(ui, &row.label, current, lead, None)
     });
     if picker.loading {
         widgets::spinner::loading_row(ui, textures, theme, "Loading windows…");
@@ -210,19 +235,23 @@ fn window_options(
 /// changes (derived data reaches the walk already made).
 #[derive(Clone, Debug, Default)]
 pub struct RefOptions {
-    by_kind: Vec<(EntityKind, Vec<RefOption>)>,
+    by_kind: Vec<(EntityKind, std::sync::Arc<[RefOption]>)>,
 }
 
 impl RefOptions {
     pub fn new(by_kind: Vec<(EntityKind, Vec<RefOption>)>) -> Self {
-        Self { by_kind }
+        let shared = by_kind.into_iter().map(|(kind, all)| (kind, all.into()));
+        Self {
+            by_kind: shared.collect(),
+        }
     }
 
-    pub fn for_kind(&self, kind: EntityKind) -> &[RefOption] {
+    pub fn for_kind(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
         self.by_kind
             .iter()
             .find(|(k, _)| *k == kind)
-            .map_or(&[], |(_, options)| options)
+            .map(|(_, options)| std::sync::Arc::clone(options))
+            .unwrap_or_default()
     }
 }
 
@@ -255,6 +284,8 @@ pub struct FrameCx {
     /// Whether the left and right panels show: the app saves it in
     /// settings, the walk reads it here.
     panels: (bool, bool),
+    /// What opens a closed side panel, from the same settings.
+    panel_opening: PanelOpening,
     /// Where the form on show is walked, and the path of what it edits,
     /// which its problems are reported at.
     form_scope: Option<(Path, Path)>,
@@ -343,6 +374,7 @@ impl FrameCx {
             problems,
             library: LibraryCx::default(),
             panels: (true, true),
+            panel_opening: PanelOpening::default(),
             form_scope: None,
             cue: parking_lot::Mutex::new(None),
             field_marks: FieldMarks::default(),
@@ -367,10 +399,12 @@ impl FrameCx {
         self.library.program_icons.insert(program.clone(), icon);
     }
 
-    /// Set whether the left and right panels show (the app's
-    /// saved settings, kept in step on every toggle).
-    pub fn set_panels(&mut self, left: bool, right: bool) {
+    /// Set whether the left and right panels show, and what opens a
+    /// closed one (the app's saved settings, kept in step on every
+    /// change).
+    pub fn set_panels(&mut self, left: bool, right: bool, opening: PanelOpening) {
         self.panels = (left, right);
+        self.panel_opening = opening;
     }
 
     /// Set the form that edits something with a path of its own: the
@@ -523,6 +557,22 @@ impl FrameCx {
             .collect()
     }
 
+    /// Every problem reported at `path` or below it, the form's edited
+    /// thing's too when the form is there.
+    pub(crate) fn problems_within(&self, path: &Path) -> Vec<Problem> {
+        let edited = self
+            .form_scope
+            .as_ref()
+            .filter(|(form, _)| form.is_within(path))
+            .map(|(_, edited)| edited);
+        let problems = self.problems.lock();
+        problems
+            .iter()
+            .filter(|p| p.scope.is_within(path) || edited.is_some_and(|e| p.scope.is_within(e)))
+            .cloned()
+            .collect()
+    }
+
     /// The problem a GoTo is still taking the user to.
     pub(crate) fn problem_cue(&self) -> Option<Path> {
         self.cue.lock().clone()
@@ -553,8 +603,8 @@ impl FrameCx {
     }
 
     /// The references a picker of `kind` may offer.
-    pub fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
-        self.library.options.for_kind(kind).to_vec()
+    pub fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
+        self.library.options.for_kind(kind)
     }
 
     /// Whether `side`'s panel shows this frame.
@@ -564,6 +614,11 @@ impl FrameCx {
             SidePanel::Left => left,
             SidePanel::Right => right,
         }
+    }
+
+    /// What opens a closed side panel, as the settings say.
+    pub fn panel_opening(&self) -> PanelOpening {
+        self.panel_opening
     }
 
     /// The selected macro's known variable names, spelled as
@@ -963,7 +1018,7 @@ impl<'a> ShowCx<'a> {
     }
 
     /// Reference options of `kind` for a picker.
-    pub fn ref_options(&self, kind: EntityKind) -> Vec<RefOption> {
+    pub fn ref_options(&self, kind: EntityKind) -> std::sync::Arc<[RefOption]> {
         self.cx.ref_options(kind)
     }
 
@@ -999,31 +1054,54 @@ impl<'a> ShowCx<'a> {
         self.cx.monitors()
     }
 
-    /// Show a child view in the container `place` picks, under its
-    /// path segment.
-    pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
-        let side = match place {
-            Place::Left => Some(SidePanel::Left),
-            Place::Right => Some(SidePanel::Right),
-            Place::Toolbar | Place::Center | Place::Window => None,
-        };
-        let was_open = side.is_none_or(|side| self.cx.panel_open(side));
-        let mut open = was_open;
+    /// Show a child view in the container `room` picks, under its
+    /// path segment. A side panel's view shows through [`Self::side`].
+    pub fn place<V: View>(&mut self, room: Room, segment: Segment, view: &mut V) {
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
-        rest.place = place;
+        rest.place = Place::from(room);
         rest.rows = RowCount::start();
-        let raised = rest.intents.len();
-        layout::show_place(ui, place, &path, rest.theme, &mut open, |ui| {
+        layout::show_place(ui, room, &path, |ui| {
             ui.push_id(path.clone(), |ui| {
                 let mut child = rest.at(ui, path.clone());
                 view.show(&mut child);
             });
         });
-        if let Some(side) = side.filter(|_| open != was_open) {
+    }
+
+    /// Show a child view in the `side` panel, under its path segment;
+    /// closed, the panel's strip shows what the view says of itself.
+    pub fn side<V: SideView>(&mut self, side: SidePanel, segment: Segment, view: &mut V) {
+        let was_open = self.cx.panel_open(side);
+        let mut open = was_open;
+        let path = self.path.child(segment);
+        let strip = view.strip();
+        let within = crate::ProblemMark::of(&self.cx.problems_within(&path));
+        let strip = Strip {
+            mark: crate::ProblemMark::merged(strip.mark.into_iter().chain(within)),
+            ..strip
+        };
+        let (ui, mut rest) = self.split();
+        rest.place = Place::from(side);
+        rest.rows = RowCount::start();
+        let raised = rest.intents.len();
+        let opening = rest.cx.panel_opening();
+        let drawn = layout::Side {
+            side,
+            theme: rest.theme,
+            opening,
+            strip: &strip,
+        };
+        let peeked = layout::show_side(ui, &drawn, &mut open, |ui| {
+            ui.push_id(path.clone(), |ui| {
+                let mut child = rest.at(ui, path.clone());
+                view.show(&mut child);
+            });
+        });
+        if open != was_open {
             rest.intents.push(side.toggle());
         }
-        if place == Place::Left {
+        if side == SidePanel::Left {
             // One side panel is open at a time: the one opened last. The
             // left panel stays open while it is used: a select, a foot
             // tab, or a macro renamed in its row. A program's name and a
@@ -1037,7 +1115,10 @@ impl<'a> ShowCx<'a> {
                         Intent::Run(path, Command::Rename) if path.program_id().is_some()
                     )
             });
-            if was_open && shows_elsewhere {
+            // A click in the list as it peeks out opens it, and what
+            // shows elsewhere closes it as from the open list.
+            let shown = was_open || peeked == layout::Peek::Out;
+            if shown && shows_elsewhere {
                 // First, so that a question which the rest asks stays.
                 rest.intents.insert(raised, SidePanel::Left.toggle());
             } else if was_open && rest.cx.panel_open(SidePanel::Right) {
@@ -1645,20 +1726,16 @@ impl<'a> ShowCx<'a> {
     /// One selectable row with its row menu (the commands its kind
     /// allows there, built by the renderer): a secondary click or
     /// Shift+F10 on the focused row opens it; a pick emits
-    /// `Run(path, command)`. Its tooltip pictures its `place`, or else
-    /// shows its saved `images`.
+    /// `Run(path, command)`. It shows what `picture` holds.
     pub fn menu_row(
         &mut self,
         path: &Path,
         label: &str,
         selected: bool,
         kind: EntityKind,
-        images: &[std::sync::Arc<[u8]>],
-        place: Option<&crate::PlaceRef>,
+        picture: RowPicture<'_>,
     ) -> RowOutcome {
-        self.menu_row_of(path, kind, images, place, |ui| {
-            widgets::list::list_row_response(ui, label, selected)
-        })
+        self.picture_row(path, label, selected, kind, picture, None)
     }
 
     /// The [`Self::menu_row`] of a program: led by its saved `icon`
@@ -1672,29 +1749,47 @@ impl<'a> ShowCx<'a> {
         icon: Option<&std::sync::Arc<[u8]>>,
         count: Option<usize>,
     ) -> RowOutcome {
-        let images = icon.map_or(&[][..], std::slice::from_ref);
-        let (ui, rest) = self.split();
-        let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        self.menu_row_of(path, EntityKind::Program, images, None, |ui| {
-            widgets::list::list_row_icon_response(ui, label, selected, tex, count)
-        })
+        let picture = RowPicture {
+            icon: icon.map(|bytes| IconView::Bytes(bytes)),
+            images: icon.map_or(&[][..], std::slice::from_ref),
+            place: None,
+        };
+        self.picture_row(path, label, selected, EntityKind::Program, picture, count)
     }
 
-    /// The `row` painted with its kind's menu and the tooltip of its
-    /// `place` or `images`.
-    fn menu_row_of(
+    /// A menu row led by its `picture`'s icon, else by a small picture of
+    /// its place (`lists.md`), with the tooltip of its place or images.
+    fn picture_row(
         &mut self,
         path: &Path,
+        label: &str,
+        selected: bool,
         kind: EntityKind,
-        images: &[std::sync::Arc<[u8]>],
-        place: Option<&crate::PlaceRef>,
-        row: impl FnOnce(&mut egui::Ui) -> egui::Response,
+        picture: RowPicture<'_>,
+        count: Option<usize>,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
         let (ui, mut rest) = self.split();
-        let row = row(ui);
-        if !widgets::place_tip::place_tip(ui, &mut rest, &row, place) {
+        let tex = picture
+            .icon
+            .and_then(|icon| rest.textures.icon(ui.ctx(), icon));
+        let place_icon = match tex {
+            Some(_) => None,
+            None => picture
+                .place
+                .and_then(|place| widgets::place_tip::PlaceIcon::of(rest.cx, place)),
+        };
+        let lead = match (tex, &place_icon) {
+            (Some(tex), _) => Some(widgets::list::RowLead::Texture(tex)),
+            (None, Some(icon)) => Some(widgets::list::RowLead::Painted(Box::new(
+                |ui: &egui::Ui, rect: egui::Rect| icon.paint(ui, &mut rest, rect),
+            ))),
+            (None, None) => None,
+        };
+        let row = widgets::list::list_row_icon_response(ui, label, selected, lead, count);
+        if !widgets::place_tip::place_tip(ui, &mut rest, &row, picture.place) {
             let of = crate::ImageKind::of(kind);
+            let images = picture.images;
             widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images, of);
         }
         let outcome = widgets::list::with_row_menu(ui, rest.theme, path, &row, &items);
@@ -2262,7 +2357,7 @@ impl<'a> ShowCx<'a> {
         row_path: &Path,
         process_path: &str,
         window_title: &str,
-        icon: Option<ProcessIconView<'_>>,
+        icon: Option<IconView<'_>>,
         picker: Option<&WindowPickerView<'_>>,
     ) -> RunningProgramOutcome {
         let problem = self.field_problem(row_path);
@@ -2276,23 +2371,11 @@ impl<'a> ShowCx<'a> {
             title.to_string()
         };
         let (ui, rest) = self.split();
-        let tex = match icon {
-            Some(ProcessIconView::Rgba(icon)) => rest.textures.rgba(
-                ui.ctx(),
-                "process-icon",
-                icon.width,
-                icon.height,
-                &icon.rgba,
-            ),
-            Some(ProcessIconView::Bytes(bytes)) => {
-                rest.textures.bytes(ui.ctx(), "process-icon", bytes)
-            }
-            None => None,
-        };
+        let tex = icon.and_then(|icon| rest.textures.icon(ui.ctx(), icon));
         let mut outcome = RunningProgramOutcome::default();
         let anchor = crate::layout::centred_row(ui, |ui| {
             let icon = match tex {
-                Some(tex) => widgets::RowIcon::Texture(tex.id()),
+                Some(tex) => widgets::RowIcon::Texture(tex),
                 None => glyph::APP_WINDOW.into(),
             };
             let anchor = widgets::icon_response(ui, icon, "Pick window");
@@ -2652,6 +2735,16 @@ pub struct LogFindOutcome {
     pub hovered: bool,
 }
 
+/// What a [`ShowCx::menu_row`] shows besides its label: the `icon` it
+/// leads with, else a small picture of its `place`, and in its tooltip its
+/// `place` pictured, or else its saved `images`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RowPicture<'a> {
+    pub icon: Option<IconView<'a>>,
+    pub images: &'a [std::sync::Arc<[u8]>],
+    pub place: Option<&'a crate::PlaceRef>,
+}
+
 /// What a menu row did this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RowOutcome {
@@ -2717,7 +2810,12 @@ mod tests {
             EntityKind::Macro,
             vec![RefOption::new("Farm", "Farm")],
         )]);
-        assert_eq!(options.for_kind(EntityKind::Macro).len(), 1);
+        let macros = options.for_kind(EntityKind::Macro);
+        assert_eq!(macros.len(), 1);
+        assert!(
+            std::sync::Arc::ptr_eq(&macros, &options.for_kind(EntityKind::Macro)),
+            "asking again copies nothing"
+        );
         assert!(options.for_kind(EntityKind::Program).is_empty());
     }
 

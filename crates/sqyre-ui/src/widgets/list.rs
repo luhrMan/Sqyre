@@ -112,6 +112,17 @@ pub(crate) fn list_row_response(ui: &mut egui::Ui, label: &str, selected: bool) 
     list_row_icon_response(ui, label, selected, None, None)
 }
 
+/// Paints a picture into the icon square it is given.
+pub(crate) type PaintSquare<'a> = Box<dyn FnOnce(&egui::Ui, egui::Rect) + 'a>;
+
+/// What a list row leads with, in the one icon square.
+pub(crate) enum RowLead<'a> {
+    /// An image, at its own proportions.
+    Texture(egui::TextureId),
+    /// A picture painted into the square once the row is laid out.
+    Painted(PaintSquare<'a>),
+}
+
 /// [`list_row_response`] leading with an `icon`, if any, at the one
 /// icon size (`lists.md`: a program's or an item's saved icon beside
 /// its name): one selectable button carrying image and label, so the
@@ -121,7 +132,7 @@ pub(crate) fn list_row_icon_response(
     ui: &mut egui::Ui,
     label: &str,
     selected: bool,
-    icon: Option<egui::TextureId>,
+    icon: Option<RowLead<'_>>,
     count: Option<usize>,
 ) -> egui::Response {
     let side = sqyre_theme::Size::Icon.points();
@@ -141,17 +152,26 @@ pub(crate) fn list_row_icon_response(
     let shown = super::elide::elided_shown(ui, label, &font, room.max(0.0)) + &tail;
     let label = format!("{label}{tail}");
     let text = egui::RichText::new(&shown);
-    let response = ui.add(match icon {
-        Some(tex) => {
+    let response = match icon {
+        Some(RowLead::Texture(tex)) => {
             let size = super::icon::fitted_size(ui.ctx(), tex);
             // The square stays whatever the image's shape, so labels align.
             let image = egui::Image::new((tex, size))
                 .fit_to_exact_size(size)
                 .atom_size(egui::Vec2::splat(side));
-            egui::Button::selectable(selected, (image, text))
+            ui.add(egui::Button::selectable(selected, (image, text)))
         }
-        None => egui::Button::selectable(selected, text),
-    });
+        Some(RowLead::Painted(paint)) => {
+            let square = egui::IdSalt::new("row-lead");
+            let atom = egui::Atom::custom(square, egui::Vec2::splat(side));
+            let laid = egui::Button::selectable(selected, (atom, text)).atom_ui(ui);
+            if let Some(rect) = laid.rect(square) {
+                paint(ui, rect);
+            }
+            laid.response
+        }
+        None => ui.add(egui::Button::selectable(selected, text)),
+    };
     if shown != label {
         super::selected(&response, egui::Role::Button, true, selected, &label);
         crate::surface::tip(ui, &response, &label);
@@ -977,7 +997,8 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         }
         let is_selected = self.selected == Some(&row.id);
         let leaf_icon = self.icons[index].first().copied();
-        let response = list_row_icon_response(ui, label, is_selected, leaf_icon, row.count);
+        let lead = leaf_icon.map(RowLead::Texture);
+        let response = list_row_icon_response(ui, label, is_selected, lead, row.count);
         if response.has_focus() {
             self.focused.set(true);
         }
@@ -1009,12 +1030,12 @@ mod tests {
             let cut = list_row_response(ui, long, false).rect;
             assert_eq!(cut.height(), short.height(), "one line");
             assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
-            let icon = Some(egui::TextureId::default());
-            let short = list_row_icon_response(ui, "Bag", false, icon, None).rect;
-            let cut = list_row_icon_response(ui, long, false, icon, None).rect;
+            let icon = || Some(RowLead::Texture(egui::TextureId::default()));
+            let short = list_row_icon_response(ui, "Bag", false, icon(), None).rect;
+            let cut = list_row_icon_response(ui, long, false, icon(), None).rect;
             assert_eq!(cut.height(), short.height(), "one line beside an icon");
             assert!(cut.width() <= 120.0, "{} fits the panel", cut.width());
-            let counted = list_row_icon_response(ui, long, false, icon, Some(12)).rect;
+            let counted = list_row_icon_response(ui, long, false, icon(), Some(12)).rect;
             assert_eq!(counted.height(), short.height(), "one line with a count");
             assert!(counted.width() <= 120.0, "{} fits", counted.width());
         })
@@ -1068,7 +1089,10 @@ mod tests {
         let mut with_icon = None;
         let mut without_icon = None;
         let out = ctx.run_ui(egui::RawInput::default(), |ui| {
-            with_icon = Some(list_row_icon_response(ui, "Game", true, Some(tex.id()), None).rect);
+            with_icon = Some(
+                list_row_icon_response(ui, "Game", true, Some(RowLead::Texture(tex.id())), None)
+                    .rect,
+            );
             without_icon = Some(list_row_icon_response(ui, "Game", false, None, None).rect);
         });
         let icon_rect = with_icon.expect("icon row");

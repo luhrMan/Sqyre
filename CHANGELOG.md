@@ -2,6 +2,40 @@
 
 What each version of Sqyre brings, newest first. Releases, the app and the Flatpak all show this file.
 
+## 3.2
+
+### Window and layout
+
+- Closed side panels keep a thin strip at the window's edges, with an icon of what they hold and a mark if anything in them has a problem. Rest the pointer on one, or leave the window by its side, to slide it out; it stays out while the pointer is outside the window, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
+- The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.
+
+### Forms
+
+- A point's X and Y, a search area's edges, a wait's time and a row range now have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.
+- An accented letter in a color no longer closes Sqyre. The color shows as a problem instead.
+
+### Data Editor
+
+- Each overlay button in the list shows a small picture of the button as it looks on screen.
+- Each point and search area in the list shows a small picture of its screen with the place marked.
+
+### Settings
+
+- Searching the settings no longer opens the right panel and pulls the list away while you type.
+
+### Speed
+
+- An Image Search for several items over a range of cells is up to twice as fast.
+
+### Wayland
+
+- What you agreed to share is remembered in your data folder, also when you have moved it. If you have, your desktop asks once more.
+- An X11 session with a Wayland desktop running inside it is treated as X11 throughout, hotkeys and overlay buttons included.
+
+### Android
+
+- Failures in calls from the Android shell are written to the diagnostic log file.
+
 ## 3.1
 
 ### Window and layout
@@ -30,7 +64,6 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Point anywhere on a field's box to see what the field is for.
 - Problem marks are icon buttons, red for errors and orange for warnings. Click one, or the problem text in the status line, and Sqyre reveals the problem and puts the cursor in its field.
 - Typing `{` anywhere in a field suggests variables, and typing `@` anywhere in a macro builder suggests names.
-- An accented letter in a color no longer closes Sqyre. The color shows as a problem instead.
 - Large text boxes are as wide as the page. Turn off the new Line wrapping setting in Settings under Appearance to scroll long lines sideways.
 
 ### Search and pickers

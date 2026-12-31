@@ -335,7 +335,8 @@ pub(crate) fn option_row(
 ) -> egui::Response {
     let icon = option.saved_icon.as_deref();
     let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-    let row = super::list::list_row_icon_response(ui, &option.label, selected, tex, None);
+    let lead = tex.map(super::list::RowLead::Texture);
+    let row = super::list::list_row_icon_response(ui, &option.label, selected, lead, None);
     super::place_tip::option_tip(ui, rest, &row, option);
     row
 }
@@ -458,12 +459,24 @@ pub(crate) fn picker_slot(
     options: &[RefOption],
     add: Option<AddOption<'_>>,
 ) -> Option<String> {
-    let glass = super::icon::ActionIconSpec::Glyph(super::icon::glyph::MAGNIFYING_GLASS);
-    let (kind, tip) = (
-        super::ButtonKind::Neutral,
-        rest.tip.as_deref().unwrap_or(label),
-    );
-    let anchor = super::icon_button_tipped(ui, &glass, label, kind, rest.theme, true, tip);
+    let tip = rest.tip.clone();
+    let tip = tip.as_deref().unwrap_or(label);
+    let glass = super::icon::glyph::MAGNIFYING_GLASS;
+    picker_slot_of(ui, rest, (glass, label, tip), current, options, add)
+}
+
+/// [`picker_slot`] whose button shows `glyph`, named `label` with `tip`.
+pub(crate) fn picker_slot_of(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    (glyph, label, tip): (&'static str, &str, &str),
+    current: &str,
+    options: &[RefOption],
+    add: Option<AddOption<'_>>,
+) -> Option<String> {
+    let icon = super::icon::ActionIconSpec::Glyph(glyph);
+    let kind = super::ButtonKind::Neutral;
+    let anchor = super::icon_button_tipped(ui, &icon, label, kind, rest.theme, true, tip);
     picker_popup(ui, rest, &anchor, label, current, options, add)
 }
 
@@ -617,7 +630,7 @@ fn picker_button(
     width: f32,
 ) -> egui::Response {
     let shown = if current.is_empty() {
-        "Not set"
+        sqyre_domain::EMPTY_NOT_SET
     } else {
         current
     };
@@ -828,6 +841,15 @@ pub(super) fn brace_token(text: &str, cursor: usize) -> Option<(Range<usize>, St
 /// `name` as a reference to it.
 pub(super) fn braced(name: &str) -> String {
     format!("{{{name}}}")
+}
+
+/// A picker row for each of `names`, shown and written as a reference.
+pub(crate) fn variable_options(names: &[String]) -> Vec<RefOption> {
+    let row = |name: &String| {
+        let whole = braced(name);
+        RefOption::new(whole.clone(), whole)
+    };
+    names.iter().map(row).collect()
 }
 
 /// The `known` variables for the [`brace_token`] at byte `cursor` of a

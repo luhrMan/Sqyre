@@ -965,9 +965,11 @@ impl<A: App> Harness<A> {
         if !self.a_side_panel_clips() {
             return false;
         }
-        // A row that scrolls in the middle's foot stops at its padding.
+        // The middle stands between the side panels' strips, and a row
+        // that scrolls in its foot stops at its padding.
         let padding = self.inner.ctx.global_style().spacing.window_margin.sum().x;
-        let middle = self.window().width() - padding - 2.0;
+        let window = self.window().width();
+        let middle = window - 2.0 * crate::layout::strip_width(window) - padding - 2.0;
         clip.top() > 1.0 && clip.width() >= middle && rect.intersects(clip)
     }
 
@@ -1107,6 +1109,32 @@ pub(crate) mod tests {
     use crate::view::{Frame, FrameCx, Rest, ShowCx, View};
     use sqyre_domain::ListSort;
     use sqyre_theme::Theme;
+
+    /// What a test view's strip shows: that it is a panel.
+    pub(crate) fn test_strip() -> crate::view::Strip {
+        crate::view::Strip {
+            icon: crate::widgets::icon::ActionIconSpec::PanelLeft,
+            mark: None,
+        }
+    }
+
+    /// Show `view` at `place`, through the side panels' own call there.
+    fn show_at<V: crate::view::SideView>(
+        cx: &mut ShowCx<'_>,
+        place: crate::intent::Place,
+        segment: crate::path::Segment,
+        view: &mut V,
+    ) {
+        use crate::intent::{Place, Room};
+        use crate::view::SidePanel;
+        match place {
+            Place::Toolbar => cx.place(Room::Toolbar, segment, view),
+            Place::Left => cx.side(SidePanel::Left, segment, view),
+            Place::Center => cx.place(Room::Center, segment, view),
+            Place::Right => cx.side(SidePanel::Right, segment, view),
+            Place::Window => cx.place(Room::Window, segment, view),
+        }
+    }
 
     /// How often the shell polled the app and asked it for a frame.
     #[derive(Default)]
@@ -1401,7 +1429,7 @@ pub(crate) mod tests {
                 }
             }
             cx.place(
-                crate::intent::Place::Window,
+                crate::intent::Room::Window,
                 crate::path::Segment::Named("deep"),
                 &mut Leaf("Deep content"),
             );
@@ -1850,6 +1878,12 @@ pub(crate) mod tests {
         clip_right: f32,
     }
 
+    impl crate::view::SideView for LongText {
+        fn strip(&self) -> crate::view::Strip {
+            test_strip()
+        }
+    }
+
     impl View for LongText {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             self.clip_right = cx.ui().clip_rect().right();
@@ -1864,7 +1898,7 @@ pub(crate) mod tests {
             let text = &mut self.1;
             match self.0 {
                 LongIn::Place(place) => {
-                    cx.place(place, crate::path::Segment::Named("long"), text);
+                    show_at(cx, place, crate::path::Segment::Named("long"), text);
                 }
                 LongIn::Window => {
                     cx.window_surface(&Path::named("long"), "Long", &mut true, text);
@@ -2876,7 +2910,7 @@ pub(crate) mod tests {
     impl View for WideFootRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.place(
-                crate::intent::Place::Center,
+                crate::intent::Room::Center,
                 crate::path::Segment::Named("wide-foot"),
                 &mut WideFootBody {
                     clip_bottom: &mut self.clip_bottom,
@@ -3797,6 +3831,11 @@ pub(crate) mod tests {
         };
         let before = others(&harness);
         assert!(before.iter().all(Option::is_some), "{before:?}");
+        harness.click_label("Use a variable for Left");
+        harness.run_steps(2);
+        harness.click_label("Type an expression");
+        harness.run_steps(3);
+        assert_eq!(others(&harness), before, "the switch to text moves none");
         harness.type_into_text_box("Left", "{inventoryleft} + {column} * 48");
         harness.run_steps(3);
         assert_eq!(others(&harness), before);
@@ -4232,6 +4271,50 @@ pub(crate) mod tests {
         assert_eq!(blur(&harness), before);
     }
 
+    /// A point's X is a number entry while it holds a number
+    /// (`fields.md`): it steps by the split S, its button picks a
+    /// variable, and the way back puts the number it held.
+    #[test]
+    fn a_number_or_expression_field_switches_between_number_and_variable() {
+        use sqyre_domain::{Point, ScalarValue};
+
+        let point = Point {
+            x: ScalarValue::Int(10),
+            ..Point::default()
+        };
+        let mut app = form_app(point);
+        app.cx.set_variable_names(vec!["target".into()], Vec::new());
+        let mut harness = Harness::new(app);
+        harness.run_steps(2);
+        let x = |harness: &Harness<TestApp<FormRoot<Point>>>| harness.state().value.x.clone();
+        harness.click_label("Increase X");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::Int(11), "a number steps");
+
+        harness.click_label("Use a variable for X");
+        harness.run_steps(2);
+        harness.click_label("{target}");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::String("{target}".into()));
+        assert!(
+            harness.label_rect("Increase X").is_none(),
+            "a variable is text, with no split S"
+        );
+
+        harness.click_label("Use a number for X");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::Int(11), "the number it held");
+
+        harness.click_label("Use a variable for X");
+        harness.run_steps(2);
+        harness.click_label("Type an expression");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::Null, "an empty box to type in");
+        harness.type_into_text_box("X", "{target} + 5");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::String("{target} + 5".into()));
+    }
+
     /// The centre of a node labelled `label`.
     fn centre<A: App>(harness: &Harness<A>, label: &str) -> [f32; 2] {
         let [left, top, right, bottom] = harness.label_rect(label).expect(label);
@@ -4288,8 +4371,7 @@ pub(crate) mod tests {
                 "Farm",
                 false,
                 sqyre_domain::EntityKind::Macro,
-                &[],
-                None,
+                crate::RowPicture::default(),
             );
             if outcome.clicked {
                 cx.intent(Intent::Select(path));
@@ -5023,12 +5105,48 @@ pub(crate) mod tests {
         }
     }
 
+    /// Game's point Spot and its search areas Zone and Shot, Shot with a
+    /// saved image, on a 1920×1080 monitor.
+    fn place_geometries() -> crate::CoordGeometries {
+        use sqyre_domain::{kind, EntityName, MonitorSlot};
+        let mut geometries = crate::CoordGeometries::new();
+        let program = EntityName::<kind::Program>::new("Game");
+        let monitor_size = (1920, 1080);
+        geometries.insert_point(
+            &program,
+            &EntityName::<kind::Point>::new("Spot"),
+            crate::PointGeometry {
+                on: crate::RecordedOn {
+                    monitor: MonitorSlot::FIRST,
+                    monitor_size,
+                    scale: 1.0,
+                },
+                point: (1000, 500),
+            },
+        );
+        for (name, image) in [("Zone", None), ("Shot", Some(&ONE_PIXEL_PNG[..]))] {
+            geometries.insert_area(
+                &program,
+                &EntityName::<kind::SearchArea>::new(name),
+                crate::AreaGeometry {
+                    on: crate::RecordedOn {
+                        monitor: MonitorSlot::FIRST,
+                        monitor_size,
+                        scale: 1.0,
+                    },
+                    rect: (800, 400, 1200, 600),
+                    grid: (2, 4),
+                    image: image.map(std::sync::Arc::from),
+                },
+            );
+        }
+        geometries
+    }
+
     /// Game's point Spot, its search area Zone, its pictured area Shot and
     /// some of Zone's cells, on a 1920×1080 monitor.
     fn places_harness() -> Harness<TestApp<PlacesRoot>> {
-        use sqyre_domain::{
-            kind, ActionKind, ActionType, CoordRef, EntityName, MonitorSlot, ProgramEntityKind,
-        };
+        use sqyre_domain::{ActionKind, ActionType, CoordRef, ProgramEntityKind};
         let (area, point) = (ProgramEntityKind::SearchArea, ProgramEntityKind::Point);
         let named = |kind, wire: &str| {
             crate::RefOption::new(wire, wire).with_place(crate::PlaceRef::parse(kind, wire))
@@ -5070,37 +5188,7 @@ pub(crate) mod tests {
             rows,
             action,
         });
-        let mut geometries = crate::CoordGeometries::new();
-        let program = EntityName::<kind::Program>::new("Game");
-        let monitor_size = (1920, 1080);
-        geometries.insert_point(
-            &program,
-            &EntityName::<kind::Point>::new("Spot"),
-            crate::PointGeometry {
-                on: crate::RecordedOn {
-                    monitor: MonitorSlot::FIRST,
-                    monitor_size,
-                    scale: 1.0,
-                },
-                point: (1000, 500),
-            },
-        );
-        for (name, image) in [("Zone", None), ("Shot", Some(&ONE_PIXEL_PNG[..]))] {
-            geometries.insert_area(
-                &program,
-                &EntityName::<kind::SearchArea>::new(name),
-                crate::AreaGeometry {
-                    on: crate::RecordedOn {
-                        monitor: MonitorSlot::FIRST,
-                        monitor_size,
-                        scale: 1.0,
-                    },
-                    rect: (800, 400, 1200, 600),
-                    grid: (2, 4),
-                    image: image.map(std::sync::Arc::from),
-                },
-            );
-        }
+        let geometries = place_geometries();
         app.cx.set_library(crate::view::LibraryCx {
             geometries,
             ..Default::default()
@@ -5108,6 +5196,63 @@ pub(crate) mod tests {
         let mut harness = Harness::with_size(app, [900.0, 800.0]);
         harness.run_steps(2);
         harness
+    }
+
+    /// Rows of the places in [`place_geometries`], and of one not known.
+    struct PlaceRowsRoot;
+
+    impl View for PlaceRowsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use sqyre_domain::{EntityKind, ProgramEntityKind};
+            let rows = [
+                (ProgramEntityKind::Point, "Game~Spot", "Spot"),
+                (ProgramEntityKind::SearchArea, "Game~Zone", "Zone"),
+                (ProgramEntityKind::SearchArea, "Game~Gone", "Gone"),
+            ];
+            for (kind, wire, label) in rows {
+                let place = crate::PlaceRef::parse(kind, wire);
+                let picture = crate::RowPicture {
+                    place: place.as_ref(),
+                    ..Default::default()
+                };
+                let path = Path::root().child(crate::Segment::Field(label));
+                cx.menu_row(&path, label, false, EntityKind::Of(kind), picture);
+            }
+        }
+    }
+
+    /// A point's or a search area's row leads with a small picture of its
+    /// monitor with the place marked, an area boxed; a place that is not
+    /// known leads with nothing (lists.md).
+    #[test]
+    fn a_places_row_leads_with_a_picture_of_it() {
+        let mut app = TestApp::new(PlaceRowsRoot);
+        app.cx.set_library(crate::view::LibraryCx {
+            geometries: place_geometries(),
+            ..Default::default()
+        });
+        let mut harness = Harness::with_size(app, [900.0, 800.0]);
+        harness.run_steps(2);
+        let width = |label: &str| {
+            let rect = harness.label_rect(label).expect("the row shows");
+            rect[2] - rect[0]
+        };
+        let side = sqyre_theme::Size::Icon.points();
+        assert!(
+            width("Spot") > width("Gone") + side / 2.0,
+            "the point's picture"
+        );
+        assert!(
+            width("Zone") > width("Gone") + side / 2.0,
+            "the area's picture"
+        );
+        let boxes = accent_outlines(&harness);
+        assert_eq!(boxes.len(), 1, "the area boxed: {boxes:?}");
+        let zone = harness.label_rect("Zone").expect("the row shows");
+        let zone =
+            egui::Rect::from_min_max(egui::pos2(zone[0], zone[1]), egui::pos2(zone[2], zone[3]));
+        assert!(zone.contains_rect(boxes[0].rect), "inside Zone's row");
+        harness.audit_shot("place-rows");
     }
 
     /// How many boxes the tooltip draws in the accent colour when its
@@ -5746,18 +5891,18 @@ pub(crate) mod tests {
 
     impl View for RightPanelRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.place(
-                crate::intent::Place::Left,
+            cx.side(
+                crate::view::SidePanel::Left,
                 crate::path::Segment::Named("list"),
                 &mut self.list,
             );
-            cx.place(
-                crate::intent::Place::Right,
+            cx.side(
+                crate::view::SidePanel::Right,
                 crate::path::Segment::Named("form"),
                 &mut self.form,
             );
             cx.place(
-                crate::intent::Place::Center,
+                crate::intent::Room::Center,
                 crate::path::Segment::Named("center"),
                 &mut self.center,
             );
@@ -5765,6 +5910,12 @@ pub(crate) mod tests {
     }
 
     struct LeafList(&'static str);
+
+    impl crate::view::SideView for LeafList {
+        fn strip(&self) -> crate::view::Strip {
+            test_strip()
+        }
+    }
 
     impl View for LeafList {
         fn show(&mut self, cx: &mut ShowCx<'_>) {

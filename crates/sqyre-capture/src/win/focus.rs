@@ -3,7 +3,7 @@
 use crate::window_match::{focus_target, paths_equal, pick_matching_icon, titles_equal};
 use crate::AutomationError;
 use crate::WindowFocuser;
-use crate::{CaptureError, ProcessIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
+use crate::{CaptureError, RgbaIcon, WindowInfo, PROCESS_ICON_TARGET_PX};
 use std::collections::HashSet;
 use std::mem::size_of;
 use std::os::windows::ffi::OsStrExt;
@@ -66,7 +66,7 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
 }
 
 /// Icon for a bound process: live window icon, else executable resource.
-pub fn process_icon(process_path: &str, window_title: &str) -> Option<ProcessIcon> {
+pub fn process_icon(process_path: &str, window_title: &str) -> Option<RgbaIcon> {
     let path = process_path.trim();
     if path.is_empty() {
         return None;
@@ -240,7 +240,7 @@ fn process_exe_path(pid: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&buf[..size as usize]))
 }
 
-fn window_icon(hwnd: HWND) -> Option<ProcessIcon> {
+fn window_icon(hwnd: HWND) -> Option<RgbaIcon> {
     // Prefer live window icons; do not DestroyIcon shared handles.
     // SAFETY: hwnd is a live top-level window.
     unsafe {
@@ -266,7 +266,7 @@ fn window_icon(hwnd: HWND) -> Option<ProcessIcon> {
     None
 }
 
-fn icon_from_exe(path: &str) -> Option<ProcessIcon> {
+fn icon_from_exe(path: &str) -> Option<RgbaIcon> {
     let wide: Vec<u16> = Path::new(path)
         .as_os_str()
         .encode_wide()
@@ -295,7 +295,7 @@ fn icon_from_exe(path: &str) -> Option<ProcessIcon> {
 ///
 /// # Safety
 /// `hicon` is a valid icon handle; with `destroy`, the caller owns it and must not use it after.
-unsafe fn hicon_to_rgba(hicon: HICON, destroy: bool) -> Option<ProcessIcon> {
+unsafe fn hicon_to_rgba(hicon: HICON, destroy: bool) -> Option<RgbaIcon> {
     // SAFETY: caller contract on `hicon`/`destroy`; `bits` is a live 32bpp top-down DIB of
     // `width * height * 4` bytes, read only before `dib` is deleted.
     unsafe {
@@ -384,7 +384,7 @@ unsafe fn hicon_to_rgba(hicon: HICON, destroy: bool) -> Option<ProcessIcon> {
             for chunk in src.as_chunks::<4>().0 {
                 rgba.extend_from_slice(&[chunk[2], chunk[1], chunk[0], chunk[3]]);
             }
-            Some(ProcessIcon {
+            Some(RgbaIcon {
                 width: width as u32,
                 height,
                 rgba,

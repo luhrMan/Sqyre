@@ -5,8 +5,8 @@ use sqyre_domain::{kind, Action, EntityId, EntityKind, ListSort, MacroMeta, TagN
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, ButtonKind, Command, DescribedOption, GroupSwitch, GroupedListRow,
-    GroupedMenu, Intent, Path, ProblemMark, RowRename, RowRenameEvent, Segment, ShowCx,
-    TreeCommands, TreeNode, TreeRow, View,
+    GroupedMenu, Intent, Path, ProblemMark, RowRename, RowRenameEvent, Segment, ShowCx, SideView,
+    Strip, TreeCommands, TreeNode, TreeRow, View,
 };
 
 use crate::name_edit::NameEdit;
@@ -97,6 +97,20 @@ pub struct MacroPageView<'a> {
 pub enum RightFormView<'a> {
     Action(ActionFormView<'a>),
     Variable(VariableFormView<'a>),
+}
+
+impl SideView for RightFormView<'_> {
+    /// The selected action's icon, or the Variables view's.
+    fn strip(&self) -> Strip {
+        let icon = match self {
+            Self::Action(form) => form.icon.clone(),
+            Self::Variable(_) => Some(MacroCenterKind::Variables.icon()),
+        };
+        Strip {
+            icon: icon.unwrap_or(MacroCenterKind::Tree.icon()),
+            mark: None,
+        }
+    }
 }
 
 /// A tag group's hotkey switch (`global-keys.md`, Hotkey tags).
@@ -222,6 +236,8 @@ pub enum MacroListNode {
 pub struct MacroListView<'a> {
     /// Display rows, filtered, grouped and sorted by the app.
     pub macros: &'a [MacroListRow],
+    /// The worst of the rows' marks, for the closed panel's strip.
+    pub mark: Option<&'a ProblemMark>,
     pub selected: Option<EntityId<kind::Macro>>,
     /// The broken macro selected by name, if any.
     pub selected_broken: Option<&'a str>,
@@ -244,6 +260,16 @@ pub struct MacroListView<'a> {
     /// The macros to start from, and whether their popup is open.
     pub templates: &'a [DescribedOption],
     pub templates_open: &'a mut bool,
+}
+
+impl SideView for MacroListView<'_> {
+    /// A list, and the worst of its rows' marks.
+    fn strip(&self) -> Strip {
+        Strip {
+            icon: ActionIconSpec::Glyph(glyph::LIST_BULLETS),
+            mark: self.mark.cloned(),
+        }
+    }
 }
 
 impl View for MacroListView<'_> {
@@ -966,6 +992,8 @@ fn paste_here(cx: &mut ShowCx<'_>, path: &Path) {
 pub struct ActionFormView<'a> {
     pub draft: Option<&'a mut Draft<Action>>,
     pub action_id: Option<EntityId<kind::Action>>,
+    /// The selected action's icon in the tree, for the panel's strip.
+    pub icon: Option<ActionIconSpec>,
     pub dirty: bool,
 }
 

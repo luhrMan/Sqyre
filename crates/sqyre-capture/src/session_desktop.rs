@@ -37,5 +37,3 @@ pub fn cosmic_desktop_session() -> bool {
 
 /// Human-readable application name (window titles, tray tooltip).
 pub const APP_NAME: &str = "Sqyre";
-/// Per-user data directory name under the home directory.
-pub const APP_DIR_NAME: &str = ".sqyre";

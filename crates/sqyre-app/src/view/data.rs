@@ -6,9 +6,10 @@ use sqyre_domain::{
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, ImageKind, ImageView,
+    glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageKind, ImageView,
     ImageViewState, Intent, MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark,
-    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, View, WindowPickerView,
+    RefOption, RowPicture, Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, View,
+    WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -293,6 +294,8 @@ pub struct DataEntityRow {
     pub problem: Option<ProblemMark>,
     /// The point or search area it is, for its tooltip.
     pub place: Option<PlaceRef>,
+    /// What it leads with: an overlay button's face.
+    pub icon: Option<sqyre_ports::RgbaIcon>,
 }
 
 /// The Data Editor page: program list left, the selected program's
@@ -313,6 +316,8 @@ pub struct DataPageView<'a> {
 /// (`shell.md`).
 pub struct ProgramListView<'a> {
     pub programs: &'a [ProgramListRow],
+    /// The worst of the rows' marks, for the closed panel's strip.
+    pub mark: Option<&'a ProblemMark>,
     pub selected: Option<EntityId<kind::Program>>,
     /// The broken program selected by name, if any.
     pub selected_broken: Option<&'a str>,
@@ -340,6 +345,16 @@ fn show_tabs_foot(cx: &mut ShowCx<'_>, showing: DataTab, after: impl FnOnce(&mut
             after(cx);
         });
     });
+}
+
+impl SideView for ProgramListView<'_> {
+    /// The editor tab on show, and the worst of the programs' marks.
+    fn strip(&self) -> Strip {
+        Strip {
+            icon: self.tab.icon(),
+            mark: self.mark.cloned(),
+        }
+    }
 }
 
 impl View for ProgramListView<'_> {
@@ -527,8 +542,11 @@ impl View for DataCenterView<'_> {
                     &row.label,
                     is_selected,
                     kind,
-                    &images_of(row),
-                    row.place.as_ref(),
+                    RowPicture {
+                        icon: row.icon.as_ref().map(IconView::Rgba),
+                        images: &images_of(row),
+                        place: row.place.as_ref(),
+                    },
                 )
             });
             if outcome.clicked {
@@ -612,7 +630,7 @@ pub struct ProgramFormView<'a> {
     pub dirty: bool,
     /// The row's leading icon: the loaded process icon when one
     /// stands for the draft binding, else the window glyph.
-    pub icon: Option<ProcessIconView<'a>>,
+    pub icon: Option<IconView<'a>>,
     /// The window picker, while it stands open over the row.
     pub picker: Option<WindowPickerView<'a>>,
 }
@@ -672,6 +690,8 @@ impl View for ProgramFormView<'_> {
 /// Right: the selected entity's form — or nothing, on the Programs
 /// tab and when no entity is selected.
 pub struct DataFormView<'a> {
+    /// The editor tab the form belongs to.
+    pub tab: DataTab,
     pub body: DataFormBody<'a>,
 }
 
@@ -686,6 +706,24 @@ pub enum DataFormBody<'a> {
     OverlayButton(Box<OverlayButtonFormView<'a>>),
     ScreenCap(ScreenCapView<'a>),
     MatchCheck(MatchCheckToolView<'a>),
+}
+
+impl SideView for DataFormView<'_> {
+    /// The tab of what the form edits, or a panel while it edits nothing.
+    fn strip(&self) -> Strip {
+        let icon = match &self.body {
+            DataFormBody::None(_) => ActionIconSpec::PanelRight,
+            DataFormBody::Item(_)
+            | DataFormBody::Point(_)
+            | DataFormBody::SearchArea(_)
+            | DataFormBody::Mask(_)
+            | DataFormBody::Atlas(_)
+            | DataFormBody::OverlayButton(_)
+            | DataFormBody::ScreenCap(_)
+            | DataFormBody::MatchCheck(_) => self.tab.icon(),
+        };
+        Strip { icon, mark: None }
+    }
 }
 
 impl View for DataFormView<'_> {

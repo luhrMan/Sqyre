@@ -120,6 +120,7 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Monitor" => regular::MONITOR,
         "Mono font size" => regular::CODE,
         "Name" | "Ui font family" => regular::TEXT_T,
+        "Open panels on hover" => regular::SIDEBAR,
         "Open windows" => regular::BROWSERS,
         "Operator" => regular::MATH_OPERATIONS,
         "Output ref" => regular::LINK,

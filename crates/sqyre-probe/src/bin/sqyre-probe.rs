@@ -1,10 +1,13 @@
 //! `sqyre-probe` — desktop capability probe for GNOME / Plasma / Cosmic parity.
 
-use sqyre_probe::{run_probe_with_wait, Capability, ProbeOptions};
+use sqyre_probe::{run_probe_with_wait, use_app_portal_token, Capability, ProbeOptions};
 use std::env;
 
 fn main() {
     let opts = parse_args();
+    if let Err(error) = use_app_portal_token() {
+        eprintln!("sqyre-probe: could not resolve the data directory: {error}");
+    }
     let (report, code) = run_probe_with_wait(&opts);
 
     if opts.human {

@@ -171,6 +171,11 @@ impl DataDir {
         self.0.join(LOGS_FOLDER)
     }
 
+    /// The Wayland portal's restore token: what the user agreed to share.
+    pub fn portal_token_file(&self) -> PathBuf {
+        self.0.join("wayland-remote.token")
+    }
+
     /// Where Screen Cap's pictures go.
     pub fn screen_caps(&self) -> PathBuf {
         self.0.join("images").join("ScreenCap")
@@ -247,6 +252,10 @@ mod tests {
         let moved = DataDir::at(tmp.path().join("elsewhere"));
         home.config_dir().set_pointer(Some(&moved)).unwrap();
         assert_eq!(home.data_dir().unwrap(), moved);
+        assert_eq!(
+            home.data_dir().unwrap().portal_token_file(),
+            tmp.path().join("elsewhere").join("wayland-remote.token")
+        );
 
         home.config_dir().set_pointer(None).unwrap();
         assert_eq!(home.data_dir().unwrap(), home.default_data_dir());

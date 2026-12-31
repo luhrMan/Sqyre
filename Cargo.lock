@@ -4797,17 +4797,18 @@ dependencies = [
 
 [[package]]
 name = "sqyre-android"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "jni",
  "parking_lot 0.13.0",
  "sqyre-domain",
+ "sqyre-ports",
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "sqyre-app"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "cpal",
  "image",
@@ -4846,7 +4847,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-bridges"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "parking_lot 0.13.0",
  "sqyre-domain",
@@ -4855,7 +4856,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-capture"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "ashpd",
  "cosmic-protocols",
@@ -4882,7 +4883,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-dev"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "proc-macro2",
  "regex",
@@ -4898,7 +4899,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-domain"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "caseless",
  "proptest",
@@ -4913,7 +4914,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-executor"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "parking_lot 0.13.0",
  "rayon",
@@ -4927,7 +4928,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-fields-derive"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4936,7 +4937,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-hotkeys"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "ashpd",
  "async-io",
@@ -4954,7 +4955,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-input"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "arboard",
  "parking_lot 0.13.0",
@@ -4967,7 +4968,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-match"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "criterion",
  "parking_lot 0.13.0",
@@ -4981,7 +4982,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-overlay"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "egui-phosphor",
  "epaint_default_fonts",
@@ -5004,7 +5005,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-persist"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -5021,7 +5022,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-ports"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "image",
  "parking_lot 0.13.0",
@@ -5033,7 +5034,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-probe"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "ashpd",
  "pollster",
@@ -5042,6 +5043,7 @@ dependencies = [
  "sqyre-android",
  "sqyre-capture",
  "sqyre-hotkeys",
+ "sqyre-persist",
  "sqyre-ports",
  "thiserror 2.0.24",
  "web-time",
@@ -5049,7 +5051,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-serialize"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "criterion",
  "libyaml-safer",
@@ -5062,14 +5064,14 @@ dependencies = [
 
 [[package]]
 name = "sqyre-theme"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "resvg",
 ]
 
 [[package]]
 name = "sqyre-ui"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "eframe",
  "egui",
@@ -5089,7 +5091,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-update"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "ed25519-dalek",
  "serde",
@@ -5103,7 +5105,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-validate"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "sqyre-domain",
  "thiserror 2.0.24",
@@ -5111,7 +5113,7 @@ dependencies = [
 
 [[package]]
 name = "sqyre-vision"
-version = "3.1.0"
+version = "3.2.0"
 dependencies = [
  "criterion",
  "image",

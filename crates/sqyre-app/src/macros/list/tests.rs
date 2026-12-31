@@ -140,6 +140,39 @@ fn a_macro_is_marked_with_its_unknown_variables_while_its_tree_does_not_show() {
     assert_eq!(marks(&mut app), []);
 }
 
+/// The closed list's strip has the worst of its rows' marks, and none
+/// when nothing is wrong (`layout.md`).
+#[test]
+fn the_lists_strip_has_the_worst_of_its_marks() {
+    use sqyre_ui::SideView;
+
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barley", &[]);
+    tagged_macro(&mut app, "Wheat", &[]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let strip_mark = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let mark = crate::test_support::macros_view(harness.state_mut())
+            .list
+            .strip()
+            .mark;
+        mark.map(|mark| mark.text().to_string())
+    };
+    assert_eq!(strip_mark(&mut harness), None);
+    let app = harness.state_mut();
+    let wheat = Path::macro_(macro_named(app, "Wheat"));
+    app.core
+        .report
+        .problems
+        .lock()
+        .warning(wheat, "a little damp");
+    let barley = Path::macro_(macro_named(app, "Barley"));
+    app.core.report.error(barley, "too dry");
+    harness.run_steps(2);
+    let shown = strip_mark(&mut harness).expect("a mark");
+    assert!(shown.starts_with("Error: too dry"), "{shown}");
+}
+
 /// A closed group is marked for the macros it hides, a macro in several
 /// groups is marked once, and what does not load counts too (`lists.md`).
 #[test]
@@ -473,7 +506,7 @@ fn a_drag_scrolls_the_macro_list() {
         let first = macro_named(&app, "M00");
         app.macros.select_macro(&app.core, first);
         app.core.settings.value.ui.left_panel_open = true;
-        crate::settings::show_panels(&mut app.core);
+        crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
         let mut harness = sqyre_ui::test::Harness::on_phone(app);
         let selected = harness.state().macros.selection.loaded;
         let top = |harness: &sqyre_ui::test::Harness<SqyreApp>| {

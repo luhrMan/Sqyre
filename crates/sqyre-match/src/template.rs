@@ -733,6 +733,10 @@ struct SearchIntegrals {
 }
 
 impl SearchIntegrals {
+    fn bytes(&self) -> usize {
+        plane_bytes(self.sum.iter().chain(&self.sumsq))
+    }
+
     /// Of the window of `size` at `at`, `n` pixels: Σ_c Σ I², and
     /// Σ_c (ΣI² − (ΣI)²/n).
     #[inline]
@@ -761,6 +765,13 @@ pub struct SearchPrep {
     fft_cache: Mutex<FftCache>,
     /// Single-flight gates so parallel variant matches do not stampede the same DFT.
     fft_inflight: FftInflightGates,
+}
+
+/// The heap bytes that `planes` hold.
+fn plane_bytes<'a, T: 'a>(planes: impl Iterator<Item = &'a Vec<T>>) -> usize {
+    planes
+        .map(|plane| std::mem::size_of_val(plane.as_slice()))
+        .sum()
 }
 
 /// Forward-FFT'd search image, one plane per channel.
@@ -792,10 +803,7 @@ impl FftCache {
     }
 
     fn bytes(&self) -> usize {
-        let planes = self.0.iter().flat_map(|(_, fft)| fft.iter());
-        planes
-            .map(|plane| std::mem::size_of_val(plane.as_slice()))
-            .sum()
+        plane_bytes(self.0.iter().flat_map(|(_, fft)| fft.iter()))
     }
 }
 
@@ -812,6 +820,15 @@ impl SearchPrep {
         let built = Arc::new(build_integrals(search));
         *slot = Some(Arc::clone(&built));
         built
+    }
+
+    /// Approximate heap bytes kept so far; `None` while the integral images
+    /// are being built.
+    pub fn approx_bytes(&self) -> Option<usize> {
+        let integrals = self.integrals.try_lock()?;
+        let integrals = integrals.as_ref().map_or(0, |built| built.bytes());
+        let planar = std::mem::size_of_val(self.planar.data.as_slice());
+        Some(planar + integrals + self.fft_cache.lock().bytes())
     }
 
     #[cfg(test)]

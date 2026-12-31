@@ -546,7 +546,13 @@ pub fn rasterize_opaque(paint: &ButtonPaint) -> Vec<u8> {
     if paint.face.bg[3] > 0 {
         paint.face.bg[3] = 255;
     }
-    let mut rgba = rasterize_argb(&paint);
+    rasterize_straight(&paint)
+}
+
+/// [`rasterize_argb`] with its colours unpremultiplied: straight-alpha
+/// RGBA8, as an image of the face is kept.
+pub fn rasterize_straight(paint: &ButtonPaint) -> Vec<u8> {
+    let mut rgba = rasterize_argb(paint);
     for px in rgba.as_chunks_mut::<4>().0 {
         let a = px[3] as u32;
         if a > 0 && a < 255 {
