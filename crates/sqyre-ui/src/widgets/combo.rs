@@ -335,7 +335,8 @@ pub(crate) fn option_row(
 ) -> egui::Response {
     let icon = option.saved_icon.as_deref();
     let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-    let row = super::list::list_row_icon_response(ui, &option.label, selected, tex, None);
+    let lead = tex.map(super::list::RowLead::Texture);
+    let row = super::list::list_row_icon_response(ui, &option.label, selected, lead, None);
     super::place_tip::option_tip(ui, rest, &row, option);
     row
 }

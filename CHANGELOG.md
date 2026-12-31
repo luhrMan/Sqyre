@@ -9,6 +9,11 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Closed side panels keep a thin strip at the window's edges, with an icon of what they hold and a mark if anything in them has a problem. Rest the pointer on one, or leave the window by its side, to slide it out; it stays out while the pointer is outside the window, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
 - The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.
 
+### Data Editor
+
+- Each overlay button in the list shows a small picture of the button as it looks on screen.
+- Each point and search area in the list shows a small picture of its screen with the place marked.
+
 ### Settings
 
 - Searching the settings no longer opens the right panel and pulls the list away while you type.

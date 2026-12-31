@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use sqyre_domain::{
     kind, Action, ActionKind, ActionType, EntityId, EntityName, Key, MacroMeta, Mask, NameKey,
-    OverlayButton, TagName, VariableDecl,
+    TagName, VariableDecl,
 };
-use sqyre_persist::{InMacro, InProgram, InTree, Op};
+use sqyre_persist::{InMacro, InTree, Op};
 use sqyre_ports::test_support::{window, ListedWindows, RecordingRevealer};
 use sqyre_ports::{ActionLogger as _, BackendCause, DesktopRect, LogEntry, LogFind, Release};
 use sqyre_ui::{Intent, Path, Segment, ZoomPress};
@@ -216,24 +216,9 @@ fn stocked_app() -> (SqyreApp, Ids, tempfile::TempDir) {
     let gold = library.variants(item).expect("Bag's icons");
     let gold = gold.id(&NameKey::of("Gold")).expect("Gold");
     commit_mask(&mut app, game, "Round", Mask::default());
-    let at = InProgram {
-        program: app
-            .core
-            .library
-            .handle
-            .library()
-            .target(game)
-            .expect("Game"),
-        at: (),
-        name: EntityName::new("Farm"),
-    };
-    commit(
-        &mut app,
-        Op::create::<OverlayButton>(at, OverlayButton::default()),
-    );
+    let button = crate::test_support::commit_overlay_button(&mut app, game, "Farm");
     let held = program(&app, game);
     let atlas = held.atlases.id(&NameKey::of("Grid")).expect("Grid");
-    let button = held.overlay_buttons.id(&NameKey::of("Farm")).expect("Farm");
     let revealer = Arc::new(RecordingRevealer::new());
     app.core.platform.adapters.revealer = revealer.clone();
     app.core.platform.adapters.windows = Arc::new(ListedWindows::new(vec![

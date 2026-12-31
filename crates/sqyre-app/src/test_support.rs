@@ -2,8 +2,8 @@
 
 use sqyre_domain::{
     kind, Action, ActionKind, ActionType, Atlas, EntityId, EntityName, GridSize, ImageSearch, Item,
-    MacroMeta, Mask, NameKey, Point, ProgramMeta, Resolution, ScalarValue, SearchArea, TagName,
-    VariableDecl,
+    MacroMeta, Mask, NameKey, OverlayButton, Point, ProgramMeta, Resolution, ScalarValue,
+    SearchArea, TagName, VariableDecl,
 };
 use sqyre_persist::{DataDir, InItem, InMacro, InProgram, Op, Settings};
 use sqyre_ui::{App, Command, Intent, Path, Segment, SidePanel};
@@ -682,4 +682,28 @@ pub(crate) fn answer(app: &mut SqyreApp, answer: crate::unsaved::Answer) {
         Answer::Discard => button("unsaved-discard"),
         Answer::Cancel => Intent::Close(unsaved_path()),
     }]);
+}
+
+/// Make an overlay button of `program`, with the look a new one has, for
+/// the macro `name`.
+pub(crate) fn commit_overlay_button(
+    app: &mut SqyreApp,
+    program: EntityId<kind::Program>,
+    name: &str,
+) -> EntityId<kind::OverlayButton> {
+    let library = app.core.library.handle.library();
+    let into = InProgram {
+        program: library
+            .target::<kind::Program>(program)
+            .expect("program target"),
+        at: (),
+        name: EntityName::new(name),
+    };
+    let button = Op::create::<OverlayButton>(into, OverlayButton::default());
+    assert!(app.core.commit(vec![button], &Path::root()));
+    app.refresh_derived();
+    let library = app.core.library.handle.library();
+    let (_, held) = library.programs().by_id(program).expect("program");
+    let id = held.overlay_buttons.id(&NameKey::of(name));
+    id.expect("button created")
 }

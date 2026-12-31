@@ -144,6 +144,8 @@ impl Picture {
 pub enum Marker {
     /// The radius of a point's ring.
     PointRing,
+    /// The radius of a point's dot, where a ring would not fit.
+    PointDot,
     /// From a point to the end of each arm of its cross.
     PointArm,
     /// The side of the square at an area's corner.
@@ -156,6 +158,7 @@ impl Marker {
     pub const fn points(self) -> f32 {
         match self {
             Self::PointRing => 6.0,
+            Self::PointDot => 1.5,
             Self::Handle => 9.0,
             Self::PointArm | Self::HandleReach => 10.0,
         }

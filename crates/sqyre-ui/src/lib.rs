@@ -41,8 +41,8 @@ pub use repaint::Repaint;
 pub use shell::run_android;
 pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
-    App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, Making, PaletteOutcome,
-    PaletteRowView, PanelOpening, ProcessIconView, RefOption, RefOptions, RowOutcome,
+    App, ClipboardPress, Frame, FrameCx, IconView, KeyPresses, LibraryCx, Making, PaletteOutcome,
+    PaletteRowView, PanelOpening, RefOption, RefOptions, RowOutcome, RowPicture,
     RunningProgramOutcome, ShowCx, SidePanel, SideView, Strip, TargetTint, View, ViewCx,
     WindowPickerRow, WindowPickerView, ZoomPress,
 };

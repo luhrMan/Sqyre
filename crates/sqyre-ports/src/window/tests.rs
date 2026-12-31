@@ -26,7 +26,7 @@ fn the_process_key_is_path_then_name_then_title() {
 #[test]
 fn a_window_is_the_same_with_or_without_its_icon() {
     let mut with_icon = window("T", "n", "/p");
-    with_icon.icon = Some(ProcessIcon {
+    with_icon.icon = Some(RgbaIcon {
         width: 1,
         height: 1,
         rgba: vec![0; 4],
