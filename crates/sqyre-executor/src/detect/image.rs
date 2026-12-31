@@ -24,7 +24,7 @@ use sqyre_domain::{
     ItemSortInfo, ItemTarget, Mask, NameKey, Percent, VariableStore, PROGRAM_DELIMITER,
 };
 use sqyre_ports::{Capture, DesktopRect, ImageBuf, SearchError, SearchInput};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 /// One item to look for, with its files.
@@ -195,6 +195,9 @@ impl Items {
         };
         let grid = runner.coords.grid(&target.area, vars)?;
         let mut occupied: HashSet<(i32, i32)> = HashSet::new();
+        // Each block is cut out once for every item: the search keeps what it
+        // prepares for the same pixels.
+        let mut cut: HashMap<DesktopRect, Option<ImageBuf>> = HashMap::new();
         for target in &self.targets {
             let size = target.item.as_ref().map_or((1, 1), |i| {
                 (
@@ -205,22 +208,28 @@ impl Items {
             let mut free =
                 grid_item_placements(grid.edges, (grid.rows, grid.cols), &selection, size);
             free.retain(|placement| !placement.overlaps_occupied(&occupied));
-            let matched = at_once(&free, |placement| {
-                let r = rect(placement.rect);
-                let local = DesktopRect::new(r.x - origin.0, r.y - origin.1, r.w, r.h);
-                let region = capture.image.crop(local)?;
-                let at = (origin.0 + local.x.max(0), origin.1 + local.y.max(0));
-                Some(self.match_in(kit, target, &region, at))
+            let blocks: Vec<_> = free
+                .into_iter()
+                .filter_map(|placement| {
+                    let r = rect(placement.rect);
+                    let local = DesktopRect::new(r.x - origin.0, r.y - origin.1, r.w, r.h);
+                    let region = cut
+                        .entry(local)
+                        .or_insert_with(|| capture.image.crop(local))
+                        .clone()?;
+                    let at = (origin.0 + local.x.max(0), origin.1 + local.y.max(0));
+                    Some((placement, region, at))
+                })
+                .collect();
+            let matched = at_once(&blocks, |(_, region, at)| {
+                self.match_in(kit, target, region, *at)
             });
-            for (placement, matched) in free.into_iter().zip(matched) {
+            for ((placement, ..), matched) in blocks.into_iter().zip(matched) {
                 // A block of the same item found before it may have claimed
                 // its cells.
                 if placement.overlaps_occupied(&occupied) {
                     continue;
                 }
-                let Some(matched) = matched else {
-                    continue;
-                };
                 let found = self.take(runner, matched, said)?;
                 if !found.is_empty() {
                     placement.claim_into(&mut occupied);

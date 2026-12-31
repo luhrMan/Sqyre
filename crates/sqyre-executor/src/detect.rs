@@ -347,12 +347,14 @@ impl Runner<'_> {
     /// The finds, with the capture they lie on.
     fn log_finds(&self, action: EntityId<kind::Action>, capture: &Capture, finds: &[Find]) {
         let s = &self.kit.services;
-        let image = log_image(
-            "Search area".into(),
-            &capture.image,
-            self.kit.options.log_image_edge.get(),
-        )
-        .map(Arc::new);
+        // Only a find shows it.
+        let image = (!finds.is_empty())
+            .then(|| {
+                let edge = self.kit.options.log_image_edge.get();
+                log_image("Search area".into(), &capture.image, edge)
+            })
+            .flatten()
+            .map(Arc::new);
         let finds = finds
             .iter()
             .enumerate()

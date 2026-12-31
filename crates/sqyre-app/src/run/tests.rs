@@ -339,7 +339,8 @@ fn prompt_over_game(
     let mut items = app
         .core
         .cx
-        .ref_options(EntityKind::Of(ProgramEntityKind::Item));
+        .ref_options(EntityKind::Of(ProgramEntityKind::Item))
+        .to_vec();
     items.retain(|option| option.wire.starts_with("Game~"));
     assert_eq!(items.len(), 2);
     let questions: Vec<_> = questions
@@ -1090,7 +1091,7 @@ fn prompt_and_picker_options_keep_their_order() {
         use sqyre_ui::ViewCx as _;
         let options = app.core.cx.ref_options(sqyre_domain::EntityKind::Of(kind));
         assert!(options.iter().all(|option| option.label == option.wire));
-        let wires = options.into_iter().map(|option| option.wire);
+        let wires = options.iter().map(|option| option.wire.clone());
         wires
             .filter(|wire| !wire.starts_with("General~"))
             .collect::<Vec<_>>()

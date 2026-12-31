@@ -180,3 +180,87 @@ fn a_prepared_region_is_the_one_every_worker_searches() {
     let seen = rayon::broadcast(|_| search.region(&frame, 3).expect("region"));
     assert!(seen.iter().all(|region| Arc::ptr_eq(region, &prepared)));
 }
+
+/// Two 32x24 cells of `frame`, each its own pixels.
+fn two_cells(frame: &ImageBuf) -> [ImageBuf; 2] {
+    [0, 32].map(|x| {
+        let cell = sqyre_ports::DesktopRect::new(x, 0, 32, 24);
+        frame.crop(cell).expect("inside")
+    })
+}
+
+#[test]
+fn a_cell_is_prepared_once_for_every_item_whichever_worker_searches_it() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (frame, _) = frame_and_icon(dir.path());
+    let cells = two_cells(&frame);
+    let search = VisionSearch::new();
+    let first = cells
+        .each_ref()
+        .map(|cell| search.region(cell, 3).expect("region"));
+    let seen = rayon::broadcast(|_| {
+        cells
+            .each_ref()
+            .map(|cell| search.region(cell, 3).expect("region"))
+    });
+    for again in seen {
+        for (first, again) in first.iter().zip(&again) {
+            assert!(Arc::ptr_eq(first, again));
+        }
+    }
+}
+
+#[test]
+fn a_region_whose_pixels_are_gone_is_let_go() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (frame, _) = frame_and_icon(dir.path());
+    let search = VisionSearch::new();
+    for cell in two_cells(&frame) {
+        search.region(&cell, 3).expect("region");
+    }
+    search.region(&frame, 3).expect("region");
+    let regions = search.regions.lock();
+    let held: Vec<_> = regions.held.keys().copied().collect();
+    assert!(held == [RegionKey::of(&frame, 3)], "only the frame's");
+}
+
+#[test]
+fn pixels_blurred_anew_keep_only_the_new_blur() {
+    let dir = tempfile::tempdir().expect("dir");
+    let (frame, _) = frame_and_icon(dir.path());
+    let search = VisionSearch::new();
+    for blur in [0, 3, 5] {
+        search.region(&frame, blur).expect("region");
+    }
+    let regions = search.regions.lock();
+    assert!(regions.held.len() == 1 && regions.held.contains_key(&RegionKey::of(&frame, 5)));
+}
+
+#[test]
+fn kept_regions_are_counted_and_the_longest_unused_goes_first() {
+    crate::with_search_cache_test_lock(|| {
+        let dir = tempfile::tempdir().expect("dir");
+        let (frame, icon) = frame_and_icon(dir.path());
+        let cells = two_cells(&frame);
+        let search = VisionSearch::new();
+        for region in [&cells[0], &cells[1], &frame] {
+            search.search(&input(region, &icon, 3)).expect("searches");
+        }
+        let [first, second] = cells.each_ref().map(|cell| RegionKey::of(cell, 3));
+        let whole = RegionKey::of(&frame, 3);
+        let mut regions = search.regions.lock();
+        let sizes = |regions: &Regions| regions.held.values().map(|h| h.bytes).sum::<usize>();
+        assert_eq!(regions.bytes, sizes(&regions));
+        assert!(regions.bytes > 0);
+
+        regions.get(first).expect("kept");
+        let (size, max) = (regions.held[&whole].bytes, regions.bytes - 1);
+        regions.measured(whole, size, max);
+        assert!(!regions.held.contains_key(&second), "unused the longest");
+        assert!(regions.held.contains_key(&first));
+
+        regions.measured(whole, size, 0);
+        assert!(regions.held.len() == 1 && regions.held.contains_key(&whole));
+        assert_eq!(regions.bytes, size, "the one in use stays, however large");
+    });
+}

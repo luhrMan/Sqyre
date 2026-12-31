@@ -630,7 +630,7 @@ fn picker_button(
     width: f32,
 ) -> egui::Response {
     let shown = if current.is_empty() {
-        "Not set"
+        sqyre_domain::EMPTY_NOT_SET
     } else {
         current
     };

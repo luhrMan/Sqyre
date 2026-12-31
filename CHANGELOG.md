@@ -22,6 +22,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - Searching the settings no longer opens the right panel and pulls the list away while you type.
 
+### Speed
+
+- An Image Search for several items over a range of cells is up to twice as fast.
+
 ### Wayland
 
 - What you agreed to share is remembered in your data folder, also when you have moved it. If you have, your desktop asks once more.
