@@ -192,15 +192,15 @@ pub struct SqyreApp {
 }
 
 impl SqyreApp {
-    /// Load the library at `data_dir`, seed General, and build the
-    /// services. A library that did not load still opens (read-only,
-    /// its error as a problem); only platform/input failure refuses.
     /// What to start once the app has ended: set when the user restarts
     /// into an update.
     pub fn after_quit(&self) -> AfterQuit {
         self.update.after_quit()
     }
 
+    /// Load the library at `data_dir`, seed General, and build the
+    /// services. A library that did not load still opens (read-only,
+    /// its error as a problem); only platform/input failure refuses.
     pub fn load(data_dir: &DataDir) -> Result<Self, StartupError> {
         // The tray's wake closure is the jobs' wake: a menu pick on
         // the backend's thread repaints the frame that polls it.

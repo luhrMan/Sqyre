@@ -84,7 +84,7 @@ impl OsHooks {
     pub fn start(bridges: Bridges, sink: HookSink) -> Result<Self, HooksError> {
         let tap = Self::watch(bridges.clone(), Arc::clone(&sink.on_key), sink.on_end)?;
         #[cfg(all(feature = "portal-shortcuts", target_os = "linux"))]
-        let shortcuts = crate::hooks::linux_uses_evdev_grab().then(|| {
+        let shortcuts = (session_backend() == HotkeyBackend::Evdev).then(|| {
             crate::linux_portal_shortcuts::PortalShortcuts::spawn(
                 bridges,
                 sink.on_key,

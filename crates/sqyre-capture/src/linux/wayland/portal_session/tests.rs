@@ -94,7 +94,10 @@ fn restore_token_roundtrip() {
     assert_eq!(read_restore_token_at(&path).as_deref(), Some("token-value"));
     write_restore_token_at(&path, None);
     assert!(read_restore_token_at(&path).is_none());
-    let _ = std::fs::remove_dir_all(dir);
+
+    std::fs::remove_dir_all(&dir).unwrap();
+    write_restore_token_at(&path, Some("token-value"));
+    assert!(!dir.exists(), "a data folder that is gone stays gone");
 }
 
 #[test]

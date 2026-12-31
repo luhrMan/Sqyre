@@ -298,7 +298,7 @@ impl<'k> Runner<'k> {
     }
 
     /// One pass of a loop's children: Continue ends the pass, Break the
-    /// loop. `None` when the loop should end (Break or a stop).
+    /// loop. `None` when the loop should go on, else how it ends.
     pub(crate) fn pass(
         &mut self,
         children: &[Action],

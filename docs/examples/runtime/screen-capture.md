@@ -14,6 +14,7 @@ Sqyre costs no power while it waits: the screen is recorded only while something
 - A look shows only monitors whose picture has come; it waits for one that has none yet, instead of showing it black.
 - While the recording rests the desktop's pointer is unknown, not taken as where it was last. Overlay buttons tell the pointer on them without it.
 - With an overlay button up over a focused X11 window on a Wayland desktop without layer-shell (GNOME), the recording stays up: only it tells the pointer there.
+- On Wayland, what the user agreed to share is remembered in the data folder, wherever that is, so the desktop asks only once. A data folder that is gone is not made again for it.
 
 ## Examples
 
@@ -33,6 +34,10 @@ Sqyre costs no power while it waits: the screen is recorded only while something
   `Test: crates/sqyre-overlay/src/recording.rs::the_screen_is_held_only_while_a_pick_follows_the_pointer`
 - the one where the pointer is 10, 4 on a button at 1894, 527, at 100% and at 200% on COSMIC → it is at 1904, 531 and at 1915, 535 on the desktop  
   `Test: crates/sqyre-overlay/src/linux/wayland/mod.rs::a_point_on_a_button_is_that_far_from_its_corner_on_the_desktop`
+- the one where the data folder was moved → what was agreed to is kept in the moved folder  
+  `Test: crates/sqyre-persist/src/dirs.rs::the_pointer_names_the_data_folder_until_removed`
+- the one where the data folder is gone when the desktop grants the recording → nothing is saved and the folder stays gone  
+  `Test: crates/sqyre-capture/src/linux/wayland/portal_session/tests.rs::restore_token_roundtrip`
 
 ## Out of scope
 

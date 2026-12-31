@@ -170,6 +170,7 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-persist"
 wrappers = [
+  "sqyre-probe",
   "sqyre-app",
   "sqyre-overlay",
 ]
@@ -177,6 +178,7 @@ wrappers = [
 [[bans.deny]]
 name = "sqyre-ports"
 wrappers = [
+  "sqyre-android",
   "sqyre-capture",
   "sqyre-input",
   "sqyre-probe",

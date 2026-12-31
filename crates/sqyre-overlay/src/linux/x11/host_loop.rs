@@ -64,7 +64,7 @@ pub(super) fn host_loop(
     // cursor. A hit window with ShapeInput is a different surface, so the cursor
     // stops at the button edge. `passthrough_hits` arms focus-scoped click-through
     // while a foreign X11 client is focused.
-    let passthrough_hits = crate::host::has_wayland() && xfixes_supported(display);
+    let passthrough_hits = crate::host::is_wayland() && xfixes_supported(display);
 
     let ptr_conn = if ptr_display.is_some() {
         "separate"

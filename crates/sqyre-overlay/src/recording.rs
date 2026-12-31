@@ -254,7 +254,7 @@ impl RecordingOverlay {
             }),
             Arc::new(PoolSurface::open),
             #[cfg(target_os = "linux")]
-            crate::host::has_wayland(),
+            crate::host::is_wayland(),
         )
     }
 

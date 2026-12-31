@@ -4802,6 +4802,7 @@ dependencies = [
  "jni",
  "parking_lot 0.13.0",
  "sqyre-domain",
+ "sqyre-ports",
  "thiserror 2.0.24",
 ]
 
@@ -5042,6 +5043,7 @@ dependencies = [
  "sqyre-android",
  "sqyre-capture",
  "sqyre-hotkeys",
+ "sqyre-persist",
  "sqyre-ports",
  "thiserror 2.0.24",
  "web-time",

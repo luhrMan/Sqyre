@@ -35,9 +35,7 @@ pub use automation_error::{AutomationError, WindowFocuser};
 pub use error::{CaptureError, NotReady};
 pub use ports::{OsCapture, OsWindows};
 pub use rgb::{clamp_search_rect, unique_frame_token, RgbCapture};
-pub use session_desktop::{
-    cosmic_desktop_session, LinuxSessionKind, APP_DIR_NAME, APP_ID, APP_NAME,
-};
+pub use session_desktop::{cosmic_desktop_session, LinuxSessionKind, APP_ID, APP_NAME};
 pub use sqyre_ports::{DesktopRect, ProcessIcon, WindowInfo};
 
 /// A window with no icon, for tests.
@@ -117,6 +115,16 @@ pub fn claim_app_id(app_id: &str) {
     linux::wayland::register_portal_app_now();
     #[cfg(not(target_os = "linux"))]
     let _ = app_id;
+}
+
+/// Keep the Wayland portal's restore token in `file`. Called before the first
+/// capture; without it the desktop asks what to share every time. No-op where
+/// there is no portal.
+pub fn set_portal_token_file(file: std::path::PathBuf) {
+    #[cfg(all(target_os = "linux", feature = "portal-capture"))]
+    linux::wayland::set_portal_token_file(file);
+    #[cfg(not(all(target_os = "linux", feature = "portal-capture")))]
+    let _ = file;
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]

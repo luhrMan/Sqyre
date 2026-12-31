@@ -2,7 +2,6 @@
 
 use crate::linux::session::LinuxSessionInfo;
 use crate::linux::wayland::grab::LayerSelectionGrab;
-use crate::linux::wayland::layer_shell_surface_works;
 use crate::linux::x11::grab::X11SelectionGrab;
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
@@ -17,7 +16,7 @@ pub enum SelectionGrab {
 impl SelectionGrab {
     pub fn open() -> Result<Self, CaptureError> {
         let session = LinuxSessionInfo::detect();
-        if session.has_wayland && layer_shell_surface_works().is_ok() {
+        if session.uses_layer_shell() {
             match LayerSelectionGrab::open() {
                 Ok(layer) => return Ok(Self::Layer(Box::new(layer))),
                 Err(e) => {

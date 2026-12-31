@@ -81,7 +81,7 @@ fn live_click_through_map_raised_skipped_inner() {
     use x11::xtest::{XTestFakeButtonEvent, XTestQueryExtension};
 
     assert!(
-        crate::host::has_wayland(),
+        crate::host::is_wayland(),
         "click-through hold guard only arms on Wayland (passthrough_hits)"
     );
 

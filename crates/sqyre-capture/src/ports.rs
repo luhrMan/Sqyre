@@ -253,7 +253,7 @@ pub(crate) fn monitors_from_rects(rects: Vec<DesktopRect>) -> Vec<Monitor> {
 
 #[cfg(target_os = "linux")]
 mod session {
-    use crate::{LinuxCaptureBackend, LinuxSessionInfo, LinuxSessionKind};
+    use crate::{LinuxCaptureBackend, LinuxSessionInfo};
     use sqyre_ports::SessionWarning;
 
     pub(super) fn warning() -> Option<SessionWarning> {
@@ -265,9 +265,7 @@ mod session {
         match info.capture_backend() {
             LinuxCaptureBackend::Unavailable => Some(SessionWarning::NoBackend),
             LinuxCaptureBackend::WaylandPortal if !info.has_x11 => Some(SessionWarning::PortalOnly),
-            LinuxCaptureBackend::XWayland if info.session_kind == LinuxSessionKind::Wayland => {
-                Some(SessionWarning::NeedsPortal)
-            }
+            LinuxCaptureBackend::XWayland => Some(SessionWarning::NeedsPortal),
             _ => None,
         }
     }
@@ -339,7 +337,6 @@ mod tests {
             display: backend_x11.then(|| ":0".into()),
             wayland_display: wayland.then(|| "wayland-0".into()),
             has_x11: backend_x11,
-            has_wayland: wayland,
         };
         assert_eq!(
             session::warning_for(&info(false, true, crate::LinuxSessionKind::Wayland)),

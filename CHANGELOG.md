@@ -55,6 +55,15 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The new Logging page chooses which types of messages Sqyre writes to the terminal. Constantly repeating ones start off, and failures always show.
 - Action defaults lists actions by category with their colored icons, as Add action does.
 
+### Wayland
+
+- What you agreed to share is remembered in your data folder, also when you have moved it. If you have, your desktop asks once more.
+- An X11 session with a Wayland desktop running inside it is treated as X11 throughout, hotkeys and overlay buttons included.
+
+### Android
+
+- Failures in calls from the Android shell are written to the diagnostic log file.
+
 ## 3.0
 
 ### Before you update
