@@ -243,13 +243,15 @@ fn set_panel(harness: &mut sqyre_ui::test::Harness<SqyreApp>, side: SidePanel, o
     if now == open {
         return;
     }
-    let label = match (side, open) {
-        (SidePanel::Left, true) => "Show left panel",
-        (SidePanel::Left, false) => "Hide left panel",
-        (SidePanel::Right, true) => "Show right panel",
-        (SidePanel::Right, false) => "Hide right panel",
-    };
-    harness.click_label(label);
+    match (side, open) {
+        // Its strip opens it.
+        (SidePanel::Left, true) => harness.click_label("Show left panel"),
+        (SidePanel::Right, true) => harness.click_label("Show right panel"),
+        // An open panel has no button of its own to close it.
+        (SidePanel::Left | SidePanel::Right, false) => {
+            harness.state_mut().apply(vec![side.toggle()]);
+        }
+    }
     harness.run_steps(2);
 }
 

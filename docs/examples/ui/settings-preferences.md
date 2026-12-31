@@ -13,7 +13,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - **The rewritten file has a new shape** — The new settings file's wire keys are its own; keys from the pre-rewrite file are not read (there is no compatibility shim), so a copied pre-rewrite file's preferences take the new defaults. The unusable-value rule above applies within the new shape.
 - **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)): the sections are its groups, and so are the titled groups of settings in them. The other settings are hidden, and so are the other action types in Action defaults.
 - The search also looks in a setting's help, for the query as it is typed. A section found only by its keywords shows whole.
-- A match among the advanced settings opens the right panel. When there is none in the middle, the middle says where it is.
+- The search never opens or closes a side panel. A match among the advanced settings shows in the right panel; when there is none in the middle, the middle says where it is.
 - A section opened from elsewhere (an update's notes, an overlay button's menu) drops the search.
 - Spacing density is compact, normal, or spacious. It remaps the theme's space steps ([layout.md](layout.md)) and is saved with the other appearance preferences.
 
@@ -151,8 +151,8 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_and_reload`
 - the one where the settings search is given "volume", then "sound", then "window" → Sound shows its volume alone, then all of Sound shows, then Appearance shows its Window group without the UI scale
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_hides_the_settings_it_does_not_find`
-- the one where the right panel is closed and the settings search is given "diagnostic" → the panel opens on the advanced setting found, and the middle says where it is; Data asked for by an update's notes then shows whole
-  `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_opens_the_advanced_settings_it_finds`
+- the one where the right panel is closed and the settings search is given "diagnostic" → the panel stays closed, and the middle says the setting found is in the advanced settings; Data asked for by an update's notes then shows whole
+  `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_leaves_the_right_panel_closed_on_an_advanced_match`
 - the one where the settings search is given "tray" → a help text that only holds those letters apart is no match
   `Test: crates/sqyre-ui/src/widgets/list.rs::a_sentence_matches_only_the_whole_query`
 - the one where spacing density is set to compact and the settings file is loaded again → the density is still compact

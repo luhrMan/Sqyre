@@ -1194,7 +1194,6 @@ impl App for SqyreApp {
             &mut self.core.library.live_filters,
             &gate,
         );
-        let ui = &self.core.settings.value.ui;
         let undo = if gate.running {
             sqyre_persist::UndoState::default()
         } else {
@@ -1209,8 +1208,6 @@ impl App for SqyreApp {
             }),
             running_macro: run.running_macro,
             undo: undo.clone(),
-            left_open: ui.left_panel_open,
-            right_open: ui.right_panel_open,
             title: TitleView {
                 parts: title_parts,
                 typed: &mut self.title,

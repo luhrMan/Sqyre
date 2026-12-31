@@ -352,9 +352,19 @@ impl<'a> Drawer<'a> {
             shown.response.rect.intersect(page).union(strip)
         });
         let tucked = visible.width() <= strip.width() + 0.5;
+        let mut strip_clicked = false;
         if tucked {
-            over.interact(strip, self.id.with("strip"), egui::Sense::click())
+            let response = over
+                .interact(strip, self.id.with("strip"), egui::Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
+            // The strip is the panel's only opener, so it carries the name.
+            let label = match self.side {
+                SidePanel::Left => "Show left panel",
+                SidePanel::Right => "Show right panel",
+            };
+            widgets::labeled(&response, egui::Role::Button, true, label);
+            // Assistive tech clicks the strip without a pointer press.
+            strip_clicked = response.clicked();
         }
         let ours = |pos: egui::Pos2| ui.ctx().layer_id_at(pos) == Some(layer);
         let (pointer, pressed) = ui.input(|input| {
@@ -364,7 +374,7 @@ impl<'a> Drawer<'a> {
                 pressed.then(|| input.pointer.press_origin()).flatten(),
             )
         });
-        if !*open && pressed.is_some_and(|at| visible.contains(at) && ours(at)) {
+        if !*open && (strip_clicked || pressed.is_some_and(|at| visible.contains(at) && ours(at))) {
             *open = true;
         }
         let peek = if *open {

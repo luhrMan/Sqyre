@@ -96,12 +96,10 @@ impl SettingsPage {
         if path.segments().starts_with(ACTION_FORM) {
             self.defaults.edited(core, path);
         } else if path.has_field("search") {
+            // The right panel stays as it is while the user types: the
+            // middle says where an advanced match is
+            // (`settings-preferences.md`).
             self.filter();
-            // A filter opens the Advanced group that holds a match
-            // (`lists.md`): here, the right panel.
-            if self.selected.search(&self.query).finds_advanced() {
-                open_panel(core, SidePanel::Right);
-            }
         } else if path.has_field("panic-save") {
             if let Some(wire) = self.panic_captured.take() {
                 if let Some(key) = sqyre_domain::Key::try_parse(&wire) {

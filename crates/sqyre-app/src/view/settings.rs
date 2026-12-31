@@ -248,7 +248,7 @@ impl SectionSearch<'_> {
     }
 
     /// Whether it picks out a setting under Advanced.
-    pub(crate) fn finds_advanced(&self) -> bool {
+    fn finds_advanced(&self) -> bool {
         let mut specs = self.section.specs().iter();
         !self.whole && specs.any(|spec| spec.advanced && self.shows(spec))
     }

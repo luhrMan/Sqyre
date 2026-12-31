@@ -190,7 +190,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::search_row_expand_and_collapse_all_toggle_every_group`
 - the one where the Farm group is collapsed and the filter is given "wheat", then "farm", then "solo" → the group holding the match opens (a title match shows every row of the group), a group left with nothing hides, and clearing the filter puts the collapse back
   `Test: crates/sqyre-app/src/macros/list/tests.rs::filter_opens_collapsed_groups_and_hides_empty_ones`
-- the one where the settings search is given "advanced" → sections holding advanced settings stay (Sound and Permissions go), General stands selected, and its Worker threads knob shows in the right panel
+- the one where the settings search is given "advanced" → sections holding advanced settings stay (Sound and Permissions go), General stands selected, and its Worker threads knob shows in the right panel once that is opened
   `Test: crates/sqyre-app/src/settings/tests.rs::settings_search_for_advanced_finds_sections_holding_advanced_knobs`
 
 ### Groups

@@ -287,7 +287,7 @@ fn settings_search_and_reload() {
 /// The settings search's "advanced" names every Advanced knob
 /// (lists.md): sections holding one stay — General first, so
 /// selected — sections with none go, and the knob itself
-/// shows in the right panel, which never collapses it.
+/// shows in the right panel once that is opened, which never collapses it.
 #[test]
 fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
     let (app, _dir) = fixture_app();
@@ -322,6 +322,7 @@ fn settings_search_for_advanced_finds_sections_holding_advanced_knobs() {
         SettingsSection::General,
         "the first match is selected"
     );
+    crate::test_support::show_right(&mut harness);
     assert!(
         !harness.rects_containing("Restore last macro").is_empty(),
         "the advanced knob shows in the right panel"
@@ -391,10 +392,10 @@ fn settings_search_hides_the_settings_it_does_not_find() {
     }
 }
 
-/// A match under Advanced opens the closed right panel, and the middle
-/// says where it is; a section asked for from outside shows whole.
+/// A match under Advanced leaves the closed right panel closed, and the
+/// middle says where it is; a section asked for from outside shows whole.
 #[test]
-fn settings_search_opens_the_advanced_settings_it_finds() {
+fn settings_search_leaves_the_right_panel_closed_on_an_advanced_match() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
@@ -404,7 +405,10 @@ fn settings_search_opens_the_advanced_settings_it_finds() {
     harness.type_into_label("Search settings", "diagnostic");
     harness.run_steps(2);
     let state = harness.state_mut();
-    assert!(state.core.settings.value.ui.right_panel_open);
+    assert!(
+        !state.core.settings.value.ui.right_panel_open,
+        "typing does not open the panel"
+    );
     assert_eq!(state.settings.selected, SettingsSection::General);
     let said = harness.rects_containing("is in the advanced settings");
     assert!(!said.is_empty(), "the middle says so");
