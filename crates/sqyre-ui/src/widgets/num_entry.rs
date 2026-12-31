@@ -29,15 +29,27 @@ fn step<N: Numeric>(range: Option<&Bounded>) -> f64 {
 const MOST_DECIMALS: usize = 2;
 
 /// The one number entry. Returns whether the value changed.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the number entry primitive wraps the raw egui DragValue"
-)]
 pub(crate) fn number<N: Numeric>(
     cx: &mut ShowCx<'_>,
     spec: &FieldSpec,
     value: &mut N,
     range: Option<&Bounded>,
+) -> bool {
+    number_reserving(cx, spec, value, range, 0.0)
+}
+
+/// [`number`] leaving `reserve` after its split S, for a button that
+/// follows it in the pair.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the number entry primitive wraps the raw egui DragValue"
+)]
+pub(crate) fn number_reserving<N: Numeric>(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    value: &mut N,
+    range: Option<&Bounded>,
+    reserve: f32,
 ) -> bool {
     let step = step::<N>(range);
     let bounds = range.map_or(N::MIN.to_f64()..=N::MAX.to_f64(), |r| r.min..=r.max);
@@ -53,7 +65,7 @@ pub(crate) fn number<N: Numeric>(
         let rest = &mut ui.visuals_mut().widgets.inactive;
         rest.weak_bg_fill = egui::Color32::TRANSPARENT;
         rest.bg_stroke = egui::Stroke::NONE;
-        let room = ui.available_width() - split_s_width(ui);
+        let room = ui.available_width() - split_s_width(ui) - reserve;
         let least = &mut ui.spacing_mut().interact_size.x;
         *least = least.max(room);
         let entry = egui::DragValue::new(value)

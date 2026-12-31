@@ -9,6 +9,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Closed side panels keep a thin strip at the window's edges, with an icon of what they hold and a mark if anything in them has a problem. Rest the pointer on one, or leave the window by its side, to slide it out; it stays out while the pointer is outside the window, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
 - The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.
 
+### Forms
+
+- A point's X and Y, a search area's edges, a wait's time and a row range now have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.
+
 ### Data Editor
 
 - Each overlay button in the list shows a small picture of the button as it looks on screen.
