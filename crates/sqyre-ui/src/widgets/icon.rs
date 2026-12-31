@@ -74,6 +74,7 @@ pub mod glyph {
     pub const FOLDER: &str = regular::FOLDER;
     pub const FOLDER_OPEN: &str = regular::FOLDER_OPEN;
     pub const GEAR: &str = regular::GEAR;
+    pub const HASH: &str = regular::HASH;
     pub const HOUSE: &str = regular::HOUSE;
     pub const IMAGE: &str = regular::IMAGE;
     pub const MAGNIFYING_GLASS: &str = regular::MAGNIFYING_GLASS;

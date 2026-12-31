@@ -556,7 +556,8 @@ fn least_pair(
         FieldRef::Bounded(value, range) => number(value, Some(range)),
         FieldRef::Positive(value) => number(&NumberRef::Positive(*value), None),
         FieldRef::OptionalPositive(value) => number(&NumberRef::OptionalPositive(*value), None),
-        FieldRef::NumberExpr(_) | FieldRef::Count(_) => pair_width(ui, text, 0),
+        FieldRef::NumberExpr(_) => pair_width(ui, text, 1),
+        FieldRef::Count(_) => pair_width(ui, text, 0),
         FieldRef::FixedColor(_) => pair_width(ui, set_toggle + text, 1),
         FieldRef::Color(_) | FieldRef::HexColor(_) => pair_width(ui, text, 1),
         FieldRef::Key(_) | FieldRef::OptionalKey(_) => {
@@ -1223,14 +1224,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             number_edit(cx, spec, NumberMut::OptionalPositive(value), None)
         }
         FieldMut::Monitor(value) => monitor_edit(cx, spec, value),
-        FieldMut::Value(value) | FieldMut::NumberExpr(value) => {
-            let mut text = value.as_display();
-            let changed = variable_text(cx, spec, &mut text, 0.0);
-            if changed {
-                *value = ScalarValue::parse_edit(&text);
-            }
-            changed
-        }
+        FieldMut::Value(value) => scalar_text_edit(cx, spec, value, 0.0),
+        FieldMut::NumberExpr(value) => number_expr_edit(cx, spec, value),
         FieldMut::Point(value) => {
             let program = point_program(value);
             coord_edit(cx, spec, &value.to_wire(), program, |wire| {
@@ -1590,11 +1585,7 @@ fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Ite
         ItemRef::Var(_) | ItemRef::Malformed(_) => None,
     });
     let add = make_option(cx, kind, held);
-    let variables = cx.item_variable_names().into_iter().map(|name| {
-        let whole = ItemRef::Var(sqyre_domain::EntityName::new(name)).to_wire();
-        RefOption::new(whole.clone(), whole)
-    });
-    let variables: Vec<_> = variables.collect();
+    let variables = widgets::variable_options(&cx.item_variable_names());
     let offers = widgets::Several {
         items: &options,
         variables: &variables,
@@ -1752,6 +1743,82 @@ fn number_edit(
         }
     }
 }
+
+/// A number or an expression (`fields.md`): while it holds a number, the
+/// number entry, to type, drag or step; otherwise its text, with
+/// `{variable}` completion. The button after it switches between them.
+fn number_expr_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut ScalarValue) -> bool {
+    let reserve = widgets::bare_icon_width(cx.ui());
+    let edited = match value {
+        ScalarValue::Int(number) => widgets::number_reserving(cx, spec, number, None, reserve),
+        ScalarValue::Float(number) => widgets::number_reserving(cx, spec, number, None, reserve),
+        ScalarValue::String(_) | ScalarValue::Bool(_) | ScalarValue::Null => {
+            scalar_text_edit(cx, spec, value, reserve)
+        }
+    };
+    number_expr_switch(cx, spec, value) || edited
+}
+
+/// A scalar as its text, with `{variable}` completion, read back as typed.
+fn scalar_text_edit(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    value: &mut ScalarValue,
+    reserve: f32,
+) -> bool {
+    let mut text = value.as_display();
+    let changed = variable_text(cx, spec, &mut text, reserve);
+    if changed {
+        *value = ScalarValue::parse_edit(&text);
+    }
+    changed
+}
+
+/// What a number-or-expression field starts at when it is
+/// switched back to a number with none it held before.
+const FIRST_NUMBER: ScalarValue = ScalarValue::Int(0);
+
+/// The button after a number-or-expression field. While it holds a number,
+/// it opens the known variables (and a row to type an expression), and
+/// the number is kept for the way back. Otherwise it puts back that
+/// number, or [`FIRST_NUMBER`]. Returns whether it switched.
+fn number_expr_switch(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut ScalarValue) -> bool {
+    let names = cx.variable_names();
+    let path = cx.path().clone();
+    let (ui, mut rest) = cx.split();
+    let kept = ui.make_persistent_id((&path, "number-before-variable"));
+    let is_number = match value {
+        ScalarValue::Int(_) | ScalarValue::Float(_) => true,
+        ScalarValue::String(_) | ScalarValue::Bool(_) | ScalarValue::Null => false,
+    };
+    if !is_number {
+        let label = format!("Use a number for {}", spec.label);
+        let icon = ActionIconSpec::Glyph(glyph::HASH);
+        let kind = widgets::ButtonKind::Neutral;
+        if !widgets::icon_button_kind(ui, &icon, &label, kind, rest.theme, true, &label) {
+            return false;
+        }
+        let before: Option<ScalarValue> = widgets::temp::temp_state(ui.ctx(), kept);
+        *value = before.unwrap_or(FIRST_NUMBER);
+        return true;
+    }
+    let mut options = widgets::variable_options(&names);
+    options.push(RefOption::new(TYPE_AN_EXPRESSION, ""));
+    let label = format!("Use a variable for {}", spec.label);
+    let slot = (glyph::BRACKETS_CURLY, label.as_str(), label.as_str());
+    let current = value.as_display();
+    let picked = widgets::picker_slot_of(ui, &mut rest, slot, &current, &options, None);
+    let Some(wire) = picked else {
+        return false;
+    };
+    widgets::temp::set_temp_state(ui.ctx(), kept, Some(value.clone()));
+    *value = ScalarValue::parse_edit(&wire);
+    true
+}
+
+/// The picker row of a number-or-expression field that empties it, to
+/// type an expression in.
+const TYPE_AN_EXPRESSION: &str = "Type an expression";
 
 /// A positive number: an entry of 0 lands on 1.
 fn positive_edit(

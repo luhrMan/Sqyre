@@ -47,10 +47,11 @@ pub(crate) use checkbox::{checkbox, checkbox_response};
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
     filter_tag_start, grid_picker, keep_width, name_completion_menu, picker, picker_frameless,
-    picker_slot, searched_rows, AddBy, AddOption, Asked, Searched, Several,
+    picker_slot, picker_slot_of, searched_rows, variable_options, AddBy, AddOption, Asked,
+    Searched, Several,
 };
 pub(crate) use multiline::{multiline, multiline_view, multiline_with_at_completion};
-pub(crate) use num_entry::{number, number_width, optional};
+pub(crate) use num_entry::{number, number_reserving, number_width, optional};
 pub(crate) use text_edit::{
     list_entry, singleline_bounded_frameless_entry, singleline_bounded_frameless_response,
     singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,

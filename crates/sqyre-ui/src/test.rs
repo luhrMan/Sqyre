@@ -3831,6 +3831,11 @@ pub(crate) mod tests {
         };
         let before = others(&harness);
         assert!(before.iter().all(Option::is_some), "{before:?}");
+        harness.click_label("Use a variable for Left");
+        harness.run_steps(2);
+        harness.click_label("Type an expression");
+        harness.run_steps(3);
+        assert_eq!(others(&harness), before, "the switch to text moves none");
         harness.type_into_text_box("Left", "{inventoryleft} + {column} * 48");
         harness.run_steps(3);
         assert_eq!(others(&harness), before);
@@ -4264,6 +4269,50 @@ pub(crate) mod tests {
         harness.click_label("Decrease Blur");
         harness.run_steps(2);
         assert_eq!(blur(&harness), before);
+    }
+
+    /// A point's X is a number entry while it holds a number
+    /// (`fields.md`): it steps by the split S, its button picks a
+    /// variable, and the way back puts the number it held.
+    #[test]
+    fn a_number_or_expression_field_switches_between_number_and_variable() {
+        use sqyre_domain::{Point, ScalarValue};
+
+        let point = Point {
+            x: ScalarValue::Int(10),
+            ..Point::default()
+        };
+        let mut app = form_app(point);
+        app.cx.set_variable_names(vec!["target".into()], Vec::new());
+        let mut harness = Harness::new(app);
+        harness.run_steps(2);
+        let x = |harness: &Harness<TestApp<FormRoot<Point>>>| harness.state().value.x.clone();
+        harness.click_label("Increase X");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::Int(11), "a number steps");
+
+        harness.click_label("Use a variable for X");
+        harness.run_steps(2);
+        harness.click_label("{target}");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::String("{target}".into()));
+        assert!(
+            harness.label_rect("Increase X").is_none(),
+            "a variable is text, with no split S"
+        );
+
+        harness.click_label("Use a number for X");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::Int(11), "the number it held");
+
+        harness.click_label("Use a variable for X");
+        harness.run_steps(2);
+        harness.click_label("Type an expression");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::Null, "an empty box to type in");
+        harness.type_into_text_box("X", "{target} + 5");
+        harness.run_steps(2);
+        assert_eq!(x(&harness), ScalarValue::String("{target} + 5".into()));
     }
 
     /// The centre of a node labelled `label`.
