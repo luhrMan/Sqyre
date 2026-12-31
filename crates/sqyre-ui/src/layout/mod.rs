@@ -231,6 +231,55 @@ pub(crate) enum Peek {
     Out,
 }
 
+/// Where the pointer last moved in the window, and the step it took
+/// there, to tell which edge it left the window by: a quick move off
+/// the window's side can skip its strip between two moves.
+#[derive(Clone, Copy, Debug, Default)]
+struct Trail {
+    at: Option<egui::Pos2>,
+    step: egui::Vec2,
+}
+
+impl Trail {
+    /// Follow this frame's `events`; the point on the window's side
+    /// `edge` (an x) where the pointer left the window by it, if it did,
+    /// within the page's `rows`.
+    fn follow(
+        &mut self,
+        events: &[egui::Event],
+        edge: f32,
+        rows: egui::Rangef,
+    ) -> Option<egui::Pos2> {
+        let mut left_by = None;
+        for event in events {
+            // Only these two of egui's events move the pointer.
+            if let egui::Event::PointerMoved(to) = event {
+                self.step = self.at.map_or(egui::Vec2::ZERO, |at| *to - at);
+                self.at = Some(*to);
+                left_by = None;
+            } else if matches!(event, egui::Event::PointerGone) {
+                left_by = self.at.take().and_then(|at| self.crossing(at, edge, rows));
+                self.step = egui::Vec2::ZERO;
+            }
+        }
+        left_by
+    }
+
+    /// Where a pointer last at `at` and heading along `step` meets
+    /// `edge`, if it heads that way and meets it within `rows`.
+    fn crossing(&self, at: egui::Pos2, edge: f32, rows: egui::Rangef) -> Option<egui::Pos2> {
+        let to_edge = edge - at.x;
+        if to_edge == 0.0 {
+            return rows.contains(at.y).then_some(at);
+        }
+        if self.step.x == 0.0 || to_edge.signum() != self.step.x.signum() {
+            return None;
+        }
+        let y = at.y + self.step.y * (to_edge / self.step.x);
+        rows.contains(y).then(|| egui::pos2(edge, y))
+    }
+}
+
 /// A side panel over the middle (`layout.md`). Closed, a strip of it
 /// stays at its side, and the strip opens it. Open, the rest of the
 /// middle is dimmed, and a click or tap there closes it.
@@ -301,12 +350,20 @@ impl<'a> Drawer<'a> {
         strip_width(self.page.width())
     }
 
+    /// The x of the window's side the drawer stands at.
+    fn edge(&self) -> f32 {
+        match self.side {
+            SidePanel::Left => self.page.min.x,
+            SidePanel::Right => self.page.max.x,
+        }
+    }
+
     /// Where the strip stands at the page's side.
     fn strip_rect(&self) -> egui::Rect {
         let width = self.strip_width();
         match self.side {
-            SidePanel::Left => self.page.with_max_x(self.page.min.x + width),
-            SidePanel::Right => self.page.with_min_x(self.page.max.x - width),
+            SidePanel::Left => self.page.with_max_x(self.edge() + width),
+            SidePanel::Right => self.page.with_min_x(self.edge() - width),
         }
     }
 
@@ -367,13 +424,19 @@ impl<'a> Drawer<'a> {
             strip_clicked = response.clicked();
         }
         let ours = |pos: egui::Pos2| ui.ctx().layer_id_at(pos) == Some(layer);
-        let (pointer, pressed) = ui.input(|input| {
+        let trail_key = self.id.with("trail");
+        let mut trail: Trail = temp_state(ui.ctx(), trail_key);
+        let (pointer, pressed, left_by) = ui.input(|input| {
             let pressed = input.pointer.any_pressed();
             (
                 input.pointer.hover_pos(),
                 pressed.then(|| input.pointer.press_origin()).flatten(),
+                trail.follow(&input.events, self.edge(), page.y_range()),
             )
         });
+        set_temp_state(ui.ctx(), trail_key, trail);
+        // Its strip is at the edge the pointer left by.
+        let left_over_strip = left_by.is_some_and(|at| ours(egui::pos2(strip.center().x, at.y)));
         if !*open && (strip_clicked || pressed.is_some_and(|at| visible.contains(at) && ours(at))) {
             *open = true;
         }
@@ -386,6 +449,9 @@ impl<'a> Drawer<'a> {
                 {
                     Peek::Out
                 }
+                (PanelOpening::Hover, Peek::Tucked, None) if left_over_strip => Peek::Out,
+                // Out of the window, it waits for the pointer's return.
+                (PanelOpening::Hover, Peek::Out, None) => Peek::Out,
                 (PanelOpening::Hover, Peek::Out, Some(pos)) if visible.contains(pos) => Peek::Out,
                 (PanelOpening::Hover | PanelOpening::Click, Peek::Tucked | Peek::Out, _) => {
                     Peek::Tucked
@@ -899,14 +965,21 @@ mod tests {
     fn peek_widths(
         opening: PanelOpening,
         open: &mut bool,
-        frames: &[(egui::Pos2, bool)],
+        frames: &[(Option<egui::Pos2>, bool)],
     ) -> Vec<f32> {
         let ctx = egui::Context::default();
         let theme = sqyre_theme::Theme::default();
         let mut widths = Vec::new();
         let mut released = None;
+        let mut was_in = false;
         for (frame, &(pointer, press)) in (0_u16..).zip(frames) {
-            let mut events = vec![egui::Event::PointerMoved(pointer)];
+            // Out of the window, egui hears once that it went.
+            let mut events = match pointer {
+                Some(at) => vec![egui::Event::PointerMoved(at)],
+                None if was_in => vec![egui::Event::PointerGone],
+                None => Vec::new(),
+            };
+            was_in = pointer.is_some();
             let button = |pos, pressed| egui::Event::PointerButton {
                 pos,
                 button: egui::PointerButton::Primary,
@@ -915,9 +988,9 @@ mod tests {
             };
             // Released the frame after it is pressed, where it was.
             events.extend(released.take().map(|at| button(at, false)));
-            if press {
-                events.push(button(pointer, true));
-                released = Some(pointer);
+            if let (true, Some(at)) = (press, pointer) {
+                events.push(button(at, true));
+                released = Some(at);
             }
             let input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -957,8 +1030,15 @@ mod tests {
 
     /// `frames` frames with the pointer at `at`, pressed in the first
     /// where `press` says.
-    fn rest(at: egui::Pos2, frames: usize, press: bool) -> Vec<(egui::Pos2, bool)> {
-        (0..frames).map(|frame| (at, press && frame == 0)).collect()
+    fn rest(at: egui::Pos2, frames: usize, press: bool) -> Vec<(Option<egui::Pos2>, bool)> {
+        (0..frames)
+            .map(|frame| (Some(at), press && frame == 0))
+            .collect()
+    }
+
+    /// `frames` frames with the pointer out of the window.
+    fn away(frames: usize) -> Vec<(Option<egui::Pos2>, bool)> {
+        vec![(None, false); frames]
     }
 
     /// Only the strip shows, which holds nothing of the panel's.
@@ -988,6 +1068,60 @@ mod tests {
         assert!(is_open(widths[32]), "out on the strip: {widths:?}");
         assert!(is_open(widths[42]), "out while in it: {widths:?}");
         assert!(is_strip(widths[72]), "back once it leaves: {widths:?}");
+        assert!(!open, "never opened in the settings");
+    }
+
+    /// A panel that peeks out stays out while the pointer is out of the
+    /// window, and back in it, slides back once the pointer is beside
+    /// it (`layout.md`).
+    #[test]
+    fn a_peeking_panel_waits_while_the_pointer_is_out_of_the_window() {
+        let mut open = false;
+        let frames = [
+            rest(ON_STRIP, 30, false),
+            away(30),
+            rest(IN_PANEL, 10, false),
+            away(10),
+            rest(IN_MIDDLE, 30, false),
+        ]
+        .concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(
+            is_open(widths[59]),
+            "out while the pointer is away: {widths:?}"
+        );
+        assert!(
+            is_open(widths[69]),
+            "and when it comes back in it: {widths:?}"
+        );
+        assert!(is_open(widths[79]), "away again: {widths:?}");
+        assert!(
+            is_strip(widths[109]),
+            "back beside it, it slides back: {widths:?}"
+        );
+        assert!(!open, "never opened in the settings");
+    }
+
+    /// A pointer that leaves the window by a closed panel's side, too
+    /// quick to rest on its strip, slides the panel out; leaving the
+    /// other way does not (`layout.md`).
+    #[test]
+    fn a_pointer_leaving_by_a_panels_side_slides_it_out() {
+        let near = egui::pos2(60.0, 450.0);
+        let mut open = false;
+        let frames = [rest(IN_PANEL, 3, false), rest(near, 1, false), away(30)].concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(is_strip(widths[3]), "{widths:?}");
+        assert!(
+            is_open(widths[33]),
+            "it left by the panel's side: {widths:?}"
+        );
+        let frames = [rest(near, 3, false), rest(IN_PANEL, 1, false), away(30)].concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(
+            widths.iter().copied().all(is_strip),
+            "it left the other way: {widths:?}"
+        );
         assert!(!open, "never opened in the settings");
     }
 
