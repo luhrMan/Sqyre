@@ -271,7 +271,7 @@ fn accessible_names_over_the_root_and_macros_page() {
 fn side_panels_close_and_their_open_state_is_saved() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     assert!(harness.has_label("Search macros"), "the list panel shows");
@@ -323,7 +323,7 @@ fn side_panels_close_and_their_open_state_is_saved() {
 fn a_side_panel_slides_one_over_the_middle() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let ui = &harness.state().core.settings.value.ui;
@@ -387,7 +387,7 @@ fn a_side_panel_slides_one_over_the_middle() {
 fn a_phone_held_upright_slides_one_panel_over_the_middle() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::on_phone(app);
     let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let ui = &harness.state().core.settings.value.ui;
@@ -505,7 +505,7 @@ fn selecting_a_row_opens_the_right_panel_when_it_fills_it() {
 fn a_double_click_on_a_side_panels_edge_closes_it() {
     let (mut app, _dir, _, _) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let mut edges = harness.label_rects("Resize panel");

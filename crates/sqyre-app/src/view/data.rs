@@ -8,7 +8,8 @@ use sqyre_persist::Draft;
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, ImageKind, ImageView,
     ImageViewState, Intent, MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark,
-    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, View, WindowPickerView,
+    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, View,
+    WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -313,6 +314,8 @@ pub struct DataPageView<'a> {
 /// (`shell.md`).
 pub struct ProgramListView<'a> {
     pub programs: &'a [ProgramListRow],
+    /// The worst of the rows' marks, for the closed panel's strip.
+    pub mark: Option<&'a ProblemMark>,
     pub selected: Option<EntityId<kind::Program>>,
     /// The broken program selected by name, if any.
     pub selected_broken: Option<&'a str>,
@@ -340,6 +343,16 @@ fn show_tabs_foot(cx: &mut ShowCx<'_>, showing: DataTab, after: impl FnOnce(&mut
             after(cx);
         });
     });
+}
+
+impl SideView for ProgramListView<'_> {
+    /// The editor tab on show, and the worst of the programs' marks.
+    fn strip(&self) -> Strip {
+        Strip {
+            icon: self.tab.icon(),
+            mark: self.mark.cloned(),
+        }
+    }
 }
 
 impl View for ProgramListView<'_> {
@@ -672,6 +685,8 @@ impl View for ProgramFormView<'_> {
 /// Right: the selected entity's form — or nothing, on the Programs
 /// tab and when no entity is selected.
 pub struct DataFormView<'a> {
+    /// The editor tab the form belongs to.
+    pub tab: DataTab,
     pub body: DataFormBody<'a>,
 }
 
@@ -686,6 +701,24 @@ pub enum DataFormBody<'a> {
     OverlayButton(Box<OverlayButtonFormView<'a>>),
     ScreenCap(ScreenCapView<'a>),
     MatchCheck(MatchCheckToolView<'a>),
+}
+
+impl SideView for DataFormView<'_> {
+    /// The tab of what the form edits, or a panel while it edits nothing.
+    fn strip(&self) -> Strip {
+        let icon = match &self.body {
+            DataFormBody::None(_) => ActionIconSpec::PanelRight,
+            DataFormBody::Item(_)
+            | DataFormBody::Point(_)
+            | DataFormBody::SearchArea(_)
+            | DataFormBody::Mask(_)
+            | DataFormBody::Atlas(_)
+            | DataFormBody::OverlayButton(_)
+            | DataFormBody::ScreenCap(_)
+            | DataFormBody::MatchCheck(_) => self.tab.icon(),
+        };
+        Strip { icon, mark: None }
+    }
 }
 
 impl View for DataFormView<'_> {

@@ -965,9 +965,11 @@ impl<A: App> Harness<A> {
         if !self.a_side_panel_clips() {
             return false;
         }
-        // A row that scrolls in the middle's foot stops at its padding.
+        // The middle stands between the side panels' strips, and a row
+        // that scrolls in its foot stops at its padding.
         let padding = self.inner.ctx.global_style().spacing.window_margin.sum().x;
-        let middle = self.window().width() - padding - 2.0;
+        let window = self.window().width();
+        let middle = window - 2.0 * crate::layout::strip_width(window) - padding - 2.0;
         clip.top() > 1.0 && clip.width() >= middle && rect.intersects(clip)
     }
 
@@ -1107,6 +1109,32 @@ pub(crate) mod tests {
     use crate::view::{Frame, FrameCx, Rest, ShowCx, View};
     use sqyre_domain::ListSort;
     use sqyre_theme::Theme;
+
+    /// What a test view's strip shows: that it is a panel.
+    pub(crate) fn test_strip() -> crate::view::Strip {
+        crate::view::Strip {
+            icon: crate::widgets::icon::ActionIconSpec::PanelLeft,
+            mark: None,
+        }
+    }
+
+    /// Show `view` at `place`, through the side panels' own call there.
+    fn show_at<V: crate::view::SideView>(
+        cx: &mut ShowCx<'_>,
+        place: crate::intent::Place,
+        segment: crate::path::Segment,
+        view: &mut V,
+    ) {
+        use crate::intent::{Place, Room};
+        use crate::view::SidePanel;
+        match place {
+            Place::Toolbar => cx.place(Room::Toolbar, segment, view),
+            Place::Left => cx.side(SidePanel::Left, segment, view),
+            Place::Center => cx.place(Room::Center, segment, view),
+            Place::Right => cx.side(SidePanel::Right, segment, view),
+            Place::Window => cx.place(Room::Window, segment, view),
+        }
+    }
 
     /// How often the shell polled the app and asked it for a frame.
     #[derive(Default)]
@@ -1401,7 +1429,7 @@ pub(crate) mod tests {
                 }
             }
             cx.place(
-                crate::intent::Place::Window,
+                crate::intent::Room::Window,
                 crate::path::Segment::Named("deep"),
                 &mut Leaf("Deep content"),
             );
@@ -1850,6 +1878,12 @@ pub(crate) mod tests {
         clip_right: f32,
     }
 
+    impl crate::view::SideView for LongText {
+        fn strip(&self) -> crate::view::Strip {
+            test_strip()
+        }
+    }
+
     impl View for LongText {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             self.clip_right = cx.ui().clip_rect().right();
@@ -1864,7 +1898,7 @@ pub(crate) mod tests {
             let text = &mut self.1;
             match self.0 {
                 LongIn::Place(place) => {
-                    cx.place(place, crate::path::Segment::Named("long"), text);
+                    show_at(cx, place, crate::path::Segment::Named("long"), text);
                 }
                 LongIn::Window => {
                     cx.window_surface(&Path::named("long"), "Long", &mut true, text);
@@ -2876,7 +2910,7 @@ pub(crate) mod tests {
     impl View for WideFootRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.place(
-                crate::intent::Place::Center,
+                crate::intent::Room::Center,
                 crate::path::Segment::Named("wide-foot"),
                 &mut WideFootBody {
                     clip_bottom: &mut self.clip_bottom,
@@ -5746,18 +5780,18 @@ pub(crate) mod tests {
 
     impl View for RightPanelRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.place(
-                crate::intent::Place::Left,
+            cx.side(
+                crate::view::SidePanel::Left,
                 crate::path::Segment::Named("list"),
                 &mut self.list,
             );
-            cx.place(
-                crate::intent::Place::Right,
+            cx.side(
+                crate::view::SidePanel::Right,
                 crate::path::Segment::Named("form"),
                 &mut self.form,
             );
             cx.place(
-                crate::intent::Place::Center,
+                crate::intent::Room::Center,
                 crate::path::Segment::Named("center"),
                 &mut self.center,
             );
@@ -5765,6 +5799,12 @@ pub(crate) mod tests {
     }
 
     struct LeafList(&'static str);
+
+    impl crate::view::SideView for LeafList {
+        fn strip(&self) -> crate::view::Strip {
+            test_strip()
+        }
+    }
 
     impl View for LeafList {
         fn show(&mut self, cx: &mut ShowCx<'_>) {

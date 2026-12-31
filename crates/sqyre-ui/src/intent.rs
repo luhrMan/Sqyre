@@ -26,6 +26,34 @@ pub enum Place {
     Window,
 }
 
+/// A [`Place`] but for the side panels, which show a side view through
+/// `ShowCx::side` so that their strips say what they hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Room {
+    Toolbar,
+    Center,
+    Window,
+}
+
+impl From<Room> for Place {
+    fn from(room: Room) -> Self {
+        match room {
+            Room::Toolbar => Self::Toolbar,
+            Room::Center => Self::Center,
+            Room::Window => Self::Window,
+        }
+    }
+}
+
+impl From<crate::view::SidePanel> for Place {
+    fn from(side: crate::view::SidePanel) -> Self {
+        match side {
+            crate::view::SidePanel::Left => Self::Left,
+            crate::view::SidePanel::Right => Self::Right,
+        }
+    }
+}
+
 /// One user command, dispatched from `Intent::Run` however it was
 /// offered (button, menu, shortcut, palette).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

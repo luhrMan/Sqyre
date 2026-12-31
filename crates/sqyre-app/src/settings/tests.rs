@@ -640,3 +640,17 @@ fn a_log_type_ticked_in_settings_shows_in_the_terminal() {
     assert!(shows(&harness, LogType::ModifierKeys));
     assert!(!shows(&harness, LogType::InputFrames));
 }
+
+/// Open panels on hover, on at first, picks what opens a closed side
+/// panel from its strip: resting on it, or only a click (`layout.md`).
+#[test]
+fn open_panels_on_hover_picks_what_opens_a_closed_panel() {
+    use sqyre_ui::{PanelOpening, ViewCx};
+    let (mut app, _dir) = fixture_app();
+    assert!(app.core.settings.value.ui.open_panels_on_hover);
+    for (on, opening) in [(false, PanelOpening::Click), (true, PanelOpening::Hover)] {
+        app.core.settings.value.ui.open_panels_on_hover = on;
+        app.refresh_derived();
+        assert_eq!(app.core.cx.panel_opening(), opening, "on: {on}");
+    }
+}

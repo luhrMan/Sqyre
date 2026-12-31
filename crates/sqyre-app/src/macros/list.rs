@@ -43,6 +43,8 @@ struct Open {
     /// What the marks of `rows` are from, and the macro whose action tree
     /// showed then, once they have any.
     marked: Option<(MarkedFrom, Option<MacroId>)>,
+    /// The worst of the marks of `rows`, for the closed panel's strip.
+    mark: Option<ProblemMark>,
     /// The selected macro's name being typed, in its row.
     name: NameEdit<MacroId>,
 }
@@ -507,6 +509,13 @@ impl MacroList {
                 MacroListRow::Broken { .. } => {}
             }
         }
+        let marks = rows.iter().filter_map(|row| match row {
+            MacroListRow::Group { problem, .. } | MacroListRow::Macro { problem, .. } => {
+                problem.clone()
+            }
+            MacroListRow::Broken { problem, .. } => Some(problem.clone()),
+        });
+        self.open.mark = ProblemMark::merged(marks);
     }
 
     /// Show the row of macro `id`: a search that hides it is cleared, and
@@ -586,6 +595,7 @@ impl MacroList {
     ) -> MacroListView<'a> {
         MacroListView {
             macros: &self.open.rows,
+            mark: self.open.mark.as_ref(),
             selected: selection.loaded,
             selected_broken: selection.broken.as_ref().map(EntityName::as_str),
             names: &self.open.names,

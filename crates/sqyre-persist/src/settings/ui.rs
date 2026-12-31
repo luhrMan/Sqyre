@@ -50,6 +50,10 @@ pub struct UiSettings {
     pub window_border: bool,
     /// The window's OS title bar and resize borders.
     pub window_decorations: bool,
+    /// Open a side panel when the pointer rests on its edge, and close it
+    /// when the pointer leaves, unless it was clicked. Off, a click on
+    /// the edge opens it.
+    pub open_panels_on_hover: bool,
     /// Hide the main window while recording.
     #[field(section = "Recording")]
     pub hide_app_during_recording: bool,
@@ -101,6 +105,7 @@ impl Default for UiSettings {
             show_empty_program_headers: false,
             window_border: true,
             window_decorations: true,
+            open_panels_on_hover: true,
             hide_app_during_recording: true,
             ui_font_size: 12,
             ui_scale: 1.0,

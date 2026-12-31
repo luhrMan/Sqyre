@@ -15,6 +15,17 @@ pub(crate) fn problem_mark_width(ui: &egui::Ui, mark: Option<&ProblemMark>) -> f
     mark.map_or(0.0, |_| super::bare_icon_width(ui))
 }
 
+/// The icon of a problem mark.
+pub(crate) const MARK_ICON: ActionIconSpec = ActionIconSpec::Glyph(glyph::WARNING);
+
+/// How `mark` is tinted: red for an error, orange for a warning.
+pub(crate) fn mark_kind(mark: &ProblemMark) -> ButtonKind {
+    match mark.severity() {
+        Severity::Error => ButtonKind::Danger,
+        Severity::Warning => ButtonKind::Warning,
+    }
+}
+
 /// Paint `mark` with its tooltip. A click asks to go to its problem.
 pub(crate) fn problem_mark(
     ui: &mut egui::Ui,
@@ -22,15 +33,11 @@ pub(crate) fn problem_mark(
     mark: &ProblemMark,
     intents: &mut Vec<Intent>,
 ) -> egui::Response {
-    let kind = match mark.severity() {
-        Severity::Error => ButtonKind::Danger,
-        Severity::Warning => ButtonKind::Warning,
-    };
     let response = icon_button_tipped(
         ui,
-        &ActionIconSpec::Glyph(glyph::WARNING),
+        &MARK_ICON,
         mark.text(),
-        kind,
+        mark_kind(mark),
         theme,
         true,
         mark.text(),

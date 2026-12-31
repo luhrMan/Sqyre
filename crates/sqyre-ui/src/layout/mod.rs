@@ -7,10 +7,12 @@
 //! order, so panels show from the root `Ui` panel-safely whatever
 //! the declaration order; egui's own panel state does the rest.
 
-use crate::intent::Place;
+use crate::intent::Room;
 use crate::path::{Path, Segment};
 use crate::shell::to_egui_color;
 use crate::surface;
+use crate::view::{PanelOpening, SidePanel, Strip};
+use crate::widgets;
 use crate::widgets::drawn::{Pen, Points};
 use crate::widgets::temp::{set_temp_state, temp_state};
 
@@ -133,43 +135,31 @@ fn upright(ctx: &egui::Context) -> bool {
     window.height() > window.width()
 }
 
-/// Show `contents` in the container `place` picks. Only a side panel
-/// reads `open`, and egui clears it when the panel's edge is double
-/// clicked or dragged shut.
+/// Show `contents` in the container `room` picks.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
 )]
 pub(crate) fn show_place(
     ui: &mut egui::Ui,
-    place: Place,
+    room: Room,
     path: &Path,
-    theme: &sqyre_theme::Theme,
-    open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
-    match place {
-        Place::Toolbar => {
+    match room {
+        Room::Toolbar => {
             egui::Panel::top(ui.make_persistent_id("sqyre-toolbar"))
                 .frame(panel_frame(ui))
                 .show(ui, contents);
         }
-        Place::Left => {
-            let side = egui::Panel::left;
-            side_panel(ui, "sqyre-left", side, None, theme, open, contents);
-        }
-        Place::Right => {
-            let (side, first) = (egui::Panel::right, Some(sqyre_theme::Size::FormPanel));
-            side_panel(ui, "sqyre-right", side, first, theme, open, contents);
-        }
-        Place::Center => {
+        Room::Center => {
             // The side panels' frame, so the three panels' heads and
             // feet stand on the same lines (`layout.md`).
             egui::CentralPanel::default()
                 .frame(panel_frame(ui))
                 .show(ui, contents);
         }
-        Place::Window => {
+        Room::Window => {
             let title = place_title(path);
             let id = ui.make_persistent_id(path);
             surface::Surface::window(id, &title).show(ui, contents);
@@ -177,18 +167,26 @@ pub(crate) fn show_place(
     }
 }
 
-/// The left or right panel, a [`drawer`] over the middle.
-fn side_panel(
+/// What a side panel is shown with.
+pub(crate) struct Side<'a> {
+    pub(crate) side: SidePanel,
+    pub(crate) theme: &'a sqyre_theme::Theme,
+    pub(crate) opening: PanelOpening,
+    /// What its strip shows while it is closed.
+    pub(crate) strip: &'a Strip,
+}
+
+/// Show `contents` in a side panel, a [`Drawer`] over the middle. Its
+/// strip opens it in `open`, and egui clears `open` when the panel's
+/// edge is double clicked or dragged shut. What it returns is how the
+/// panel stood as the frame began.
+pub(crate) fn show_side(
     ui: &mut egui::Ui,
-    name: &str,
-    side: fn(egui::Id) -> egui::Panel,
-    first: Option<sqyre_theme::Size>,
-    theme: &sqyre_theme::Theme,
+    side: &Side<'_>,
     open: &mut bool,
     contents: impl FnOnce(&mut egui::Ui),
-) {
-    let id = ui.make_persistent_id(name);
-    drawer(ui, id, side, first, theme, open, contents);
+) -> Peek {
+    Drawer::new(ui, side).show(ui, open, contents)
 }
 
 /// A side panel's `contents`, under `id` whether the window is upright
@@ -204,94 +202,279 @@ fn side_contents(ui: &mut egui::Ui, id: egui::Id, contents: impl FnOnce(&mut egu
     contents(&mut ui.new_child(builder));
 }
 
-/// How much of the window's width a [`drawer`] takes when the window
+/// How much of the window's width a [`Drawer`] takes when the window
 /// is taller than it is wide.
 const DRAWER_SHARE: f32 = 0.85;
+
+/// How much of the window's width a closed [`Drawer`] still shows.
+const STRIP_SHARE: f32 = 0.01;
+
+/// How wide a closed side panel's strip is on a page `window` wide:
+/// its share, but room for a mark at the least (`layout.md`).
+pub(crate) fn strip_width(window: f32) -> f32 {
+    (window * STRIP_SHARE).max(sqyre_theme::Size::IconMark.points())
+}
 
 /// The least and most of the window's width a side panel takes on any
 /// other window (`layout.md`).
 const PANEL_SHARE_MIN: f32 = 0.15;
 const PANEL_SHARE_MAX: f32 = 0.4;
 
-/// A side panel over the middle (`layout.md`). The rest of the middle
-/// is dimmed, and a click or tap there closes the panel.
-fn drawer(
-    ui: &mut egui::Ui,
+/// Whether a closed side panel is out because the pointer rests on it
+/// (`layout.md`). A click in it opens it for good.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Peek {
+    /// Only its strip shows, or it is open.
+    #[default]
+    Tucked,
+    /// Out over the middle until the pointer leaves it.
+    Out,
+}
+
+/// A side panel over the middle (`layout.md`). Closed, a strip of it
+/// stays at its side, and the strip opens it. Open, the rest of the
+/// middle is dimmed, and a click or tap there closes it.
+struct Drawer<'a> {
+    side: SidePanel,
     id: egui::Id,
-    side: fn(egui::Id) -> egui::Panel,
-    first: Option<sqyre_theme::Size>,
-    theme: &sqyre_theme::Theme,
-    open: &mut bool,
-    contents: impl FnOnce(&mut egui::Ui),
-) {
-    let page = ui.available_rect_before_wrap();
-    // Still the page's own order, so menus, windows and prompts stand
-    // above it, but over the panels.
-    let layer = egui::LayerId::new(egui::Order::Background, id.with("layer"));
-    let builder = egui::UiBuilder::new()
-        .id_salt("drawer")
-        .layer_id(layer)
-        .max_rect(page);
-    let mut over = ui.new_child(builder);
-    // Sizing is egui's on a wide window: the panel's `first` width
-    // (else egui's default) and persisted panel state decide, within
-    // 15 to 40 percent of the window. Neither side panel scrolls as a
-    // whole: each view owns its scrolling (a list's virtual rows, a
-    // form's scroll area) above its pinned foot via [`foot`], so
-    // navigation and form actions stay visible (`layout.md`).
-    let mut panel = side(id).frame(panel_frame(ui));
-    if upright(ui.ctx()) {
-        panel = panel
-            .exact_size(page.width() * DRAWER_SHARE)
-            .resizable(false);
-    } else {
-        let window = page.width();
-        if let Some(first) = first {
-            panel = panel.default_size(first.points());
-        }
-        panel = panel.size_range(window * PANEL_SHARE_MIN..=window * PANEL_SHARE_MAX);
-    }
-    let shown = panel.show_collapsible(&mut over, open, |ui| side_contents(ui, id, contents));
-    if shown.is_none() {
-        // Closed, there is no layer to catch what is meant for the middle.
-        return;
-    }
-    ui.memory_mut(|memory| {
-        let state = egui::AreaState {
-            pivot_pos: Some(page.min),
-            size: Some(page.size()),
-            ..Default::default()
+    theme: &'a sqyre_theme::Theme,
+    opening: PanelOpening,
+    strip: &'a Strip,
+    /// The window below the toolbar, which the drawer stands over.
+    page: egui::Rect,
+    upright: bool,
+}
+
+impl<'a> Drawer<'a> {
+    fn new(ui: &egui::Ui, shown: &Side<'a>) -> Self {
+        let side = shown.side;
+        let name = match side {
+            SidePanel::Left => "sqyre-left",
+            SidePanel::Right => "sqyre-right",
         };
-        memory.areas_mut().set_state(layer, state);
-        memory.areas_mut().move_to_top(layer);
-    });
-    // What the panel left, down to the window's edge. It dims as the
-    // panel slides in.
-    let beside = over.available_rect_before_wrap();
-    let current = (page.width() - beside.width()).max(0.0);
-    let span = if upright(ui.ctx()) {
-        page.width() * DRAWER_SHARE
-    } else {
-        current.max(page.width() * PANEL_SHARE_MIN)
-    };
-    let slid = (current / span).clamp(0.0, 1.0);
-    let dim = to_egui_color(theme.palette().scrim).gamma_multiply(slid);
-    Pen::new(over.painter()).rect_filled(beside, Points::ZERO, dim);
-    // Leave the resize edge free on a wide window, so a drag or a
-    // double click there still belongs to the panel (`shell.md`).
-    let mut hit = beside;
-    if !upright(ui.ctx()) {
-        let grab = over.style().interaction.resize_grab_radius_side;
-        if beside.min.x > page.min.x {
-            hit.min.x += grab;
-        } else {
-            hit.max.x -= grab;
+        // Below the toolbar, across the whole width: the other drawer's
+        // strip has taken its room from the middle, not from this.
+        let below = ui.available_rect_before_wrap().y_range();
+        Self {
+            side,
+            id: ui.make_persistent_id(name),
+            theme: shown.theme,
+            opening: shown.opening,
+            strip: shown.strip,
+            page: egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), below),
+            upright: upright(ui.ctx()),
         }
     }
-    let tapped = over.interact(hit, id.with("beside"), egui::Sense::click());
-    if tapped.clicked() {
-        *open = false;
+
+    /// The panel open, as egui sizes it. Sizing is egui's on a wide
+    /// window: the right panel's first width (else egui's default) and
+    /// persisted panel state decide, within 15 to 40 percent of the
+    /// window. Neither side panel scrolls as a whole: each view owns its
+    /// scrolling (a list's virtual rows, a form's scroll area) above its
+    /// pinned foot via [`foot`], so navigation and form actions stay
+    /// visible (`layout.md`).
+    fn panel(&self, ui: &egui::Ui) -> egui::Panel {
+        let window = self.page.width();
+        let panel = self.egui_panel(self.id).frame(panel_frame(ui));
+        if self.upright {
+            return panel.exact_size(window * DRAWER_SHARE).resizable(false);
+        }
+        let panel = match self.side {
+            SidePanel::Left => panel,
+            SidePanel::Right => panel.default_size(sqyre_theme::Size::FormPanel.points()),
+        };
+        panel.size_range(window * PANEL_SHARE_MIN..=window * PANEL_SHARE_MAX)
     }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "renderer-owned panel placement (layout is a permitted site)"
+    )]
+    fn egui_panel(&self, id: egui::Id) -> egui::Panel {
+        match self.side {
+            SidePanel::Left => egui::Panel::left(id),
+            SidePanel::Right => egui::Panel::right(id),
+        }
+    }
+
+    fn strip_width(&self) -> f32 {
+        strip_width(self.page.width())
+    }
+
+    /// Where the strip stands at the page's side.
+    fn strip_rect(&self) -> egui::Rect {
+        let width = self.strip_width();
+        match self.side {
+            SidePanel::Left => self.page.with_max_x(self.page.min.x + width),
+            SidePanel::Right => self.page.with_min_x(self.page.max.x - width),
+        }
+    }
+
+    /// Show the drawer and its `contents`. A press on its strip opens
+    /// it in `open`; so does one in it while it peeks out.
+    fn show(
+        self,
+        ui: &mut egui::Ui,
+        open: &mut bool,
+        contents: impl FnOnce(&mut egui::Ui),
+    ) -> Peek {
+        let page = self.page;
+        // Still the page's own order, so menus, windows and prompts stand
+        // above it, but over the panels.
+        let layer = egui::LayerId::new(egui::Order::Background, self.id.with("layer"));
+        let builder = egui::UiBuilder::new()
+            .id_salt("drawer")
+            .layer_id(layer)
+            .max_rect(page);
+        let mut over = ui.new_child(builder);
+        let peek_key = self.id.with("peek");
+        let peeked: Peek = match self.opening {
+            PanelOpening::Hover if !*open => temp_state(ui.ctx(), peek_key),
+            PanelOpening::Hover | PanelOpening::Click => Peek::Tucked,
+        };
+        let was_out = *open || peeked == Peek::Out;
+        if was_out {
+            // What it holds measures its room by the layer's, from the
+            // first frame it is out.
+            cover(ui, layer, page);
+        }
+        let strip = self.strip_rect();
+        let mut out = was_out;
+        let panel = self.panel(ui);
+        let shown = panel.show_collapsible(&mut over, &mut out, |ui| {
+            side_contents(ui, self.id, contents)
+        });
+        // egui shuts it when its edge is double clicked or dragged shut.
+        if was_out && !out {
+            *open = false;
+        }
+        let visible = shown.map_or(strip, |shown| {
+            shown.response.rect.intersect(page).union(strip)
+        });
+        let tucked = visible.width() <= strip.width() + 0.5;
+        if tucked {
+            over.interact(strip, self.id.with("strip"), egui::Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+        }
+        let ours = |pos: egui::Pos2| ui.ctx().layer_id_at(pos) == Some(layer);
+        let (pointer, pressed) = ui.input(|input| {
+            let pressed = input.pointer.any_pressed();
+            (
+                input.pointer.hover_pos(),
+                pressed.then(|| input.pointer.press_origin()).flatten(),
+            )
+        });
+        if !*open && pressed.is_some_and(|at| visible.contains(at) && ours(at)) {
+            *open = true;
+        }
+        let peek = if *open {
+            Peek::Tucked
+        } else {
+            match (self.opening, peeked, pointer) {
+                (PanelOpening::Hover, Peek::Tucked, Some(pos))
+                    if strip.contains(pos) && ours(pos) =>
+                {
+                    Peek::Out
+                }
+                (PanelOpening::Hover, Peek::Out, Some(pos)) if visible.contains(pos) => Peek::Out,
+                (PanelOpening::Hover | PanelOpening::Click, Peek::Tucked | Peek::Out, _) => {
+                    Peek::Tucked
+                }
+            }
+        };
+        set_temp_state(ui.ctx(), peek_key, peek);
+        if peek != peeked {
+            ui.ctx().request_repaint();
+        }
+        if tucked {
+            cover(ui, layer, strip);
+        } else {
+            self.cover_beside(ui, &mut over, layer, visible, open);
+        }
+        // The strip is a panel of its own beside the middle, under the
+        // drawer: the panel slides out over it, and nothing of the
+        // middle is ever under it.
+        self.egui_panel(self.id.with("strip-panel"))
+            .exact_size(strip.width())
+            .resizable(false)
+            .frame(panel_frame(ui).inner_margin(0))
+            .show(ui, |ui| self.summary(ui));
+        peeked
+    }
+
+    /// What the panel holds, on its strip: its icon at the top, and its
+    /// problems' mark under it (`layout.md`).
+    fn summary(&self, ui: &egui::Ui) {
+        let rect = ui.max_rect();
+        let side = rect.width().min(sqyre_theme::Size::Icon.points());
+        let gap = ui.spacing().item_spacing.y;
+        let square = |top: f32| {
+            let centre = egui::pos2(rect.center().x, top + side / 2.0);
+            egui::Rect::from_center_size(centre, egui::vec2(side, side))
+        };
+        let icon = square(rect.top() + gap);
+        let colour = ui.visuals().weak_text_color();
+        widgets::icon::paint(ui.painter(), icon, &self.strip.icon, colour);
+        if let Some(mark) = &self.strip.mark {
+            let colour = widgets::problem_mark::mark_kind(mark).color(ui, self.theme);
+            let at = square(icon.bottom() + gap);
+            widgets::icon::paint(ui.painter(), at, &widgets::problem_mark::MARK_ICON, colour);
+        }
+    }
+
+    /// What the drawer leaves of the page beside the `visible` panel
+    /// while it is out: its layer covers it, dimmed as the panel slides
+    /// in, and a click or tap there closes the panel.
+    fn cover_beside(
+        &self,
+        ui: &egui::Ui,
+        over: &mut egui::Ui,
+        layer: egui::LayerId,
+        visible: egui::Rect,
+        open: &mut bool,
+    ) {
+        let page = self.page;
+        let strip_width = self.strip_width();
+        let current = visible.width();
+        cover(ui, layer, page);
+        ui.memory_mut(|memory| memory.areas_mut().move_to_top(layer));
+        // What the panel left, down to the window's edge.
+        let beside = over.available_rect_before_wrap();
+        let span = if self.upright {
+            page.width() * DRAWER_SHARE
+        } else {
+            current.max(page.width() * PANEL_SHARE_MIN)
+        };
+        let slid = ((current - strip_width) / (span - strip_width)).clamp(0.0, 1.0);
+        let dim = to_egui_color(self.theme.palette().scrim).gamma_multiply(slid);
+        Pen::new(over.painter()).rect_filled(beside, Points::ZERO, dim);
+        // Leave the resize edge free on a wide window, so a drag or a
+        // double click there still belongs to the panel (`shell.md`).
+        let mut hit = beside;
+        if !self.upright {
+            let grab = over.style().interaction.resize_grab_radius_side;
+            match self.side {
+                SidePanel::Left => hit.min.x += grab,
+                SidePanel::Right => hit.max.x -= grab,
+            }
+        }
+        let tapped = over.interact(hit, self.id.with("beside"), egui::Sense::click());
+        if tapped.clicked() {
+            *open = false;
+            set_temp_state(ui.ctx(), self.id.with("peek"), Peek::Tucked);
+        }
+    }
+}
+
+/// Have the drawer's `layer` take the pointer over `rect`, and only
+/// there, this frame.
+fn cover(ui: &egui::Ui, layer: egui::LayerId, rect: egui::Rect) {
+    let state = egui::AreaState {
+        pivot_pos: Some(rect.min),
+        size: Some(rect.size()),
+        ..Default::default()
+    };
+    ui.memory_mut(|memory| memory.areas_mut().set_state(layer, state));
 }
 
 /// A pinned foot strip at the bottom of the panel `ui` sits in
@@ -420,6 +603,43 @@ mod wrapping_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::intent::Place;
+
+    /// Show `contents` at `place`, as the walk does: a side panel with
+    /// a strip that says only what it is.
+    fn show_place(
+        ui: &mut egui::Ui,
+        place: Place,
+        path: &Path,
+        theme: &sqyre_theme::Theme,
+        open: &mut bool,
+        opening: PanelOpening,
+        contents: impl FnOnce(&mut egui::Ui),
+    ) -> Peek {
+        let strip = crate::test::tests::test_strip();
+        let room = match place {
+            Place::Left | Place::Right => None,
+            Place::Toolbar => Some(Room::Toolbar),
+            Place::Center => Some(Room::Center),
+            Place::Window => Some(Room::Window),
+        };
+        if let Some(room) = room {
+            super::show_place(ui, room, path, contents);
+            return Peek::Tucked;
+        }
+        let side = if place == Place::Left {
+            SidePanel::Left
+        } else {
+            SidePanel::Right
+        };
+        let shown = Side {
+            side,
+            theme,
+            opening,
+            strip: &strip,
+        };
+        show_side(ui, &shown, open, contents)
+    }
 
     /// The feet of the left, centre and right panels are one band
     /// (`layout.md`): one separator height, each line reaching the
@@ -446,6 +666,7 @@ mod tests {
                         &Path::root(),
                         &sqyre_theme::Theme::default(),
                         &mut true,
+                        PanelOpening::Hover,
                         |ui| {
                             // A view's node nests its own `Ui` in the panel's.
                             ui.push_id("node", |ui| {
@@ -475,11 +696,13 @@ mod tests {
         assert!(lines.iter().all(|line| line.1 == y), "{lines:?}");
         let close = |a: f32, b: f32| (a - b).abs() <= 1.0;
         let spans: Vec<_> = lines.iter().map(|line| line.0).collect();
+        // The middle stands between the side panels' strips.
+        let strip = strip_width(screen.width());
         assert!(
-            spans
-                .iter()
-                .any(|span| close(span.min, screen.left()) && close(span.max, screen.right())),
-            "the centre foot crosses the window: {lines:?}"
+            spans.iter().any(|span| {
+                close(span.min, screen.left() + strip) && close(span.max, screen.right() - strip)
+            }),
+            "the centre foot crosses the middle: {lines:?}"
         );
         assert!(
             spans
@@ -530,6 +753,7 @@ mod tests {
                         &Path::root(),
                         &sqyre_theme::Theme::default(),
                         shown,
+                        PanelOpening::Hover,
                         |ui| {
                             widths[slot] = ui.clip_rect().width();
                             ui.allocate_space(egui::vec2(content, 10.0));
@@ -542,6 +766,7 @@ mod tests {
                     &Path::root(),
                     &sqyre_theme::Theme::default(),
                     &mut true,
+                    PanelOpening::Hover,
                     |ui| {
                         widths[1] = ui.clip_rect().width();
                     },
@@ -590,14 +815,22 @@ mod tests {
                 let mut typed_in = false;
                 ctx.run_ui(input, |ui| {
                     let theme = sqyre_theme::Theme::default();
-                    show_place(ui, side, &Path::root(), &theme, &mut true, |ui| {
-                        let field =
-                            crate::widgets::singleline_response(ui, "Name", &mut String::new());
-                        if frame == 0 {
-                            field.request_focus();
-                        }
-                        typed_in = field.has_focus();
-                    });
+                    show_place(
+                        ui,
+                        side,
+                        &Path::root(),
+                        &theme,
+                        &mut true,
+                        PanelOpening::Hover,
+                        |ui| {
+                            let field =
+                                crate::widgets::singleline_response(ui, "Name", &mut String::new());
+                            if frame == 0 {
+                                field.request_focus();
+                            }
+                            typed_in = field.has_focus();
+                        },
+                    );
                 })
                 .textures_delta
                 .clear();
@@ -625,9 +858,17 @@ mod tests {
             let mut width = 0.0;
             ctx.run_ui(input, |ui| {
                 let mut open = frame > 1;
-                show_place(ui, Place::Left, &Path::root(), &theme, &mut open, |ui| {
-                    width = ui.clip_rect().width();
-                });
+                show_place(
+                    ui,
+                    Place::Left,
+                    &Path::root(),
+                    &theme,
+                    &mut open,
+                    PanelOpening::Hover,
+                    |ui| {
+                        width = ui.clip_rect().width();
+                    },
+                );
             })
             .textures_delta
             .clear();
@@ -641,8 +882,240 @@ mod tests {
         assert!((widths[39] - 340.0).abs() <= 1.0, "{widths:?}");
     }
 
+    /// The width the left panel's contents show in each frame of an upright
+    /// window 400 wide, with the pointer at each frame's `pointer` and
+    /// a press there where `press` says. `open` is the saved flag, which
+    /// the drawer sets.
+    fn peek_widths(
+        opening: PanelOpening,
+        open: &mut bool,
+        frames: &[(egui::Pos2, bool)],
+    ) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        let theme = sqyre_theme::Theme::default();
+        let mut widths = Vec::new();
+        let mut released = None;
+        for (frame, &(pointer, press)) in (0_u16..).zip(frames) {
+            let mut events = vec![egui::Event::PointerMoved(pointer)];
+            let button = |pos, pressed| egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            // Released the frame after it is pressed, where it was.
+            events.extend(released.take().map(|at| button(at, false)));
+            if press {
+                events.push(button(pointer, true));
+                released = Some(pointer);
+            }
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 900.0),
+                )),
+                time: Some(f64::from(frame) / 60.0),
+                events,
+                ..Default::default()
+            };
+            let mut width = 0.0;
+            ctx.run_ui(input, |ui| {
+                show_place(
+                    ui,
+                    Place::Left,
+                    &Path::root(),
+                    &theme,
+                    open,
+                    opening,
+                    |ui| {
+                        width = ui.clip_rect().width();
+                    },
+                );
+            })
+            .textures_delta
+            .clear();
+            widths.push(width);
+        }
+        widths
+    }
+
+    /// The left panel's strip, a point in the open panel past it, and
+    /// one in the middle.
+    const ON_STRIP: egui::Pos2 = egui::pos2(10.0, 450.0);
+    const IN_PANEL: egui::Pos2 = egui::pos2(200.0, 450.0);
+    const IN_MIDDLE: egui::Pos2 = egui::pos2(380.0, 450.0);
+
+    /// `frames` frames with the pointer at `at`, pressed in the first
+    /// where `press` says.
+    fn rest(at: egui::Pos2, frames: usize, press: bool) -> Vec<(egui::Pos2, bool)> {
+        (0..frames).map(|frame| (at, press && frame == 0)).collect()
+    }
+
+    /// Only the strip shows, which holds nothing of the panel's.
+    fn is_strip(width: f32) -> bool {
+        width == 0.0
+    }
+
+    fn is_open(width: f32) -> bool {
+        (width - 340.0).abs() <= 1.0
+    }
+
+    /// With Open panels on hover, resting the pointer on a closed
+    /// panel's strip slides it out, and it slides back once the pointer
+    /// leaves it; it stays closed in the settings (`layout.md`).
+    #[test]
+    fn a_closed_panel_peeks_out_while_the_pointer_rests_on_its_strip() {
+        let mut open = false;
+        let frames = [
+            rest(IN_MIDDLE, 3, false),
+            rest(ON_STRIP, 30, false),
+            rest(IN_PANEL, 10, false),
+            rest(IN_MIDDLE, 30, false),
+        ]
+        .concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(widths[..3].iter().copied().all(is_strip), "{widths:?}");
+        assert!(is_open(widths[32]), "out on the strip: {widths:?}");
+        assert!(is_open(widths[42]), "out while in it: {widths:?}");
+        assert!(is_strip(widths[72]), "back once it leaves: {widths:?}");
+        assert!(!open, "never opened in the settings");
+    }
+
+    /// A click in a panel that peeks out opens it: it stays out when
+    /// the pointer leaves, until a click beside it (`layout.md`).
+    #[test]
+    fn a_click_in_a_peeking_panel_keeps_it_open() {
+        let mut open = false;
+        let frames = [
+            rest(ON_STRIP, 30, false),
+            rest(IN_PANEL, 2, true),
+            rest(IN_MIDDLE, 30, false),
+        ]
+        .concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(open, "the click opened it: {widths:?}");
+        assert!(is_open(widths[61]), "it stays out: {widths:?}");
+        let frames = [rest(IN_MIDDLE, 3, false), rest(IN_MIDDLE, 30, true)].concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(!open, "the click beside it closed it");
+        assert!(is_strip(widths[32]), "{widths:?}");
+    }
+
+    /// With Open panels on hover off, resting on the strip does nothing,
+    /// and a click or tap on it opens the panel (`layout.md`).
+    #[test]
+    fn with_hover_off_a_click_on_the_strip_opens_the_panel() {
+        let mut open = false;
+        let widths = peek_widths(PanelOpening::Click, &mut open, &rest(ON_STRIP, 30, false));
+        assert!(widths.iter().copied().all(is_strip), "{widths:?}");
+        assert!(!open);
+        let frames = [rest(ON_STRIP, 3, false), rest(ON_STRIP, 30, true)].concat();
+        let widths = peek_widths(PanelOpening::Click, &mut open, &frames);
+        assert!(open, "the click opened it");
+        assert!(is_open(widths[32]), "{widths:?}");
+    }
+
+    /// A strip is a hundredth of the window, but never narrower than a
+    /// mark (`layout.md`).
+    #[test]
+    fn a_strip_is_a_hundredth_of_the_window_and_holds_a_mark() {
+        let mark = sqyre_theme::Size::IconMark.points();
+        assert_eq!(strip_width(400.0), mark);
+        assert_eq!(strip_width(3000.0), 30.0);
+    }
+
+    /// The glyphs a closed left panel with `strip` paints on its strip,
+    /// top first, and their colours.
+    fn strip_glyphs(strip: &Strip) -> Vec<(String, egui::Color32)> {
+        let ctx = egui::Context::default();
+        let theme = sqyre_theme::Theme::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1600.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        let side = Side {
+            side: SidePanel::Left,
+            theme: &theme,
+            opening: PanelOpening::Hover,
+            strip,
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            show_side(ui, &side, &mut false, |_| {});
+        });
+        output.textures_delta.clear();
+        let mut glyphs: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| {
+                let egui::Shape::Text(text) = &clipped.shape else {
+                    return None;
+                };
+                let on_strip = text.pos.x < strip_width(1600.0);
+                on_strip.then(|| {
+                    (
+                        text.pos.y,
+                        text.galley.text().to_owned(),
+                        text.fallback_color,
+                    )
+                })
+            })
+            .collect();
+        glyphs.sort_by(|a, b| a.0.total_cmp(&b.0));
+        glyphs
+            .into_iter()
+            .map(|(_, text, colour)| (text, colour))
+            .collect()
+    }
+
+    /// A closed panel's strip shows its icon at the top, and the mark of
+    /// the worst of its problems under it: red for an error, orange for a
+    /// warning, nothing with none (`layout.md`).
+    #[test]
+    fn a_strip_shows_its_panels_icon_and_worst_mark() {
+        let icon = crate::widgets::icon::glyph::LIST_BULLETS.to_owned();
+        let warning = crate::widgets::icon::glyph::WARNING.to_owned();
+        let at = Path::root();
+        let strip = |mark| Strip {
+            icon: crate::widgets::icon::ActionIconSpec::Glyph(
+                crate::widgets::icon::glyph::LIST_BULLETS,
+            ),
+            mark,
+        };
+        let shown = |strip: &Strip| -> Vec<String> {
+            strip_glyphs(strip)
+                .into_iter()
+                .map(|(text, _)| text)
+                .collect()
+        };
+        assert_eq!(shown(&strip(None)), std::slice::from_ref(&icon));
+        let worst = crate::ProblemMark::merged([
+            crate::ProblemMark::warning(at.clone(), "slow"),
+            crate::ProblemMark::error(at.clone(), "broken"),
+        ]);
+        let glyphs = strip_glyphs(&strip(worst));
+        assert_eq!(
+            glyphs
+                .iter()
+                .map(|(text, _)| text.clone())
+                .collect::<Vec<_>>(),
+            [icon, warning]
+        );
+        let theme = sqyre_theme::Theme::default();
+        let red = egui::Context::default()
+            .global_style()
+            .visuals
+            .error_fg_color;
+        assert_eq!(glyphs[1].1, red, "the error outranks the warning");
+        let orange = strip_glyphs(&strip(Some(crate::ProblemMark::warning(at, "slow"))));
+        assert_eq!(orange[1].1, to_egui_color(theme.palette().warning));
+    }
+
     /// Each side panel stays within 15 and 40 percent of a wide window
-    /// (`layout.md`). The middle keeps the whole width under them.
+    /// (`layout.md`). The middle keeps the width between their strips
+    /// under them.
     #[test]
     fn side_panels_keep_to_their_share_of_the_window() {
         let shares = |ctx: &egui::Context, window: f32, open: [bool; 2], frames| {
@@ -653,20 +1126,20 @@ mod tests {
         let settle = || vec![vec![]; 3];
         assert_eq!(
             shares(&left, 2000.0, [true, false], settle()),
-            [15.0, 100.0, 0.0]
+            [15.0, 98.0, 0.0]
         );
         assert_eq!(
             shares(&left, 2000.0, [true, false], drag(300.0, 1990.0)),
-            [40.0, 100.0, 0.0]
+            [40.0, 98.0, 0.0]
         );
         let right = egui::Context::default();
         assert_eq!(
             shares(&right, 2000.0, [false, true], settle()),
-            [0.0, 100.0, 15.0]
+            [0.0, 98.0, 15.0]
         );
         assert_eq!(
             shares(&right, 2000.0, [false, true], drag(1700.0, 10.0)),
-            [0.0, 100.0, 40.0]
+            [0.0, 98.0, 40.0]
         );
         let narrow = egui::Context::default();
         let shares_narrow = shares(&narrow, 800.0, [true, false], settle());
@@ -674,7 +1147,9 @@ mod tests {
             (15.0..=40.0).contains(&shares_narrow[0]),
             "{shares_narrow:?}"
         );
-        assert_eq!(shares_narrow[1], 100.0);
+        // There the strips are as wide as a mark, more than their share.
+        let middle = ((800.0 - 2.0 * strip_width(800.0)) / 800.0 * 100.0).round();
+        assert_eq!(shares_narrow[1], middle);
     }
 
     /// What a side panel holds never sets its width (`layout.md`).

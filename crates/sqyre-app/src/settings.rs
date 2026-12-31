@@ -10,7 +10,7 @@ mod tests;
 use sqyre_domain::{Action, OwnSort};
 use sqyre_persist::{PanicKey, Settings, UiSettings};
 use sqyre_theme::{Palette, Theme};
-use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
+use sqyre_ui::{FrameCx, PanelOpening, Path, Segment, SidePanel, ZoomPress};
 
 use crate::core::{Core, Platform, SettingsStore};
 use crate::forms::ACTION_FORM;
@@ -318,7 +318,7 @@ pub(crate) fn panel_open(ui: &mut UiSettings, side: SidePanel) -> &mut bool {
 pub(crate) fn toggle_panel(core: &mut Core, side: SidePanel) {
     let open = panel_open(&mut core.settings.value.ui, side);
     *open = !*open;
-    show_panels(core);
+    show_panels(&mut core.cx, &core.settings.value.ui);
 }
 
 /// Open a side panel, if it is closed.
@@ -351,10 +351,15 @@ pub(crate) fn section_holding(path: &Path) -> Option<SettingsSection> {
     })
 }
 
-/// Show the side panels the settings have open.
-pub(crate) fn show_panels(core: &mut Core) {
-    let ui = &core.settings.value.ui;
-    core.cx.set_panels(ui.left_panel_open, ui.right_panel_open);
+/// Tell the walk which side panels the settings have open, and what
+/// opens a closed one.
+pub(crate) fn show_panels(cx: &mut FrameCx, ui: &UiSettings) {
+    let opening = if ui.open_panels_on_hover {
+        PanelOpening::Hover
+    } else {
+        PanelOpening::Click
+    };
+    cx.set_panels(ui.left_panel_open, ui.right_panel_open, opening);
 }
 
 /// Give the forms what new actions and overlay buttons start with, but

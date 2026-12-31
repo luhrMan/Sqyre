@@ -39,7 +39,7 @@ pub enum ButtonKind {
 }
 
 impl ButtonKind {
-    fn color(self, ui: &egui::Ui, theme: &Theme) -> egui::Color32 {
+    pub(crate) fn color(self, ui: &egui::Ui, theme: &Theme) -> egui::Color32 {
         match self {
             Self::Neutral => ui.visuals().text_color(),
             Self::Danger => ui.visuals().error_fg_color,

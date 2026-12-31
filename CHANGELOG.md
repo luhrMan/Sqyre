@@ -2,6 +2,12 @@
 
 What each version of Sqyre brings, newest first. Releases, the app and the Flatpak all show this file.
 
+## 3.2
+
+### Window and layout
+
+- Closed side panels keep a thin strip at the window's edges, with an icon of what they hold and a mark if anything in them has a problem. Rest the pointer on one to slide it out, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
+
 ## 3.1
 
 ### Window and layout

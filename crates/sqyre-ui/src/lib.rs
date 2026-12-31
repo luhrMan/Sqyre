@@ -32,7 +32,7 @@ mod window_frame;
 pub mod test;
 
 pub use autostart::set_autostart;
-pub use intent::{Command, HistoryStep, Intent, NewEntity, Place};
+pub use intent::{Command, HistoryStep, Intent, NewEntity, Place, Room};
 pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};
 pub use problem::{Problem, ProblemMark, Problems, Severity};
@@ -42,8 +42,9 @@ pub use shell::run_android;
 pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
     App, ClipboardPress, Frame, FrameCx, KeyPresses, LibraryCx, Making, PaletteOutcome,
-    PaletteRowView, ProcessIconView, RefOption, RefOptions, RowOutcome, RunningProgramOutcome,
-    ShowCx, SidePanel, TargetTint, View, ViewCx, WindowPickerRow, WindowPickerView, ZoomPress,
+    PaletteRowView, PanelOpening, ProcessIconView, RefOption, RefOptions, RowOutcome,
+    RunningProgramOutcome, ShowCx, SidePanel, SideView, Strip, TargetTint, View, ViewCx,
+    WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use walk::{FieldNames, FormPart};
 pub use widgets::action_types::ActionTypeRow;
@@ -75,7 +76,7 @@ pub use sqyre_fields_derive::View;
 /// derive names them.
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::intent::Place;
+    pub use crate::intent::Room;
     pub use crate::path::Segment;
-    pub use crate::view::{ShowCx, View};
+    pub use crate::view::{ShowCx, SidePanel, View};
 }

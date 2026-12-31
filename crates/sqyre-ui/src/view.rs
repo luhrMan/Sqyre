@@ -15,7 +15,7 @@ use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey, NewValues};
 use sqyre_ports::Monitor;
 use sqyre_theme::Theme;
 
-use crate::intent::{Command, Intent, Place};
+use crate::intent::{Command, Intent, Place, Room};
 use crate::jobs::Jobs;
 use crate::layout;
 use crate::path::{Path, Segment};
@@ -30,6 +30,22 @@ use crate::widgets::stripe::{self, RowCount};
 /// `walk.rs` (`ShowCx::form`).
 pub trait View {
     fn show(&mut self, cx: &mut ShowCx<'_>);
+}
+
+/// What the strip of a closed side panel shows of what the panel
+/// holds (`layout.md`): an icon for it, and the mark of its problems.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Strip {
+    pub icon: ActionIconSpec,
+    /// What the view itself marks, as a list its rows. The problems
+    /// reported within the panel join it.
+    pub mark: Option<crate::ProblemMark>,
+}
+
+/// A view that shows in a side panel, through [`ShowCx::side`]: it
+/// says what the panel's strip shows while the panel is closed.
+pub trait SideView: View {
+    fn strip(&self) -> Strip;
 }
 
 /// What one frame's rendering may ask: what
@@ -65,6 +81,18 @@ impl SidePanel {
     }
 }
 
+/// What opens a closed side panel from the strip it peeks out with
+/// (`layout.md`). A click or tap on the strip opens it either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PanelOpening {
+    /// Resting the pointer on the strip opens it until the pointer
+    /// leaves, or a click in it keeps it open.
+    #[default]
+    Hover,
+    /// Only a click or tap on the strip opens it.
+    Click,
+}
+
 pub trait ViewCx: Send + Sync {
     /// Whether `side`'s panel shows this frame. The default (both
     /// show) is for fixtures; the app answers from saved settings.
@@ -73,7 +101,19 @@ pub trait ViewCx: Send + Sync {
         true
     }
 
+    /// What opens a closed side panel, as the settings say.
+    fn panel_opening(&self) -> PanelOpening {
+        PanelOpening::default()
+    }
+
     fn problems_at(&self, path: &Path) -> Vec<Problem> {
+        let _ = path;
+        Vec::new()
+    }
+
+    /// Every problem reported at `path` or below it, the form's edited
+    /// thing's too when the form is there.
+    fn problems_within(&self, path: &Path) -> Vec<Problem> {
         let _ = path;
         Vec::new()
     }
@@ -450,6 +490,8 @@ pub struct FrameCx {
     /// Whether the left and right panels show: the app saves it in
     /// settings, the walk reads it here.
     panels: (bool, bool),
+    /// What opens a closed side panel, from the same settings.
+    panel_opening: PanelOpening,
     /// Where the form on show is walked, and the path of what it edits,
     /// which its problems are reported at.
     form_scope: Option<(Path, Path)>,
@@ -538,6 +580,7 @@ impl FrameCx {
             problems,
             library: LibraryCx::default(),
             panels: (true, true),
+            panel_opening: PanelOpening::default(),
             form_scope: None,
             cue: parking_lot::Mutex::new(None),
             field_marks: FieldMarks::default(),
@@ -562,10 +605,12 @@ impl FrameCx {
         self.library.program_icons.insert(program.clone(), icon);
     }
 
-    /// Set whether the left and right panels show (the app's
-    /// saved settings, kept in step on every toggle).
-    pub fn set_panels(&mut self, left: bool, right: bool) {
+    /// Set whether the left and right panels show, and what opens a
+    /// closed one (the app's saved settings, kept in step on every
+    /// change).
+    pub fn set_panels(&mut self, left: bool, right: bool, opening: PanelOpening) {
         self.panels = (left, right);
+        self.panel_opening = opening;
     }
 
     /// Set the form that edits something with a path of its own: the
@@ -719,6 +764,20 @@ impl ViewCx for FrameCx {
             .collect()
     }
 
+    fn problems_within(&self, path: &Path) -> Vec<Problem> {
+        let edited = self
+            .form_scope
+            .as_ref()
+            .filter(|(form, _)| form.is_within(path))
+            .map(|(_, edited)| edited);
+        let problems = self.problems.lock();
+        problems
+            .iter()
+            .filter(|p| p.scope.is_within(path) || edited.is_some_and(|e| p.scope.is_within(e)))
+            .cloned()
+            .collect()
+    }
+
     fn problem_cue(&self) -> Option<Path> {
         self.cue.lock().clone()
     }
@@ -753,6 +812,10 @@ impl ViewCx for FrameCx {
             SidePanel::Left => left,
             SidePanel::Right => right,
         }
+    }
+
+    fn panel_opening(&self) -> PanelOpening {
+        self.panel_opening
     }
 
     fn variable_names(&self) -> Vec<String> {
@@ -1138,31 +1201,54 @@ impl<'a> ShowCx<'a> {
         self.cx.monitors()
     }
 
-    /// Show a child view in the container `place` picks, under its
-    /// path segment.
-    pub fn place<V: View>(&mut self, place: Place, segment: Segment, view: &mut V) {
-        let side = match place {
-            Place::Left => Some(SidePanel::Left),
-            Place::Right => Some(SidePanel::Right),
-            Place::Toolbar | Place::Center | Place::Window => None,
-        };
-        let was_open = side.is_none_or(|side| self.cx.panel_open(side));
-        let mut open = was_open;
+    /// Show a child view in the container `room` picks, under its
+    /// path segment. A side panel's view shows through [`Self::side`].
+    pub fn place<V: View>(&mut self, room: Room, segment: Segment, view: &mut V) {
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
-        rest.place = place;
+        rest.place = Place::from(room);
         rest.rows = RowCount::start();
-        let raised = rest.intents.len();
-        layout::show_place(ui, place, &path, rest.theme, &mut open, |ui| {
+        layout::show_place(ui, room, &path, |ui| {
             ui.push_id(path.clone(), |ui| {
                 let mut child = rest.at(ui, path.clone());
                 view.show(&mut child);
             });
         });
-        if let Some(side) = side.filter(|_| open != was_open) {
+    }
+
+    /// Show a child view in the `side` panel, under its path segment;
+    /// closed, the panel's strip shows what the view says of itself.
+    pub fn side<V: SideView>(&mut self, side: SidePanel, segment: Segment, view: &mut V) {
+        let was_open = self.cx.panel_open(side);
+        let mut open = was_open;
+        let path = self.path.child(segment);
+        let strip = view.strip();
+        let within = crate::ProblemMark::of(&self.cx.problems_within(&path));
+        let strip = Strip {
+            mark: crate::ProblemMark::merged(strip.mark.into_iter().chain(within)),
+            ..strip
+        };
+        let (ui, mut rest) = self.split();
+        rest.place = Place::from(side);
+        rest.rows = RowCount::start();
+        let raised = rest.intents.len();
+        let opening = rest.cx.panel_opening();
+        let drawn = layout::Side {
+            side,
+            theme: rest.theme,
+            opening,
+            strip: &strip,
+        };
+        let peeked = layout::show_side(ui, &drawn, &mut open, |ui| {
+            ui.push_id(path.clone(), |ui| {
+                let mut child = rest.at(ui, path.clone());
+                view.show(&mut child);
+            });
+        });
+        if open != was_open {
             rest.intents.push(side.toggle());
         }
-        if place == Place::Left {
+        if side == SidePanel::Left {
             // One side panel is open at a time: the one opened last. The
             // left panel stays open while it is used: a select, a foot
             // tab, or a macro renamed in its row. A program's name and a
@@ -1176,7 +1262,10 @@ impl<'a> ShowCx<'a> {
                         Intent::Run(path, Command::Rename) if path.program_id().is_some()
                     )
             });
-            if was_open && shows_elsewhere {
+            // A click in the list as it peeks out opens it, and what
+            // shows elsewhere closes it as from the open list.
+            let shown = was_open || peeked == layout::Peek::Out;
+            if shown && shows_elsewhere {
                 // First, so that a question which the rest asks stays.
                 rest.intents.insert(raised, SidePanel::Left.toggle());
             } else if was_open && rest.cx.panel_open(SidePanel::Right) {

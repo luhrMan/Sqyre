@@ -590,7 +590,7 @@ fn rename_on_an_upright_phone_shows_the_panel_with_the_name() {
     let (item, game) = (entries[0].0, entries[6].0);
     app.apply(vec![Intent::Select(PageKind::Data.path())]);
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = Harness::on_phone(app);
     let open = |harness: &Harness<SqyreApp>| {
         let ui = &harness.state().core.settings.value.ui;
