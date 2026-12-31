@@ -3,6 +3,7 @@
 use sqyre_domain::LogType;
 use sqyre_ports::diag::event_log;
 
+use crate::linux::wayland::layer_shell_surface_works;
 use crate::LinuxSessionKind;
 
 /// Which capture backend Sqyre should prefer on this session.
@@ -38,7 +39,6 @@ pub struct LinuxSessionInfo {
     pub display: Option<String>,
     pub wayland_display: Option<String>,
     pub has_x11: bool,
-    pub has_wayland: bool,
 }
 
 impl LinuxSessionInfo {
@@ -50,17 +50,7 @@ impl LinuxSessionInfo {
             .ok()
             .filter(|s| !s.is_empty());
         let has_x11 = display.is_some();
-        let has_wayland = session_raw.eq_ignore_ascii_case("wayland") || wayland_display.is_some();
-
-        let session_kind = if session_raw.eq_ignore_ascii_case("x11") || (has_x11 && !has_wayland) {
-            LinuxSessionKind::X11
-        } else if has_wayland {
-            LinuxSessionKind::Wayland
-        } else if has_x11 {
-            LinuxSessionKind::X11
-        } else {
-            LinuxSessionKind::Unknown
-        };
+        let session_kind = session_kind(&session_raw, has_x11, wayland_display.is_some());
 
         let desktop = detect_desktop_name();
         let compositor = detect_compositor_hint(&desktop);
@@ -72,8 +62,19 @@ impl LinuxSessionInfo {
             display,
             wayland_display,
             has_x11,
-            has_wayland,
         }
+    }
+
+    /// Whether this is a Wayland session: the one answer that capture, input,
+    /// hotkeys, marks and overlays all go by.
+    pub fn is_wayland(&self) -> bool {
+        self.session_kind == LinuxSessionKind::Wayland
+    }
+
+    /// Whether overlays, marks and grabs are layer-shell surfaces here; they
+    /// are X11 windows otherwise.
+    pub fn uses_layer_shell(&self) -> bool {
+        self.is_wayland() && layer_shell_surface_works().is_ok()
     }
 
     /// Preferred capture backend for this session.
@@ -81,16 +82,15 @@ impl LinuxSessionInfo {
         // Wayland compositors (including XWayland hybrids) cannot serve desktop pixels
         // via XGetImage on the root window — use portal ScreenCast when available.
         #[cfg(feature = "portal-capture")]
-        if self.session_kind == LinuxSessionKind::Wayland && self.has_wayland {
+        if self.is_wayland() {
             return LinuxCaptureBackend::WaylandPortal;
         }
 
-        match (self.has_x11, self.has_wayland, self.session_kind) {
-            (true, false, _) => LinuxCaptureBackend::X11Native,
-            (true, true, _) => LinuxCaptureBackend::XWayland,
-            (false, true, LinuxSessionKind::Wayland) => LinuxCaptureBackend::WaylandPortal,
-            (false, true, _) => LinuxCaptureBackend::WaylandPortal,
-            _ => LinuxCaptureBackend::Unavailable,
+        match (self.has_x11, self.is_wayland()) {
+            (true, false) => LinuxCaptureBackend::X11Native,
+            (true, true) => LinuxCaptureBackend::XWayland,
+            (false, true) => LinuxCaptureBackend::WaylandPortal,
+            (false, false) => LinuxCaptureBackend::Unavailable,
         }
     }
 
@@ -113,9 +113,23 @@ impl LinuxSessionInfo {
                 ),
                 ("backend", self.capture_backend().as_str()),
                 ("display", if self.has_x11 { "yes" } else { "no" }),
-                ("wayland", if self.has_wayland { "yes" } else { "no" }),
+                ("wayland", if self.is_wayland() { "yes" } else { "no" }),
             ],
         );
+    }
+}
+
+/// The session `XDG_SESSION_TYPE` names, given whether `DISPLAY` and
+/// `WAYLAND_DISPLAY` are set. An X11 session stays one with a Wayland
+/// compositor running inside it, unless there is no X server to use.
+fn session_kind(session_type: &str, x11: bool, wayland: bool) -> LinuxSessionKind {
+    let names_x11 = session_type.eq_ignore_ascii_case("x11");
+    if session_type.eq_ignore_ascii_case("wayland") || (wayland && !(names_x11 && x11)) {
+        LinuxSessionKind::Wayland
+    } else if names_x11 || x11 {
+        LinuxSessionKind::X11
+    } else {
+        LinuxSessionKind::Unknown
     }
 }
 
@@ -161,6 +175,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_session_type_decides_and_the_displays_only_fill_in() {
+        use LinuxSessionKind::{Unknown, Wayland, X11};
+        for (session_type, x11, wayland, kind) in [
+            ("x11", true, false, X11),
+            ("x11", true, true, X11),
+            ("X11", true, true, X11),
+            ("x11", false, false, X11),
+            ("x11", false, true, Wayland),
+            ("wayland", true, true, Wayland),
+            ("wayland", true, false, Wayland),
+            ("wayland", false, false, Wayland),
+            ("tty", true, true, Wayland),
+            ("", false, true, Wayland),
+            ("", true, false, X11),
+            ("", false, false, Unknown),
+        ] {
+            assert_eq!(
+                session_kind(session_type, x11, wayland),
+                kind,
+                "{session_type:?}, DISPLAY {x11}, WAYLAND_DISPLAY {wayland}"
+            );
+        }
+    }
+
+    #[test]
     fn capture_backend_x11_native() {
         let info = LinuxSessionInfo {
             session_kind: LinuxSessionKind::X11,
@@ -169,7 +208,6 @@ mod tests {
             display: Some(":0".into()),
             wayland_display: None,
             has_x11: true,
-            has_wayland: false,
         };
         assert_eq!(info.capture_backend(), LinuxCaptureBackend::X11Native);
         assert!(!info.shared_capturer_open_may_block());
@@ -184,7 +222,6 @@ mod tests {
             display: None,
             wayland_display: Some("wayland-0".into()),
             has_x11: false,
-            has_wayland: true,
         };
         assert_eq!(info.capture_backend(), LinuxCaptureBackend::WaylandPortal);
         assert!(info.shared_capturer_open_may_block());
@@ -199,7 +236,6 @@ mod tests {
             display: Some(":0".into()),
             wayland_display: Some("wayland-0".into()),
             has_x11: true,
-            has_wayland: true,
         };
         #[cfg(feature = "portal-capture")]
         assert_eq!(info.capture_backend(), LinuxCaptureBackend::WaylandPortal);

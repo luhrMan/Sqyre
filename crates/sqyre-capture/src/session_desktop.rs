@@ -43,5 +43,3 @@ pub fn cosmic_desktop_session() -> bool {
 pub const APP_NAME: &str = "Sqyre";
 /// Lowercase process/app-id name (`sqyre` binary, Wayland app_id, config dir).
 pub const APP_ID: &str = "sqyre";
-/// Per-user data directory name under the home directory.
-pub const APP_DIR_NAME: &str = ".sqyre";

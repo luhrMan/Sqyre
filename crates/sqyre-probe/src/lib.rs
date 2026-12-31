@@ -219,6 +219,14 @@ pub fn default_required_caps() -> Vec<Capability> {
     ]
 }
 
+/// Use the portal token the app saved, so that a screen it may already share
+/// is not asked for again. For a probe outside the app, which sets its own.
+pub fn use_app_portal_token() -> Result<(), sqyre_persist::PersistError> {
+    let data_dir = sqyre_persist::Home::from_env()?.data_dir()?;
+    sqyre_capture::set_portal_token_file(data_dir.portal_token_file());
+    Ok(())
+}
+
 /// Run all capability probes once and return a structured report.
 pub fn run_probe(opts: &ProbeOptions) -> ProbeReport {
     let started = Instant::now();

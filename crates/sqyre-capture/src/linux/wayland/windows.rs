@@ -134,21 +134,21 @@ pub(crate) fn toplevel_focus_available() -> Result<(), CaptureError> {
 }
 
 fn wayland_list() -> Result<Vec<WindowInfo>, CaptureError> {
-    if !crate::linux::LinuxSessionInfo::detect().has_wayland {
+    if !crate::linux::LinuxSessionInfo::detect().is_wayland() {
         return Ok(Vec::new());
     }
     foreign_toplevel::list_windows()
 }
 
 fn atspi_list() -> Result<Vec<WindowInfo>, CaptureError> {
-    if !crate::linux::LinuxSessionInfo::detect().has_wayland {
+    if !crate::linux::LinuxSessionInfo::detect().is_wayland() {
         return Ok(Vec::new());
     }
     atspi_windows::list_windows()
 }
 
 fn wayland_clients_list() -> Result<Vec<WindowInfo>, CaptureError> {
-    if !crate::linux::LinuxSessionInfo::detect().has_wayland {
+    if !crate::linux::LinuxSessionInfo::detect().is_wayland() {
         return Ok(Vec::new());
     }
     clients::list_windows()

@@ -8,6 +8,7 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 
 - The hook runs from when Sqyre opens until it quits, so macro hotkeys, the panic key and every recorder work without anything else being used first. If it cannot start or it stops early, the status bar says hotkeys and key recording are off, and why.
 - On Wayland, unplugging a keyboard or mouse lets go of what was held on it, and the others go on. When none is left the hook has stopped.
+- On Linux, hotkeys, capture, input, marks and overlay buttons all take the session for the same thing, X11 or Wayland. A session that says it is X11 is X11, also with a Wayland desktop running inside it.
 - Every hook backend (X11 listen, Wayland evdev watch, Windows LL hook) only turns its native events into Sqyre keys and buttons; one router decides what they do.
 - Esc goes to the first taker: macro recording, then screen-click recording, then the failsafe chord (Esc+Ctrl+Alt+Shift, either side of each modifier), then the panic key.
 - When a Pause waits on a lone Esc, Esc resumes it and does not stop the run. That is decided before the wait sees the key.
@@ -31,6 +32,9 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
   `Test: crates/sqyre-hotkeys/src/linux_evdev.rs::an_unplugged_keyboard_lets_go_of_its_keys_and_the_others_go_on`
 - the one where the only input device is unplugged → the hook ends and says so  
   `Test: crates/sqyre-hotkeys/src/linux_evdev.rs::a_watch_whose_last_device_goes_says_so`
+- the one where the session says it is X11 and a Wayland display is set too → the hook watches X11, as with none set  
+  `Test: crates/sqyre-probe/tests/hotkeys_without_display.rs::an_x11_session_with_a_wayland_display_set_watches_x11`  
+  `Test: crates/sqyre-capture/src/linux/session.rs::the_session_type_decides_and_the_displays_only_fill_in`
 - the one where Wheat's switch is pressed in the macro list, then Farm's, then Farm's again → only Farm/Wheat's macro is armed, then everything in Farm (and still after Sqyre reopens), then every macro  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_groups_hotkey_switch_arms_it_alone_and_is_saved`  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::hotkey_tags_arm_only_their_macros_and_none_arms_all`

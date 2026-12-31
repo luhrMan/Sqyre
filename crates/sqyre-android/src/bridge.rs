@@ -18,7 +18,9 @@ use jni::strings::JNIStr;
 use jni::sys::{jboolean, jint};
 use jni::{jni_sig, jni_str, Env, EnvUnowned, JValue, JavaVM, Outcome};
 use parking_lot::Mutex;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use sqyre_domain::LogType;
+use sqyre_ports::catch_ffi;
+use sqyre_ports::diag::note;
 use std::sync::OnceLock;
 use std::time::Instant;
 
@@ -54,7 +56,7 @@ fn with_bridge<R>(
 }
 
 /// Flatten a [`with_env`] outcome: jni errors become `AndroidError`, panics are
-/// re-raised so `guard` can log them instead of unwinding into the JVM.
+/// re-raised so [`catch_ffi`] can log them instead of unwinding into the JVM.
 fn run_native<R>(
     env: &mut EnvUnowned<'_>,
     f: impl FnOnce(&mut Env) -> Result<R, AndroidError>,
@@ -395,11 +397,14 @@ pub fn display_size() -> Result<(i32, i32), AndroidError> {
 
 /// Natives must not unwind into the JVM.
 fn guard(what: &str, f: impl FnOnce() -> Result<(), AndroidError>) {
-    match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => eprintln!("sqyre-android: {what}: {e}"),
-        Err(_) => eprintln!("sqyre-android: {what}: panicked"),
-    }
+    catch_ffi(what, (), || {
+        if let Err(e) = f() {
+            note(
+                LogType::Application.failed(),
+                &format!("android: {what}: {e}"),
+            );
+        }
+    });
 }
 
 #[no_mangle]

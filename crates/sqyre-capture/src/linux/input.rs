@@ -8,7 +8,7 @@ use std::sync::Arc;
 pub fn linux_input() -> LinuxInput {
     let xtest = Arc::new(super::x11::input::XTestInput);
     #[cfg(feature = "portal-capture")]
-    if super::LinuxSessionInfo::detect().session_kind == crate::LinuxSessionKind::Wayland {
+    if super::LinuxSessionInfo::detect().is_wayland() {
         return LinuxInput::Portal {
             portal: Arc::new(super::wayland::PortalEisInput),
             xwayland: xtest,

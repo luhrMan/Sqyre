@@ -22,6 +22,15 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - Searching the settings no longer opens the right panel and pulls the list away while you type.
 
+### Wayland
+
+- What you agreed to share is remembered in your data folder, also when you have moved it. If you have, your desktop asks once more.
+- An X11 session with a Wayland desktop running inside it is treated as X11 throughout, hotkeys and overlay buttons included.
+
+### Android
+
+- Failures in calls from the Android shell are written to the diagnostic log file.
+
 ## 3.1
 
 ### Window and layout

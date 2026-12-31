@@ -19,7 +19,7 @@ pub(super) fn grant_screencast_streams(
 /// Portal Start succeeded this process, or a restore token is on disk from a prior grant.
 pub fn portal_screencast_granted() -> bool {
     SCREENCAST_SESSION_GRANTED.load(Ordering::SeqCst)
-        || super::tokens::read_restore_token_at(&super::tokens::restore_token_path()).is_some()
+        || super::tokens::stored_restore_token().is_some()
 }
 
 /// Remote Desktop devices were granted on the live combined portal session.
@@ -31,7 +31,7 @@ pub fn portal_remote_desktop_granted() -> bool {
 pub fn request_portal_screencast_picker() {
     FORCE_SCREENCAST_PICKER.store(true, Ordering::SeqCst);
     forget_live_portal_grant();
-    super::tokens::clear_restore_tokens();
+    super::tokens::store_restore_token(None);
     crate::linux::reset_shared_capturer();
     cap_log(LogType::DesktopPortal, "PORTAL", "picker", "requested");
     let _ = thread::Builder::new()
@@ -52,16 +52,16 @@ pub fn request_portal_screencast_picker() {
 ///
 /// Unlike [`request_portal_screencast_picker`], this does not reopen capture.
 pub fn revoke_portal_grants() {
-    let mut tokens = super::tokens::restore_tokens_on_disk();
+    let mut tokens = Vec::from_iter(super::tokens::stored_restore_token());
     forget_live_portal_grant();
-    super::tokens::clear_restore_tokens();
+    super::tokens::store_restore_token(None);
     crate::linux::reset_shared_capturer();
     // An in-flight `open()` may rewrite a token after the first clear; pick it up.
     forget_live_portal_grant();
-    tokens.extend(super::tokens::restore_tokens_on_disk());
+    tokens.extend(super::tokens::stored_restore_token());
     tokens.sort();
     tokens.dedup();
-    super::tokens::clear_restore_tokens();
+    super::tokens::store_restore_token(None);
     super::tokens::wipe_portal_permission_store(&tokens);
     forget_live_portal_grant();
     cap_log(
