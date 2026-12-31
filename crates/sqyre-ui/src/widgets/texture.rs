@@ -194,6 +194,23 @@ impl TextureStore {
         Some(self.get_or_load(ctx, key, name, egui::TextureOptions::LINEAR, || image))
     }
 
+    /// The texture of a row's `icon`, when its pixels fit its size or its
+    /// bytes decode.
+    pub(crate) fn icon(
+        &mut self,
+        ctx: &egui::Context,
+        icon: crate::IconView<'_>,
+    ) -> Option<egui::TextureId> {
+        match icon {
+            crate::IconView::Rgba(icon) => {
+                let (width, height) = (icon.width, icon.height);
+                let tex = self.rgba(ctx, "row-icon", width, height, &icon.rgba);
+                tex.map(|tex| tex.id())
+            }
+            crate::IconView::Bytes(bytes) => self.saved_icon(ctx, bytes),
+        }
+    }
+
     /// A program's or an item's saved icon, when its `bytes` decode.
     pub(crate) fn saved_icon(
         &mut self,

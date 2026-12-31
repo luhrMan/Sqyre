@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use sqyre_domain::ProgramMeta;
 use sqyre_persist::{Op, PngImage};
-use sqyre_ports::{FocusError, ProcessIcon, WindowBinding, WindowInfo};
-use sqyre_ui::{JobId, ProcessIconView, WindowPickerRow, WindowPickerView};
+use sqyre_ports::{FocusError, RgbaIcon, WindowBinding, WindowInfo};
+use sqyre_ui::{IconView, JobId, WindowPickerRow, WindowPickerView};
 
 use super::ProgramId;
 use crate::core::{Core, LibraryData, Platform};
@@ -23,7 +23,7 @@ pub(super) struct RunningProgram {
     picker: Option<WindowPicker>,
     /// The icon of the last listed or picked window, with the binding it
     /// is of.
-    window: Option<(WindowBinding, Option<ProcessIcon>)>,
+    window: Option<(WindowBinding, Option<RgbaIcon>)>,
     /// What leads the row, for the draft's binding.
     icon: Option<ProgramIcon>,
 }
@@ -46,20 +46,20 @@ struct WindowPicker {
 /// the OS icon a listed or picked window carried, or the saved
 /// process icon's bytes.
 enum ProgramIcon {
-    Window(ProcessIcon),
+    Window(RgbaIcon),
     Saved(Arc<[u8]>),
 }
 
 /// The row's parts as the page shows them.
 pub(crate) struct Shown<'a> {
-    pub(crate) icon: Option<ProcessIconView<'a>>,
+    pub(crate) icon: Option<IconView<'a>>,
     pub(crate) picker: Option<WindowPickerView<'a>>,
 }
 
 /// A process icon's RGBA encoded as PNG, the bytes a program
 /// save carries into its icon file; `None` when the pixels do
 /// not fit the size or will not encode.
-fn process_icon_png(icon: &ProcessIcon) -> Option<Arc<[u8]>> {
+fn process_icon_png(icon: &RgbaIcon) -> Option<Arc<[u8]>> {
     let img = image::RgbaImage::from_raw(icon.width, icon.height, icon.rgba.clone())?;
     let mut out = Vec::new();
     {
@@ -263,8 +263,8 @@ impl RunningProgram {
     pub(super) fn view(&self) -> Shown<'_> {
         Shown {
             icon: self.icon.as_ref().map(|icon| match icon {
-                ProgramIcon::Window(icon) => ProcessIconView::Rgba(icon),
-                ProgramIcon::Saved(bytes) => ProcessIconView::Bytes(bytes),
+                ProgramIcon::Window(icon) => IconView::Rgba(icon),
+                ProgramIcon::Saved(bytes) => IconView::Bytes(bytes),
             }),
             picker: self.picker.as_ref().map(|picker| WindowPickerView {
                 rows: &picker.rows,

@@ -812,6 +812,18 @@ pub(super) fn paint_point(
     }
 }
 
+/// Mark `point` on a picture too small for its ring: a dot.
+pub(super) fn paint_dot(
+    painter: &egui::Painter,
+    theme: &Theme,
+    map: &CanvasMap,
+    point: (i32, i32),
+) {
+    let centre = map.to_canvas(point.0, point.1);
+    let fill = to_egui_color(theme.palette().accent);
+    Pen::new(painter).circle_filled(centre, Points::from(Marker::PointDot), fill);
+}
+
 fn point_canvas(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,

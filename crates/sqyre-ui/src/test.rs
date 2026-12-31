@@ -4322,8 +4322,7 @@ pub(crate) mod tests {
                 "Farm",
                 false,
                 sqyre_domain::EntityKind::Macro,
-                &[],
-                None,
+                crate::RowPicture::default(),
             );
             if outcome.clicked {
                 cx.intent(Intent::Select(path));
@@ -5057,12 +5056,48 @@ pub(crate) mod tests {
         }
     }
 
+    /// Game's point Spot and its search areas Zone and Shot, Shot with a
+    /// saved image, on a 1920×1080 monitor.
+    fn place_geometries() -> crate::CoordGeometries {
+        use sqyre_domain::{kind, EntityName, MonitorSlot};
+        let mut geometries = crate::CoordGeometries::new();
+        let program = EntityName::<kind::Program>::new("Game");
+        let monitor_size = (1920, 1080);
+        geometries.insert_point(
+            &program,
+            &EntityName::<kind::Point>::new("Spot"),
+            crate::PointGeometry {
+                on: crate::RecordedOn {
+                    monitor: MonitorSlot::FIRST,
+                    monitor_size,
+                    scale: 1.0,
+                },
+                point: (1000, 500),
+            },
+        );
+        for (name, image) in [("Zone", None), ("Shot", Some(&ONE_PIXEL_PNG[..]))] {
+            geometries.insert_area(
+                &program,
+                &EntityName::<kind::SearchArea>::new(name),
+                crate::AreaGeometry {
+                    on: crate::RecordedOn {
+                        monitor: MonitorSlot::FIRST,
+                        monitor_size,
+                        scale: 1.0,
+                    },
+                    rect: (800, 400, 1200, 600),
+                    grid: (2, 4),
+                    image: image.map(std::sync::Arc::from),
+                },
+            );
+        }
+        geometries
+    }
+
     /// Game's point Spot, its search area Zone, its pictured area Shot and
     /// some of Zone's cells, on a 1920×1080 monitor.
     fn places_harness() -> Harness<TestApp<PlacesRoot>> {
-        use sqyre_domain::{
-            kind, ActionKind, ActionType, CoordRef, EntityName, MonitorSlot, ProgramEntityKind,
-        };
+        use sqyre_domain::{ActionKind, ActionType, CoordRef, ProgramEntityKind};
         let (area, point) = (ProgramEntityKind::SearchArea, ProgramEntityKind::Point);
         let named = |kind, wire: &str| {
             crate::RefOption::new(wire, wire).with_place(crate::PlaceRef::parse(kind, wire))
@@ -5104,37 +5139,7 @@ pub(crate) mod tests {
             rows,
             action,
         });
-        let mut geometries = crate::CoordGeometries::new();
-        let program = EntityName::<kind::Program>::new("Game");
-        let monitor_size = (1920, 1080);
-        geometries.insert_point(
-            &program,
-            &EntityName::<kind::Point>::new("Spot"),
-            crate::PointGeometry {
-                on: crate::RecordedOn {
-                    monitor: MonitorSlot::FIRST,
-                    monitor_size,
-                    scale: 1.0,
-                },
-                point: (1000, 500),
-            },
-        );
-        for (name, image) in [("Zone", None), ("Shot", Some(&ONE_PIXEL_PNG[..]))] {
-            geometries.insert_area(
-                &program,
-                &EntityName::<kind::SearchArea>::new(name),
-                crate::AreaGeometry {
-                    on: crate::RecordedOn {
-                        monitor: MonitorSlot::FIRST,
-                        monitor_size,
-                        scale: 1.0,
-                    },
-                    rect: (800, 400, 1200, 600),
-                    grid: (2, 4),
-                    image: image.map(std::sync::Arc::from),
-                },
-            );
-        }
+        let geometries = place_geometries();
         app.cx.set_library(crate::view::LibraryCx {
             geometries,
             ..Default::default()
@@ -5142,6 +5147,63 @@ pub(crate) mod tests {
         let mut harness = Harness::with_size(app, [900.0, 800.0]);
         harness.run_steps(2);
         harness
+    }
+
+    /// Rows of the places in [`place_geometries`], and of one not known.
+    struct PlaceRowsRoot;
+
+    impl View for PlaceRowsRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use sqyre_domain::{EntityKind, ProgramEntityKind};
+            let rows = [
+                (ProgramEntityKind::Point, "Game~Spot", "Spot"),
+                (ProgramEntityKind::SearchArea, "Game~Zone", "Zone"),
+                (ProgramEntityKind::SearchArea, "Game~Gone", "Gone"),
+            ];
+            for (kind, wire, label) in rows {
+                let place = crate::PlaceRef::parse(kind, wire);
+                let picture = crate::RowPicture {
+                    place: place.as_ref(),
+                    ..Default::default()
+                };
+                let path = Path::root().child(crate::Segment::Field(label));
+                cx.menu_row(&path, label, false, EntityKind::Of(kind), picture);
+            }
+        }
+    }
+
+    /// A point's or a search area's row leads with a small picture of its
+    /// monitor with the place marked, an area boxed; a place that is not
+    /// known leads with nothing (lists.md).
+    #[test]
+    fn a_places_row_leads_with_a_picture_of_it() {
+        let mut app = TestApp::new(PlaceRowsRoot);
+        app.cx.set_library(crate::view::LibraryCx {
+            geometries: place_geometries(),
+            ..Default::default()
+        });
+        let mut harness = Harness::with_size(app, [900.0, 800.0]);
+        harness.run_steps(2);
+        let width = |label: &str| {
+            let rect = harness.label_rect(label).expect("the row shows");
+            rect[2] - rect[0]
+        };
+        let side = sqyre_theme::Size::Icon.points();
+        assert!(
+            width("Spot") > width("Gone") + side / 2.0,
+            "the point's picture"
+        );
+        assert!(
+            width("Zone") > width("Gone") + side / 2.0,
+            "the area's picture"
+        );
+        let boxes = accent_outlines(&harness);
+        assert_eq!(boxes.len(), 1, "the area boxed: {boxes:?}");
+        let zone = harness.label_rect("Zone").expect("the row shows");
+        let zone =
+            egui::Rect::from_min_max(egui::pos2(zone[0], zone[1]), egui::pos2(zone[2], zone[3]));
+        assert!(zone.contains_rect(boxes[0].rect), "inside Zone's row");
+        harness.audit_shot("place-rows");
     }
 
     /// How many boxes the tooltip draws in the accent colour when its

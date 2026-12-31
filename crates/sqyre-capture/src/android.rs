@@ -7,7 +7,7 @@
 use crate::AutomationError;
 use crate::RgbCapture;
 use crate::{
-    crop_packed_rgba, crop_packed_rgba_to_rgb, CaptureError, NotReady, ProcessIcon, WindowInfo,
+    crop_packed_rgba, crop_packed_rgba_to_rgb, CaptureError, NotReady, RgbaIcon, WindowInfo,
     PROCESS_ICON_TARGET_PX,
 };
 use image::RgbaImage;
@@ -298,13 +298,13 @@ pub fn list_open_windows() -> Result<Vec<WindowInfo>, CaptureError> {
 }
 
 /// Launcher icon for the app package bound as `process_path`.
-pub fn process_icon(process_path: &str) -> Option<ProcessIcon> {
+pub fn process_icon(process_path: &str) -> Option<RgbaIcon> {
     let package = process_path.trim();
     if package.is_empty() {
         return None;
     }
     match bridge::app_icon(package, PROCESS_ICON_TARGET_PX) {
-        Ok(icon) => icon.map(|i| ProcessIcon {
+        Ok(icon) => icon.map(|i| RgbaIcon {
             width: i.side,
             height: i.side,
             rgba: i.rgba,

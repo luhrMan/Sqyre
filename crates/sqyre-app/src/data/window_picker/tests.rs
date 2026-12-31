@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use sqyre_domain::NameKey;
-use sqyre_ports::{FocusError, ProcessIcon};
+use sqyre_ports::{FocusError, RgbaIcon};
 
 use crate::data::draft::DataDraft;
 use crate::data::window_picker::ProgramIcon;
@@ -145,7 +145,7 @@ fn window_picker_filter_matches_case_folding_subsequence() {
 #[test]
 fn window_picker_pick_sets_the_draft_binding() {
     use sqyre_ports::test_support::window;
-    let icon = ProcessIcon {
+    let icon = RgbaIcon {
         width: 2,
         height: 2,
         rgba: [255, 0, 0, 255].repeat(4),
@@ -192,7 +192,7 @@ fn window_picker_pick_sets_the_draft_binding() {
 fn saving_a_picked_binding_saves_the_program_icon() {
     use sqyre_ports::test_support::window;
     use sqyre_ui::ViewCx as _;
-    let icon = ProcessIcon {
+    let icon = RgbaIcon {
         width: 2,
         height: 2,
         rgba: [255, 0, 0, 255].repeat(4),
@@ -274,7 +274,7 @@ fn saving_a_binding_with_no_icon_drops_the_stale_program_icon() {
 #[test]
 fn window_picker_rows_carry_the_window_icon() {
     use sqyre_ports::test_support::window;
-    let icon = ProcessIcon {
+    let icon = RgbaIcon {
         width: 1,
         height: 1,
         rgba: vec![0, 255, 0, 255],

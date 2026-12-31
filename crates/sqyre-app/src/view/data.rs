@@ -6,9 +6,9 @@ use sqyre_domain::{
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, ImageKind, ImageView,
+    glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageKind, ImageView,
     ImageViewState, Intent, MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark,
-    ProcessIconView, RefOption, Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, View,
+    RefOption, RowPicture, Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, View,
     WindowPickerView,
 };
 
@@ -294,6 +294,8 @@ pub struct DataEntityRow {
     pub problem: Option<ProblemMark>,
     /// The point or search area it is, for its tooltip.
     pub place: Option<PlaceRef>,
+    /// What it leads with: an overlay button's face.
+    pub icon: Option<sqyre_ports::RgbaIcon>,
 }
 
 /// The Data Editor page: program list left, the selected program's
@@ -540,8 +542,11 @@ impl View for DataCenterView<'_> {
                     &row.label,
                     is_selected,
                     kind,
-                    &images_of(row),
-                    row.place.as_ref(),
+                    RowPicture {
+                        icon: row.icon.as_ref().map(IconView::Rgba),
+                        images: &images_of(row),
+                        place: row.place.as_ref(),
+                    },
                 )
             });
             if outcome.clicked {
@@ -625,7 +630,7 @@ pub struct ProgramFormView<'a> {
     pub dirty: bool,
     /// The row's leading icon: the loaded process icon when one
     /// stands for the draft binding, else the window glyph.
-    pub icon: Option<ProcessIconView<'a>>,
+    pub icon: Option<IconView<'a>>,
     /// The window picker, while it stands open over the row.
     pub picker: Option<WindowPickerView<'a>>,
 }

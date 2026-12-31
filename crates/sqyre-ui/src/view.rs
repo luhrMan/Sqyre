@@ -352,12 +352,11 @@ impl RefOption {
     }
 }
 
-/// A running program's loaded process icon, as the row paints it:
-/// the OS icon a listed window carried (raw RGBA), or the saved
-/// process icon's PNG bytes. `None` at the row is the window glyph.
+/// An icon a row leads with: raw RGBA (an OS window's icon, an overlay
+/// button's face) or saved image bytes (a program's or process's PNG).
 #[derive(Clone, Copy, Debug)]
-pub enum ProcessIconView<'a> {
-    Rgba(&'a sqyre_ports::ProcessIcon),
+pub enum IconView<'a> {
+    Rgba(&'a sqyre_ports::RgbaIcon),
     Bytes(&'a [u8]),
 }
 
@@ -373,7 +372,7 @@ pub struct WindowPickerRow {
     pub words: [String; 3],
     /// The window's OS icon, when it carried one: painted beside
     /// its label like a program's saved icon beside its name.
-    pub icon: Option<sqyre_ports::ProcessIcon>,
+    pub icon: Option<sqyre_ports::RgbaIcon>,
 }
 
 /// The window picker's content while it shows: the windows in
@@ -425,12 +424,10 @@ fn window_options(
     };
     let current = |row: &&WindowPickerRow| row.current;
     let picked = widgets::searched_rows(ui, theme, &of, find, current, |ui, row, current| {
-        let icon = row.icon.as_ref().and_then(|icon| {
-            let (width, height) = (icon.width, icon.height);
-            textures.rgba(ui.ctx(), "process-icon", width, height, &icon.rgba)
-        });
-        let icon = icon.map(|icon| icon.id());
-        widgets::list::list_row_icon_response(ui, &row.label, current, icon, None)
+        let icon = row.icon.as_ref().map(IconView::Rgba);
+        let icon = icon.and_then(|icon| textures.icon(ui.ctx(), icon));
+        let lead = icon.map(widgets::list::RowLead::Texture);
+        widgets::list::list_row_icon_response(ui, &row.label, current, lead, None)
     });
     if picker.loading {
         widgets::spinner::loading_row(ui, textures, theme, "Loading windows…");
@@ -1873,20 +1870,16 @@ impl<'a> ShowCx<'a> {
     /// One selectable row with its row menu (the commands its kind
     /// allows there, built by the renderer): a secondary click or
     /// Shift+F10 on the focused row opens it; a pick emits
-    /// `Run(path, command)`. Its tooltip pictures its `place`, or else
-    /// shows its saved `images`.
+    /// `Run(path, command)`. It shows what `picture` holds.
     pub fn menu_row(
         &mut self,
         path: &Path,
         label: &str,
         selected: bool,
         kind: EntityKind,
-        images: &[std::sync::Arc<[u8]>],
-        place: Option<&crate::PlaceRef>,
+        picture: RowPicture<'_>,
     ) -> RowOutcome {
-        self.menu_row_of(path, kind, images, place, |ui| {
-            widgets::list::list_row_response(ui, label, selected)
-        })
+        self.picture_row(path, label, selected, kind, picture, None)
     }
 
     /// The [`Self::menu_row`] of a program: led by its saved `icon`
@@ -1900,29 +1893,47 @@ impl<'a> ShowCx<'a> {
         icon: Option<&std::sync::Arc<[u8]>>,
         count: Option<usize>,
     ) -> RowOutcome {
-        let images = icon.map_or(&[][..], std::slice::from_ref);
-        let (ui, rest) = self.split();
-        let tex = icon.and_then(|bytes| rest.textures.saved_icon(ui.ctx(), bytes));
-        self.menu_row_of(path, EntityKind::Program, images, None, |ui| {
-            widgets::list::list_row_icon_response(ui, label, selected, tex, count)
-        })
+        let picture = RowPicture {
+            icon: icon.map(|bytes| IconView::Bytes(bytes)),
+            images: icon.map_or(&[][..], std::slice::from_ref),
+            place: None,
+        };
+        self.picture_row(path, label, selected, EntityKind::Program, picture, count)
     }
 
-    /// The `row` painted with its kind's menu and the tooltip of its
-    /// `place` or `images`.
-    fn menu_row_of(
+    /// A menu row led by its `picture`'s icon, else by a small picture of
+    /// its place (`lists.md`), with the tooltip of its place or images.
+    fn picture_row(
         &mut self,
         path: &Path,
+        label: &str,
+        selected: bool,
         kind: EntityKind,
-        images: &[std::sync::Arc<[u8]>],
-        place: Option<&crate::PlaceRef>,
-        row: impl FnOnce(&mut egui::Ui) -> egui::Response,
+        picture: RowPicture<'_>,
+        count: Option<usize>,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
         let (ui, mut rest) = self.split();
-        let row = row(ui);
-        if !widgets::place_tip::place_tip(ui, &mut rest, &row, place) {
+        let tex = picture
+            .icon
+            .and_then(|icon| rest.textures.icon(ui.ctx(), icon));
+        let place_icon = match tex {
+            Some(_) => None,
+            None => picture
+                .place
+                .and_then(|place| widgets::place_tip::PlaceIcon::of(rest.cx, place)),
+        };
+        let lead = match (tex, &place_icon) {
+            (Some(tex), _) => Some(widgets::list::RowLead::Texture(tex)),
+            (None, Some(icon)) => Some(widgets::list::RowLead::Painted(Box::new(
+                |ui: &egui::Ui, rect: egui::Rect| icon.paint(ui, &mut rest, rect),
+            ))),
+            (None, None) => None,
+        };
+        let row = widgets::list::list_row_icon_response(ui, label, selected, lead, count);
+        if !widgets::place_tip::place_tip(ui, &mut rest, &row, picture.place) {
             let of = crate::ImageKind::of(kind);
+            let images = picture.images;
             widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images, of);
         }
         let outcome = widgets::list::with_row_menu(ui, rest.theme, path, &row, &items);
@@ -2490,7 +2501,7 @@ impl<'a> ShowCx<'a> {
         row_path: &Path,
         process_path: &str,
         window_title: &str,
-        icon: Option<ProcessIconView<'_>>,
+        icon: Option<IconView<'_>>,
         picker: Option<&WindowPickerView<'_>>,
     ) -> RunningProgramOutcome {
         let problem = self.field_problem(row_path);
@@ -2504,23 +2515,11 @@ impl<'a> ShowCx<'a> {
             title.to_string()
         };
         let (ui, rest) = self.split();
-        let tex = match icon {
-            Some(ProcessIconView::Rgba(icon)) => rest.textures.rgba(
-                ui.ctx(),
-                "process-icon",
-                icon.width,
-                icon.height,
-                &icon.rgba,
-            ),
-            Some(ProcessIconView::Bytes(bytes)) => {
-                rest.textures.bytes(ui.ctx(), "process-icon", bytes)
-            }
-            None => None,
-        };
+        let tex = icon.and_then(|icon| rest.textures.icon(ui.ctx(), icon));
         let mut outcome = RunningProgramOutcome::default();
         let anchor = crate::layout::centred_row(ui, |ui| {
             let icon = match tex {
-                Some(tex) => widgets::RowIcon::Texture(tex.id()),
+                Some(tex) => widgets::RowIcon::Texture(tex),
                 None => glyph::APP_WINDOW.into(),
             };
             let anchor = widgets::icon_response(ui, icon, "Pick window");
@@ -2878,6 +2877,16 @@ pub struct LogFindOutcome {
     pub clicked: bool,
     /// The row is hovered (outline it on the desktop).
     pub hovered: bool,
+}
+
+/// What a [`ShowCx::menu_row`] shows besides its label: the `icon` it
+/// leads with, else a small picture of its `place`, and in its tooltip its
+/// `place` pictured, or else its saved `images`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RowPicture<'a> {
+    pub icon: Option<IconView<'a>>,
+    pub images: &'a [std::sync::Arc<[u8]>],
+    pub place: Option<&'a crate::PlaceRef>,
 }
 
 /// What a menu row did this frame.

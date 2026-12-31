@@ -72,5 +72,5 @@ pub use updates::{Release, Updates};
 pub use wait::{
     ChordWait, ContinueWaiter, PromptError, PromptOutcome, RunPrompt, WaitError, WaitOutcome,
 };
-pub use window::{FocusError, ProcessIcon, WindowFocuser, WindowInfo};
+pub use window::{FocusError, RgbaIcon, WindowFocuser, WindowInfo};
 pub use window_binding::{focus, WindowBinding};

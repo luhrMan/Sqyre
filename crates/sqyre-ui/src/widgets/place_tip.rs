@@ -5,8 +5,8 @@
 use sqyre_domain::{kind, AreaTarget, CellSelection, CoordRef, PointTarget, ProgramEntityKind};
 
 use super::coord::{
-    close_up, look_at, marker_shows, paint_area, paint_close_up, paint_point, size_of, AreaDrawn,
-    Edges, MonitorLook, PointGeometry, RecordedOn,
+    close_up, look_at, marker_shows, paint_area, paint_close_up, paint_dot, paint_point, size_of,
+    AreaDrawn, Edges, MonitorLook, PointGeometry, RecordedOn,
 };
 use super::drawn::Points;
 use super::image_view::{allocate_fitted, paint_hover_texture, saved_image_row, ImageKind};
@@ -176,6 +176,43 @@ impl Pictured {
         }) = &self.look
         {
             ui.label(error);
+        }
+    }
+}
+
+/// The small picture a row of a point or search area leads with: its whole
+/// monitor, and the place marked on it (`lists.md`).
+pub(crate) struct PlaceIcon(Recorded);
+
+impl PlaceIcon {
+    /// The icon of `place`, when it has a recorded place.
+    pub(crate) fn of(cx: &dyn ViewCx, place: &PlaceRef) -> Option<Self> {
+        place.recorded(cx).map(Self)
+    }
+
+    /// Paint it fitted into `rect`.
+    pub(crate) fn paint(&self, ui: &egui::Ui, rest: &mut Rest<'_>, rect: egui::Rect) {
+        let Recorded { on, mark } = &self.0;
+        let (width, height) = on.monitor_size;
+        let whole = (0, 0, width as i32, height as i32);
+        let (map, painter, _) =
+            paint_close_up(ui, rest.textures, rest.theme, rect, whole, *on, None);
+        match mark {
+            Mark::Point(point) => paint_dot(&painter, rest.theme, &map, *point),
+            Mark::Area {
+                rect, grid, cells, ..
+            } => {
+                // A grid that picks no cells would only blur so small.
+                let grid = if cells.is_some() { *grid } else { (1, 1) };
+                let area = AreaDrawn {
+                    rect: *rect,
+                    grid,
+                    cells: cells.as_ref(),
+                    image: None,
+                    boxed: true,
+                };
+                paint_area(&painter, rest.theme, &map, &area, false);
+            }
         }
     }
 }

@@ -3,7 +3,7 @@
 //! Pure logic only — OS FFI (enumerating windows, reading titles/PIDs/icons) stays in
 //! `linux::x11::focus` / `win::focus`.
 
-use crate::{AutomationError, ProcessIcon};
+use crate::{AutomationError, RgbaIcon};
 
 /// True when two executable paths refer to the same file, ignoring surrounding whitespace.
 /// Compares via [`std::path::Path`] (component-wise, so `/` and `\` match on Windows);
@@ -62,11 +62,11 @@ pub(crate) fn pick_matching_icon<T>(
     process_path: &str,
     window_title: &str,
     mut info: impl FnMut(&T) -> Option<(String, String)>,
-    mut icon: impl FnMut(&T, &str, &str) -> Option<ProcessIcon>,
-) -> Option<ProcessIcon> {
+    mut icon: impl FnMut(&T, &str, &str) -> Option<RgbaIcon>,
+) -> Option<RgbaIcon> {
     let path = process_path.trim();
     let title = window_title.trim();
-    let mut path_fallback: Option<ProcessIcon> = None;
+    let mut path_fallback: Option<RgbaIcon> = None;
     for candidate in candidates {
         let Some((wtitle, wpath)) = info(&candidate) else {
             continue;
@@ -125,8 +125,8 @@ mod tests {
         assert!(!paths_equal("/usr/bin/Foo", "/usr/bin/foo"));
     }
 
-    fn icon(tag: u8) -> ProcessIcon {
-        ProcessIcon {
+    fn icon(tag: u8) -> RgbaIcon {
+        RgbaIcon {
             width: 1,
             height: 1,
             rgba: vec![tag, tag, tag, tag],

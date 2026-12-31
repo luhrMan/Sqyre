@@ -6,10 +6,10 @@ use crate::BackendCause;
 use crate::WindowBinding;
 use thiserror::Error;
 
-/// An icon from an OS window or executable: unmultiplied RGBA, four bytes a
-/// pixel.
+/// An icon as unmultiplied RGBA, four bytes a pixel: an OS window's or
+/// executable's, or an overlay button's painted face.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProcessIcon {
+pub struct RgbaIcon {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
@@ -22,7 +22,7 @@ pub struct WindowInfo {
     pub process_name: String,
     pub process_path: String,
     /// The OS's icon, when it gave one.
-    pub icon: Option<ProcessIcon>,
+    pub icon: Option<RgbaIcon>,
 }
 
 /// A window is the same window with or without its icon.

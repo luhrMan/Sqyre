@@ -1073,6 +1073,19 @@ fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::Butto
     }
 }
 
+/// `button`'s face as the overlay paints it, shrunk to `side` pixels
+/// square: its list row's icon (`lists.md`).
+pub fn button_icon(button: &OverlayButton, side: u32) -> sqyre_ports::RgbaIcon {
+    let size = Bounded::BUTTON_SIZE.clamp(button.size) as f32;
+    let face = button_face(button, 0, 0, side.max(1) as f32 / size);
+    let paint = crate::raster::ButtonPaint::from_face(&face, false, false, 0.0);
+    sqyre_ports::RgbaIcon {
+        width: paint.face.w,
+        height: paint.face.h,
+        rgba: crate::raster::rasterize_straight(&paint),
+    }
+}
+
 /// Stored colour (or its seeded fallback) at its stored alpha, through
 /// the theme's `Color` — the one conversion every face channel takes.
 fn rgba(color: Option<Rgb>, alpha: u8, fallback: Color) -> [u8; 4] {
@@ -1460,5 +1473,26 @@ mod tests {
         assert_eq!(face.border, [0xdc, 0x9d, 0x2e, 255], "seeded gold border");
         assert_eq!(face.icon, [0xf5, 0xe6, 0xc0, 255], "seeded cream icon");
         assert_eq!(face.bg[3], 0, "stored no-background alpha");
+    }
+
+    /// A button's row icon is its whole face at the side asked for: the
+    /// rounded corners left clear, the border ring in its colour.
+    #[test]
+    fn a_button_icon_is_its_face_at_the_side_asked() {
+        let button = OverlayButton {
+            size: 52.0,
+            ..OverlayButton::default()
+        };
+        let icon = button_icon(&button, 26);
+        assert_eq!((icon.width, icon.height), (26, 26));
+        assert_eq!(icon.rgba.len(), 26 * 26 * 4);
+        let pixel = |x: usize, y: usize| &icon.rgba[(y * 26 + x) * 4..][..4];
+        assert_eq!(pixel(0, 0)[3], 0, "a rounded corner is clear");
+        assert_eq!(
+            pixel(0, 13),
+            [0xdc, 0x9d, 0x2e, 255],
+            "the gold border, unpremultiplied"
+        );
+        assert_eq!(pixel(3, 3)[3], 0, "no background inside");
     }
 }

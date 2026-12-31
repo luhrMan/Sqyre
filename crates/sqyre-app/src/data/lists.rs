@@ -9,12 +9,14 @@ use sqyre_domain::{
     ItemTarget, ListSort, Program, ProgramEntityKind, Resolution, TagName, WireEnum,
 };
 use sqyre_persist::UiSettings;
+use sqyre_ports::RgbaIcon;
 use sqyre_ui::{name_matches, Path, Problem, ProblemMark, Segment};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
 use crate::catalog::{place_named, shown_programs, suggestions};
 use crate::core::{Core, MarkedFrom};
+use crate::placement::ui_scale;
 use crate::view::data::{
     program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
 };
@@ -235,11 +237,13 @@ impl Lists {
         let listed = entities_of(program, kind, bucket);
         self.open.entity_names = suggestions(listed.iter().map(|(_, name)| *name));
         let matches = |name: &str| query.trim().is_empty() || name_matches(query, name);
+        let face_side = (sqyre_theme::Size::Icon.points() * ui_scale(core)).round() as u32;
         let row = |entity: DataSelection, name: &str| DataEntityRow {
             path: entity.path(program_id),
             label: name.to_string(),
             problem: None,
             place: place_named(kind, program_name, name),
+            icon: button_face(program, entity, face_side),
         };
         self.open.entities = match kind {
             ProgramEntityKind::Item => {
@@ -359,5 +363,21 @@ impl Lists {
             query: &mut self.entity_queries[at],
             sort,
         }
+    }
+}
+
+/// An overlay button's face at `side` pixels, for its row to lead with
+/// (`lists.md`); none for any other entity.
+fn button_face(program: &Program, entity: DataSelection, side: u32) -> Option<RgbaIcon> {
+    match entity {
+        DataSelection::OverlayButton(id) => {
+            let (_, button) = program.overlay_buttons.by_id(id)?;
+            Some(sqyre_overlay::button_icon(button, side))
+        }
+        DataSelection::Item(_)
+        | DataSelection::Point(_)
+        | DataSelection::SearchArea(_)
+        | DataSelection::Mask(_)
+        | DataSelection::Atlas(_) => None,
     }
 }
