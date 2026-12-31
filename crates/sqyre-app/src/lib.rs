@@ -248,7 +248,7 @@ impl SqyreApp {
         let catalog = Arc::new(LibraryCatalog::new(snapshot.clone(), data_dir.clone()));
         let lookup = Arc::new(LibraryLookup::new(snapshot));
         let mut cx = FrameCx::new(problems.clone());
-        cx.set_panels(settings.ui.left_panel_open, settings.ui.right_panel_open);
+        settings::show_panels(&mut cx, &settings.ui);
         let macros = MacroPage::new(adapters.monitors.monitors().len(), &settings.ui);
         let data = DataPage::new(&settings.ui);
         let tray = adapters.tray.clone();
@@ -520,7 +520,7 @@ impl SqyreApp {
         self.data.refresh(&self.core);
         // The icons are in the reference pickers.
         self.core.offer_library();
-        settings::show_panels(&mut self.core);
+        settings::show_panels(&mut self.core.cx, &self.core.settings.value.ui);
         // The followed selection's variables, and the item icons.
         self.sync_fields();
         // The armed tags pick the hotkeys.
@@ -1194,7 +1194,6 @@ impl App for SqyreApp {
             &mut self.core.library.live_filters,
             &gate,
         );
-        let ui = &self.core.settings.value.ui;
         let undo = if gate.running {
             sqyre_persist::UndoState::default()
         } else {
@@ -1209,8 +1208,6 @@ impl App for SqyreApp {
             }),
             running_macro: run.running_macro,
             undo: undo.clone(),
-            left_open: ui.left_panel_open,
-            right_open: ui.right_panel_open,
             title: TitleView {
                 parts: title_parts,
                 typed: &mut self.title,

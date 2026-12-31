@@ -739,8 +739,11 @@ impl Actions {
     pub(super) fn view(&mut self) -> (&[TreeRow], Vec<TreeNode>, ActionFormView<'_>) {
         let selection = self.selection();
         let dirty = self.is_dirty();
+        let selected = self.selected_row();
+        let row = self.open.rows.iter().find(|row| Some(row.node) == selected);
         let form = ActionFormView {
             action_id: self.selected(),
+            icon: row.map(|row| row.icon.clone()),
             draft: self.open.draft.get_mut(),
             dirty,
         };

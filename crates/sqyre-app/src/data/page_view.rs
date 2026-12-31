@@ -200,7 +200,10 @@ impl DataPage {
                 broken_delete_enabled,
                 confirm_delete: asked(is_on_page),
             },
-            form: DataFormView { body },
+            form: DataFormView {
+                tab: shown.tab,
+                body,
+            },
         }
     }
 }

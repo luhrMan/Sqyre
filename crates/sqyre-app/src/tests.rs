@@ -264,19 +264,18 @@ fn accessible_names_over_the_root_and_macros_page() {
     );
 }
 
-/// The side panels close from the toolbar and their open
+/// The side panels open from their strips and their open
 /// state is saved, nothing else about them (shell.md): the
 /// list and the form leave their panels, widths stay egui's.
 #[test]
 fn side_panels_close_and_their_open_state_is_saved() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     assert!(harness.has_label("Search macros"), "the list panel shows");
-    harness.click_label("Hide left panel");
-    harness.run_steps(2);
+    crate::test_support::hide_left(&mut harness);
     assert!(!harness.has_label("Search macros"), "the left panel closed");
     assert!(!harness.state().core.settings.value.ui.left_panel_open);
     harness.click_label("Show left panel");
@@ -294,8 +293,7 @@ fn side_panels_close_and_their_open_state_is_saved() {
         !harness.label_rects("Tolerance").is_empty(),
         "the action form shows on the right"
     );
-    harness.click_label("Hide right panel");
-    harness.run_steps(2);
+    crate::test_support::hide_right(&mut harness);
     assert!(
         harness.label_rects("Tolerance").is_empty(),
         "the right panel closed"
@@ -323,7 +321,7 @@ fn side_panels_close_and_their_open_state_is_saved() {
 fn a_side_panel_slides_one_over_the_middle() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let ui = &harness.state().core.settings.value.ui;
@@ -387,7 +385,7 @@ fn a_side_panel_slides_one_over_the_middle() {
 fn a_phone_held_upright_slides_one_panel_over_the_middle() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::on_phone(app);
     let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let ui = &harness.state().core.settings.value.ui;
@@ -499,13 +497,13 @@ fn selecting_a_row_opens_the_right_panel_when_it_fills_it() {
     }
 }
 
-/// A double click on a side panel's edge closes it like its toggle,
+/// A double click on a side panel's edge closes it,
 /// saved open state included (shell.md).
 #[test]
 fn a_double_click_on_a_side_panels_edge_closes_it() {
     let (mut app, _dir, _, _) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
-    crate::settings::show_panels(&mut app.core);
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let mut edges = harness.label_rects("Resize panel");
@@ -518,7 +516,7 @@ fn a_double_click_on_a_side_panels_edge_closes_it() {
     harness.double_click_at(middle(left));
     harness.run_steps(4);
     assert!(!harness.has_label("Search macros"), "the left panel closed");
-    assert!(harness.has_label("Show left panel"), "its toggle says so");
+    assert!(harness.has_label("Show left panel"), "its strip says so");
     crate::test_support::show_right(&mut harness);
     harness.run_steps(2);
     let mut edges = harness.label_rects("Resize panel");
@@ -533,12 +531,11 @@ fn a_double_click_on_a_side_panels_edge_closes_it() {
     assert!(!loaded.ui.left_panel_open && !loaded.ui.right_panel_open);
 }
 
-/// The toolbar is two rows: the shield, then the commands with each
-/// panel toggle at its panel's end, the page tabs beside the left
-/// one, and a line inside each toggle, however long the status
-/// line's text is (shell.md).
+/// The toolbar is two rows: the shield, then the commands with the
+/// page tabs at the left end and Undo and Redo at the right end, however
+/// long the status line's text is (shell.md).
 #[test]
-fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
+fn the_page_tabs_and_history_stand_at_the_command_rows_ends() {
     let (app, _dir, _, _) = app_with_macro();
     app.core
         .report
@@ -548,37 +545,16 @@ fn each_panel_toggle_stands_at_its_panels_end_of_the_command_row() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     let rect = |label: &str| harness.label_rect(label).expect(label);
-    let (left, right) = (rect("Hide left panel"), rect("Show right panel"));
-    assert!(left[0] < 20.0 && right[2] > 1180.0, "{left:?} {right:?}");
-    assert!((left[1] - right[1]).abs() < 1.0, "{left:?} {right:?}");
-    let macros = rect("Macros");
-    assert!(
-        (macros[1] - left[1]).abs() < 1.0 && left[2] < macros[0],
-        "the tabs stand beside the left toggle ({macros:?} vs {left:?})"
-    );
-    assert!(rect("Sqyre")[3] <= left[1], "the shield stands above");
-    // A line stands one gap inside each panel toggle.
-    let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
-    let lines = harness.lines_across(left);
-    assert!(
-        lines.iter().any(|x| (x - left[2] - gap).abs() <= 1.0),
-        "a line inside the left toggle ({lines:?} vs {left:?})"
-    );
-    assert!(
-        lines.iter().any(|x| (x - (right[0] - gap)).abs() <= 1.0),
-        "a line inside the right toggle ({lines:?} vs {right:?})"
-    );
-    // Undo and Redo side by side, then the line and the toggle,
-    // whatever the status says.
-    let (undo, redo) = (rect("Undo"), rect("Redo"));
+    let (macros, redo) = (rect("Macros"), rect("Redo"));
+    assert!(macros[0] < 20.0 && redo[2] > 1180.0, "{macros:?} {redo:?}");
+    assert!((macros[1] - redo[1]).abs() < 1.0, "{macros:?} {redo:?}");
+    assert!(rect("Sqyre")[3] <= macros[1], "the shield stands above");
+    // Undo and Redo side by side, whatever the status says.
+    let undo = rect("Undo");
     let width = undo[2] - undo[0];
     assert!((undo[1] - redo[1]).abs() < 1.0, "{undo:?} {redo:?}");
     let undo_gap = redo[0] - undo[2];
     assert!((0.0..width).contains(&undo_gap), "{undo:?} {redo:?}");
-    assert!(
-        (redo[1] - right[1]).abs() < 1.0 && redo[2] < right[0],
-        "{redo:?} {right:?}"
-    );
     let status = harness.rects_containing("too long to fit");
     assert!(macros[2] <= status[0][0], "{status:?} after {macros:?}");
     assert!(status[0][2] <= undo[0], "{status:?} before {undo:?}");

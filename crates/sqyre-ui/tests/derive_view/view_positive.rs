@@ -1,9 +1,18 @@
-use sqyre_ui::{ShowCx, View};
+use sqyre_ui::{ActionIconSpec, ShowCx, SideView, Strip, View};
 
 struct LeafView;
 
 impl View for LeafView {
     fn show(&mut self, _cx: &mut ShowCx<'_>) {}
+}
+
+impl SideView for LeafView {
+    fn strip(&self) -> Strip {
+        Strip {
+            icon: ActionIconSpec::PanelLeft,
+            mark: None,
+        }
+    }
 }
 
 #[derive(View)]

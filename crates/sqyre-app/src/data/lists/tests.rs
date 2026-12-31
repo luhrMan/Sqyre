@@ -526,7 +526,10 @@ fn the_editor_tabs_stand_in_the_middles_foot_and_the_lists() {
     harness.click_at([(left + right) / 2.0, (top + bottom) / 2.0]);
     harness.run_steps(2);
     assert_eq!(harness.state().data.tab, DataTab::Items);
-    assert!(harness.has_label("Hide left panel"), "the panel stays open");
+    assert!(
+        harness.state().core.settings.value.ui.left_panel_open,
+        "the panel stays open"
+    );
 }
 
 /// The editor tabs stay on one row, and the mouse wheel over them

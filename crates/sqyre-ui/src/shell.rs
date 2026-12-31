@@ -716,20 +716,32 @@ mod tests {
 
     impl View for PanelsRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            use crate::intent::Place;
+            use crate::intent::Room;
             use crate::path::Segment;
-            for (place, name) in [
-                (Place::Toolbar, "toolbar"),
-                (Place::Left, "left"),
-                (Place::Right, "right"),
-                (Place::Center, "center"),
-            ] {
-                cx.place(place, Segment::Named(name), &mut TextLine(name));
+            use crate::view::SidePanel;
+            cx.place(
+                Room::Toolbar,
+                Segment::Named("toolbar"),
+                &mut TextLine("toolbar"),
+            );
+            for (side, name) in [(SidePanel::Left, "left"), (SidePanel::Right, "right")] {
+                cx.side(side, Segment::Named(name), &mut TextLine(name));
             }
+            cx.place(
+                Room::Center,
+                Segment::Named("center"),
+                &mut TextLine("center"),
+            );
         }
     }
 
     struct TextLine(&'static str);
+
+    impl crate::view::SideView for TextLine {
+        fn strip(&self) -> crate::view::Strip {
+            crate::test::tests::test_strip()
+        }
+    }
 
     impl View for TextLine {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
@@ -816,9 +828,9 @@ mod tests {
 
     impl View for EditorsRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            use crate::intent::Place;
+            use crate::intent::Room;
             use crate::path::Segment;
-            cx.place(Place::Center, Segment::Named("form"), &mut EditorRows(self));
+            cx.place(Room::Center, Segment::Named("form"), &mut EditorRows(self));
         }
     }
 
@@ -973,11 +985,11 @@ mod tests {
 
     impl View for TypingRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            use crate::intent::Place;
+            use crate::intent::Room;
             use crate::path::Segment;
             let toolbar = &mut TextLine("toolbar");
-            cx.place(Place::Toolbar, Segment::Named("toolbar"), toolbar);
-            cx.place(Place::Center, Segment::Named("form"), &mut Typing(self));
+            cx.place(Room::Toolbar, Segment::Named("toolbar"), toolbar);
+            cx.place(Room::Center, Segment::Named("form"), &mut Typing(self));
         }
     }
 
@@ -1081,12 +1093,12 @@ mod tests {
 
     impl View for YamlRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            use crate::intent::Place;
+            use crate::intent::Room;
             use crate::path::Segment;
             let toolbar = &mut TextLine("toolbar");
-            cx.place(Place::Toolbar, Segment::Named("toolbar"), toolbar);
+            cx.place(Room::Toolbar, Segment::Named("toolbar"), toolbar);
             let text = &mut YamlBox(&mut self.0);
-            cx.place(Place::Center, Segment::Named("yaml"), text);
+            cx.place(Room::Center, Segment::Named("yaml"), text);
         }
     }
 
