@@ -83,7 +83,7 @@ impl HistoryStep {
 /// Something blank to make for a field: a picker's `+` (`lists.md`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewEntity {
-    /// The field it goes in ([`ViewCx::take_made`](crate::ViewCx::take_made)).
+    /// The field it goes in ([`FrameCx::take_made`](crate::FrameCx::take_made)).
     pub field: Path,
     pub kind: EntityKind,
     /// The program it goes in, for a kind that programs hold.

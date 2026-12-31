@@ -73,7 +73,6 @@ fn data_editor_new_program_and_tabs_render() {
 /// shows that one.
 #[test]
 fn an_items_own_icon_leads_its_option_jump_and_target_row() {
-    use sqyre_ui::ViewCx as _;
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     let bag = commit_item(&mut app, game, "Bag");
@@ -254,7 +253,6 @@ fn a_click_on_a_target_drops_it_and_a_variable_is_a_chip() {
 /// with the sign that was typed (`fields.md`).
 #[test]
 fn a_tag_filter_offers_the_items_tags() {
-    use sqyre_ui::ViewCx as _;
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     for (name, tag) in [("Bag", "rare"), ("Rope", "Rare"), ("Sword", "holy")] {
@@ -337,7 +335,6 @@ fn the_item_grid_shows_every_item_and_selects_by_click() {
 
 #[test]
 fn the_saved_program_icon_reaches_the_program_list_row() {
-    use sqyre_ui::ViewCx as _;
     let (mut app, dir) = fixture_app();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     let icons = dir.path().join("data/images/process");
@@ -617,7 +614,6 @@ fn audit_scene_data_editor_screenshot() {
 
 #[test]
 fn palette_and_ref_options_carry_the_saved_program_icon() {
-    use sqyre_ui::ViewCx as _;
     let (mut app, dir) = fixture_app();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     let _item = commit_item(&mut app, game, "Bag");

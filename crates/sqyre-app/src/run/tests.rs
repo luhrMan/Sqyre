@@ -7,7 +7,7 @@ use sqyre_domain::{
 use sqyre_executor::Launch;
 use sqyre_persist::{InProgram, Op};
 use sqyre_ui::test::{Harness, TestKey};
-use sqyre_ui::{App, Command, Intent, JobId, Path, Segment, ViewCx as _};
+use sqyre_ui::{App, Command, Intent, JobId, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_grid, commit_program, first_macro, fixture_app, tagged_macro,
@@ -403,7 +403,6 @@ const EVERY_PICKER: [(&str, PromptQuestionKind); 4] = [
 /// selected macro knows are not offered (`fields.md`).
 #[test]
 fn a_prompt_for_items_offers_no_variables() {
-    use sqyre_ui::ViewCx as _;
     let (mut harness, _job, _dir) = prompt_over_game(&[("Loot", PromptQuestionKind::Item)]);
     let state = harness.state_mut();
     let farm = state.macros.selected().expect("the macro");
@@ -680,7 +679,7 @@ fn a_prompts_cells_are_picked_on_the_desktop() {
     crate::test_support::wait_for(harness.state_mut(), "the look", |app| {
         app.monitor_looks.poll(&app.core);
         app.show_looks();
-        let look = sqyre_ui::ViewCx::monitor_look(&app.core.cx, first);
+        let look = app.core.cx.monitor_look(first);
         look.is_some_and(|look| look.picture.is_some())
     });
     harness.click_label_after_steps("Confirm", 2);
@@ -1087,7 +1086,6 @@ fn prompt_and_picker_options_keep_their_order() {
             .collect::<Vec<_>>()
     };
     let picker = |kind| {
-        use sqyre_ui::ViewCx as _;
         let options = app.core.cx.ref_options(sqyre_domain::EntityKind::Of(kind));
         assert!(options.iter().all(|option| option.label == option.wire));
         let wires = options.into_iter().map(|option| option.wire);

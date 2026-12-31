@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use sqyre_ports::test_support::{FakeTray, RecordingLoginItem};
-use sqyre_ui::{App, ViewCx};
+use sqyre_ui::App;
 
 use crate::test_support::{fixture_app, macro_named, tagged_macro};
 use crate::SqyreApp;

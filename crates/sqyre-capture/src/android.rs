@@ -19,9 +19,6 @@ use sqyre_domain::LogType;
 use sqyre_ports::{DesktopRect, HeldSpan};
 use std::time::Duration;
 
-/// Sqyre's own application id.
-const APP_PACKAGE: &str = "com.sqyre.app";
-
 /// How long one capture waits for the projection to deliver a frame.
 const FRAME_WAIT: Duration = Duration::from_millis(500);
 
@@ -328,7 +325,7 @@ pub fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
         return Ok(Some(WindowInfo {
             title: crate::APP_NAME.into(),
             process_name: crate::APP_NAME.into(),
-            process_path: APP_PACKAGE.into(),
+            process_path: sqyre_domain::APP_ID.into(),
             icon: None,
         }));
     }

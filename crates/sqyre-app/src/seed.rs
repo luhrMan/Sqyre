@@ -126,9 +126,19 @@ pub(crate) fn fallback_resolution() -> Resolution {
     )
 }
 
-/// Seed or align `General` with the live monitors. A read-only
-/// library (load failed) is left alone.
-pub fn seed_general(
+/// Seed what every library has: `General`, aligned with the live monitors,
+/// and Temporary. A read-only library (load failed) is left alone.
+pub fn seed_library(
+    handle: &mut LibraryHandle,
+    capture: &dyn MonitorLayout,
+    live: &mut Vec<TagName>,
+) -> SeedResult<()> {
+    seed_general(handle, capture, live)?;
+    ensure_temporary_program(handle, live)
+}
+
+/// Seed or align `General` with the live monitors.
+fn seed_general(
     handle: &mut LibraryHandle,
     capture: &dyn MonitorLayout,
     live: &mut Vec<TagName>,

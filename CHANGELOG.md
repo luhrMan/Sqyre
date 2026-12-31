@@ -30,6 +30,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Point anywhere on a field's box to see what the field is for.
 - Problem marks are icon buttons, red for errors and orange for warnings. Click one, or the problem text in the status line, and Sqyre reveals the problem and puts the cursor in its field.
 - Typing `{` anywhere in a field suggests variables, and typing `@` anywhere in a macro builder suggests names.
+- An accented letter in a color no longer closes Sqyre. The color shows as a problem instead.
 - Large text boxes are as wide as the page. Turn off the new Line wrapping setting in Settings under Appearance to scroll long lines sideways.
 
 ### Search and pickers

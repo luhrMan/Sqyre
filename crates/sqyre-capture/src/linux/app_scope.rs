@@ -13,7 +13,7 @@ use zbus::zvariant::Value;
 
 /// Move this process into its own app scope before any portal call.
 pub fn enter_app_scope(app_id: &str) {
-    if std::env::var_os("FLATPAK_ID").is_some() {
+    if crate::env::var_os("FLATPAK_ID").is_some() {
         return;
     }
     let current = current_unit();

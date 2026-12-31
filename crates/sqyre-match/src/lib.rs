@@ -10,64 +10,18 @@ mod image;
 mod peaks;
 mod template;
 
-pub use blur::{blur_image, blur_image_owned, search_blur_kernel};
+pub use blur::{blur_image_owned, search_blur_kernel};
 pub use corr_simd::{
     accumulate_corr_row, map_rgb_to_gray_u8, threshold_gray_in_place, PlanarF32, SparseTemplate,
 };
 pub use image::{ImageBuf, Point};
-pub use peaks::{
-    cluster_points, cluster_points_from, cluster_runs, find_peaks, find_peaks_for_method, Run,
-    DEFAULT_CLOSE_MATCHES_DISTANCE,
-};
+pub use peaks::{cluster_runs, find_peaks_for_method, Run, DEFAULT_CLOSE_MATCHES_DISTANCE};
 pub use template::{
     clear_match_scratch, match_template, match_template_with_prepared, prepare_search,
     prepare_template, MatchError, PreparedTemplate, SearchPrep,
 };
 
 pub use sqyre_domain::{MatchMap, MatchMethod};
-
-/// Match when both search and template are already blurred (cached-template path).
-pub fn find_template_matches_preblurred(
-    search_blurred: &ImageBuf,
-    template_blurred: &ImageBuf,
-    mask: Option<&[u8]>,
-    threshold: f32,
-    close_matches_distance: i32,
-    method: MatchMethod,
-) -> Result<Vec<Point>, MatchError> {
-    let prepared = prepare_template(template_blurred, mask, method)?;
-    find_template_matches_preblurred_with_prepared(
-        search_blurred,
-        template_blurred,
-        &prepared,
-        threshold,
-        close_matches_distance,
-        method,
-        None,
-    )
-}
-
-/// Like [`find_template_matches_preblurred`], reusing a [`PreparedTemplate`] (skips
-/// re-packing the template) and optionally a [`SearchPrep`] (skips re-deriving the
-/// search frame) — both shared across template variants matched against one capture.
-pub fn find_template_matches_preblurred_with_prepared(
-    search_blurred: &ImageBuf,
-    template_blurred: &ImageBuf,
-    prepared: &PreparedTemplate,
-    threshold: f32,
-    close_matches_distance: i32,
-    method: MatchMethod,
-    search_prep: Option<&SearchPrep>,
-) -> Result<Vec<Point>, MatchError> {
-    let map =
-        match_template_with_prepared(search_blurred, template_blurred, prepared, search_prep)?;
-    Ok(find_peaks_for_method(
-        &map,
-        threshold,
-        close_matches_distance,
-        method,
-    ))
-}
 
 #[cfg(test)]
 mod tests {
@@ -86,20 +40,22 @@ mod tests {
         img
     }
 
+    fn matches(
+        search: &ImageBuf,
+        tmpl: &ImageBuf,
+        threshold: f32,
+        method: MatchMethod,
+    ) -> Vec<Point> {
+        let map = match_template(search, tmpl, None, method).unwrap();
+        find_peaks_for_method(&map, threshold, DEFAULT_CLOSE_MATCHES_DISTANCE, method)
+    }
+
     #[test]
     fn find_template_matches_exact_peak() {
         let tmpl = patterned_imagebuf(10, 10);
         let mut search = ImageBuf::new(50, 50, 3, 30);
         search.stamp(&tmpl, 15, 18);
-        let hits = find_template_matches_preblurred(
-            &search,
-            &tmpl,
-            None,
-            0.7,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::CcoeffNormed,
-        )
-        .unwrap();
+        let hits = matches(&search, &tmpl, 0.7, MatchMethod::CcoeffNormed);
         assert!(
             hits.iter()
                 .any(|p| (p.x - 15).abs() <= 2 && (p.y - 18).abs() <= 2),
@@ -112,15 +68,7 @@ mod tests {
         let tmpl = patterned_imagebuf(10, 10);
         let mut search = ImageBuf::new(50, 50, 3, 30);
         search.stamp(&tmpl, 15, 18);
-        let hits = find_template_matches_preblurred(
-            &search,
-            &tmpl,
-            None,
-            0.1,
-            DEFAULT_CLOSE_MATCHES_DISTANCE,
-            MatchMethod::SqdiffNormed,
-        )
-        .unwrap();
+        let hits = matches(&search, &tmpl, 0.1, MatchMethod::SqdiffNormed);
         assert!(
             hits.iter()
                 .any(|p| (p.x - 15).abs() <= 1 && (p.y - 18).abs() <= 1),

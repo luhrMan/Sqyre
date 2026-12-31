@@ -5,9 +5,9 @@
 
 use super::app_resolve::{desktop_app_id_for_pid, desktop_label_for_pid, process_from_pid};
 use crate::AutomationError;
-use crate::APP_ID;
 use crate::{CaptureError, WindowInfo};
 use sqyre_domain::LogType;
+use sqyre_domain::BINARY_NAME;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -126,14 +126,12 @@ fn app_object_path(app_id: &str) -> String {
 }
 
 fn wayland_socket_path() -> Option<PathBuf> {
-    let display = std::env::var("WAYLAND_DISPLAY")
-        .ok()
-        .filter(|s| !s.is_empty())?;
+    let display = crate::env::var("WAYLAND_DISPLAY").filter(|s| !s.is_empty())?;
     let path = PathBuf::from(&display);
     if path.is_absolute() {
         return Some(path);
     }
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)?;
+    let runtime = crate::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)?;
     Some(runtime.join(display))
 }
 
@@ -186,7 +184,7 @@ const SKIP_NAMES: &[&str] = &[
     "ibus-",
     "mutter",
     "pipewire",
-    APP_ID,
+    BINARY_NAME,
     "wireplumber",
     "xwayland",
 ];

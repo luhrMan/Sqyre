@@ -85,6 +85,12 @@ fn parse_hex32(hex: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
+/// The release signing key's hex (`SQYRE_UPDATE_SIGNING_KEY`), when set
+/// (CI / maintainer tooling).
+pub fn signing_key_hex() -> Option<String> {
+    crate::env::var("SQYRE_UPDATE_SIGNING_KEY")
+}
+
 /// Parse a 32-byte signing seed from hex (CI / maintainer tooling).
 pub fn signing_key_bytes_from_hex(hex: &str) -> Result<[u8; 32], SignError> {
     parse_hex32(hex.trim()).ok_or(SignError::BadPublicKey)

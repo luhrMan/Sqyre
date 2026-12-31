@@ -217,7 +217,7 @@ pub(super) fn apply_stream_buffer_params(
 
 /// PipeWire loads SPA plugins from the host; bundled `libpipewire` in AppImage/bundle breaks this.
 pub(super) fn ensure_spa_plugin_dir() {
-    if std::env::var_os("SPA_PLUGIN_DIR").is_some() {
+    if crate::env::var_os("SPA_PLUGIN_DIR").is_some() {
         return;
     }
     const CANDIDATES: &[&str] = &[

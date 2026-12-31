@@ -3,7 +3,7 @@
 
 use sqyre_domain::{kind, EntityId, EntityName, Macro, MacroMeta, NameKey};
 use sqyre_persist::DataDir;
-use sqyre_ui::{App, Command, Intent, Path, Segment, ViewCx as _};
+use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use super::Answer;
 use crate::macros::MacroEdits;

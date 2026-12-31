@@ -35,7 +35,7 @@ fn input<'a>(region: &'a ImageBuf, template: &'a Path, blur: u32) -> SearchInput
 
 #[test]
 fn a_search_finds_the_icon_where_it_was_cut_with_its_score_and_size() {
-    crate::with_search_cache_test_lock(|| {
+    crate::search_cache::with_search_cache_test_lock(|| {
         let dir = tempfile::tempdir().expect("dir");
         let (frame, icon) = frame_and_icon(dir.path());
         let out = VisionSearch::new()
@@ -51,7 +51,7 @@ fn a_search_finds_the_icon_where_it_was_cut_with_its_score_and_size() {
 
 #[test]
 fn one_capture_is_blurred_once_for_every_icon_and_a_new_capture_is_its_own() {
-    crate::with_search_cache_test_lock(|| {
+    crate::search_cache::with_search_cache_test_lock(|| {
         let dir = tempfile::tempdir().expect("dir");
         let (frame, icon) = frame_and_icon(dir.path());
         let search = VisionSearch::new();
@@ -114,7 +114,7 @@ fn pixels_of_the_colour_are_found_and_clustered() {
 
 #[test]
 fn a_replaced_icon_is_searched_for_once_the_old_one_is_forgotten() {
-    crate::with_search_cache_test_lock(|| {
+    crate::search_cache::with_search_cache_test_lock(|| {
         let dir = tempfile::tempdir().expect("dir");
         let (frame, icon) = frame_and_icon(dir.path());
         let search = VisionSearch::new();
@@ -140,7 +140,7 @@ fn a_replaced_icon_is_searched_for_once_the_old_one_is_forgotten() {
 #[test]
 fn cells_searched_at_once_find_what_one_after_another_does() {
     use rayon::prelude::*;
-    crate::with_search_cache_test_lock(|| {
+    crate::search_cache::with_search_cache_test_lock(|| {
         let dir = tempfile::tempdir().expect("dir");
         let (frame, icon) = frame_and_icon(dir.path());
         let mask = sqyre_domain::Mask {

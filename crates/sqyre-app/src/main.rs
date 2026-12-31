@@ -42,7 +42,7 @@ fn main() -> ExitCode {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     sqyre_update::cleanup_stale_update();
     // Before the first portal call, which fixes the name its dialogs show.
-    sqyre_capture::claim_app_id(sqyre_app::APP_ID);
+    sqyre_capture::claim_app_id(sqyre_domain::APP_ID);
     let app = match sqyre_app::SqyreApp::load(&data_dir) {
         Ok(app) => app,
         Err(error) => {
@@ -51,11 +51,11 @@ fn main() -> ExitCode {
         }
     };
     let options = ShellOptions {
-        app_id: sqyre_app::APP_ID,
+        app_id: sqyre_domain::APP_ID,
         #[cfg(target_os = "linux")]
         appimage: sqyre_update::appimage_path(),
         #[cfg(target_os = "linux")]
-        on_x11_window: Some(|window| sqyre_capture::set_wm_class(window, sqyre_app::APP_ID)),
+        on_x11_window: Some(|window| sqyre_capture::set_wm_class(window, sqyre_domain::APP_ID)),
         ..ShellOptions::default()
     };
     let after_quit = app.after_quit();

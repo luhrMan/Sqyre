@@ -1,12 +1,13 @@
 //! Text recognition over this crate.
 
 use super::{cause, match_image};
-use crate::{
-    find_target_occurrences, ocr_text_matches, preprocess_for_ocr_with_steps, shared_ocrs,
-    text_from_ocr_boxes, ImageBuf as MatchImage, OcrMatch, OcrPreprocessOptions,
-    OcrPreprocessStage, OcrWordBox, OcrsEngine,
+use crate::ocr_boxes::{
+    find_target_occurrences, ocr_text_matches, text_from_ocr_boxes, OcrMatch, OcrWordBox,
 };
+use crate::ocr_engine::{shared_ocrs, OcrsEngine};
+use crate::ocr_preprocess::{preprocess_for_ocr, OcrPreprocessOptions, OcrPreprocessStage};
 use parking_lot::Mutex;
+use sqyre_match::ImageBuf as MatchImage;
 use sqyre_ports::{
     DesktopRect, ImageBuf, Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrPrepare, OcrStep,
     OcrTarget, OcrWord,
@@ -41,12 +42,10 @@ impl VisionOcr {
 impl Ocr for VisionOcr {
     fn recognize(&self, input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
         let region = match_image(input.region);
-        let (prepared, scale, steps) =
-            preprocess_for_ocr_with_steps(&region, options(input.prepare), true).map_err(|e| {
-                OcrError::Backend {
-                    op: "prepare the image",
-                    source: cause(e),
-                }
+        let (prepared, scale, steps) = preprocess_for_ocr(&region, options(input.prepare), true)
+            .map_err(|e| OcrError::Backend {
+                op: "prepare the image",
+                source: cause(e),
             })?;
         let read = self
             .engine()?

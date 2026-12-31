@@ -56,9 +56,6 @@ mod unsaved;
 mod updates;
 mod view;
 
-/// The id the desktop knows Sqyre by.
-pub const APP_ID: &str = "com.sqyre.app";
-
 /// The release this copy was built as (`build.rs`).
 pub const VERSION: &str = env!("SQYRE_VERSION");
 
@@ -233,15 +230,7 @@ impl SqyreApp {
             Err(error) => (Settings::default(), Some(error)),
         };
         let mut live_filters = hotkey_tags::saved_hotkey_tags(&settings);
-        let mut seed_error =
-            seed::seed_general(&mut handle, &*adapters.monitors, &mut live_filters)
-                .err()
-                .map(|error| error.to_string());
-        if seed_error.is_none() {
-            seed_error = seed::ensure_temporary_program(&mut handle, &mut live_filters)
-                .err()
-                .map(|error| error.to_string());
-        }
+        let seeded = seed::seed_library(&mut handle, &*adapters.monitors, &mut live_filters);
         let problems = Arc::new(Mutex::new(Problems::new()));
         let shell_events = android::ShellEvents::new(&bridges, jobs.clone(), Arc::clone(&problems));
         let snapshot = handle.library().clone();
@@ -310,32 +299,20 @@ impl SqyreApp {
         };
         if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
-            app.core.report.problems.lock().error(Path::root(), message);
+            app.core.report.error(Path::root(), message);
         }
-        if let Some(message) = seed_error {
-            app.core
-                .report
-                .problems
-                .lock()
-                .error(Path::root(), format!("Could not seed General: {message}"));
-        }
+        app.report_seeding(seeded);
         if let Some(error) = settings_error {
-            app.core
-                .report
-                .problems
-                .lock()
-                .error(Path::root(), format!("Settings did not load: {error}"));
+            let message = format!("Settings did not load: {error}");
+            app.core.report.error(Path::root(), message);
         }
         if let Some(error) = prune_error {
             sqyre_ports::diag::note(
                 LogType::Application.failed(),
                 &format!("could not prune old trash: {error}"),
             );
-            app.core
-                .report
-                .problems
-                .lock()
-                .error(Path::root(), format!("Could not prune old trash: {error}"));
+            let message = format!("Could not prune old trash: {error}");
+            app.core.report.error(Path::root(), message);
         }
         #[cfg(target_os = "android")]
         app.shell_events.install();
@@ -413,30 +390,24 @@ impl SqyreApp {
             );
             return;
         }
-        let mut seed_error = seed::seed_general(
+        let seeded = seed::seed_library(
             &mut handle,
             &*self.core.platform.adapters.monitors,
             &mut self.core.library.live_filters,
-        )
-        .err()
-        .map(|error| error.to_string());
-        if seed_error.is_none() {
-            seed_error =
-                seed::ensure_temporary_program(&mut handle, &mut self.core.library.live_filters)
-                    .err()
-                    .map(|error| error.to_string());
-        }
+        );
         self.core.library.replace(handle);
         self.macros.reload(&self.core.report);
         self.data.reload(&self.core);
         self.title.close();
         self.close_page_surfaces();
-        if let Some(message) = seed_error {
-            self.core
-                .report
-                .problems
-                .lock()
-                .error(Path::root(), format!("Could not seed General: {message}"));
+        self.report_seeding(seeded);
+    }
+
+    /// Report why a loaded library could not be seeded, if it was not.
+    fn report_seeding(&self, seeded: Result<(), seed::SeedError>) {
+        if let Err(error) = seeded {
+            let message = format!("Could not seed General: {error}");
+            self.core.report.error(Path::root(), message);
         }
     }
 
@@ -1360,7 +1331,7 @@ fn android_main(android_app: winit::platform::android::activity::AndroidApp) {
     let jobs = app.core.platform.jobs.clone();
     sqyre_android::set_insets_handler(std::sync::Arc::new(move || jobs.wake()));
     let options = sqyre_ui::ShellOptions {
-        app_id: "com.sqyre.app",
+        app_id: sqyre_domain::APP_ID,
         covered_edges: Some(|| {
             let sqyre_android::Insets {
                 left,

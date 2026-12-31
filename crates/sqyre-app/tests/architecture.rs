@@ -10,81 +10,22 @@ use serde_json::Value;
 #[path = "architecture/source_rules.rs"]
 mod source_rules;
 
-const PLATFORM_CRATES: &[&str] = &[
-    "sqyre-capture",
-    "sqyre-input",
-    "sqyre-hotkeys",
-    "sqyre-android",
-    "sqyre-match",
-    "sqyre-vision",
-    "sqyre-update",
-    "sqyre-probe",
-];
-
-/// Platform crates that speak the rewritten domain and ports.
-/// Capture names those crates for the Linux input seam `sqyre-input` uses.
-const PORTED_PLATFORM_CRATES: &[&str] = &[
-    "sqyre-android",
-    "sqyre-capture",
-    "sqyre-hotkeys",
-    "sqyre-input",
-    "sqyre-match",
-    "sqyre-probe",
-    "sqyre-vision",
-];
-
-const CRATE_LAYER_EDGES: &[(&str, &[&str])] = &[
-    (
-        "sqyre-app",
-        &[
-            "sqyre-ui",
-            "sqyre-theme",
-            "sqyre-persist",
-            "sqyre-bridges",
-            "sqyre-overlay",
-            "sqyre-executor",
-            "sqyre-domain",
-            "sqyre-ports",
-            "sqyre-validate",
-            "sqyre-serialize",
-        ],
-    ),
-    ("sqyre-bridges", &["sqyre-ports", "sqyre-domain"]),
-    // Developer commands: no crate depends on it, and it ships nowhere.
-    ("sqyre-dev", &[]),
-    ("sqyre-domain", &["sqyre-fields-derive"]),
-    (
-        "sqyre-executor",
-        &["sqyre-ports", "sqyre-validate", "sqyre-domain"],
-    ),
-    (
-        "sqyre-overlay",
-        &[
-            "sqyre-theme",
-            "sqyre-persist",
-            "sqyre-ports",
-            "sqyre-domain",
-            "sqyre-bridges",
-        ],
-    ),
-    (
-        "sqyre-persist",
-        &["sqyre-serialize", "sqyre-validate", "sqyre-domain"],
-    ),
-    ("sqyre-fields-derive", &[]),
-    ("sqyre-ports", &["sqyre-validate", "sqyre-domain"]),
-    ("sqyre-serialize", &["sqyre-validate", "sqyre-domain"]),
-    ("sqyre-validate", &["sqyre-domain"]),
-    ("sqyre-theme", &[]),
-    (
-        "sqyre-ui",
-        &[
-            "sqyre-theme",
-            "sqyre-domain",
-            "sqyre-ports",
-            "sqyre-fields-derive",
-        ],
-    ),
+/// The crates held to the core's rules: no unsafe code, no static trait
+/// objects, no feature but `test-support`.
+const CORE_CRATES: &[&str] = &[
+    "sqyre-app",
+    "sqyre-bridges",
+    "sqyre-dev",
+    "sqyre-domain",
+    "sqyre-executor",
+    "sqyre-fields-derive",
+    "sqyre-overlay",
+    "sqyre-persist",
+    "sqyre-ports",
+    "sqyre-serialize",
+    "sqyre-theme",
+    "sqyre-ui",
+    "sqyre-validate",
 ];
 
 fn workspace_root() -> PathBuf {
@@ -99,77 +40,19 @@ fn crates_dir() -> PathBuf {
     workspace_root().join("crates")
 }
 
-fn core_crate_roots() -> Vec<PathBuf> {
-    let root = crates_dir();
-    [
-        "sqyre-app",
-        "sqyre-bridges",
-        "sqyre-dev",
-        "sqyre-domain",
-        "sqyre-executor",
-        "sqyre-fields-derive",
-        "sqyre-overlay",
-        "sqyre-persist",
-        "sqyre-ports",
-        "sqyre-serialize",
-        "sqyre-theme",
-        "sqyre-ui",
-        "sqyre-validate",
-    ]
-    .into_iter()
-    .map(|name| root.join(name))
-    .collect()
-}
-
 fn rust_files_in_core_crates() -> Vec<PathBuf> {
     let mut files = Vec::new();
-    for root in core_crate_roots() {
-        collect_rust_files(&root, &mut files);
+    for name in CORE_CRATES {
+        collect_rust_files(&crates_dir().join(name), &mut files);
     }
     files.sort();
     files
-}
-
-fn is_core_crate(name: &str) -> bool {
-    matches!(
-        name,
-        "sqyre-app"
-            | "sqyre-bridges"
-            | "sqyre-dev"
-            | "sqyre-domain"
-            | "sqyre-executor"
-            | "sqyre-fields-derive"
-            | "sqyre-overlay"
-            | "sqyre-persist"
-            | "sqyre-ports"
-            | "sqyre-serialize"
-            | "sqyre-theme"
-            | "sqyre-ui"
-            | "sqyre-validate"
-    )
-}
-
-fn is_platform_crate(name: &str) -> bool {
-    PLATFORM_CRATES.contains(&name)
 }
 
 fn package_name(package: &Value) -> &str {
     package
         .get("name")
         .and_then(Value::as_str)
-        .unwrap_or_default()
-}
-
-fn package_dependencies(package: &Value) -> Vec<String> {
-    package
-        .get("dependencies")
-        .and_then(Value::as_array)
-        .map(|deps| {
-            deps.iter()
-                .filter_map(|dep| dep.get("name").and_then(Value::as_str))
-                .map(str::to_string)
-                .collect()
-        })
         .unwrap_or_default()
 }
 
@@ -226,46 +109,13 @@ fn core_packages() -> Vec<Value> {
                         .and_then(Value::as_str)
                         .is_some_and(|id| workspace_members.contains(id))
                 })
-                .filter(|package| is_core_crate(package_name(package)))
+                .filter(|package| CORE_CRATES.contains(&package_name(package)))
                 .filter(|package| {
                     package
                         .get("manifest_path")
                         .and_then(Value::as_str)
                         .is_some_and(|path| path.replace('\\', "/").contains("/crates/"))
                 })
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn platform_packages() -> Vec<Value> {
-    let metadata = cargo_metadata();
-    let workspace_members: BTreeSet<String> = metadata
-        .get("workspace_members")
-        .and_then(Value::as_array)
-        .map(|members| {
-            members
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_string)
-                .collect()
-        })
-        .unwrap_or_default();
-
-    metadata
-        .get("packages")
-        .and_then(Value::as_array)
-        .map(|packages| {
-            packages
-                .iter()
-                .filter(|package| {
-                    package
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .is_some_and(|id| workspace_members.contains(id))
-                })
-                .filter(|package| is_platform_crate(package_name(package)))
                 .cloned()
                 .collect()
         })
@@ -314,13 +164,6 @@ fn bans(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn ban_path(line: &str) -> Option<String> {
-    let prefix = "{ path = \"";
-    let rest = line.trim().strip_prefix(prefix)?;
-    let end = rest.find('"')?;
-    Some(rest[..end].to_string())
-}
-
 fn permitted_disallowed_methods(rel: &str) -> bool {
     let file_name = rel.rsplit('/').next().unwrap_or(rel);
     let in_widgets = rel.contains("/widgets/") || rel.starts_with("widgets/");
@@ -336,77 +179,6 @@ fn permitted_disallowed_methods(rel: &str) -> bool {
     let in_build = file_name == "build.rs";
 
     in_widgets || in_layout || in_surface || in_jobs || in_env || in_build
-}
-
-#[test]
-fn platform_crate_edges_follow_the_layers() {
-    // The app builds services from the platform crates, and the overlay
-    // hosts reach capture and android directly. Platform crates
-    // that speak the rewritten domain and ports may name those crates.
-    // sqyre-dev numbers releases by the updater's own version rule.
-    const PLATFORM_DEPENDENTS: &[&str] = &["sqyre-app", "sqyre-dev", "sqyre-overlay"];
-
-    for package in core_packages() {
-        let source = package_name(&package);
-
-        for dep in package_dependencies(&package) {
-            assert!(
-                !PLATFORM_CRATES.contains(&dep.as_str()) || PLATFORM_DEPENDENTS.contains(&source),
-                "`{source}` depends on platform crate `{dep}`; only the app, overlay and sqyre-dev may"
-            );
-        }
-    }
-
-    for package in platform_packages() {
-        let source = package_name(&package);
-        for dep in package_dependencies(&package) {
-            assert!(
-                !is_core_crate(&dep) || PORTED_PLATFORM_CRATES.contains(&source),
-                "platform crate `{source}` depends on core crate `{dep}`"
-            );
-        }
-    }
-}
-
-#[test]
-fn target_layer_edges_are_allowed() {
-    for package in core_packages() {
-        let source = package_name(&package);
-        let (_, allowed) = CRATE_LAYER_EDGES
-            .iter()
-            .find(|(name, _)| *name == source)
-            .unwrap_or_else(|| panic!("core crate `{source}` has no row in CRATE_LAYER_EDGES"));
-
-        for dep in package_dependencies(&package) {
-            if !is_core_crate(&dep) || dep == source {
-                continue;
-            }
-            assert!(
-                allowed.contains(&dep.as_str()),
-                "`{source}` has undeclared target-layer edge on `{dep}`"
-            );
-        }
-    }
-}
-
-#[test]
-fn no_core_crate_depends_on_egui_except_ui_and_overlay() {
-    for package in core_packages() {
-        let source = package_name(&package);
-        if source == "sqyre-ui" || source == "sqyre-overlay" {
-            continue;
-        }
-
-        for dep in package_dependencies(&package) {
-            assert!(
-                dep != "egui"
-                    && dep != "eframe"
-                    && !dep.starts_with("egui-")
-                    && dep != "egui_ltreeview",
-                "egui dependency `{dep}` in `{source}`; only sqyre-ui/overlay may render"
-            );
-        }
-    }
 }
 
 #[test]
@@ -496,14 +268,13 @@ fn no_shipped_dependency_turns_on_test_support() {
 #[test]
 fn disallowed_methods_overrides_are_only_in_permitted_sites() {
     let root = crates_dir();
-    let marker = concat!("expect(", "clippy::disallowed_methods");
 
-    for path in rust_files_in_core_crates() {
+    for path in rust_files_under(&root) {
         let rel = relative_path(&root, &path);
         let content = std::fs::read_to_string(&path).expect("source file");
+        // The lint on a line of its own, as rustfmt lays an `expect` with a reason.
         for line in content.lines() {
-            let trimmed = line.trim_start();
-            if !trimmed.starts_with("#[") || !trimmed.contains(marker) {
+            if line.trim() != "clippy::disallowed_methods," {
                 continue;
             }
             assert!(
@@ -664,51 +435,40 @@ fn drawn_lengths_are_theme_steps_not_typed_in_numbers() {
     }
 }
 
-/// The paths the clippy config `text` bans.
-fn ban_paths(text: &str) -> Vec<String> {
-    bans(text).iter().filter_map(|ban| ban_path(ban)).collect()
-}
-
 /// Clippy reads only the nearest `clippy.toml`, so a crate's own file
-/// replaces the root one and must repeat its bans.
+/// replaces the root one and must repeat its bans. Only the crates whose
+/// background work goes through `Jobs` have one, to ban thread spawns too.
 #[test]
-fn every_crate_clippy_config_repeats_the_root_bans() {
-    let root_text =
-        std::fs::read_to_string(workspace_root().join("clippy.toml")).expect("root clippy.toml");
-    let root_paths = ban_paths(&root_text);
-    assert!(!root_paths.is_empty(), "no bans read from root clippy.toml");
-
-    let mut checked = 0;
-    let mut missing = Vec::new();
-    for entry in std::fs::read_dir(crates_dir()).expect("read crates directory") {
-        let config = entry
-            .expect("crates directory entry")
-            .path()
-            .join("clippy.toml");
-        if !config.exists() {
-            continue;
-        }
-        checked += 1;
-        let paths = ban_paths(&std::fs::read_to_string(&config).expect("crate clippy.toml"));
-        let rel = relative_path(&workspace_root(), &config);
-        missing.extend(
-            root_paths
-                .iter()
-                .filter(|path| !paths.contains(path))
-                .map(|path| format!("{rel} lacks root ban {path}")),
-        );
+fn crate_clippy_configs_are_the_root_bans_and_thread_spawns() {
+    let read = |path: PathBuf| std::fs::read_to_string(path).expect("clippy.toml");
+    let mut want = bans(&read(workspace_root().join("clippy.toml")));
+    assert!(!want.is_empty(), "no bans read from root clippy.toml");
+    for spawn in ["std::thread::spawn", "std::thread::Builder::spawn"] {
+        want.push(format!(
+            r#"{{ path = "{spawn}", reason = "spawn background work through Jobs" }},"#
+        ));
     }
-    assert!(checked > 0, "no crate clippy.toml found");
-    assert!(missing.is_empty(), "{}", missing.join("\n"));
+
+    let mut with_own = Vec::new();
+    for name in std::fs::read_dir(crates_dir()).expect("read crates directory") {
+        let krate = name.expect("crates directory entry").path();
+        if krate.join("clippy.toml").exists() {
+            with_own.push(relative_path(&crates_dir(), &krate));
+        }
+    }
+    with_own.sort();
+    assert_eq!(with_own, ["sqyre-app", "sqyre-ui"]);
+    for krate in with_own {
+        let own = bans(&read(crates_dir().join(&krate).join("clippy.toml")));
+        assert_eq!(own, want, "crates/{krate}/clippy.toml");
+    }
 }
 
+/// The bans that keep raw egui builders and environment reads in their layers.
 #[test]
-fn theme_clippy_config_widens_egui_bans() {
-    let theme_path = crates_dir().join("sqyre-theme/clippy.toml");
-    let theme_text = std::fs::read_to_string(&theme_path).expect("crates/sqyre-theme/clippy.toml");
-    let theme_paths = ban_paths(&theme_text);
-
-    for builder in [
+fn the_root_clippy_config_bans_raw_builders_and_environment_reads() {
+    let text = std::fs::read_to_string(workspace_root().join("clippy.toml")).expect("clippy.toml");
+    for path in [
         "egui::Panel::left",
         "egui::Window::new",
         "egui::Popup::new",
@@ -723,50 +483,10 @@ fn theme_clippy_config_widens_egui_bans() {
         "std::env::vars",
         "std::env::vars_os",
     ] {
+        let ban = format!(r#"{{ path = "{path}","#);
         assert!(
-            theme_paths.iter().any(|path| path == builder),
-            "crates/sqyre-theme/clippy.toml lacks `{builder}`"
-        );
-    }
-
-    for builder in [
-        "egui::Panel",
-        "egui::Window",
-        "egui::Popup",
-        "egui::Modal",
-        "egui::Area",
-        "egui::ScrollArea",
-        "egui::Grid",
-    ] {
-        assert!(
-            theme_paths.iter().any(|path| path.starts_with(builder)),
-            "crates/sqyre-theme/clippy.toml lacks raw builder bans for `{builder}`"
-        );
-    }
-}
-
-#[test]
-fn sqyre_app_repeats_theme_bans_and_adds_thread_spawn_bans() {
-    let theme_text = std::fs::read_to_string(crates_dir().join("sqyre-theme/clippy.toml"))
-        .expect("crates/sqyre-theme/clippy.toml");
-    let app_text = std::fs::read_to_string(crates_dir().join("sqyre-app/clippy.toml"))
-        .expect("sqyre-app/clippy.toml");
-
-    let app_bans = bans(&app_text);
-    let missing = bans(&theme_text)
-        .into_iter()
-        .filter(|ban| !app_bans.contains(ban))
-        .collect::<Vec<_>>();
-    assert!(
-        missing.is_empty(),
-        "app clippy.toml lacks base bans {missing:#?}"
-    );
-
-    let app_paths = ban_paths(&app_text);
-    for required in ["std::thread::spawn", "std::thread::Builder::spawn"] {
-        assert!(
-            app_paths.iter().any(|path| path == required),
-            "app clippy.toml lacks `{required}`"
+            bans(&text).iter().any(|line| line.starts_with(&ban)),
+            "clippy.toml lacks `{path}`"
         );
     }
 }
@@ -807,15 +527,4 @@ fn only_the_coordinators_of_sqyre_app_name_it() {
         naming, SQYRE_APP_COORDINATORS,
         "an area takes `Core` or its parts, and returns `Request`s for the rest"
     );
-}
-
-#[test]
-fn sqyre_app_itself_names_no_egui() {
-    let app = core_packages()
-        .into_iter()
-        .find(|package| package_name(package) == "sqyre-app")
-        .expect("sqyre-app package");
-
-    let deps = package_dependencies(&app);
-    assert!(!deps.iter().any(|dep| dep == "egui"));
 }

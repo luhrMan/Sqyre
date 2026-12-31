@@ -437,7 +437,6 @@ fn commit_farm_button(
 #[test]
 fn an_overlay_buttons_items_are_icons() {
     use sqyre_domain::{ItemRef, ShowWhenFound};
-    use sqyre_ui::ViewCx as _;
     let (mut app, _dir) = fixture_app();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     commit_item(&mut app, game, "Gem");

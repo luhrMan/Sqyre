@@ -9,6 +9,7 @@ mod build;
 mod clean_sweep;
 mod coverage_floors;
 mod diff_quality;
+mod env;
 mod files;
 mod git;
 mod lcov;

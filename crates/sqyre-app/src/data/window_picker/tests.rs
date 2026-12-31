@@ -191,7 +191,6 @@ fn window_picker_pick_sets_the_draft_binding() {
 #[test]
 fn saving_a_picked_binding_saves_the_program_icon() {
     use sqyre_ports::test_support::window;
-    use sqyre_ui::ViewCx as _;
     let icon = ProcessIcon {
         width: 2,
         height: 2,

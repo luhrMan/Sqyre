@@ -9,6 +9,7 @@ use crate::os_hooks::HotkeyBackend;
 use crate::tap::HookTap;
 use sqyre_bridges::HookEvent;
 use sqyre_capture::linux::x11::record::{self, RecordedInput};
+use sqyre_capture::LinuxSessionInfo;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -17,12 +18,7 @@ use std::thread::{self, JoinHandle};
 ///
 /// The evdev path does **not** exclusive-grab devices (see [`crate::linux_evdev`]).
 pub(crate) fn linux_uses_evdev_grab() -> bool {
-    if std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s.eq_ignore_ascii_case("wayland")) {
-        return true;
-    }
-    std::env::var("WAYLAND_DISPLAY")
-        .ok()
-        .is_some_and(|s| !s.is_empty())
+    LinuxSessionInfo::detect().has_wayland
 }
 
 /// The hook watched in this session.

@@ -5,6 +5,7 @@ mod android_rows;
 mod capability;
 mod capture;
 mod checksum;
+mod env;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod hotkeys;
 mod input;

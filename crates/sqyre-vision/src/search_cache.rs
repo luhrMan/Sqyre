@@ -175,9 +175,10 @@ fn file_mtime(path: &Path) -> Option<SystemTime> {
     std::fs::metadata(path).ok()?.modified().ok()
 }
 
-/// Snapshot of process-global search-cache occupancy (for leak / RSS diagnostics).
+/// Snapshot of process-global search-cache occupancy.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct SearchCacheStats {
+pub(crate) struct SearchCacheStats {
     /// Approximate retained bytes across templates and prepared entries.
     pub bytes: usize,
     pub templates: usize,
@@ -185,7 +186,8 @@ pub struct SearchCacheStats {
 }
 
 /// Current search-cache size (does not clear or mutate the cache).
-pub fn search_cache_stats() -> SearchCacheStats {
+#[cfg(test)]
+pub(crate) fn search_cache_stats() -> SearchCacheStats {
     let guard = cache().read();
     SearchCacheStats {
         bytes: guard.bytes,
@@ -203,14 +205,10 @@ pub fn clear_search_cache() {
     sqyre_match::clear_match_scratch();
 }
 
-/// Clears all cached templates (tests).
-pub fn reset_search_cache_for_testing() {
-    clear_search_cache();
-}
-
 /// Serializes tests that share the process-global search cache: every test
 /// that searches for an icon takes it, or it adds entries while another counts.
-pub fn with_search_cache_test_lock<R>(f: impl FnOnce() -> R) -> R {
+#[cfg(test)]
+pub(crate) fn with_search_cache_test_lock<R>(f: impl FnOnce() -> R) -> R {
     use parking_lot::Mutex;
     use std::sync::OnceLock;
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -305,7 +303,7 @@ mod tests {
     #[test]
     fn cache_hit_skips_stat_after_first_load() {
         with_search_cache_test_lock(|| {
-            reset_search_cache_for_testing();
+            clear_search_cache();
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("icon.png");
             write_rgb(&path, 8, 8, [10, 20, 30]);
@@ -321,7 +319,7 @@ mod tests {
     #[test]
     fn cache_hit_reuses_same_arc() {
         with_search_cache_test_lock(|| {
-            reset_search_cache_for_testing();
+            clear_search_cache();
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("icon.png");
             write_rgb(&path, 8, 8, [10, 20, 30]);
@@ -335,7 +333,7 @@ mod tests {
     #[test]
     fn stats_track_bytes_and_clear() {
         with_search_cache_test_lock(|| {
-            reset_search_cache_for_testing();
+            clear_search_cache();
             assert_eq!(search_cache_stats(), SearchCacheStats::default());
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("icon.png");
@@ -354,7 +352,7 @@ mod tests {
     #[test]
     fn clear_search_cache_zeros_prepared_and_templates() {
         with_search_cache_test_lock(|| {
-            reset_search_cache_for_testing();
+            clear_search_cache();
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("icon.png");
             write_rgb(&path, 12, 12, [9, 8, 7]);
@@ -386,7 +384,7 @@ mod tests {
     #[test]
     fn parallel_misses_share_one_template() {
         with_search_cache_test_lock(|| {
-            reset_search_cache_for_testing();
+            clear_search_cache();
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("icon.png");
             write_rgb(&path, 16, 16, [40, 50, 60]);

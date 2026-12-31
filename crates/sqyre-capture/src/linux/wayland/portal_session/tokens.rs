@@ -48,8 +48,7 @@ pub(super) fn wipe_portal_permission_store(tokens: &[String]) {
             continue;
         };
         for id in ids {
-            let _ =
-                proxy.call::<_, _, ()>("DeletePermission", &(table, id.as_str(), PORTAL_APP_ID));
+            let _ = proxy.call::<_, _, ()>("DeletePermission", &(table, id.as_str(), APP_ID));
         }
     }
 }
@@ -59,7 +58,7 @@ pub(super) fn restore_token_path() -> std::path::PathBuf {
 }
 
 pub(super) fn dirs_home() -> std::path::PathBuf {
-    std::env::var_os("HOME")
+    crate::env::var_os("HOME")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from("."))
 }

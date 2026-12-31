@@ -12,9 +12,9 @@ pub(crate) fn cause(
     std::sync::Arc::new(e)
 }
 
-pub(crate) fn match_image(image: &sqyre_ports::ImageBuf) -> crate::ImageBuf {
+pub(crate) fn match_image(image: &sqyre_ports::ImageBuf) -> sqyre_match::ImageBuf {
     let size = |n: u32| usize::try_from(n).unwrap_or(0);
-    crate::ImageBuf::from_raw(
+    sqyre_match::ImageBuf::from_raw(
         size(image.width()),
         size(image.height()),
         3,

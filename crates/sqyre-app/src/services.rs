@@ -64,7 +64,7 @@ impl AdapterSet {
         // start (the window simply has no icon to hide behind).
         #[cfg(any(target_os = "linux", target_os = "windows"))]
         let tray: Option<Rc<dyn Tray>> =
-            match crate::tray::OsTray::install(crate::APP_ID, "Sqyre", wake) {
+            match crate::tray::OsTray::install(sqyre_domain::APP_ID, "Sqyre", wake) {
                 Ok(tray) => Some(Rc::new(tray)),
                 Err(error) => {
                     sqyre_ports::diag::note(

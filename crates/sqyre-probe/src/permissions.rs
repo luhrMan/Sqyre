@@ -92,7 +92,7 @@ pub fn collect_hints(
             Some(CapStatus::Fail)
         ) && session.kind.is_wayland()
         {
-            if std::env::var_os("FLATPAK_ID").is_some() {
+            if crate::env::in_flatpak() {
                 hints.push(
                     "Flatpak: GNOME Wayland window list needs host AT-SPI \
                      (--filesystem=xdg-run/at-spi). Rebuild/reinstall the Sqyre Flatpak."

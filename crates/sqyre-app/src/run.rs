@@ -16,7 +16,7 @@ use sqyre_domain::{
 };
 use sqyre_executor::{Launch, RunError};
 use sqyre_persist::{HotkeyWhileRunning, Library};
-use sqyre_ui::{JobId, Jobs, Path, RefOption, ViewCx as _};
+use sqyre_ui::{JobId, Jobs, Path, RefOption};
 
 use crate::catalog::{named_place, program_ref};
 use crate::core::{Core, LibraryData};

@@ -57,7 +57,7 @@ Data lives in `~/.sqyre`, with the pointer file under `~/.config/sqyre/`.
 | I7 | Window membership has one answer on every OS. | Type: `WindowFocuser` only lists and activates | `sqyre-ports`; capture reshape still owed |
 | I8 | Every template search runs the same code. | `cargo deny`: only vision depends on match | `sqyre-vision` |
 | I9 | No crate installs wiring into a global another crate reads. | Type: no `host::install`; test: no `static` `dyn` outside FFI slots | `sqyre-app` architecture tests |
-| I10 | Crate edges follow the layers; no crate imports another's platform modules. | `cargo deny` wrappers; capture's `linux` private | architecture tests; capture reshape still owed |
+| I10 | Crate edges follow the layers; no crate imports another's platform modules. | `cargo deny` wrappers; capture's `linux` private | `deny.toml`, architecture tests; capture reshape still owed |
 | I11 | Every persisted type has a typed wire format, schema check and round-trip test. | Type: `#[derive(Fields)]` gives the wire-check table | `sqyre-domain`, `sqyre-persist` |
 | I12 | Error causes are kept, never flattened to strings across crates. | Type: no `String` payload variants; the reviewed `Message` holds `&'static str` | every crate; platform crates still owed |
 | I13 | Every PR into `main` is built on Linux, Windows and Android at its tip before it merges; each commit passes the Linux gate (the commit rule). | CI on PRs into `main` | CI |
@@ -112,13 +112,12 @@ The platform crates, reshaped in place, one commit each:
   `cfg(not(target_os = "android"))`.
 - **Input:** `PROCESS_INPUT` goes; the `HeldInputs` it implements holds
   the state (S12).
-- **Vision:** its primitives `pub(crate)`, `ImageBuf` from ports.
+- **Vision:** `ImageBuf` from ports.
 - **Android JNI:** one table in `sqyre-android`; `build.rs` writes the
   Kotlin `external fun`s (or a test compares them); codes that cross into
   Kotlin are `#[repr(i32)]` with `const _: () = assert!(Kind::X as i32 ==
   3)` per value (S27).
-- **Every platform crate:** env reads through its env module, under the
-  clippy ban; error causes kept (I12, S19), and with the last one the
-  diff-quality `map_err(… to_string())` flag goes; WASM cfgs, alias
+- **Every platform crate:** error causes kept (I12, S19), and with the last
+  one the diff-quality `map_err(… to_string())` flag goes; WASM cfgs, alias
   wrappers and re-exports go (S24–S26); `portal-capture` off Linux is a
   `compile_error!` in `sqyre-capture/src/lib.rs` (S28).

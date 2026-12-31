@@ -3,7 +3,7 @@
 use sqyre_ports::Updates;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use sqyre_ui::{Segment, ViewCx};
+use sqyre_ui::Segment;
 
 use super::*;
 use crate::test_support::{fixture_app, wait_for};

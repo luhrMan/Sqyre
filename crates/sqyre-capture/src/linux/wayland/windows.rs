@@ -76,7 +76,7 @@ pub(crate) fn get_active_window() -> Result<Option<WindowInfo>, CaptureError> {
     // Hybrid GNOME/etc.: X11 `_NET_ACTIVE_WINDOW` is cheap and correct for XWayland
     // games. The AT-SPI walk asks every running app; it is only for a compositor
     // that does not tell which window is in front, since the overlay polls this.
-    if std::env::var_os("DISPLAY").is_some() {
+    if crate::env::var_os("DISPLAY").is_some() {
         if let Ok(Some(w)) = x11_focus::get_active_window() {
             return Ok(Some(w));
         }

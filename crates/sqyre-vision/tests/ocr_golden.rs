@@ -6,6 +6,9 @@ use image::{Rgb, RgbImage};
 use sqyre_vision::{preprocess_for_ocr, rgba_to_rgb_buf, OcrPreprocessOptions, OcrsEngine};
 use std::path::PathBuf;
 
+#[path = "support/env.rs"]
+mod env;
+
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ocr")
 }
@@ -91,7 +94,7 @@ fn ocr_submit_golden() {
         resize: false,
         resize_scale: 1.0,
     };
-    let (pre, _scale) = preprocess_for_ocr(&rgb, opts).expect("preprocess");
+    let (pre, _scale, _) = preprocess_for_ocr(&rgb, opts, false).expect("preprocess");
     let engine = OcrsEngine::new().expect("engine");
     let result = engine.recognize(&pre).expect("recognize");
     let normalized: String = result
@@ -102,7 +105,7 @@ fn ocr_submit_golden() {
         .collect();
 
     let expected_path = fixtures_dir().join("submit.expected.txt");
-    if std::env::var_os("SQYRE_UPDATE_OCR_GOLDENS").is_some() {
+    if env::update_goldens("SQYRE_UPDATE_OCR_GOLDENS") {
         std::fs::write(&expected_path, &normalized).unwrap();
         eprintln!("updated {}", expected_path.display());
         return;

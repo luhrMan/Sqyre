@@ -22,7 +22,10 @@ pub(super) fn docker() -> Command {
 /// The path the daemon knows `path` by. A devcontainer's `/workspace` is the
 /// host's `LOCAL_WORKSPACE_FOLDER`, which devcontainer.json sets.
 pub(crate) fn host_path(path: &Path) -> PathBuf {
-    on_host(path, std::env::var_os("LOCAL_WORKSPACE_FOLDER").as_deref())
+    on_host(
+        path,
+        crate::env::var_os("LOCAL_WORKSPACE_FOLDER").as_deref(),
+    )
 }
 
 fn on_host(path: &Path, workspace: Option<&std::ffi::OsStr>) -> PathBuf {

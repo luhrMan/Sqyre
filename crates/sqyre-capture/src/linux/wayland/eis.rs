@@ -7,12 +7,12 @@ use crate::cosmic_desktop_session;
 use crate::error::CaptureError;
 use crate::linux::fd_poll::poll_readable_timeout;
 use crate::AutomationError;
-use crate::APP_ID;
 use reis::ei::{self, button::ButtonState, keyboard::KeyState};
 use reis::event::{Device, DeviceCapability, EiEvent, EiEventConverter, Region};
 use reis::handshake::EiHandshaker;
 use reis::PendingRequestResult;
 use sqyre_domain::LogType;
+use sqyre_domain::BINARY_NAME;
 use sqyre_ports::diag::cap_log;
 use std::io::ErrorKind;
 use std::os::fd::OwnedFd;
@@ -639,7 +639,7 @@ fn handshake_with_timeout(
     limit: Duration,
     stop: &AtomicBool,
 ) -> Result<reis::handshake::HandshakeResp, CaptureError> {
-    let mut handshaker = EiHandshaker::new(APP_ID, ei::handshake::ContextType::Sender);
+    let mut handshaker = EiHandshaker::new(BINARY_NAME, ei::handshake::ContextType::Sender);
     let deadline = Instant::now() + limit;
     loop {
         if stop.load(Ordering::SeqCst) {

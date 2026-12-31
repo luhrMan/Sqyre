@@ -1,5 +1,4 @@
-//! Hex color parsing shared by vision (find-pixel), persist (settings), and
-//! UI chrome; [`Rgb`] and [`ColorSource`], the colour field types.
+//! [`Rgb`] and [`ColorSource`], the colour field types.
 
 use crate::text_serde::text_serde;
 use crate::varref;
@@ -24,8 +23,23 @@ impl Rgb {
 
     /// `#RGB`, `#RRGGBB` or `#AARRGGBB`, with or without `#`, any case.
     pub fn parse(text: &str) -> Option<Self> {
-        let [r, g, b, _] = parse_hex_color(text)?;
-        Some(Self::new(r, g, b))
+        let digits = text.trim().trim_start_matches('#');
+        // Also keeps the slices below between characters.
+        if !digits.is_ascii() {
+            return None;
+        }
+        let digits = if digits.len() == 8 {
+            &digits[2..]
+        } else {
+            digits
+        };
+        let channel = |at: usize| u8::from_str_radix(&digits[at * 2..at * 2 + 2], 16).ok();
+        let short = |at: usize| u8::from_str_radix(&digits[at..at + 1].repeat(2), 16).ok();
+        match digits.len() {
+            3 => Some(Self::new(short(0)?, short(1)?, short(2)?)),
+            6 => Some(Self::new(channel(0)?, channel(1)?, channel(2)?)),
+            _ => None,
+        }
     }
 
     /// The wire text: `rrggbb`, lowercase, without `#` (YAML would read
@@ -103,46 +117,27 @@ impl From<Rgb> for ColorSource {
 
 text_serde!(ColorSource, to_wire, |text| Self::parse(&text));
 
-/// Strip `#` and leading AA when 8 hex digits; return lowercase RGB body.
-///
-/// Does not validate length — callers that need a real color should use
-/// [`parse_hex_color`].
-pub fn normalize_hex_rgb(hex: &str) -> String {
-    let mut h = hex.trim().trim_start_matches('#').to_ascii_lowercase();
-    if h.len() == 8 {
-        h = h[2..].to_string();
-    }
-    h
-}
-
-/// Parse `#RGB`, `#RRGGBB`, or `#AARRGGBB` into RGBA (alpha forced to 255).
-pub fn parse_hex_color(hex: &str) -> Option<[u8; 4]> {
-    let h = normalize_hex_rgb(hex);
-    if h.len() == 3 {
-        let r = u8::from_str_radix(&h[0..1].repeat(2), 16).ok()?;
-        let g = u8::from_str_radix(&h[1..2].repeat(2), 16).ok()?;
-        let b = u8::from_str_radix(&h[2..3].repeat(2), 16).ok()?;
-        return Some([r, g, b, 255]);
-    }
-    if h.len() != 6 {
-        return None;
-    }
-    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
-    Some([r, g, b, 255])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn parse_hex_strips_alpha_and_short_form() {
-        assert_eq!(parse_hex_color("#ff112233"), Some([0x11, 0x22, 0x33, 255]));
-        assert_eq!(parse_hex_color("aabbcc"), Some([0xaa, 0xbb, 0xcc, 255]));
-        assert_eq!(parse_hex_color("#abc"), Some([0xaa, 0xbb, 0xcc, 255]));
-        assert_eq!(parse_hex_color("not-hex"), None);
+    fn a_colour_is_read_in_each_spelling() {
+        let blue = Some(Rgb::new(0x11, 0x22, 0x33));
+        assert_eq!(Rgb::parse("#ff112233"), blue);
+        assert_eq!(Rgb::parse("112233"), blue);
+        assert_eq!(Rgb::parse(" #123 "), blue);
+        assert_eq!(Rgb::parse("AABBCC"), Some(Rgb::new(0xaa, 0xbb, 0xcc)));
+        for not in [
+            "not-hex",
+            "",
+            "#12",
+            "\u{e9}1",
+            "a\u{e9}aaaaa",
+            "\u{e9}\u{e9}\u{e9}",
+        ] {
+            assert_eq!(Rgb::parse(not), None, "{not:?}");
+        }
     }
 
     #[test]

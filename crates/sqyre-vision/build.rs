@@ -6,6 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn main() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "cargo tells a build script about the crate through the environment"
+    )]
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let root = find_workspace_root(&manifest);
     println!("cargo:rustc-env=SQYRE_WORKSPACE_ROOT={}", root.display());

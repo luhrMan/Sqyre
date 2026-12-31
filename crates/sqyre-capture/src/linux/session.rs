@@ -44,11 +44,9 @@ pub struct LinuxSessionInfo {
 impl LinuxSessionInfo {
     /// Detect session from environment (safe in CI / headless).
     pub fn detect() -> Self {
-        let session_raw = std::env::var("XDG_SESSION_TYPE").unwrap_or_default();
-        let display = std::env::var("DISPLAY").ok().filter(|s| !s.is_empty());
-        let wayland_display = std::env::var("WAYLAND_DISPLAY")
-            .ok()
-            .filter(|s| !s.is_empty());
+        let session_raw = crate::env::var("XDG_SESSION_TYPE").unwrap_or_default();
+        let display = crate::env::var("DISPLAY").filter(|s| !s.is_empty());
+        let wayland_display = crate::env::var("WAYLAND_DISPLAY").filter(|s| !s.is_empty());
         let has_x11 = display.is_some();
         let has_wayland = session_raw.eq_ignore_ascii_case("wayland") || wayland_display.is_some();
 
@@ -125,7 +123,7 @@ fn detect_desktop_name() -> Option<String> {
         "XDG_SESSION_DESKTOP",
         "DESKTOP_SESSION",
     ] {
-        if let Ok(v) = std::env::var(key) {
+        if let Some(v) = crate::env::var(key) {
             let trimmed = v.trim();
             if !trimmed.is_empty() {
                 return Some(trimmed.to_string());
@@ -136,7 +134,7 @@ fn detect_desktop_name() -> Option<String> {
 }
 
 fn detect_compositor_hint(desktop: &Option<String>) -> Option<String> {
-    if let Ok(v) = std::env::var("XDG_SESSION_DESKTOP") {
+    if let Some(v) = crate::env::var("XDG_SESSION_DESKTOP") {
         let t = v.trim();
         if !t.is_empty() {
             return Some(t.to_string());

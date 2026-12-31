@@ -51,7 +51,7 @@ impl Default for ShellOptions {
     fn default() -> Self {
         Self {
             title: "Sqyre".to_string(),
-            app_id: "com.sqyre.app",
+            app_id: sqyre_domain::APP_ID,
             size: [960.0, 640.0],
             appimage: None,
             on_x11_window: None,
@@ -278,7 +278,7 @@ impl Shell {
 
     /// Do what the app asks of its window: hide or show it, focus it,
     /// close it.
-    fn follow_window(&mut self, ctx: &egui::Context, cx: &dyn crate::ViewCx) {
+    fn follow_window(&mut self, ctx: &egui::Context, cx: &crate::FrameCx) {
         // Hidden for an armed capture (`recording-input.md`) or in
         // the system tray: the window unmaps and no panels show, but
         // polling goes on (a tick pace) so the app follows the
@@ -646,7 +646,7 @@ mod tests {
         assert!(shell.window_hidden, "tray-hidden unmaps the window");
         assert!(shell.tray_hidden, "the shell remembers the tray state");
         assert!(
-            !crate::ViewCx::take_quit_request(&app.cx),
+            !app.cx.take_quit_request(),
             "the shell took the quit request"
         );
         app.cx.set_tray_hidden(false);

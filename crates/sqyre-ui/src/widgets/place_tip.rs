@@ -10,7 +10,7 @@ use super::coord::{
 };
 use super::drawn::Points;
 use super::image_view::{allocate_fitted, paint_hover_texture, saved_image_row, ImageKind};
-use crate::view::{Rest, ViewCx};
+use crate::view::{FrameCx, Rest};
 
 /// A place on a monitor, for the picture in the tooltip of what names it
 /// and its outline on the desktop.
@@ -38,7 +38,7 @@ impl PlaceRef {
 
     /// Where it was recorded; `None` for a variable, or a place that is
     /// not known or has an expression for a coordinate.
-    fn recorded(&self, cx: &dyn ViewCx) -> Option<Recorded> {
+    fn recorded(&self, cx: &FrameCx) -> Option<Recorded> {
         match self {
             Self::Point(CoordRef::Entity(PointTarget::Cell { area, cells })) => {
                 let target = AreaTarget {
