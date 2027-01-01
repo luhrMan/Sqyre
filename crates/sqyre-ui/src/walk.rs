@@ -921,10 +921,17 @@ pub(crate) fn tags_edit(
     named(cx, label, help, |cx| {
         let theme = cx.theme();
         let added = pair(cx, label, problem, |row| {
-            let (ui, rest) = row.split();
+            let (ui, mut rest) = row.split();
             let offers = widgets::Offers::Tags(rest.cx.known_tags(kind));
-            let (added, entry) =
-                widgets::list_entry(ui, label, TAG_HINT, value, offers, parse, TagName::eq);
+            let (added, entry) = widgets::list_entry(
+                (ui, &mut rest),
+                label,
+                TAG_HINT,
+                value,
+                offers,
+                parse,
+                TagName::eq,
+            );
             rest.field_control(ui, &entry);
             added
         });
@@ -961,10 +968,17 @@ fn tag_filters_edit(
     named(cx, spec.label, spec.help, |cx| {
         let theme = cx.theme();
         let added = pair(cx, spec.label, problem, |row| {
-            let (ui, rest) = row.split();
+            let (ui, mut rest) = row.split();
             let offers = widgets::Offers::TagFilters(rest.cx.known_tags(items));
-            let (added, entry) =
-                widgets::list_entry(ui, spec.label, TAG_HINT, value, offers, parse, same);
+            let (added, entry) = widgets::list_entry(
+                (ui, &mut rest),
+                spec.label,
+                TAG_HINT,
+                value,
+                offers,
+                parse,
+                same,
+            );
             rest.field_control(ui, &entry);
             added
         });

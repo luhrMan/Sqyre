@@ -178,6 +178,53 @@ pub fn item_icon(
     })
 }
 
+/// The icon that stands for item `id`: its own, or `program`'s when it
+/// has none.
+pub fn item_or_program_icon(
+    library: &Library,
+    images: &EntityImages,
+    icons: &HashMap<NameKey, Arc<[u8]>>,
+    program: &EntityName<kind::Program>,
+    id: EntityId<kind::Item>,
+) -> Option<Arc<[u8]>> {
+    item_icon(library, images, id).or_else(|| icons.get(program.key()).cloned())
+}
+
+/// The icon and images that stand for item `id` (`lists.md`).
+pub fn item_shown(
+    library: &Library,
+    images: &EntityImages,
+    icons: &HashMap<NameKey, Arc<[u8]>>,
+    program: &EntityName<kind::Program>,
+    id: EntityId<kind::Item>,
+) -> (Option<Arc<[u8]>>, sqyre_ui::ItemVariants) {
+    let icon = item_or_program_icon(library, images, icons, program, id);
+    let held = images.get(&Segment::Item(id)).cloned().unwrap_or_default();
+    (icon.clone(), sqyre_ui::images_or_icon(held, icon.as_ref()))
+}
+
+/// An item shown as its icon (`lists.md`).
+pub fn item_icon_option(
+    label: impl Into<String>,
+    wire: impl Into<String>,
+    library: &Library,
+    images: &EntityImages,
+    icons: &HashMap<NameKey, Arc<[u8]>>,
+    program: &EntityName<kind::Program>,
+    id: EntityId<kind::Item>,
+) -> RefOption {
+    let (icon, shown) = item_shown(library, images, icons, program, id);
+    icon_option(label, wire, icon, shown)
+}
+
+/// A program shown as its icon (`lists.md`). A name with no saved icon
+/// still stamps an icon-only option, with empty images.
+pub fn program_icon_option(name: &str, icons: &HashMap<NameKey, Arc<[u8]>>) -> RefOption {
+    let icon = icons.get(&NameKey::of(name)).cloned();
+    let images = sqyre_ui::images_or_icon(Default::default(), icon.as_ref());
+    icon_option(name, name, icon, images).with_program()
+}
+
 /// Every item's program, identity and reference text, by program and then
 /// by name.
 fn item_refs(
@@ -206,8 +253,7 @@ pub fn build_ref_options(
     let images_at = |at| images.get(&at).cloned().unwrap_or_default();
     let items: Vec<RefOption> = item_refs(library)
         .map(|(program, id, wire)| {
-            let icon = item_icon(library, images, id).or_else(|| icons.get(program.key()).cloned());
-            stamped(wire.clone(), wire, icon).with_images(images_at(Segment::Item(id)))
+            item_icon_option(wire.clone(), wire, library, images, icons, program, id)
         })
         .collect();
     for (program_name, program) in library.programs().iter() {
@@ -249,11 +295,7 @@ pub fn build_ref_options(
     let programs: Vec<RefOption> = library
         .programs()
         .iter()
-        .map(|(name, _)| {
-            let icon = icons.get(name.key()).cloned();
-            let images = icon.iter().cloned().collect();
-            stamped(name.as_str().into(), name.as_str().into(), icon).with_images(images)
-        })
+        .map(|(name, _)| program_icon_option(name.as_str(), icons))
         .collect();
     let mut masks: Vec<RefOption> = Vec::new();
     let mut atlases: Vec<RefOption> = Vec::new();
@@ -336,6 +378,18 @@ fn stamped(label: String, wire: String, icon: Option<Arc<[u8]>>) -> RefOption {
         Some(icon) => option.with_saved_icon(icon),
         None => option,
     }
+}
+
+/// A program, item or icon variant shown as its icon (`lists.md`).
+pub fn icon_option(
+    label: impl Into<String>,
+    wire: impl Into<String>,
+    icon: Option<Arc<[u8]>>,
+    images: sqyre_ui::ItemVariants,
+) -> RefOption {
+    stamped(label.into(), wire.into(), icon)
+        .with_images(images)
+        .with_icon_only()
 }
 
 /// Derived coordinate geometries for the walk's canvases, from

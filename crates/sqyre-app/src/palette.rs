@@ -3,10 +3,10 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{ListSort, ProgramEntityKind};
+use sqyre_domain::{EntityKind, ListSort, ProgramEntityKind};
 use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
 
-use crate::catalog::{item_icon, place_named, shown_programs};
+use crate::catalog::{item_or_program_icon, place_named, shown_programs};
 use crate::core::LibraryData;
 use crate::data::entities::entities_of;
 use crate::data::lists::active_bucket;
@@ -65,6 +65,7 @@ impl Palette {
                     icon,
                     saved_icon: None,
                     place: None,
+                    icon_only: false,
                 },
                 asks,
                 jump: false,
@@ -160,6 +161,7 @@ impl Palette {
                     icon: ActionIconSpec::Glyph(glyph::PLAY),
                     saved_icon: None,
                     place: None,
+                    icon_only: false,
                 },
                 asks: on(PageKind::Macros, [Request::Select(Path::macro_(id))]),
                 jump: true,
@@ -174,6 +176,7 @@ impl Palette {
                     icon: DataTab::Programs.icon(),
                     saved_icon: program_icon.clone(),
                     place: None,
+                    icon_only: EntityKind::Program.icon_only(),
                 },
                 asks: on(PageKind::Data, [Request::Select(program_path(program_id))]),
                 jump: true,
@@ -182,20 +185,27 @@ impl Palette {
             for kind in ProgramEntityKind::ALL {
                 for (entity, name) in entities_of(program, kind, bucket) {
                     let icon = match entity {
-                        DataSelection::Item(id) => item_icon(library, &data.images, id),
+                        DataSelection::Item(id) => item_or_program_icon(
+                            library,
+                            &data.images,
+                            &data.program_icons,
+                            program_name,
+                            id,
+                        ),
                         DataSelection::Point(_)
                         | DataSelection::SearchArea(_)
                         | DataSelection::Mask(_)
                         | DataSelection::Atlas(_)
-                        | DataSelection::OverlayButton(_) => None,
+                        | DataSelection::OverlayButton(_) => program_icon.clone(),
                     };
                     entries.push(Entry {
                         row: PaletteRowView {
                             label: name.to_string(),
                             hint: format!("{} · {program_name}", kind.spec().title),
                             icon: entity.tab().icon(),
-                            saved_icon: icon.or_else(|| program_icon.clone()),
+                            saved_icon: icon,
                             place: place_named(kind, program_name, name),
+                            icon_only: EntityKind::from(kind).icon_only(),
                         },
                         asks: on(PageKind::Data, [Request::Select(entity.path(program_id))]),
                         jump: true,

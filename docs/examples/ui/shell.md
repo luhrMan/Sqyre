@@ -11,8 +11,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - A page is three egui panels: the left panel holds the page's lists, the middle the selected thing, the right panel the selected thing's selected part (an action's form, an entity's form). Anything deeper opens in a window ([surfaces.md](surfaces.md)).
 - The left and right panels slide over the middle, one at a time ([layout.md](layout.md)). Each opens from its strip at the window's edge and closes by a double click on its edge, sliding either way, and a click or tap on the dimmed middle beside it closes it. On a window wider than it is tall they are resizable. Selecting a row that has something to show in a closed right panel opens it, the row already selected included: an action, a variable, a program's entity or icon variant, an action type's default, or a settings section with advanced settings. Whether each is open is saved, and so are their widths and the window's geometry.
 - The toolbar is two rows with no line between them. The first opens with the Sqyre shield at its left end and has the title in the window's middle. The second has the page tabs at its left end (icon buttons in the order Macros, Data Editor, Settings), a line on every page, and on Macros then Run; at its right end, a line, Undo and Redo, in that order.
-- The title is the selected macro's name on Macros, and on the Data Editor the selected program's name, then after a "›" the name of what is selected of it on the active tab. Settings has none, and neither has a page with nothing selected. Names too long for the room between the shield and the window's buttons are cut short, a short one leaving its room to a long one.
-- A double click on a name of the title makes that name a field, all of it selected, without opening a panel or changing the tab. It is the same rename as everywhere ([entities.md](entities.md#names)): Enter renames, Esc or the field's X keeps the old name, and a name half typed is asked about before it would go. A name that cannot be renamed, or not now, stays text.
+- The title is the selected macro's name on Macros, and on the Data Editor the selected program's icon, then after a "›" the icon of an item or icon variant selected of it, or the name of any other thing selected on the active tab. Settings has none, and neither has a page with nothing selected. A program, item or icon variant in the title has its name in its tooltip. A program with no saved icon is the Programs glyph ([lists.md](lists.md)). Names too long for the room between the shield and the window's buttons are cut short, a short one leaving its room to a long one.
+- A double click on a name or icon of the title makes that name a field, all of it selected, without opening a panel or changing the tab. It is the same rename as everywhere ([entities.md](entities.md#names)): Enter renames, Esc or the field's X keeps the old name, and a name half typed is asked about before it would go. A name that cannot be renamed, or not now, stays text or an icon.
 - The status line stands in the space between the page tabs, or Run, and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)). A click on its problem mark goes to the worst problem, then the newest of those; a click on the problem text goes to the newest problem the line names ([layout.md](layout.md)).
 - The shield opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
 - The shield's S and outline are in the accent colour, and follow it as soon as the setting changes. The shield itself stays dark.
@@ -50,7 +50,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - Every command runs the same way from every place it is offered: its toolbar button, row menu, shortcut and palette entry.
 - While a macro runs, every command that changes it is unavailable: its button or menu entry is disabled, its shortcut does nothing, and the palette leaves it out. A prompt that was already waiting stays, and answering it with a change is refused until the run ends. When a shortcut may act at all is in [surfaces.md](surfaces.md).
-- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. What follows a name, "— Macro", starts at one x in every row, set by the longest name listed; a name wider than half the palette pushes only its own. A jump to a program or into one leads with that program's saved icon when it has one, and a jump to an item with the item's own icon.
+- The command palette (Ctrl/Cmd+K) lists the shell's commands, and with a query also macros and program entities to jump to, filtered like every list ([lists.md](lists.md)) and listed A–Z. What follows a name, "— Macro", starts at one x in every row, set by the longest name listed; a name wider than half the palette pushes only its own. A jump to a program or an item is only that one's icon, with its name in the tooltip; a jump into a program leads with that program's saved icon when it has one.
 
 ### Starting
 
@@ -244,8 +244,10 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/palette/tests.rs::palette_query_jumps_to_a_program_entity`
 - the one where the Items tab shows and New Overlay Button is picked in the palette while every macro has one → it is refused, and the Overlay Buttons tab lists the overlay buttons
   `Test: crates/sqyre-app/src/palette/tests.rs::a_refused_new_from_the_palette_lists_the_tab_it_lands_on`
-- the one where Game has a saved icon and the palette is queried for it → Game's jump row carries that icon
+- the one where Game has a saved icon and the palette is queried for it → Game's jump is that icon
   `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
+- the one where the palette lists a program jump → the jump is its icon, the name is not drawn, and a click picks it
+  `Test: crates/sqyre-ui/src/test.rs::an_icon_only_palette_jump_is_its_icon`
 - the one where the window is minimized and something arrives from outside it → Sqyre takes it without drawing, and can ask for its window back  
   `Test: crates/sqyre-ui/src/shell.rs::a_minimized_window_still_polls_the_app_and_does_what_it_asks`
 - the one where Sqyre is started while it runs → the second one does not start; after the first ends, it does  
@@ -271,9 +273,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 - the one where Farm is selected → its name stands in the middle of the shield's row; a double click makes it a field in place, Enter renames the macro, which stays selected, and Esc keeps the old name without asking
   `Test: crates/sqyre-app/src/title/tests.rs::a_macros_name_stands_in_the_middle_and_a_double_click_renames_it`
-- the one where Game's item Bag is selected → the title is Game › Bag, and a double click on either renames that one
+- the one where Game's item Bag is selected → the title is Game's icon › Bag's icon, neither name is drawn, Game with no saved icon is the Programs glyph, and a double click on either renames that one
   `Test: crates/sqyre-app/src/title/tests.rs::the_data_editors_title_renames_the_program_and_what_is_selected_of_it`
-- the one where Bag is selected and the Programs tab, Settings, then Macros with no macro show → the title is Game, then empty, then empty
+- the one where Bag is selected and the Programs tab, Settings, then Macros with no macro show → the title is Game's icon, then empty, then empty
   `Test: crates/sqyre-app/src/title/tests.rs::the_title_names_what_the_page_shows`
 - the one where a name of the title is double clicked in Match Check, on General, or while a macro runs → it stays text
   `Test: crates/sqyre-app/src/title/tests.rs::a_name_that_is_kept_is_no_field_in_the_title`

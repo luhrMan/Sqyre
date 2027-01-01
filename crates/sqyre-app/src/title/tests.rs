@@ -93,6 +93,11 @@ fn the_data_editors_title_renames_the_program_and_what_is_selected_of_it() {
     assert!(program[2] < item[0], "{program:?} {item:?}");
     let middle = (program[0] + item[2]) / 2.0;
     assert!((middle - WINDOW[0] / 2.0).abs() < 2.0, "{middle}");
+    assert!(!harness.draws_text("Game") && !harness.draws_text("Bag"));
+    assert!(
+        harness.draws_text(sqyre_ui::glyph::APP_WINDOW),
+        "Game has no icon, so the title is the Programs glyph"
+    );
     harness.audit_shot("title-item");
     for (label, typed, after) in [
         ("Program Game", "Quest", ["Quest", "Bag"]),
@@ -211,7 +216,7 @@ fn long_names_stay_between_the_shield_and_the_windows_buttons() {
     };
     between(&harness, "Program Game");
     between(&harness, &label);
-    assert!(harness.draws_text("Game"), "whole");
+    assert!(!harness.draws_text("Game"), "the program is its icon");
     harness.audit_shot("title-long");
     double_click(&mut harness, &label);
     between(&harness, FIELD);
