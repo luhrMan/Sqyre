@@ -17,6 +17,7 @@ pub(crate) mod widgets;
 mod autostart;
 #[cfg(target_os = "linux")]
 mod desktop_entry;
+mod emoji;
 mod env;
 mod intent;
 mod jobs;

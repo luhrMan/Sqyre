@@ -53,21 +53,25 @@ pub struct TextEntry {
     pub submitted: bool,
 }
 
-/// [`singleline_bounded_frameless_response`], also telling when Enter
+/// [`singleline_bounded_frameless_response`] for a name, with the button that
+/// adds an emoji after it, also telling when Enter
 /// submits the text. With `take_keys` it takes the keyboard, all its text
 /// selected, and scrolls into view.
-pub(crate) fn singleline_bounded_frameless_entry(
+pub(crate) fn name_entry(
     ui: &mut egui::Ui,
+    theme: &Theme,
     label: &str,
     value: &mut String,
     take_keys: bool,
 ) -> TextEntry {
-    let response = singleline_sized(ui, label, value, 0.0, None, None, false);
+    let reserve = super::bare_icon_width(ui);
+    let mut response = singleline_sized(ui, label, value, reserve, None, None, false);
     if take_keys {
         response.request_focus();
         response.scroll_to_me(None);
         select_all(ui.ctx(), &response, value);
     }
+    super::emoji_button(ui, theme, &mut response, value);
     TextEntry {
         changed: response.changed(),
         submitted: response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)),
@@ -101,7 +105,7 @@ pub(crate) fn singleline_bounded_frameless_with_var_completion(
         CompletionKeys::default()
     };
     let mut response = singleline_sized(ui, label, value, reserve, None, Some(variables), false);
-    let selected = selection(ui.ctx(), response.id, value).unwrap_or(value.len()..value.len());
+    let selected = selection_or_end(ui.ctx(), response.id, value);
     let offer = selected
         .is_empty()
         .then(|| var_completion(value, selected.end, variables.names))
@@ -110,10 +114,7 @@ pub(crate) fn singleline_bounded_frameless_with_var_completion(
     if let Some(offer) = offer {
         let tag = "var-completion";
         if let Some(end) = completion_menu(ui, &response, value, &offer, keys, tag) {
-            select(ui.ctx(), response.id, value, end..end);
-            // A click on a name took the keyboard.
-            response.request_focus();
-            response.mark_changed();
+            picked_into(&mut response, value, end);
         }
     }
     response
@@ -215,6 +216,20 @@ pub(super) fn selection(ctx: &egui::Context, id: egui::Id, text: &str) -> Option
     let [start, end] = state.cursor.char_range()?.sorted_cursors();
     let byte = |cursor: CCursor| byte_index_from_char_index(text, cursor.index).0;
     Some(byte(start)..byte(end))
+}
+
+/// [`selection`], or the end of `text` while the editor has no text cursor.
+pub(super) fn selection_or_end(ctx: &egui::Context, id: egui::Id, text: &str) -> Range<usize> {
+    selection(ctx, id, text).unwrap_or(text.len()..text.len())
+}
+
+/// What was picked in a popup of the one-line `editor` went into its text,
+/// now `value`, and ends at byte `end`: the text cursor goes there, and the
+/// editor has the keyboard again, which a click in the popup took.
+pub(super) fn picked_into(editor: &mut egui::Response, value: &str, end: usize) {
+    select(&editor.ctx, editor.id, value, end..end);
+    editor.request_focus();
+    editor.mark_changed();
 }
 
 /// Select `range`, in bytes, in the editor `id` of `text`.

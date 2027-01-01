@@ -7,7 +7,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Window and layout
 
 - The shield, empty item icons, window icon, tray icon, and on Linux the desktop icon take your accent colour, and change with it as soon as you pick another.
-- The left panel stands beside the page and shrinks to its icons, with the same rows, problem marks and view buttons at any width. Drag its edge, or click its empty space to switch between the icons and its last width.
+- The left panel stands beside the page and shrinks to its icons, with the same rows, problem marks and view buttons at any width, down to 1.5 percent of the window. There a macro shows the first emoji of its name. Drag its edge, or click its empty space to switch between the icons and its last width.
 - The Data Editor's tabs are at the bottom of the left panel, as the Macros page's views are, one under the other when the panel is narrow.
 - The closed right panel keeps a thin strip at the window's edge, with a picture of what its form edits, and a mark at the top if anything in it has a problem. Rest the pointer on the strip for half a second, or leave the window by that side, to slide the panel out; a click in it keeps it open. Pointing beside the open panel still marks a place on the desktop; a click there closes the panel. Turn off Settings → Appearance → Open panels on hover to open it with a click instead. The toolbar no longer has buttons for the side panels.
 - The right panel can be dragged as narrow as a twentieth of the window.
@@ -38,6 +38,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Forms
 
+- Names can have emojis, in full colour. The smiley button at the end of a name field has them all, with a search.
 - Click anywhere in a program, macro, mask, atlas, point or search area field to pick it. Type in the picker's search, pick a variable from the same list, or pick Not set to empty the field. A program's running window is picked the same way.
 - Clicking an item that an action or a Prompt already holds no longer removes it. Right-click it and pick Remove, or click it again in the picker.
 - A point's X and Y, a search area's edges, a wait's time and a row range have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.

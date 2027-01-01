@@ -36,6 +36,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - A form's Save is available exactly while what it holds differs from what is saved, whichever part differs: an action's Disabled and Else count as its fields do.
 - A form holds unsaved edits only while it shows. Whatever hides it (selecting something else, another page, view or tab, closing its popup or its panel) asks first ([surfaces.md](surfaces.md#prompts)): **Save** saves them and goes on, **Discard** drops them and any problem they had and goes on, **Cancel** stays with them. A save that does not land stays with them too. There is no Revert. A field's picker, a recorder or a prompt over the form does not hide it, and neither does hiding Sqyre's window.
 - The same question comes before anything else that would lose unsaved edits: quitting, by the tray or by closing the window; cutting what is being edited; an Undo or Redo that removes it, where Save saves and undoes nothing; picking another macro for an overlay button; saving a macro's YAML while one of its actions is edited. A delete asks already, and says which unsaved edits go with it.
+- A name may hold emojis, which show in their own colours everywhere in the window. One can be typed, pasted, or picked with the button at the end of every field for the name of an entity, a macro, an action or a picture. It opens every emoji in Unicode's groups, but for the single skin tones, under a search that finds those whose name has every word typed. Picking one puts it in place of what is selected in the field, or at the text cursor, and at the end of a field not typed in yet. The field has the keyboard again when the popup closes, and a name being typed in a row or the title is not left meanwhile.
 - Spaces typed around a name stay in its field as typed; alone they are no edit, and saving drops them.
 - A name typed and not yet saved with Enter is an unsaved edit, and so is changed text in the YAML builder. A name typed in a macro's row is dropped without asking by its Cancel rename and by Esc. One typed for an icon variant is asked about before another variant is selected.
 - When something else changes what a form shows (Undo, a rename), a form with no unsaved edits shows the new value; one with edits keeps them and says so.
@@ -116,6 +117,12 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_typed_name_is_asked_about`
 - the one where a macro's name is typed in its row and another macro is renamed, or the left panel is hidden → it asks about the name first; with nothing typed, clicking another macro just closes the field
   `Test: crates/sqyre-app/src/macros/list/tests.rs::an_unfinished_rename_is_asked_about_before_another_macro`
+- the one where macro Barn is renamed in its row, the emoji button is clicked and Esc pressed, then a space is typed, the button clicked again, "rice sheaf" typed and Enter pressed → the field keeps the keyboard and the name both times, and then says "Barn 🌾"  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_renamed_macro_takes_an_emoji_at_the_cursor`
+- the one where "SWED flag" is searched in the emojis of a name field not typed in yet and the flag of Sweden is clicked → the flag stands whole at the name's end  
+  `Test: crates/sqyre-ui/src/test.rs::a_name_field_takes_an_emoji_picked_by_name`
+- the one where each emoji offered is drawn → each is one glyph in its own colours  
+  `Test: crates/sqyre-ui/src/emoji.rs::every_emoji_offered_draws_as_one_coloured_glyph`
 - the one where a space, then "Two" is typed after macro Farm's name, and a space after item Gem's → both spaces stay as typed; the macro saves as "Farm Two", and leaving Gem asks nothing
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_space_after_a_saved_name_stays_and_is_no_edit`
 - the one where Save is answered but the typed name is taken, or a macro is running → the page stays, with the edit and why it was not saved  

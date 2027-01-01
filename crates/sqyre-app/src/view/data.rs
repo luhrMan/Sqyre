@@ -603,7 +603,7 @@ impl View for NameRowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let help = super::rename_help(self.rename_enabled);
         let asked_for = std::mem::take(self.name.asked_for);
-        let entry = cx.text_edit(self.label, help, self.name.text, asked_for);
+        let entry = cx.name_edit(self.label, help, self.name.text, asked_for);
         if entry.changed {
             let name = cx.child_path(Segment::Field("entity-name"));
             cx.intent(Intent::Edited(name));
@@ -829,7 +829,7 @@ impl View for ScreenCapView<'_> {
                 );
             });
         });
-        cx.text_edit("Picture name", "", &mut self.cap.name, false);
+        cx.name_edit("Picture name", "", &mut self.cap.name, false);
         if !self.area {
             cx.text("Select a search area, or pick two corners on the screen");
         }

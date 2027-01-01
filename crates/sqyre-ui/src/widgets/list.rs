@@ -633,7 +633,9 @@ fn search_asked_id(list: &str) -> egui::Id {
 pub(crate) fn narrow_search(ui: &mut egui::Ui, list: &str, query: &str) -> bool {
     let icon = ActionIconSpec::Glyph(glyph::MAGNIFYING_GLASS);
     let filters = !query.trim().is_empty();
-    let pressed = super::tab_button(ui, &icon, &format!("Search {list}"), filters);
+    let pressed = crate::layout::narrow_column(ui, |ui| {
+        super::tab_button(ui, &icon, &format!("Search {list}"), filters)
+    });
     let asked = pressed || slash_pressed(ui);
     if asked {
         super::temp::set_temp_state(ui.ctx(), search_asked_id(list), true);
@@ -1155,15 +1157,17 @@ pub(super) fn rename_field(
     // Its own id, whatever rows stand above it.
     let id = list_id.with(path);
     let builder = egui::UiBuilder::new().scope_id(id);
-    let (editor, cancelled) = ui
+    let (editor, emoji, cancelled) = ui
         .scope_builder(builder, |ui| {
             super::pair_frame(ui, theme, |ui| {
                 crate::layout::centred_row(ui, |ui| {
-                    let reserve = super::bare_icon_width(ui);
-                    let editor =
+                    let reserve = super::bare_icon_width(ui) * 2.0;
+                    let mut editor =
                         super::singleline_frameless_hinted_response(ui, label, value, reserve);
+                    let emoji = super::emoji_button(ui, theme, &mut editor, value);
                     let cancel = ActionIconSpec::Glyph(glyph::X);
-                    (editor, super::icon_button(ui, &cancel, "Cancel rename"))
+                    let cancelled = super::icon_button(ui, &cancel, "Cancel rename");
+                    (editor, emoji, cancelled)
                 })
             })
             .inner
@@ -1177,7 +1181,8 @@ pub(super) fn rename_field(
     if cancelled {
         return Some(RowRenameEvent::Cancelled);
     }
-    if editor.lost_focus() {
+    let left = editor.lost_focus() || (emoji.left && !editor.has_focus());
+    if left && !emoji.in_use {
         let pressed = |key| ui.input_mut(|i| crate::view::take_key(&mut i.events, key));
         return Some(if pressed(egui::Key::Escape) {
             RowRenameEvent::Cancelled

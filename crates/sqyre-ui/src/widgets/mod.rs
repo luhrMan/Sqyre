@@ -15,6 +15,7 @@ pub(crate) mod count;
 pub mod described;
 pub mod drawn;
 pub mod elide;
+pub(crate) mod emoji_picker;
 pub mod field_glyph;
 pub mod heading;
 pub mod icon;
@@ -51,10 +52,11 @@ pub(crate) use combo::{
     picker_frameless, picker_slot, searched_rows, variable_options, AddBy, AddOption, Asked,
     Offered, Searched, Several, Value,
 };
+pub(crate) use emoji_picker::emoji_button;
 pub(crate) use multiline::{multiline, multiline_view, multiline_with_at_completion};
 pub(crate) use num_entry::{number, number_reserving, number_width, optional};
 pub(crate) use text_edit::{
-    list_entry, singleline_bounded_frameless_entry, singleline_bounded_frameless_response,
+    list_entry, name_entry, singleline_bounded_frameless_response,
     singleline_bounded_frameless_with_var_completion, singleline_frameless_hinted_response,
     singleline_response, Offers, Variables,
 };
