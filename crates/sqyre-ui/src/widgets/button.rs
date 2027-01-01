@@ -330,9 +330,39 @@ pub(crate) enum RowIcon {
     Swatch(egui::Color32),
 }
 
+impl RowIcon {
+    /// Paint it into `rect`, a glyph in `color`, an image at its own
+    /// proportions.
+    pub(crate) fn paint(&self, ui: &egui::Ui, rect: egui::Rect, color: egui::Color32) {
+        match self {
+            Self::Spec(spec) => paint(ui.painter(), rect, spec, color),
+            Self::Texture(tex) => super::icon::paint_texture_icon(ui, *tex, rect),
+            Self::Swatch(fill) => {
+                let pen = Pen::new(ui.painter());
+                // Edged in the icon colour: the fill may be the panel's own.
+                let edge = pen.stroke(Points::from(Line::Hairline), color);
+                let radius = Points::from(Radius::Xs);
+                pen.rect(rect, radius, *fill, edge, egui::StrokeKind::Inside);
+            }
+        }
+    }
+}
+
 impl From<&'static str> for RowIcon {
     fn from(glyph: &'static str) -> Self {
         Self::Spec(ActionIconSpec::Glyph(glyph))
+    }
+}
+
+/// The Programs glyph is a program's with no saved icon (`lists.md`).
+impl From<super::icon_grid::ShownIcon> for RowIcon {
+    fn from(shown: super::icon_grid::ShownIcon) -> Self {
+        match shown {
+            super::icon_grid::ShownIcon::Texture(tex) => Self::Texture(tex),
+            super::icon_grid::ShownIcon::ProgramsGlyph => {
+                Self::from(super::icon::glyph::APP_WINDOW)
+            }
+        }
     }
 }
 
@@ -355,20 +385,7 @@ fn icon_row(
     } else {
         ui.visuals().weak_text_color()
     };
-    match icon {
-        RowIcon::Spec(spec) => paint(ui.painter(), icon_rect, &spec, color),
-        RowIcon::Texture(tex) => {
-            let uv = super::image_view::full_uv();
-            Pen::new(ui.painter()).image(tex, icon_rect, uv, egui::Color32::WHITE);
-        }
-        RowIcon::Swatch(fill) => {
-            let pen = Pen::new(ui.painter());
-            // Edged in the icon colour: the fill may be the panel's own.
-            let edge = pen.stroke(Points::from(Line::Hairline), color);
-            let radius = Points::from(Radius::Xs);
-            pen.rect(icon_rect, radius, fill, edge, egui::StrokeKind::Inside);
-        }
-    }
+    icon.paint(ui, icon_rect, color);
     super::labeled(&response, egui::Role::Button, enabled, label);
     response
 }

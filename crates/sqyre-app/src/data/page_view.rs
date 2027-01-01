@@ -182,6 +182,9 @@ impl DataPage {
             }
         };
         let tab_counts = shown.lists.programs.tab_counts;
+        let mut rows = shown.lists.entities.iter();
+        let selected = rows.find(|row| shown.selected_path.as_ref() == Some(&row.path));
+        let picture = selected.and_then(|row| row.strip_picture(library, icons));
         DataPageView {
             list: shown.lists.programs,
             center: DataCenterView {
@@ -202,6 +205,7 @@ impl DataPage {
             },
             form: DataFormView {
                 tab: shown.tab,
+                picture,
                 body,
             },
         }

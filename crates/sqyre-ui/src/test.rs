@@ -1129,7 +1129,9 @@ pub(crate) mod tests {
     /// What a test view's strip shows: that it is a panel.
     pub(crate) fn test_strip() -> crate::view::Strip {
         crate::view::Strip {
-            icon: crate::widgets::icon::ActionIconSpec::PanelLeft,
+            picture: crate::view::StripPicture::Icon(
+                crate::widgets::icon::ActionIconSpec::PanelLeft,
+            ),
             mark: None,
         }
     }
@@ -1455,6 +1457,42 @@ pub(crate) mod tests {
             harness.draws_text(crate::glyph::APP_WINDOW),
             "the Programs glyph stands for it"
         );
+    }
+
+    /// A list of one tag group, whose program's icon is not an image.
+    struct DamagedGroup;
+
+    impl crate::view::SideView for DamagedGroup {
+        fn strip(&self) -> crate::view::Strip {
+            test_strip()
+        }
+
+        fn strip_rows(&self) -> impl Iterator<Item = crate::view::StripPicture> {
+            let damaged = std::sync::Arc::from(&b"damaged"[..]);
+            std::iter::once(crate::view::StripPicture::Group(vec![damaged]))
+        }
+    }
+
+    impl View for DamagedGroup {
+        fn show(&mut self, _cx: &mut ShowCx<'_>) {}
+    }
+
+    struct DamagedGroupRoot;
+
+    impl View for DamagedGroupRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let segment = crate::path::Segment::Named("list");
+            cx.side(crate::view::SidePanel::Left, segment, &mut DamagedGroup);
+        }
+    }
+
+    /// A tag group whose program's icon is damaged shows a tag on the
+    /// closed list's strip (`layout.md`).
+    #[test]
+    fn a_group_with_a_damaged_icon_is_a_tag_on_the_strip() {
+        let mut harness = Harness::new(TestApp::new(DamagedGroupRoot));
+        harness.run();
+        assert!(harness.draws_text(crate::glyph::TAG));
     }
 
     struct WindowRoot;

@@ -6,7 +6,7 @@ use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, ButtonKind, Command, DescribedOption, GroupSwitch, GroupedListRow,
     GroupedMenu, Intent, Path, ProblemMark, RefOption, RowRename, RowRenameEvent, Segment, ShowCx,
-    SideView, Strip, TreeCommands, TreeNode, TreeRow, View,
+    SideView, Strip, StripPicture, TreeCommands, TreeNode, TreeRow, View,
 };
 
 use crate::name_edit::NameEdit;
@@ -107,7 +107,7 @@ impl SideView for RightFormView<'_> {
             Self::Variable(_) => Some(MacroCenterKind::Variables.icon()),
         };
         Strip {
-            icon: icon.unwrap_or(MacroCenterKind::Tree.icon()),
+            picture: StripPicture::Icon(icon.unwrap_or(MacroCenterKind::Tree.icon())),
             mark: None,
         }
     }
@@ -266,9 +266,35 @@ impl SideView for MacroListView<'_> {
     /// A list, and the worst of its rows' marks.
     fn strip(&self) -> Strip {
         Strip {
-            icon: ActionIconSpec::Glyph(glyph::LIST_BULLETS),
+            picture: StripPicture::Icon(ActionIconSpec::Glyph(glyph::LIST_BULLETS)),
             mark: self.mark.cloned(),
         }
+    }
+
+    /// A group's is its program's icon, or a tag; what a closed group
+    /// hides has none.
+    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
+        let mut closed_at = None;
+        self.macros.iter().filter_map(move |row| {
+            let (MacroListRow::Group { depth, .. }
+            | MacroListRow::Macro { depth, .. }
+            | MacroListRow::Broken { depth, .. }) = row;
+            if closed_at.is_some_and(|closed| *depth > closed) {
+                return None;
+            }
+            closed_at = None;
+            Some(match row {
+                MacroListRow::Group {
+                    collapsed, icons, ..
+                } => {
+                    closed_at = collapsed.then_some(*depth);
+                    StripPicture::Group(icons.clone())
+                }
+                MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => {
+                    StripPicture::Icon(ActionIconSpec::Glyph(glyph::FLOW_ARROW))
+                }
+            })
+        })
     }
 }
 
