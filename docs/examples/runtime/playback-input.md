@@ -15,7 +15,9 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - A key or button the system would not let go of stays noted as held and is tried again at the next release; the failure is logged.
 - Quitting stops a run that is going on and waits up to a second for it to end, so it lets go of what it holds. For one that does not end in time Sqyre lets go itself, when the setting to release held inputs is on.
 - One Scroll action turns the wheel three notches, up or down.
-- After each action the run waits the macro's global delay, then its mouse delay after a mouse press, a scroll or a move, or its keyboard delay after a key press or typed text.
+- Follow Path moves the mouse through its Mouse Path's positions, in whole desktop pixels and never scaled to the screen. Each position is sent at its time since the path began, so a late one does not delay those after it. A stop ends it between two positions.
+- Follow Path begins at its start point, or where the mouse is when it has none. Where the system can't tell where the mouse is, a Follow Path with no start point fails and says so.
+- After each action the run waits the macro's global delay, then its mouse delay after a mouse press, a scroll, a move or a path, or its keyboard delay after a key press or typed text.
 - Type sends any character. On X11 a character the keyboard layout lacks is bound to a spare keycode for its one press. On Wayland a letter or digit is pressed through the portal (a capital inside Shift); any other character is typed over XWayland, which only reaches X11 windows.
 - A missing X server is an error from the action that needs it, not from opening the input backend.
 - What a run failed on is an error at the action that failed, in whichever macro holds it, until the macro that was started runs again.

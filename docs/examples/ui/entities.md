@@ -73,6 +73,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - An entity's files follow it: item icons and icon variants, search-area images, and a program's image folders are renamed with it and removed with it. A deleted entity's files go to the trash, and undo brings them back.
 - A program's process icon is one of its files: setting it, replacing it and removing it are each one change, and undo restores the file it replaced.
+- A Mouse Path's positions are one file of its own, which follows it like any entity's. A path whose file is missing or can't be read is reported by validation wherever it is used, and a macro that follows it does not run; the file is left as it is.
 - Every file an Overwrite replaces goes to the trash too. Startup empties trash older than 30 days.
 - A change and its files are all or nothing: when a file can't be written, moved or removed, or the save fails, every move is undone and nothing changes.
 - An item's icon files are read at load as its variants: `Item~Variant.png` is variant "Variant" of the item whose key "Item" is, whatever its spelling. When two files name one variant in two spellings ("Gold" and "gold"), the first in sorted order is kept and the other is left on disk. A file whose item or variant part could not be such a name is left on disk too.
