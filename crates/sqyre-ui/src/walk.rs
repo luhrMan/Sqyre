@@ -1509,7 +1509,7 @@ fn coord_edit(
     {
         let (ui, mut rest) = cx.split();
         // What the box names now, typed or not, is what it pictures.
-        if editor.contains_pointer() {
+        if crate::layout::pointer_on(&editor) {
             let place = crate::PlaceRef::parse(entity, &text);
             widgets::place_tip::place_tip(ui, &mut rest, &editor, place.as_ref());
         }

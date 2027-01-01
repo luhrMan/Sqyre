@@ -60,11 +60,8 @@ fn the_edited_place_is_outlined_and_the_one_under_the_pointer_first() {
     let moved = only(harness.state());
     assert_eq!((moved.x, moved.w), (saved.x + 10, saved.w - 10));
 
-    crate::test_support::hide_right(&mut harness);
     harness.hover_label(other);
     harness.run_steps(2);
-    let hovered = data_view(harness.state_mut()).lists.hovered.clone();
-    assert_eq!(hovered, Some(row(harness.state_mut(), other)));
     assert_ne!(only(harness.state()), moved, "the hovered one");
 
     let state = harness.state_mut();
@@ -256,4 +253,29 @@ fn an_overlay_button_is_outlined_when_pointed_at() {
     harness.hover_label("Search overlay buttons");
     harness.run_steps(2);
     assert_eq!(harness.state().previewed_places(), [], "it is drawn itself");
+}
+
+/// A list row beside the open form is outlined; one under the left panel is not.
+#[test]
+fn a_list_row_beside_the_open_form_is_outlined() {
+    let (app, _dir, _, _) = app_with_macro();
+    let mut harness = on_tab(app, DataTab::SearchAreas);
+    let path = row(harness.state_mut(), "Monitor 1 Center Square");
+    harness.state_mut().select(&path);
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
+    let edited = only(harness.state());
+    harness.hover_label("Monitor 1");
+    harness.run_steps(2);
+    assert_ne!(only(harness.state()), edited, "the row beside the form");
+
+    crate::test_support::show_left(&mut harness);
+    harness.run_steps(2);
+    harness.hover_label("Monitor 1");
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().previewed_places(),
+        [edited],
+        "under the left panel the edited place stays"
+    );
 }

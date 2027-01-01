@@ -8,6 +8,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - Closed side panels keep a thin strip at the window's edges, with an icon of what they hold and a mark if anything in them has a problem. Rest the pointer on one, or leave the window by its side, to slide it out; it stays out while the pointer is outside the window, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
 - The right panel slides out with the form of what is selected, in the Data Editor and on the Macros page.
+- Pointing at a list row or an action beside an open side panel still marks its place on the desktop; a click there still closes the panel.
 - The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.
 - How many things a tab, a list row, a group or a section holds shows in the same small bubble everywhere, over its top right corner.
 - The questions before overwriting, restoring or reloading explain each answer in short bullets under its name.
@@ -34,6 +35,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Each point and search area in the list shows a small picture of its screen with the place marked.
 - Each tab shows in a small bubble how much the selected program has on it.
 - Pointing at an overlay button or an atlas in the list marks it on your screen, an atlas by all its points and search areas.
+- Pointing at a point or search area in the list marks it on your screen, also while a side panel is open over the rest of the page.
 - An item's form shows its icons once, in their grid, without a larger copy of the selected one.
 - Item icons no longer have a checkered background, which hid small ones.
 

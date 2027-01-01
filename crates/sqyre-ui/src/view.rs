@@ -2479,7 +2479,7 @@ impl<'a> ShowCx<'a> {
     ) -> LogFindOutcome {
         let (ui, rest) = self.split();
         let response = widgets::list::list_row_response(ui, label, pinned);
-        let hovered = response.hovered();
+        let hovered = crate::layout::pointer_on(&response);
         if hovered {
             crate::surface::Surface::tooltip(&response).show(ui, |ui| {
                 if let Some(image) = image {
@@ -2747,7 +2747,7 @@ impl RowOutcome {
             clicked: response.clicked(),
             command,
             focused: response.has_focus(),
-            hovered: response.hovered(),
+            hovered: crate::layout::pointer_on(response),
         }
     }
 }
