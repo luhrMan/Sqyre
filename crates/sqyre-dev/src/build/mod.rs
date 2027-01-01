@@ -21,7 +21,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
-use crate::files::{FileContext, FileError};
+use crate::files::{remove_dir, FileContext, FileError};
 use crate::git::GitError;
 
 pub(crate) use docker::host_path;
@@ -93,13 +93,6 @@ fn create_dir(dir: &Path) -> Result<(), FileError> {
 fn fresh_dir(dir: &Path) -> Result<(), FileError> {
     remove_dir(dir)?;
     create_dir(dir)
-}
-
-fn remove_dir(dir: &Path) -> Result<(), FileError> {
-    match std::fs::remove_dir_all(dir) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error).during("delete", dir),
-        _ => Ok(()),
-    }
 }
 
 /// Copies a file, creating the directory it goes in.
