@@ -632,15 +632,17 @@ impl MacroPage {
         }
     }
 
-    /// Edit what has a form on show, and drop the drafts of the rest.
+    /// Edit what the page on show has selected, and drop the drafts of the
+    /// rest. A form waits in a closed right panel, which can slide out
+    /// (`layout.md`).
     pub(crate) fn sync_forms(&mut self, core: &Core, showing: Showing) {
-        let shown = self.action_form_shown(showing);
-        self.actions.sync_form(core, shown);
+        self.actions.form_open = self.action_form_shown(showing);
+        let variables = self.center == MacroCenterKind::Variables;
+        self.actions.sync_form(core, showing.page && !variables);
         let selected = self.selection.loaded;
         self.meta
             .sync_form(core, selected, self.popup, showing.asking);
-        let shown = self.variable_form_shown(showing);
-        self.variables.sync_form(core, shown);
+        self.variables.sync_form(core, showing.page && variables);
         let shown = self.yaml_shown(showing);
         self.builders.sync_yaml(core, &self.selection, shown);
     }

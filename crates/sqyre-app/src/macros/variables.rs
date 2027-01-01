@@ -30,7 +30,7 @@ pub(crate) struct Variables {
 #[derive(Default)]
 struct Open {
     selected: Option<VariableId>,
-    /// The selected variable being edited, while its form shows.
+    /// The selected variable being edited, while its view shows.
     draft: DraftSlot<VariableDecl>,
     /// The macro's declared variables, listed again when they change.
     declared: Vec<VariableRow>,
@@ -124,11 +124,11 @@ impl Variables {
         self.open.selected = place.selected;
     }
 
-    /// Edit the selected variable while its form is `shown`.
-    pub(crate) fn sync_form(&mut self, core: &Core, shown: bool) {
+    /// Edit the selected variable while its `view` shows.
+    pub(crate) fn sync_form(&mut self, core: &Core, view: bool) {
         let library = core.library.handle.library();
         let open = &mut self.open;
-        if !(shown && open.selected.is_some_and(|id| open.draft.open(library, id))) {
+        if !(view && open.selected.is_some_and(|id| open.draft.open(library, id))) {
             self.close_form(&core.report);
         }
     }

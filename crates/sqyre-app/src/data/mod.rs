@@ -285,7 +285,8 @@ impl DataPage {
         }
     }
 
-    /// A program's form is in the middle, an entity's in the right panel.
+    /// Whether edits in the form show: a program's is in the middle, an
+    /// entity's in the right panel.
     fn form_shown(&self, showing: Showing) -> bool {
         showing.page
             && match self.wanted() {
@@ -295,9 +296,10 @@ impl DataPage {
             }
     }
 
-    /// Edit what has its form on show, and nothing else.
+    /// Edit what the page on show has selected, and nothing else. Its form
+    /// waits in a closed right panel, which can slide out (`layout.md`).
     pub(crate) fn sync_form(&mut self, core: &Core, showing: Showing) {
-        let wanted = self.wanted().filter(|_| self.form_shown(showing));
+        let wanted = self.wanted().filter(|_| showing.page);
         self.open_form(core, wanted);
     }
 

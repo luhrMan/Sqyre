@@ -322,6 +322,33 @@ fn a_failed_color_sample_is_reported_on_its_form() {
     }
 }
 
+/// A pick whose form's panel closed in the meantime changes nothing, and
+/// leaves no edits in the form that waits there.
+#[test]
+fn a_pick_for_a_form_in_a_closed_panel_changes_nothing() {
+    let (app, _dir, _macro_id, action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let select = Intent::Select(Path::action(action_id));
+    harness.state_mut().apply(vec![select]);
+    harness.run_steps(2);
+    harness.click_button_label("Search area");
+    harness.run_steps(3);
+    harness.click_button_label("Pick Search area on screen");
+    harness.run_steps(2);
+    assert!(harness.state().macros.picks_on_screen(), "the pick armed");
+    crate::test_support::hide_right(&mut harness);
+    let before = form_action(harness.state()).clone();
+    let clicks = &harness.state().core.platform.bridges.screen_click;
+    clicks.left_press_at(10, 20);
+    clicks.left_press_at(110, 70);
+    harness.run_steps(2);
+    let app = harness.state();
+    assert!(!app.macros.picks_on_screen(), "the pick finished");
+    assert_eq!(*form_action(app), before);
+    assert!(!app.any_unsaved() && app.unsaved_prompt().is_none());
+}
+
 /// Capture polling keeps running on every page (shell.md): a
 /// screen pick armed on Macros finishes while Settings shows —
 /// the pick finishes, hotkeys resume, and with its form gone it
