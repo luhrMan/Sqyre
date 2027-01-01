@@ -282,7 +282,7 @@ pub(crate) fn place_tip(
     anchor: &egui::Response,
     place: Option<&PlaceRef>,
 ) -> bool {
-    if let Some(place) = place.filter(|_| anchor.container_contains_pointer()) {
+    if let Some(place) = place.filter(|_| crate::layout::pointer_on(anchor)) {
         rest.intents.push(Intent::Preview(place.clone()));
     }
     picture_tip(ui, rest, anchor, place)
@@ -296,7 +296,7 @@ pub(crate) fn picture_tip(
     anchor: &egui::Response,
     place: Option<&PlaceRef>,
 ) -> bool {
-    let Some(place) = place.filter(|_| anchor.container_contains_pointer()) else {
+    let Some(place) = place.filter(|_| crate::layout::pointer_on(anchor)) else {
         return false;
     };
     let pictures = PlacePictures::of(ui.ctx(), rest, std::slice::from_ref(place));

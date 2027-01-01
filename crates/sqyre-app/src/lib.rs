@@ -170,6 +170,8 @@ pub struct SqyreApp {
     /// The system tray icon, when the platform installed one; its
     /// picks are drained in `frame` (`poll_tray`).
     tray: Option<std::rc::Rc<dyn Tray>>,
+    /// The accent the tray icon last took.
+    tray_accent: Option<sqyre_theme::Color>,
     /// Whether the main window hides in the tray. The one copy: the
     /// tray's check mark mirrors it through `set_hidden`, and every
     /// hide/show (tray picks today) writes it.
@@ -273,6 +275,7 @@ impl SqyreApp {
             core,
             shell_events,
             tray,
+            tray_accent: None,
             tray_hidden: false,
             overlay,
             macros,
@@ -410,6 +413,27 @@ impl SqyreApp {
             let message = format!("Could not seed General: {error}");
             self.core.report.error(Path::root(), message);
         }
+    }
+
+    /// Keep the tray icon on the accent, including while the window is hidden.
+    fn sync_tray_icon(&mut self) {
+        let Some(tray) = &self.tray else {
+            return;
+        };
+        let accent = settings::theme(&self.core.settings.value.ui)
+            .palette()
+            .accent;
+        if self.tray_accent == Some(accent) {
+            return;
+        }
+        match crate::tray::load_tray_rgba(accent) {
+            Ok((rgba, width, height)) => tray.set_icon(rgba, width, height),
+            Err(error) => sqyre_ports::diag::note(
+                LogType::SystemTray.failed(),
+                &format!("system tray unavailable: {error}"),
+            ),
+        }
+        self.tray_accent = Some(accent);
     }
 
     /// Follow a closed window, and apply the tray menu's picks queued since the last frame
@@ -828,10 +852,38 @@ impl SqyreApp {
         }
     }
 
-    /// Select rows of the tree, with their form on show.
+    /// Select rows of the tree, with their form on show. None unselects
+    /// every action and leaves the panel as it is.
     fn select_rows(&mut self, rows: Vec<TreeNode>) {
+        let any = !rows.is_empty();
         self.macros.select_rows(rows);
-        settings::open_panel(&mut self.core, SidePanel::Right);
+        if any {
+            settings::open_panel(&mut self.core, SidePanel::Right);
+        }
+    }
+
+    /// Unselect the inner thing `path` names: a variable, an entity, an
+    /// icon variant, or an action type. The macro, program or section stays.
+    fn deselect(&mut self, path: &Path) {
+        let Some(last) = path.segments().last() else {
+            return;
+        };
+        match *last {
+            Segment::Named(name)
+                if MacroCenterKind::from_path_name(name) == Some(MacroCenterKind::Variables) =>
+            {
+                self.macros.deselect_variable();
+            }
+            Segment::Named(name)
+                if view::settings::SettingsSection::from_path_name(name)
+                    == Some(view::settings::SettingsSection::ActionDefaults) =>
+            {
+                self.settings.deselect_default();
+            }
+            Segment::Program(_) => self.data.deselect_entity(),
+            Segment::Item(_) => self.data.deselect_variant(),
+            _ => {}
+        }
     }
 
     fn edited(&mut self, path: &Path) {
@@ -982,6 +1034,7 @@ impl SqyreApp {
             }
             Intent::Make(new) => self.make(new),
             Intent::SelectRows(rows) => self.select_rows(rows),
+            Intent::Deselect(path) => self.deselect(&path),
             Intent::Paste(text) => {
                 let gate = self.gate();
                 self.macros.paste(&mut self.core, &gate, &text);
@@ -1123,6 +1176,7 @@ impl App for SqyreApp {
         }
         self.adopt_overlay_run();
         self.poll_run();
+        self.sync_tray_icon();
         self.poll_tray();
         // Here, not in `apply`: keys and picks arrive from the hook
         // and the grab, in frames that raise no intent.

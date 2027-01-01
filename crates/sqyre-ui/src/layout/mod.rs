@@ -189,6 +189,53 @@ pub(crate) fn show_side(
     Drawer::new(ui, side).show(ui, open, contents)
 }
 
+/// The dimmed middle beside an open side panel, this frame.
+#[derive(Clone, Copy, Default)]
+struct DimmedBeside {
+    frame: u64,
+    rect: Option<egui::Rect>,
+}
+
+fn dimmed_beside_id() -> egui::Id {
+    egui::Id::unique("sqyre-dimmed-beside")
+}
+
+/// Remember the dimmed middle so hover can still reach what it covers.
+fn note_dimmed_beside(ctx: &egui::Context, rect: egui::Rect) {
+    set_temp_state(
+        ctx,
+        dimmed_beside_id(),
+        DimmedBeside {
+            frame: ctx.cumulative_frame_nr(),
+            rect: Some(rect),
+        },
+    );
+}
+
+/// Whether egui itself counts the pointer as on `response`.
+fn egui_has_pointer(response: &egui::Response) -> bool {
+    response.hovered() || response.contains_pointer() || response.container_contains_pointer()
+}
+
+/// Whether the pointer is on `response`, including through the dimmed
+/// middle beside an open side panel. A click there still closes the panel.
+pub(crate) fn pointer_on(response: &egui::Response) -> bool {
+    if egui_has_pointer(response) {
+        return true;
+    }
+    let noted: DimmedBeside = temp_state(&response.ctx, dimmed_beside_id());
+    if noted.frame != response.ctx.cumulative_frame_nr() {
+        return false;
+    }
+    let Some(beside) = noted.rect else {
+        return false;
+    };
+    let Some(pos) = response.ctx.pointer_hover_pos() else {
+        return false;
+    };
+    beside.contains(pos) && response.interact_rect.contains(pos)
+}
+
 /// A side panel's `contents`, under `id` whether the window is upright
 /// or wide, so what is typed in keeps the keyboard when the window
 /// turns (`layout.md`).
@@ -535,6 +582,7 @@ impl<'a> Drawer<'a> {
             }
         }
         let tapped = over.interact(hit, self.id.with("beside"), egui::Sense::click());
+        note_dimmed_beside(ui.ctx(), hit);
         if tapped.clicked() {
             *open = false;
             set_temp_state(ui.ctx(), self.id.with("peek"), Peek::Tucked);

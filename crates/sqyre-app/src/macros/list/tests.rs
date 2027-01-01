@@ -1433,3 +1433,17 @@ fn a_macro_in_two_groups_has_one_name_field() {
     assert_eq!(harness.label_rects("Macro name").len(), 1);
     assert!(harness.label_is_focused("Macro name"));
 }
+
+/// Empty space of the macro list leaves the selected macro (`lists.md`).
+#[test]
+fn a_click_on_empty_space_of_the_macro_list_keeps_the_selection() {
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    let farm = first_macro(&app);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
+    let [left, _, right, bottom] = harness.label_rect("Farm").expect("Farm");
+    harness.click_at([(left + right) / 2.0, bottom + 48.0]);
+    harness.run_steps(2);
+    assert_eq!(harness.state().macros.selected(), Some(farm));
+}

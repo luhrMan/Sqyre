@@ -262,8 +262,11 @@ pub enum TreeMenuPick {
 /// What one tree frame produced.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TreeOutcome {
-    /// The selection changed to these rows, never none.
+    /// The selection changed to these rows. Empty when nothing changed,
+    /// unless [`Self::cleared`].
     pub selected: Vec<TreeNode>,
+    /// Empty space of the tree was clicked: no row is selected.
+    pub cleared: bool,
     /// A drop completed.
     pub moved: Option<TreeMove>,
     /// Alt+Arrow asked to move the selected actions one place: down, or
@@ -641,7 +644,7 @@ impl Rows {
             // item grids lead them (`action-tree.md`). The problem mark and the grip have
             // their own tips.
             if !on_mark && !on_grip && (tip.is_some() || !targets_tip.is_empty()) {
-                let named = if sense.contains_pointer() {
+                let named = if crate::layout::pointer_on(&sense) {
                     places.as_slice()
                 } else {
                     &[]
@@ -848,6 +851,8 @@ impl<Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static>
 pub(crate) struct ShellOutcome<Id> {
     /// The rows a click or key selected, or none.
     pub selected: Vec<Id>,
+    /// Empty space of the tree was clicked.
+    pub cleared: bool,
     pub toggled: Vec<Id>,
     pub actions: Vec<TreeAction<Id>>,
     /// The space under the last row, if any shows.
@@ -879,6 +884,8 @@ pub(crate) struct ShellConfig {
     /// Scrolled to its end, the tree shows a row's height of space under
     /// its last row, for the menu of that space.
     pub space_below: bool,
+    /// A click on empty space leaves the selection as it is.
+    pub keep_selection: bool,
 }
 
 /// The shared tree shell over `egui_ltreeview` (composition: Rust
@@ -926,6 +933,7 @@ where
     let selectable = |node: &Id| by_id.get(node).is_some_and(|&index| rows[index].selectable);
     let mut outcome = ShellOutcome {
         selected: Vec::new(),
+        cleared: false,
         toggled: Vec::new(),
         actions: Vec::new(),
         space: None,
@@ -934,7 +942,11 @@ where
     // (`lists.md`); a selection the caller already holds does not.
     let mut reveal: Option<Id> = None;
     let main = selected.first();
-    if let Some(main) = main {
+    if selected.is_empty() {
+        if !state.selected().is_empty() {
+            state.set_selected(Vec::new());
+        }
+    } else if let Some(main) = main {
         let shown = state.selected();
         let same = shown.len() == selected.len() && selected.iter().all(|id| shown.contains(id));
         if !same {
@@ -1075,11 +1087,20 @@ where
         let end = origin.y + height;
         (scrolls, if scrolls { Vec::new() } else { actions }, end)
     };
+    let empty = super::list::sense_empty(ui, ui.available_rect_before_wrap(), id.with("away"));
     let output = super::list::scroll_at_edge(ui, area, |ui, area| area.show(ui, show_rows));
     let (scrolls, actions, end) = output.inner;
     let space = output.inner_rect;
     let space = space.with_min_y(end.max(space.top()));
     outcome.space = space.is_positive().then_some(space);
+    // The space under the last row is the tree's empty space: a click
+    // there unselects, unless this tree keeps its selection (`lists.md`).
+    if outcome
+        .space
+        .is_some_and(|space| empty.clicked_empty(ui, space, false))
+    {
+        empty_click(&config, &mut state, selected, &mut outcome);
+    }
     if scrolls {
         ui.ctx().set_dragged_id(output.id.with("area"));
         // The view has selected the row the drag began on.
@@ -1094,6 +1115,8 @@ where
                 let picked: Vec<Id> = nodes.iter().filter(|id| selectable(id)).cloned().collect();
                 if !picked.is_empty() {
                     outcome.selected = picked;
+                } else if nodes.is_empty() {
+                    empty_click(&config, &mut state, selected, &mut outcome);
                 }
             }
             TreeAction::Move(_) | TreeAction::Drag(_) => {
@@ -1115,6 +1138,23 @@ where
     );
     state.store(ui, id);
     outcome
+}
+
+/// Empty space of the tree: keep the selection, or clear it (`lists.md`).
+fn empty_click<Id>(
+    config: &ShellConfig,
+    state: &mut TreeViewState<Id>,
+    selected: &[Id],
+    outcome: &mut ShellOutcome<Id>,
+) where
+    Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
+{
+    if config.keep_selection {
+        state.set_selected(selected.to_vec());
+    } else {
+        outcome.cleared = true;
+        state.set_selected(Vec::new());
+    }
 }
 
 /// The step of a plain (unmodified) ↑/↓ press this frame, if any.
@@ -1546,6 +1586,7 @@ pub(crate) fn tree_view(
             allow_drag_and_drop: super::temp::temp_state(ui.ctx(), grip_held),
             multi_select: true,
             space_below: true,
+            keep_selection: false,
             row_height,
         },
         // These rows take no focus of their own; the tree has it.
@@ -1568,6 +1609,7 @@ pub(crate) fn tree_view(
         } else {
             shell.selected
         },
+        cleared: !view.mark_clicked.get() && shell.cleared,
         ..Default::default()
     };
     if let Some(cue) = rest.cx.problem_cue() {

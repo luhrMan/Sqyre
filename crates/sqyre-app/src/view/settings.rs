@@ -334,6 +334,9 @@ impl View for SettingsPageView<'_> {
             };
             if let Some(form) = self.default_form.as_mut() {
                 cx.side(SidePanel::Right, Segment::Named("form"), form);
+            } else {
+                let mut empty = TextView("Select an action type");
+                cx.side(SidePanel::Right, Segment::Named("form"), &mut empty);
             }
             cx.place(Room::Center, Segment::Named("action-defaults"), &mut types);
             return;
@@ -437,9 +440,12 @@ impl View for DefaultTypesView<'_> {
             .filter(|row| self.search.shows_type(row.action_type.label()))
             .collect();
         cx.scroll_vertical(|cx| {
-            if let Some(action_type) = cx.action_type_list(&rows) {
+            let (picked, away) = cx.action_type_list(&rows);
+            if let Some(action_type) = picked {
                 let row = SettingsSection::default_path(action_type);
                 cx.intent(Intent::Select(row));
+            } else if away {
+                cx.intent(Intent::Deselect(SettingsSection::ActionDefaults.path()));
             }
         });
     }

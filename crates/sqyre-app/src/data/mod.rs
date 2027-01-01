@@ -547,6 +547,18 @@ impl DataPage {
         }
     }
 
+    /// Unselect the entity; the program stays.
+    pub(crate) fn deselect_entity(&mut self) {
+        self.selection.entity = None;
+        self.selection.variant = None;
+        self.selection.broken = None;
+    }
+
+    /// Unselect the icon variant; the item stays.
+    pub(crate) fn deselect_variant(&mut self) {
+        self.selection.variant = None;
+    }
+
     /// Go to the tab of `entity`, unless the one on show lists it too.
     fn go_to_tab_of(&mut self, entity: DataSelection) {
         if !self.tab.lists(entity) {

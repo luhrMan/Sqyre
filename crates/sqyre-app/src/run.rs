@@ -23,7 +23,6 @@ use sqyre_ui::{JobId, Jobs, Path, RefOption};
 use crate::catalog::named_place;
 use crate::core::{macro_scope, Core, LibraryData};
 use crate::macros::item_groups;
-use crate::placement::{placed_grid, PlaceCtx};
 use crate::request::Request;
 use crate::services::PromptService;
 use crate::view::overlays::{all_answered, ChooserRow, PromptDisplayQuestion, RunPromptView};
@@ -268,7 +267,7 @@ impl RunState {
         let mut questions = build_prompt_questions(&pending.questions, core);
         let mut drafts = Vec::new();
         for (shown, asked) in questions.iter_mut().zip(&pending.questions) {
-            let answer = preset_answer(shown, &asked.preset(), core);
+            let answer = preset_answer(shown, &asked.preset());
             show_picked(shown, &answer, &core.library);
             drafts.push(answer);
         }
@@ -415,9 +414,8 @@ fn kind_here(kind: PromptQuestionKind) -> PromptQuestionKind {
 }
 
 /// The answer `question` starts with, from its `preset`: what it names of
-/// the options, and nothing of what is not there. A search area picked in
-/// the window has its cells open.
-fn preset_answer(question: &PromptDisplayQuestion, preset: &str, core: &Core) -> String {
+/// the options, and nothing of what is not there.
+fn preset_answer(question: &PromptDisplayQuestion, preset: &str) -> String {
     let offered = |wire: &str| {
         let key = NameKey::of(wire);
         let mut options = question.options.iter().map(|option| &option.wire);
@@ -429,18 +427,11 @@ fn preset_answer(question: &PromptDisplayQuestion, preset: &str, core: &Core) ->
             offered(preset).unwrap_or_default()
         }
         PromptQuestionKind::SearchArea | PromptQuestionKind::SearchAreaOnDesktop => {
-            let CoordRef::<kind::SearchArea>::Entity(mut target) = CoordRef::parse(preset) else {
+            let CoordRef::<kind::SearchArea>::Entity(target) = CoordRef::parse(preset) else {
                 return String::new();
             };
             if offered(&target.area.write()).is_none() {
                 return String::new();
-            }
-            if question.kind == PromptQuestionKind::SearchArea && target.cells.is_none() {
-                let library = core.library.handle.library();
-                let grid = placed_grid(library, &target.area, &PlaceCtx::now(core));
-                // One cell is the whole area: there is none to choose.
-                let cells = grid.map(|grid| grid.every_cell());
-                target.cells = cells.filter(|cells| cells.len() > 1);
             }
             CoordRef::<kind::SearchArea>::Entity(target).to_wire()
         }

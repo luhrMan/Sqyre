@@ -10,10 +10,7 @@ use std::path::{Path, PathBuf};
 /// window icon can supply. Written or refreshed at startup, beside
 /// the old app's own entry; no-op inside Flatpak.
 pub(crate) fn install(app_id: &str, title: &str, appimage: Option<PathBuf>) {
-    if crate::env::var_os("FLATPAK_ID").is_some() {
-        return;
-    }
-    let Some(data_home) = data_home() else {
+    let Some(data_home) = unsandboxed_data_home() else {
         return;
     };
     let Some(exec) = launcher_path(appimage) else {
@@ -22,22 +19,47 @@ pub(crate) fn install(app_id: &str, title: &str, appimage: Option<PathBuf>) {
     let desktop = data_home
         .join("applications")
         .join(format!("{app_id}.desktop"));
+    write_entry(
+        &desktop,
+        desktop_entry_text(app_id, title, &exec).as_bytes(),
+    );
+    refresh_icon(app_id, sqyre_theme::BRAND_GOLD);
+}
+
+/// Write the dock icon in `accent`. Wayland compositors read this file
+/// for the app id; a later accent change rewrites it.
+pub(crate) fn refresh_icon(app_id: &str, accent: sqyre_theme::Color) {
+    let Some(data_home) = unsandboxed_data_home() else {
+        return;
+    };
+    let Some(contents) = sqyre_theme::app_icon::app_icon_svg(accent) else {
+        sqyre_ports::diag::note(
+            LogType::Application.failed(),
+            "desktop entry: the app icon could not take the accent",
+        );
+        return;
+    };
     let icon = data_home
         .join("icons/hicolor/scalable/apps")
         .join(format!("{app_id}.svg"));
-    for (path, contents) in [
-        (
-            desktop,
-            desktop_entry_text(app_id, title, &exec).into_bytes(),
-        ),
-        (icon, sqyre_theme::app_icon::APP_ICON_SVG.to_vec()),
-    ] {
-        if let Err(error) = write_if_changed(&path, &contents) {
-            sqyre_ports::diag::note(
-                LogType::Application.failed(),
-                &format!("desktop entry: {}: {error}", path.display()),
-            );
-        }
+    write_entry(&icon, &contents);
+}
+
+/// The user data folder, unless this is a Flatpak (which ships its own entry).
+fn unsandboxed_data_home() -> Option<PathBuf> {
+    if crate::env::var_os("FLATPAK_ID").is_some() {
+        return None;
+    }
+    data_home()
+}
+
+/// Write `contents` to `path` when they changed, and log a failure.
+fn write_entry(path: &Path, contents: &[u8]) {
+    if let Err(error) = write_if_changed(path, contents) {
+        sqyre_ports::diag::note(
+            LogType::Application.failed(),
+            &format!("desktop entry: {}: {error}", path.display()),
+        );
     }
 }
 

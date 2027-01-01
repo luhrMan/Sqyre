@@ -75,6 +75,9 @@ pub trait Tray {
 
     /// Sync the Hide item's check mark with the window's hidden state.
     fn set_hidden(&self, hidden: bool);
+
+    /// Replace the tray icon with unpremultiplied RGBA at `width`×`height`.
+    fn set_icon(&self, rgba: Vec<u8>, width: u32, height: u32);
 }
 
 #[cfg(test)]

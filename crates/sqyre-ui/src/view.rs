@@ -870,6 +870,11 @@ impl Rest<'_> {
     }
 }
 
+/// The id of a list, grid or type list's empty-space sense.
+fn away_id(ui: &mut egui::Ui, path: &Path) -> egui::Id {
+    ui.make_persistent_id((path, "away"))
+}
+
 impl<'a> ShowCx<'a> {
     pub(crate) fn new(
         ui: &'a mut egui::Ui,
@@ -989,6 +994,16 @@ impl<'a> ShowCx<'a> {
         let (ui, mut rest) = self.split();
         rest.rows = RowCount::start();
         f(&mut rest.at(ui, path))
+    }
+
+    /// [`Self::list`], and whether a click or tap landed on empty space of
+    /// it (`lists.md`). `f` returns whether a row took the click.
+    pub fn list_away(&mut self, f: impl FnOnce(&mut ShowCx<'_>) -> bool) -> bool {
+        let area = self.ui.available_rect_before_wrap();
+        let id = away_id(self.ui, &self.path);
+        let empty = widgets::list::sense_empty(self.ui, area, id);
+        let took = self.list(f);
+        empty.clicked_empty(self.ui, area, took)
     }
 
     /// Queue an intent for the app to apply after this frame.
@@ -1365,7 +1380,9 @@ impl<'a> ShowCx<'a> {
         contents: impl FnOnce(&mut ShowCx<'_>),
     ) {
         let (ui, mut rest) = self.split();
-        let anchor = widgets::popup_button(ui, &icon, label, kind, rest.theme, *open);
+        let color = kind.color(ui, rest.theme);
+        let anchor =
+            widgets::toggle_response(ui, widgets::RowIcon::Spec(icon), label, color, *open);
         if anchor.clicked() {
             *open = !*open;
         }
@@ -1633,12 +1650,14 @@ impl<'a> ShowCx<'a> {
 
     /// The action types of `rows`, those of a category together, as
     /// [`Self::action_type_picker`] shows them, one of them selected. A
-    /// click or an arrow key returns the type to select.
+    /// click or an arrow key returns the type to select. Empty space of
+    /// the list unselects (`lists.md`).
     pub fn action_type_list(
         &mut self,
         rows: &[widgets::action_types::ActionTypeRow],
-    ) -> Option<sqyre_domain::ActionType> {
-        widgets::action_types::action_type_list(self.ui, self.theme, rows)
+    ) -> (Option<sqyre_domain::ActionType>, bool) {
+        let id = away_id(self.ui, &self.path);
+        widgets::action_types::action_type_list(self.ui, self.theme, rows, id)
     }
 
     /// The `options` with what each is for, in their sections under a search,
@@ -1873,52 +1892,57 @@ impl<'a> ShowCx<'a> {
 
     /// A long list over cached rows: only the visible window is
     /// laid out, each row scoped by its index segment. `render`
-    /// returns whether its row holds the keyboard focus.
+    /// returns the row's outcome, including whether it holds the
+    /// keyboard focus and whether it was clicked.
     /// `selected` is the selected row's index, for
     /// scroll-into-view (`lists.md`). Returns the row ↑/↓ moves the
     /// selection to while a row holds focus. Enter opens the
-    /// focused row by egui's own activation.
+    /// focused row by egui's own activation. Empty space of the
+    /// list is the second value (`lists.md`).
     pub fn virtual_rows(
         &mut self,
         total: usize,
         selected: Option<usize>,
-        mut render: impl FnMut(&mut ShowCx<'_>, usize) -> bool,
-    ) -> Option<usize> {
+        mut render: impl FnMut(&mut ShowCx<'_>, usize) -> RowOutcome,
+    ) -> (Option<usize>, bool) {
         let path = self.path.clone();
         let (ui, mut rest) = self.split();
         rest.rows = RowCount::InRow;
         let row_height = ui.spacing().interact_size.y;
-        let step = widgets::list::virtual_list(
+        let (step, away) = widgets::list::virtual_list(
             ui,
             total,
             widgets::drawn::Points::measured(row_height),
             selected,
             |ui, index| {
-                stripe::striped(ui, index, |ui| {
+                let outcome = stripe::striped(ui, index, |ui| {
                     render(&mut rest.at(ui, path.child(Segment::Index(index))), index)
-                })
+                });
+                (outcome.focused, outcome.clicked)
             },
         );
-        widgets::list::stepped(selected, step?, total)
+        let next = step.and_then(|step| widgets::list::stepped(selected, step, total));
+        (next, away)
     }
 
     /// A long grid of `len` item cells (`lists.md`), each with its
     /// path and what it shows: only the visible rows are laid out.
     /// A menu pick emits `Run(path, command)`; a click or an arrow
-    /// key returns the cell to select.
+    /// key returns the cell to select. Empty space of the grid is
+    /// the second value (`lists.md`).
     pub fn item_grid<'p>(
         &mut self,
         len: usize,
         selected: Option<usize>,
         cell: impl Fn(usize) -> (&'p Path, widgets::icon_grid::TargetCell),
-    ) -> Option<usize> {
+    ) -> (Option<usize>, bool) {
         use widgets::icon_grid;
         let kind = EntityKind::Of(sqyre_domain::ProgramEntityKind::Item);
         let (ui, mut rest) = self.split();
         let side = sqyre_theme::Size::GridCell.points();
         let cols = icon_grid::cell_columns(ui);
         let mut did = icon_grid::GridDid::default();
-        let rows = widgets::list::virtual_list(
+        let (rows, away) = widgets::list::virtual_list(
             ui,
             len.div_ceil(cols),
             widgets::drawn::Points::measured(side),
@@ -1928,11 +1952,11 @@ impl<'a> ShowCx<'a> {
                 let row = icon_grid::menu_cells(ui, &mut rest, kind, shown, selected, &cell);
                 did.picked = did.picked.or(row.picked);
                 did.focused |= row.focused;
-                row.focused
+                (row.focused, row.picked.is_some())
             },
         );
         let section = icon_grid::Section { len, columns: cols };
-        did.next(ui, selected, rows, [section], len)
+        (did.next(ui, selected, rows, [section], len), away)
     }
 
     /// The [`Self::item_grid`] of a few entities of `kind` in a form: as
@@ -1943,26 +1967,33 @@ impl<'a> ShowCx<'a> {
         len: usize,
         selected: Option<usize>,
         cell: impl Fn(usize) -> (&'p Path, widgets::icon_grid::TargetCell),
-    ) -> Option<usize> {
+    ) -> (Option<usize>, bool) {
         use widgets::icon_grid;
         let (ui, mut rest) = self.split();
         let cols = icon_grid::cell_columns(ui);
         let mut did = icon_grid::GridDid::default();
+        let id = away_id(ui, &rest.path);
+        let empty = widgets::list::sense_empty(ui, ui.available_rect_before_wrap(), id);
         let top = ui.next_widget_position();
+        let width = ui.available_width();
         for start in (0..len).step_by(cols) {
             let shown = start..(start + cols).min(len);
             let row = icon_grid::menu_cells(ui, &mut rest, kind, shown, selected, &cell);
             did.picked = did.picked.or(row.picked);
             did.focused |= row.focused;
         }
+        let area = widgets::list::laid_out(ui, top, width);
+        let away = empty.clicked_empty(ui, area, did.picked.is_some());
         let section = icon_grid::Section { len, columns: cols };
-        let next = did.next_by_keys(ui, selected, [section], len)?;
+        let Some(next) = did.next_by_keys(ui, selected, [section], len) else {
+            return (None, away);
+        };
         // An arrow key may reach one that is scrolled out of sight.
         let side = egui::Vec2::splat(sqyre_theme::Size::GridCell.points());
         let row = (next / cols) as f32 * (side.y + ui.spacing().item_spacing.y);
         let at = egui::Rect::from_min_size(top + egui::vec2(0.0, row), side);
         ui.scroll_to_rect(at, None);
-        Some(next)
+        (Some(next), false)
     }
 
     /// A grouped tree list (`lists.md`: the one tree view, shared
@@ -2050,6 +2081,7 @@ impl<'a> ShowCx<'a> {
                         allow_drag_and_drop: false,
                         multi_select: false,
                         space_below: false,
+                        keep_selection: true,
                         row_height,
                     },
                     &focused,
@@ -2558,7 +2590,7 @@ impl<'a> ShowCx<'a> {
     ) -> LogFindOutcome {
         let (ui, rest) = self.split();
         let response = widgets::list::list_row_response(ui, label, pinned);
-        let hovered = response.hovered();
+        let hovered = crate::layout::pointer_on(&response);
         if hovered {
             crate::surface::Surface::tooltip(&response).show(ui, |ui| {
                 if let Some(image) = image {
@@ -2828,7 +2860,7 @@ impl RowOutcome {
             clicked: response.clicked(),
             command,
             focused: response.has_focus(),
-            hovered: response.hovered(),
+            hovered: crate::layout::pointer_on(response),
         }
     }
 }

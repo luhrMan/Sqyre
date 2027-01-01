@@ -231,7 +231,14 @@ pub(crate) fn tab_button(
     label: &str,
     selected: bool,
 ) -> bool {
-    toggle_response(ui, icon, label, enabled_color(ui), selected).clicked()
+    toggle_response(
+        ui,
+        RowIcon::Spec(icon.clone()),
+        label,
+        enabled_color(ui),
+        selected,
+    )
+    .clicked()
 }
 
 /// [`tab_button`] in a row that scrolls: the row scrolls to it once
@@ -245,7 +252,13 @@ pub(crate) fn scrolled_tab_button(
     selected: bool,
     count: Option<usize>,
 ) -> bool {
-    let response = toggle_response(ui, icon, label, enabled_color(ui), selected);
+    let response = toggle_response(
+        ui,
+        RowIcon::Spec(icon.clone()),
+        label,
+        enabled_color(ui),
+        selected,
+    );
     if let Some(count) = count {
         corner_count(ui, theme, &response, count);
     }
@@ -269,28 +282,16 @@ fn corner_count(ui: &egui::Ui, theme: &Theme, button: &egui::Response, count: us
     });
 }
 
-/// The button a popup hangs from, tinted by what it does: it keeps
-/// its frame while the popup is `open`, as a tab does while selected.
-pub(crate) fn popup_button(
+/// A button that keeps its frame while `selected`, its glyph in `color`: a
+/// tab, or what a popup hangs from while that is open.
+pub(crate) fn toggle_response(
     ui: &mut egui::Ui,
-    icon: &ActionIconSpec,
-    label: &str,
-    kind: ButtonKind,
-    theme: &Theme,
-    open: bool,
-) -> egui::Response {
-    toggle_response(ui, icon, label, kind.color(ui, theme), open)
-}
-
-fn toggle_response(
-    ui: &mut egui::Ui,
-    icon: &ActionIconSpec,
+    icon: RowIcon,
     label: &str,
     color: egui::Color32,
     selected: bool,
 ) -> egui::Response {
-    let row = RowIcon::Spec(icon.clone());
-    let response = icon_row(ui, row, label, true, selected, color);
+    let response = icon_row(ui, icon, label, true, selected, color);
     super::selected(&response, egui::Role::Button, true, selected, label);
     crate::surface::tip(ui, &response, label);
     response

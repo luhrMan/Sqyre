@@ -75,8 +75,17 @@ impl SettingsPage {
         self.selected == SettingsSection::ActionDefaults || self.selected.has_advanced()
     }
 
+    /// Unselect the action type; Action defaults stays.
+    pub(crate) fn deselect_default(&mut self) {
+        self.defaults.deselect();
+    }
+
     fn show(&mut self, platform: &Platform, section: SettingsSection) {
+        let entering = self.selected != section;
         self.selected = section;
+        if entering && section == SettingsSection::ActionDefaults {
+            self.defaults.select_first();
+        }
         if section == SettingsSection::Permissions {
             // The first visit probes on its own, as
             // the old panel did on paint.

@@ -113,6 +113,10 @@ impl Variables {
         self.open.selected = Some(id);
     }
 
+    pub(crate) fn deselect(&mut self) {
+        self.open.selected = None;
+    }
+
     pub(crate) fn place(&self) -> Place {
         Place {
             selected: self.open.selected,

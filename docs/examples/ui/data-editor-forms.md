@@ -49,8 +49,9 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Search-area cells
 
-- The grid is the search area's rows and columns over its preview. A name click on a search area still selects the whole rectangle; the grid control opens the cell picker.
-- The same grid control and canvas pick a run's Prompt's cells ([waiting-actions.md](../runtime/waiting-actions.md)). The pin over the preview, left of its refresh button ([layout.md](layout.md)), picks them on the desktop instead ([recording-input.md](recording-input.md)).
+- The grid is the search area's rows and columns over its preview. Picking a search area by name chooses the whole of it. The button that leads its field opens a popup with the grid, which changes nothing until something in it is chosen: **Whole area**, **Every cell**, or cells on the grid. With no cell left the field goes back to the whole area.
+- The button shows the icon of the area's program while the whole area is chosen, and a grid in the accent colour once cells are. It is a plain grid for a program without an icon. An area that is not known has no such button.
+- A run's Prompt shows the same two buttons and grid without a popup ([waiting-actions.md](../runtime/waiting-actions.md)). The pin over the preview, left of its refresh button ([layout.md](layout.md)), picks them on the desktop instead ([recording-input.md](recording-input.md)).
 - Left click adds a cell and left drag unions the dragged rectangle with the selection; right click removes a cell and right drag subtracts the rectangle.
 - A drag works on the selection from when the pointer went down ([surfaces.md](surfaces.md)): shrinking the rectangle drops only cells that belonged to the larger preview.
 - Each selected cell paints its own hairline stroke inside the cell.
@@ -59,7 +60,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Item images
 
-- An item's icon variants are a grid of icon cells ([lists.md](lists.md#rows)), with Pick variant image after it. One is always selected, the first when the item opens, and its name stands in a field under the grid ([entities.md](entities.md#names)). An item with no variants has no such field.
+- An item's icon variants are a grid of icon cells ([lists.md](lists.md#rows)), with Pick variant image after it. The first is selected when the item opens, and its name stands in a field under the grid ([entities.md](entities.md#names)). A click or a tap on empty space of the grid unselects it, and the name field goes until one is selected again. An item with no variants has no such field.
 - Pick variant image starts a new variant from the picked image, through the same commit door as every other change: an item's first variant is Original, a later one takes the picked file's name with a counter while that name is taken, and the new variant is selected afterwards.
 - Cancelling the pick changes nothing and reports nothing. A pick that fails, or a file that no longer reads or does not decode as an image, is a problem at the item form and creates nothing.
 
@@ -202,8 +203,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-ui/src/test.rs::cell_canvas_right_drag_subtracts_and_right_click_removes`
 - the one where a cell drag grows out to row 2, col 3 then shrinks back to row 1, col 1, over a selection holding row 3, col 4 → only row 1, col 1 is added, the grown preview is dropped, and row 3, col 4 stays
   `Test: crates/sqyre-ui/src/test.rs::cell_canvas_shrinking_a_drag_drops_only_its_preview`
-- the one where a ForEachCell reference to Game~Grid is the whole area and its Cells grid control is clicked twice → no canvas shows while whole, the picker opens on the whole 3×4 grid, and the second click returns the reference to the whole area
-  `Test: crates/sqyre-ui/src/test.rs::grid_control_opens_and_closes_the_cell_picker`
+- the one where For Each Cell holds the whole of a 3×4 Game~Grid and its cells popup is opened → nothing changes until cell 2,3 is clicked, which alone is then chosen, and right-clicking it brings the whole area back; Every cell chooses all 12, Esc closes the popup and keeps them, and Whole area clears them
+  `Test: crates/sqyre-ui/src/test.rs::the_cells_popup_chooses_cells_and_the_whole_area`
 - the one where cells are selected on the canvas → each selected cell paints its own stroke inside the cell
   `Test: crates/sqyre-ui/src/test.rs::cell_canvas_left_click_adds_its_cell`
 - the one where Game's Inv search area has a saved image on disk and is selected in the Data Editor → its bytes reach the editor's canvas and the walk's cell-canvas geometry for the same area
@@ -213,6 +214,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 - the one where Bag has the variants Original, Gold and Silver → each is a square cell, a click or an arrow key selects one, its cell is all that pictures it, and the field under the grid names it
   `Test: crates/sqyre-app/src/data/entities/tests.rs::an_items_icon_variants_are_a_grid_with_the_selected_ones_name_under_it`
+- the one where Bag's Gold variant is selected and empty space of the variant grid is clicked → none is selected, the name field goes, and Bag stays
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::a_click_on_empty_space_unselects_the_icon_variant`
 - the one where Bag, holding Original, picks gold.png → a gold variant is created with the picked bytes, selected with its cell showing its image, and both survive the item's Save and an undo/redo through the door
   `Test: crates/sqyre-app/src/data/image_picker/tests.rs::picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes`
 - the one where Bag has no variant yet and picks gold.png → its first variant is Original, holding the picked image rather than a blank

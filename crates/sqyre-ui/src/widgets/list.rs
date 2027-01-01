@@ -296,7 +296,8 @@ fn row_button(
 /// to apply over its selectable rows (wrapping, skipping
 /// headers); Enter opens the focused row by egui's own button
 /// activation. A selection that changed since last frame
-/// scrolls into view once.
+/// scrolls into view once. The second value is whether empty
+/// space of the list was clicked.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
@@ -306,8 +307,8 @@ pub(crate) fn virtual_list(
     total_rows: usize,
     row_height: Points,
     selected: Option<usize>,
-    mut render_row: impl FnMut(&mut egui::Ui, usize) -> bool,
-) -> Option<i32> {
+    mut render_row: impl FnMut(&mut egui::Ui, usize) -> (bool, bool),
+) -> (Option<i32>, bool) {
     let scroll_id = ui.make_persistent_id("virtual-list-scroll");
     let prev_selected: Option<usize> =
         super::temp::temp_state(ui.ctx(), scroll_id.with("selected"));
@@ -328,14 +329,16 @@ pub(crate) fn virtual_list(
         }
         super::temp::set_temp_state(ui.ctx(), scroll_id.with("selected"), selected);
     }
+    let empty = sense_empty(ui, ui.available_rect_before_wrap(), scroll_id.with("away"));
     let mut any_focused = false;
+    let mut took = false;
     let output = scroll_at_edge(ui, area, |ui, area| {
         area.show_rows(ui, row_height.get(), total_rows, |ui, range| {
             fit_to_viewport(ui);
             for index in range {
-                if render_row(ui, index) {
-                    any_focused = true;
-                }
+                let (focused, clicked) = render_row(ui, index);
+                any_focused |= focused;
+                took |= clicked;
             }
         })
     });
@@ -344,10 +347,40 @@ pub(crate) fn virtual_list(
         scroll_id.with("viewport"),
         output.inner_rect.height(),
     );
-    if any_focused {
-        take_arrow(ui)
-    } else {
-        None
+    let step = if any_focused { take_arrow(ui) } else { None };
+    (step, empty.clicked_empty(ui, output.inner_rect, took))
+}
+
+/// The rect a short list or form grid laid out from `start`, `width` wide.
+pub(crate) fn laid_out(ui: &egui::Ui, start: egui::Pos2, width: f32) -> egui::Rect {
+    egui::Rect::from_min_size(
+        start,
+        egui::vec2(width, (ui.min_rect().bottom() - start.y).max(0.0)),
+    )
+}
+
+/// Sense empty space of `area` before its rows. Rows shown after take
+/// their own clicks; a panel on top takes its own (`lists.md`).
+pub(crate) fn sense_empty(ui: &mut egui::Ui, area: egui::Rect, id: egui::Id) -> EmptySense {
+    EmptySense(ui.interact(area, id, egui::Sense::click()))
+}
+
+/// Empty space sensed before the rows of a list, tree or grid.
+pub(crate) struct EmptySense(egui::Response);
+
+impl EmptySense {
+    /// Whether a click or tap landed in `area` and nothing there took it
+    /// (`lists.md`).
+    pub(crate) fn clicked_empty(&self, ui: &egui::Ui, area: egui::Rect, took: bool) -> bool {
+        if took || !area.is_positive() || !self.0.clicked() {
+            return false;
+        }
+        ui.input(|input| {
+            input
+                .pointer
+                .interact_pos()
+                .is_some_and(|pos| area.contains(pos))
+        })
     }
 }
 

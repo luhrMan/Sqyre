@@ -65,8 +65,8 @@ impl ShowCx<'_> {
         self.sharing(names, |cx| form_pair(cx, label, help, None, edit))
     }
 
-    /// The cells of the search area `value` names (the walk's cell
-    /// grid); nothing for one that is not known. Returns whether they
+    /// The cells of the search area `value` names, as the popup of a form's
+    /// field has them; nothing for one that is not known. Returns whether they
     /// changed.
     pub fn cells_field(&mut self, value: &mut CoordRef<kind::SearchArea>) -> bool {
         let Some(geometry) = self.area_geometry(value) else {
@@ -1069,39 +1069,7 @@ fn edit_field(
     problem: Option<ProblemMark>,
 ) {
     let path = cx.child_path(Segment::Field(spec.key));
-    // A reference to a known area carries the grid control
-    // (`data-editor-forms.md`): whole-area by default, the Cells
-    // toggle opens its cell canvas full-width below the
-    // text+picker row (in the row it would squeeze to nothing)
-    // over the area's saved example image; the entity itself
-    // stays reference-only here — its geometry edits live in
-    // the Data Editor.
-    let cells_geometry = if let FieldMut::Area(value) = &field {
-        cx.area_geometry(value)
-            .filter(|_| matches!(&**value, CoordRef::Entity(_)))
-    } else {
-        None
-    };
-    let changed = match (field, cells_geometry) {
-        (FieldMut::Area(value), Some(geometry)) => {
-            let program = area_program(value);
-            cx.row(|cx| {
-                let mut changed = scoped(cx, Segment::Field(spec.key), |cx| {
-                    form_pair(cx, spec.label, spec.help, problem.as_ref(), |row| {
-                        coord_edit(row, spec, &value.to_wire(), program, |wire| {
-                            *value = CoordRef::parse(wire);
-                        })
-                    })
-                });
-                changed |= scoped(cx, Segment::Field(spec.key), |cx| {
-                    cells_edit(cx, value, &geometry)
-                });
-                changed
-            })
-        }
-        (field, None) => generic_edit(cx, spec, problem.as_ref(), field),
-        (field, Some(_geometry)) => generic_edit(cx, spec, problem.as_ref(), field),
-    };
+    let changed = generic_edit(cx, spec, problem.as_ref(), field);
     if changed {
         cx.intent(Intent::Edited(path));
     }
@@ -1114,10 +1082,43 @@ pub const PICKS_OVER_OTHER_APPS: bool = false;
 #[cfg(not(target_os = "android"))]
 pub const PICKS_OVER_OTHER_APPS: bool = true;
 
+/// The button that leads a field naming a known search area, and the popup
+/// with the area's cells that hangs from it (`data-editor-forms.md`): the
+/// icon of the area's program while the whole area is chosen, else a grid.
+/// `None` for an area that is not known, which has no button; else whether
+/// the cells changed.
+fn cells_button(cx: &mut ShowCx<'_>, value: &mut CoordRef<kind::SearchArea>) -> Option<bool> {
+    let geometry = cx.area_geometry(value)?;
+    let CoordRef::Entity(target) = &*value else {
+        return None;
+    };
+    let chosen = target.cells.is_some();
+    let program = area_program(value)?;
+    let path = cx.path().clone();
+    let (ui, mut rest) = cx.split();
+    let saved = rest.cx.program_icon(&program).filter(|_| !chosen);
+    let icon = saved
+        .and_then(|bytes| rest.textures.saved_icon(ui.ctx(), &bytes))
+        .map_or_else(|| glyph::SQUARES_FOUR.into(), widgets::RowIcon::Texture);
+    let color = if chosen {
+        crate::shell::to_egui_color(rest.theme.palette().accent)
+    } else {
+        ui.visuals().text_color()
+    };
+    let id = ui.make_persistent_id(path.child(Segment::Field("cells")));
+    let open = egui::Popup::is_id_open(ui.ctx(), id);
+    let anchor = widgets::toggle_response(ui, icon, "Choose cells", color, open);
+    let mut changed = false;
+    crate::surface::Surface::menu(id, &anchor).show(ui, |ui| {
+        changed = cells_edit(&mut rest.at(ui, path), value, &geometry);
+    });
+    Some(changed)
+}
+
 /// The cells of the known search area `value` names, whose grid is
-/// `geometry`'s (`data-editor-forms.md`): the grid control, and the canvas
-/// while some are chosen, with the button over it that picks them on the
-/// desktop.
+/// `geometry`'s (`data-editor-forms.md`): a button each for the whole area
+/// and every cell, and the canvas, with the button over it that picks the
+/// cells on the desktop.
 fn cells_edit(
     cx: &mut ShowCx<'_>,
     value: &mut CoordRef<kind::SearchArea>,
@@ -1127,30 +1128,32 @@ fn cells_edit(
         return false;
     };
     cx.vertical(|cx| {
-        let cells_on = target.cells.is_some();
-        let toggled = cx.tab_button(
-            ActionIconSpec::Glyph(glyph::SQUARES_FOUR),
-            "Cells grid",
-            cells_on,
-        );
-        if toggled {
-            let (rows, cols) = geometry.grid;
-            let whole = CellSelection::whole(rows as i32, cols as i32);
-            target.cells = (!cells_on).then_some(whole);
-        }
-        let Some(cells) = &mut target.cells else {
-            return toggled;
-        };
+        let before = target.cells.clone();
+        let (rows, cols) = geometry.grid;
+        let every = Some(CellSelection::whole(rows as i32, cols as i32));
+        cx.horizontal(|cx| {
+            let whole = ActionIconSpec::Glyph(glyph::SQUARE);
+            if cx.tab_button(whole, "Whole area", target.cells.is_none()) {
+                target.cells = None;
+            }
+            let grid = ActionIconSpec::Glyph(glyph::SQUARES_FOUR);
+            if cx.tab_button(grid, "Every cell", target.cells == every) {
+                target.cells = every;
+            }
+        });
+        let mut cells = target.cells.take().unwrap_or_default();
         let mut rect = geometry.rect;
         let pick = cx.child_path(Segment::Field("pick-cells"));
         let canvas = AreaCanvas {
             on: geometry.on,
             grid: geometry.grid,
-            cells: Some(cells),
+            cells: Some(&mut cells),
             image: geometry.image.as_deref(),
             pick: PICKS_OVER_OTHER_APPS.then_some(Intent::Edited(pick)),
         };
-        toggled | area_preview(cx, &mut rect, canvas, "Cell selection canvas")
+        area_preview(cx, &mut rect, canvas, "Cell selection canvas");
+        target.set_cells(cells);
+        target.cells != before
     })
 }
 
@@ -1248,10 +1251,13 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             })
         }
         FieldMut::Area(value) => {
-            let program = area_program(value);
-            coord_edit(cx, spec, &value.to_wire(), program, |wire| {
+            let cells = cells_button(cx, value);
+            // That button has the program's icon.
+            let program = area_program(value).filter(|_| cells.is_none());
+            let edited = coord_edit(cx, spec, &value.to_wire(), program, |wire| {
                 *value = CoordRef::parse(wire);
-            })
+            });
+            edited || cells == Some(true)
         }
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
@@ -1523,7 +1529,7 @@ fn coord_edit(
     {
         let (ui, mut rest) = cx.split();
         // What the box names now, typed or not, is what it pictures.
-        if editor.contains_pointer() {
+        if crate::layout::pointer_on(&editor) {
             let place = crate::PlaceRef::parse(entity, &text);
             widgets::place_tip::place_tip(ui, &mut rest, &editor, place.as_ref());
         }

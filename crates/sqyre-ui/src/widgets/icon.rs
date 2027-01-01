@@ -95,6 +95,7 @@ pub mod glyph {
     pub const TAG: &str = regular::TAG;
     pub const TIMER: &str = regular::TIMER;
     pub const TREE_STRUCTURE: &str = regular::TREE_STRUCTURE;
+    pub const SQUARE: &str = regular::SQUARE;
     pub const SQUARE_SPLIT_VERTICAL: &str = regular::SQUARE_SPLIT_VERTICAL;
     pub const TRASH: &str = regular::TRASH;
     pub const WARNING: &str = regular::WARNING;

@@ -330,8 +330,8 @@ pub struct ProgramListView<'a> {
 }
 
 /// The editor tabs in tab order from the left end of a panel's foot,
-/// `showing` selected and each with its count in `counts` (`shell.md`),
-/// then what `after` adds to the row.
+/// `showing` selected and each with its count in `counts` when it has
+/// one (`shell.md`), then what `after` adds to the row.
 fn show_tabs_foot(
     cx: &mut ShowCx<'_>,
     showing: DataTab,
@@ -389,43 +389,44 @@ impl View for ProgramListView<'_> {
             ProgramListRow::Loaded { id, .. } => Some(*id) == selected,
             ProgramListRow::Broken { name, .. } => selected_broken == Some(name.as_str()),
         });
-        let next = cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
-            ProgramListRow::Loaded {
-                id,
-                name,
-                count,
-                problem,
-            } => {
-                let path = program_path(*id);
-                // The program's saved icon leads its row when it
-                // has one (`lists.md`).
-                let icon = cx.program_icon(&NameKey::of(name));
-                let outcome = cx.marked_row(problem.as_ref(), |cx| {
-                    cx.program_row(&path, name, Some(*id) == selected, icon.as_ref(), *count)
-                });
-                if outcome.clicked {
-                    cx.intent(Intent::Select(path));
+        let (next, _) =
+            cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
+                ProgramListRow::Loaded {
+                    id,
+                    name,
+                    count,
+                    problem,
+                } => {
+                    let path = program_path(*id);
+                    // The program's saved icon leads its row when it
+                    // has one (`lists.md`).
+                    let icon = cx.program_icon(&NameKey::of(name));
+                    let outcome = cx.marked_row(problem.as_ref(), |cx| {
+                        cx.program_row(&path, name, Some(*id) == selected, icon.as_ref(), *count)
+                    });
+                    if outcome.clicked {
+                        cx.intent(Intent::Select(path));
+                    }
+                    outcome
                 }
-                outcome.focused
-            }
-            ProgramListRow::Broken { name, problem } => {
-                let is_selected = selected_broken == Some(name.as_str());
-                let outcome = cx.marked_row(Some(problem), |cx| {
-                    cx.program_row(
-                        &cx.child_path(Segment::Index(index)),
-                        name,
-                        is_selected,
-                        None,
-                        None,
-                    )
-                });
-                if outcome.clicked {
-                    let path = cx.child_path(Segment::Index(index));
-                    cx.intent(Intent::Select(path));
+                ProgramListRow::Broken { name, problem } => {
+                    let is_selected = selected_broken == Some(name.as_str());
+                    let outcome = cx.marked_row(Some(problem), |cx| {
+                        cx.program_row(
+                            &cx.child_path(Segment::Index(index)),
+                            name,
+                            is_selected,
+                            None,
+                            None,
+                        )
+                    });
+                    if outcome.clicked {
+                        let path = cx.child_path(Segment::Index(index));
+                        cx.intent(Intent::Select(path));
+                    }
+                    outcome
                 }
-                outcome.focused
-            }
-        });
+            });
         // ↑/↓ from a focused row (lists.md).
         if let Some(next) = next {
             match &programs[next] {
@@ -533,7 +534,7 @@ impl View for DataCenterView<'_> {
             .iter()
             .position(|row| selected.as_ref() == Some(&row.path));
         if self.tab.entity_kind() == Some(ProgramEntityKind::Item) {
-            let picked = cx.item_grid(total, selected_index, |index| {
+            let (picked, away) = cx.item_grid(total, selected_index, |index| {
                 let row = &rows[index];
                 let cell = sqyre_ui::TargetCell {
                     name: row.label.clone(),
@@ -544,12 +545,14 @@ impl View for DataCenterView<'_> {
             });
             if let Some(index) = picked {
                 cx.intent(Intent::Select(rows[index].path.clone()));
+            } else if away {
+                self.deselect_listed(cx);
             }
             self.show_confirm_delete(cx);
             return;
         }
         let mut hovered = None;
-        let next = cx.virtual_rows(total, selected_index, |cx, index| {
+        let (next, away) = cx.virtual_rows(total, selected_index, |cx, index| {
             let row = &rows[index];
             let is_selected = selected.as_ref() == Some(&row.path);
             let outcome = cx.marked_row(row.problem.as_ref(), |cx| {
@@ -571,18 +574,27 @@ impl View for DataCenterView<'_> {
             if outcome.hovered {
                 hovered = Some(row.path.clone());
             }
-            outcome.focused
+            outcome
         });
         cx.track_hover(self.hovered, hovered);
         // ↑/↓ from a focused row (lists.md).
         if let Some(next) = next {
             cx.intent(Intent::Select(rows[next].path.clone()));
+        } else if away {
+            self.deselect_listed(cx);
         }
         self.show_confirm_delete(cx);
     }
 }
 
 impl DataCenterView<'_> {
+    /// Empty space of the entity list or item grid: the program stays.
+    fn deselect_listed(&self, cx: &mut ShowCx<'_>) {
+        if let Some(program) = self.selected_path.as_ref().and_then(Path::program_id) {
+            cx.intent(Intent::Deselect(program_path(program)));
+        }
+    }
+
     /// The centre's pinned foot (`shell.md`): the editor tabs, and the
     /// program form's Save at its right end.
     fn show_foot(&self, cx: &mut ShowCx<'_>) {
@@ -971,7 +983,7 @@ impl View for ItemFormView<'_> {
             let rows = self.variants;
             let shown = |row: &VariantRow| Some(row.id) == self.selected_variant;
             let selected = rows.iter().position(shown);
-            let picked = cx.cell_grid(EntityKind::Variant, rows.len(), selected, |index| {
+            let (picked, away) = cx.cell_grid(EntityKind::Variant, rows.len(), selected, |index| {
                 let row = &rows[index];
                 let cell = sqyre_ui::TargetCell {
                     name: row.name.clone(),
@@ -982,6 +994,8 @@ impl View for ItemFormView<'_> {
             });
             if let Some(index) = picked {
                 cx.intent(Intent::Select(rows[index].path.clone()));
+            } else if away {
+                cx.intent(Intent::Deselect(self.name.path.clone()));
             }
             if let Some(name) = &mut self.variant_name {
                 cx.sharing(names, |cx| name.show(cx));
