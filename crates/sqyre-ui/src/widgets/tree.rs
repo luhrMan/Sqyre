@@ -798,6 +798,16 @@ pub(super) fn paint_badge(
     icon::paint(painter, rect.expand(-1.0), spec, fg);
 }
 
+/// How an open dir shows which rows it holds (`lists.md`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Nesting {
+    /// A line in this colour, branching to each row directly inside.
+    Guide(Color),
+    /// A block of this tint behind the dir and all it holds. Blocks lie on
+    /// the blocks around them, so each level is a step stronger.
+    Block(Color),
+}
+
 /// One row of the shared tree shell (`lists.md`: the one tree view),
 /// in pre-order, built by the caller from its cached rows.
 pub(crate) struct ShellRow<Id> {
@@ -820,9 +830,8 @@ pub(crate) struct ShellRow<Id> {
     /// level (an action's Else): it is hidden while that one is closed,
     /// and that one's guide runs down to it.
     pub continues: bool,
-    /// Dirs only: the colour its guide is drawn in (`lists.md`); none for
-    /// a list that shows its nesting by the indent alone.
-    pub guide: Option<Color>,
+    /// Dirs only: how it shows what it holds.
+    pub nesting: Nesting,
 }
 
 impl<Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static> ShellRow<Id> {
@@ -1031,6 +1040,8 @@ where
         let marked = |line: usize| selected.contains(&rows[shown[line]].id);
         let tint = ui.visuals().widgets.hovered.weak_bg_fill;
         super::stripe::stripes(ui, origin.y, stride, shown.len(), marked, tint);
+        let guides = guides(rows, &shown, main);
+        paint_blocks(ui, origin, stride, &guides);
         // The view fills a panel taller than this, so only one that the
         // rows fill scrolls for it.
         let least = if config.space_below {
@@ -1057,7 +1068,7 @@ where
                 };
                 build_level(builder, &level, &mut pos, 0);
             });
-        paint_guides(ui, origin, stride, &guides(rows, &shown, main));
+        paint_guides(ui, origin, stride, &guides);
         // The view takes the drag that begins on it, for a click when it
         // moves no row; that one scrolls instead, as over any other list.
         let scrolls = response.drag_started() && !config.allow_drag_and_drop;
@@ -1188,15 +1199,16 @@ fn indent() -> Points {
     Points::from(sqyre_theme::Size::IconMark) * 2.0
 }
 
-/// One open row's guide (`lists.md`): the line from its arrow to the
-/// rows directly inside it, and on to the row that continues it. Lines
-/// are places in the shown rows.
+/// What one open row's guide or block (`lists.md`) goes round: the rows
+/// directly inside it, and the row that continues it. Lines are places in
+/// the shown rows.
 #[derive(Debug, PartialEq)]
 struct Guide {
     line: usize,
+    /// The line of the last row inside it, however deep.
+    end: usize,
     level: usize,
-    /// None where it is not drawn.
-    color: Option<Color>,
+    nesting: Nesting,
     /// The selected row is directly inside, or continues it.
     selected: bool,
     /// The line of the row that goes on from this one, at its level.
@@ -1228,6 +1240,9 @@ fn guides<Id: PartialEq>(
         } else {
             None
         };
+        for &(_, holder) in &around {
+            guides[holder].end = line;
+        }
         if let Some(guide) = hangs_from {
             guides[guide].selected |= selected == Some(&row.id);
         }
@@ -1236,8 +1251,9 @@ fn guides<Id: PartialEq>(
             around.push((row.depth, guides.len()));
             guides.push(Guide {
                 line,
+                end: line,
                 level,
-                color: row.guide,
+                nesting: row.nesting,
                 selected: false,
                 continued: None,
                 branches: Vec::new(),
@@ -1246,6 +1262,25 @@ fn guides<Id: PartialEq>(
     }
     guides.retain(|guide| guide.continued.is_some() || !guide.branches.is_empty());
     guides
+}
+
+/// Fill the blocks among `guides` behind the rows, which stand `stride`
+/// apart from `origin` down: each from its row's indent to the panel's edge.
+fn paint_blocks(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]) {
+    let pen = Pen::new(ui.painter());
+    let right = crate::layout::container_width(ui).max;
+    // So that blocks that follow each other stand apart.
+    let inset = Line::Hairline.width();
+    for guide in guides {
+        let Nesting::Block(tint) = guide.nesting else {
+            continue;
+        };
+        let left = origin.x + (indent() * guide.level as f32).get();
+        let top = origin.y + guide.line as f32 * stride + inset;
+        let bottom = origin.y + (guide.end + 1) as f32 * stride - inset;
+        let block = egui::Rect::from_x_y_ranges(left..=right, top..=bottom);
+        pen.rect_filled(block, Points::from(Radius::Sm), to_egui_color(tint));
+    }
 }
 
 /// Draw `guides` in the indent beside the rows, which stand `stride`
@@ -1258,7 +1293,7 @@ fn paint_guides(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]
         |level: usize| origin.x + ui.spacing().item_spacing.x + (indent() * level as f32).get();
     let middle = |line: usize| origin.y + (line as f32 + 0.5) * stride;
     for guide in guides {
-        let Some(hue) = guide.color else {
+        let Nesting::Guide(hue) = guide.nesting else {
             continue;
         };
         let x = left(guide.level) + arrow / 2.0;
@@ -1472,7 +1507,7 @@ pub(crate) fn tree_view(
             open: row.is_root().then_some(true),
             hidden: row.is_root(),
             continues: row.continues(),
-            guide: Some(action_fill(
+            nesting: Nesting::Guide(action_fill(
                 by_node
                     .get(&TreeNode::Action(row.node.owner()))
                     .and_then(|&owner| rows[owner].category),
@@ -1739,7 +1774,7 @@ mod tests {
         id: &'static str,
         depth: usize,
         open: Option<bool>,
-        guide: Color,
+        hue: Color,
     ) -> ShellRow<&'static str> {
         ShellRow {
             id,
@@ -1749,17 +1784,17 @@ mod tests {
             open,
             hidden: id == "root",
             continues: id == "else",
-            guide: Some(guide),
+            nesting: Nesting::Guide(hue),
         }
     }
 
     /// `nested`, its search with an Else that holds a click.
     fn nested_with_else(search_open: bool) -> Vec<ShellRow<&'static str>> {
         let mut rows = nested(search_open);
-        let guide = rows[2].guide.expect("the search has one");
+        let hue = Theme::brand().palette().action_pastels.detection;
         let added = [
-            shell_row("else", 2, Some(true), guide),
-            shell_row("click", 3, None, guide),
+            shell_row("else", 2, Some(true), hue),
+            shell_row("click", 3, None, hue),
         ];
         rows.splice(5..5, added);
         rows
@@ -1872,7 +1907,8 @@ mod tests {
                 Guide {
                     line: 0,
                     level: 0,
-                    color: rows[1].guide,
+                    end: 4,
+                    nesting: rows[1].nesting,
                     selected: false,
                     continued: None,
                     branches: vec![(1, true), (4, false)],
@@ -1880,7 +1916,8 @@ mod tests {
                 Guide {
                     line: 1,
                     level: 1,
-                    color: rows[2].guide,
+                    end: 3,
+                    nesting: rows[2].nesting,
                     selected: true,
                     continued: None,
                     branches: vec![(2, false), (3, false)],

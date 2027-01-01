@@ -671,12 +671,54 @@ fn audit_scene_grouped_macro_list_screenshot() {
     let (mut app, _dir) = fixture_app();
     tagged_macro(&mut app, "Barley", &["Farm"]);
     tagged_macro(&mut app, "Wheat", &["Farm/Wheat"]);
+    tagged_macro(&mut app, "Rye", &["Farm/Wheat/Winter"]);
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run();
-    assert!(harness.has_label_contains("Farm (2)"));
+    assert!(harness.has_label_contains("Farm (3)"));
     assert!(harness.has_label_contains("Untagged"));
     harness.audit_shot("macros-grouped-list");
+}
+
+/// Each open group has a block behind it and all it holds, inside the
+/// block of the group around it (lists.md).
+#[test]
+fn an_open_group_has_a_block_behind_all_it_holds() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barley", &["Farm"]);
+    tagged_macro(&mut app, "Rye", &["Farm/Grain"]);
+    tagged_macro(&mut app, "Solo", &[]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let rows = [
+        "Farm (2)",
+        "Barley",
+        "Grain (1)",
+        "Rye",
+        "Untagged (1)",
+        "Solo",
+    ];
+    let behind = |harness: &sqyre_ui::test::Harness<SqyreApp>, block: [f32; 4]| {
+        let shown = rows.iter().filter(|row| {
+            let rect = harness.label_rect(row);
+            rect.is_some_and(|rect| {
+                let middle = (rect[1] + rect[3]) / 2.0;
+                block[1] < middle && middle < block[3]
+            })
+        });
+        shown.copied().collect::<Vec<_>>()
+    };
+    let blocks = harness.group_blocks();
+    let held: Vec<_> = blocks.iter().map(|b| behind(&harness, *b)).collect();
+    assert_eq!(held, [&rows[..4], &rows[2..4], &rows[4..]]);
+    assert!(blocks[1][0] > blocks[0][0], "the inner one stands in");
+    assert!(blocks[2][1] > blocks[0][3], "two that follow stand apart");
+
+    click_arrow(&mut harness, "Grain (1)");
+    harness.run_steps(2);
+    let blocks = harness.group_blocks();
+    let held: Vec<_> = blocks.iter().map(|b| behind(&harness, *b)).collect();
+    assert_eq!(held, [&rows[..3], &rows[4..]], "a closed group has none");
 }
 
 /// A macro that does not load sits in Untagged, opens its load

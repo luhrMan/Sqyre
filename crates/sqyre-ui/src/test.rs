@@ -737,10 +737,22 @@ impl<A: App> Harness<A> {
     /// The dark stripes that show (`layout.md`), as
     /// `[left, top, right, bottom]`.
     pub fn stripes(&self) -> Vec<[f32; 4]> {
-        let stripe = self.inner.ctx.global_style().visuals.faint_bg_color;
+        self.filled(self.inner.ctx.global_style().visuals.faint_bg_color)
+    }
+
+    /// The blocks behind the open groups of a grouped list (`lists.md`) in
+    /// the brand's accent, the outer before those inside it, as
+    /// `[left, top, right, bottom]`.
+    pub fn group_blocks(&self) -> Vec<[f32; 4]> {
+        let tint = sqyre_theme::Palette::brand().accent_wash;
+        self.filled(crate::shell::to_egui_color(tint))
+    }
+
+    /// What is filled in `color`, in the order painted.
+    fn filled(&self, color: egui::Color32) -> Vec<[f32; 4]> {
         let fills = fills(&self.inner.output().shapes).into_iter();
         fills
-            .filter(|(_, fill)| *fill == stripe)
+            .filter(|(_, fill)| *fill == color)
             .map(|(r, _)| [r.min.x, r.min.y, r.max.x, r.max.y])
             .collect()
     }

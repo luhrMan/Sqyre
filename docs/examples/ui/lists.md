@@ -50,7 +50,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Nesting
 
-- Each level stands in from the one holding it. The macro list's groups show their nesting by that alone.
+- Each level stands in from the one holding it. In the macro list each open group also has a block behind it: a faint tint of the accent behind its header and every row it holds, from its own indent to the panel's edge, over the rows' light and dark. A group inside another has its block on the other's, so each level is a step stronger, and blocks that follow each other stand a little apart. A closed group has none of its own.
 - In the action tree each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one, or at its Else ([action-tree.md](action-tree.md)). A closed or empty one has none.
 - A guide is in its row's colour, the action type's ([action-tree.md](action-tree.md)), bright enough to read on the panel. The guide the selected row hangs from is brighter and thicker.
 
@@ -223,6 +223,10 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-ui/src/widgets/tree.rs::a_guide_branches_to_the_rows_directly_inside`
 - the one where that search is closed → its guide goes and the loop's still reaches the third action
   `Test: crates/sqyre-ui/src/widgets/tree.rs::a_closed_row_has_no_guide`
+- the one where Farm holds Barley and the group Grain, which holds Rye, and Solo is untagged → one block is behind Farm, Barley, Grain and Rye, one further in behind Grain and Rye, and one apart from them behind Untagged and Solo; with Grain closed, its own is gone
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::an_open_group_has_a_block_behind_all_it_holds`
+- the one where groups are nested three deep, with any accent → each block stands apart from what is under it, and the rows' text reads on it
+  `Test: crates/sqyre-theme/src/palette.rs::group_blocks_stand_apart_and_read`
 
 ### Selection and keys
 

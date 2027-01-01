@@ -1906,6 +1906,7 @@ impl<'a> ShowCx<'a> {
         let path = self.path.clone();
         let (ui, rest) = self.split();
         let row_height = ui.spacing().interact_size.y;
+        let tint = rest.theme.palette().accent_wash;
         let shell_rows: Vec<widgets::tree::ShellRow<Id>> = rows
             .iter()
             .map(|row| widgets::tree::ShellRow {
@@ -1916,7 +1917,7 @@ impl<'a> ShowCx<'a> {
                 open: row.group.then_some(row.open),
                 hidden: false,
                 continues: false,
-                guide: None,
+                nesting: widgets::tree::Nesting::Block(tint),
             })
             .collect();
         // Rows' stamped program icons, decoded once for the

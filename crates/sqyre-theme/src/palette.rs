@@ -20,7 +20,8 @@ pub struct Palette {
     pub brand_cream: Color,
     /// Active accent: window stroke, hover/active strokes, links, cursor.
     pub accent: Color,
-    /// A search area's fill where there is no screen to show (α 13).
+    /// A search area's fill where there is no screen to show, and the block
+    /// behind an open group of a grouped list (α 13).
     pub accent_wash: Color,
     /// Tag chips, hovered weak fill, related-row owner highlight, a
     /// selected tree row (α 28).
@@ -451,6 +452,22 @@ mod tests {
 
     /// The dark rows of a list or form stand off the light ones, and
     /// what stands on them reads as well (layout.md).
+    #[test]
+    fn group_blocks_stand_apart_and_read() {
+        for accent in [BRAND_GOLD, Color::rgb(40, 90, 230), Color::gray(255)] {
+            let p = Palette::new(accent);
+            let mut under = p.surface;
+            for level in 1..=3 {
+                let block = over(p.accent_wash, under);
+                assert!(block.contrast_ratio(&under) >= 1.03, "{accent:?} {level}");
+                for text in [p.text, p.text_strong, p.warning] {
+                    assert!(text.contrast_ratio(&block) >= 4.5, "{text:?} on {block:?}");
+                }
+                under = block;
+            }
+        }
+    }
+
     #[test]
     fn striped_rows_stand_apart_and_read() {
         for accent in [BRAND_GOLD, Color::rgb(40, 90, 230), Color::gray(255)] {
