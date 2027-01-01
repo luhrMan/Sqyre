@@ -208,7 +208,7 @@ pub(crate) fn paint_cell(
     // An item with no icon shows the brand shield, never its name.
     let tex = shown
         .clone()
-        .unwrap_or_else(|| super::button::brand_texture(ui, textures, false));
+        .unwrap_or_else(|| super::button::brand_texture(ui, textures, theme, false));
     let [w, h] = tex.resolution().map(|side| side as f32);
     let scale = super::image_view::fit_scale(w, h, inner.width(), inner.height());
     let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
@@ -555,7 +555,9 @@ mod tests {
             let size = egui::Vec2::splat(Size::GridCell.points());
             let (_, response) = ui.allocate_exact_size(size, egui::Sense::hover());
             paint_cell(ui, &mut textures, &Theme::brand(), &response, &cell, false);
-            shield = Some(super::super::button::brand_texture(ui, &mut textures, false).id());
+            shield = Some(
+                super::super::button::brand_texture(ui, &mut textures, &Theme::brand(), false).id(),
+            );
         });
         output.textures_delta.clear();
         let shapes = || output.shapes.iter().map(|clipped| &clipped.shape);

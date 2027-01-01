@@ -758,7 +758,7 @@ fn s_coverage(cov: &mut Vec<f32>, w: u32, h: u32, weight: impl Fn(f32, f32) -> f
 /// pixel size so thin strokes stay solid (point-sampling a large bitmap
 /// down to button size drops them into scattered dashes).
 ///
-/// Logo colors are preserved; `color[3]` scales overall opacity (hover/idle
+/// Logo colors are the brand gold; `color[3]` scales overall opacity (hover/idle
 /// alphas from the button style). Busy state still uses the S spinner.
 fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4]) {
     let side = (canvas.w.min(canvas.h) as f32 * brand_s::FACE_FILL)
@@ -774,7 +774,8 @@ fn draw_brand_mark(canvas: &mut Canvas<'_>, color: [u8; 4]) {
             None => {
                 // `None` (SVG failed to render) is cached too, so a bad asset
                 // is not re-parsed every repaint; the face just stays blank.
-                let rgba = sqyre_theme::app_icon::app_icon_rgba(side).map(|(rgba, _, _)| rgba);
+                let rgba = sqyre_theme::app_icon::app_icon_rgba(side, sqyre_theme::BRAND_GOLD)
+                    .map(|(rgba, _, _)| rgba);
                 cache.push((side, rgba));
                 &cache[cache.len() - 1].1
             }
