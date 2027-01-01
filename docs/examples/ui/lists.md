@@ -45,7 +45,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Groups
 
-- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
+- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count in a bubble ([layout.md](layout.md)). Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
 - A list may gather rows that have no group into a trailing named group (the macro list's Untagged).
 
 ### Nesting

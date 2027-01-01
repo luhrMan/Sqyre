@@ -706,7 +706,8 @@ impl View for LogsWindowView<'_> {
                         };
                         let header_clicked = cx.horizontal(|cx| {
                             let clicked = cx.icon_button(icon, &format!("{label} ({count})"));
-                            cx.painted_text(&format!("{label} ({count})"));
+                            cx.painted_text(label);
+                            cx.painted_count(*count);
                             clicked
                         });
                         if header_clicked {

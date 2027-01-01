@@ -11,6 +11,7 @@ pub mod checkbox;
 pub(crate) mod color;
 pub mod combo;
 pub mod coord;
+pub(crate) mod count;
 pub mod described;
 pub mod drawn;
 pub mod elide;
