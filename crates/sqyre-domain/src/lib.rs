@@ -33,6 +33,7 @@ mod macro_model;
 mod mask;
 mod match_map;
 mod match_method;
+mod mouse_path;
 mod names;
 mod native_keys;
 mod new_values;
@@ -105,6 +106,7 @@ pub use log_type::{LogTag, LogType};
 pub use macro_model::*;
 pub use match_map::MatchMap;
 pub use match_method::MatchMethod;
+pub use mouse_path::{MousePath, PathStep, Track, TrackError};
 pub use names::{
     case_folded, kind, shared_spelling, EntityName, Kind, NameKey, NameMut, TagFilter, TagKey,
     TagName,

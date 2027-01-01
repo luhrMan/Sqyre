@@ -17,6 +17,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 | Item | a program | freely | New, Duplicate, Rename, Delete | — |
 | Point | a program, per screen resolution | freely | New, Duplicate, Rename, Delete | — |
 | Search Area | a program, per screen resolution | freely | New, Duplicate, Rename, Delete | — |
+| Mouse Path | a program | freely | New, Duplicate, Rename, Delete | — |
 | Mask | a program | freely | New, Duplicate, Rename, Delete | — |
 | Atlas | a program | freely | New, Duplicate, Rename, Delete | — |
 | Overlay Button | a program | after the macro it starts | New, Delete | the Quick Access Hub can't be deleted |
@@ -203,6 +204,10 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### Files
 
+- the one where mouse path Open is made, re-recorded, duplicated, renamed Shut and deleted → `Open.csv` follows it each time, and five undos leave the folder as it was
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_mouse_paths_file_follows_it_and_undo_restores_it`
+- the one where line 2 of `Bad.csv` has two numbers and `Gone.csv` is missing → the rest of the library loads, each path says why it has no steps, and saving Bad leaves its file as it is
+  `Test: crates/sqyre-persist/src/handle/tests.rs::a_mouse_path_without_a_readable_file_says_why_and_keeps_the_file`
 - the one where item Bag's icon files are `Bag~Original.png`, `bag~Gold.png`, `Bag~Gold~2.png`, `Other.png` and `Sword~Original.png` → Bag holds Gold and Original, Sword holds Original, and the other two stay on disk
   `Test: crates/sqyre-persist/src/library/tests.rs::loading_reads_each_items_icon_variants`
 - the one where item Bag's icon files are `Bag~Gold.png` and `Bag~gold.png` → Bag holds Gold, and `Bag~gold.png` stays on disk

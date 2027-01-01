@@ -83,6 +83,7 @@ impl Control {
             | Segment::Item(_)
             | Segment::Point(_)
             | Segment::SearchArea(_)
+            | Segment::MousePath(_)
             | Segment::Mask(_)
             | Segment::Atlas(_)
             | Segment::OverlayButton(_)

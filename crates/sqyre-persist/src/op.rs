@@ -22,8 +22,8 @@ pub use place::{InItem, InMacro, InProgram, InTree, OfProgram};
 use crate::Library;
 use sqyre_domain::{
     kind, Action, Atlas, Creatable, Deletable, Duplicable, EntityId, EntityName, InsertSlot, Item,
-    Kind, MacroMeta, Mask, OverlayButton, Point, ProgramMeta, Renamable, SearchArea, TreeNodeRef,
-    VariableDecl,
+    Kind, MacroMeta, Mask, MousePath, OverlayButton, Point, ProgramMeta, Renamable, SearchArea,
+    TreeNodeRef, VariableDecl,
 };
 use std::fmt;
 use std::sync::Arc;
@@ -354,6 +354,7 @@ pub(crate) enum AnyTarget {
     Item(EntityId<kind::Item>),
     Point(EntityId<kind::Point>),
     SearchArea(EntityId<kind::SearchArea>),
+    MousePath(EntityId<kind::MousePath>),
     Mask(EntityId<kind::Mask>),
     Atlas(EntityId<kind::Atlas>),
     OverlayButton(EntityId<kind::OverlayButton>),
@@ -370,6 +371,7 @@ pub(crate) enum Created {
     Item(InProgram<kind::Item>, Item),
     Point(InProgram<kind::Point>, Point),
     SearchArea(InProgram<kind::SearchArea>, SearchArea),
+    MousePath(InProgram<kind::MousePath>, MousePath),
     Mask(InProgram<kind::Mask>, Mask),
     Atlas(InProgram<kind::Atlas>, Atlas),
     OverlayButton(InProgram<kind::OverlayButton>, OverlayButton),
@@ -387,6 +389,7 @@ pub(crate) enum Updated {
     Item(EntityId<kind::Item>, Item),
     Point(EntityId<kind::Point>, Point),
     SearchArea(EntityId<kind::SearchArea>, SearchArea),
+    MousePath(EntityId<kind::MousePath>, MousePath),
     Mask(EntityId<kind::Mask>, Mask),
     Atlas(EntityId<kind::Atlas>, Atlas),
     OverlayButton(EntityId<kind::OverlayButton>, OverlayButton),
@@ -456,6 +459,7 @@ held!(
     Item,
     Point,
     SearchArea,
+    MousePath,
     Mask,
     Atlas,
     OverlayButton,
@@ -508,6 +512,7 @@ entity! {
     Item => Item at InProgram<kind::Item>, read apply::read_of_program;
     Point => Point at InProgram<kind::Point>, read apply::read_of_program;
     SearchArea => SearchArea at InProgram<kind::SearchArea>, read apply::read_of_program;
+    MousePath => MousePath at InProgram<kind::MousePath>, read apply::read_of_program;
     Mask => Mask at InProgram<kind::Mask>, read apply::read_of_program;
     Atlas => Atlas at InProgram<kind::Atlas>, read apply::read_of_program;
     OverlayButton => OverlayButton at InProgram<kind::OverlayButton>, read apply::read_of_program;

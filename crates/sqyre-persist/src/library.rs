@@ -7,7 +7,8 @@ use crate::error::{at, Result};
 use crate::files;
 use crate::DataDir;
 use sqyre_domain::{
-    kind, Entities, EntityId, EntityKind, EntityName, Item, Macro, NameKey, Program,
+    kind, Entities, EntityId, EntityKind, EntityName, Item, Macro, NameKey, Program, Track,
+    TrackError,
 };
 use sqyre_validate::{is_safe_fs_entity_name, ActionFindings, RunnableMacro, ValidateError};
 use std::collections::BTreeMap;
@@ -298,6 +299,42 @@ impl Library {
         }
         Ok(())
     }
+
+    /// Reads each mouse path's steps from its file. One that gives none says
+    /// why in its place, and the rest of the library loads.
+    pub(crate) fn read_paths(&mut self, data: &DataDir) {
+        let kind = EntityKind::Of(sqyre_domain::ProgramEntityKind::MousePath);
+        self.programs.change_each(|program_name, program| {
+            program.mouse_paths.change_each(|name, path| {
+                let Some(file) = files::entity_file(kind, program_name, name.as_str()) else {
+                    return false;
+                };
+                path.track = read_track(&data.path().join(file));
+                true
+            });
+            !program.mouse_paths.is_empty()
+        });
+    }
+}
+
+/// The most bytes a mouse path's file may hold: hours of steady movement.
+const MAX_PATH_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The steps in the mouse path file at `path`.
+fn read_track(path: &std::path::Path) -> Track {
+    let failed = |e: std::io::Error| match e.kind() {
+        std::io::ErrorKind::NotFound => TrackError::Missing,
+        kind => TrackError::Io(kind),
+    };
+    let len = std::fs::metadata(path).map_err(failed)?.len();
+    if len > MAX_PATH_BYTES {
+        return Err(TrackError::TooLarge {
+            len,
+            max: MAX_PATH_BYTES,
+        });
+    }
+    let text = std::fs::read_to_string(path).map_err(failed)?;
+    Ok(sqyre_serialize::decode_path_steps(&text)?.into())
 }
 
 /// Adds the variants that `files`, the file names in a program's icon folder,

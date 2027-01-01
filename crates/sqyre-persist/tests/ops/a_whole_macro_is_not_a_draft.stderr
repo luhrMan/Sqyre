@@ -13,7 +13,7 @@ error[E0277]: `sqyre_domain::Macro` is not an entity a form edits
             sqyre_domain::Atlas
             sqyre_domain::Item
             sqyre_domain::Mask
-            sqyre_domain::OverlayButton
+            sqyre_domain::MousePath
           and $N others
 note: required by a bound in `Draft`
  --> src/op.rs
@@ -38,7 +38,7 @@ error[E0277]: `sqyre_domain::Macro` is not an entity a form edits
             sqyre_domain::Atlas
             sqyre_domain::Item
             sqyre_domain::Mask
-            sqyre_domain::OverlayButton
+            sqyre_domain::MousePath
           and $N others
 note: required by a bound in `Op::update`
  --> src/op.rs

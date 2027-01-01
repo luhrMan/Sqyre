@@ -64,6 +64,10 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 - Pick variant image starts a new variant from the picked image, through the same commit door as every other change: an item's first variant is Original, a later one takes the picked file's name with a counter while that name is taken, and the new variant is selected afterwards.
 - Cancelling the pick changes nothing and reports nothing. A pick that fails, or a file that no longer reads or does not decode as an image, is a problem at the item form and creates nothing.
 
+### Mouse paths
+
+- A mouse path's form has its name and how many steps its file holds, or why the file gave none.
+
 ### Masks
 
 - A circle mask's base and height, and a rectangle mask's radius, are unused ([fields.md](fields.md)): hidden, not checked, kept.
@@ -230,6 +234,11 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
   `Test: crates/sqyre-app/src/data/image_picker/tests.rs::an_unreadable_picked_file_is_a_problem_at_the_item_form_and_creates_nothing`
 - the one where the picked file does not decode as an image → the failure is a problem at the item form and no variant is created
   `Test: crates/sqyre-app/src/data/image_picker/tests.rs::a_non_image_pick_is_a_problem_at_the_item_form_and_creates_nothing`
+
+### Mouse paths
+
+- the one where Open's file holds two steps and Gone's is missing → Open's form reads "2 steps" and Gone's says its file is missing
+  `Test: crates/sqyre-app/src/data/entities/tests.rs::a_mouse_paths_form_counts_its_steps_or_says_why_it_has_none`
 
 ### Masks
 

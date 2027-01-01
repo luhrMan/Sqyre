@@ -412,6 +412,9 @@ impl SqyreApp {
                     DataSelection::SearchArea(id) => {
                         Op::rename(library.target(id)?, name.into(), replace)
                     }
+                    DataSelection::MousePath(id) => {
+                        Op::rename(library.target(id)?, name.into(), replace)
+                    }
                     DataSelection::Mask(id) => {
                         Op::rename(library.target(id)?, name.into(), replace)
                     }

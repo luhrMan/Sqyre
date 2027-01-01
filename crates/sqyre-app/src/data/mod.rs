@@ -291,6 +291,7 @@ impl DataPage {
             DataTab::Items
             | DataTab::Points
             | DataTab::SearchAreas
+            | DataTab::MousePaths
             | DataTab::Masks
             | DataTab::Atlases
             | DataTab::OverlayButtons => entity

@@ -27,6 +27,8 @@ coordinates:
         bottomy: 600
         rows: 4
         cols: 5
+mousepaths:
+  Open: {}
 masks:
   Box:
     base: 30

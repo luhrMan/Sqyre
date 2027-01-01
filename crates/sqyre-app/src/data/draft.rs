@@ -4,7 +4,8 @@
 mod tests;
 
 use sqyre_domain::{
-    kind, Atlas, EntityId, EntityKind, Item, Mask, OverlayButton, Point, ProgramMeta, SearchArea,
+    kind, Atlas, EntityId, EntityKind, Item, Mask, MousePath, OverlayButton, Point, ProgramMeta,
+    SearchArea,
 };
 use sqyre_persist::{Library, Op};
 use sqyre_ui::{Path, Segment};
@@ -24,6 +25,7 @@ pub(crate) enum DataDraft {
     Item(OpenDraft<Item>),
     Point(OpenDraft<Point>),
     SearchArea(OpenDraft<SearchArea>),
+    MousePath(OpenDraft<MousePath>),
     Mask(OpenDraft<Mask>),
     Atlas(OpenDraft<Atlas>),
     OverlayButton(Box<OpenDraft<OverlayButton>>),
@@ -37,6 +39,7 @@ macro_rules! each {
             DataDraft::Item($open) => $do,
             DataDraft::Point($open) => $do,
             DataDraft::SearchArea($open) => $do,
+            DataDraft::MousePath($open) => $do,
             DataDraft::Mask($open) => $do,
             DataDraft::Atlas($open) => $do,
             DataDraft::OverlayButton($open) => $do,
@@ -53,6 +56,7 @@ impl DataDraft {
                 DataSelection::Item(id) => Self::Item(OpenDraft::new(library, id)?),
                 DataSelection::Point(id) => Self::Point(OpenDraft::new(library, id)?),
                 DataSelection::SearchArea(id) => Self::SearchArea(OpenDraft::new(library, id)?),
+                DataSelection::MousePath(id) => Self::MousePath(OpenDraft::new(library, id)?),
                 DataSelection::Mask(id) => Self::Mask(OpenDraft::new(library, id)?),
                 DataSelection::Atlas(id) => Self::Atlas(OpenDraft::new(library, id)?),
                 DataSelection::OverlayButton(id) => {
@@ -69,6 +73,7 @@ impl DataDraft {
             Self::Item(open) => DataSelection::Item(open.id()),
             Self::Point(open) => DataSelection::Point(open.id()),
             Self::SearchArea(open) => DataSelection::SearchArea(open.id()),
+            Self::MousePath(open) => DataSelection::MousePath(open.id()),
             Self::Mask(open) => DataSelection::Mask(open.id()),
             Self::Atlas(open) => DataSelection::Atlas(open.id()),
             Self::OverlayButton(open) => DataSelection::OverlayButton(open.id()),

@@ -1394,10 +1394,11 @@ fn make_option(
         EntityKind::Of(
             ProgramEntityKind::Item | ProgramEntityKind::Mask | ProgramEntityKind::Atlas,
         ) => true,
-        // Picked on the screen, or not of a picker.
+        // Picked or recorded on the screen, or not of a picker.
         EntityKind::Of(
             ProgramEntityKind::Point
             | ProgramEntityKind::SearchArea
+            | ProgramEntityKind::MousePath
             | ProgramEntityKind::OverlayButton,
         )
         | EntityKind::Action

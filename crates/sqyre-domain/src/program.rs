@@ -5,8 +5,8 @@
 
 use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, KeyedRows};
 use crate::{
-    kind, EntityId, EntityKind, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey,
-    OverlayButton, Percent, ProgramEntityKind, ScalarValue, TagName, Unused, Visit,
+    kind, EntityId, EntityKind, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, MousePath,
+    NameKey, OverlayButton, Percent, ProgramEntityKind, ScalarValue, TagName, Unused, Visit,
 };
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::ser::SerializeMap;
@@ -538,6 +538,13 @@ pub struct Program {
     /// Points and search areas, per screen resolution.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub coordinates: BTreeMap<Resolution, Coordinates>,
+    /// Recorded movements of the mouse; each one's steps are in its file.
+    #[serde(
+        rename = "mousepaths",
+        default,
+        skip_serializing_if = "Entities::is_empty"
+    )]
+    pub mouse_paths: Entities<kind::MousePath, MousePath>,
     /// Shapes left out of an item's images when matching.
     #[serde(default, skip_serializing_if = "Entities::is_empty")]
     pub masks: Entities<kind::Mask, Mask>,
@@ -560,6 +567,7 @@ impl Program {
     /// are not the originals.
     pub fn renew_ids(&mut self) {
         self.items.renew_ids();
+        self.mouse_paths.renew_ids();
         self.masks.renew_ids();
         self.atlases.renew_ids();
         self.overlay_buttons.renew_ids();

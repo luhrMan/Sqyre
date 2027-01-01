@@ -90,7 +90,7 @@ pub(crate) fn process_icon(program: &EntityName<kind::Program>) -> PathBuf {
     file_in(kind::Program::KIND, program, program.as_str())
 }
 
-/// The one image file of an entity of `kind` in `program`, relative to the
+/// The one file of an entity of `kind` in `program`, relative to the
 /// data folder; `None` for a kind with no single file (an item's images are
 /// its variants').
 pub(crate) fn entity_file(
@@ -100,7 +100,9 @@ pub(crate) fn entity_file(
 ) -> Option<PathBuf> {
     match kind {
         EntityKind::Program => Some(process_icon(program)),
-        EntityKind::Of(ProgramEntityKind::SearchArea) => Some(file_in(kind, program, name)),
+        EntityKind::Of(ProgramEntityKind::SearchArea | ProgramEntityKind::MousePath) => {
+            Some(file_in(kind, program, name))
+        }
         _ => None,
     }
 }

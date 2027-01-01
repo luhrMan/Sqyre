@@ -29,8 +29,8 @@ pub(super) struct Lists {
     program_query: String,
     program_sort: ListSort,
     /// The search and order of each tab's list, at `DataTab::entity_index`.
-    entity_queries: [String; 6],
-    entity_sorts: [ListSort; 6],
+    entity_queries: [String; 7],
+    entity_sorts: [ListSort; 7],
     /// The items' order, which the settings keep.
     items_sort: CatalogItemSort,
 }
@@ -322,6 +322,7 @@ impl Lists {
             }
             ProgramEntityKind::Point
             | ProgramEntityKind::SearchArea
+            | ProgramEntityKind::MousePath
             | ProgramEntityKind::Mask
             | ProgramEntityKind::Atlas
             | ProgramEntityKind::OverlayButton => {
@@ -381,6 +382,7 @@ impl Lists {
             DataTab::Programs
             | DataTab::Points
             | DataTab::SearchAreas
+            | DataTab::MousePaths
             | DataTab::Masks
             | DataTab::Atlases
             | DataTab::OverlayButtons
@@ -418,6 +420,7 @@ fn button_face(program: &Program, entity: DataSelection, side: u32) -> Option<Rg
         DataSelection::Item(_)
         | DataSelection::Point(_)
         | DataSelection::SearchArea(_)
+        | DataSelection::MousePath(_)
         | DataSelection::Mask(_)
         | DataSelection::Atlas(_) => None,
     }

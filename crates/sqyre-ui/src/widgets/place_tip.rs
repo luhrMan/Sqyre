@@ -31,6 +31,7 @@ impl PlaceRef {
             ProgramEntityKind::Point => Some(Self::Point(CoordRef::parse(wire))),
             ProgramEntityKind::SearchArea => Some(Self::Area(CoordRef::parse(wire))),
             ProgramEntityKind::Item
+            | ProgramEntityKind::MousePath
             | ProgramEntityKind::Mask
             | ProgramEntityKind::Atlas
             | ProgramEntityKind::OverlayButton => None,

@@ -5,6 +5,7 @@
 
 mod macro_codec;
 mod macro_yaml;
+mod path_codec;
 mod program_codec;
 mod wire_check;
 mod yaml_guard;
@@ -14,6 +15,7 @@ pub use macro_codec::{
     encode_macro_document, encode_macro_to_map,
 };
 pub use macro_yaml::{prepare_macro_yaml, MacroYamlError};
+pub use path_codec::{decode_path_steps, encode_path_steps};
 pub use program_codec::{decode_program_from_map, encode_program_to_map};
 pub use wire_check::{
     report_macro_entry_schema, report_program_entry_schema, WireFault, WireProblem,

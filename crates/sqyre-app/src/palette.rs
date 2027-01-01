@@ -194,6 +194,7 @@ impl Palette {
                         ),
                         DataSelection::Point(_)
                         | DataSelection::SearchArea(_)
+                        | DataSelection::MousePath(_)
                         | DataSelection::Mask(_)
                         | DataSelection::Atlas(_)
                         | DataSelection::OverlayButton(_) => program_icon.clone(),

@@ -212,6 +212,13 @@ const SEARCH_AREA: KindSpec =
             "search areas",
             "search area image",
         ));
+const MOUSE_PATH: KindSpec =
+    KindSpec::named("mouse path", "mouse paths", "Mouse Path", "Mouse Paths")
+        .of(IN_PROGRAM)
+        .with_files(FileLayout {
+            extension: "csv",
+            ..FileLayout::images("paths", "mouse paths", "mouse path file")
+        });
 const MASK: KindSpec = KindSpec::named("mask", "masks", "Mask", "Masks").of(IN_PROGRAM);
 const ATLAS: KindSpec = KindSpec::named("atlas", "atlases", "Atlas", "Atlases").of(IN_PROGRAM);
 const OVERLAY_BUTTON: KindSpec = KindSpec::named(
@@ -239,6 +246,8 @@ pub enum ProgramEntityKind {
     Item,
     Point,
     SearchArea,
+    /// A recorded movement of the mouse.
+    MousePath,
     Mask,
     Atlas,
     /// An always-on-top button that starts the macro it is named after.
@@ -247,10 +256,11 @@ pub enum ProgramEntityKind {
 
 impl ProgramEntityKind {
     /// Every kind, in the order listings walk them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Item,
         Self::Point,
         Self::SearchArea,
+        Self::MousePath,
         Self::Mask,
         Self::Atlas,
         Self::OverlayButton,
@@ -262,6 +272,7 @@ impl ProgramEntityKind {
             Self::Item => &ITEM,
             Self::Point => &POINT,
             Self::SearchArea => &SEARCH_AREA,
+            Self::MousePath => &MOUSE_PATH,
             Self::Mask => &MASK,
             Self::Atlas => &ATLAS,
             Self::OverlayButton => &OVERLAY_BUTTON,
@@ -292,7 +303,7 @@ pub enum EntityKind {
 
 impl EntityKind {
     /// Every kind, in the order the Example Map's Kinds table lists them.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Macro,
         Self::Action,
         Self::Variable,
@@ -300,6 +311,7 @@ impl EntityKind {
         Self::Of(ProgramEntityKind::Item),
         Self::Of(ProgramEntityKind::Point),
         Self::Of(ProgramEntityKind::SearchArea),
+        Self::Of(ProgramEntityKind::MousePath),
         Self::Of(ProgramEntityKind::Mask),
         Self::Of(ProgramEntityKind::Atlas),
         Self::Of(ProgramEntityKind::OverlayButton),

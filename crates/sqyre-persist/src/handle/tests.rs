@@ -1,7 +1,7 @@
 use super::*;
-use crate::op::{InItem, PngImage, Replace};
+use crate::op::{InItem, InProgram, PngImage, Replace};
 use crate::{Draft, Target};
-use sqyre_domain::{kind, EntityName, MacroMeta, NameKey};
+use sqyre_domain::{kind, EntityName, MacroMeta, MousePath, NameKey, PathStep, TrackError};
 
 const DB: &str = r#"macros:
   Farm:
@@ -457,6 +457,88 @@ fn a_programs_icon_is_set_replaced_and_removed_and_undo_restores_it() {
     );
     writer.undo(live(&mut filters)).unwrap();
     assert!(content(&data, file).is_none(), "undo set");
+}
+
+/// A mouse path's steps are its file, and `db.yaml` holds its name alone.
+/// The file follows the path through every change, and undo puts it back.
+#[test]
+fn a_mouse_paths_file_follows_it_and_undo_restores_it() {
+    let (_tmp, data) = data_with(PROGRAM);
+    let mut handle = LibraryHandle::load(&data);
+    let mut filters = no_live();
+    let empty = listing(&data);
+    let writer = handle.writer().unwrap();
+    let game = writer.library().programs().id(&key("Game")).unwrap();
+    let path = |ms| MousePath {
+        track: Ok([PathStep { ms, dx: 3, dy: -1 }].into()),
+    };
+    let named = |library: &Library, name: &str| {
+        let paths = &library.program(&key("Game")).unwrap().mouse_paths;
+        library.target(paths.id(&key(name)).unwrap()).unwrap()
+    };
+    let place = InProgram {
+        program: writer.library().target(game).unwrap(),
+        at: (),
+        name: EntityName::new("Open"),
+    };
+    commit(writer, &mut filters, vec![Op::create(place, path(8))]);
+    let text = |name: &str| {
+        content(&data, &format!("paths/Game/{name}.csv")).map(|b| String::from_utf8(b).unwrap())
+    };
+    assert_eq!(text("Open").as_deref(), Some("ms,dx,dy\n8,3,-1\n"));
+
+    let open = named(writer.library(), "Open");
+    let mut draft = writer.library().draft::<MousePath>(open).unwrap();
+    draft.value = path(9);
+    commit(writer, &mut filters, vec![Op::update(draft)]);
+    assert_eq!(text("Open").as_deref(), Some("ms,dx,dy\n9,3,-1\n"));
+    assert!(trashed(&data, "paths/Game/Open.csv", b"ms,dx,dy\n8,3,-1\n"));
+
+    commit(writer, &mut filters, vec![Op::duplicate(open)]);
+    assert_eq!(text("Open 2"), text("Open"));
+    let rename = Op::rename(open, EntityName::new("Shut"), None);
+    commit(writer, &mut filters, vec![rename]);
+    assert_eq!(text("Open"), None);
+
+    let saved = std::fs::read_to_string(data.db_file()).unwrap();
+    assert!(!saved.contains("track"), "{saved}");
+    let reloaded = LibraryHandle::load(&data);
+    for name in ["Shut", "Open 2"] {
+        let target = named(reloaded.library(), name);
+        let read = reloaded.library().draft::<MousePath>(target).unwrap();
+        assert_eq!(read.value, path(9), "{name}");
+    }
+
+    let shut = named(writer.library(), "Shut");
+    commit(writer, &mut filters, vec![Op::delete(shut)]);
+    assert_eq!(text("Shut"), None);
+    for _ in 0..5 {
+        writer.undo(live(&mut filters)).unwrap();
+    }
+    assert_eq!(listing(&data), empty);
+}
+
+/// A path whose file gives no steps says why, the rest loads, and saving the
+/// path leaves the file as it is.
+#[test]
+fn a_mouse_path_without_a_readable_file_says_why_and_keeps_the_file() {
+    let db = "macros: {}\nprograms:\n  Game:\n    mousepaths:\n      Bad: {}\n      Gone: {}\n";
+    let (_tmp, data) = data_with(db);
+    let bad = data.path().join("paths/Game/Bad.csv");
+    std::fs::create_dir_all(bad.parent().unwrap()).unwrap();
+    std::fs::write(&bad, "ms,dx,dy\n1,2\n").unwrap();
+    let mut handle = LibraryHandle::load(&data);
+    let writer = handle.writer().unwrap();
+    let paths = &writer.library().program(&key("Game")).unwrap().mouse_paths;
+    let track = |name: &str| paths.get(&key(name)).unwrap().track.clone();
+    assert_eq!(track("Bad"), Err(TrackError::Line { line: 2 }));
+    assert_eq!(track("Gone"), Err(TrackError::Missing));
+
+    let target = paths.id(&key("Bad")).unwrap();
+    let target = writer.library().target(target).unwrap();
+    let draft = writer.library().draft::<MousePath>(target).unwrap();
+    commit(writer, &mut no_live(), vec![Op::update(draft)]);
+    assert_eq!(std::fs::read_to_string(&bad).unwrap(), "ms,dx,dy\n1,2\n");
 }
 
 /// Original can't be renamed or deleted, and an item keeps its last variant,

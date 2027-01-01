@@ -55,7 +55,7 @@ fn trash(data: &DataDir) -> TrashDir {
 #[test]
 fn every_kind_has_the_file_its_layout_names() {
     let game = program("Game");
-    let expected: [(EntityKind, &str, Option<&str>); 11] = [
+    let expected: [(EntityKind, &str, Option<&str>); 12] = [
         (EntityKind::Macro, "Inv", None),
         (EntityKind::Action, "Inv", None),
         (EntityKind::Variable, "Inv", None),
@@ -66,6 +66,11 @@ fn every_kind_has_the_file_its_layout_names() {
             EntityKind::Of(ProgramEntityKind::SearchArea),
             "Inv",
             Some("images/SearchAreas/Game/Inv.png"),
+        ),
+        (
+            EntityKind::Of(ProgramEntityKind::MousePath),
+            "Inv",
+            Some("paths/Game/Inv.csv"),
         ),
         (EntityKind::Of(ProgramEntityKind::Mask), "Mask", None),
         (EntityKind::Of(ProgramEntityKind::Atlas), "Inv", None),
@@ -92,6 +97,7 @@ fn every_kind_has_the_file_its_layout_names() {
         [
             PathBuf::from("images/icons/Game"),
             PathBuf::from("images/SearchAreas/Game"),
+            PathBuf::from("paths/Game"),
             PathBuf::from("images/process/Game.png"),
         ]
     );

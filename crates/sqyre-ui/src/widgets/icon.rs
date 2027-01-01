@@ -112,6 +112,7 @@ pub mod glyph {
     pub const SQUARES_FOUR: &str = regular::SQUARES_FOUR;
     pub const CIRCLE: &str = regular::CIRCLE;
     pub const MAP_TRIFOLD: &str = regular::MAP_TRIFOLD;
+    pub const PATH: &str = regular::PATH;
     pub const PLAY_CIRCLE: &str = regular::PLAY_CIRCLE;
     // Shell chrome (page-shell): the palette and the logs window.
     pub const LIST_BULLETS: &str = regular::LIST_BULLETS;
