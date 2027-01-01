@@ -610,7 +610,7 @@ impl Actions {
             }
             _ => "The clipboard holds no actions".to_string(),
         };
-        core.report.error(scope, refused);
+        core.report.passing(scope, refused);
     }
 
     /// Where new actions go by the rows `by`, the form's first: into the one

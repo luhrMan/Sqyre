@@ -37,7 +37,8 @@ pub(crate) fn new_action(core: &Core, action_type: ActionType) -> Action {
     match saved_default(&core.settings.value, action_type) {
         Some(Ok(action)) => action,
         Some(Err(problem)) => {
-            core.report.error(Path::root(), problem);
+            core.report
+                .error(SettingsSection::default_path(action_type), problem);
             Action::blank(action_type)
         }
         None => Action::blank(action_type),

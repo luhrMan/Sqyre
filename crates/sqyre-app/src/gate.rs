@@ -38,10 +38,10 @@ impl Gate {
 
     /// Whether a run refuses a prompt's answer that would change the
     /// library (`shell.md`): one can start while the prompt waits. The
-    /// prompt stays, and a problem at `scope` says why.
+    /// prompt stays, and a warning at `scope` says why.
     pub(crate) fn refuses(&self, report: &Report, scope: Path, answer: &str) -> bool {
         if self.running {
-            report.error(scope, format!("Stop the run to {answer}"));
+            report.passing(scope, format!("Stop the run to {answer}"));
         }
         self.running
     }

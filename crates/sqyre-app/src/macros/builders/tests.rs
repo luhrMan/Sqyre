@@ -475,7 +475,7 @@ fn refused_reply(reply: &str) -> String {
     assert_eq!(app.core.library.handle.library().macros().len(), 0);
     assert_eq!(app.macros.builders.ai.import, reply, "the reply stays");
     assert_eq!(app.macros.center, MacroCenterKind::AiBuilder);
-    let messages = problems_at(&app, &Path::root());
+    let messages = problems_at(&app, &MacroCenterKind::AiBuilder.path());
     let [message] = messages.as_slice() else {
         panic!("one problem for {reply:?}: {messages:?}");
     };

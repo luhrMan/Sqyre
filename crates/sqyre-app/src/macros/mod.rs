@@ -24,7 +24,7 @@ use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
 use sqyre_ui::{Command, NewEntity, Path, Problem, Segment, TreeMove, TreeNode, TreeRow};
-use sqyre_validate::{FieldWarning, WarningSeg};
+use sqyre_validate::{FieldStep, FieldWarning, ValidateError};
 
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, Platform, Report};
@@ -376,15 +376,19 @@ impl MacroPage {
         self.list.reveal(data, id);
     }
 
-    /// Show action `id` in its macro's tree, opening what hides it.
-    pub(crate) fn reveal_action(&mut self, core: &mut Core, action: ActionId) {
-        let Some(macro_id) = core.library.handle.library().action_macro(action) else {
-            return;
+    /// Show action `id` in its macro's tree, opening what hides it. Whether
+    /// it has a row there.
+    pub(crate) fn reveal_action(&mut self, core: &mut Core, action: ActionId) -> bool {
+        let library = core.library.handle.library();
+        let Some(macro_id) = library.action_macro(action) else {
+            return false;
         };
+        let is_root = macro_in(library, Some(macro_id)).is_some_and(|m| m.root.id == action);
         self.show_macro(core, macro_id);
         self.show_center(MacroCenterKind::Tree);
         self.actions.uncover(core, macro_id, action);
         self.actions.refresh(core, Some(macro_id));
+        !is_root
     }
 
     /// Show variable `id` in its macro's Variables view.
@@ -1046,15 +1050,31 @@ fn name_of(library: &Library, id: Option<MacroId>) -> &str {
     found.map_or("", |(name, _)| name.as_str())
 }
 
+/// The walk path of the field of action `id` that `steps` lead to.
+pub(crate) fn field_path(id: ActionId, steps: &[FieldStep]) -> Path {
+    let steps = steps.iter().map(|step| match step {
+        FieldStep::Field(key) => Segment::Field(key),
+        FieldStep::Row(index) => Segment::Index(*index),
+    });
+    Path::action(id).join(steps)
+}
+
+/// The walk path of the field of an action that `error` keeps macro `id`
+/// from running for; none when it is of the macro itself.
+pub(crate) fn action_error_path(
+    library: &Library,
+    id: MacroId,
+    error: &ValidateError,
+) -> Option<Path> {
+    let mut errors = library.action_findings(id)?.errors.iter();
+    let (action, error) = errors.find(|(_, of)| of == error)?;
+    Some(field_path(*action, &error.field_steps()))
+}
+
 /// The walk path of the field of action `id` that `warning` is on, and what
 /// it says.
 fn warning_at(id: ActionId, warning: &FieldWarning) -> (Path, String) {
-    let steps = warning.path.iter().map(|step| match step {
-        WarningSeg::Field(key) => Segment::Field(key),
-        WarningSeg::Row(index) => Segment::Index(*index),
-    });
-    let path = Path::action(id).join(steps);
-    (path, warning.unknown.to_string())
+    (field_path(id, &warning.path), warning.unknown.to_string())
 }
 
 /// What is wrong with the saved actions of macro `id`, found when the
@@ -1064,7 +1084,9 @@ fn saved_problems(library: &Library, id: MacroId) -> Vec<Problem> {
         return Vec::new();
     };
     let errors = found.errors.iter();
-    let errors = errors.map(|(id, error)| Problem::error(Path::action(*id), error.to_string()));
+    let errors = errors.map(|(id, error)| {
+        Problem::error(field_path(*id, &error.field_steps()), error.to_string())
+    });
     let warnings = found.warnings.iter().map(|(id, warning)| {
         let (path, message) = warning_at(*id, warning);
         Problem::warning(path, message)

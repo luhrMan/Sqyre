@@ -13,7 +13,7 @@ use super::{MacroId, Selection};
 use crate::confirms::PendingRename;
 use crate::core::{Core, Report};
 use crate::gate::Gate;
-use crate::view::macros::{broken_path, AiBuilderView, YamlBuilderView};
+use crate::view::macros::{broken_path, AiBuilderView, MacroCenterKind, YamlBuilderView};
 use sqyre_domain::program_ref;
 
 /// The YAML and AI Builders. Which macro is selected is told to them.
@@ -115,12 +115,22 @@ impl YamlSource {
 }
 
 impl Yaml {
-    /// Where Save is commanded and its problems show.
+    /// Where Save is commanded and what it did not save shows.
     fn path(&self) -> Path {
         match &self.source {
             Some(YamlSource::Loaded(id)) => Path::macro_(*id),
             Some(YamlSource::Broken(_)) => broken_path(),
             Some(YamlSource::New) | None => Path::root(),
+        }
+    }
+
+    /// Where the problems of its text show: in the YAML Builder, of the macro
+    /// it is of.
+    fn problem_path(&self) -> Path {
+        let view = MacroCenterKind::YamlBuilder.path();
+        match &self.source {
+            Some(YamlSource::Loaded(id)) => Path::macro_(*id).join(view.segments().iter().copied()),
+            Some(YamlSource::Broken(_) | YamlSource::New) | None => view,
         }
     }
 
@@ -132,6 +142,8 @@ impl Yaml {
 /// The YAML Builder's text, read and checked: a macro to save.
 pub(crate) struct YamlSave {
     pub(crate) scope: Path,
+    /// Where what is wrong with the text shows.
+    pub(crate) problems_at: Path,
     /// The macro changed after its text was loaded.
     pub(crate) stale: bool,
     pub(crate) name: YamlName,
@@ -151,14 +163,15 @@ pub(crate) enum YamlName {
 }
 
 /// The macro that `document`, in a code block or not, holds, with its name.
-/// One that is no good macro is reported as `what`.
+/// One that is no good macro is reported at `scope` as `what`.
 pub(super) fn read_document(
     core: &Core,
+    scope: &Path,
     what: &str,
     document: &str,
 ) -> Option<(EntityName<kind::Macro>, Macro)> {
     let read = sqyre_serialize::prepare_macro_yaml(document);
-    read.map_err(|error| core.report.error(Path::root(), format!("{what}: {error}")))
+    read.map_err(|error| core.report.error(scope.clone(), format!("{what}: {error}")))
         .ok()
 }
 
@@ -190,7 +203,7 @@ impl Builders {
         if same && yaml.is_dirty() {
             if text != yaml.loaded_text {
                 core.report.problems.lock().warning(
-                    yaml.path(),
+                    yaml.problem_path(),
                     "This macro changed after you began editing its YAML; Save asks which to keep",
                 );
             }
@@ -205,6 +218,7 @@ impl Builders {
     pub(super) fn close_yaml(&mut self, report: &Report) {
         if self.yaml.is_dirty() {
             report.forget(&self.yaml.path());
+            report.forget(&self.yaml.problem_path());
         }
         self.yaml.source = None;
         self.yaml.text.clear();
@@ -248,16 +262,18 @@ impl Builders {
     pub(super) fn read_yaml(&self, core: &Core) -> Option<YamlSave> {
         let source = self.yaml.source.as_ref()?;
         let scope = self.yaml.path();
+        let problems_at = self.yaml.problem_path();
+        core.report.forget(&problems_at);
         let (decoded_name, decoded) = match sqyre_serialize::decode_macro_document(&self.yaml.text)
         {
             Ok(decoded) => decoded,
             Err(error) => {
-                core.report.error(scope, format!("YAML: {error}"));
+                core.report.error(problems_at, format!("YAML: {error}"));
                 return None;
             }
         };
         if let Err(error) = sqyre_validate::validate_macro(&decoded) {
-            core.report.error(scope, format!("YAML: {error}"));
+            core.report.error(problems_at, format!("YAML: {error}"));
             return None;
         }
         let library = core.library.handle.library();
@@ -281,6 +297,7 @@ impl Builders {
         };
         Some(YamlSave {
             scope,
+            problems_at,
             stale: source.saved(library) != self.yaml.loaded_text,
             name,
             rename: PendingRename::Yaml {
@@ -372,9 +389,11 @@ impl Builders {
     /// it as a new macro under a free name. A refused reply stays to be
     /// fixed.
     pub(super) fn import_ai(&mut self, core: &mut Core) -> Option<MacroId> {
-        let (name, macro_) = read_document(core, "AI import", &self.ai.import)?;
+        let scope = MacroCenterKind::AiBuilder.path();
+        core.report.forget(&scope);
+        let (name, macro_) = read_document(core, &scope, "AI import", &self.ai.import)?;
         let op = Op::replace_macro_document(None, name, macro_);
-        let made = commit_new_macro(core, op, &Path::root())?;
+        let made = commit_new_macro(core, op, &scope)?;
         self.ai.import.clear();
         Some(made)
     }

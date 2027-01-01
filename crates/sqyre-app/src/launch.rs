@@ -2,12 +2,15 @@
 
 use sqyre_domain::LogType;
 use sqyre_domain::{kind, EntityId, EntityName};
-use sqyre_executor::{Launch, RunKit};
+use sqyre_executor::{Launch, RunError, RunKit};
+use sqyre_persist::Library;
 use sqyre_ports::HighlightSnapshot;
 use sqyre_ui::{JobId, Path, Segment};
 use std::time::{Duration, Instant};
 
+use crate::core::macro_scope;
 use crate::feedback;
+use crate::macros::action_error_path;
 use crate::run::{DesktopPick, PromptChange};
 use crate::services::build_run_services;
 use crate::surfaces::Surface;
@@ -22,6 +25,30 @@ const LAST_RUN_WAIT: Duration = Duration::from_secs(1);
 /// How long a run waits for the window, hidden for a pick on the desktop,
 /// to be back.
 const RETURN_WITHIN: Duration = Duration::from_secs(1);
+
+/// Where what made a run fail is fixed: the action that failed, which can
+/// be in a macro the run's own one runs, or that macro. `None` when only the
+/// macro that was started can say.
+fn failed_at(library: &Library, error: &RunError) -> Option<Path> {
+    let macro_ = |name: &EntityName<kind::Macro>| library.macros().id(name.key());
+    match error {
+        RunError::Action { action, .. } => {
+            library.action_macro(*action)?;
+            Some(Path::action(*action))
+        }
+        RunError::InvalidMacro { name, source } => {
+            let id = macro_(name)?;
+            let action = action_error_path(library, id, source);
+            Some(action.unwrap_or_else(|| Path::macro_(id)))
+        }
+        RunError::NoRoot { name } | RunError::Panicked { name, .. } => {
+            macro_(name).map(Path::macro_)
+        }
+        RunError::MissingMacro { .. } | RunError::Cycle { .. } | RunError::DepthExceeded { .. } => {
+            None
+        }
+    }
+}
 
 impl SqyreApp {
     /// Adopt an overlay button's run (launched from the kit
@@ -86,8 +113,15 @@ impl SqyreApp {
         match ended.result {
             Some(Ok(())) if stopped => {}
             Some(Ok(())) => self.core.play(sqyre_ports::Cue::Finish),
-            Some(Err(error)) => self.core.report.error(scope, error.to_string()),
-            None => self.core.report.error(scope, "the run result was lost"),
+            Some(Err(error)) => {
+                let library = self.core.library.handle.library();
+                let at = failed_at(library, &error).unwrap_or_else(|| scope.clone());
+                self.core.report.run_failed(scope, at, error.to_string());
+            }
+            None => {
+                let lost = "the run result was lost".to_string();
+                self.core.report.run_failed(scope.clone(), scope, lost);
+            }
         }
         if let Some(name) = ended.restart {
             self.launch(&name, Launch::Hotkey);
@@ -127,11 +161,11 @@ impl SqyreApp {
     /// running run.
     pub(crate) fn launch(&mut self, name: &EntityName<kind::Macro>, origin: Launch) {
         let id = self.core.library.handle.library().macros().id(name.key());
-        let scope = id.map(Path::macro_).unwrap_or_else(Path::root);
+        let scope = macro_scope(id);
         if self.run.is_running() || self.shell_events.is_running() {
             self.core
                 .report
-                .error(scope, format!("{} is already running", name.as_str()));
+                .passing(scope, format!("{} is already running", name.as_str()));
             return;
         }
         if id.is_none() {
@@ -153,12 +187,14 @@ impl SqyreApp {
         self.run_started(name.clone(), id, job);
     }
 
-    fn run_started(
+    pub(crate) fn run_started(
         &mut self,
         name: EntityName<kind::Macro>,
         id: Option<EntityId<kind::Macro>>,
         job: JobId,
     ) {
+        let scope = macro_scope(id);
+        self.core.report.run_started(&scope);
         self.overlay.mark_running(Some(name.clone()));
         self.run.started(name, id, job);
         // The palette leaves out every mutating command while a

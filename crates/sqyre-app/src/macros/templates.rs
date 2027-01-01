@@ -124,7 +124,7 @@ pub(super) fn add(core: &mut Core, path: &Path) -> Option<MacroId> {
     let what = format!("Template {}", template.name);
     let documents = std::iter::once(&template.document).chain(template.runs);
     let macros: Option<Vec<_>> = documents
-        .map(|document| read_document(core, &what, document))
+        .map(|document| read_document(core, &Path::root(), &what, document))
         .collect();
     let mut macros = macros?;
     let library = core.library.handle.library();

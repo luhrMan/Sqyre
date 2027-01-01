@@ -135,15 +135,13 @@ impl ShellEvents {
             );
             return;
         };
-        let scope = kit
-            .lookup()
-            .macro_id(name.key())
-            .map(Path::macro_)
-            .unwrap_or_else(Path::root);
+        let scope = crate::core::macro_scope(kit.lookup().macro_id(name.key()));
         if self.shared.active.lock().is_some() {
-            self.problems
-                .lock()
-                .error(scope, format!("{} is already running", name.as_str()));
+            self.problems.lock().passing(
+                scope,
+                format!("{} is already running", name.as_str()),
+                std::time::Instant::now(),
+            );
             return;
         }
         self.stop.lower();

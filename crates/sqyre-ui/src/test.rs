@@ -663,12 +663,11 @@ impl<A: App> Harness<A> {
         self.inner.run();
     }
 
-    /// Whether the node labelled `label` holds keyboard focus.
+    /// Whether a node labelled `label` holds keyboard focus.
     pub fn label_is_focused(&self, label: &str) -> bool {
         self.inner
             .query_all_by_label(label)
-            .next()
-            .is_some_and(|node| node.is_focused())
+            .any(|node| node.is_focused())
     }
 
     /// Hover the node labelled `label` (scrolling it into view

@@ -136,7 +136,7 @@ impl SqyreApp {
                 self.commit_rename(&yaml.rename, &yaml.scope);
             }
             YamlName::Taken => self.request_replace(yaml.rename, yaml.scope),
-            YamlName::Refused(problem) => self.core.report.error(yaml.scope, problem),
+            YamlName::Refused(problem) => self.core.report.error(yaml.problems_at, problem),
         }
     }
 

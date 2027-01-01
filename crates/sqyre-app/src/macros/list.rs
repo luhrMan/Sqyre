@@ -12,7 +12,7 @@ use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op, Settings, UiSettings};
 use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems, Segment};
 
-use super::{macro_in, saved_problems, templates, MacroId, Selection};
+use super::{action_error_path, macro_in, saved_problems, templates, MacroId, Selection};
 use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData, MarkedFrom};
@@ -65,16 +65,13 @@ fn unmarked_problems(
     let mut found = saved_problems(library, id);
     if let Some(Err(error)) = library.runnable(id) {
         // Why an action cannot run is among what is wrong with it.
-        let findings = library.action_findings(id);
-        let of_action =
-            findings.is_some_and(|found| found.errors.iter().any(|(_, of)| *of == **error));
-        if !of_action {
+        if action_error_path(library, id, error).is_none() {
             found.push(Problem::error(path.clone(), error.to_string()));
         }
     }
     let here = |problem: &&Problem| {
         let action = problem.scope.action_id();
-        problem.scope == path || action.is_some_and(|id| macro_.root.contains_id(id))
+        problem.scope.macro_id() == Some(id) || action.is_some_and(|id| macro_.root.contains_id(id))
     };
     found.extend(reported.iter().filter(here).cloned());
     found.retain(|problem| {
@@ -493,7 +490,8 @@ impl MacroList {
                 MacroListRow::Broken { name, .. } => {
                     let library = core.library.handle.library();
                     let broken = library.broken_macro(&EntityName::new(name.clone()));
-                    let error = broken.map(|b| Problem::error(Path::root(), b.error().to_string()));
+                    let row = Path::root().child(Segment::Index(at));
+                    let error = broken.map(|b| Problem::error(row, b.error().to_string()));
                     error.into_iter().collect()
                 }
                 MacroListRow::Group { .. } => Vec::new(),

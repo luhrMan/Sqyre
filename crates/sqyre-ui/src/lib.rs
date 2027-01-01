@@ -35,7 +35,7 @@ pub use autostart::set_autostart;
 pub use intent::{Command, HistoryStep, Intent, NewEntity, Place, Room};
 pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};
-pub use problem::{Problem, ProblemMark, Problems, Severity};
+pub use problem::{Problem, ProblemMark, Problems, Severity, PASSING_FOR};
 pub use repaint::Repaint;
 #[cfg(target_os = "android")]
 pub use shell::run_android;

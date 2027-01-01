@@ -18,6 +18,7 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - After each action the run waits the macro's global delay, then its mouse delay after a mouse press, a scroll or a move, or its keyboard delay after a key press or typed text.
 - Type sends any character. On X11 a character the keyboard layout lacks is bound to a spare keycode for its one press. On Wayland a letter or digit is pressed through the portal (a capital inside Shift); any other character is typed over XWayland, which only reaches X11 windows.
 - A missing X server is an error from the action that needs it, not from opening the input backend.
+- What a run failed on is an error at the action that failed, in whichever macro holds it, until the macro that was started runs again.
 - A defect in Sqyre that breaks off a run ends it like any failed run: the error is shown, held keys and buttons are let go, and the next macro can start.
 - With the setting on, the cursor goes back to where it was before the run, however the run ends.
 - With the setting on, a gold square marks where each press lands, for as long as the setting says; the newest press's replaces the one before.
@@ -44,6 +45,8 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - the one where the chosen sound file is missing or is no sound → the built-in one plays  
   `Test: crates/sqyre-app/src/sound.rs::every_cue_has_a_sound_and_an_unusable_file_falls_back_to_it`
 
+- the one where an Image Search fails its run, then the macro runs again → the error is at the Image Search until that next run starts  
+  `Test: crates/sqyre-app/src/run/tests.rs::a_failed_runs_error_is_at_its_action_until_the_next_run`  
 - the one where a run breaks off on a defect in Sqyre → its error says so, held inputs are let go, and the next run starts  
   `Test: crates/sqyre-executor/src/run/tests.rs::a_run_that_panics_ends_with_an_error_and_lets_its_inputs_go`  
   `Test: crates/sqyre-app/src/run/tests.rs::a_run_whose_thread_panicked_ends`

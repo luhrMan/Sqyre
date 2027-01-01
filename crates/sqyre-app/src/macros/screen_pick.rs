@@ -262,7 +262,7 @@ impl ScreenPicker {
                     Ok(rgb) => Some(rgb.to_string()),
                     Err(error) => {
                         let problem = format!("Could not sample the color: {error}");
-                        core.report.error(path, problem);
+                        core.report.passing(path, problem);
                         None
                     }
                 },

@@ -140,10 +140,12 @@ pub enum ActionProblem {
 
 /// Where a field is: on its own, in a numbered row of a rows field, or in a
 /// nested field.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FieldAt {
     pub field: &'static FieldSpec,
     pub outer: Option<(&'static FieldSpec, Option<usize>)>,
+    /// The steps from the action to it, through everything that holds it.
+    pub steps: Vec<FieldStep>,
 }
 
 impl std::fmt::Display for FieldAt {
@@ -153,6 +155,51 @@ impl std::fmt::Display for FieldAt {
             None => f.write_str(label),
             Some((rows, Some(n))) => write!(f, "{label} in {} {n}", rows.label),
             Some((nested, None)) => write!(f, "{label} in {}", nested.label),
+        }
+    }
+}
+
+impl ActionProblem {
+    fn steps(&self) -> Vec<FieldStep> {
+        match self {
+            Self::Missing { at, .. }
+            | Self::Field { at, .. }
+            | Self::NotAReference { at, .. }
+            | Self::NotAnItem { at, .. }
+            | Self::NotACount { at, .. }
+            | Self::NotAColour { at, .. }
+            | Self::OutputName { at, .. } => at.steps.clone(),
+            Self::NoTargets => vec![FieldStep::Field(
+                sqyre_domain::ImageSearch::TARGETS.spec().key,
+            )],
+            Self::NoSources => vec![FieldStep::Field(ForEachRow::SOURCES.spec().key)],
+            Self::WholeArea => vec![FieldStep::Field(ForEachCell::CELLS.spec().key)],
+            Self::SaveName(_) => vec![FieldStep::Field(SaveVariable::VARIABLE_NAME.spec().key)],
+        }
+    }
+}
+
+impl ValidateError {
+    /// The steps from the action it is at to the field it is in; none when
+    /// it is of the action as a whole, or of no action.
+    pub fn field_steps(&self) -> Vec<FieldStep> {
+        match self {
+            Self::Action { problem, .. } => problem.steps(),
+            Self::OutOfRange { field, .. } => vec![FieldStep::Field(field.key)],
+            Self::EmptyName
+            | Self::Reserved { .. }
+            | Self::Message(_)
+            | Self::ForbiddenChar { .. }
+            | Self::WindowsDevice { .. }
+            | Self::KeyDelimiter
+            | Self::InvalidName { .. }
+            | Self::InvalidVariable(_)
+            | Self::ReservedVariable { .. }
+            | Self::NumberVariableStart { .. }
+            | Self::Resolve(_)
+            | Self::Key(_)
+            | Self::Placement { .. }
+            | Self::MacroDelayOutOfRange { .. } => Vec::new(),
         }
     }
 }
@@ -431,11 +478,11 @@ fn check_set_value(text: &str, macro_: Option<&Macro>) -> Result<()> {
     Ok(())
 }
 
-/// One step from an action to a field a warning sits on, in the
+/// One step from an action to a field that has a problem, in the
 /// shape of the walk's path to that field: a field's key, or a
 /// row's index inside its field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WarningSeg {
+pub enum FieldStep {
     Field(&'static str),
     Row(usize),
 }
@@ -445,25 +492,25 @@ pub enum WarningSeg {
 /// a save).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FieldWarning {
-    pub path: Vec<WarningSeg>,
+    pub path: Vec<FieldStep>,
     pub unknown: UnknownVariables,
 }
 
 impl VariableWarnings<'_> {
-    fn collect(&self, fields: &dyn Visit, path: &mut Vec<WarningSeg>, out: &mut Vec<FieldWarning>) {
+    fn collect(&self, fields: &dyn Visit, path: &mut Vec<FieldStep>, out: &mut Vec<FieldWarning>) {
         let warn = |unknown: Option<UnknownVariables>,
                     key: &'static str,
-                    path: &[WarningSeg],
+                    path: &[FieldStep],
                     out: &mut Vec<FieldWarning>| {
             if let Some(unknown) = unknown {
                 let mut path = path.to_vec();
-                path.push(WarningSeg::Field(key));
+                path.push(FieldStep::Field(key));
                 out.push(FieldWarning { path, unknown });
             }
         };
         let warn_var = |name: &EntityName<kind::Variable>,
                         key: &'static str,
-                        path: &[WarningSeg],
+                        path: &[FieldStep],
                         out: &mut Vec<FieldWarning>| {
             warn(
                 self.unknown(&format!("{{{}}}", name.as_str())),
@@ -480,9 +527,9 @@ impl VariableWarnings<'_> {
                 return;
             }
             let mut warn_rows = |rows: &mut dyn Iterator<Item = &dyn Visit>| {
-                path.push(WarningSeg::Field(spec.key));
+                path.push(FieldStep::Field(spec.key));
                 for (i, row) in rows.enumerate() {
-                    path.push(WarningSeg::Row(i));
+                    path.push(FieldStep::Row(i));
                     self.collect(row, path, out);
                     path.pop();
                 }
@@ -524,7 +571,7 @@ impl VariableWarnings<'_> {
                 FieldRef::Rows(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
                 FieldRef::Keyed(rows) => warn_rows(&mut (0..rows.len()).map(|i| rows.row(i))),
                 FieldRef::Nested(inner) | FieldRef::Toggle(Some(inner)) => {
-                    path.push(WarningSeg::Field(spec.key));
+                    path.push(FieldStep::Field(spec.key));
                     self.collect(inner, path, out);
                     path.pop();
                 }
@@ -614,7 +661,7 @@ fn validate_action_with(
         if action.kind.ignores(spec) {
             return;
         }
-        match check.field(spec, value, None) {
+        match check.field(spec, value, None, &[]) {
             Err(e @ ValidateError::OutOfRange { .. }) => {
                 out_of_range.get_or_insert(e);
             }
@@ -656,14 +703,21 @@ impl FieldCheck<'_> {
     }
 
     /// `spec`'s value, inside the `outer` field when it is set: in its row
-    /// `n` for rows, in the mapping itself for a nested one.
+    /// `n` for rows, in the mapping itself for a nested one. `holder` is the
+    /// steps to what holds it.
     fn field(
         &self,
         spec: &'static FieldSpec,
         value: FieldRef<'_>,
         outer: Option<(&'static FieldSpec, Option<usize>)>,
+        holder: &[FieldStep],
     ) -> Result<()> {
-        let at = FieldAt { field: spec, outer };
+        let steps = [holder, &[FieldStep::Field(spec.key)]].concat();
+        let at = FieldAt {
+            field: spec,
+            outer,
+            steps: steps.clone(),
+        };
         if spec.needed && is_empty(value) {
             let reference = matches!(
                 value,
@@ -685,16 +739,16 @@ impl FieldCheck<'_> {
         }
         let malformed_coord = |text: &String, kind| {
             Err(self.problem(ActionProblem::NotAReference {
-                at,
+                at: at.clone(),
                 text: text.clone(),
                 kind,
             }))
         };
-        let each = |fields: &dyn Visit, outer| {
+        let each = |fields: &dyn Visit, outer, steps: &[FieldStep]| {
             let mut first = Ok(());
             fields.visit(&mut |s, v| {
                 if first.is_ok() && !fields.ignores(s) {
-                    first = self.field(s, v, outer);
+                    first = self.field(s, v, outer, steps);
                 }
             });
             first
@@ -705,10 +759,10 @@ impl FieldCheck<'_> {
                 None => Ok(()),
             },
             FieldRef::NumberExpr(ScalarValue::String(text)) => {
-                self.in_field(at, validate_expression_structure(text, self.macro_))
+                self.in_field(at.clone(), validate_expression_structure(text, self.macro_))
             }
             FieldRef::Value(v) => match yaml_string_value(v) {
-                Some(text) => self.in_field(at, check_set_value(text, self.macro_)),
+                Some(text) => self.in_field(at.clone(), check_set_value(text, self.macro_)),
                 None => Ok(()),
             },
             FieldRef::Point(CoordRef::Malformed(text)) => {
@@ -722,30 +776,30 @@ impl FieldCheck<'_> {
                 ItemRef::Item(_) | ItemRef::Var(_) => None,
             }) {
                 Some(text) => Err(self.problem(ActionProblem::NotAnItem {
-                    at,
+                    at: at.clone(),
                     text: text.clone(),
                 })),
                 None => Ok(()),
             },
             FieldRef::Count(Some(sqyre_domain::Count::Expr(text))) => {
-                self.in_field(at, validate_expression_structure(text, self.macro_))
+                self.in_field(at.clone(), validate_expression_structure(text, self.macro_))
             }
             FieldRef::Count(Some(sqyre_domain::Count::Malformed(text))) => {
                 Err(self.problem(ActionProblem::NotACount {
-                    at,
+                    at: at.clone(),
                     text: text.clone(),
                 }))
             }
             FieldRef::Color(ColorSource::Malformed(text)) => {
                 Err(self.problem(ActionProblem::NotAColour {
-                    at,
+                    at: at.clone(),
                     text: text.clone(),
                 }))
             }
             FieldRef::Output(name, _) if !name.trim().is_empty() => {
                 validate_variable_assignment_name(name).map_err(|e| {
                     self.problem(ActionProblem::OutputName {
-                        at,
+                        at: at.clone(),
                         name: name.to_string(),
                         source: Box::new(e),
                     })
@@ -753,12 +807,13 @@ impl FieldCheck<'_> {
             }
             FieldRef::Rows(rows) => {
                 for i in 0..rows.len() {
-                    each(rows.row(i), Some((spec, Some(i + 1))))?;
+                    let row = [&steps[..], &[FieldStep::Row(i)]].concat();
+                    each(rows.row(i), Some((spec, Some(i + 1))), &row)?;
                 }
                 Ok(())
             }
-            FieldRef::Toggle(Some(fields)) => each(fields, None),
-            FieldRef::Nested(fields) => each(fields, Some((spec, None))),
+            FieldRef::Toggle(Some(fields)) => each(fields, None, &steps),
+            FieldRef::Nested(fields) => each(fields, Some((spec, None)), &steps),
             // Nothing to check beyond being set: the type holds only good
             // values, or the field is checked where it is used.
             FieldRef::Text(_)
@@ -1433,6 +1488,49 @@ mod tests {
         assert_eq!(validate_macro(&macro_).as_ref(), Err(&errors[0].1));
     }
 
+    /// An action's error leads to the field it is in, a row's by its place.
+    #[test]
+    fn an_actions_error_leads_to_its_field() {
+        let steps = |action: &Action| {
+            let mode = ActionValidationMode::Complete;
+            let error = validate_action_with(action, None, mode).expect_err("an error");
+            error.field_steps()
+        };
+        let field = FieldStep::Field;
+        let mut while_ = Action::blank(ActionType::Loop);
+        if let ActionKind::Loop(while_) = &mut while_.kind {
+            while_.condition = Some(sqyre_domain::Condition {
+                clauses: vec![sqyre_domain::ConditionClause::default()],
+                ..sqyre_domain::Condition::default()
+            });
+        }
+        assert_eq!(
+            steps(&while_),
+            [
+                field(Loop::CONDITION.spec().key),
+                field("clauses"),
+                FieldStep::Row(0),
+                field("left")
+            ]
+        );
+        let mut set = Action::blank(ActionType::SetVariable);
+        if let ActionKind::SetVariable(set) = &mut set.kind {
+            set.assignments = ["good", "a+b"]
+                .map(|name| {
+                    sqyre_domain::VariableAssignment::new(name, ScalarValue::String("1".into()))
+                })
+                .into();
+        }
+        assert_eq!(
+            steps(&set),
+            [
+                field("assignments"),
+                FieldStep::Row(1),
+                field("variablename")
+            ]
+        );
+    }
+
     #[test]
     fn validate_action_tree_rejects_misplaced_navigate_key() {
         let mut key = Action::blank(ActionType::NavigateKey);
@@ -1555,9 +1653,9 @@ mod tests {
         assert_eq!(
             warnings[0].path,
             [
-                WarningSeg::Field("assignments"),
-                WarningSeg::Row(0),
-                WarningSeg::Field("value"),
+                FieldStep::Field("assignments"),
+                FieldStep::Row(0),
+                FieldStep::Field("value"),
             ],
             "the warning sits on the value field of the first row"
         );

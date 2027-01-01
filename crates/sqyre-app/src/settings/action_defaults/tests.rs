@@ -2,7 +2,7 @@
 
 use sqyre_domain::{Action, ActionCategory, ActionKind, ActionType};
 use sqyre_ui::test::TestKey;
-use sqyre_ui::{App, Intent, Path, Segment};
+use sqyre_ui::{App, Intent, Segment};
 
 use super::form_path;
 use crate::test_support::{
@@ -150,7 +150,10 @@ fn a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank() {
     insert_action(&mut app, ActionType::Wait);
     app.sync_forms();
     assert_eq!(form_action(&app).kind, Action::blank(ActionType::Wait).kind);
-    assert_eq!(problems_at(&app, &Path::root()).len(), 1);
+    assert_eq!(
+        problems_at(&app, &SettingsSection::default_path(ActionType::Wait)).len(),
+        1
+    );
 }
 
 /// The section as it is used: found by an action's name, its form without

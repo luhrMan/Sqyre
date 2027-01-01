@@ -228,7 +228,7 @@ impl ImagePicker {
             None => "the pick result was lost".to_string(),
         };
         let problem = format!("Could not pick an image: {why}");
-        core.report.error(scope, problem);
+        core.report.passing(scope, problem);
         None
     }
 }

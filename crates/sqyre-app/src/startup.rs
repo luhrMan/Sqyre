@@ -3,9 +3,9 @@
 
 use sqyre_domain::LogType;
 use sqyre_persist::Settings;
-use sqyre_ui::Path;
 
 use crate::core::Core;
+use crate::settings::basic_path;
 
 /// One thing the first start says Sqyre needs.
 pub struct IntroItem {
@@ -130,6 +130,8 @@ impl Startup {
 
     fn set_login_item(&mut self, core: &mut Core, on: bool) {
         self.login_item = on;
+        let scope = basic_path("launch_on_login");
+        core.report.forget(&scope);
         if let Err(error) = core.platform.adapters.login_item.set(on) {
             // The setting says what is so.
             core.settings.value.data.launch_on_login = !on;
@@ -137,7 +139,7 @@ impl Startup {
             let what = if on { "start" } else { "stop starting" };
             let problem = format!("Sqyre could not {what} at login: {error}");
             sqyre_ports::diag::note(LogType::Application.failed(), &problem);
-            core.report.error(Path::root(), problem);
+            core.report.error(scope, problem);
         }
     }
 }
