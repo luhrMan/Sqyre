@@ -170,7 +170,7 @@ pub(crate) fn show_place(
     }
 }
 
-/// What a closed side panel's strip shows: its pictures, and under them
+/// What a closed side panel's strip shows: its pictures, and above them
 /// the mark of the panel's problems (`layout.md`).
 pub(crate) struct StripFace {
     pub(crate) pictures: Vec<widgets::RowIcon>,
@@ -630,8 +630,8 @@ impl<'a> Drawer<'a> {
         peeked
     }
 
-    /// What the panel holds, on its strip: its pictures from the top, and
-    /// its problems' mark under them (`layout.md`).
+    /// What the panel holds, on its strip: its problems' mark at
+    /// the top, and its pictures under it (`layout.md`).
     fn summary(&self, ui: &egui::Ui) {
         let rect = ui.max_rect();
         let side = strip_picture_side(ui, rect.width());
@@ -642,14 +642,15 @@ impl<'a> Drawer<'a> {
         };
         let colour = ui.visuals().weak_text_color();
         let mut top = rect.top() + gap;
-        for picture in &self.strip.pictures {
-            picture.paint(ui, square(top), colour);
-            top += side + gap;
-        }
         if let Some(mark) = &self.strip.mark {
             let colour = widgets::problem_mark::mark_kind(mark).color(ui, self.theme);
             let at = square(top);
             widgets::icon::paint(ui.painter(), at, &widgets::problem_mark::MARK_ICON, colour);
+            top += side + gap;
+        }
+        for picture in &self.strip.pictures {
+            picture.paint(ui, square(top), colour);
+            top += side + gap;
         }
     }
 
@@ -1444,9 +1445,9 @@ mod tests {
             .collect()
     }
 
-    /// A closed panel's strip shows its pictures from the top, and the mark
-    /// of the worst of its problems under them: red for an error, orange for a
-    /// warning, nothing with none (`layout.md`).
+    /// A closed panel's strip shows the mark of the worst of its problems at
+    /// the top, red for an error, orange for a warning, nothing with none,
+    /// and its pictures under it (`layout.md`).
     #[test]
     fn a_strip_shows_its_panels_pictures_and_worst_mark() {
         let list = crate::widgets::icon::glyph::LIST_BULLETS;
@@ -1474,16 +1475,16 @@ mod tests {
                 .iter()
                 .map(|(text, _)| text.clone())
                 .collect::<Vec<_>>(),
-            [list, tag, &warning]
+            [&warning, list, tag]
         );
         let theme = sqyre_theme::Theme::default();
         let red = egui::Context::default()
             .global_style()
             .visuals
             .error_fg_color;
-        assert_eq!(glyphs[2].1, red, "the error outranks the warning");
+        assert_eq!(glyphs[0].1, red, "the error outranks the warning");
         let orange = strip_glyphs(&strip(Some(crate::ProblemMark::warning(at, "slow"))));
-        assert_eq!(orange[2].1, to_egui_color(theme.palette().warning));
+        assert_eq!(orange[0].1, to_egui_color(theme.palette().warning));
     }
 
     /// Each side panel stays within 5 and 40 percent of a wide window

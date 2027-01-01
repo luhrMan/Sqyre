@@ -271,8 +271,8 @@ impl SideView for MacroListView<'_> {
         }
     }
 
-    /// A group's is its program's icon, or a tag; what a closed group
-    /// hides has none.
+    /// A group's is its program's icon, or a tag. A macro has none, as
+    /// each would be the same glyph, nor has what a closed group hides.
     fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
         let mut closed_at = None;
         self.macros.iter().filter_map(move |row| {
@@ -283,17 +283,15 @@ impl SideView for MacroListView<'_> {
                 return None;
             }
             closed_at = None;
-            Some(match row {
+            match row {
                 MacroListRow::Group {
                     collapsed, icons, ..
                 } => {
                     closed_at = collapsed.then_some(*depth);
-                    StripPicture::Group(icons.clone())
+                    Some(StripPicture::Group(icons.clone()))
                 }
-                MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => {
-                    StripPicture::Icon(ActionIconSpec::Glyph(glyph::FLOW_ARROW))
-                }
-            })
+                MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => None,
+            }
         })
     }
 }

@@ -69,7 +69,6 @@ pub mod glyph {
     pub const COPY: &str = regular::COPY;
     pub const SCISSORS: &str = regular::SCISSORS;
     pub const CLIPBOARD: &str = regular::CLIPBOARD;
-    pub const FLOW_ARROW: &str = regular::FLOW_ARROW;
     pub const SHIELD_CHECK: &str = regular::SHIELD_CHECK;
     pub const SLIDERS_HORIZONTAL: &str = regular::SLIDERS_HORIZONTAL;
     pub const SPEAKER_HIGH: &str = regular::SPEAKER_HIGH;

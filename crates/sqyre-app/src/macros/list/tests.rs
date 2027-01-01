@@ -181,30 +181,25 @@ fn the_lists_strip_has_the_worst_of_its_marks() {
     assert!(shown.starts_with("Error: too dry"), "{shown}");
 }
 
-/// The closed list's strip has a picture for each row that shows, and
-/// none for what a closed group hides (`layout.md`).
+/// The closed list's strip has a picture for each tag group, open or
+/// closed, and none for a macro (`layout.md`).
 #[test]
-fn the_lists_strip_has_a_picture_for_each_row_that_shows() {
-    use sqyre_ui::{glyph, ActionIconSpec, SideView, StripPicture};
+fn the_lists_strip_has_a_picture_for_each_tag_group() {
+    use sqyre_ui::{SideView, StripPicture};
 
     let (mut app, _dir) = fixture_app();
-    let fixture = macro_names(&app).len();
     tagged_macro(&mut app, "Barley", &["Crops"]);
     tagged_macro(&mut app, "Solo", &[]);
     let strip =
         |app: &mut SqyreApp| -> Vec<StripPicture> { macros_view(app).list.strip_rows().collect() };
-    let tag = StripPicture::Group(Vec::new());
-    let leaf = StripPicture::Icon(ActionIconSpec::Glyph(glyph::FLOW_ARROW));
-    // Crops and its macro, then what has no tag.
-    let mut shown = vec![tag.clone(), leaf.clone(), tag];
-    shown.extend(vec![leaf; fixture + 1]);
+    // Crops, then what has no tag.
+    let shown = vec![StripPicture::Group(Vec::new()); 2];
     assert_eq!(strip(&mut app), shown);
     let MacroListRow::Group { key, .. } = macro_rows(&mut app)[0].clone() else {
         panic!("Crops leads the list");
     };
     app.macros.list.collapsed.insert(key);
     app.macros.rebuild_list(&app.core.library);
-    shown.remove(1);
     assert_eq!(strip(&mut app), shown);
 }
 
