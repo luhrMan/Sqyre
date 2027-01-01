@@ -3,7 +3,9 @@
 //! applies intents after each frame. The theme names no egui type;
 //! this module is where theme values become egui objects.
 
-use sqyre_theme::{Line, Size, Space, TextRole, Theme, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
+use sqyre_theme::{
+    Color, Line, Size, Space, TextRole, Theme, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY,
+};
 
 use crate::intent::Intent;
 use crate::path::Path;
@@ -207,6 +209,12 @@ pub(crate) struct Shell {
     installed: Option<Theme>,
     frames: u32,
     textures: crate::widgets::texture::TextureStore,
+    /// The app id the desktop entry is written under. Empty in tests,
+    /// which write no desktop files.
+    #[cfg(target_os = "linux")]
+    app_id: String,
+    /// The accent the window and desktop icons last took.
+    icon_accent: Option<Color>,
     window_hidden: bool,
     /// The tray-hidden state the previous frame left, for the
     /// focus-on-remap below.
@@ -227,7 +235,11 @@ impl Shell {
         let unseen = ctx.input(|i| i.viewport().visible()) == Some(false);
         if unseen || self.window_hidden {
             // What `show` does around the drawing, with none to do.
-            self.follow_window(ctx, app.frame().cx);
+            {
+                let frame = app.frame();
+                self.follow_os_icons(ctx, frame.theme.palette().accent);
+                self.follow_window(ctx, frame.cx);
+            }
             app.apply(Vec::new());
         }
     }
@@ -250,6 +262,7 @@ impl Shell {
                 cx,
                 theme,
             } = app.frame();
+            self.follow_os_icons(ui.ctx(), theme.palette().accent);
             if self.installed != Some(theme) {
                 let decorations = theme.window().decorations;
                 // A window opens with the desktop's.
@@ -284,6 +297,21 @@ impl Shell {
         if !intents.is_empty() {
             app.apply(intents);
         }
+    }
+
+    /// Keep the window icon, and on Linux the desktop icon, on the accent.
+    fn follow_os_icons(&mut self, ctx: &egui::Context, accent: Color) {
+        if self.icon_accent == Some(accent) {
+            return;
+        }
+        ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(std::sync::Arc::new(
+            window_icon(accent),
+        ))));
+        #[cfg(target_os = "linux")]
+        if !self.app_id.is_empty() {
+            crate::desktop_entry::refresh_icon(&self.app_id, accent);
+        }
+        self.icon_accent = Some(accent);
     }
 
     /// Do what the app asks of its window: hide or show it, focus it,
@@ -407,8 +435,8 @@ pub fn run_android<A: App + 'static>(
 
 /// The native window icon (title bar, taskbar, Alt-Tab) from the
 /// brand SVG, at the old app's 256px.
-fn window_icon() -> egui::IconData {
-    match sqyre_theme::app_icon::app_icon_rgba(256, sqyre_theme::BRAND_GOLD) {
+fn window_icon(accent: Color) -> egui::IconData {
+    match sqyre_theme::app_icon::app_icon_rgba(256, accent) {
         Some((rgba, width, height)) => egui::IconData {
             rgba,
             width,
@@ -476,7 +504,7 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
         .with_inner_size([options.size[0], options.size[1]])
         .with_title(&options.title)
         .with_app_id(options.app_id)
-        .with_icon(window_icon())
+        .with_icon(window_icon(sqyre_theme::BRAND_GOLD))
         .with_resizable(true);
     let native_options = eframe::NativeOptions {
         viewport,
@@ -495,7 +523,11 @@ pub fn run<A: App + 'static>(options: ShellOptions, app: A) -> Result<(), RunErr
             }
             Ok(Box::new(ShellApp {
                 app,
-                shell: Shell::default(),
+                shell: Shell {
+                    #[cfg(target_os = "linux")]
+                    app_id: options.app_id.to_string(),
+                    ..Shell::default()
+                },
                 covered_edges: options.covered_edges,
             }))
         }),
@@ -511,9 +543,21 @@ mod tests {
 
     #[test]
     fn window_icon_rasterizes() {
-        let icon = window_icon();
+        let icon = window_icon(sqyre_theme::BRAND_GOLD);
         assert!(icon.width > 0 && icon.height > 0);
         assert_eq!(icon.rgba.len(), (icon.width * icon.height * 4) as usize);
+    }
+
+    /// The window icon's S and outline take the accent.
+    #[test]
+    fn the_window_icon_follows_the_accent() {
+        let gold = window_icon(sqyre_theme::BRAND_GOLD);
+        let blue = window_icon(Color::rgb(40, 90, 230));
+        assert_eq!((gold.width, gold.height), (blue.width, blue.height));
+        assert_ne!(gold.rgba, blue.rgba);
+        let (drawn, _, _) =
+            sqyre_theme::app_icon::app_icon_rgba(256, Color::rgb(40, 90, 230)).expect("blue icon");
+        assert_eq!(blue.rgba, drawn);
     }
 
     #[cfg(target_os = "linux")]

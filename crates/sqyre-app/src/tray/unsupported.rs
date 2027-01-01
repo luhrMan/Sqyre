@@ -15,4 +15,8 @@ impl Backend {
     pub(super) fn sync_hidden(&self, _hidden: bool) {
         match *self {}
     }
+
+    pub(super) fn set_icon(&self, _rgba: Vec<u8>, _width: u32, _height: u32) {
+        match *self {}
+    }
 }

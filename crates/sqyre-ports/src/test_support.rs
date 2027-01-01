@@ -646,6 +646,7 @@ pub struct FakeTray {
     active: bool,
     queued: Mutex<std::collections::VecDeque<TrayCommand>>,
     syncs: Mutex<Vec<bool>>,
+    icons: Mutex<Vec<(u32, u32, Vec<u8>)>>,
 }
 
 impl FakeTray {
@@ -654,6 +655,7 @@ impl FakeTray {
             active,
             queued: Mutex::default(),
             syncs: Mutex::default(),
+            icons: Mutex::default(),
         }
     }
 
@@ -665,6 +667,11 @@ impl FakeTray {
     /// The hidden states synced so far, in order.
     pub fn hidden_syncs(&self) -> Vec<bool> {
         self.syncs.lock().clone()
+    }
+
+    /// The icons set so far, in order: width, height and RGBA.
+    pub fn icons(&self) -> Vec<(u32, u32, Vec<u8>)> {
+        self.icons.lock().clone()
     }
 }
 
@@ -679,6 +686,10 @@ impl Tray for FakeTray {
 
     fn set_hidden(&self, hidden: bool) {
         self.syncs.lock().push(hidden);
+    }
+
+    fn set_icon(&self, rgba: Vec<u8>, width: u32, height: u32) {
+        self.icons.lock().push((width, height, rgba));
     }
 }
 

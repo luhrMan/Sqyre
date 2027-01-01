@@ -20,18 +20,23 @@ fn argb(mut rgba: Vec<u8>) -> Vec<u8> {
     rgba
 }
 
+/// The tray pixmap ksni publishes.
+fn pixmap(rgba: Vec<u8>, width: u32, height: u32) -> ksni::Icon {
+    ksni::Icon {
+        width: width as i32,
+        height: height as i32,
+        data: argb(rgba),
+    }
+}
+
 pub(super) struct Backend {
     handle: Option<Handle<LinuxTray>>,
 }
 
 impl Backend {
     pub(super) fn install(link: BackendLink) -> Result<Self, TrayError> {
-        let (rgba, width, height) = load_tray_rgba(32)?;
-        let icon = ksni::Icon {
-            width: width as i32,
-            height: height as i32,
-            data: argb(rgba),
-        };
+        let (rgba, width, height) = load_tray_rgba(sqyre_theme::BRAND_GOLD)?;
+        let icon = pixmap(rgba, width, height);
         let handle = LinuxTray { icon, link }
             .disable_dbus_name(sandboxed())
             .spawn()
@@ -46,6 +51,13 @@ impl Backend {
         if let Some(handle) = &self.handle {
             let _ = handle.update(|_| {});
         }
+    }
+
+    pub(super) fn set_icon(&self, rgba: Vec<u8>, width: u32, height: u32) {
+        let Some(handle) = &self.handle else {
+            return;
+        };
+        let _ = handle.update(|tray| tray.icon = pixmap(rgba, width, height));
     }
 }
 

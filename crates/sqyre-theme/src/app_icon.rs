@@ -9,7 +9,7 @@ pub const APP_ICON_SVG: &[u8] = include_bytes!("../assets/sqyre.svg");
 /// Rasterize [`APP_ICON_SVG`] to unpremultiplied RGBA at `size`×`size`,
 /// with the S and outline in `accent`. The dark shield stays as drawn.
 pub fn app_icon_rgba(size: u32, accent: Color) -> Option<(Vec<u8>, u32, u32)> {
-    svg_rgba(&svg_in_accent(accent)?, size)
+    svg_rgba(&app_icon_svg(accent)?, size)
 }
 
 /// The shield with the S knocked out (its coverage subtracted), so
@@ -25,8 +25,8 @@ pub fn brand_shell_rgba(size: u32, accent: Color) -> Option<(Vec<u8>, u32, u32)>
     Some((rgba, w, h))
 }
 
-/// [`APP_ICON_SVG`] with its gold fill in `accent`.
-fn svg_in_accent(accent: Color) -> Option<Vec<u8>> {
+/// [`APP_ICON_SVG`] with its gold fill in `accent`, for the desktop icon.
+pub fn app_icon_svg(accent: Color) -> Option<Vec<u8>> {
     let svg = std::str::from_utf8(APP_ICON_SVG).ok()?;
     let gold = css_hex(BRAND_GOLD);
     if !svg.contains(&gold) {
@@ -116,6 +116,11 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_size_icon_refuses() {
+        assert!(app_icon_rgba(0, BRAND_GOLD).is_none());
+    }
+
+    #[test]
     fn brand_shell_knocks_out_the_s() {
         let (full, w, h) = app_icon_rgba(128, BRAND_GOLD).expect("rasterize shield");
         let (shell, sw, sh) = brand_shell_rgba(128, BRAND_GOLD).expect("rasterize shell");
@@ -163,5 +168,17 @@ mod tests {
             "the gold S and outline are there to recolour"
         );
         assert!(dark_body > 40, "the dark shield body is there to keep");
+    }
+
+    /// The desktop SVG takes the accent in place of the brand gold.
+    #[test]
+    fn the_desktop_icon_svg_takes_the_accent() {
+        let accent = Color::rgb(40, 90, 230);
+        let gold = std::str::from_utf8(APP_ICON_SVG).unwrap();
+        let blue = String::from_utf8(app_icon_svg(accent).expect("recoloured svg")).unwrap();
+        assert!(gold.contains(&css_hex(BRAND_GOLD)));
+        assert!(blue.contains(&css_hex(accent)));
+        assert!(!blue.contains(&css_hex(BRAND_GOLD)));
+        assert!(blue.contains("fill:#1c1c1d"), "the dark shield stays");
     }
 }

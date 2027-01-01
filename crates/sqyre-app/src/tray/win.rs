@@ -10,14 +10,14 @@ use super::{backend, load_tray_rgba, BackendLink};
 
 /// Menu items are `!Send` (Rc): they stay on the UI thread here.
 pub(super) struct Backend {
-    _icon: TrayIcon,
+    icon: TrayIcon,
     _items: Vec<MenuItem>,
     hide_item: CheckMenuItem,
 }
 
 impl Backend {
     pub(super) fn install(link: BackendLink) -> Result<Self, TrayError> {
-        let (rgba, width, height) = load_tray_rgba(32)?;
+        let (rgba, width, height) = load_tray_rgba(sqyre_theme::BRAND_GOLD)?;
         let icon =
             Icon::from_rgba(rgba, width, height).map_err(|e| backend("create the tray icon", e))?;
 
@@ -63,7 +63,7 @@ impl Backend {
         })));
 
         Ok(Self {
-            _icon: tray_icon,
+            icon: tray_icon,
             _items: items,
             hide_item,
         })
@@ -71,5 +71,12 @@ impl Backend {
 
     pub(super) fn sync_hidden(&self, hidden: bool) {
         self.hide_item.set_checked(hidden);
+    }
+
+    pub(super) fn set_icon(&self, rgba: Vec<u8>, width: u32, height: u32) {
+        let Ok(icon) = Icon::from_rgba(rgba, width, height) else {
+            return;
+        };
+        let _ = self.icon.set_icon(Some(icon));
     }
 }
