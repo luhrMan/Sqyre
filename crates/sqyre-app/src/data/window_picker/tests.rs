@@ -417,7 +417,7 @@ fn running_program_reveal_failure_is_reported_at_the_row() {
             |row| matches!(row, ProgramListRow::Loaded { id, problem: Some(_), .. } if *id == game),
         )
     };
-    assert!(!listed(&mut harness), "its row in the form has the mark");
+    assert!(listed(&mut harness), "beside its row in the form");
     crate::test_support::use_middle(&mut harness);
     harness.click_label("Points");
     harness.run_steps(3);

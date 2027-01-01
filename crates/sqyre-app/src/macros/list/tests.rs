@@ -52,11 +52,11 @@ fn the_macro_list_follows_the_order_chosen_in_settings() {
     assert_eq!(chosen, ListSort::Descending, "and it stays chosen");
 }
 
-/// A macro is marked with its unknown variables while its action tree, which
-/// marks them itself, does not show, also after the warnings are dismissed;
-/// a save changes the marks, an edit not yet saved does not (`lists.md`).
+/// A macro is marked with its unknown variables whichever macro and view
+/// shows, also after the warnings are dismissed, until a
+/// save fixes them (`lists.md`).
 #[test]
-fn a_macro_is_marked_with_its_unknown_variables_while_its_tree_does_not_show() {
+fn a_macro_is_marked_with_its_unknown_variables() {
     let (mut app, _dir) = fixture_app();
     for name in ["Farm", "Barn"] {
         tagged_macro(&mut app, name, &[]);
@@ -97,9 +97,17 @@ fn a_macro_is_marked_with_its_unknown_variables_while_its_tree_does_not_show() {
     );
 
     text(&mut app, "{gone}");
-    assert_eq!(marks(&mut app), [], "not saved yet");
+    assert_eq!(
+        marks(&mut app),
+        std::slice::from_ref(&barn),
+        "the open form's edits, not saved yet"
+    );
     save(&mut app);
-    assert_eq!(marks(&mut app), [], "the tree marks its action");
+    assert_eq!(
+        marks(&mut app),
+        std::slice::from_ref(&barn),
+        "beside its tree"
+    );
     let show = |app: &mut SqyreApp, center: MacroCenterKind| {
         app.macros.center = center;
         app.frame();
@@ -107,7 +115,7 @@ fn a_macro_is_marked_with_its_unknown_variables_while_its_tree_does_not_show() {
     show(&mut app, MacroCenterKind::Variables);
     assert_eq!(marks(&mut app), std::slice::from_ref(&barn));
     show(&mut app, MacroCenterKind::Tree);
-    assert_eq!(marks(&mut app), []);
+    assert_eq!(marks(&mut app), std::slice::from_ref(&barn));
 
     let farm = macro_named(&app, "Farm");
     app.macros.select_macro(&app.core, farm);
@@ -128,7 +136,7 @@ fn a_macro_is_marked_with_its_unknown_variables_while_its_tree_does_not_show() {
     app.apply(vec![]);
     app.core.report.problems.lock().dismiss_warnings();
     app.frame();
-    assert_eq!(marks(&mut app), []);
+    assert_eq!(marks(&mut app), std::slice::from_ref(&barn));
     let tree = macros_view(&mut app).rows;
     let mark = tree[1].problem.as_ref().expect("the action's mark");
     assert_eq!(mark.text(), barn.1, "as the list said");

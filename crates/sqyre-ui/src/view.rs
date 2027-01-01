@@ -7,7 +7,6 @@
 //! after the frame.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -292,7 +291,9 @@ pub struct FrameCx {
     /// The problem a GoTo is still taking the user to: open what hides
     /// it, then put the keyboard in its field.
     cue: parking_lot::Mutex<Option<Path>>,
-    field_marks: FieldMarks,
+    /// What is wrong with what the form on show edits, as it is there: the
+    /// app's checks, not reported in `problems`.
+    form_problems: Vec<Problem>,
     /// The selected macro's known variable spellings, for completion.
     variables: Vec<String>,
     item_variables: Vec<String>,
@@ -308,18 +309,6 @@ pub struct FrameCx {
     /// Locked, not borrowed: the shell takes requests from it through
     /// the `&FrameCx` a frame lends out.
     window: parking_lot::Mutex<WindowCx>,
-}
-
-/// Where the problems are that the fields on show mark. What a field marks
-/// is not marked again on the rows that lead to it (I17).
-#[derive(Default)]
-struct FieldMarks {
-    /// What the frame being drawn has marked so far.
-    drawing: parking_lot::Mutex<HashSet<Path>>,
-    /// What the last frame marked.
-    drawn: HashSet<Path>,
-    /// Bumps when `drawn` changes.
-    generation: u64,
 }
 
 /// What the walk reads that comes from the library alone: rebuilt
@@ -379,7 +368,7 @@ impl FrameCx {
             panel_opening: PanelOpening::default(),
             form_scope: None,
             cue: parking_lot::Mutex::new(None),
-            field_marks: FieldMarks::default(),
+            form_problems: Vec::new(),
             variables: Vec::new(),
             item_variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
@@ -416,6 +405,12 @@ impl FrameCx {
         self.form_scope = scope;
     }
 
+    /// Set what is wrong with what that form edits, each at the field it
+    /// edits.
+    pub fn set_form_problems(&mut self, problems: Vec<Problem>) {
+        self.form_problems = problems;
+    }
+
     /// Take the user to the problem at `path` on the frames that follow:
     /// open what hides it, and put the keyboard in its field.
     pub fn cue_problem(&self, path: Path) {
@@ -427,27 +422,6 @@ impl FrameCx {
         let (form, edited) = self.form_scope.as_ref()?;
         let field = path.segments().strip_prefix(form.segments())?;
         Some(edited.join(field.iter().copied()))
-    }
-
-    /// Begin a frame: what the fields marked in the last one is what
-    /// [`Self::is_field_marked`] answers from now on.
-    pub fn follow_field_marks(&mut self) {
-        let marks = &mut self.field_marks;
-        let drawn = std::mem::take(marks.drawing.get_mut());
-        if marks.drawn != drawn {
-            marks.drawn = drawn;
-            marks.generation += 1;
-        }
-    }
-
-    /// Whether a field on show marks the problems reported at `scope`.
-    pub fn is_field_marked(&self, scope: &Path) -> bool {
-        self.field_marks.drawn.contains(scope)
-    }
-
-    /// Bumps when [`Self::is_field_marked`] may answer otherwise.
-    pub fn field_marks_generation(&self) -> u64 {
-        self.field_marks.generation
     }
 
     /// Set the selected macro's known variable spellings (the
@@ -559,6 +533,7 @@ impl FrameCx {
         let problems = self.problems.lock();
         problems
             .iter()
+            .chain(&self.form_problems)
             .filter(|p| p.scope == *path || Some(&p.scope) == edited.as_ref())
             .cloned()
             .collect()
@@ -575,6 +550,7 @@ impl FrameCx {
         let problems = self.problems.lock();
         problems
             .iter()
+            .chain(&self.form_problems)
             .filter(|p| p.scope.is_within(path) || edited.is_some_and(|e| p.scope.is_within(e)))
             .cloned()
             .collect()
@@ -596,17 +572,6 @@ impl FrameCx {
     /// The GoTo reached what it asked for.
     pub(crate) fn cue_arrived(&self) {
         *self.cue.lock() = None;
-    }
-
-    /// Take note that a field marks `problems` this frame. Whether one of
-    /// them had no such mark in the last frame.
-    pub(crate) fn mark_at_field(&self, problems: &[Problem]) -> bool {
-        if problems.is_empty() {
-            return false;
-        }
-        let mut drawing = self.field_marks.drawing.lock();
-        drawing.extend(problems.iter().map(|problem| problem.scope.clone()));
-        problems.iter().any(|p| !self.is_field_marked(&p.scope))
     }
 
     /// The references a picker of `kind` may offer.
@@ -1010,14 +975,9 @@ impl<'a> ShowCx<'a> {
     }
 
     /// The mark that the field at `path` shows beside it, for the problems
-    /// reported exactly there. The rows that lead to the field then go
-    /// without it, from the next frame on.
+    /// exactly there.
     pub(crate) fn field_problem(&self, path: &Path) -> Option<crate::ProblemMark> {
-        let problems = self.cx.problems_at(path);
-        if self.cx.mark_at_field(&problems) {
-            self.repaint(crate::Repaint::Tick);
-        }
-        crate::ProblemMark::of(&problems)
+        crate::ProblemMark::of(&self.cx.problems_at(path))
     }
 
     /// What the pickers' `+` may make now.

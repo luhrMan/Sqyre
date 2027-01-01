@@ -502,7 +502,7 @@ impl SqyreApp {
         self.rebuild_palette();
         self.logs.refresh(self.core.library.handle.library());
         // The tree's action may have an open form, which was rebased.
-        self.macros.warn_unknown_variables(&mut self.core);
+        self.macros.check_fields(&mut self.core);
         // Every report of the steps above, on the rows they made.
         self.refresh_problem_flags();
         // The Data Editor's followed selection and the new catalog. It may
@@ -523,9 +523,8 @@ impl SqyreApp {
     }
 
     /// Recompute the tree and list problem flags when the problems
-    /// generation moved, or what the fields on show mark did (I17: a
-    /// problem is marked once, at the nearest place that shows). Gated on
-    /// both, so a frame without a change computes nothing.
+    /// generation moved (I17). Gated on it, so a frame without a change
+    /// computes nothing.
     fn refresh_problem_flags(&mut self) {
         self.macros.mark_problems(&self.core);
         self.data.mark_problems(&self.core);
@@ -540,7 +539,6 @@ impl SqyreApp {
         // The drafts that the forms opened or dropped.
         self.core.cx.set_ask_before_close(self.any_unsaved());
         // After the forms, which can report problems.
-        self.core.cx.follow_field_marks();
         self.refresh_problem_flags();
         self.data.follow_moved_selection(&mut self.core);
         // The followed selection is what the tools look for.
@@ -1009,13 +1007,17 @@ impl SqyreApp {
         if path.is_root() {
             return;
         }
-        settings::open_panel(&mut self.core, SidePanel::Left);
+        // One side panel stays open, so only what is fixed in the list
+        // itself opens the left one. Selecting a form's thing opens the right.
         let holder = path.without_fields();
         if path.program_id().is_some() {
             self.show_page(PageKind::Data);
             self.data.reveal(&self.core, &holder);
             self.select(&holder);
             self.data.reveal(&self.core, &holder);
+            if matches!(holder.segments().last(), Some(Segment::Program(_))) {
+                settings::open_panel(&mut self.core, SidePanel::Left);
+            }
         } else if let Some(id) = path.variable_id() {
             self.show_page(PageKind::Macros);
             self.macros.reveal_variable(&mut self.core, id);
@@ -1025,9 +1027,12 @@ impl SqyreApp {
             // A macro's own root has no row, only the macro has.
             if self.macros.reveal_action(&mut self.core, id) {
                 self.select(&holder);
+            } else {
+                settings::open_panel(&mut self.core, SidePanel::Left);
             }
         } else if let Some(id) = path.macro_id() {
             self.show_page(PageKind::Macros);
+            settings::open_panel(&mut self.core, SidePanel::Left);
             self.macros.reveal(&self.core.library, id);
             self.macros.select_macro(&self.core, id);
             self.select(&holder);
@@ -1037,6 +1042,10 @@ impl SqyreApp {
         } else {
             if let Some(page) = PageKind::of_place(path) {
                 self.show_page(page);
+            }
+            if matches!(path.segments().last(), Some(Segment::Index(_))) {
+                // What does not load has only its row in the list.
+                settings::open_panel(&mut self.core, SidePanel::Left);
             }
             self.select(path);
         }
@@ -1256,7 +1265,7 @@ impl App for SqyreApp {
         }
         self.settings
             .sync_form(&self.core, self.page == PageKind::Settings);
-        self.macros.warn_unknown_variables(&mut self.core);
+        self.macros.check_fields(&mut self.core);
         self.sync_fields();
         // Hide the window while a capture is armed
         // (`recording-input.md`): off on Android, whose one

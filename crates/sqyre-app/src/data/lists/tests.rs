@@ -839,10 +839,10 @@ fn searching_a_list_keeps_the_problem_marks_of_its_rows() {
         "the problem is still there"
     );
     assert!(marked(&harness), "and its row is still marked");
-    assert!(!on_game(&mut harness), "the point's row has it");
+    assert!(on_game(&mut harness), "and so is its program's");
     harness.type_into_text_box("Search points", "nothing like it");
     harness.run_steps(3);
-    assert!(on_game(&mut harness), "the search hides the point's row");
+    assert!(on_game(&mut harness), "also when the point's row is hidden");
 }
 
 /// What each page's search suggests comes from its whole list, however it

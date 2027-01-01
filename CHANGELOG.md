@@ -11,7 +11,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.
 - How many things a tab, a list row, a group or a section holds shows in the same small bubble everywhere, over its top right corner.
 - The questions before overwriting, restoring or reloading explain each answer in short bullets under its name.
-- A problem mark takes you to the field to fix, and a failed run's error is on the action that failed until the macro runs again.
+- A problem is marked on the field to fix, its action and its macro in the list, all at once. Clicking a mark opens the form at that field, and a failed run's error is on the action that failed until the macro runs again.
 - A request that was refused or just did not work, such as pasting when the clipboard holds no actions, is a warning that goes away by itself after 10 seconds.
 
 ### Macros
