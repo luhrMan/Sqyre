@@ -88,12 +88,14 @@ impl Images {
     }
 
     /// Read the images of `selection` from the library's files. The icon
-    /// variant to select: an item's first, when it has not the one that is.
+    /// variant to select: an item's first when it opens, or none after a
+    /// click on empty space of the grid.
     pub(super) fn derive(
         &mut self,
         data: &LibraryData,
         selection: &Selection,
     ) -> Option<VariantId> {
+        let was = self.open.derived_for;
         self.open = Open::default();
         let library = data.handle.library();
         let program = selection.program;
@@ -102,7 +104,7 @@ impl Images {
         if let Some((program_id, (program_name, program))) = program {
             match selection.entity {
                 Some(DataSelection::Item(item)) => {
-                    variant = self.derive_item(data, program_id, item, variant);
+                    variant = self.derive_item(data, program_id, item, variant, was);
                 }
                 Some(DataSelection::Mask(mask)) => {
                     self.derive_mask(&data.catalog, program_name, program, mask);
@@ -131,6 +133,7 @@ impl Images {
         program_id: ProgramId,
         item: EntityId<kind::Item>,
         selected: Option<VariantId>,
+        was: Option<DerivedFor>,
     ) -> Option<VariantId> {
         let library = data.handle.library();
         let path = DataSelection::Item(item).path(program_id);
@@ -149,8 +152,15 @@ impl Images {
             })
             .collect();
         let rows = &self.open.variants;
-        let at = rows.iter().position(|row| Some(row.id) == selected);
-        Some(rows.get(at.unwrap_or(0))?.id)
+        if let Some(id) = selected {
+            if rows.iter().any(|row| row.id == id) {
+                return Some(id);
+            }
+            return rows.first().map(|row| row.id);
+        }
+        // The first when the item opens; none after a click on empty space.
+        let opening = was.is_none_or(|was| was.entity != Some(DataSelection::Item(item)));
+        opening.then(|| rows.first().map(|row| row.id)).flatten()
     }
 
     fn derive_mask(

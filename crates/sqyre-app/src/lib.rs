@@ -828,10 +828,38 @@ impl SqyreApp {
         }
     }
 
-    /// Select rows of the tree, with their form on show.
+    /// Select rows of the tree, with their form on show. None unselects
+    /// every action and leaves the panel as it is.
     fn select_rows(&mut self, rows: Vec<TreeNode>) {
+        let any = !rows.is_empty();
         self.macros.select_rows(rows);
-        settings::open_panel(&mut self.core, SidePanel::Right);
+        if any {
+            settings::open_panel(&mut self.core, SidePanel::Right);
+        }
+    }
+
+    /// Unselect the inner thing `path` names: a variable, an entity, an
+    /// icon variant, or an action type. The macro, program or section stays.
+    fn deselect(&mut self, path: &Path) {
+        let Some(last) = path.segments().last() else {
+            return;
+        };
+        match *last {
+            Segment::Named(name)
+                if MacroCenterKind::from_path_name(name) == Some(MacroCenterKind::Variables) =>
+            {
+                self.macros.deselect_variable();
+            }
+            Segment::Named(name)
+                if view::settings::SettingsSection::from_path_name(name)
+                    == Some(view::settings::SettingsSection::ActionDefaults) =>
+            {
+                self.settings.deselect_default();
+            }
+            Segment::Program(_) => self.data.deselect_entity(),
+            Segment::Item(_) => self.data.deselect_variant(),
+            _ => {}
+        }
     }
 
     fn edited(&mut self, path: &Path) {
@@ -982,6 +1010,7 @@ impl SqyreApp {
             }
             Intent::Make(new) => self.make(new),
             Intent::SelectRows(rows) => self.select_rows(rows),
+            Intent::Deselect(path) => self.deselect(&path),
             Intent::Paste(text) => {
                 let gate = self.gate();
                 self.macros.paste(&mut self.core, &gate, &text);

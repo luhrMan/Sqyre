@@ -242,12 +242,45 @@ fn the_types_stand_under_their_categories() {
     ] {
         harness.press_test_key(key);
         harness.run_steps(2);
-        assert_eq!(harness.state().settings.defaults.selected, reached);
+        assert_eq!(harness.state().settings.defaults.selected, Some(reached));
     }
     harness.press_test_key(TestKey::ArrowUp);
     harness.run_steps(2);
-    let above = harness.state().settings.defaults.selected.meta().category;
+    let above = harness
+        .state()
+        .settings
+        .defaults
+        .selected
+        .expect("a type")
+        .meta()
+        .category;
     assert_eq!(above, ActionCategory::MouseKeyboard);
+}
+
+/// Empty space of the types unselects the type; Action defaults stays
+/// (`settings-preferences.md`).
+#[test]
+fn a_click_on_empty_space_unselects_the_action_type() {
+    let (mut app, _dir) = fixture_app();
+    open(&mut app, ActionType::ImageSearch);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(3);
+    crate::test_support::use_middle(&mut harness);
+    crate::test_support::show_right(&mut harness);
+    assert_eq!(
+        harness.state().settings.defaults.selected,
+        Some(ActionType::ImageSearch)
+    );
+    crate::test_support::use_middle(&mut harness);
+    harness.click_at([600.0, 720.0]);
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
+    assert_eq!(harness.state().settings.defaults.selected, None);
+    assert!(harness.has_label("Select an action type"));
+    assert_eq!(
+        harness.state().settings.selected,
+        SettingsSection::ActionDefaults
+    );
 }
 
 /// The right panel stands over the middle, whole, in every section.

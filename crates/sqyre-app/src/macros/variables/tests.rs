@@ -231,6 +231,33 @@ fn a_declared_variables_form_shows_on_the_right() {
     );
 }
 
+/// Empty space of the declared list unselects the variable (`lists.md`).
+#[test]
+fn a_click_on_empty_space_unselects_the_variable() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Farm", &[]);
+    let macro_id = first_macro(&app);
+    app.macros.select_macro(&app.core, macro_id);
+    crate::test_support::commit_variable(&mut app, macro_id, "count");
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    harness.click_label("count: Auto");
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
+    assert!(harness.state().macros.variables.open.selected.is_some());
+    crate::test_support::use_middle(&mut harness);
+    let [_, top, right, bottom] = harness.label_rect("count: Auto").expect("the row");
+    harness.click_at([right + 40.0, (top + bottom) / 2.0]);
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
+    assert_eq!(harness.state().macros.variables.open.selected, None);
+    assert!(harness.has_label("Select a variable"));
+}
+
 /// A Built-in row reads `name — description` (shell.md).
 #[test]
 fn builtin_rows_read_name_dash_description() {

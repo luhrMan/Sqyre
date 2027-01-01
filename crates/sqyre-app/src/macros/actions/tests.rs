@@ -1004,6 +1004,29 @@ fn clicking_an_actions_name_selects_it() {
     assert!(!harness.has_label(&root), "the root is not a row");
 }
 
+/// Empty space of the tree unselects the action; the macro stays
+/// (`action-tree.md`).
+#[test]
+fn a_click_on_empty_space_unselects_the_action() {
+    let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
+    crate::test_support::show_right(&mut harness);
+    assert_eq!(harness.state().macros.actions.selected(), Some(action_id));
+    crate::test_support::use_middle(&mut harness);
+    harness.click_at(under_the_rows(&harness));
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
+    assert_eq!(harness.state().macros.actions.selected(), None);
+    assert!(harness.has_label("Select an action"));
+    assert!(
+        harness.state().macros.selected().is_some(),
+        "the macro stays"
+    );
+}
+
 /// Alt+ArrowDown in the tree moves the selected action beside its
 /// sibling through Command::Move, end to end.
 #[test]

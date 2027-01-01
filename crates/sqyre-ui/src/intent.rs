@@ -133,8 +133,10 @@ pub enum Intent {
     Edited(Path),
     /// Make this and put it in its field.
     Make(NewEntity),
-    /// Several of the action tree's rows are selected, never none.
+    /// Several of the action tree's rows are selected, or none.
     SelectRows(Vec<TreeNode>),
+    /// Empty space of an inner list, tree or grid: unselect what it held.
+    Deselect(Path),
     /// Add the actions this clipboard text holds.
     Paste(String),
     /// The pointer is on what names this place: outline it on the
