@@ -4,13 +4,15 @@ use sqyre_domain::{
     kind, Atlas, AtlasTarget, EntityId, EntityKind, Item, ListSort, NameKey, OverlayButton,
     ProgramEntityKind, ProgramMeta, Visit, WireEnum,
 };
-use sqyre_persist::Draft;
+use sqyre_persist::{Draft, Library};
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageView, Intent,
     MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, RefOption, RowPicture,
-    Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, View, WindowPickerView,
+    Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, StripPicture, View,
+    WindowPickerView,
 };
 
+use crate::catalog::EntityImages;
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
 
 use super::{draft_form, CHANGE_BLOCKED};
@@ -359,9 +361,16 @@ impl SideView for ProgramListView<'_> {
     /// The editor tab on show, and the worst of the programs' marks.
     fn strip(&self) -> Strip {
         Strip {
-            icon: self.tab.icon(),
+            picture: StripPicture::Icon(self.tab.icon()),
             mark: self.mark.cloned(),
         }
+    }
+
+    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
+        self.programs.iter().map(|row| {
+            let (ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name, .. }) = row;
+            StripPicture::Program(NameKey::of(name))
+        })
     }
 }
 
@@ -453,7 +462,7 @@ pub struct DataCenterView<'a> {
     /// Entity rows for the active tab (empty on Programs).
     pub rows: &'a [DataEntityRow],
     /// The entities' saved images, for the items' grid and the rows' tooltips.
-    pub images: &'a crate::catalog::EntityImages,
+    pub images: &'a EntityImages,
     pub selected_path: Option<Path>,
     /// The entity row under the pointer.
     pub hovered: &'a mut Option<Path>,
@@ -520,14 +529,6 @@ impl View for DataCenterView<'_> {
         }
         let kind = EntityKind::Of(self.tab.entity_kind().expect("entity tab"));
         let rows = self.rows;
-        let images_of = |row: &DataEntityRow| {
-            let images = row
-                .path
-                .segments()
-                .last()
-                .and_then(|at| self.images.get(at));
-            images.cloned().unwrap_or_default()
-        };
         let selected = self.selected_path.clone();
         let total = rows.len();
         let selected_index = rows
@@ -539,7 +540,7 @@ impl View for DataCenterView<'_> {
                 let cell = sqyre_ui::TargetCell {
                     name: row.label.clone(),
                     tint: sqyre_ui::TargetTint::None,
-                    variants: images_of(row),
+                    variants: row.images(self.images),
                 };
                 (&row.path, cell)
             });
@@ -563,7 +564,7 @@ impl View for DataCenterView<'_> {
                     kind,
                     RowPicture {
                         icon: row.icon.as_ref().map(IconView::Rgba),
-                        images: &images_of(row),
+                        images: &row.images(self.images),
                         place: row.place.as_ref(),
                     },
                 )
@@ -720,6 +721,8 @@ impl View for ProgramFormView<'_> {
 pub struct DataFormView<'a> {
     /// The editor tab the form belongs to.
     pub tab: DataTab,
+    /// The saved image or face of what is selected, if it has one.
+    pub picture: Option<StripPicture>,
     pub body: DataFormBody<'a>,
 }
 
@@ -736,11 +739,34 @@ pub enum DataFormBody<'a> {
     MatchCheck(MatchCheckToolView<'a>),
 }
 
+impl DataEntityRow {
+    /// Its own among the saved `images`.
+    fn images(&self, images: &EntityImages) -> sqyre_ui::ItemVariants {
+        let own = self.path.segments().last().and_then(|at| images.get(at));
+        own.cloned().unwrap_or_default()
+    }
+
+    /// Its face, or else the one of its saved `images` that stands for it.
+    pub fn strip_picture(&self, library: &Library, images: &EntityImages) -> Option<StripPicture> {
+        if let Some(face) = &self.icon {
+            return Some(StripPicture::Face(face.clone()));
+        }
+        let saved = if let Some(Segment::Item(id)) = self.path.segments().last() {
+            crate::catalog::item_icon(library, images, *id)
+        } else {
+            let own = self.images(images);
+            own.iter().find(|bytes| !bytes.is_empty()).cloned()
+        };
+        saved.map(StripPicture::Saved)
+    }
+}
+
 impl SideView for DataFormView<'_> {
-    /// The tab of what the form edits, or a panel while it edits nothing.
+    /// What the form edits, by its own image or else its tab's icon, or a
+    /// panel while it edits nothing.
     fn strip(&self) -> Strip {
-        let icon = match &self.body {
-            DataFormBody::None(_) => ActionIconSpec::PanelRight,
+        let picture = match &self.body {
+            DataFormBody::None(_) => StripPicture::Icon(ActionIconSpec::PanelRight),
             DataFormBody::Item(_)
             | DataFormBody::Point(_)
             | DataFormBody::SearchArea(_)
@@ -748,9 +774,15 @@ impl SideView for DataFormView<'_> {
             | DataFormBody::Atlas(_)
             | DataFormBody::OverlayButton(_)
             | DataFormBody::ScreenCap(_)
-            | DataFormBody::MatchCheck(_) => self.tab.icon(),
+            | DataFormBody::MatchCheck(_) => {
+                let own = self.picture.clone();
+                own.unwrap_or_else(|| StripPicture::Icon(self.tab.icon()))
+            }
         };
-        Strip { icon, mark: None }
+        Strip {
+            picture,
+            mark: None,
+        }
     }
 }
 

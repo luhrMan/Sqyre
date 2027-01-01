@@ -7,7 +7,7 @@ use sqyre_domain::{
 };
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
-    ProblemMark, RefOption, Room, Segment, ShowCx, SidePanel, SideView, Strip, View,
+    ProblemMark, RefOption, Room, Segment, ShowCx, SidePanel, SideView, Strip, StripPicture, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -66,6 +66,20 @@ impl SettingsSection {
     /// Whether it has any settings to show under Advanced.
     pub(crate) fn has_advanced(self) -> bool {
         self.specs().iter().any(|spec| spec.advanced)
+    }
+
+    /// The section's icon, on the closed list's strip.
+    fn icon(self) -> ActionIconSpec {
+        ActionIconSpec::Glyph(match self {
+            SettingsSection::General => glyph::GEAR,
+            SettingsSection::ActionDefaults => glyph::SLIDERS_HORIZONTAL,
+            SettingsSection::Appearance => glyph::PALETTE,
+            SettingsSection::Overlay => glyph::PLAY_CIRCLE,
+            SettingsSection::Sound => glyph::SPEAKER_HIGH,
+            SettingsSection::Permissions => glyph::SHIELD_CHECK,
+            SettingsSection::Data => glyph::DATABASE,
+            SettingsSection::Logging => glyph::LIST_BULLETS,
+        })
     }
 
     /// Every section, in nav order.
@@ -386,9 +400,14 @@ impl SideView for SettingsSectionsView<'_> {
     /// A list of the sections.
     fn strip(&self) -> Strip {
         Strip {
-            icon: ActionIconSpec::Glyph(glyph::LIST_BULLETS),
+            picture: StripPicture::Icon(ActionIconSpec::Glyph(glyph::LIST_BULLETS)),
             mark: None,
         }
+    }
+
+    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
+        let sections = self.sections.iter();
+        sections.map(|section| StripPicture::Icon(section.icon()))
     }
 }
 
@@ -528,7 +547,7 @@ impl SideView for DefaultFormView<'_> {
     /// The action type's icon.
     fn strip(&self) -> Strip {
         Strip {
-            icon: super::summary::icon_for(self.action),
+            picture: StripPicture::Icon(super::summary::icon_for(self.action)),
             mark: None,
         }
     }
@@ -566,7 +585,7 @@ impl SideView for TextView {
 /// What a Settings form's strip shows.
 fn settings_strip() -> Strip {
     Strip {
-        icon: super::PageKind::Settings.icon(),
+        picture: StripPicture::Icon(super::PageKind::Settings.icon()),
         mark: None,
     }
 }

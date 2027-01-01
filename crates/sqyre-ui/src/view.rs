@@ -31,11 +31,53 @@ pub trait View {
     fn show(&mut self, cx: &mut ShowCx<'_>);
 }
 
-/// What the strip of a closed side panel shows of what the panel
-/// holds (`layout.md`): an icon for it, and the mark of its problems.
+/// One picture on the strip of a closed side panel (`layout.md`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum StripPicture {
+    Icon(ActionIconSpec),
+    /// A program's saved icon, or the Programs glyph when it has none.
+    Program(NameKey),
+    /// A tag group's: the first of its programs' saved icons that decodes,
+    /// or a tag.
+    Group(Vec<std::sync::Arc<[u8]>>),
+    /// Saved image bytes, as an item's.
+    Saved(std::sync::Arc<[u8]>),
+    /// An overlay button's face.
+    Face(sqyre_ports::RgbaIcon),
+}
+
+impl StripPicture {
+    /// What paints it: its image, or the glyph or shield that stands for
+    /// one it does not have or that does not decode.
+    fn shown(&self, ui: &egui::Ui, rest: &mut Rest<'_>) -> widgets::RowIcon {
+        let saved;
+        let (icon, program) = match self {
+            Self::Icon(icon) => return widgets::RowIcon::Spec(icon.clone()),
+            Self::Program(name) => {
+                saved = rest.cx.program_icon(name);
+                (saved.as_deref().map(IconView::Bytes), true)
+            }
+            Self::Group(icons) => {
+                let mut icons = icons.iter();
+                let decoded = icons.find_map(|icon| rest.textures.saved_icon(ui.ctx(), icon));
+                let tag = || widgets::RowIcon::from(glyph::TAG);
+                return decoded.map_or_else(tag, widgets::RowIcon::Texture);
+            }
+            Self::Saved(bytes) => (Some(IconView::Bytes(bytes)), false),
+            Self::Face(face) => (Some(IconView::Rgba(face)), false),
+        };
+        let decoded = icon.and_then(|icon| rest.textures.icon(ui.ctx(), icon));
+        widgets::icon_grid::fallback_icon(ui, rest.textures, rest.theme, decoded, program).into()
+    }
+}
+
+/// What the strip of a closed side panel shows of what the panel holds
+/// (`layout.md`), besides its rows: a picture, and the mark of its
+/// problems.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Strip {
-    pub icon: ActionIconSpec,
+    /// Shown when the panel lists no rows, as a form does not.
+    pub picture: StripPicture,
     /// What the view itself marks, as a list its rows. The problems
     /// reported within the panel join it.
     pub mark: Option<crate::ProblemMark>,
@@ -45,6 +87,12 @@ pub struct Strip {
 /// says what the panel's strip shows while the panel is closed.
 pub trait SideView: View {
     fn strip(&self) -> Strip;
+
+    /// A picture for each row the panel lists, top first. Only those the
+    /// strip has room for are taken.
+    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
+        std::iter::empty()
+    }
 }
 
 /// How a tag filter tints an item, or the group of its items
@@ -1095,11 +1143,15 @@ impl<'a> ShowCx<'a> {
         let path = self.path.child(segment);
         let strip = view.strip();
         let within = crate::ProblemMark::of(&self.cx.problems_within(&path));
-        let strip = Strip {
-            mark: crate::ProblemMark::merged(strip.mark.into_iter().chain(within)),
-            ..strip
-        };
+        let mark = crate::ProblemMark::merged(strip.mark.into_iter().chain(within));
         let (ui, mut rest) = self.split();
+        // Under the pictures, the mark takes the room of one.
+        let room = layout::strip_room(ui).saturating_sub(usize::from(mark.is_some()));
+        let rows = view.strip_rows().take(room.max(1));
+        let mut pictures: Vec<_> = rows.map(|row| row.shown(ui, &mut rest)).collect();
+        if pictures.is_empty() {
+            pictures.push(strip.picture.shown(ui, &mut rest));
+        }
         rest.place = Place::from(side);
         rest.rows = RowCount::start();
         let raised = rest.intents.len();
@@ -1108,7 +1160,7 @@ impl<'a> ShowCx<'a> {
             side,
             theme: rest.theme,
             opening,
-            strip: &strip,
+            strip: &layout::StripFace { pictures, mark },
         };
         let peeked = layout::show_side(ui, &drawn, &mut open, |ui| {
             ui.push_id(path.clone(), |ui| {

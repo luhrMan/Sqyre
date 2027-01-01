@@ -13,7 +13,7 @@ use crate::intent::Room;
 use crate::path::{Path, Segment};
 use crate::shell::to_egui_color;
 use crate::surface;
-use crate::view::{PanelOpening, SidePanel, Strip};
+use crate::view::{PanelOpening, SidePanel};
 use crate::widgets;
 use crate::widgets::drawn::{Pen, Points};
 use crate::widgets::temp::{set_temp_state, temp_state};
@@ -170,13 +170,20 @@ pub(crate) fn show_place(
     }
 }
 
+/// What a closed side panel's strip shows: its pictures, and under them
+/// the mark of the panel's problems (`layout.md`).
+pub(crate) struct StripFace {
+    pub(crate) pictures: Vec<widgets::RowIcon>,
+    pub(crate) mark: Option<crate::ProblemMark>,
+}
+
 /// What a side panel is shown with.
 pub(crate) struct Side<'a> {
     pub(crate) side: SidePanel,
     pub(crate) theme: &'a sqyre_theme::Theme,
     pub(crate) opening: PanelOpening,
     /// What its strip shows while it is closed.
-    pub(crate) strip: &'a Strip,
+    pub(crate) strip: &'a StripFace,
 }
 
 /// Show `contents` in a side panel, a [`Drawer`] over the middle. Its
@@ -257,7 +264,7 @@ fn side_contents(ui: &mut egui::Ui, id: egui::Id, contents: impl FnOnce(&mut egu
 const DRAWER_SHARE: f32 = 0.85;
 
 /// How much of the window's width a closed [`Drawer`] still shows.
-const STRIP_SHARE: f32 = 0.01;
+const STRIP_SHARE: f32 = 0.02;
 
 /// How long the pointer rests on a closed panel's strip, or stays
 /// out of the window after leaving by that side, before the panel
@@ -265,14 +272,28 @@ const STRIP_SHARE: f32 = 0.01;
 const HOVER_DELAY: Duration = Duration::from_millis(250);
 
 /// How wide a closed side panel's strip is on a page `window` wide:
-/// its share, but room for a mark at the least (`layout.md`).
+/// its share, but room for an icon at the least (`layout.md`).
 pub(crate) fn strip_width(window: f32) -> f32 {
-    (window * STRIP_SHARE).max(sqyre_theme::Size::IconMark.points())
+    (window * STRIP_SHARE).max(sqyre_theme::Size::Icon.points())
+}
+
+/// How wide a picture is on a strip `width` wide.
+fn strip_picture_side(ui: &egui::Ui, width: f32) -> f32 {
+    let gaps = ui.spacing().item_spacing.y * 2.0;
+    (width - gaps).max(sqyre_theme::Size::Icon.points())
+}
+
+/// How many pictures, one below the other, fit on a side panel's strip
+/// in what is left of the page `ui`, at least one.
+pub(crate) fn strip_room(ui: &egui::Ui) -> usize {
+    let side = strip_picture_side(ui, strip_width(ui.max_rect().width()));
+    let gap = ui.spacing().item_spacing.y;
+    widgets::icon_grid::columns(ui.available_height() - gap * 2.0, side, gap)
 }
 
 /// The least and most of the window's width a side panel takes on any
 /// other window (`layout.md`).
-const PANEL_SHARE_MIN: f32 = 0.15;
+const PANEL_SHARE_MIN: f32 = 0.05;
 const PANEL_SHARE_MAX: f32 = 0.4;
 
 /// Whether a closed side panel is out because the pointer rests on it
@@ -297,19 +318,27 @@ enum HoverWait {
     /// The pointer left the window by this panel's side, since this
     /// time on egui's clock.
     LeftBySide { since: f64 },
+    /// The panel was open until now: a pointer its closing left on the
+    /// strip does not rest there until it has been elsewhere.
+    Closed,
 }
 
 impl HoverWait {
     /// The wait after this frame's pointer, and whether the delay is up.
+    /// The strip can be `under_pointer` with a menu or prompt between
+    /// them; the pointer is `on_strip` only with nothing there.
     fn after(
         self,
         now: f64,
+        under_pointer: bool,
         on_strip: bool,
         left_over_strip: bool,
         pointer_gone: bool,
         ctx: &egui::Context,
     ) -> (Self, Peek) {
-        let next = if on_strip {
+        let next = if under_pointer && matches!(self, Self::Closed) {
+            Self::Closed
+        } else if on_strip {
             Self::Resting {
                 since: self.since().unwrap_or(now),
             }
@@ -321,7 +350,7 @@ impl HoverWait {
             Self::Idle
         };
         match next {
-            Self::Idle => (next, Peek::Tucked),
+            Self::Idle | Self::Closed => (next, Peek::Tucked),
             Self::Resting { since } | Self::LeftBySide { since } => {
                 let elapsed = Duration::from_secs_f64((now - since).max(0.0));
                 if elapsed >= HOVER_DELAY {
@@ -336,7 +365,7 @@ impl HoverWait {
 
     fn since(self) -> Option<f64> {
         match self {
-            Self::Idle => None,
+            Self::Idle | Self::Closed => None,
             Self::Resting { since } | Self::LeftBySide { since } => Some(since),
         }
     }
@@ -399,7 +428,7 @@ struct Drawer<'a> {
     id: egui::Id,
     theme: &'a sqyre_theme::Theme,
     opening: PanelOpening,
-    strip: &'a Strip,
+    strip: &'a StripFace,
     /// The window below the toolbar, which the drawer stands over.
     page: egui::Rect,
     upright: bool,
@@ -428,7 +457,7 @@ impl<'a> Drawer<'a> {
 
     /// The panel open, as egui sizes it. Sizing is egui's on a wide
     /// window: the right panel's first width (else egui's default) and
-    /// persisted panel state decide, within 15 to 40 percent of the
+    /// persisted panel state decide, within 5 to 40 percent of the
     /// window. Neither side panel scrolls as a whole: each view owns its
     /// scrolling (a list's virtual rows, a form's scroll area) above its
     /// pinned foot via [`foot`], so navigation and form actions stay
@@ -443,7 +472,9 @@ impl<'a> Drawer<'a> {
             SidePanel::Left => panel,
             SidePanel::Right => panel.default_size(sqyre_theme::Size::FormPanel.points()),
         };
-        panel.size_range(window * PANEL_SHARE_MIN..=window * PANEL_SHARE_MAX)
+        // Never narrower than its strip, which has a floor of its own.
+        let least = (window * PANEL_SHARE_MIN).max(self.strip_width());
+        panel.size_range(least..=window * PANEL_SHARE_MAX)
     }
 
     #[expect(
@@ -554,14 +585,20 @@ impl<'a> Drawer<'a> {
         if !*open && (strip_clicked || pressed.is_some_and(|at| visible.contains(at) && ours(at))) {
             *open = true;
         }
-        let on_strip = pointer.is_some_and(|pos| strip.contains(pos) && ours(pos));
+        let under_pointer = pointer.is_some_and(|pos| strip.contains(pos));
+        let on_strip = under_pointer && pointer.is_some_and(ours);
         let (wait, peek) = if *open {
-            (HoverWait::Idle, Peek::Tucked)
+            (HoverWait::Closed, Peek::Tucked)
         } else {
             match (self.opening, peeked, pointer) {
-                (PanelOpening::Hover, Peek::Tucked, _) => {
-                    wait.after(now, on_strip, left_over_strip, pointer.is_none(), ui.ctx())
-                }
+                (PanelOpening::Hover, Peek::Tucked, _) => wait.after(
+                    now,
+                    under_pointer,
+                    on_strip,
+                    left_over_strip,
+                    pointer.is_none(),
+                    ui.ctx(),
+                ),
                 // Out of the window, it waits for the pointer's return.
                 (PanelOpening::Hover, Peek::Out, None) => (HoverWait::Idle, Peek::Out),
                 (PanelOpening::Hover, Peek::Out, Some(pos)) if visible.contains(pos) => {
@@ -593,22 +630,25 @@ impl<'a> Drawer<'a> {
         peeked
     }
 
-    /// What the panel holds, on its strip: its icon at the top, and its
-    /// problems' mark under it (`layout.md`).
+    /// What the panel holds, on its strip: its pictures from the top, and
+    /// its problems' mark under them (`layout.md`).
     fn summary(&self, ui: &egui::Ui) {
         let rect = ui.max_rect();
-        let side = rect.width().min(sqyre_theme::Size::Icon.points());
+        let side = strip_picture_side(ui, rect.width());
         let gap = ui.spacing().item_spacing.y;
         let square = |top: f32| {
             let centre = egui::pos2(rect.center().x, top + side / 2.0);
             egui::Rect::from_center_size(centre, egui::vec2(side, side))
         };
-        let icon = square(rect.top() + gap);
         let colour = ui.visuals().weak_text_color();
-        widgets::icon::paint(ui.painter(), icon, &self.strip.icon, colour);
+        let mut top = rect.top() + gap;
+        for picture in &self.strip.pictures {
+            picture.paint(ui, square(top), colour);
+            top += side + gap;
+        }
         if let Some(mark) = &self.strip.mark {
             let colour = widgets::problem_mark::mark_kind(mark).color(ui, self.theme);
-            let at = square(icon.bottom() + gap);
+            let at = square(top);
             widgets::icon::paint(ui.painter(), at, &widgets::problem_mark::MARK_ICON, colour);
         }
     }
@@ -634,7 +674,9 @@ impl<'a> Drawer<'a> {
         let span = if self.upright {
             page.width() * DRAWER_SHARE
         } else {
-            current.max(page.width() * PANEL_SHARE_MIN)
+            // egui keeps the whole width while the panel slides.
+            let whole = egui::PanelState::load(ui.ctx(), self.id);
+            whole.map_or(current, |whole| whole.size().x.max(current))
         };
         let slid = ((current - strip_width) / (span - strip_width)).clamp(0.0, 1.0);
         let dim = to_egui_color(self.theme.palette().scrim).gamma_multiply(slid);
@@ -808,7 +850,10 @@ mod tests {
         opening: PanelOpening,
         contents: impl FnOnce(&mut egui::Ui),
     ) -> Peek {
-        let strip = crate::test::tests::test_strip();
+        let strip = StripFace {
+            pictures: Vec::new(),
+            mark: None,
+        };
         let room = match place {
             Place::Left | Place::Right => None,
             Place::Toolbar => Some(Room::Toolbar),
@@ -1311,6 +1356,25 @@ mod tests {
         assert!(is_strip(widths[32]), "{widths:?}");
     }
 
+    /// A panel that closes with the pointer where its strip is stays
+    /// closed until the pointer has left the strip (`layout.md`).
+    #[test]
+    fn a_panel_closed_under_the_pointer_stays_closed_until_it_leaves() {
+        let mut open = true;
+        let frames = [
+            rest(IN_MIDDLE, 30, false),
+            rest(IN_MIDDLE, 2, true),
+            rest(ON_STRIP, 60, false),
+            rest(IN_MIDDLE, 3, false),
+            rest(ON_STRIP, 60, false),
+        ]
+        .concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(!open, "the click closed it");
+        assert!(is_strip(widths[91]), "{widths:?}");
+        assert!(is_open(widths[154]), "{widths:?}");
+    }
+
     /// With Open panels on hover off, resting on the strip does nothing,
     /// and a click or tap on it opens the panel (`layout.md`).
     #[test]
@@ -1325,18 +1389,18 @@ mod tests {
         assert!(is_open(widths[62]), "{widths:?}");
     }
 
-    /// A strip is a hundredth of the window, but never narrower than a
-    /// mark (`layout.md`).
+    /// A strip is a fiftieth of the window, but never narrower than an
+    /// icon (`layout.md`).
     #[test]
-    fn a_strip_is_a_hundredth_of_the_window_and_holds_a_mark() {
-        let mark = sqyre_theme::Size::IconMark.points();
-        assert_eq!(strip_width(400.0), mark);
-        assert_eq!(strip_width(3000.0), 30.0);
+    fn a_strip_is_a_fiftieth_of_the_window_and_holds_an_icon() {
+        let icon = sqyre_theme::Size::Icon.points();
+        assert_eq!(strip_width(400.0), icon);
+        assert_eq!(strip_width(3000.0), 60.0);
     }
 
     /// The glyphs a closed left panel with `strip` paints on its strip,
     /// top first, and their colours.
-    fn strip_glyphs(strip: &Strip) -> Vec<(String, egui::Color32)> {
+    fn strip_glyphs(strip: &StripFace) -> Vec<(String, egui::Color32)> {
         let ctx = egui::Context::default();
         let theme = sqyre_theme::Theme::default();
         let input = egui::RawInput {
@@ -1380,27 +1444,26 @@ mod tests {
             .collect()
     }
 
-    /// A closed panel's strip shows its icon at the top, and the mark of
-    /// the worst of its problems under it: red for an error, orange for a
+    /// A closed panel's strip shows its pictures from the top, and the mark
+    /// of the worst of its problems under them: red for an error, orange for a
     /// warning, nothing with none (`layout.md`).
     #[test]
-    fn a_strip_shows_its_panels_icon_and_worst_mark() {
-        let icon = crate::widgets::icon::glyph::LIST_BULLETS.to_owned();
+    fn a_strip_shows_its_panels_pictures_and_worst_mark() {
+        let list = crate::widgets::icon::glyph::LIST_BULLETS;
+        let tag = crate::widgets::icon::glyph::TAG;
         let warning = crate::widgets::icon::glyph::WARNING.to_owned();
         let at = Path::root();
-        let strip = |mark| Strip {
-            icon: crate::widgets::icon::ActionIconSpec::Glyph(
-                crate::widgets::icon::glyph::LIST_BULLETS,
-            ),
+        let strip = |mark| StripFace {
+            pictures: vec![widgets::RowIcon::from(list), widgets::RowIcon::from(tag)],
             mark,
         };
-        let shown = |strip: &Strip| -> Vec<String> {
+        let shown = |strip: &StripFace| -> Vec<String> {
             strip_glyphs(strip)
                 .into_iter()
                 .map(|(text, _)| text)
                 .collect()
         };
-        assert_eq!(shown(&strip(None)), std::slice::from_ref(&icon));
+        assert_eq!(shown(&strip(None)), [list, tag]);
         let worst = crate::ProblemMark::merged([
             crate::ProblemMark::warning(at.clone(), "slow"),
             crate::ProblemMark::error(at.clone(), "broken"),
@@ -1411,19 +1474,19 @@ mod tests {
                 .iter()
                 .map(|(text, _)| text.clone())
                 .collect::<Vec<_>>(),
-            [icon, warning]
+            [list, tag, &warning]
         );
         let theme = sqyre_theme::Theme::default();
         let red = egui::Context::default()
             .global_style()
             .visuals
             .error_fg_color;
-        assert_eq!(glyphs[1].1, red, "the error outranks the warning");
+        assert_eq!(glyphs[2].1, red, "the error outranks the warning");
         let orange = strip_glyphs(&strip(Some(crate::ProblemMark::warning(at, "slow"))));
-        assert_eq!(orange[1].1, to_egui_color(theme.palette().warning));
+        assert_eq!(orange[2].1, to_egui_color(theme.palette().warning));
     }
 
-    /// Each side panel stays within 15 and 40 percent of a wide window
+    /// Each side panel stays within 5 and 40 percent of a wide window
     /// (`layout.md`). The middle keeps the width between their strips
     /// under them.
     #[test]
@@ -1436,28 +1499,32 @@ mod tests {
         let settle = || vec![vec![]; 3];
         assert_eq!(
             shares(&left, 2000.0, [true, false], settle()),
-            [15.0, 98.0, 0.0]
+            [10.0, 96.0, 0.0]
         );
         assert_eq!(
-            shares(&left, 2000.0, [true, false], drag(300.0, 1990.0)),
-            [40.0, 98.0, 0.0]
+            shares(&left, 2000.0, [true, false], drag(200.0, 100.0)),
+            [5.0, 96.0, 0.0]
+        );
+        assert_eq!(
+            shares(&left, 2000.0, [true, false], drag(100.0, 1990.0)),
+            [40.0, 96.0, 0.0]
         );
         let right = egui::Context::default();
         assert_eq!(
             shares(&right, 2000.0, [false, true], settle()),
-            [0.0, 98.0, 15.0]
+            [0.0, 96.0, 15.0]
         );
         assert_eq!(
             shares(&right, 2000.0, [false, true], drag(1700.0, 10.0)),
-            [0.0, 98.0, 40.0]
+            [0.0, 96.0, 40.0]
         );
         let narrow = egui::Context::default();
         let shares_narrow = shares(&narrow, 800.0, [true, false], settle());
         assert!(
-            (15.0..=40.0).contains(&shares_narrow[0]),
+            (5.0..=40.0).contains(&shares_narrow[0]),
             "{shares_narrow:?}"
         );
-        // There the strips are as wide as a mark, more than their share.
+        // There the strips are as wide as an icon, more than their share.
         let middle = ((800.0 - 2.0 * strip_width(800.0)) / 800.0 * 100.0).round();
         assert_eq!(shares_narrow[1], middle);
     }

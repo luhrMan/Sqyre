@@ -69,6 +69,10 @@ pub mod glyph {
     pub const COPY: &str = regular::COPY;
     pub const SCISSORS: &str = regular::SCISSORS;
     pub const CLIPBOARD: &str = regular::CLIPBOARD;
+    pub const FLOW_ARROW: &str = regular::FLOW_ARROW;
+    pub const SHIELD_CHECK: &str = regular::SHIELD_CHECK;
+    pub const SLIDERS_HORIZONTAL: &str = regular::SLIDERS_HORIZONTAL;
+    pub const SPEAKER_HIGH: &str = regular::SPEAKER_HIGH;
     pub const ERASER: &str = regular::ERASER;
     pub const FLOPPY_DISK: &str = regular::FLOPPY_DISK;
     pub const FOLDER: &str = regular::FOLDER;
@@ -121,16 +125,6 @@ fn stroke_width(side: f32) -> f32 {
     (side * 0.055).clamp(0.5, side * 0.08)
 }
 
-/// The Programs glyph, for a program with no saved icon (`lists.md`).
-pub(crate) fn paint_programs_glyph(ui: &egui::Ui, rect: egui::Rect) {
-    paint(
-        ui.painter(),
-        rect,
-        &ActionIconSpec::Glyph(glyph::APP_WINDOW),
-        ui.visuals().text_color(),
-    );
-}
-
 /// Paint `spec` centred in `rect` at `color`.
 pub(crate) fn paint(
     painter: &egui::Painter,
@@ -165,10 +159,9 @@ pub(crate) fn paint(
     }
 }
 
-/// `tex`'s size fitted into the one icon square, at its own
+/// `tex`'s size fitted into a square `side` wide, at its own
 /// proportions.
-pub(crate) fn fitted_size(ctx: &egui::Context, tex: egui::TextureId) -> egui::Vec2 {
-    let side = sqyre_theme::Size::Icon.points();
+pub(crate) fn fitted_size(ctx: &egui::Context, tex: egui::TextureId, side: f32) -> egui::Vec2 {
     let size = ctx
         .tex_manager()
         .read()
@@ -183,7 +176,8 @@ pub(crate) fn fitted_size(ctx: &egui::Context, tex: egui::TextureId) -> egui::Ve
 /// Paint `tex` fitted into `rect`, at its own proportions.
 pub(crate) fn paint_texture_icon(ui: &egui::Ui, tex: egui::TextureId, rect: egui::Rect) {
     let uv = super::image_view::full_uv();
-    let image = egui::Rect::from_center_size(rect.center(), fitted_size(ui.ctx(), tex));
+    let side = rect.width().min(rect.height());
+    let image = egui::Rect::from_center_size(rect.center(), fitted_size(ui.ctx(), tex, side));
     Pen::new(ui.painter()).image(tex, image, uv, egui::Color32::WHITE);
 }
 
