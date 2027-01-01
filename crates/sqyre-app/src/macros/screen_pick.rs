@@ -159,8 +159,7 @@ impl ScreenPicker {
     /// The area one drag of a cells pick leaves in its field: it adds its
     /// block of cells, or takes it away when it began on a cell already
     /// picked. With none left the field holds the whole area. A pick that
-    /// begins with every cell picked begins from none: its grid stands
-    /// open on the whole area.
+    /// begins with every cell picked begins from none.
     fn dragged(
         &mut self,
         core: &Core,
@@ -181,7 +180,7 @@ impl ScreenPicker {
         } else {
             cells.union_rect(from.0, from.1, to.0, to.1);
         }
-        target.cells = Some(cells).filter(|cells| !cells.is_empty());
+        target.set_cells(cells);
         let asker = &self.armed.as_ref()?.asker;
         Some(asker.answer(AreaRef::Entity(target).to_wire()))
     }
