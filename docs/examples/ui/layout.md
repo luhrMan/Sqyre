@@ -135,7 +135,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - the one where buttons of every kind and form are drawn → glyph and painted buttons, neutral, danger and create alike, measure one same box
   `Test: crates/sqyre-ui/src/widgets/button.rs::every_icon_button_is_the_same_size`
   `Test: crates/sqyre-ui/src/widgets/button.rs::kinds_tint_distinctly`
-- the one where a search area's Cells grid is opened and the pin over its preview is clicked → the pin stands left of the refresh button, asks for the pick, and picks no cell
+- the one where a search area's cells popup is opened and the pin over its preview is clicked → the pin stands left of the refresh button, asks for the pick, and picks no cell
   `Test: crates/sqyre-ui/src/test.rs::the_cells_pin_lies_over_the_preview_left_of_refresh`
 - the one where a point's or an area's preview shows, and its refresh button is hovered, clicked and dragged from → the button is bare over the picture's top right corner, the click looks again, and neither moves the point or the area
   `Test: crates/sqyre-ui/src/test.rs::the_refresh_button_lies_over_the_preview_and_takes_the_pointer`

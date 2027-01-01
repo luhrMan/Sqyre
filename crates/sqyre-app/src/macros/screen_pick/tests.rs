@@ -200,11 +200,8 @@ fn cells_pick(cells: &str) -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::Temp
     });
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    // The pin lies over the grid's preview, which the whole area has not.
-    if !cells.contains('@') {
-        harness.click_label("Cells grid");
-        harness.run_steps(2);
-    }
+    harness.click_label("Choose cells");
+    harness.run_steps(2);
     harness.click_button_label("Pick cells on screen");
     harness.run_steps(2);
     (harness, dir)

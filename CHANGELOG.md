@@ -19,6 +19,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 ### Macros
 
 - In the macro list, clicking a group's icon or name switches its hotkeys on or off, in place of the separate button: a group that is on has a border and shows the hotkey icon. Its arrow opens and closes it, as ← and → do while it has the keyboard. Instead of lines between the rows, each open group has a tinted block behind all it holds, stronger for a group inside another.
+- Cells of a search area are chosen in a popup: click the program icon at the front of the field. The icon turns into a grid once cells are chosen. A Prompt shows the cells right away.
 - In the Logs window, clicking a section's name opens and closes it, not only its arrow.
 - A Prompt's question can have a preset answer: a text, a point, a search area, items or an atlas, filled in when the Prompt appears. A preset search area opens with its cells ready to pick.
 - A Prompt can ask for a "Search area on desktop": you pick the cells right on your screen, with Sqyre out of the way, and Esc goes on with the macro when everything is answered.

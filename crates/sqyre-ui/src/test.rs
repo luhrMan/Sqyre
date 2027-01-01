@@ -5612,8 +5612,10 @@ pub(crate) mod tests {
         });
         let mut harness = Harness::new(app);
         harness.run_steps(2);
+        harness.click_label("Choose cells");
+        harness.run_steps(2);
         // The canvas carries its own accessible name, distinct
-        // from the field's label and the grid control.
+        // from the field's label and its button.
         let rect = harness
             .label_rects("Cell selection canvas")
             .into_iter()
@@ -5636,13 +5638,13 @@ pub(crate) mod tests {
     }
 
     /// A ForEachCell form over Game~Grid (3x4 at 200x100) with the
-    /// given cells selected (`None` = the whole area), plus the
-    /// canvas rect when the picker is open.
+    /// given cells selected (`None` = the whole area), with the
+    /// popup of its cells open, and the canvas in it.
     fn cells_harness(
         initial: Option<sqyre_domain::CellSelection>,
     ) -> (
         Harness<TestApp<FormRoot<sqyre_domain::ActionKind>>>,
-        Option<[f32; 4]>,
+        [f32; 4],
     ) {
         use sqyre_domain::{
             kind, ActionKind, ActionType, AreaTarget, CoordRef, EntityName, EntityRef,
@@ -5670,19 +5672,18 @@ pub(crate) mod tests {
                 image: None,
             },
         );
+        let icon = std::sync::Arc::from(&ONE_PIXEL_PNG[..]);
         app.cx.set_library(crate::view::LibraryCx {
+            program_icons: [(sqyre_domain::NameKey::of("Game"), icon)].into(),
             geometries,
             ..Default::default()
         });
         let mut harness = Harness::new(app);
         harness.run_steps(2);
-        let rect = harness
-            .label_rects("Cell selection canvas")
-            .into_iter()
-            .max_by(|a, b| {
-                ((a[2] - a[0]) * (a[3] - a[1])).total_cmp(&((b[2] - b[0]) * (b[3] - b[1])))
-            });
-        (harness, rect)
+        harness.click_label("Choose cells");
+        harness.run_steps(2);
+        let canvas = harness.label_rect("Cell selection canvas");
+        (harness, canvas.expect("the popup has the canvas"))
     }
 
     /// Press `button` at the first point, move through the rest in
@@ -5740,7 +5741,6 @@ pub(crate) mod tests {
     fn cell_canvas_right_drag_subtracts_and_right_click_removes() {
         use sqyre_domain::CellSelection;
         let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 3, 4)));
-        let rect = rect.expect("cell canvas renders");
         cell_pointer_drag(
             &mut harness,
             &[
@@ -5774,7 +5774,6 @@ pub(crate) mod tests {
     fn cell_canvas_left_click_adds_its_cell() {
         use sqyre_domain::CellSelection;
         let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 1, 1)));
-        let rect = rect.expect("cell canvas renders");
         cell_pointer_drag(
             &mut harness,
             &[canvas_point(rect, (200, 100), 50, 30)],
@@ -5792,7 +5791,6 @@ pub(crate) mod tests {
     fn cells_outside_the_grid_are_not_drawn() {
         use sqyre_domain::CellSelection;
         let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(1, 1, 1, 10)));
-        let rect = rect.expect("cell canvas renders");
         let at = |x: i32, y: i32| canvas_point(rect, (200, 100), x, y);
         let area = egui::Rect::from_two_pos(at(0, 0), at(80, 60)).expand(0.5);
         let outlines = outlines_when_lit(&mut harness);
@@ -5812,7 +5810,6 @@ pub(crate) mod tests {
         use sqyre_domain::CellSelection;
         let kept = CellSelection::from_range(3, 4, 3, 4);
         let (mut harness, rect) = cells_harness(Some(kept.clone()));
-        let rect = rect.expect("cell canvas renders");
         let at = |x: i32, y: i32| canvas_point(rect, (200, 100), x, y);
         cell_pointer_drag(
             &mut harness,
@@ -5829,7 +5826,6 @@ pub(crate) mod tests {
     fn cell_canvas_shrinking_a_drag_drops_only_its_preview() {
         use sqyre_domain::CellSelection;
         let (mut harness, rect) = cells_harness(Some(CellSelection::from_range(3, 4, 3, 4)));
-        let rect = rect.expect("cell canvas renders");
         cell_pointer_drag(
             &mut harness,
             &[
@@ -5851,35 +5847,45 @@ pub(crate) mod tests {
         );
     }
 
-    /// The grid control (data-editor-forms.md): a whole-area
-    /// reference shows it without a canvas; clicking it opens
-    /// the cell picker on the whole grid, and clicking again
-    /// returns the reference to the whole area.
+    fn chosen_cells(
+        harness: &Harness<TestApp<FormRoot<sqyre_domain::ActionKind>>>,
+    ) -> Option<sqyre_domain::CellSelection> {
+        Some(selected_cells(harness)).filter(|cells| !cells.is_empty())
+    }
+
+    /// The button that leads a search area's field opens its cells in a
+    /// popup, which changes nothing by itself: the whole area stays until a
+    /// cell or every cell is chosen, and comes back by its button or with
+    /// the last cell (data-editor-forms.md).
     #[test]
-    fn grid_control_opens_and_closes_the_cell_picker() {
-        use sqyre_domain::{ActionKind, CoordRef};
+    fn the_cells_popup_chooses_cells_and_the_whole_area() {
+        use sqyre_domain::CellSelection;
         let (mut harness, rect) = cells_harness(None);
-        assert!(rect.is_none(), "no canvas while the reference is whole");
-        assert!(harness.has_label("Cells grid"), "the grid control shows");
-        harness.click_label("Cells grid");
+        harness.audit_shot("cells-popup-whole");
+        assert_eq!(chosen_cells(&harness), None, "opening it changes nothing");
+        let at = canvas_point(rect, (200, 100), 50, 30);
+        cell_pointer_drag(&mut harness, &[at], egui::PointerButton::Primary);
+        let one = CellSelection::from_range(2, 3, 2, 3);
+        assert_eq!(chosen_cells(&harness), Some(one), "only the clicked cell");
         harness.run_steps(2);
-        let selected = selected_cells(&harness);
-        assert_eq!(
-            selected.len(),
-            12,
-            "opening the picker selects the whole 3x4 grid: {selected:?}"
-        );
-        harness.click_label("Cells grid");
+        harness.audit_shot("cells-popup-chosen");
+        cell_pointer_drag(&mut harness, &[at], egui::PointerButton::Secondary);
+        assert_eq!(chosen_cells(&harness), None, "none left is the whole area");
+
+        harness.click_label("Every cell");
         harness.run_steps(2);
-        match &harness.state().value {
-            ActionKind::ForEachCell(f) => match &f.cells {
-                CoordRef::Entity(target) => {
-                    assert!(target.cells.is_none(), "closing returns to the whole area");
-                }
-                other => panic!("expected an entity reference, got {other:?}"),
-            },
-            other => panic!("expected ForEachCell, got {other:?}"),
-        }
+        let every = CellSelection::whole(3, 4);
+        assert_eq!(chosen_cells(&harness), Some(every.clone()));
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(2);
+        assert!(!harness.has_label("Cell selection canvas"), "Esc closes it");
+        assert_eq!(chosen_cells(&harness), Some(every), "and keeps the cells");
+
+        harness.click_label("Choose cells");
+        harness.run_steps(2);
+        harness.click_label("Whole area");
+        harness.run_steps(2);
+        assert_eq!(chosen_cells(&harness), None);
     }
 
     /// The pin that picks cells on the desktop lies over the cells
@@ -5887,13 +5893,7 @@ pub(crate) mod tests {
     #[cfg(not(target_os = "android"))]
     #[test]
     fn the_cells_pin_lies_over_the_preview_left_of_refresh() {
-        let (mut harness, _) = cells_harness(None);
-        assert!(!harness.has_label("Pick cells on screen"), "no preview yet");
-        harness.click_label("Cells grid");
-        harness.run_steps(2);
-        let canvas = harness
-            .label_rect("Cell selection canvas")
-            .expect("the preview");
+        let (mut harness, canvas) = cells_harness(None);
         let pin = harness.label_rect("Pick cells on screen").expect("the pin");
         let again = harness
             .label_rect("Look at the screen again")
