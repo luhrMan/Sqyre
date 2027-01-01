@@ -777,8 +777,9 @@ fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     assert!(harness.has_label("Game (0)"));
 }
 
-/// Each editor tab that lists something of the selected program has how
-/// much on it, whichever tab is open and whatever is searched (`shell.md`).
+/// Programs has how many programs it lists, and each entity tab how much
+/// of the selected program, whichever tab is open and whatever is searched.
+/// The tools have none (`shell.md`).
 #[test]
 fn the_editor_tabs_count_what_the_selected_program_has() {
     let (mut app, _dir) = fixture_app();
@@ -789,22 +790,20 @@ fn the_editor_tabs_count_what_the_selected_program_has() {
     let counts = |app: &SqyreApp| app.data.lists.open.tab_counts.clone();
     let of = |items| {
         [
+            (DataTab::Programs, 2),
             (DataTab::Items, items),
             (DataTab::Masks, 0),
             (DataTab::Points, 0),
             (DataTab::SearchAreas, 0),
             (DataTab::Atlases, 0),
             (DataTab::OverlayButtons, 0),
-            #[cfg(not(target_os = "android"))]
-            (DataTab::ScreenCap, 0),
-            #[cfg(not(target_os = "android"))]
-            (DataTab::MatchCheck, items),
         ]
     };
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
     assert_eq!(counts(harness.state()), of(3), "on Programs too");
-    assert!(harness.draws_text("3"), "in its bubble");
+    assert!(harness.draws_text("2"), "Programs in its bubble");
+    assert!(harness.draws_text("3"), "Items in its bubble");
     crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.state_mut().data.lists.entity_queries[0] = "bag".to_string();

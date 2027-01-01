@@ -330,8 +330,8 @@ pub struct ProgramListView<'a> {
 }
 
 /// The editor tabs in tab order from the left end of a panel's foot,
-/// `showing` selected and each with its count in `counts` (`shell.md`),
-/// then what `after` adds to the row.
+/// `showing` selected and each with its count in `counts` when it has
+/// one (`shell.md`), then what `after` adds to the row.
 fn show_tabs_foot(
     cx: &mut ShowCx<'_>,
     showing: DataTab,
