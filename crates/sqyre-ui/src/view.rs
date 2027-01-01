@@ -82,8 +82,9 @@ impl SidePanel {
 /// (`layout.md`). A click or tap on the strip opens it either way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PanelOpening {
-    /// Resting the pointer on the strip opens it until the pointer
-    /// leaves, or a click in it keeps it open.
+    /// Resting the pointer on the strip for a quarter of a second
+    /// opens it until the pointer leaves, or a click in it keeps it
+    /// open.
     #[default]
     Hover,
     /// Only a click or tap on the strip opens it.

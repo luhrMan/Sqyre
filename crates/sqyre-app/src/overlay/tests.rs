@@ -365,3 +365,36 @@ fn the_previewed_button_follows_its_form() {
         "the button on the desktop is as the form has it"
     );
 }
+
+/// The hub being edited is on the desktop once, as its form has it.
+#[test]
+fn the_edited_hub_shows_once_as_its_form_has_it() {
+    use crate::test_support::{open_data_editor, show_left, show_right, use_middle};
+
+    let (app, _dir) = fixture_app();
+    let mut harness = open_data_editor(app);
+    show_left(&mut harness);
+    harness.click_label("General");
+    harness.run_steps(2);
+    use_middle(&mut harness);
+    harness.click_label("Overlay Buttons");
+    harness.run_steps(2);
+    harness.click_label("Quick Access Hub");
+    harness.run_steps(3);
+    show_right(&mut harness);
+    harness.open_advanced();
+    harness.click_button_label("Increase Size");
+    harness.run_steps(3);
+    let state = harness.state();
+    assert!(state.data.is_unsaved(DataEdits::Form), "nothing is saved");
+    let Some(DataDraft::OverlayButton(open)) = state.data.edited() else {
+        panic!("the hub's form is open");
+    };
+    let snapshot = state.overlay.snapshot.as_ref().expect("a snapshot");
+    assert!(snapshot.preview.is_none(), "no second hub");
+    let [face] = snapshot.hub.as_slice() else {
+        panic!("only the hub's face shows while it is placed");
+    };
+    // The face is laid out in `f32`.
+    assert_eq!(face.button.size as f32, open.draft.value.size as f32);
+}

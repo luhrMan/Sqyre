@@ -101,8 +101,8 @@ pub struct HubButton {
 ///
 /// `fan_t` is the open amount (`0` closed … `1` fully open). Satellites travel
 /// between the hub center and their rested fan slots (and stay in the list when
-/// closed so native overlay windows stay warm). `ppp` converts the button size
-/// (points) into physical desktop pixels so high-DPI faces do not overlap when
+/// closed so native overlay windows stay warm). `ppp` converts the button's size
+/// and place (points) into physical desktop pixels so high-DPI faces do not overlap when
 /// layout uses the same space as overlay window positions.
 ///
 /// When `relocate` is true (Data Editor Overlay tab), only the hub face is
@@ -124,9 +124,11 @@ pub fn hub_overlay_buttons(
     let size_pt = Bounded::BUTTON_SIZE.clamp(hub.size) as f32;
     let size_px = (size_pt * ppp).round().max(1.0);
     let opacity = hub.icon_alpha;
+    // Stored in points, as every button's place is.
+    let (stored_x, stored_y) = (hub.x as f32 * ppp, hub.y as f32 * ppp);
     if relocate {
         // Raw desktop coords — host drag owns the face until drop snaps.
-        return vec![hub_face(hub, hub.x as f32, hub.y as f32, size_pt)];
+        return vec![hub_face(hub, stored_x, stored_y, size_pt)];
     }
     let (mon_x, mon_y, mon_w, mon_h) = (
         monitor.x as f32,
@@ -135,15 +137,8 @@ pub fn hub_overlay_buttons(
         monitor.h.max(0) as f32,
     );
     // Preserve up to 50% edge overhang from the stored desktop position.
-    let (edge, hx, hy) = snap_hub_xy_to_monitor(
-        hub.x as f32,
-        hub.y as f32,
-        size_px,
-        mon_x,
-        mon_y,
-        mon_w,
-        mon_h,
-    );
+    let (edge, hx, hy) =
+        snap_hub_xy_to_monitor(stored_x, stored_y, size_px, mon_x, mon_y, mon_w, mon_h);
     let mut out = vec![hub_face(hub, hx, hy, size_pt)];
     // Always emit satellites while the hub is enabled so the overlay host keeps
     // their windows warm. Creating four face+hit windows on first open stalled
@@ -575,6 +570,18 @@ mod tests {
         assert_eq!(btns[0].id, crate::HUB_FACE_ID);
         assert!((btns[0].button.x - 400.0).abs() < f64::EPSILON);
         assert!((btns[0].button.y - 300.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn hub_place_scales_with_the_display() {
+        let mut hub = test_hub_button();
+        hub.x = 400.0;
+        hub.y = 300.0;
+        let placing = hub_overlay_buttons(&hub, monitor(), 1.0, 2.0, true);
+        assert_eq!((placing[0].button.x, placing[0].button.y), (800.0, 600.0));
+        hub.x = 0.0;
+        let docked = hub_overlay_buttons(&hub, monitor(), 1.0, 2.0, false);
+        assert_eq!((docked[0].button.x, docked[0].button.y), (0.0, 600.0));
     }
 
     #[test]
