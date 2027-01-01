@@ -28,6 +28,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The action tree no longer shows a scrollbar when all its actions fit, as it did at some window heights on a scaled display.
 - Clicking empty space of the action tree or the variables list unselects the action or variable. The macro stays.
 
+### Action tree
+
+- A Press of the right mouse button fills only that button on the mouse icon.
+
 ### Forms
 
 - Click anywhere in a program, macro, mask, atlas, point or search area field to pick it, in place of a small search button at its end. Names are no longer typed there: type in the picker's search, pick one of the macro's variables from the same list, or pick Not set to empty the field. A program's running window is picked the same way.

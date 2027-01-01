@@ -359,7 +359,7 @@ fn paint_mouse_button(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, but
                 .collect(),
         ),
         MouseButton::Right => Some(
-            arc(top_c, r, PI, TAU)
+            arc(top_c, r, PI + FRAC_PI_2, TAU)
                 .chain([egui::pos2(body.right(), split), egui::pos2(c.x, split)])
                 .collect(),
         ),
@@ -465,5 +465,69 @@ mod tests {
                 "side={side}: stroke {stroke} fills lens radius {lens_r}"
             );
         }
+    }
+
+    /// Fill polygons of a mouse-button icon, as painted.
+    fn mouse_button_fills(button: MouseButton) -> Vec<Vec<egui::Pos2>> {
+        let ctx = egui::Context::default();
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(32.0, 32.0));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            paint(
+                ui.painter(),
+                rect,
+                &ActionIconSpec::Mouse(button),
+                egui::Color32::WHITE,
+            );
+        });
+        output.textures_delta.clear();
+        let mut fills = Vec::new();
+        fn collect(shape: &egui::Shape, fills: &mut Vec<Vec<egui::Pos2>>) {
+            match shape {
+                egui::Shape::Path(path) if path.fill != egui::Color32::TRANSPARENT => {
+                    fills.push(path.points.clone());
+                }
+                egui::Shape::Vec(shapes) => {
+                    shapes.iter().for_each(|shape| collect(shape, fills));
+                }
+                _ => {}
+            }
+        }
+        for clipped in &output.shapes {
+            collect(&clipped.shape, &mut fills);
+        }
+        fills
+    }
+
+    #[test]
+    fn a_mouse_press_fills_only_that_button() {
+        let mid = 16.0;
+        let left = mouse_button_fills(MouseButton::Left);
+        assert_eq!(left.len(), 1, "left fills one button");
+        assert!(
+            left[0].iter().all(|p| p.x <= mid + 0.01),
+            "left fill stays on the left: {:?}",
+            left[0]
+        );
+        assert!(
+            left[0].iter().any(|p| p.x < mid - 1.0),
+            "left fill reaches the left button"
+        );
+
+        let right = mouse_button_fills(MouseButton::Right);
+        assert_eq!(right.len(), 1, "right fills one button");
+        assert!(
+            right[0].iter().all(|p| p.x >= mid - 0.01),
+            "right fill stays on the right: {:?}",
+            right[0]
+        );
+        assert!(
+            right[0].iter().any(|p| p.x > mid + 1.0),
+            "right fill reaches the right button"
+        );
+
+        assert!(
+            mouse_button_fills(MouseButton::Middle).is_empty(),
+            "middle fills the wheel, not a button"
+        );
     }
 }
