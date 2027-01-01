@@ -117,7 +117,7 @@ fn restoring_asks_how_and_brings_back_macros_and_settings() {
         app.backup.opened.is_some()
     });
     harness.run_steps(2);
-    harness.click_label("Replace all");
+    harness.click_button_label("Replace all");
     harness.run_steps(2);
     let app = harness.state();
     assert_eq!(app.core.settings.value.data.backup_max_keep, 7);

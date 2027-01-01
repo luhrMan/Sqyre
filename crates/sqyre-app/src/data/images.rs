@@ -29,7 +29,6 @@ struct DerivedFor {
 #[derive(Default)]
 pub(super) struct Images {
     open: Open,
-    item_zoom: ImageViewState,
     mask_zoom: ImageViewState,
     mask_scrim: MaskScrimState,
 }
@@ -40,8 +39,6 @@ struct Open {
     derived_for: Option<DerivedFor>,
     /// The selected item's icon variants.
     variants: Vec<VariantRow>,
-    /// The selected variant's image.
-    item: Option<Arc<[u8]>>,
     /// The selected search area's saved picture, under its canvas's grid
     /// (`data-editor-forms.md`).
     area: Option<Arc<[u8]>>,
@@ -52,8 +49,6 @@ struct Open {
 /// The images as the page shows them.
 pub(crate) struct Shown<'a> {
     pub(crate) variants: &'a [VariantRow],
-    pub(crate) item: Option<Arc<[u8]>>,
-    pub(crate) item_zoom: &'a mut ImageViewState,
     pub(crate) area: Option<Arc<[u8]>>,
     pub(crate) mask_preview: Option<&'a [u8]>,
     pub(crate) mask_zoom: &'a mut ImageViewState,
@@ -155,17 +150,7 @@ impl Images {
             .collect();
         let rows = &self.open.variants;
         let at = rows.iter().position(|row| Some(row.id) == selected);
-        let selected = rows.get(at.unwrap_or(0))?.id;
-        if let Some((program_name, program)) = library.programs().by_id(program_id) {
-            if let Some((item_name, _)) = program.items.by_id(item) {
-                let files = data
-                    .catalog
-                    .variant_files(program_name.key(), item_name.key());
-                let file = files.get(at.unwrap_or(0));
-                self.open.item = file.and_then(|file| std::fs::read(file).ok().map(Arc::from));
-            }
-        }
-        Some(selected)
+        Some(rows.get(at.unwrap_or(0))?.id)
     }
 
     fn derive_mask(
@@ -200,8 +185,6 @@ impl Images {
         };
         Shown {
             variants: &self.open.variants,
-            item: self.open.item.clone(),
-            item_zoom: &mut self.item_zoom,
             area: self.open.area.clone().filter(|_| unmoved),
             mask_preview: self.open.mask_preview.as_deref(),
             mask_zoom: &mut self.mask_zoom,

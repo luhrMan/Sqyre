@@ -247,6 +247,11 @@ fn an_items_icon_variants_are_a_grid_with_the_selected_ones_name_under_it() {
     harness.run_steps(2);
     let named = (Some(original), "Original".to_string());
     assert_eq!(shown_variant(&mut harness), named);
+    assert_eq!(
+        harness.label_rects("Original").len(),
+        1,
+        "its cell is all that shows it"
+    );
     harness.audit_shot("item-variants");
     harness.click_label("Gold");
     harness.run_steps(2);

@@ -181,12 +181,13 @@ pub enum ImageKind {
     Screen,
 }
 
-/// The border round what shows of an image (`layout.md`).
+/// What tells an image from what is round and behind it (`layout.md`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Edge {
-    /// An item's icons.
+    /// An item's icons: a line round them, and nothing behind.
     Hairline,
-    /// Every other preview: a ring of the transparency checkerboard.
+    /// Every other preview: the transparency checkerboard, behind it and as
+    /// a ring round it.
     Checkered,
 }
 
@@ -205,14 +206,6 @@ impl ImageKind {
         match kind {
             EntityKind::Of(ProgramEntityKind::SearchArea) => Self::Screen,
             _ => Self::Icon,
-        }
-    }
-
-    /// The box it takes in a column `width` wide.
-    fn preview_size(self, width: f32) -> egui::Vec2 {
-        match self {
-            Self::Icon => egui::Vec2::splat(Size::GridCell.points()),
-            Self::Screen => Picture::Form.size(width).into(),
         }
     }
 
@@ -325,15 +318,19 @@ fn paint_ring(
     }
 }
 
-/// `tex` over a square-cornered checkerboard flush with `rect`.
-pub(crate) fn paint_checkered_image(
+/// `tex` over what its `edge` has behind it.
+pub(crate) fn paint_backed_image(
     pen: &Pen<'_>,
     textures: &mut TextureStore,
     theme: &Theme,
     rect: egui::Rect,
     tex: egui::TextureId,
+    edge: Edge,
 ) {
-    paint_checkerboard(pen, textures, theme, rect, Points::ZERO);
+    match edge {
+        Edge::Hairline => {}
+        Edge::Checkered => paint_checkerboard(pen, textures, theme, rect, Points::ZERO),
+    }
     pen.image(tex, rect, full_uv(), egui::Color32::WHITE);
 }
 
@@ -394,7 +391,7 @@ pub(crate) fn paint_image(
         Some(tex) => {
             let content =
                 image_content_rect(viewport, tex.resolution_vec2(), state.zoom, state.pan);
-            paint_checkered_image(&pen, textures, theme, content, tex.id());
+            paint_backed_image(&pen, textures, theme, content, tex.id(), edge);
             content
         }
     };
@@ -630,7 +627,7 @@ pub(super) fn paint_hover_texture(
 ) -> egui::Rect {
     let (rect, _response) = allocate_fitted(ui, tex.resolution_vec2(), max);
     let pen = Pen::new(ui.painter());
-    paint_checkered_image(&pen, textures, theme, rect, tex.id());
+    paint_backed_image(&pen, textures, theme, rect, tex.id(), edge);
     paint_border(&pen, textures, theme, edge, rect, rect);
     rect
 }
@@ -720,17 +717,14 @@ pub(crate) fn log_image_view(
 }
 
 /// The zoomable image view as a walk node: the same fitted,
-/// wheel-zoomed, pannable preview `image_view` paints, for callers
-/// (the Data Editor's item image) that show saved bytes under a
-/// path. `alt` is its accessible name.
+/// wheel-zoomed, pannable preview `image_view` paints, for a picture of
+/// the screen shown under a path. `alt` is its accessible name.
 pub struct ImageView<'a> {
     pub bytes: &'a [u8],
     pub alt: &'a str,
-    pub kind: ImageKind,
     pub state: &'a mut ImageViewState,
-    /// For a picture that can be taken anew: its refresh button's name
-    /// and what that asks for.
-    pub refresh: Option<(&'a str, crate::Intent)>,
+    /// Its refresh button's name, and what that asks for.
+    pub refresh: (&'a str, crate::Intent),
 }
 
 impl crate::view::View for ImageView<'_> {
@@ -743,20 +737,20 @@ impl crate::view::View for ImageView<'_> {
             },
         ) = cx.split();
         let available = ui.available_width();
-        let box_size = self.kind.preview_size(available);
         let shape = PreviewBox {
-            size: box_size,
-            edge: self.kind.edge(),
+            size: Picture::Form.size(available).into(),
+            edge: ImageKind::Screen.edge(),
             alt: self.alt,
         };
         let shown = image_view(ui, textures, self.state, self.bytes, shape, theme);
-        let refresh = self.refresh.as_ref().map(|(label, intent)| PreviewButton {
+        let (label, intent) = &self.refresh;
+        let refresh = PreviewButton {
             glyph: super::icon::glyph::ARROW_CLOCKWISE,
             label: (*label).to_string(),
             intent: intent.clone(),
-        });
+        };
         let (under, picture) = (shown.response.id, shown.picture);
-        preview_buttons(ui, theme, under, picture, intents, [refresh]);
+        preview_buttons(ui, theme, under, picture, intents, [Some(refresh)]);
     }
 }
 
@@ -841,9 +835,13 @@ mod tests {
             board = transparency_texture(ui.ctx(), &mut textures, &theme).id();
         });
         let shapes = output.shapes.iter().map(|clipped| clipped.shape.clone());
-        // The board under the image, the image and what lies over it.
-        let over = shapes.skip_while(|shape| !matches!(shape, egui::Shape::Rect(_)));
-        let over = over.skip(3).collect();
+        // What is behind the image, the image twice and what lies over it.
+        let behind = match edge {
+            Edge::Hairline => 0,
+            Edge::Checkered => 1,
+        };
+        let shapes = shapes.filter(|shape| !matches!(shape, egui::Shape::Noop));
+        let over = shapes.skip(behind + 2).collect();
         output.drop_without_applying_deltas();
         (over, board)
     }
@@ -879,7 +877,7 @@ mod tests {
         assert_eq!(zoomed, viewport, "the whole ring stays inside the box");
     }
 
-    /// An item's icons keep a hairline round them.
+    /// An item's icons have a hairline round them, and no checkerboard.
     #[test]
     fn an_item_icon_is_bordered_with_a_hairline() {
         use sqyre_domain::{EntityKind, ProgramEntityKind};
@@ -912,9 +910,8 @@ mod tests {
         painted.size()
     }
 
-    /// An icon's preview stops at a grid cell's size, in a tooltip and
-    /// in a form of any width; a screen picture's keeps its room
-    /// (layout.md).
+    /// An icon's preview stops at a grid cell's size; a screen picture's
+    /// keeps its room (layout.md).
     #[test]
     fn an_icons_preview_is_no_larger_than_a_grid_cell() {
         use sqyre_domain::{EntityKind, ProgramEntityKind};
@@ -928,11 +925,6 @@ mod tests {
             tip_size([720, 540], area),
             Picture::Tip.size(f32::INFINITY).into()
         );
-
-        for width in [200.0, 600.0] {
-            assert_eq!(icon.preview_size(width), egui::Vec2::splat(cell));
-            assert_eq!(area.preview_size(width), Picture::Form.size(width).into());
-        }
     }
 
     /// How far dragging a zoomed preview with `button` moves it.

@@ -26,6 +26,8 @@ impl GlyphFont {
 /// built with (today's persisted UI font size, 12 by default).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextRole {
+    /// The count in a bubble on a button.
+    Tiny,
     Small,
     Body,
     Button,
@@ -39,6 +41,7 @@ impl TextRole {
     /// `Monospace` (the theme falls back to `base` when unset).
     pub fn size(self, base: f32, mono_base: f32) -> f32 {
         match self {
+            Self::Tiny => (base * 0.65).round(),
             Self::Small => (base * 0.85).round(),
             Self::Body | Self::Button => base,
             Self::Heading => (base * 1.15).round(),
@@ -53,6 +56,7 @@ mod tests {
 
     #[test]
     fn role_sizes_follow_todays_ratios() {
+        assert_eq!(TextRole::Tiny.size(12.0, 12.0), 8.0);
         assert_eq!(TextRole::Small.size(12.0, 12.0), 10.0);
         assert_eq!(TextRole::Body.size(12.0, 12.0), 12.0);
         assert_eq!(TextRole::Button.size(12.0, 12.0), 12.0);

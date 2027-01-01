@@ -2185,6 +2185,22 @@ fn a_full_tree_ends_in_space_for_the_menu() {
     assert_eq!(last(&harness), still, "nothing to scroll");
 }
 
+/// On a display whose scale is not a whole number, a tree that fits its
+/// panel has no vertical scrollbar at any window height (`action-tree.md`).
+#[test]
+fn a_tree_that_fits_has_no_scrollbar_at_a_fractional_scale() {
+    for (ppp, height) in [(1.25, 420.0), (1.25, 447.3), (1.25, 480.0), (1.1, 528.0)] {
+        let (app, _dir, _) = app_with_actions(&["Find", "B", "C"]);
+        let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, height]);
+        harness.set_pixels_per_point(ppp);
+        harness.run_steps(4);
+        crate::test_support::use_middle(&mut harness);
+        harness.run_steps(4);
+        let bars = harness.scrollbar_rects();
+        assert!(bars.is_empty(), "{height} at {ppp}: {bars:?}");
+    }
+}
+
 /// A paste that does not come leaves the next one to the selection.
 #[test]
 fn a_menus_paste_with_nothing_on_the_clipboard_is_forgotten() {

@@ -55,16 +55,31 @@ pub(crate) fn scroll_at_edge<R>(
     output
 }
 
+/// What of a scroll area's viewport its content has, inside its margin.
+fn viewport_room(ui: &egui::Ui) -> egui::Vec2 {
+    let margin = crate::layout::scroll_content_margin(ui);
+    (ui.clip_rect().size() - margin.sum()).max(egui::Vec2::ZERO)
+}
+
 /// Keep a scroll area's content laid out to the viewport (`layout.md`).
 ///
 /// egui rounds the inner layout rect out to whole pixels. A row or form
 /// that fills that rect can then be a fraction of a point wider than the
 /// viewport, and a horizontal bar shows though the content fits.
 pub(crate) fn fit_to_viewport(ui: &mut egui::Ui) {
-    let margin = crate::layout::scroll_content_margin(ui);
-    let room = (ui.clip_rect().width() - f32::from(margin.left) - f32::from(margin.right)).max(0.0);
+    let room = viewport_room(ui).x;
     if ui.max_rect().width() > room {
         ui.set_max_width(room);
+    }
+}
+
+/// [`fit_to_viewport`] down as well as across, for what fills a scroll area
+/// that does not shrink: one that does would get smaller each frame.
+pub(crate) fn fit_to_whole_viewport(ui: &mut egui::Ui) {
+    fit_to_viewport(ui);
+    let room = viewport_room(ui).y;
+    if ui.max_rect().height() > room {
+        ui.set_max_height(room);
     }
 }
 
