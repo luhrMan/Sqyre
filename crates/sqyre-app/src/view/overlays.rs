@@ -333,10 +333,6 @@ impl View for AnswerView<'_> {
                 let mut area = CoordRef::parse(answer);
                 let cells = cx.cells_field(&mut area);
                 if cells {
-                    // With no cell left it is the whole area.
-                    if let CoordRef::Entity(target) = &mut area {
-                        target.cells.take_if(|cells| cells.is_empty());
-                    }
                     **answer = area.to_wire();
                 }
                 picked || cells

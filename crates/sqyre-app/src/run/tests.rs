@@ -436,7 +436,8 @@ fn prompt_pickers_answer_every_kind() {
     assert!(harness.draws_text("Game~Close"), "the button shows it");
 
     pick_by_keyboard(&mut harness, "Area", "grid");
-    harness.click_label_after_steps("Cells grid", 2);
+    assert_eq!(drafts(&harness)[1], "Game~Grid", "the whole area");
+    harness.click_label_after_steps("Every cell", 2);
     harness.run_steps(2);
     assert_eq!(drafts(&harness)[1], "Game~Grid@1,1-1,1");
     assert!(harness.draws_text("Game~Grid"), "cells keep the choice");
@@ -656,8 +657,6 @@ fn prompt_picking_cells() -> (
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     pick_by_keyboard(&mut harness, "Where", "grid");
-    harness.click_label_after_steps("Cells grid", 2);
-    harness.run_steps(2);
     harness.click_label_after_steps("Pick cells on screen", 2);
     harness.run_steps(2);
     let click = &harness.state().core.platform.bridges.screen_click;
@@ -1348,11 +1347,7 @@ fn a_preset_fills_its_answer() {
     ]);
     let drafts = &harness.state().run.answers.drafts;
     assert_eq!(drafts[..2], ["ten", ""]);
-    let CoordRef::<kind::SearchArea>::Entity(area) = CoordRef::parse(&drafts[2]) else {
-        panic!("{drafts:?}");
-    };
-    let every = sqyre_domain::CellSelection::whole(3, 4);
-    assert_eq!(area.cells, Some(every), "its cells stand open");
+    assert_eq!(drafts[2], "game~grid", "the whole area");
     assert!(harness.label_rect("Cell selection canvas").is_some());
 }
 

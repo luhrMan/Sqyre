@@ -195,11 +195,7 @@ type Cell = (i32, i32);
 impl PlacedGrid {
     /// Whether `cells` are the grid's, each of them.
     pub(crate) fn is_every_cell(&self, cells: &CellSelection) -> bool {
-        *cells == self.every_cell()
-    }
-
-    pub(crate) fn every_cell(&self) -> CellSelection {
-        CellSelection::whole(self.rows, self.cols)
+        *cells == CellSelection::whole(self.rows, self.cols)
     }
 
     /// The whole area.

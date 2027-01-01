@@ -134,6 +134,13 @@ pub struct AreaTarget {
     pub cells: Option<CellSelection>,
 }
 
+impl AreaTarget {
+    /// Name `cells` of the area; with none left, the whole of it.
+    pub fn set_cells(&mut self, cells: CellSelection) {
+        self.cells = Some(cells).filter(|cells| !cells.is_empty());
+    }
+}
+
 /// `rest` split into an entity name and its parsed `@cells`, if any.
 fn split_cells(rest: &str) -> Option<(&str, Option<CellSelection>)> {
     match rest.split_once('@') {

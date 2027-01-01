@@ -1343,7 +1343,9 @@ impl<'a> ShowCx<'a> {
         contents: impl FnOnce(&mut ShowCx<'_>),
     ) {
         let (ui, mut rest) = self.split();
-        let anchor = widgets::popup_button(ui, &icon, label, kind, rest.theme, *open);
+        let color = kind.color(ui, rest.theme);
+        let anchor =
+            widgets::toggle_response(ui, widgets::RowIcon::Spec(icon), label, color, *open);
         if anchor.clicked() {
             *open = !*open;
         }
