@@ -3,10 +3,10 @@
 
 use std::time::Duration;
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use crate::settings::basic_path;
 use sqyre_domain::{kind, EntityId};
 use sqyre_ports::HighlightSnapshot;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-use sqyre_ui::Path;
 
 use crate::core::Core;
 
@@ -70,12 +70,13 @@ impl RunFeedback {
                 Ok(host) => {
                     click_fx.set_listener(Some(host.listener()));
                     self.marker = Some(host);
+                    core.report.forget(&basic_path("click_effect"));
                 }
                 Err(error) => {
                     // Off, or every change after this would try again.
                     runtime.click_effect = false;
                     let problem = format!("Clicks cannot be marked: {error}");
-                    core.report.error(Path::root(), problem);
+                    core.report.error(basic_path("click_effect"), problem);
                 }
             }
         }

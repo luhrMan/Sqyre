@@ -43,6 +43,12 @@ impl SettingsSection {
         }
     }
 
+    /// The path of the row of `action_type` among the action defaults.
+    pub(crate) fn default_path(action_type: sqyre_domain::ActionType) -> Path {
+        let row = Segment::Named(action_type.label());
+        SettingsSection::ActionDefaults.path().child(row)
+    }
+
     /// The fields its settings show; none for a section that shows no
     /// settings group.
     pub(crate) fn specs(self) -> &'static [FieldSpec] {
@@ -431,8 +437,7 @@ impl View for DefaultTypesView<'_> {
             .collect();
         cx.scroll_vertical(|cx| {
             if let Some(action_type) = cx.action_type_list(&rows) {
-                let section = SettingsSection::ActionDefaults.path();
-                let row = section.child(Segment::Named(action_type.label()));
+                let row = SettingsSection::default_path(action_type);
                 cx.intent(Intent::Select(row));
             }
         });

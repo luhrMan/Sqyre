@@ -7,11 +7,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqyre_persist::{BackupError, Backups, OpenedBackup, RestoreMode};
 use sqyre_ports::{FileFilter, FilePickError, FilePickRequest, PickOutcome};
-use sqyre_ui::{JobId, Path, Segment};
+use sqyre_ui::{JobId, Path};
 
 use crate::core::{Core, Report};
 use crate::forms::Showing;
 use crate::gate::Gate;
+use crate::settings::basic_path;
 use crate::view::settings::DataToolsView;
 
 /// How long after a failed scheduled backup the next is tried.
@@ -60,9 +61,7 @@ fn due_at(settings: &sqyre_persist::DataSettings) -> Option<SystemTime> {
 }
 
 fn tools_scope() -> Path {
-    Path::named("page")
-        .child(Segment::Named("basic"))
-        .child(Segment::Field("backup"))
+    basic_path("backup")
 }
 
 /// The folder the settings keep backups in.

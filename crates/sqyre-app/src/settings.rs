@@ -137,6 +137,7 @@ impl SettingsPage {
         let key = path.first_field();
         self.clear_query();
         self.show(&core.platform, section);
+        self.defaults.select(path);
         let advanced = path.has_named("advanced")
             || key.is_some_and(|key| {
                 section
@@ -326,8 +327,23 @@ pub(crate) fn open_panel(core: &mut Core, side: SidePanel) {
     }
 }
 
+/// The path of the setting or control `key` in the middle of the page.
+pub(crate) fn basic_path(key: &'static str) -> Path {
+    panel_path(false).child(Segment::Field(key))
+}
+
+/// The path of the settings in the middle, or of the `advanced` ones on the
+/// right.
+fn panel_path(advanced: bool) -> Path {
+    let panel = if advanced { "advanced" } else { "basic" };
+    Path::named("page").child(Segment::Named(panel))
+}
+
 /// The settings section that holds the problem at `path`.
 pub(crate) fn section_holding(path: &Path) -> Option<SettingsSection> {
+    if path.segments().starts_with(ACTION_FORM) {
+        return Some(SettingsSection::ActionDefaults);
+    }
     let named = path
         .segments()
         .iter()
@@ -396,11 +412,9 @@ pub(crate) fn sync_problems(core: &mut Core) {
             };
             let spec = section.specs().iter().find(|spec| spec.key == *key);
             let advanced = spec.is_some_and(|spec| spec.advanced);
-            let panel = if advanced { "advanced" } else { "basic" };
             // The walk's path: a segment per key. The panic key, which has
             // no spec, is at its own.
-            let panel = Path::named("page").child(Segment::Named(panel));
-            let path = panel.join(row.keys.iter().map(|key| Segment::Field(key)));
+            let path = panel_path(advanced).join(row.keys.iter().map(|key| Segment::Field(key)));
             Some((path, row.message.clone()))
         })
         .collect();

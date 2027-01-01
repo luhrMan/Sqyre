@@ -371,7 +371,7 @@ pub(super) fn new_entity(
     match op {
         Ok(op) => commit_new_entity(core, op, path, program_id, kind),
         Err(why) => {
-            core.report.error(path.clone(), why);
+            core.report.passing(path.clone(), why);
             None
         }
     }

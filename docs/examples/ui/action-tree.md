@@ -24,7 +24,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - Ctrl (Cmd) with a click adds an action to the selection or takes it out, and Shift with a click or an arrow selects a range. The form stays on its action while that is still selected.
 - Copy, Cut, Delete and Alt+↑/↓ act on every selected action, with what is inside each; from the row menu of an action outside the selection, on that one. Alt+↑/↓ moves them only when they share a list.
-- Copy puts the actions on the clipboard as YAML text, so they paste into any macro. Cut puts them there too, then deletes them without asking. Paste adds the clipboard's actions where Add action would and selects them; text that holds none is refused with why.
+- Copy puts the actions on the clipboard as YAML text, so they paste into any macro. Cut puts them there too, then deletes them without asking. Paste adds the clipboard's actions where Add action would and selects them; text that holds none is refused with a warning that says why and goes by itself ([layout.md](layout.md)).
 - A new or pasted action goes inside the selected action when that can hold others, or inside the selected Else, else right after the last selected one, or at the macro's end with none selected.
 - Every menu of the tree has Cut, Paste and Copy side by side. A row's Paste goes where it would with that row alone selected, whether it is or not.
 - The space no row covers, under the last one or in a macro with no actions, has a menu too, by a right click or a held finger. It offers Add action and Paste, which go to the macro's end whatever is selected; Cut and Copy, which act on the selected actions; and Undo and Redo while there is a step to take. What cannot be done now is off, and its tooltip says why. Scrolled to its end, the tree always shows a row's height of that space; a tree with that much room under its rows does not scroll.
@@ -75,6 +75,11 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::the_trees_menus_are_off_while_a_macro_runs`
 - the one where D is selected and Paste is picked in B's menu → the action goes into B, which holds others, and is selected
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_rows_paste_goes_by_that_row`
+- the one where the pasted text holds no actions → nothing is added, and a warning at the macro says so until its time is over
+  `Test: crates/sqyre-app/src/tests.rs::a_refused_paste_is_a_warning_that_goes_by_itself`
+- the one where a Save Variable names no variable and its problem is gone to → the action is selected and the keyboard is in Variable
+  `Test: crates/sqyre-app/src/tests.rs::going_to_an_actions_error_puts_the_keyboard_in_its_field`
+  `Test: crates/sqyre-validate/src/lib.rs::an_actions_error_leads_to_its_field`
 - the one where a menu's Paste finds nothing on the clipboard, and a paste by the keys follows → that one goes by the selection
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_menus_paste_with_nothing_on_the_clipboard_is_forgotten`
 - the one where B is clicked and D Ctrl+clicked, then copied, pasted and cut with the keys → both are added after D in order and selected; the cut puts them on the clipboard and takes them out without asking, and one undo brings both back  

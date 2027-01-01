@@ -650,7 +650,7 @@ impl DataPage {
     /// it. `path` is where it was asked for.
     pub(crate) fn new_entity(&mut self, core: &mut Core, path: &Path) {
         let Some(program) = self.selection.makes_in() else {
-            core.report.error(path.clone(), "Select a program first");
+            core.report.passing(path.clone(), "Select a program first");
             return;
         };
         let kind = self.tab.entity_kind();

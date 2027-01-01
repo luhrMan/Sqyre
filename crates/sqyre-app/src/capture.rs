@@ -110,12 +110,8 @@ impl SqyreApp {
     /// Start recording a macro, unless a run has the input.
     pub(crate) fn start_recording(&mut self) {
         if self.run.is_running() {
-            let scope = self
-                .macros
-                .selected()
-                .map(Path::macro_)
-                .unwrap_or_else(Path::root);
-            self.core.report.error(scope, "Stop the run to record");
+            let scope = crate::core::macro_scope(self.macros.selected());
+            self.core.report.passing(scope, "Stop the run to record");
         } else if seed::ensure_temporary_program(
             &mut self.core.library.handle,
             &mut self.core.library.live_filters,

@@ -1413,3 +1413,23 @@ fn an_area_chosen_in_the_dialog_is_picked_on_the_desktop() {
     let answers = answers_of(&mut harness, asked);
     assert_eq!(answers, ["Game~Grid@1,1-1,1", "ok"]);
 }
+
+/// What a run failed on is marked at the action that failed, until that
+/// macro runs again.
+#[test]
+fn a_failed_runs_error_is_at_its_action_until_the_next_run() {
+    let (mut app, _dir, macro_id, action) = app_with_macro();
+    let error = sqyre_executor::RunError::Action {
+        macro_: EntityName::new("Farm"),
+        action,
+        kind: sqyre_domain::ActionType::ImageSearch,
+        source: Box::new(sqyre_executor::ActionError::NoColour),
+    };
+    let job = app.core.platform.jobs.spawn(move || Err::<(), _>(error));
+    app.run_started(EntityName::new("Farm"), Some(macro_id), job);
+    end_run(&mut app);
+    let at = Path::action(action);
+    assert_eq!(crate::test_support::problems_at(&app, &at).len(), 1);
+    app.launch(&EntityName::new("Farm"), Launch::Toolbar);
+    assert!(crate::test_support::problems_at(&app, &at).is_empty());
+}

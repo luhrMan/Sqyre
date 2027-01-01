@@ -21,7 +21,7 @@ use sqyre_persist::{HotkeyWhileRunning, Library};
 use sqyre_ui::{JobId, Jobs, Path, RefOption};
 
 use crate::catalog::named_place;
-use crate::core::{Core, LibraryData};
+use crate::core::{macro_scope, Core, LibraryData};
 use crate::macros::item_groups;
 use crate::placement::{placed_grid, PlaceCtx};
 use crate::request::Request;
@@ -84,7 +84,7 @@ pub(crate) enum DesktopPick {
 /// A run that has ended.
 pub(crate) struct Ended {
     pub(crate) job: JobId,
-    /// Where its error belongs.
+    /// The path of the macro it was of.
     pub(crate) scope: Path,
     /// `None` when its thread left none.
     pub(crate) result: Option<Result<(), RunError>>,
@@ -134,7 +134,7 @@ impl RunState {
         let run = self.now.take_if(|run| jobs.is_done(run.job))?;
         Some(Ended {
             job: run.job,
-            scope: run.id.map(Path::macro_).unwrap_or_else(Path::root),
+            scope: macro_scope(run.id),
             result: jobs.drain(run.job),
             restart: self.restart.take(),
         })

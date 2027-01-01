@@ -318,11 +318,7 @@ pub(crate) fn save_move(core: &mut Core, mv: &OverlayButtonMove) {
     let scale = f64::from(ui_scale(core).max(0.01));
     draft.value.x = f64::from(mv.x) / scale;
     draft.value.y = f64::from(mv.y) / scale;
-    let scope = library
-        .macros()
-        .id(&NameKey::of(button))
-        .map(Path::macro_)
-        .unwrap_or_else(Path::root);
+    let scope = crate::core::macro_scope(library.macros().id(&NameKey::of(button)));
     core.commit(vec![Op::update(draft)], &scope);
 }
 

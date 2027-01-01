@@ -213,6 +213,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::toolbar_tabs_are_in_page_order_and_the_status_line_shows`
 - the one where Settings shows and the status line names a problem of Farm's Image Search, then the mark or the text is clicked → the Macros page shows Farm, that action is selected, and its form is on the right
   `Test: crates/sqyre-app/src/tests.rs::the_status_line_goes_to_the_problem_it_names`
+- the one where a problem of Screen Cap, of a setting, of a macro's YAML or of the AI Macro Builder's reply is gone to from another page → the tab, the setting's section or the builder it is fixed in shows
+  `Test: crates/sqyre-app/src/tests.rs::going_to_a_problem_opens_the_place_it_is_fixed_at`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
 - the one where Farm runs while macro Mine is selected, on each page in turn → the shield is named Stop Farm, Ctrl/Cmd+K opens the palette, and a click on the shield stops Farm and opens nothing

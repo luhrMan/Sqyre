@@ -83,6 +83,7 @@ use confirms::{PendingDelete, PendingReplace};
 use control::Control;
 use data::draft::DataDraft;
 use data::entities::data_target_at;
+use data::tools::{match_check_path, screen_cap_path};
 use data::{DataEdits, DataPage};
 use feedback::RunFeedback;
 use gate::Gate;
@@ -99,6 +100,7 @@ use request::Request;
 use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
 use settings::action_defaults::{new_action, type_named_in};
+use settings::basic_path;
 use settings::SettingsPage;
 use startup::Startup;
 use surfaces::Surface;
@@ -299,7 +301,7 @@ impl SqyreApp {
         };
         if let Some(error) = app.core.library.handle.load_error() {
             let message = error.to_string();
-            app.core.report.error(Path::root(), message);
+            app.core.report.error(basic_path("reload"), message);
         }
         app.report_seeding(seeded);
         if let Some(error) = settings_error {
@@ -383,9 +385,7 @@ impl SqyreApp {
         if let Some(error) = handle.load_error() {
             let message = error.to_string();
             self.core.report.error(
-                Path::named("page")
-                    .child(Segment::Named("basic"))
-                    .child(Segment::Field("reload")),
+                basic_path("reload"),
                 format!("Library did not load: {message}"),
             );
             return;
@@ -396,6 +396,7 @@ impl SqyreApp {
             &mut self.core.library.live_filters,
         );
         self.core.library.replace(handle);
+        self.core.report.forget(&basic_path("reload"));
         self.macros.reload(&self.core.report);
         self.data.reload(&self.core);
         self.title.close();
@@ -995,18 +996,22 @@ impl SqyreApp {
     /// Go to the problem at `path`: open what hides it, select what holds
     /// it, and ask the next frames to put the keyboard in its field.
     fn go_to_problem(&mut self, path: &Path) {
+        // A tool's problems are on its tab.
+        let tool = [
+            (screen_cap_path(), DataTab::ScreenCap),
+            (match_check_path(), DataTab::MatchCheck),
+        ]
+        .into_iter()
+        .find(|(of_tool, _)| path.is_within(of_tool));
+        if let Some((_, tab)) = tool {
+            return self.go_to_problem(&tab.path());
+        }
         if path.is_root() {
             return;
         }
         settings::open_panel(&mut self.core, SidePanel::Left);
         let holder = path.without_fields();
-        if settings::section_holding(path).is_some()
-            || path.has_named("basic")
-            || path.has_named("advanced")
-        {
-            self.show_page(PageKind::Settings);
-            self.settings.reveal_problem(&mut self.core, path);
-        } else if path.program_id().is_some() {
+        if path.program_id().is_some() {
             self.show_page(PageKind::Data);
             self.data.reveal(&self.core, &holder);
             self.select(&holder);
@@ -1017,13 +1022,22 @@ impl SqyreApp {
             self.select(&holder);
         } else if let Some(id) = path.action_id() {
             self.show_page(PageKind::Macros);
-            self.macros.reveal_action(&mut self.core, id);
-            self.select(&holder);
+            // A macro's own root has no row, only the macro has.
+            if self.macros.reveal_action(&mut self.core, id) {
+                self.select(&holder);
+            }
         } else if let Some(id) = path.macro_id() {
             self.show_page(PageKind::Macros);
             self.macros.reveal(&self.core.library, id);
+            self.macros.select_macro(&self.core, id);
             self.select(&holder);
+        } else if settings::section_holding(path).is_some() {
+            self.show_page(PageKind::Settings);
+            self.settings.reveal_problem(&mut self.core, path);
         } else {
+            if let Some(page) = PageKind::of_place(path) {
+                self.show_page(page);
+            }
             self.select(path);
         }
         self.core.cx.cue_problem(path.clone());
@@ -1094,6 +1108,10 @@ impl App for SqyreApp {
 
     fn poll(&mut self) {
         self.core.settings.report_failure(&self.core.report);
+        let passing = self.core.report.problems.lock().drop_passed(Instant::now());
+        if let Some(left) = passing {
+            self.core.platform.jobs.wake_after(left);
+        }
         self.adopt_overlay_run();
         self.poll_run();
         self.poll_tray();

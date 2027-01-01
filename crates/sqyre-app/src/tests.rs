@@ -1428,3 +1428,82 @@ fn a_library_change_forgets_the_searched_templates() {
     app.refresh_if_changed();
     assert_eq!(templates.forgotten(), after, "nothing changed");
 }
+
+/// Each problem opens the place it is fixed at, whatever page shows: a
+/// tool's, a setting's and the builders' problems too.
+#[test]
+fn going_to_a_problem_opens_the_place_it_is_fixed_at() {
+    let (mut app, _dir, macro_id, _find) = app_with_macro();
+    app.apply(vec![Intent::GoTo(crate::data::tools::screen_cap_path())]);
+    assert_eq!(app.page, PageKind::Data);
+    assert_eq!(app.data.tab(), DataTab::ScreenCap);
+
+    app.apply(vec![Intent::GoTo(crate::settings::basic_path("reload"))]);
+    assert_eq!(app.page, PageKind::Settings);
+    assert_eq!(settings_view(&mut app).selected, SettingsSection::Data);
+
+    let yaml = MacroCenterKind::YamlBuilder.path();
+    let in_yaml = Path::macro_(macro_id).join(yaml.segments().iter().copied());
+    for (path, view) in [
+        (in_yaml, MacroCenterKind::YamlBuilder),
+        (
+            MacroCenterKind::AiBuilder.path(),
+            MacroCenterKind::AiBuilder,
+        ),
+    ] {
+        app.apply(vec![Intent::Select(PageKind::Settings.path())]);
+        app.macros.show_center(MacroCenterKind::Tree);
+        app.apply(vec![Intent::GoTo(path)]);
+        assert_eq!(app.page, PageKind::Macros);
+        assert!(app.macros.shows(view), "{view:?}");
+    }
+}
+
+/// A paste that is refused is a warning that goes by itself.
+#[test]
+fn a_refused_paste_is_a_warning_that_goes_by_itself() {
+    let (mut app, _dir, macro_id, _find) = app_with_macro();
+    app.apply(vec![Intent::Paste("no actions".to_string())]);
+    let problems = Arc::clone(&app.core.report.problems);
+    let said = || {
+        let problems = problems.lock();
+        let at = problems.iter().map(|p| (p.severity, p.scope.clone()));
+        at.collect::<Vec<_>>()
+    };
+    assert_eq!(said(), [(Severity::Warning, Path::macro_(macro_id))]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    assert!(
+        harness.repaint_delay() <= sqyre_ui::PASSING_FOR,
+        "the window wakes for its end"
+    );
+    let over = std::time::Instant::now() + sqyre_ui::PASSING_FOR;
+    problems.lock().drop_passed(over);
+    assert_eq!(said(), []);
+}
+
+/// An action that cannot run: its mark goes to the field that has to be
+/// fixed, with the keyboard in it.
+#[test]
+fn going_to_an_actions_error_puts_the_keyboard_in_its_field() {
+    let (mut app, _dir, macro_id, _find) = app_with_macro();
+    crate::test_support::insert_action(&mut app, ActionType::SaveVariable);
+    let saved = app.macros.selected_action().expect("the new action");
+    app.refresh_derived();
+    let library = app.core.library.handle.library();
+    let found = library.action_findings(macro_id).expect("checked");
+    let mut errors = found.errors.iter().filter(|(id, _)| *id == saved);
+    let (_, error) = errors.next().expect("no variable");
+    let at = crate::macros::field_path(saved, &error.field_steps());
+    assert_eq!(
+        at,
+        Path::action(saved).child(Segment::Field("variablename"))
+    );
+    app.macros.select_rows(Vec::new());
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.state_mut().apply(vec![Intent::GoTo(at)]);
+    harness.run_steps(4);
+    assert_eq!(harness.state().macros.selected_action(), Some(saved));
+    assert!(harness.label_is_focused("Variable"));
+}

@@ -89,6 +89,19 @@ impl PageKind {
         let mut pages = PageKind::LANDED.iter().copied();
         pages.find(|page| page.path_name() == name)
     }
+
+    /// The page that has the fixed place `path` names: one of its views or
+    /// tabs, if any.
+    pub fn of_place(path: &Path) -> Option<PageKind> {
+        let Some(Segment::Named(name)) = path.segments().last() else {
+            return None;
+        };
+        if macros::MacroCenterKind::from_path_name(name).is_some() {
+            Some(PageKind::Macros)
+        } else {
+            data::DataTab::from_path_name(name).map(|_| PageKind::Data)
+        }
+    }
 }
 
 /// Two rows: the brand shield with the title in the middle, then the

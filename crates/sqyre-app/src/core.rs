@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use sqyre_bridges::Bridges;
-use sqyre_domain::{NameKey, Resolution, TagName};
+use sqyre_domain::{kind, EntityId, NameKey, Resolution, TagName};
 use sqyre_persist::settings::bounds::SOUND_VOLUME;
 use sqyre_persist::{
     DataDir, Library, LibraryHandle, LiveHolders, Op, SaveError, Settings, Writer,
@@ -169,10 +169,10 @@ impl Core {
     /// at `scope`; failure is a problem there.
     pub(crate) fn reveal(&self, folder: &std::path::Path, scope: Path) {
         let revealed = self.platform.adapters.revealer.reveal(folder);
-        let mut problems = self.report.problems.lock();
-        problems.retain_not_at(&scope);
+        self.report.forget(&scope);
         if let Err(error) = revealed {
-            problems.error(scope, format!("Could not open folder: {error}"));
+            self.report
+                .passing(scope, format!("Could not open folder: {error}"));
         }
     }
 
@@ -264,6 +264,11 @@ pub(crate) struct Platform {
     pub(crate) jobs: Jobs,
 }
 
+/// Where the problems of macro `id` are, or of one that is not there.
+pub(crate) fn macro_scope(id: Option<EntityId<kind::Macro>>) -> Path {
+    id.map(Path::macro_).unwrap_or_else(Path::root)
+}
+
 /// The problems shown to the user, and which of them the app keeps in
 /// step with a value rather than reporting once.
 pub(crate) struct Report {
@@ -272,6 +277,9 @@ pub(crate) struct Report {
     settings: Vec<(Path, String)>,
     /// Unknown-variable warnings currently reported, by walk path.
     variables: Vec<(Path, String)>,
+    /// The number of the error each macro's last run ended with, by the
+    /// macro's path.
+    runs: HashMap<Path, u64>,
 }
 
 impl Report {
@@ -280,6 +288,7 @@ impl Report {
             problems,
             settings: Vec::new(),
             variables: Vec::new(),
+            runs: HashMap::new(),
         }
     }
 
@@ -320,6 +329,27 @@ impl Report {
 
     pub(crate) fn error(&self, scope: Path, message: impl Into<String>) {
         self.problems.lock().error(scope, message);
+    }
+
+    /// Warn of a request that was refused, or that failed and can just be
+    /// made again: it goes by itself.
+    pub(crate) fn passing(&self, scope: Path, message: impl Into<String>) {
+        let now = Instant::now();
+        self.problems.lock().passing(scope, message, now);
+    }
+
+    /// Show at `at` why the run of the macro at `macro_` failed, until that
+    /// macro runs again.
+    pub(crate) fn run_failed(&mut self, macro_: Path, at: Path, message: String) {
+        let since = self.problems.lock().report(Problem::error(at, message));
+        self.runs.insert(macro_, since);
+    }
+
+    /// The macro at `macro_` runs again: what its last run failed on is over.
+    pub(crate) fn run_started(&mut self, macro_: &Path) {
+        if let Some(since) = self.runs.remove(macro_) {
+            self.problems.lock().drop_reported(since);
+        }
     }
 
     /// Drop the problems at `scope`.

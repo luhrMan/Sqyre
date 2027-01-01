@@ -156,7 +156,7 @@ impl RunningProgram {
         };
         let scope = running_program_path(picker.program);
         let problem = format!("Could not list windows: {why}");
-        core.report.error(scope, problem);
+        core.report.passing(scope, problem);
         picker.error = Some(why);
     }
 

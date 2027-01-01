@@ -1,7 +1,12 @@
 //! [`Problem`]: the one report API (I3, I17). Every error and warning
 //! the app or a run produces becomes a problem shown at its path.
 
+use std::time::{Duration, Instant};
+
 use crate::path::Path;
+
+/// How long a passing warning shows.
+pub const PASSING_FOR: Duration = Duration::from_secs(10);
 
 /// How much a problem matters. Warnings dismiss; errors stay while
 /// their cause holds.
@@ -19,6 +24,9 @@ pub struct Problem {
     pub message: String,
     /// Monotonic sequence of when it was reported, for pop-once.
     pub since: u64,
+    /// When it goes by itself: what it says was over at once, so there is
+    /// nothing to fix. `None` while it has a cause that lasts.
+    pub until: Option<Instant>,
 }
 
 impl Problem {
@@ -28,6 +36,7 @@ impl Problem {
             scope,
             message: message.into(),
             since: 0,
+            until: None,
         }
     }
 
@@ -37,6 +46,7 @@ impl Problem {
             scope,
             message: message.into(),
             since: 0,
+            until: None,
         }
     }
 }
@@ -144,11 +154,13 @@ impl Problems {
     }
 
     /// Record a problem, stamped with the next sequence number.
-    pub fn report(&mut self, mut problem: Problem) {
+    /// Returns that number.
+    pub fn report(&mut self, mut problem: Problem) -> u64 {
         self.next_since += 1;
         problem.since = self.next_since;
         self.items.push(problem);
         self.generation += 1;
+        self.next_since
     }
 
     /// How many times the store has changed (see the field).
@@ -168,6 +180,36 @@ impl Problems {
 
     pub fn warning(&mut self, scope: Path, message: impl Into<String>) {
         self.report(Problem::warning(scope, message));
+    }
+
+    /// Warn of what was refused or failed at `now` and left nothing to
+    /// fix. It goes by itself; said again, it starts over.
+    pub fn passing(&mut self, scope: Path, message: impl Into<String>, now: Instant) {
+        let mut problem = Problem::warning(scope, message);
+        problem.until = Some(now + PASSING_FOR);
+        self.items.retain(|p| {
+            p.until.is_none() || p.scope != problem.scope || p.message != problem.message
+        });
+        self.report(problem);
+    }
+
+    /// Drop the passing warnings whose time is over at `now`. How long the
+    /// next one still has.
+    pub fn drop_passed(&mut self, now: Instant) -> Option<Duration> {
+        let before = self.items.len();
+        self.items
+            .retain(|p| p.until.is_none_or(|until| until > now));
+        if self.items.len() != before {
+            self.generation += 1;
+        }
+        let next = self.items.iter().filter_map(|p| p.until).min()?;
+        Some(next.duration_since(now))
+    }
+
+    /// Drop the problem reported as number `since`, if it is still there.
+    pub fn drop_reported(&mut self, since: u64) {
+        self.items.retain(|p| p.since != since);
+        self.generation += 1;
     }
 
     /// Drop every warning, wherever it sits (the status line's
@@ -229,5 +271,24 @@ mod tests {
         problems.dismiss_warnings();
         assert_eq!(problems.at(&root).count(), 0);
         assert_eq!(problems.at(&child).count(), 1);
+    }
+
+    /// A passing warning goes when its time is over, once however often it
+    /// was said, and leaves the warnings that last.
+    #[test]
+    fn a_passing_warning_goes_by_itself() {
+        let now = Instant::now();
+        let mut problems = Problems::new();
+        problems.warning(Path::root(), "lasting");
+        problems.passing(Path::root(), "refused", now);
+        problems.passing(Path::root(), "refused", now + PASSING_FOR / 2);
+        assert_eq!(problems.iter().count(), 2, "said once");
+        let left = problems.drop_passed(now + PASSING_FOR);
+        assert_eq!(left, Some(PASSING_FOR / 2), "saying it again starts over");
+        let generation = problems.generation();
+        assert_eq!(problems.drop_passed(now + PASSING_FOR * 2), None);
+        assert_ne!(problems.generation(), generation);
+        let messages: Vec<_> = problems.iter().map(|p| p.message.as_str()).collect();
+        assert_eq!(messages, ["lasting"]);
     }
 }
