@@ -7,6 +7,7 @@ use sqyre_theme::Theme;
 
 use super::drawn::Measured;
 use super::list::{rename_field, RowRename, RowRenameEvent};
+use super::texture::TextureStore;
 use crate::path::{Path, Segment};
 
 /// Stands between a name and the name of what it holds.
@@ -20,6 +21,12 @@ pub struct TitlePart<Id> {
     pub name: String,
     /// Whether a double click asks to rename it.
     pub editable: bool,
+    /// Show only the icon; the name is the accessible name and the tooltip.
+    pub icon_only: bool,
+    /// The saved images of a program, item or icon variant.
+    pub images: crate::ItemVariants,
+    /// A program: with no saved icon it shows the Programs glyph.
+    pub program: bool,
 }
 
 /// What the title's names did this frame.
@@ -49,6 +56,7 @@ fn shares(natural: &[f32], room: f32) -> Vec<f32> {
 pub(crate) fn title<Id: PartialEq + Clone>(
     ui: &mut egui::Ui,
     theme: &Theme,
+    textures: &mut TextureStore,
     path: &Path,
     free: RangeInclusive<f32>,
     parts: &[TitlePart<Id>],
@@ -70,10 +78,12 @@ pub(crate) fn title<Id: PartialEq + Clone>(
         let text = Measured::text(ui, text, font, egui::Color32::WHITE);
         text.width().get()
     };
+    let icon = sqyre_theme::Size::Icon.points();
     let natural: Vec<f32> = parts
         .iter()
         .map(|part| match &rename {
             Some(rename) if rename.id == part.id => ui.spacing().text_edit_width,
+            _ if part.icon_only => icon,
             _ => measured(&part.name, &style),
         })
         .collect();
@@ -100,6 +110,10 @@ pub(crate) fn title<Id: PartialEq + Clone>(
                 rename_field(ui, theme, id, &field, rename)
             });
             outcome.renamed = shown.inner;
+        } else if part.icon_only {
+            if icon_name(ui, textures, theme, part, width) {
+                outcome.asked = Some(part.id.clone());
+            }
         } else if name(ui, part, &style, width) {
             outcome.asked = Some(part.id.clone());
         }
@@ -120,18 +134,55 @@ fn name<Id>(ui: &mut egui::Ui, part: &TitlePart<Id>, style: &egui::TextStyle, wi
         }
     };
     let (label, cut) = super::elide::elided_label(ui, &part.name, style.clone(), width, look);
-    super::labeled(&label, egui::Role::Label, true, &part.label);
+    let lead = cut.then_some(part.name.as_str());
+    title_tip(ui, &label, part, lead)
+}
+
+/// One icon-only name of the title; whether it was double clicked to be renamed.
+fn icon_name<Id>(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    part: &TitlePart<Id>,
+    width: f32,
+) -> bool {
+    let shown =
+        super::icon_grid::shown_icon(ui, textures, theme, part.images.iter(), None, part.program);
+    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    let sense = if part.editable {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, response) = ui.allocate_exact_size(size, sense);
+    let icon = egui::Rect::from_center_size(
+        rect.center(),
+        egui::Vec2::splat(sqyre_theme::Size::Icon.points()),
+    );
+    super::icon_grid::paint_shown_icon(ui, shown, icon);
+    title_tip(ui, &response, part, Some(part.name.as_str()))
+}
+
+/// The title's accessible name and tip; whether `response` was double
+/// clicked to rename. `lead` is the name when the title does not draw it.
+fn title_tip<Id>(
+    ui: &mut egui::Ui,
+    response: &egui::Response,
+    part: &TitlePart<Id>,
+    lead: Option<&str>,
+) -> bool {
+    super::labeled(response, egui::Role::Label, true, &part.label);
     let mut tip = Vec::new();
-    if cut {
-        tip.push(part.name.as_str());
+    if let Some(lead) = lead {
+        tip.push(lead);
     }
     if part.editable {
         tip.push("Double-click to rename");
     }
     if !tip.is_empty() {
-        crate::surface::tip(ui, &label, tip.join("\n"));
+        crate::surface::tip(ui, response, tip.join("\n"));
     }
-    part.editable && label.double_clicked()
+    part.editable && response.double_clicked()
 }
 
 #[cfg(test)]

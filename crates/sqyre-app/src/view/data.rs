@@ -320,8 +320,8 @@ pub struct ProgramListView<'a> {
     pub selected: Option<EntityId<kind::Program>>,
     /// The broken program selected by name, if any.
     pub selected_broken: Option<&'a str>,
-    /// Every program's name, for the search to suggest.
-    pub names: &'a [String],
+    /// Those names as icon-only suggestions.
+    pub suggestions: &'a [RefOption],
     pub query: &'a mut String,
     pub sort: &'a mut ListSort,
     /// The editor tab showing now.
@@ -371,7 +371,7 @@ impl View for ProgramListView<'_> {
         show_tabs_foot(cx, self.tab, self.tab_counts, |_| {});
         cx.search_row(
             "programs",
-            self.names,
+            self.suggestions,
             Some(Command::New),
             self.query,
             self.sort,
@@ -411,7 +411,13 @@ impl View for ProgramListView<'_> {
             ProgramListRow::Broken { name, problem } => {
                 let is_selected = selected_broken == Some(name.as_str());
                 let outcome = cx.marked_row(Some(problem), |cx| {
-                    cx.selectable_row_outcome(name, is_selected)
+                    cx.program_row(
+                        &cx.child_path(Segment::Index(index)),
+                        name,
+                        is_selected,
+                        None,
+                        None,
+                    )
                 });
                 if outcome.clicked {
                     let path = cx.child_path(Segment::Index(index));
@@ -450,8 +456,8 @@ pub struct DataCenterView<'a> {
     pub selected_path: Option<Path>,
     /// The entity row under the pointer.
     pub hovered: &'a mut Option<Path>,
-    /// The names of all the tab lists, for the search to suggest.
-    pub names: &'a [String],
+    /// Those names as the search suggests them.
+    pub suggestions: &'a [RefOption],
     /// The centre list's search row state (entity tabs only).
     pub query: &'a mut String,
     pub sort: &'a mut dyn WireEnum,
@@ -497,7 +503,7 @@ impl View for DataCenterView<'_> {
         }
         cx.search_row(
             self.tab.list_name(),
-            self.names,
+            self.suggestions,
             (!self.tab.is_tool()).then_some(Command::New),
             self.query,
             self.sort,
@@ -859,7 +865,7 @@ impl View for MatchCheckToolView<'_> {
         let variants: Vec<RefOption> = self
             .variants
             .iter()
-            .map(|row| RefOption::new(&row.name, &row.name).with_images(row.images.clone()))
+            .map(|row| crate::catalog::icon_option(&row.name, &row.name, None, row.images.clone()))
             .collect();
         let shown = |row: &&VariantRow| Some(row.id) == self.selected_variant;
         let current = self.variants.iter().find(shown);

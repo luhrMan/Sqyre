@@ -54,7 +54,7 @@ pub use widgets::coord::{
 };
 pub use widgets::described::DescribedOption;
 pub use widgets::icon::{glyph, ActionIconSpec};
-pub use widgets::icon_grid::{ItemVariants, TargetCell, TargetGroup};
+pub use widgets::icon_grid::{images_or_icon, ItemVariants, TargetCell, TargetGroup};
 pub use widgets::image_view::{ImageKind, ImageView, ImageViewState};
 pub use widgets::list::{
     name_matches, text_matches, GroupSwitch, GroupedListOutcome, GroupedListRow, GroupedMenu,

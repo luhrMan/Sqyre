@@ -7,7 +7,7 @@ use sqyre_domain::{
 };
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
-    ProblemMark, Room, Segment, ShowCx, SidePanel, SideView, Strip, View,
+    ProblemMark, RefOption, Room, Segment, ShowCx, SidePanel, SideView, Strip, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -391,7 +391,8 @@ impl SideView for SettingsSectionsView<'_> {
 
 impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
-        cx.search_row("settings", self.names, None, self.query, self.sort, None);
+        let names = RefOption::named(self.names);
+        cx.search_row("settings", &names, None, self.query, self.sort, None);
         if self.sections.is_empty() {
             cx.empty_list(self.query, "No settings");
             return;

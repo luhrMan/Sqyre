@@ -8,7 +8,7 @@ use egui::AtomExt as _;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use sqyre_domain::{EntityKind, NameKey, OpKind, WireEnum};
+use sqyre_domain::{EntityKind, OpKind, WireEnum};
 use sqyre_theme::{Line, Radius, Theme};
 
 use super::button::ButtonKind;
@@ -19,7 +19,7 @@ use crate::intent::{Command, Intent};
 use crate::path::Path;
 use crate::shell::to_egui_color;
 use crate::surface;
-use crate::view::RowOutcome;
+use crate::view::{RefOption, Rest, RowOutcome};
 
 /// Show the scroll `area` with its bars hard against the edge of the
 /// panel, popup, prompt or window `ui` sits in (`layout.md`). Every
@@ -171,6 +171,23 @@ pub(crate) fn list_row_icon_response(
     if cut {
         crate::surface::tip(ui, &response, &name);
     }
+    response
+}
+
+/// A row that shows only its `icon`: the `label` is its accessible name
+/// (`lists.md`). The caller tips that name. The `count` of what it holds
+/// stands in its bubble over the button's corner.
+pub(crate) fn list_row_icon_only(
+    ui: &mut egui::Ui,
+    label: &str,
+    selected: bool,
+    icon: Option<RowLead<'_>>,
+    count: Option<CountBubble>,
+) -> egui::Response {
+    let name = counted_name(label, count.as_ref());
+    let end = RowEnd { icon: None, count };
+    let response = row_button(ui, "", selected, icon, end);
+    super::selected(&response, egui::Role::Button, true, selected, &name);
     response
 }
 
@@ -559,13 +576,14 @@ pub(crate) fn search_field_beside(
 /// them stand as many buttons of the caller's as `end` says, which it shows.
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
-    theme: &Theme,
-    (list, names): (&str, &[String]),
+    rest: &mut Rest<'_>,
+    (list, names): (&str, &[RefOption]),
     query: &mut String,
     sort: &mut dyn WireEnum,
     (show_new, any_collapsed): (bool, Option<bool>),
-    (extra, mut end): (usize, impl FnMut(&mut egui::Ui)),
+    (extra, mut end): (usize, impl FnMut(&mut egui::Ui, &mut Rest<'_>)),
 ) -> SearchRowOutcome {
+    let theme = rest.theme;
     let mut outcome = SearchRowOutcome::default();
     let trailing = usize::from(any_collapsed.is_some()) + usize::from(show_new) + extra;
     let buttons = super::bare_icon_width(ui) * trailing as f32;
@@ -629,20 +647,28 @@ pub(crate) fn search_row(
             focus_key,
             response.has_focus().then_some(response.id),
         );
-        if super::name_completion_menu(ui, &response, query, 0, names, NameKey::of, |_| true) {
+        if super::combo::name_completion_menu(
+            ui,
+            rest,
+            &response,
+            query,
+            (0, names),
+            sqyre_domain::NameKey::of,
+            |_| true,
+        ) {
             outcome.changed = true;
             response.request_focus();
         }
         if !under {
             search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
-            end(ui);
+            end(ui, rest);
         }
     });
     if under {
         crate::layout::centred_row(ui, |ui| {
             super::space_before_last(ui, trailing);
             search_buttons(ui, theme, list, show_new, any_collapsed, &mut outcome);
-            end(ui);
+            end(ui, rest);
         });
     }
     outcome

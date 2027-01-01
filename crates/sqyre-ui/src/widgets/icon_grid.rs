@@ -20,6 +20,15 @@ use crate::{Intent, Path, RefOption, TargetTint};
 /// variants in name order, or another's one image.
 pub type ItemVariants = Arc<[Arc<[u8]>]>;
 
+/// `images`, or `icon` when there are none.
+pub fn images_or_icon(images: ItemVariants, icon: Option<&Arc<[u8]>>) -> ItemVariants {
+    if images.is_empty() {
+        icon.into_iter().cloned().collect()
+    } else {
+        images
+    }
+}
+
 /// One item as a cell of an icon grid.
 #[derive(Clone, Debug)]
 pub struct TargetCell {
@@ -166,8 +175,127 @@ pub(crate) fn paint_cell_box(
     );
 }
 
-/// Paint one item cell over `response`'s rect: the variant whose
-/// turn it is, or the brand shield when no variant decodes.
+/// Every one of `images` that decodes as an item icon.
+pub(crate) fn decoded_item_icons<'a>(
+    ui: &egui::Ui,
+    textures: &mut TextureStore,
+    images: impl IntoIterator<Item = &'a Arc<[u8]>>,
+) -> Vec<egui::TextureHandle> {
+    images
+        .into_iter()
+        .filter_map(|bytes| textures.bytes(ui.ctx(), "item-icon", bytes))
+        .collect()
+}
+
+/// The first of `images` that decodes as an item icon.
+pub(crate) fn decoded_item_icon<'a>(
+    ui: &egui::Ui,
+    textures: &mut TextureStore,
+    images: impl IntoIterator<Item = &'a Arc<[u8]>>,
+) -> Option<egui::TextureHandle> {
+    decoded_item_icons(ui, textures, images).into_iter().next()
+}
+
+/// What stands for a program, item or icon variant with no saved image.
+#[derive(Clone, Copy)]
+pub(crate) enum ShownIcon {
+    Texture(egui::TextureId),
+    ProgramsGlyph,
+}
+
+/// The decoded image, or the Programs glyph for a program and the shield
+/// for anything else (`lists.md`).
+pub(crate) fn shown_icon<'a>(
+    ui: &egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    images: impl IntoIterator<Item = &'a Arc<[u8]>>,
+    saved_icon: Option<&[u8]>,
+    program: bool,
+) -> ShownIcon {
+    let decoded = decoded_item_icon(ui, textures, images).map(|tex| tex.id());
+    let decoded =
+        decoded.or_else(|| saved_icon.and_then(|bytes| textures.saved_icon(ui.ctx(), bytes)));
+    fallback_icon(ui, textures, theme, decoded, program)
+}
+
+/// `decoded`, or the Programs glyph / shield when there is none.
+pub(crate) fn fallback_icon(
+    ui: &egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    decoded: Option<egui::TextureId>,
+    program: bool,
+) -> ShownIcon {
+    match decoded {
+        Some(tex) => ShownIcon::Texture(tex),
+        None if program => ShownIcon::ProgramsGlyph,
+        None => {
+            ShownIcon::Texture(item_icon_or_shield(ui, textures, theme, std::iter::empty()).id())
+        }
+    }
+}
+
+/// Paint `shown` into `rect`.
+pub(crate) fn paint_shown_icon(ui: &egui::Ui, shown: ShownIcon, rect: egui::Rect) {
+    match shown {
+        ShownIcon::Texture(tex) => super::icon::paint_texture_icon(ui, tex, rect),
+        ShownIcon::ProgramsGlyph => super::icon::paint_programs_glyph(ui, rect),
+    }
+}
+
+/// `shown` as a row lead. `tex` holds the texture when `shown` is one.
+fn shown_lead<'a>(shown: ShownIcon, tex: &'a Option<egui::TextureId>) -> super::list::RowLead<'a> {
+    match shown {
+        ShownIcon::Texture(_) => super::list::RowLead::Textures(tex.as_slice()),
+        ShownIcon::ProgramsGlyph => super::list::RowLead::Painted(Box::new(|ui, rect| {
+            super::icon::paint_programs_glyph(ui, rect);
+        })),
+    }
+}
+
+/// The texture of `shown`, if it is one.
+fn shown_texture(shown: ShownIcon) -> Option<egui::TextureId> {
+    match shown {
+        ShownIcon::Texture(tex) => Some(tex),
+        ShownIcon::ProgramsGlyph => None,
+    }
+}
+
+/// `shown` held so a row can lead with it.
+pub(crate) struct ShownLead {
+    shown: ShownIcon,
+    tex: Option<egui::TextureId>,
+}
+
+impl ShownLead {
+    /// Hold `shown` for [`Self::lead`].
+    pub(crate) fn of(shown: ShownIcon) -> Self {
+        Self {
+            tex: shown_texture(shown),
+            shown,
+        }
+    }
+
+    /// `shown` as a row lead.
+    pub(crate) fn lead(&self) -> super::list::RowLead<'_> {
+        shown_lead(self.shown, &self.tex)
+    }
+}
+
+/// That icon, or the brand shield when none of `images` decodes.
+pub(crate) fn item_icon_or_shield<'a>(
+    ui: &egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    images: impl IntoIterator<Item = &'a Arc<[u8]>>,
+) -> egui::TextureHandle {
+    decoded_item_icon(ui, textures, images)
+        .unwrap_or_else(|| super::button::brand_texture(ui, textures, theme, false))
+}
+
+/// Paint one cell over `response`'s rect: the variant whose turn it is,
+/// the Programs glyph for a program with none, or the brand shield.
 pub(crate) fn paint_cell(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
@@ -175,6 +303,7 @@ pub(crate) fn paint_cell(
     response: &egui::Response,
     cell: &TargetCell,
     selected: bool,
+    program: bool,
 ) {
     let TargetCell {
         name,
@@ -201,14 +330,20 @@ pub(crate) fn paint_cell(
         0 => 0,
         count => variant_at(ui.input(|i| i.time), name, count),
     };
-    let shown = variants[start..]
-        .iter()
-        .chain(&variants[..start])
-        .find_map(|bytes| textures.bytes(ui.ctx(), "item-icon", bytes));
-    // An item with no icon shows the brand shield, never its name.
+    let shown = decoded_item_icon(
+        ui,
+        textures,
+        variants[start..].iter().chain(&variants[..start]),
+    );
+    // A program with no icon shows the Programs glyph; an item or variant
+    // shows the brand shield. Neither draws the name.
+    if shown.is_none() && program {
+        super::icon::paint_programs_glyph(ui, inner);
+        return;
+    }
     let tex = shown
         .clone()
-        .unwrap_or_else(|| super::button::brand_texture(ui, textures, theme, false));
+        .unwrap_or_else(|| item_icon_or_shield(ui, textures, theme, std::iter::empty()));
     let [w, h] = tex.resolution().map(|side| side as f32);
     let scale = super::image_view::fit_scale(w, h, inner.width(), inner.height());
     let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
@@ -217,6 +352,21 @@ pub(crate) fn paint_cell(
     if shown.is_some() {
         super::image_view::paint_border(&pen, textures, theme, edge, rect, image);
     }
+}
+
+/// The image tooltip of a display: `name` when the thing is `icon_only`
+/// and the place tip does not already show it, then the images.
+pub(crate) fn named_image_tip(
+    ui: &mut egui::Ui,
+    textures: &mut TextureStore,
+    theme: &Theme,
+    anchor: &egui::Response,
+    (icon_only, name): (bool, &str),
+    images: &[Arc<[u8]>],
+    kind: ImageKind,
+) {
+    let name = icon_only.then_some(name);
+    image_tip(ui, textures, theme, anchor, name, images, kind);
 }
 
 /// The tooltip of what has saved `images`: its `name`, when `anchor`
@@ -235,10 +385,7 @@ pub(crate) fn image_tip(
     if !anchor.hovered() {
         return;
     }
-    let images = images.iter();
-    let shown: Vec<egui::TextureHandle> = images
-        .filter_map(|bytes| textures.bytes(ui.ctx(), "item-icon", bytes))
-        .collect();
+    let shown = decoded_item_icons(ui, textures, images.iter());
     if name.is_none() && shown.is_empty() {
         return;
     }
@@ -315,7 +462,7 @@ pub(crate) fn menu_cells<'p>(
             let response = ui.interact(rect, id, egui::Sense::click());
             let (textures, theme) = (&mut *rest.textures, rest.theme);
             let is_selected = selected == Some(index);
-            paint_cell(ui, textures, theme, &response, &cell, is_selected);
+            paint_cell(ui, textures, theme, &response, &cell, is_selected, false);
             let (name, images) = (Some(cell.name.as_str()), &cell.variants);
             image_tip(ui, textures, theme, &response, name, images, image_kind);
             let outcome = super::list::with_row_menu(ui, theme, path, &response, &items);
@@ -349,9 +496,17 @@ pub(crate) fn option_grid<'o>(
             let cell = TargetCell {
                 name: option.label.clone(),
                 tint: TargetTint::None,
-                variants: option.images.clone(),
+                variants: option.shown_images(),
             };
-            paint_cell(ui, textures, theme, &response, &cell, selected(option));
+            paint_cell(
+                ui,
+                textures,
+                theme,
+                &response,
+                &cell,
+                selected(option),
+                option.program,
+            );
             image_tip(
                 ui,
                 textures,
@@ -449,7 +604,7 @@ fn group_contents(
                     egui::Sense::hover()
                 };
                 let (_, response) = ui.allocate_exact_size(egui::Vec2::splat(side), sense);
-                paint_cell(ui, textures, theme, &response, cell, false);
+                paint_cell(ui, textures, theme, &response, cell, false, false);
                 if picked.is_some() {
                     let (name, icon) = (Some(cell.name.as_str()), ImageKind::Icon);
                     image_tip(ui, textures, theme, &response, name, &cell.variants, icon);
@@ -554,7 +709,15 @@ mod tests {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let size = egui::Vec2::splat(Size::GridCell.points());
             let (_, response) = ui.allocate_exact_size(size, egui::Sense::hover());
-            paint_cell(ui, &mut textures, &Theme::brand(), &response, &cell, false);
+            paint_cell(
+                ui,
+                &mut textures,
+                &Theme::brand(),
+                &response,
+                &cell,
+                false,
+                false,
+            );
             shield = Some(
                 super::super::button::brand_texture(ui, &mut textures, &Theme::brand(), false).id(),
             );

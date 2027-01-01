@@ -4,7 +4,7 @@
 mod tests;
 
 use sqyre_domain::{Action, EntityKind};
-use sqyre_ui::{Command, Making, NewEntity, Path, Segment, TitlePart};
+use sqyre_ui::{Command, ItemVariants, Making, NewEntity, Path, Segment, TitlePart};
 
 use crate::data::entities;
 use crate::macros;
@@ -156,24 +156,82 @@ impl SqyreApp {
             PageKind::Settings => None,
         };
         if let Some((kind, name)) = broken {
+            let icon_only = kind.icon_only();
             return vec![TitlePart {
                 id: None,
                 label: title::label(kind, name),
                 name: name.to_string(),
                 editable: false,
+                icon_only,
+                images: ItemVariants::default(),
+                program: kind == EntityKind::Program,
             }];
         }
         let titled = self.titled().into_iter();
         titled
             .filter_map(|of| {
                 let name = of.name(library)?;
+                let (icon_only, images) = self.title_icon(of);
                 Some(TitlePart {
                     id: Some(of),
                     label: title::label(of.kind(), &name),
                     name,
                     editable: self.command_enabled(&of.path(), Command::Rename),
+                    icon_only,
+                    images,
+                    program: of.kind() == EntityKind::Program,
                 })
             })
             .collect()
+    }
+
+    /// Whether the title shows `of` as its icon, and those images.
+    fn title_icon(&self, of: title::TitleOf) -> (bool, ItemVariants) {
+        if !of.kind().icon_only() {
+            return (false, ItemVariants::default());
+        }
+        let library = self.core.library.handle.library();
+        let images = match of {
+            title::TitleOf::Macro(_) => ItemVariants::default(),
+            title::TitleOf::Data(crate::data::entities::DataTarget::Program(id)) => {
+                let Some((name, _)) = library.programs().by_id(id) else {
+                    return (true, ItemVariants::default());
+                };
+                crate::catalog::program_icon_option(name.as_str(), &self.core.library.program_icons)
+                    .images
+            }
+            title::TitleOf::Data(crate::data::entities::DataTarget::Entity(program, entity)) => {
+                let crate::view::data::DataSelection::Item(id) = entity else {
+                    return (true, ItemVariants::default());
+                };
+                let Some((program_name, _)) = library.programs().by_id(program) else {
+                    return (
+                        true,
+                        self.core
+                            .library
+                            .images
+                            .get(&Segment::Item(id))
+                            .cloned()
+                            .unwrap_or_default(),
+                    );
+                };
+                crate::catalog::item_shown(
+                    library,
+                    &self.core.library.images,
+                    &self.core.library.program_icons,
+                    program_name,
+                    id,
+                )
+                .1
+            }
+            title::TitleOf::Data(crate::data::entities::DataTarget::Variant(_, _, variant)) => self
+                .core
+                .library
+                .images
+                .get(&Segment::Variant(variant))
+                .cloned()
+                .unwrap_or_default(),
+        };
+        (true, images)
     }
 }

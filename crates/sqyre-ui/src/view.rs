@@ -93,7 +93,7 @@ pub enum PanelOpening {
 /// One pickable reference: its label and its wire text, and the
 /// saved icon of the item it names, or else of the program it names
 /// or reaches into, when the app stamped one (pickers paint it
-/// beside the label).
+/// beside the label, or in its place when `icon_only`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RefOption {
     pub label: String,
@@ -105,6 +105,10 @@ pub struct RefOption {
     pub image_kind: crate::ImageKind,
     /// The point or search area it names, which its tooltip pictures.
     pub place: Option<crate::PlaceRef>,
+    /// Show only the icon; the name is the accessible name and the tooltip.
+    pub icon_only: bool,
+    /// A program: with no saved icon it shows the Programs glyph, not the shield.
+    pub program: bool,
 }
 
 impl RefOption {
@@ -116,7 +120,14 @@ impl RefOption {
             images: Default::default(),
             image_kind: Default::default(),
             place: None,
+            icon_only: false,
+            program: false,
         }
+    }
+
+    /// Those of `names`, each its own wire text, for a search to suggest.
+    pub fn named(names: &[String]) -> Vec<Self> {
+        names.iter().map(|name| Self::new(name, name)).collect()
     }
 
     /// This option's saved icon is `icon`.
@@ -141,6 +152,24 @@ impl RefOption {
     pub fn with_image_kind(mut self, kind: crate::ImageKind) -> Self {
         self.image_kind = kind;
         self
+    }
+
+    /// Show this option as its icon alone (`lists.md`).
+    pub fn with_icon_only(mut self) -> Self {
+        self.icon_only = true;
+        self
+    }
+
+    /// This option is a program (`lists.md`).
+    pub fn with_program(mut self) -> Self {
+        self.program = true;
+        self
+    }
+
+    /// The images that stand for this option: its own, or its saved icon
+    /// when it has none (`lists.md`).
+    pub fn shown_images(&self) -> crate::ItemVariants {
+        crate::images_or_icon(self.images.clone(), self.saved_icon.as_ref())
     }
 }
 
@@ -1307,7 +1336,15 @@ impl<'a> ShowCx<'a> {
         let path = self.path.child(Segment::Field("title"));
         let from = self.ui.cursor().left();
         let to = crate::window_frame::window_buttons(self.ui, self.theme);
-        widgets::title::title(self.ui, self.theme, &path, from..=to, parts, rename)
+        widgets::title::title(
+            self.ui,
+            self.theme,
+            self.textures,
+            &path,
+            from..=to,
+            parts,
+            rename,
+        )
     }
 
     /// The one record button (`layout.md`): a filled red circle.
@@ -1651,7 +1688,7 @@ impl<'a> ShowCx<'a> {
     pub fn search_row(
         &mut self,
         list: &str,
-        names: &[String],
+        names: &[RefOption],
         new: Option<Command>,
         query: &mut String,
         sort: &mut dyn sqyre_domain::WireEnum,
@@ -1665,7 +1702,7 @@ impl<'a> ShowCx<'a> {
     /// list's: how many, and what shows them.
     pub fn search_row_ending(
         &mut self,
-        (list, names): (&str, &[String]),
+        (list, names): (&str, &[RefOption]),
         new: Option<Command>,
         query: &mut String,
         sort: &mut dyn sqyre_domain::WireEnum,
@@ -1674,15 +1711,14 @@ impl<'a> ShowCx<'a> {
     ) -> SearchOutcome {
         let path = self.path.clone();
         let (ui, mut rest) = self.split();
-        let theme = rest.theme;
         let outcome = widgets::list::search_row(
             ui,
-            theme,
+            &mut rest,
             (list, names),
             query,
             sort,
             (new.is_some(), any_collapsed),
-            (buttons, |ui: &mut egui::Ui| {
+            (buttons, |ui: &mut egui::Ui, rest: &mut Rest<'_>| {
                 end(&mut rest.at(ui, path.clone()));
             }),
         );
@@ -1717,9 +1753,10 @@ impl<'a> ShowCx<'a> {
         self.picture_row(path, label, selected, kind, picture, None)
     }
 
-    /// The [`Self::menu_row`] of a program: led by its saved `icon`
-    /// (`lists.md`), when it has one that decodes, and followed by the
-    /// `count` of what it holds, if that is given.
+    /// The [`Self::menu_row`] of a program: only its saved `icon`
+    /// (`lists.md`), or the Programs glyph when it has none, and the
+    /// `count` of what it holds, if that is given. The name is the
+    /// accessible name and the tooltip.
     pub fn program_row(
         &mut self,
         path: &Path,
@@ -1747,6 +1784,7 @@ impl<'a> ShowCx<'a> {
         picture: RowPicture<'_>,
         count: Option<usize>,
     ) -> RowOutcome {
+        let icon_only = kind.icon_only();
         let items = widgets::list::row_menu_items(kind);
         let theme = self.theme;
         let (ui, mut rest) = self.split();
@@ -1759,19 +1797,60 @@ impl<'a> ShowCx<'a> {
                 .place
                 .and_then(|place| widgets::place_tip::PlaceIcon::of(rest.cx, place)),
         };
-        let lead = match (&tex, &place_icon) {
-            (Some(_), _) => Some(widgets::list::RowLead::Textures(tex.as_slice())),
-            (None, Some(icon)) => Some(widgets::list::RowLead::Painted(Box::new(
+        let shown = icon_only.then(|| match picture.icon {
+            Some(IconView::Rgba(_)) => widgets::icon_grid::fallback_icon(
+                ui,
+                rest.textures,
+                theme,
+                tex,
+                kind == EntityKind::Program,
+            ),
+            Some(IconView::Bytes(bytes)) => widgets::icon_grid::shown_icon(
+                ui,
+                rest.textures,
+                theme,
+                picture.images.iter(),
+                Some(bytes),
+                kind == EntityKind::Program,
+            ),
+            None => widgets::icon_grid::shown_icon(
+                ui,
+                rest.textures,
+                theme,
+                picture.images.iter(),
+                None,
+                kind == EntityKind::Program,
+            ),
+        });
+        let held = shown.map(widgets::icon_grid::ShownLead::of);
+        let lead = match (&tex, &place_icon, &held) {
+            (Some(_), _, _) if !icon_only => Some(widgets::list::RowLead::Textures(tex.as_slice())),
+            (_, Some(icon), _) => Some(widgets::list::RowLead::Painted(Box::new(
                 |ui: &egui::Ui, rect: egui::Rect| icon.paint(ui, &mut rest, rect),
             ))),
-            (None, None) => None,
+            (_, _, Some(held)) => Some(held.lead()),
+            _ => tex
+                .is_some()
+                .then_some(widgets::list::RowLead::Textures(tex.as_slice())),
         };
         let count = count.map(|count| widgets::count::CountBubble::new(ui, theme, count));
-        let row = widgets::list::list_row_icon_response(ui, label, selected, lead, count);
+        let row = if icon_only {
+            widgets::list::list_row_icon_only(ui, label, selected, lead, count)
+        } else {
+            widgets::list::list_row_icon_response(ui, label, selected, lead, count)
+        };
         if !widgets::place_tip::picture_tip(ui, &mut rest, &row, picture.place) {
             let of = crate::ImageKind::of(kind);
             let images = picture.images;
-            widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images, of);
+            widgets::icon_grid::named_image_tip(
+                ui,
+                rest.textures,
+                rest.theme,
+                &row,
+                (icon_only, label),
+                images,
+                of,
+            );
         }
         let outcome = widgets::list::with_row_menu(ui, rest.theme, path, &row, &items);
         if let Some(command) = outcome.command {
@@ -2677,6 +2756,8 @@ pub struct PaletteRowView {
     pub saved_icon: Option<std::sync::Arc<[u8]>>,
     /// The point or search area it jumps to, which its tooltip pictures.
     pub place: Option<crate::PlaceRef>,
+    /// Show only the icon; the name is the accessible name and the tooltip.
+    pub icon_only: bool,
 }
 
 /// What the palette did this frame.

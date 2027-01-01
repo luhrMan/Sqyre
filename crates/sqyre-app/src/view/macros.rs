@@ -5,8 +5,8 @@ use sqyre_domain::{kind, Action, EntityId, EntityKind, ListSort, MacroMeta, TagN
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, ButtonKind, Command, DescribedOption, GroupSwitch, GroupedListRow,
-    GroupedMenu, Intent, Path, ProblemMark, RowRename, RowRenameEvent, Segment, ShowCx, SideView,
-    Strip, TreeCommands, TreeNode, TreeRow, View,
+    GroupedMenu, Intent, Path, ProblemMark, RefOption, RowRename, RowRenameEvent, Segment, ShowCx,
+    SideView, Strip, TreeCommands, TreeNode, TreeRow, View,
 };
 
 use crate::name_edit::NameEdit;
@@ -294,8 +294,9 @@ impl View for MacroListView<'_> {
             .iter()
             .any(|row| matches!(row, MacroListRow::Group { .. }));
         let (templates, templates_open) = (self.templates, &mut *self.templates_open);
+        let names = RefOption::named(self.names);
         let outcome = cx.search_row_ending(
-            ("macros", self.names),
+            ("macros", &names),
             Some(Command::New),
             self.query,
             self.sort,

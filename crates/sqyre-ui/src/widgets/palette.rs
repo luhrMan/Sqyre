@@ -50,7 +50,7 @@ pub(crate) fn palette_rows(
         let show = |ui: &mut egui::Ui| {
             // A jump leads with its item's or program's saved icon
             // when it has one, in place of the entry's glyph
-            // (shell.md).
+            // (shell.md). A program or item jump is that icon alone.
             let tex = row
                 .saved_icon
                 .as_deref()
@@ -68,7 +68,14 @@ pub(crate) fn palette_rows(
                     );
                 }
             }
-            let shown = ui.selectable_label(index == selected, label);
+            let shown = if row.icon_only {
+                let shown = ui.selectable_label(index == selected, "");
+                crate::widgets::labeled(&shown, egui::Role::Button, true, &row.label);
+                crate::surface::tip(ui, &shown, &row.label);
+                shown
+            } else {
+                ui.selectable_label(index == selected, label)
+            };
             super::place_tip::place_tip(ui, rest, &shown, row.place.as_ref());
             if shown.clicked() {
                 picked = Some(index);
