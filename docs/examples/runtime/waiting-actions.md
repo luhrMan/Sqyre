@@ -27,7 +27,7 @@ A run can pause until time passes, until a continue chord, or until the user ans
 ### Prompt
 
 - Prompt is its own action in the Wait category. It opens one dialog in the main window with a section per question: a text field, or a button that shows the answer and opens the searchable picker of its kind ([lists.md](../ui/lists.md)), as a field of a form does.
-- A search area's cell grid ([data-editor-forms.md](../ui/data-editor-forms.md#search-area-cells)) stands under its button once an area is picked. Picking the same area again keeps the cells. The picker of items stays open for several, and those picked show as icons under its button; clicking one drops it.
+- A search area's cell grid ([data-editor-forms.md](../ui/data-editor-forms.md#search-area-cells)) stands under its button once an area is picked. Picking the same area again keeps the cells. The picker of items stays open for several, and those picked show as icons under its button, and the menu of one (right-click or Shift+F10) removes it, as in a form.
 - A picker open over the dialog has the keys: Enter picks and confirms nothing, and Esc or a click outside closes the picker alone. Questions with the same words each have their own.
 - When a run reaches a Prompt, Sqyre's window comes to the front, whether it was hidden in the tray, minimized or behind another.
 - After Confirm, the window that was in front when the Prompt was reached comes back, and the next action waits until it is there, as after a Focus Window ([window-focus.md](window-focus.md)). One that cannot come back (closed, or the desktop refuses) is logged and the run goes on. Cancel brings nothing back.

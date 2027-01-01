@@ -455,10 +455,12 @@ fn prompt_pickers_answer_every_kind() {
     assert!(still_asked(&harness), "Enter picked and confirmed nothing");
     press(&mut harness, TestKey::Escape);
 
-    // Those picked show in the dialog, and a click drops one.
+    // Those picked show in the dialog, and one's menu removes it.
     harness.audit_shot("run-prompt-answered");
     assert!(harness.has_label("Sword") && harness.has_label("Gem"));
-    harness.click_label_after_steps("Sword", 2);
+    harness.secondary_click_label("Sword");
+    harness.run_steps(2);
+    harness.click_label_after_steps("Remove", 2);
     harness.run_steps(3);
     assert_eq!(drafts(&harness)[2], "Game~Gem");
     assert!(!harness.has_label("Sword"), "it left the dialog");

@@ -200,7 +200,7 @@ pub(crate) fn filter_pills(
     value: &mut Vec<sqyre_domain::TagFilter>,
 ) -> bool {
     use super::icon::glyph;
-    use super::list::{menu_pick, row_menu_open, MenuItem};
+    use super::list::{row_menu, MenuItem};
     use super::ButtonKind;
     let mut picked = None;
     for (index, filter) in value.iter().enumerate() {
@@ -221,19 +221,12 @@ pub(crate) fn filter_pills(
         if pill.clicked() {
             picked = Some((index, FilterPick::Flip));
         }
-        let (open, anchor) =
-            row_menu_open(ui, pill.rect, pill.secondary_clicked(), pill.has_focus());
         let items = [
             MenuItem::new(Ok(FilterPick::Flip), flips, icon, ButtonKind::Neutral),
-            MenuItem::new(
-                Ok(FilterPick::Remove),
-                "Remove",
-                glyph::TRASH,
-                ButtonKind::Danger,
-            ),
+            MenuItem::remove(FilterPick::Remove),
         ];
         let id = ui.make_persistent_id(("tag-filter", tag));
-        if let Some(pick) = menu_pick(ui, theme, id, anchor, open, items.chunks(1)) {
+        if let Some(pick) = row_menu(ui, theme, id, &pill, pill.has_focus(), &items) {
             picked = Some((index, pick));
         }
     }

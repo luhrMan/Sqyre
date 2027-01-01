@@ -621,6 +621,11 @@ impl<P> MenuItem<P> {
             kind,
         }
     }
+
+    /// The entry that takes what a field holds out of it.
+    pub(crate) fn remove(pick: P) -> Self {
+        Self::new(Ok(pick), "Remove", glyph::TRASH, ButtonKind::Danger)
+    }
 }
 
 /// The row-menu entries `kind` allows, in menu order: `New` lives
@@ -695,7 +700,8 @@ pub(crate) fn with_row_menu(
     response: &egui::Response,
     items: &[MenuItem],
 ) -> RowOutcome {
-    let picked = row_menu(ui, theme, path, response, response.has_focus(), items);
+    let id = ui.make_persistent_id(path);
+    let picked = row_menu(ui, theme, id, response, response.has_focus(), items);
     RowOutcome::of(
         response,
         picked.or_else(|| rename_on_double_click(response, items)),
@@ -710,18 +716,17 @@ fn rename_on_double_click(response: &egui::Response, items: &[MenuItem]) -> Opti
     (response.double_clicked() && can).then_some(Command::Rename)
 }
 
-/// The menu of the row at `path`, opened as [`row_menu_open`] says:
-/// the picked command, if any.
-fn row_menu(
+/// The menu of `row`, its state under `id`, opened as [`row_menu_open`]
+/// says: what was picked, if anything.
+pub(crate) fn row_menu<P: Copy>(
     ui: &mut egui::Ui,
     theme: &Theme,
-    path: &Path,
+    id: egui::Id,
     row: &egui::Response,
     keyed_focus: bool,
-    items: &[MenuItem],
-) -> Option<Command> {
+    items: &[MenuItem<P>],
+) -> Option<P> {
     let (open_now, anchor) = row_menu_open(ui, row.rect, row.secondary_clicked(), keyed_focus);
-    let id = ui.make_persistent_id(path);
     menu_pick(ui, theme, id, anchor, open_now, items.chunks(1))
 }
 
@@ -1023,7 +1028,8 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         if let Some(menu) = &row.menu {
             let keyed_focus = response.has_focus() || tree_focused;
             let items = row_menu_items(menu.kind);
-            let picked = row_menu(ui, self.theme, &menu.path, &response, keyed_focus, &items);
+            let id = ui.make_persistent_id(&menu.path);
+            let picked = row_menu(ui, self.theme, id, &response, keyed_focus, &items);
             if let Some(command) = picked.or_else(|| rename_on_double_click(&response, &items)) {
                 *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
             }

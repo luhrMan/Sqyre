@@ -1547,8 +1547,8 @@ fn item_picker(
     true
 }
 
-/// The items of `value` as icons, in the `groups` the app made of them. A
-/// click on one of its own drops it (`fields.md`). Returns whether one was.
+/// The items of `value` as icons, in the `groups` the app made of them. The
+/// menu of one of its own removes it (`fields.md`). Returns whether one did.
 fn held_items(
     cx: &mut ShowCx<'_>,
     groups: &[crate::TargetGroup],
@@ -1558,7 +1558,7 @@ fn held_items(
     let (ui, rest) = cx.split();
     let mut changed = false;
     for group in groups {
-        let clicked = widgets::icon_grid::target_group(
+        let removed = widgets::icon_grid::target_group(
             ui,
             rest.textures,
             rest.theme,
@@ -1566,7 +1566,7 @@ fn held_items(
             &known,
             Some(value),
         );
-        if let Some(item) = clicked {
+        if let Some(item) = removed {
             value.retain(|held| *held != item);
             changed = true;
         }

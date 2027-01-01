@@ -372,8 +372,8 @@ pub(crate) fn option_grid<'o>(
 
 /// One group: its tinted title and count, its cells, then a chip for
 /// each of its others; a tag's in a card of its tint. In a form, `picked`
-/// are the field's own items: the one clicked is returned. A tooltip has
-/// none, and smaller cells.
+/// are the field's own items: the one whose menu removes it is returned. A
+/// tooltip has none, and smaller cells.
 pub(crate) fn target_group(
     ui: &mut egui::Ui,
     textures: &mut TextureStore,
@@ -382,15 +382,31 @@ pub(crate) fn target_group(
     known: &sqyre_domain::KnownVariableNames,
     picked: Option<&[ItemRef]>,
 ) -> Option<ItemRef> {
-    let mut clicked = None;
+    let mut removed = None;
     let mut contents = |ui: &mut egui::Ui| {
-        clicked = group_contents(ui, textures, theme, group, known, picked);
+        removed = group_contents(ui, textures, theme, group, known, picked);
     };
     match group.tint.colors(theme) {
         Some(tint) => super::card::tinted_card(ui, tint.wash, tint.line, contents),
         None => contents(ui),
     }
-    clicked
+    removed
+}
+
+/// The menu of `held`, the `target` a field holds as `group` shows it:
+/// whether its Remove was picked (`fields.md`).
+fn remove_menu(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    group: &TargetGroup,
+    target: &ItemRef,
+    held: &egui::Response,
+) -> bool {
+    // An item can stand in several groups at once.
+    let place = (group.tint.sign(), &group.title, target.to_wire());
+    let id = ui.make_persistent_id(("held-item", place));
+    let items = [super::list::MenuItem::remove(())];
+    super::list::row_menu(ui, theme, id, held, held.has_focus(), &items).is_some()
 }
 
 fn group_contents(
@@ -401,7 +417,7 @@ fn group_contents(
     known: &sqyre_domain::KnownVariableNames,
     picked: Option<&[ItemRef]>,
 ) -> Option<ItemRef> {
-    let mut clicked = None;
+    let mut removed = None;
     let total = group.cells.len();
     let count = total + group.others.len();
     let title = egui::RichText::new(format!("{}{} ({count})", group.tint.sign(), group.title));
@@ -432,8 +448,8 @@ fn group_contents(
                     let (name, icon) = (Some(cell.name.as_str()), ImageKind::Icon);
                     image_tip(ui, textures, theme, &response, name, &cell.variants, icon);
                 }
-                if response.clicked() {
-                    clicked = Some(target.clone());
+                if own && remove_menu(ui, theme, group, target, &response) {
+                    removed = Some(target.clone());
                 }
             }
         });
@@ -455,13 +471,16 @@ fn group_contents(
                 let fill = super::pill::chip_fill(theme, known);
                 if picked.is_none() {
                     super::pill::Pill::new(text, fill).show(ui, theme);
-                } else if super::pill::pressable_pill(ui, theme, text, fill, &wire).clicked() {
-                    clicked = Some(target.clone());
+                    continue;
+                }
+                let chip = super::pill::pressable_pill(ui, theme, text, fill, &wire);
+                if remove_menu(ui, theme, group, target, &chip) {
+                    removed = Some(target.clone());
                 }
             }
         });
     }
-    clicked
+    removed
 }
 
 #[cfg(test)]

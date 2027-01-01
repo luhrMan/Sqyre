@@ -182,7 +182,7 @@ fn the_items_picker_offers_the_known_variables() {
 }
 
 /// What Sqyre sets while a macro runs is not in an items field's picker;
-/// held, it is a chip that a click drops (`fields.md`).
+/// held, it is a chip that its menu removes (`fields.md`).
 #[test]
 fn the_items_picker_leaves_out_what_sqyre_sets() {
     let (mut app, _dir, macro_id, action_id) = app_with_macro();
@@ -198,12 +198,14 @@ fn the_items_picker_leaves_out_what_sqyre_sets() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     crate::test_support::show_right(&mut harness);
-    harness.click_label("{Cols}");
+    harness.secondary_click_label("{Cols}");
+    harness.run_steps(2);
+    harness.click_label("Remove");
     harness.run_steps(2);
     let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
         panic!("expected Image Search");
     };
-    assert!(search.targets.is_empty(), "the chip dropped it");
+    assert!(search.targets.is_empty(), "its menu removed it");
     let offered = |harness: &sqyre_ui::test::Harness<_>| {
         ["{foundX}", "{Cols}", "{gold}", "{monitor1Width}"].map(|name| harness.has_label(name))
     };
@@ -216,10 +218,10 @@ fn the_items_picker_leaves_out_what_sqyre_sets() {
 }
 
 /// An Image Search's form shows its items only as icons, and what has no
-/// item as a chip; a click drops either, and an item a tag brings in stays
+/// item as a chip; a click on either leaves it, and its menu removes it
 /// (`fields.md`).
 #[test]
-fn a_click_on_a_target_drops_it_and_a_variable_is_a_chip() {
+fn a_targets_menu_removes_it_and_a_click_does_not() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     commit_item(&mut app, game, "Bag");
@@ -236,16 +238,23 @@ fn a_click_on_a_target_drops_it_and_a_variable_is_a_chip() {
     app.sync_fields();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    let held = |harness: &sqyre_ui::test::Harness<_>| -> Vec<String> {
+        let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
+            panic!("expected Image Search");
+        };
+        search.targets.iter().map(ItemRef::to_wire).collect()
+    };
     let mut left = vec!["Game~Bag", "{loot}", "Game~Gone"];
     for target in ["Bag", "{loot}", "Game~Gone"] {
         harness.click_label(target);
         harness.run_steps(2);
+        assert_eq!(held(&harness), left, "after a click on {target}");
+        harness.secondary_click_label(target);
+        harness.run_steps(2);
+        harness.click_label("Remove");
+        harness.run_steps(2);
         left.remove(0);
-        let ActionKind::ImageSearch(search) = &form_action(harness.state_mut()).kind else {
-            panic!("expected Image Search");
-        };
-        let wires: Vec<_> = search.targets.iter().map(ItemRef::to_wire).collect();
-        assert_eq!(wires, left, "after a click on {target}");
+        assert_eq!(held(&harness), left, "after Remove on {target}");
     }
 }
 
