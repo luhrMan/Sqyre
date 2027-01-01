@@ -464,7 +464,7 @@ impl Rows {
         let mark = super::problem_mark::problem_mark_width(ui, row.mark(open));
         let text = if row.pills.is_empty() {
             let count = row.count.map_or(0.0, |count| {
-                super::count::CountBubble::new(ui, theme, count).size().x + gap
+                super::count::CountBubble::new(ui, theme, count).size().x
             });
             super::names::widest(ui, LABEL_STYLE, [row.label.as_str()]) + gap + count
         } else {
@@ -539,7 +539,7 @@ impl Rows {
                         count.map(|count| super::count::CountBubble::new(ui, theme, count));
                     let mut room = ui.available_width() - mark_w - grip_w;
                     if let Some(bubble) = &bubble {
-                        room -= bubble.size().x + ui.spacing().item_spacing.x;
+                        room -= bubble.size().x;
                     }
                     let look = |mut name: egui::RichText| {
                         if disabled {
@@ -557,7 +557,7 @@ impl Rows {
                     if let Some(bubble) = bubble {
                         let name = bubble.name(&label);
                         super::labeled(&response, egui::Role::Label, true, &name);
-                        bubble.show(ui);
+                        bubble.on_name(ui, &response);
                     }
                 } else {
                     let mut pills_rect = egui::Rect::NOTHING;
@@ -820,8 +820,9 @@ pub(crate) struct ShellRow<Id> {
     /// level (an action's Else): it is hidden while that one is closed,
     /// and that one's guide runs down to it.
     pub continues: bool,
-    /// Dirs only: the colour its guide is drawn in (`lists.md`).
-    pub guide: Color,
+    /// Dirs only: the colour its guide is drawn in (`lists.md`); none for
+    /// a list that shows its nesting by the indent alone.
+    pub guide: Option<Color>,
 }
 
 impl<Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static> ShellRow<Id> {
@@ -970,6 +971,21 @@ where
                 state.set_one_selected(target.clone());
                 outcome.selected = vec![target.clone()];
                 reveal = Some(target);
+            }
+        }
+    }
+    // ← and → close and open the one selected row, and go nowhere else
+    // (`lists.md`): the view's own would move the selection. A row that has
+    // the keyboard itself takes them where it is painted.
+    if ui.memory(|m| m.has_focus(id)) {
+        if let Some(open) = super::list::take_open_key(ui) {
+            let only = main.filter(|_| selected.len() == 1);
+            let row = only.and_then(|id| by_id.get(id)).map(|&index| &rows[index]);
+            if let Some(row) = row.filter(|row| row.is_dir && row.is_open(&state) != open) {
+                state.set_openness(row.id.clone(), open);
+                outcome.toggled.push(row.id.clone());
+                // The caller has laid this frame's rows out as they were.
+                ui.ctx().request_repaint();
             }
         }
     }
@@ -1179,7 +1195,8 @@ fn indent() -> Points {
 struct Guide {
     line: usize,
     level: usize,
-    color: Color,
+    /// None where it is not drawn.
+    color: Option<Color>,
     /// The selected row is directly inside, or continues it.
     selected: bool,
     /// The line of the row that goes on from this one, at its level.
@@ -1241,6 +1258,9 @@ fn paint_guides(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]
         |level: usize| origin.x + ui.spacing().item_spacing.x + (indent() * level as f32).get();
     let middle = |line: usize| origin.y + (line as f32 + 0.5) * stride;
     for guide in guides {
+        let Some(hue) = guide.color else {
+            continue;
+        };
         let x = left(guide.level) + arrow / 2.0;
         let top = middle(guide.line) + arrow / 2.0;
         let bottom = match (guide.continued, guide.branches.last()) {
@@ -1252,9 +1272,9 @@ fn paint_guides(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]
             continue;
         }
         let (width, color) = if guide.selected {
-            (Line::Focus, guide.color.guide_selected())
+            (Line::Focus, hue.guide_selected())
         } else {
-            (Line::Mark, guide.color.guide())
+            (Line::Mark, hue.guide())
         };
         let stroke = pen.stroke(Points::from(width), to_egui_color(color));
         pen.segment([egui::pos2(x, top), egui::pos2(x, bottom)], stroke);
@@ -1452,12 +1472,12 @@ pub(crate) fn tree_view(
             open: row.is_root().then_some(true),
             hidden: row.is_root(),
             continues: row.continues(),
-            guide: action_fill(
+            guide: Some(action_fill(
                 by_node
                     .get(&TreeNode::Action(row.node.owner()))
                     .and_then(|&owner| rows[owner].category),
                 palette,
-            ),
+            )),
         })
         .collect();
     let mut state =
@@ -1729,14 +1749,14 @@ mod tests {
             open,
             hidden: id == "root",
             continues: id == "else",
-            guide,
+            guide: Some(guide),
         }
     }
 
     /// `nested`, its search with an Else that holds a click.
     fn nested_with_else(search_open: bool) -> Vec<ShellRow<&'static str>> {
         let mut rows = nested(search_open);
-        let guide = rows[2].guide;
+        let guide = rows[2].guide.expect("the search has one");
         let added = [
             shell_row("else", 2, Some(true), guide),
             shell_row("click", 3, None, guide),

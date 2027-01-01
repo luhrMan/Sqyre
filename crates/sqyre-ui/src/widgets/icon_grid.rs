@@ -429,7 +429,7 @@ fn group_contents(
         });
         let bubble = super::count::CountBubble::new(ui, theme, count);
         super::labeled(&response, egui::Role::Label, true, &bubble.name(&title));
-        bubble.show(ui);
+        bubble.on_name(ui, &response);
     });
     // A tooltip has its own width and cannot scroll; a form has both.
     let (width, rows, side) = match picked {

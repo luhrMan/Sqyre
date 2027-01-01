@@ -1718,6 +1718,42 @@ fn the_arrows_step_onto_an_else_and_past_it() {
     }
 }
 
+/// ← closes and → opens the selected action or Else, and the selection
+/// stays (`lists.md`).
+#[test]
+fn left_and_right_close_and_open_the_selected_row() {
+    use sqyre_ui::test::TestKey::{ArrowDown, ArrowLeft, ArrowRight, ArrowUp};
+    let (app, _dir, [find, wait, _]) = app_with_an_else();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
+    harness.pointer_click_largest_label_containing("Else (1)");
+    harness.run_steps(6);
+    let (action, on_else) = (TreeNode::Action(find), TreeNode::Else(find));
+    let inside = TreeNode::Action(wait);
+    // Each action's row has a grip: Find, the Wait in its Else, and B.
+    for (key, node, actions, has_else) in [
+        (ArrowLeft, on_else, 2, true),
+        (ArrowLeft, on_else, 2, true),
+        (ArrowRight, on_else, 3, true),
+        (ArrowRight, on_else, 3, true),
+        (ArrowDown, inside, 3, true),
+        (ArrowLeft, inside, 3, true),
+        (ArrowRight, inside, 3, true),
+        (ArrowUp, on_else, 3, true),
+        (ArrowUp, action, 3, true),
+        (ArrowLeft, action, 2, false),
+        (ArrowLeft, action, 2, false),
+        (ArrowRight, action, 3, true),
+    ] {
+        harness.press_test_key(key);
+        harness.run_steps(4);
+        assert_eq!(harness.state().macros.actions.selection(), [node]);
+        assert_eq!(harness.label_rects("Drag to move").len(), actions);
+        assert_eq!(!harness.rects_containing("Else (1)").is_empty(), has_else);
+    }
+}
+
 /// New actions go into a selected Else, and no key takes or moves its
 /// action (`action-tree.md`).
 #[test]
