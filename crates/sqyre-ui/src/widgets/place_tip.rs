@@ -10,6 +10,7 @@ use super::coord::{
 };
 use super::drawn::Points;
 use super::image_view::{allocate_fitted, paint_hover_texture, saved_image_row, ImageKind};
+use crate::intent::Intent;
 use crate::view::{FrameCx, Rest};
 
 /// A place on a monitor, for the picture in the tooltip of what names it
@@ -272,9 +273,24 @@ impl PlacePictures {
     }
 }
 
-/// The tooltip of what names `place`, a widget or a row of them: its
-/// picture. Whether there is one.
+/// What names `place`, a widget or a row of them, is under the pointer:
+/// the place is marked on the desktop and its tooltip pictures it. Whether
+/// there is a picture.
 pub(crate) fn place_tip(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    anchor: &egui::Response,
+    place: Option<&PlaceRef>,
+) -> bool {
+    if let Some(place) = place.filter(|_| anchor.container_contains_pointer()) {
+        rest.intents.push(Intent::Preview(place.clone()));
+    }
+    picture_tip(ui, rest, anchor, place)
+}
+
+/// The tooltip of [`place_tip`] alone, for what the app marks itself: a
+/// list row's entity, where its open form has it.
+pub(crate) fn picture_tip(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     anchor: &egui::Response,

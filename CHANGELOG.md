@@ -25,12 +25,14 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Each overlay button in the list shows a small picture of the button as it looks on screen.
 - Each point and search area in the list shows a small picture of its screen with the place marked.
 - Each tab shows in a small bubble how much the selected program has on it.
+- Pointing at an overlay button or an atlas in the list marks it on your screen, an atlas by all its points and search areas.
 - An item's form shows its icons once, in their grid, without a larger copy of the selected one.
 - Item icons no longer have a checkered background, which hid small ones.
 
 ### Settings
 
 - Searching the settings no longer opens the right panel and pulls the list away while you type.
+- Preview desktop outline is on for new setups. It now marks every point and search area on your screen while you edit it or point at anything that names it: actions, their fields, atlas members and search results, several at once where there are several.
 
 ### Speed
 

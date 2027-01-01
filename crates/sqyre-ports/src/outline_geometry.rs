@@ -29,6 +29,9 @@ pub const MARKER_PX: i32 = 12;
 /// Cap on simultaneous marker windows. Longer recordings are sampled evenly.
 pub const MARKER_CAP: usize = 256;
 
+/// Cap on simultaneous outlines: their edges are marks too.
+pub const OUTLINE_CAP: usize = MARKER_CAP / 4;
+
 /// The square centered on a recorded point.
 pub fn marker_rect(x: i32, y: i32) -> DesktopRect {
     let half = MARKER_PX / 2;
@@ -73,6 +76,11 @@ pub fn edge_placements(rect: DesktopRect) -> [DesktopRect; 4] {
         r(rect.x, rect.y + t, t, inner_h),
         r(rect.right() - t, rect.y + t, t, inner_h),
     ]
+}
+
+/// The edges of the outlines around each of `rects`.
+pub fn outline_edges(rects: &[DesktopRect]) -> Vec<DesktopRect> {
+    rects.iter().copied().flat_map(edge_placements).collect()
 }
 
 #[cfg(test)]

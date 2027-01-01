@@ -13,6 +13,7 @@ use crate::marks::{log_if_slow, PoolSurface, SelectionOutline};
 use sqyre_domain::LogType;
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::outline_geometry::MarkFill;
+use sqyre_ports::DesktopRect;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
@@ -215,7 +216,7 @@ fn worker_loop(rx: mpsc::Receiver<Cmd>, flash_ms: Arc<AtomicI32>) {
             bottom,
         } = step
         {
-            outline.set_rect(left, top, right, bottom);
+            outline.set_rects(&[DesktopRect::from_corners(left, top, right, bottom)]);
         }
         let set_ms = t0.elapsed().as_millis();
         log_if_slow("CLICKFX", set_ms);

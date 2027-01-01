@@ -1,11 +1,17 @@
 //! Where recorded places are on the desktop now.
 
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_domain::CoordRef;
 use sqyre_domain::{
     cell_containing, kind, CellSelection, Coordinates, EntityRef, MonitorSlot, Point, PointTarget,
     Resolution, SearchArea,
 };
 use sqyre_persist::Library;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_ports::outline_geometry::marker_rect;
 use sqyre_ports::{DesktopRect, Monitor};
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_ui::PlaceRef;
 
 use crate::catalog::shown_programs;
 use crate::core::{Core, Platform};
@@ -102,6 +108,24 @@ pub(crate) fn placed_point(
 ) -> Option<(i32, i32)> {
     let at = (point.x.as_literal_i32()?, point.y.as_literal_i32()?);
     placed(recorded, point.monitor, at, ctx)
+}
+
+/// What marks `place` on the desktop: a square on a point, an area's edges.
+/// `None` where it is a variable, it is not there, or its monitor is not
+/// connected.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn place_rect(
+    library: &Library,
+    place: &PlaceRef,
+    ctx: &PlaceCtx,
+) -> Option<DesktopRect> {
+    let (x, y) = match place {
+        PlaceRef::Point(CoordRef::Entity(target)) => point_place(library, target, ctx)?,
+        PlaceRef::Area(CoordRef::Entity(target)) => return area_rect(library, &target.area, ctx),
+        PlaceRef::Spot(spot) => placed_spot(spot, ctx)?,
+        PlaceRef::Point(_) | PlaceRef::Area(_) => return None,
+    };
+    Some(marker_rect(x, y))
 }
 
 /// Where a spot that is not saved yet is on the desktop, as [`placed_point`].

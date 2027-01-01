@@ -1,8 +1,8 @@
 //! The atlas form's lists: where its members are, and what can be added.
 
-use sqyre_domain::{AtlasMember, AtlasTarget, Coordinates, ProgramEntityKind};
+use sqyre_domain::{kind, AtlasMember, AtlasTarget, Coordinates, EntityId, EntityName, Program};
 use sqyre_persist::Library;
-use sqyre_ui::Path;
+use sqyre_ui::{Path, PlaceRef};
 
 use super::draft::DataDraft;
 use super::ProgramId;
@@ -24,6 +24,27 @@ pub(crate) struct Shown<'a> {
     pub(crate) members: &'a [AtlasMemberRow],
 }
 
+/// The place that a member of an atlas in `program` names.
+pub(super) fn member_place(
+    program: &EntityName<kind::Program>,
+    target: &AtlasTarget,
+) -> Option<PlaceRef> {
+    place_named(target.kind(), program, target.name())
+}
+
+/// The members of `program`'s `atlas`, as `draft` has them, else as saved.
+pub(super) fn atlas_members<'a>(
+    program: &'a Program,
+    atlas: EntityId<kind::Atlas>,
+    draft: Option<&'a DataDraft>,
+) -> &'a [AtlasMember] {
+    if let Some(DataDraft::Atlas(open)) = draft {
+        return &open.draft.value.members;
+    }
+    let saved = program.atlases.by_id(atlas);
+    saved.map_or(&[], |(_, atlas)| &atlas.members)
+}
+
 impl AtlasLists {
     /// List what `entity` holds, when it is an atlas, and may hold, out of
     /// `recorded`.
@@ -42,12 +63,7 @@ impl AtlasLists {
         let Some((program_name, program)) = library.programs().by_id(program_id) else {
             return;
         };
-        let saved = program.atlases.by_id(atlas);
-        let members: &[AtlasMember] = if let Some(DataDraft::Atlas(open)) = draft {
-            &open.draft.value.members
-        } else {
-            saved.map_or(&[], |(_, atlas)| &atlas.members)
-        };
+        let members = atlas_members(program, atlas, draft);
         let path = |target: &AtlasTarget| -> Option<Path> {
             let entity = match target {
                 AtlasTarget::Point(name) => DataSelection::Point(recorded?.points.id(name.key())?),
@@ -57,17 +73,9 @@ impl AtlasLists {
             };
             Some(entity.path(program_id))
         };
-        let place = |target: &AtlasTarget| match target {
-            AtlasTarget::Point(name) => {
-                place_named(ProgramEntityKind::Point, program_name, name.as_str())
-            }
-            AtlasTarget::SearchArea(name) => {
-                place_named(ProgramEntityKind::SearchArea, program_name, name.as_str())
-            }
-        };
         let rows = members.iter().map(|member| AtlasMemberRow {
             entity_path: path(&member.target),
-            place: place(&member.target),
+            place: member_place(program_name, &member.target),
         });
         self.members = rows.collect();
         let Some(recorded) = recorded else {
@@ -86,7 +94,7 @@ impl AtlasLists {
             .filter(|(target, _)| members.iter().all(|member| &member.target != target))
             .map(|(target, entity)| AtlasCandidateRow {
                 label: target.to_string(),
-                place: place(&target),
+                place: member_place(program_name, &target),
                 target,
                 entity_path: entity.path(program_id),
             })

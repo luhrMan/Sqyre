@@ -2,15 +2,18 @@
 
 ## Story
 
-While a recorder runs, Sqyre draws on the desktop itself: the search-area outline being dragged and the points a macro recording holds. It can also outline the place the window shows. While cells are picked, it fills the picked ones. They never take a click from the app underneath.
+While a recorder runs, Sqyre draws on the desktop itself: the search-area outline being dragged and the points a macro recording holds. It also outlines the places the window shows. While cells are picked, it fills the picked ones. They never take a click from the app underneath.
 
 ## Rules
 
 - The search-area outline and the recorded-point markers are gold rectangles drawn by one surface per session: layer-shell surfaces on Wayland (X11 windows when the compositor has no layer-shell), X11 windows on X11, popups on Windows.
 - While cells are picked, the outline goes around the block being dragged, else the whole search area, and every picked cell is filled edge to edge in see-through gold. Neighbouring cells are filled as one block, up to the marker limit of blocks. Where nothing blends windows (X11 without a compositor), a block is outlined instead.
-- The outline and the recorded-point markers blink, half a second on and half a second off, covered or minimized as Sqyre may be. They start on, and start over when they change, so one that moves stays in sight. While the window pictures a place, in a form or a tooltip, the outline goes on and off together with the marker in the picture that opened or changed last. The rectangle being dragged out and the fill of picked cells do not blink.
+- The outline and the recorded-point markers blink, half a second on and half a second off, covered or minimized as Sqyre may be. They start on, and start over when they change, so one that moves stays in sight. While the window pictures a place, in a form or a tooltip, the outlines go on and off together with the marker in the picture that opened or changed last. The rectangle being dragged out and the fill of picked cells do not blink.
 - Both are click-through and topmost, so markers show on Wayland as the outline does.
-- With the preview setting on, the outline goes around the point or search area being edited in the Data Editor, as its form has it, unsaved edits included. One under the pointer, in that list, in any picker of places (an action's, Match Check's search area) or in the prompt about a recording, comes first, on any page. There is none while a macro runs, a place is being recorded or Sqyre is hidden, nor for the area Screen Cap has selected, whose picture it would be in.
+- With the preview setting on, as it is at first, every place being edited is outlined: the point or search area in the Data Editor's form, each member of an atlas, and each point and search area that the action in the open form, or the default of an action type, names. They are where the form has them, unsaved edits included.
+- What is under the pointer comes first, on any page, and everything that names a place counts: a row in the Data Editor's lists, a row of the action tree, a field and its picker, an option, an atlas member, a find in the palette, a row of the prompt about a recording. All the places it names are outlined. An overlay button's row outlines the button where it is drawn; the button being edited is on the desktop itself and has none.
+- A find in the Logs window that is pointed at or kept comes after what is under the pointer and before what is edited.
+- There are no such outlines while a macro runs, a place is being recorded or Sqyre is hidden, nor for the area Screen Cap has selected, whose picture they would be in. A variable, a place that is not there and one on a monitor that is not connected have none. No more are drawn than the marker limit allows.
 
 ## Examples
 
@@ -44,6 +47,16 @@ While a recorder runs, Sqyre draws on the desktop itself: the search-area outlin
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::a_pickers_option_under_the_pointer_is_outlined`
 - the one where the pointer is on a search area in Match Check's picker → that area is outlined, until the picker closes
   `Test: crates/sqyre-app/src/preview_outline/tests.rs::match_checks_area_under_the_pointer_is_outlined`
+- the one where two places and one too small to draw are outlined, then a thousand → the two show together, go out and come back together; then as many as the marker limit allows
+  `Test: crates/sqyre-overlay/src/marks.rs::several_places_are_outlined_at_once`
+- the one where the pointer is on an option, an atlas member, a point's box, and an action that names a point and an area → each tells its place, the action both
+  `Test: crates/sqyre-ui/src/test.rs::whatever_names_a_place_tells_it_while_pointed_at`
+- the one where an Image Search is given an area in its form, a Mouse Move a point, and then something that names both is pointed at → each form's place is outlined before it is saved, then the two together
+  `Test: crates/sqyre-app/src/preview_outline/tests.rs::an_actions_places_are_outlined_while_it_is_edited_or_pointed_at`
+- the one where atlas Grid is pointed at, then opened and given another member → its one member is outlined, then both
+  `Test: crates/sqyre-app/src/preview_outline/tests.rs::an_atlases_members_are_outlined_together`
+- the one where an overlay button's row is pointed at, then the button is edited → it is outlined where it is drawn, then not
+  `Test: crates/sqyre-app/src/preview_outline/tests.rs::an_overlay_button_is_outlined_when_pointed_at`
 
 ## Out of scope
 

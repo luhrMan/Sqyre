@@ -630,6 +630,8 @@ impl Rows {
                 } else {
                     &[]
                 };
+                let marked = named.iter().cloned().map(crate::Intent::Preview);
+                rest.intents.extend(marked);
                 let pictures = PlacePictures::of(ui.ctx(), rest, named);
                 crate::surface::Surface::tooltip(&sense).show(ui, |ui| {
                     if let Some(tip) = &tip {

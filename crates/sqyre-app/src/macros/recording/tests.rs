@@ -379,19 +379,15 @@ fn the_recording_prompt_shows_and_adds() {
 
 /// Point at the widget `label` names in the prompt: what is outlined on the
 /// desktop then, and whether its tooltip says `at`.
-fn pointed_at(
-    harness: &mut Harness<SqyreApp>,
-    label: &str,
-    at: &str,
-) -> (Option<DesktopRect>, bool) {
+fn pointed_at(harness: &mut Harness<SqyreApp>, label: &str, at: &str) -> (Vec<DesktopRect>, bool) {
     // Away first, so that nothing is left of another row's.
     harness.hover_label("Cancel");
     harness.run_steps(4);
-    assert_eq!(harness.state().previewed_place(), None, "the pointer left");
+    assert_eq!(harness.state().previewed_places(), [], "the pointer left");
     assert!(!harness.has_label(at), "no tooltip before {label}");
     harness.hover_label(label);
     harness.run_steps(4);
-    (harness.state().previewed_place(), harness.has_label(at))
+    (harness.state().previewed_places(), harness.has_label(at))
 }
 
 /// Each row of the prompt that names a place pictures and outlines it, on
@@ -399,7 +395,6 @@ fn pointed_at(
 #[test]
 fn a_recordings_places_are_pictured_and_outlined_before_they_are_saved() {
     let (mut app, _dir) = fixture_app();
-    app.core.settings.value.ui.preview_desktop_outline = true;
     let monitors = vec![
         DesktopRect::new(0, 0, 1920, 1080),
         DesktopRect::new(1920, 0, 2560, 1440),
@@ -421,10 +416,10 @@ fn a_recordings_places_are_pictured_and_outlined_before_they_are_saved() {
     let door = "Use Door in Game (3 px away)";
     let first_move = label(&mut harness, 0);
     let press = label(&mut harness, 1);
-    let shown = |x, y| (Some(marker_rect(x, y)), true);
+    let shown = |x, y| (vec![marker_rect(x, y)], true);
     assert_eq!(
         pointed_at(&mut harness, &press, "100, 100"),
-        (None, false),
+        (vec![], false),
         "a Press names no place"
     );
     for row in [&*first_move, "Point 1"] {
@@ -466,20 +461,19 @@ fn a_recordings_places_are_pictured_and_outlined_before_they_are_saved() {
     }
     let state = harness.state_mut();
     state.core.settings.value.ui.preview_desktop_outline = false;
-    assert_eq!(state.previewed_place(), None, "the setting is off");
+    assert_eq!(state.previewed_places(), [], "the setting is off");
     state.core.settings.value.ui.preview_desktop_outline = true;
 
     harness.click_label("Cancel");
     harness.run_steps(2);
-    assert_eq!(harness.state().previewed_place(), None);
+    assert_eq!(harness.state().previewed_places(), []);
     assert!(temporary_points(harness.state()).is_empty(), "none is kept");
 }
 
 /// The name's box is part of the row, and typing in it changes no place.
 #[test]
 fn a_recorded_point_is_previewed_from_its_name_box() {
-    let (mut app, _dir) = click_recorded();
-    app.core.settings.value.ui.preview_desktop_outline = true;
+    let (app, _dir) = click_recorded();
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     harness.type_into_text_box("Point name", "Chest");
@@ -488,7 +482,7 @@ fn a_recorded_point_is_previewed_from_its_name_box() {
     // The field's icon and its box share the field's name.
     harness.hover_largest_label_containing("Point name");
     harness.run_steps(4);
-    let place = harness.state().previewed_place();
-    assert_eq!(place, Some(marker_rect(100, 100)));
+    let place = harness.state().previewed_places();
+    assert_eq!(place, [marker_rect(100, 100)]);
     assert!(harness.has_label("100, 100"), "and pictured");
 }
