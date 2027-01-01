@@ -46,6 +46,21 @@ fn the_desktop_is_offered_unshared_hotkeys_stop_failsafe_and_record() {
     );
     b.panic_key.set(Some(Key::F12));
     assert_eq!(suggested(&b)[1], row("stop", Some("f12")));
+    let side = bridges(&[("Farm", &[Key::Mouse4]), ("Fish", &[Key::F2])]);
+    assert_eq!(
+        suggested(&side)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>(),
+        ["macro:Fish", "stop", "failsafe", "record"],
+        "a hotkey on a side button stays on the hook"
+    );
+    side.panic_key.set(Some(Key::Mouse4));
+    assert_eq!(
+        suggested(&side)[1],
+        row("stop", None),
+        "a panic key on a side button is not suggested"
+    );
     let offers = shortcut_offers(&b);
     assert!(is_macro_offer(&offers[0]));
     assert!(!is_macro_offer(&offers[1]));

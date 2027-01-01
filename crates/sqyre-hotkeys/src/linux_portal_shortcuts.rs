@@ -367,7 +367,7 @@ fn xdg_trigger(chord: &Chord) -> Option<String> {
             }
             continue;
         }
-        if key.replace(xkb_keysym(k)).is_some() {
+        if key.replace(xkb_keysym(k)?).is_some() {
             return None;
         }
     }
@@ -376,9 +376,10 @@ fn xdg_trigger(chord: &Chord) -> Option<String> {
     Some(mods.join("+"))
 }
 
-/// The xkb keysym name of `key`.
-fn xkb_keysym(key: Key) -> &'static str {
-    match key {
+/// The xkb keysym name of `key`. Side buttons have none: the desktop
+/// cannot deliver them, so the hook keeps those hotkeys.
+fn xkb_keysym(key: Key) -> Option<&'static str> {
+    Some(match key {
         Key::Esc => "Escape",
         Key::Ctrl => "Control_L",
         Key::RCtrl => "Control_R",
@@ -483,7 +484,8 @@ fn xkb_keysym(key: Key) -> &'static str {
         Key::NumAsterisk => "KP_Multiply",
         Key::NumSlash => "KP_Divide",
         Key::NumPeriod => "KP_Decimal",
-    }
+        Key::Mouse4 | Key::Mouse5 => return None,
+    })
 }
 
 #[cfg(test)]
@@ -536,5 +538,7 @@ mod tests {
     fn trigger_none_without_single_key() {
         assert_eq!(xdg_trigger(&chord(&["ctrl", "shift"])), None);
         assert_eq!(xdg_trigger(&chord(&["a", "b"])), None);
+        assert_eq!(xdg_trigger(&chord(&["mouse4"])), None);
+        assert_eq!(xdg_trigger(&chord(&["ctrl", "mouse5"])), None);
     }
 }

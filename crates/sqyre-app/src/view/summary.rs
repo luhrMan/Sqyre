@@ -526,9 +526,12 @@ fn count_text(count: usize) -> String {
 pub fn icon_for(action: &Action) -> ActionIconSpec {
     match &action.kind {
         ActionKind::Press(press) => match press.input {
-            PressInput::Key(key) => ActionIconSpec::Key {
-                label: key_label(key),
-                pressed: !matches!(press.state, PressState::Up),
+            PressInput::Key(key) => match key.mouse_button() {
+                Some(button) => ActionIconSpec::Mouse(button),
+                None => ActionIconSpec::Key {
+                    label: key_label(key),
+                    pressed: !matches!(press.state, PressState::Up),
+                },
             },
             PressInput::Button(button) => ActionIconSpec::Mouse(button),
         },

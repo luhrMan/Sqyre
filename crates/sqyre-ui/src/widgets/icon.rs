@@ -356,7 +356,7 @@ fn paint_mouse_button(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, but
                 .chain([egui::pos2(body.right(), split), egui::pos2(c.x, split)])
                 .collect(),
         ),
-        MouseButton::Middle => None,
+        MouseButton::Middle | MouseButton::Mouse4 | MouseButton::Mouse5 => None,
     };
     if let Some(points) = fill {
         pen.polygon_filled(points, color);
@@ -383,6 +383,16 @@ fn paint_mouse_button(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, but
             egui::vec2(s * 0.18, s * 0.24),
         );
         pen.rect_filled(wheel, Points::measured(wheel.width() * 0.5), color);
+    }
+    if matches!(button, MouseButton::Mouse4 | MouseButton::Mouse5) {
+        let side = egui::vec2(s * 0.10, s * 0.16);
+        let y = if button == MouseButton::Mouse5 {
+            split + s * 0.04
+        } else {
+            split + s * 0.24
+        };
+        let nub = egui::Rect::from_center_size(egui::pos2(body.left() - side.x * 0.15, y), side);
+        pen.rect_filled(nub, Points::ZERO, color);
     }
 }
 
@@ -479,6 +489,14 @@ mod tests {
                 egui::Shape::Path(path) if path.fill != egui::Color32::TRANSPARENT => {
                     fills.push(path.points.clone());
                 }
+                egui::Shape::Rect(rect) if rect.fill != egui::Color32::TRANSPARENT => {
+                    fills.push(vec![
+                        rect.rect.left_top(),
+                        rect.rect.right_top(),
+                        rect.rect.right_bottom(),
+                        rect.rect.left_bottom(),
+                    ]);
+                }
                 egui::Shape::Vec(shapes) => {
                     shapes.iter().for_each(|shape| collect(shape, fills));
                 }
@@ -518,9 +536,28 @@ mod tests {
             "right fill reaches the right button"
         );
 
+        let middle = mouse_button_fills(MouseButton::Middle);
+        assert_eq!(middle.len(), 1, "middle fills the wheel, not a button");
         assert!(
-            mouse_button_fills(MouseButton::Middle).is_empty(),
-            "middle fills the wheel, not a button"
+            middle[0].iter().all(|p| (p.x - mid).abs() < 8.0),
+            "middle fill stays on the wheel: {:?}",
+            middle[0]
+        );
+
+        let mouse4 = mouse_button_fills(MouseButton::Mouse4);
+        let mouse5 = mouse_button_fills(MouseButton::Mouse5);
+        assert_eq!(mouse4.len(), 1, "mouse4 fills one side button");
+        assert_eq!(mouse5.len(), 1, "mouse5 fills one side button");
+        let mouse4_y = mouse4[0].iter().map(|p| p.y).sum::<f32>() / mouse4[0].len() as f32;
+        let mouse5_y = mouse5[0].iter().map(|p| p.y).sum::<f32>() / mouse5[0].len() as f32;
+        assert!(
+            mouse4_y > mouse5_y,
+            "mouse4 sits below mouse5: {mouse4_y} vs {mouse5_y}"
+        );
+        assert!(
+            mouse4[0].iter().all(|p| p.x < mid),
+            "mouse4 fill stays on the side: {:?}",
+            mouse4[0]
         );
     }
 }

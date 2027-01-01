@@ -480,6 +480,38 @@ fn cancelling_a_recording_with_the_saved_chord_held_gives_the_hotkeys_back() {
     );
 }
 
+/// recording-input.md: mouse4 is a key the hotkey recorder saves.
+#[test]
+fn key_recorder_records_mouse4_as_the_hotkey() {
+    let (app, _dir, _macro_id, _action_id) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_button_label("Hotkey");
+    harness.run_steps(2);
+    record_hotkey(&mut harness);
+    harness.run_steps(2);
+    {
+        let state = harness.state_mut();
+        state
+            .core
+            .platform
+            .bridges
+            .chords
+            .on_pressed_keys(&std::collections::HashSet::from([
+                sqyre_domain::Key::Mouse4,
+            ]));
+    }
+    harness.run_steps(2);
+    assert!(
+        harness.has_label("mouse4"),
+        "the prompt shows the side button"
+    );
+    harness.click_button_label("Save");
+    harness.run_steps(2);
+    let draft = macros_view(harness.state_mut()).meta.expect("meta draft");
+    assert_eq!(draft.value.hotkey, vec![sqyre_domain::Key::Mouse4]);
+}
+
 /// A double click on Record, its second click landing before the prompt
 /// is in front of the button, still leaves one recording to end
 /// (recording-input.md).

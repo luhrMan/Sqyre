@@ -51,7 +51,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 - Each behaviour has one action type. A press of a key or a mouse button is one Press, and Navigate Select's select is a press too ([playback-input.md](../runtime/playback-input.md)). Turning the wheel is its own Scroll.
 - A new action starts with its type's default from Settings ([settings-preferences.md](settings-preferences.md)), blank where there is none. A default that cannot be read is reported, and the new action is blank.
 - A new Press taps the left mouse button. A press names exactly one key or one mouse button, and Tap is what it does unless it says Down or Up.
-- A Press of a mouse button fills that button on its mouse, or the wheel for the middle button. The other button stays empty.
+- A Press of a mouse button fills that button on its mouse, or the wheel for the middle button, or the matching side button for `mouse4` or `mouse5`. The other buttons stay empty.
 - Loop repeats its actions up to its count, and, when its condition is on, while that condition holds; the condition is checked before each pass. A condition that is on needs a clause, as an If's does, and is saved even with none yet. An empty count sets no count limit, and the run's loop limit still applies; a count of 0 runs nothing. A count is a whole number from 0 or a number expression (a variable, or arithmetic over variables) evaluated when the loop starts; one that evaluates below 0, or to no number that fits (10 divided by 0), is a run error. Every other number a run works out is held to the same: a wait or a coordinate that does not fit is an error, not the nearest that does. There is no separate While.
 - A name is optional on every action that has one.
 - Image Search's items, in the form and its tooltip, are the set it will search: its picked items and the items its tag filters bring in, in the action's search order, each outlined by whether a filter includes or excludes it ([lists.md](lists.md)). An exclude filter never drops a picked item.
@@ -120,6 +120,10 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-domain/src/action/blank.rs::a_new_press_taps_the_left_mouse_button`
 - the one where a Press of the left, right or middle mouse button is drawn → the left button, the right button, or the wheel is filled, and the other button is not
   `Test: crates/sqyre-ui/src/widgets/icon.rs::a_mouse_press_fills_only_that_button`
+- the one where a Press of mouse4 or mouse5 is drawn → that side button is filled, and the other side button is not
+  `Test: crates/sqyre-ui/src/widgets/icon.rs::a_mouse_press_fills_only_that_button`
+- the one where a Press is saved as the key mouse4 → the row shows the mouse with that side button filled
+  `Test: crates/sqyre-app/src/view/summary/tests.rs::press_icons_follow_input_and_state`
 - the one where a saved Press names "left" as a key, the left button pressed down, nothing, both a key and a button, or the wheel → the arrow key tapped; the button down; the last three do not load  
   `Test: crates/sqyre-domain/src/action/press.rs::a_press_names_one_key_or_one_button`
 - the one where a Loop, an Image Search and every other action with a name are saved with none → none writes a name, and each loads back as it was saved  

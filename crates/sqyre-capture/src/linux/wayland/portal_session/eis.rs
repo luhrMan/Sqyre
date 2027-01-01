@@ -113,6 +113,8 @@ pub fn portal_input_click(
         sqyre_domain::MouseButton::Left => BTN_LEFT,
         sqyre_domain::MouseButton::Right => BTN_RIGHT,
         sqyre_domain::MouseButton::Middle => BTN_MIDDLE,
+        sqyre_domain::MouseButton::Mouse4 => BTN_SIDE,
+        sqyre_domain::MouseButton::Mouse5 => BTN_EXTRA,
     };
     let (reseat, reseat_src) = click_reseat();
     let pos = reseat

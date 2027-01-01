@@ -235,12 +235,14 @@ fn wire_i16(event: &[u8], offset: usize) -> Option<i16> {
     ))
 }
 
-/// Core pointer buttons 1–3; 4–7 are wheel steps.
+/// Core pointer buttons 1–3 and the side buttons 8–9; 4–7 are wheel steps.
 fn core_button(detail: u8) -> Option<MouseButton> {
     match detail {
         1 => Some(MouseButton::Left),
         2 => Some(MouseButton::Middle),
         3 => Some(MouseButton::Right),
+        8 => Some(MouseButton::Mouse4),
+        9 => Some(MouseButton::Mouse5),
         _ => None,
     }
 }
@@ -319,6 +321,20 @@ mod tests {
         assert_eq!(
             decode_device_event(&wire_event(ButtonPress, 4, (0, 0))),
             None
+        );
+        assert_eq!(
+            decode_device_event(&wire_event(ButtonPress, 8, (0, 0))),
+            Some(RecordedInput::Button {
+                button: MouseButton::Mouse4,
+                pressed: true
+            })
+        );
+        assert_eq!(
+            decode_device_event(&wire_event(ButtonRelease, 9, (0, 0))),
+            Some(RecordedInput::Button {
+                button: MouseButton::Mouse5,
+                pressed: false
+            })
         );
     }
 

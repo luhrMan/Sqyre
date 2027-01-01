@@ -32,7 +32,8 @@ fn same_keys(a: &Chord, b: &Chord) -> bool {
 ///
 /// Macros sharing a chord are left to the hook, which offers them together
 /// in the chooser. A lone Esc is never suggested: the desktop would keep it
-/// from every other program.
+/// from every other program. A chord that holds a side button stays on the
+/// hook: the desktop cannot deliver those buttons.
 pub fn shortcut_offers(bridges: &Bridges) -> Vec<ShortcutOffer> {
     let bindings = bridges.chords.bindings();
     let shared = |b: &ChordBinding| {
@@ -40,9 +41,15 @@ pub fn shortcut_offers(bridges: &Bridges) -> Vec<ShortcutOffer> {
             .iter()
             .any(|o| o.macro_ != b.macro_ && same_keys(&o.chord, &b.chord))
     };
+    let desktop_can_hold = |b: &ChordBinding| {
+        b.chord
+            .keys()
+            .iter()
+            .all(|key| key.mouse_button().is_none())
+    };
     let macros = bindings
         .iter()
-        .filter(|b| !shared(b))
+        .filter(|b| !shared(b) && desktop_can_hold(b))
         .map(|b| ShortcutOffer {
             id: format!("{MACRO_ID}{}", b.macro_.as_str()),
             description: format!("Run macro “{}”", b.macro_.as_str()),
@@ -53,7 +60,10 @@ pub fn shortcut_offers(bridges: &Bridges) -> Vec<ShortcutOffer> {
         description: description.into(),
         chord,
     };
-    let panic = bridges.panic_key.get().filter(|key| *key != Key::Esc);
+    let panic = bridges
+        .panic_key
+        .get()
+        .filter(|key| *key != Key::Esc && key.mouse_button().is_none());
     macros
         .chain([
             own(

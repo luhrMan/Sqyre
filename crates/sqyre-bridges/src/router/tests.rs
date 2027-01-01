@@ -284,3 +284,52 @@ fn hook_motion_reaches_the_recorders_unless_the_grab_owns_it() {
         "a quick release does not finish an area"
     );
 }
+
+/// global-keys.md: mouse4 is a key for chords, and a recording still
+/// sees the button.
+#[test]
+fn mouse4_is_a_key_and_still_a_recorded_button() {
+    let mut r = router(None);
+    let b = r.bridges().clone();
+    bind(&r, "Farm", &[Key::Mouse4]);
+    b.recording.arm();
+    b.recording.pointer_at(10, 20);
+    let fired = r
+        .route(HookEvent::Button {
+            button: MouseButton::Mouse4,
+            pressed: true,
+            at: None,
+        })
+        .run();
+    assert_eq!(fired.macros, vec![EntityName::new("Farm")]);
+    assert_eq!(b.chords.pressed_keys(), vec![Key::Mouse4]);
+    assert!(b.pointer.is_down(MouseButton::Mouse4));
+    assert!(matches!(
+        b.recording.events().as_slice(),
+        [
+            RecordEvent::Move { x: 10, y: 20, .. },
+            RecordEvent::Button {
+                button: MouseButton::Mouse4,
+                pressed: true,
+                ..
+            }
+        ]
+    ));
+    assert!(
+        !b.recording.events().iter().any(|event| matches!(
+            event,
+            RecordEvent::Key {
+                key: Key::Mouse4,
+                ..
+            }
+        )),
+        "the side button is not also recorded as a key"
+    );
+    r.route(HookEvent::Button {
+        button: MouseButton::Mouse4,
+        pressed: false,
+        at: None,
+    })
+    .run();
+    assert!(b.chords.pressed_keys().is_empty());
+}

@@ -130,6 +130,8 @@ crate::string_enum! {
         NumAsterisk = "num_asterisk",
         NumSlash = "num_slash",
         NumPeriod = "num_period",
+        Mouse4 = "mouse4",
+        Mouse5 = "mouse5",
     }
 }
 
@@ -152,6 +154,15 @@ impl Key {
     /// Whether `pressed` holds this key or, for a modifier, its other side.
     pub fn held_in(self, pressed: &HashSet<Key>) -> bool {
         pressed.contains(&self) || self.other_side().is_some_and(|o| pressed.contains(&o))
+    }
+
+    /// The side button this key is, when it is one.
+    pub const fn mouse_button(self) -> Option<crate::MouseButton> {
+        match self {
+            Key::Mouse4 => Some(crate::MouseButton::Mouse4),
+            Key::Mouse5 => Some(crate::MouseButton::Mouse5),
+            _ => None,
+        }
     }
 }
 
@@ -329,6 +340,8 @@ mod tests {
         "num_asterisk",
         "num_slash",
         "num_period",
+        "mouse4",
+        "mouse5",
     ];
 
     /// Aliases accepted on load today, and the name each one is stored as.
@@ -462,6 +475,15 @@ mod tests {
             }
         }
         assert_eq!(Key::A.other_side(), None);
+    }
+
+    #[test]
+    fn mouse4_and_mouse5_are_keys_and_side_buttons() {
+        assert_eq!(Key::Mouse4.mouse_button(), Some(crate::MouseButton::Mouse4));
+        assert_eq!(Key::Mouse5.mouse_button(), Some(crate::MouseButton::Mouse5));
+        assert_eq!(crate::MouseButton::Mouse4.as_key(), Some(Key::Mouse4));
+        assert_eq!(crate::MouseButton::Left.as_key(), None);
+        assert_eq!(Key::A.mouse_button(), None);
     }
 
     #[test]

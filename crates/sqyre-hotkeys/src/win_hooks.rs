@@ -29,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LLKHF_EXTENDED, LLKHF_INJECTED, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE,
     WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEMOVE, WM_QUIT, WM_RBUTTONDOWN, WM_RBUTTONUP,
-    WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1, XBUTTON2,
 };
 
 /// Who the running hooks feed.
@@ -301,6 +301,15 @@ fn handle_mouse(wparam: WPARAM, lparam: LPARAM) {
         WM_RBUTTONUP => (MouseButton::Right, false),
         WM_MBUTTONDOWN => (MouseButton::Middle, true),
         WM_MBUTTONUP => (MouseButton::Middle, false),
+        WM_XBUTTONDOWN | WM_XBUTTONUP => {
+            let pressed = msg == WM_XBUTTONDOWN;
+            let button = match (mouse.mouseData >> 16) & 0xffff {
+                x if x == u32::from(XBUTTON1) => MouseButton::Mouse4,
+                x if x == u32::from(XBUTTON2) => MouseButton::Mouse5,
+                _ => return,
+            };
+            (button, pressed)
+        }
         _ => return,
     };
     deliver(HookEvent::Button {

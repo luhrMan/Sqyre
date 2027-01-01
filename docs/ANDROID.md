@@ -15,7 +15,7 @@ A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, exe
 | Move | Records the point. There is no hover |
 | Left click | Tap at the last point. Down then up with a move in between is a swipe. A long hold keeps its duration |
 | Right click | Long-press at the last point (at least 600 ms) |
-| Middle click, scroll-wheel click | `Unsupported` |
+| Middle click, scroll-wheel click, mouse4, mouse5 | `Unsupported` |
 | Scroll | Quarter-screen swipe at the pointer (screen center before any move) |
 | Key down / key up | `Unsupported` for every key name. Android cannot inject hardware keys into other apps |
 | Type | Appends to the focused editable field with `ACTION_SET_TEXT`. Custom views that only listen for key events will not see it |
