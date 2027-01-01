@@ -1145,7 +1145,7 @@ impl<'a> ShowCx<'a> {
         let within = crate::ProblemMark::of(&self.cx.problems_within(&path));
         let mark = crate::ProblemMark::merged(strip.mark.into_iter().chain(within));
         let (ui, mut rest) = self.split();
-        // Under the pictures, the mark takes the room of one.
+        // Above the pictures, the mark takes the room of one.
         let room = layout::strip_room(ui).saturating_sub(usize::from(mark.is_some()));
         let rows = view.strip_rows().take(room.max(1));
         let mut pictures: Vec<_> = rows.map(|row| row.shown(ui, &mut rest)).collect();
