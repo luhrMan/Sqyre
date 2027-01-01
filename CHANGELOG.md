@@ -9,11 +9,13 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Closed side panels keep a thin strip at the window's edges, with an icon of what they hold and a mark if anything in them has a problem. Rest the pointer on one, or leave the window by its side, to slide it out; it stays out while the pointer is outside the window, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
 - The right panel slides out with the form of what is selected, in the Data Editor and on the Macros page.
 - The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.
-- How many things a list row, a group or a section holds shows in the same small bubble everywhere.
+- How many things a tab, a list row, a group or a section holds shows in the same small bubble everywhere, over its top right corner.
 - The questions before overwriting, restoring or reloading explain each answer in short bullets under its name.
 
 ### Macros
 
+- In the macro list, clicking a group's icon or name switches its hotkeys on or off, in place of the separate button: a group that is on has a border and shows the hotkey icon. Its arrow opens and closes it, as ← and → do while it has the keyboard. The lines between the rows are gone.
+- In the Logs window, clicking a section's name opens and closes it, not only its arrow.
 - A Prompt's question can have a preset answer: a text, a point, a search area, items or an atlas, filled in when the Prompt appears. A preset search area opens with its cells ready to pick.
 - A Prompt can ask for a "Search area on desktop": you pick the cells right on your screen, with Sqyre out of the way, and Esc goes on with the macro when everything is answered.
 - The action tree no longer shows a scrollbar when all its actions fit, as it did at some window heights on a scaled display.

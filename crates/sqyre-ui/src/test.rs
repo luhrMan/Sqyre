@@ -6265,6 +6265,41 @@ pub(crate) mod tests {
         assert_eq!(harness.on_stripes(&["Field", "Farm"]), in_turn[..2]);
     }
 
+    /// ← closes and → opens the Advanced group whose header has the
+    /// keyboard (lists.md).
+    #[test]
+    fn left_and_right_close_and_open_the_advanced_group() {
+        use TestKey::{ArrowLeft, ArrowRight};
+        let mut harness = Harness::new(form_app(AdvancedFixture::default()));
+        harness.run_steps(2);
+        harness.focus_label("Advanced");
+        harness.run_steps(2);
+        let presses = [
+            (ArrowLeft, false),
+            (ArrowRight, true),
+            (ArrowRight, true),
+            (ArrowLeft, false),
+        ];
+        for (key, open) in presses {
+            harness.press_test_key(key);
+            harness.run_steps(30);
+            assert_eq!(label_node_count(&harness, "Knob") > 0, open);
+            assert!(harness.label_is_focused("Advanced"));
+        }
+    }
+
+    /// A click on a problem's mark opens the closed Advanced group its
+    /// field is in (layout.md).
+    #[test]
+    fn going_to_a_problem_opens_the_advanced_group_it_is_in() {
+        let app = form_app(AdvancedFixture::default());
+        let knob = Path::root().child(crate::Segment::Field("knob"));
+        app.cx.cue_problem(knob);
+        let mut harness = Harness::new(app);
+        harness.run_steps(30);
+        assert!(label_node_count(&harness, "Knob") > 0);
+    }
+
     /// Common fields come first; the rarely needed ones sit in one
     /// Advanced group, collapsed until opened, below them
     /// (layout.md).

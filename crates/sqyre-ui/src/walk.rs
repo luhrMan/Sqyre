@@ -477,22 +477,23 @@ fn show_form_without(cx: &mut ShowCx<'_>, value: &mut dyn Visit, ignored: &HashS
             });
         }
         let (ui, mut rest) = cx.split();
-        if open_for_cue {
-            let id = ui.make_persistent_id(ADVANCED);
-            let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
-                ui.ctx(),
-                id,
-                true,
-            );
-            state.set_open(true);
-            state.store(ui.ctx());
-        }
         // Its id is not its title, which an edit inside it changes.
-        egui::CollapsingHeader::new(title)
+        let header = egui::CollapsingHeader::new(title)
             .id_salt(ADVANCED)
+            .open(open_for_cue.then_some(true))
             .show(ui, |ui| {
                 show_form_filtered(&mut rest.at(ui, path), value, ignored, true);
-            });
+            })
+            .header_response;
+        let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(
+            ui.ctx(),
+            header.id,
+            false,
+        );
+        if widgets::list::header_keys_toggle(ui, &header, state.is_open()) {
+            state.toggle(ui);
+            state.store(ui.ctx());
+        }
     }
 }
 

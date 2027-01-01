@@ -45,20 +45,22 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Groups
 
-- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count in a bubble ([layout.md](layout.md)). Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
+- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count in a bubble ([layout.md](layout.md)). Its arrow opens and closes the group. The header's icons and name are one button: in the macro list it switches the group's hotkeys ([global-keys.md](../runtime/global-keys.md)), and does nothing on a group with none to switch. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
 - A list may gather rows that have no group into a trailing named group (the macro list's Untagged).
 
 ### Nesting
 
-- Each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one, or at its Else ([action-tree.md](action-tree.md)). A closed or empty one has none.
-- A guide is in its row's colour, bright enough to read on the panel: the accent for a group, the action type's for an action ([action-tree.md](action-tree.md)). The guide the selected row hangs from is brighter and thicker.
+- Each level stands in from the one holding it. The macro list's groups show their nesting by that alone.
+- In the action tree each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one, or at its Else ([action-tree.md](action-tree.md)). A closed or empty one has none.
+- A guide is in its row's colour, the action type's ([action-tree.md](action-tree.md)), bright enough to read on the panel. The guide the selected row hangs from is brighter and thicker.
 
 ### Selection and keys
 
 - Dragging a list with the mouse or a finger scrolls it ([layout.md](layout.md)) and selects nothing; a click or a tap selects.
 - A list has one selected row. A selection made from outside the list (a command, the palette, navigation) scrolls it into view once.
+- Wherever something opens and closes, a group of a list, an action or its Else in the action tree, a section of the Logs window, a form's Advanced group, ← closes it and → opens it while its header has the keyboard or, in the action tree, while it is the one row selected. They do nothing else there.
 - ↑ / ↓ move the selection in the order shown, wrapping from the last row to the first and back and skipping rows in closed groups; with no shown row selected, ↓ goes to the first and ↑ to the last. Enter opens the selected row. In a grid ↑ / ↓ move by a row, staying in the column and wrapping within it, through every section of a grid that has them (a row across the whole grid is in every column), and ← / → move to the item before or after, wrapping at the ends. Every suggestion list (variable autocomplete, the builders' suggestions, tag, item and search suggestions, pickers) wraps the same way.
-- A double click on a row that can be renamed, or Rename in its menu, starts that rename ([entities.md](entities.md#names)). A macro's row becomes a text field with the whole name selected. While it stands it has the keyboard: the arrows, Delete and the clipboard's keys act on its text, not on the list or the action tree. Enter saves the name, Esc and its Cancel button put the row back, and so does leaving it with nothing typed. A macro listed in several groups has the field in the first. Where the macro cannot be renamed no field opens. Any other kind shows its form and puts the keyboard in its name field, all of the name selected. A double click on a group's header opens and closes it as two clicks do.
+- A double click on a row that can be renamed, or Rename in its menu, starts that rename ([entities.md](entities.md#names)). A macro's row becomes a text field with the whole name selected. While it stands it has the keyboard: the arrows, Delete and the clipboard's keys act on its text, not on the list or the action tree. Enter saves the name, Esc and its Cancel button put the row back, and so does leaving it with nothing typed. A macro listed in several groups has the field in the first. Where the macro cannot be renamed no field opens. Any other kind shows its form and puts the keyboard in its name field, all of the name selected. A double click on a group's header does what two clicks do.
 
 ## Examples
 
@@ -210,6 +212,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_group_headers_carry_their_programs_icon`
 - the one where headers are compact and only Game has an icon → Game's header is its icon and count, and Longish's keeps its name
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_compact_header_shows_its_icon_and_count_and_keeps_its_name`
+- the one where a group led by its program's icon is clicked on the icon, then on its name, then on its arrow → its hotkeys are switched on, then off, while it stays open, and the arrow closes it
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_headers_icon_and_name_switch_its_hotkeys_and_its_arrow_closes_it`
 
 ### Nesting
 
@@ -234,6 +238,14 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_macro_in_two_groups_has_one_name_field`
 - the one where a long macro list is dragged up with a finger, then with the mouse, and a row is tapped → the list follows with the selection unchanged, and the tap selects its row
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_drag_scrolls_the_macro_list`
+- the one where Farm's header has the keyboard and ← ← → are pressed → Farm closes, stays closed, then opens, its hotkeys untouched and its header still holding the keyboard
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::left_and_right_close_and_open_the_focused_group`
+- the one where Find's Else, its action, then a row with nothing inside is selected and ← and → are pressed → the Else closes and opens, Find does with its Else, the last does nothing, and the selection never moves
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::left_and_right_close_and_open_the_selected_row`
+- the one where a Logs section's header has the keyboard, then a form's Advanced, and ← and → are pressed → each closes and opens
+  `Test: crates/sqyre-app/src/logs/tests.rs::logs_window_sections_finds_and_clear`, `crates/sqyre-ui/src/test.rs::left_and_right_close_and_open_the_advanced_group`
+- the one where the only macro in Untagged does not load and the header is clicked → nothing happens
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_header_with_no_hotkeys_to_switch_does_nothing`
 - the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
   `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo

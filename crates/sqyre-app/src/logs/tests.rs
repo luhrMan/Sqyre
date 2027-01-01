@@ -17,6 +17,7 @@ fn shown(app: &SqyreApp) -> &super::Following {
 fn logs_window_sections_finds_and_clear() {
     let (app, _dir, _macro_id, action_id) = app_with_macro();
     use sqyre_ports::{ActionLogger, DesktopRect, LogEntry, LogFind};
+    use sqyre_ui::test::TestKey;
     app.core
         .platform
         .shared
@@ -62,6 +63,13 @@ fn logs_window_sections_finds_and_clear() {
         Some((2, 0)),
         "the find pinned (entry 2, find 0)"
     );
+    harness.focus_label("Attempt 1 (2)");
+    harness.run_steps(2);
+    for (key, open) in [(TestKey::ArrowLeft, false), (TestKey::ArrowRight, true)] {
+        harness.press_test_key(key);
+        harness.run_steps(2);
+        assert_eq!(harness.has_label("looking"), open, "{key:?}");
+    }
     harness.click_label("Attempt 1 (2)");
     harness.run_steps(2);
     assert!(
