@@ -118,6 +118,45 @@ fn hiding_an_actions_form_asks_about_its_edits() {
     );
 }
 
+/// A closed panel that slides out under the pointer has the form of what is
+/// selected, and stays closed (`layout.md`).
+#[test]
+fn a_closed_panel_slides_out_with_the_form_of_what_is_selected() {
+    let (mut app, _dir, farm, action) = app_with_macro();
+    commit_variable(&mut app, farm, "count");
+    let count = macros_view(&mut app).variables.declared[0].id;
+    let game = commit_program(&mut app, "Game");
+    let gem = commit_item(&mut app, game, "Gem");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    let (macros, data) = (PageKind::Macros.path(), PageKind::Data.path());
+    let variables = MacroCenterKind::Variables.path();
+    for (shown, selected, field) in [
+        (vec![data], DataSelection::Item(gem).path(game), "Save item"),
+        (vec![macros.clone()], Path::action(action), "Save action"),
+        (
+            vec![macros, variables],
+            variable_path(count),
+            "Save variable",
+        ),
+    ] {
+        let select = shown.into_iter().chain([selected]).map(Intent::Select);
+        harness.state_mut().apply(select.collect());
+        harness.run_steps(4);
+        assert!(harness.has_label(field), "{field}: open");
+        crate::test_support::hide_right(&mut harness);
+        harness.hover_label("Undo");
+        harness.run_steps(4);
+        assert!(!harness.has_label(field), "{field}: closed");
+        harness.hover_label("Show right panel");
+        harness.run_steps(4);
+        assert!(harness.has_label(field), "{field}: slid out");
+        let open = harness.state().core.settings.value.ui.right_panel_open;
+        assert!(!open, "{field}: still closed");
+        harness.hover_label("Undo");
+        harness.run_steps(4);
+    }
+}
+
 /// The Builders stand in the middle, beside the form.
 #[test]
 fn what_leaves_the_form_on_show_keeps_its_edits() {

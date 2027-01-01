@@ -1003,7 +1003,6 @@ impl View for ActionFormView<'_> {
             cx.text("Select an action");
             return;
         };
-        // None while the panel slides shut: a hidden form holds no draft.
         let Some(draft) = self.draft.as_deref_mut() else {
             return;
         };
