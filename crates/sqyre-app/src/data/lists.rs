@@ -43,7 +43,8 @@ struct Open {
     entities: Vec<DataEntityRow>,
     /// The names of all that the tab could list.
     entity_names: Vec<String>,
-    /// How much of the selected program each tab lists; none without one.
+    /// How much Programs lists, and how much of the selected program each
+    /// entity tab lists; none of those without one. Tools have none.
     tab_counts: Vec<(DataTab, usize)>,
     /// The entity row under the pointer.
     hovered: Option<Path>,
@@ -229,12 +230,15 @@ impl Lists {
         self.mark_again();
         let library = core.library.handle.library();
         let program = selected.and_then(|id| Some((id, library.programs().by_id(id)?)));
-        let tabs = DataTab::ALL.iter().copied();
-        let counted = tabs.filter_map(|tab| {
-            let (_, (_, program)) = program?;
-            Some((tab, tab_count(program, tab, core.library.primary)?))
-        });
-        self.open.tab_counts = counted.collect();
+        let programs = shown_programs(library).count() + library.broken_programs().len();
+        let mut counted = vec![(DataTab::Programs, programs)];
+        if let Some((_, (_, program))) = program {
+            let tabs = DataTab::ALL.iter().copied().filter(|tab| !tab.is_tool());
+            counted.extend(tabs.filter_map(|tab| {
+                tab_count(program, tab, core.library.primary).map(|count| (tab, count))
+            }));
+        }
+        self.open.tab_counts = counted;
         let (Some(kind), Some((program_id, (program_name, program)))) =
             (tab.entity_kind(), program)
         else {
