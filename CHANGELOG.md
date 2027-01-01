@@ -9,6 +9,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The Sqyre shield in the toolbar, and the shield shown for an item with no icon, take your accent colour, and change with it as soon as you pick another.
 - The window icon, the tray icon, and on Linux the icon your desktop shows for Sqyre, take that accent too, and change with it as soon as you pick another.
 - Closed side panels keep a thin strip at the window's edges, with an icon of what they hold and a mark if anything in them has a problem. Rest the pointer on one, or leave the window by its side, to slide it out; it stays out while the pointer is outside the window, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
+- A closed side panel waits a quarter of a second before it slides out, whether the pointer rests on its strip or leaves the window by that side.
 - The right panel slides out with the form of what is selected, in the Data Editor and on the Macros page.
 - Pointing at a list row or an action beside an open side panel still marks its place on the desktop; a click there still closes the panel.
 - The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.

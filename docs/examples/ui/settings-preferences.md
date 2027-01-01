@@ -31,7 +31,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - Line wrapping is on at first: text boxes of several lines break a line that does not fit. With it off they scroll sideways ([layout.md](layout.md)).
 - With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
-- Open panels on hover, on at first, opens a closed side panel when the pointer rests on its strip; off, a click on the strip opens it ([layout.md](layout.md)).
+- Open panels on hover, on at first, opens a closed side panel when the pointer rests on its strip for a quarter of a second; off, a click on the strip opens it ([layout.md](layout.md)).
 
 ### Panic key
 

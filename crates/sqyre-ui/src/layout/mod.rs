@@ -7,6 +7,8 @@
 //! order, so panels show from the root `Ui` panel-safely whatever
 //! the declaration order; egui's own panel state does the rest.
 
+use std::time::Duration;
+
 use crate::intent::Room;
 use crate::path::{Path, Segment};
 use crate::shell::to_egui_color;
@@ -15,6 +17,7 @@ use crate::view::{PanelOpening, SidePanel, Strip};
 use crate::widgets;
 use crate::widgets::drawn::{Pen, Points};
 use crate::widgets::temp::{set_temp_state, temp_state};
+use crate::Repaint;
 
 /// A left-to-right row whose children share one vertical centre
 /// (`layout.md`). Tree, list and form rows, pairs and their helpers
@@ -256,6 +259,11 @@ const DRAWER_SHARE: f32 = 0.85;
 /// How much of the window's width a closed [`Drawer`] still shows.
 const STRIP_SHARE: f32 = 0.01;
 
+/// How long the pointer rests on a closed panel's strip, or stays
+/// out of the window after leaving by that side, before the panel
+/// slides out (`layout.md`).
+const HOVER_DELAY: Duration = Duration::from_millis(250);
+
 /// How wide a closed side panel's strip is on a page `window` wide:
 /// its share, but room for a mark at the least (`layout.md`).
 pub(crate) fn strip_width(window: f32) -> f32 {
@@ -276,6 +284,62 @@ pub(crate) enum Peek {
     Tucked,
     /// Out over the middle until the pointer leaves it.
     Out,
+}
+
+/// A closed panel waiting out [`HOVER_DELAY`] before it peeks.
+#[derive(Clone, Copy, Debug, Default)]
+enum HoverWait {
+    /// Nothing is waiting.
+    #[default]
+    Idle,
+    /// The pointer is on the strip, since this time on egui's clock.
+    Resting { since: f64 },
+    /// The pointer left the window by this panel's side, since this
+    /// time on egui's clock.
+    LeftBySide { since: f64 },
+}
+
+impl HoverWait {
+    /// The wait after this frame's pointer, and whether the delay is up.
+    fn after(
+        self,
+        now: f64,
+        on_strip: bool,
+        left_over_strip: bool,
+        pointer_gone: bool,
+        ctx: &egui::Context,
+    ) -> (Self, Peek) {
+        let next = if on_strip {
+            Self::Resting {
+                since: self.since().unwrap_or(now),
+            }
+        } else if left_over_strip || (matches!(self, Self::LeftBySide { .. }) && pointer_gone) {
+            Self::LeftBySide {
+                since: self.since().unwrap_or(now),
+            }
+        } else {
+            Self::Idle
+        };
+        match next {
+            Self::Idle => (next, Peek::Tucked),
+            Self::Resting { since } | Self::LeftBySide { since } => {
+                let elapsed = Duration::from_secs_f64((now - since).max(0.0));
+                if elapsed >= HOVER_DELAY {
+                    (Self::Idle, Peek::Out)
+                } else {
+                    Repaint::At(HOVER_DELAY.saturating_sub(elapsed)).apply(ctx);
+                    (next, Peek::Tucked)
+                }
+            }
+        }
+    }
+
+    fn since(self) -> Option<f64> {
+        match self {
+            Self::Idle => None,
+            Self::Resting { since } | Self::LeftBySide { since } => Some(since),
+        }
+    }
 }
 
 /// Where the pointer last moved in the window, and the step it took
@@ -473,12 +537,15 @@ impl<'a> Drawer<'a> {
         let ours = |pos: egui::Pos2| ui.ctx().layer_id_at(pos) == Some(layer);
         let trail_key = self.id.with("trail");
         let mut trail: Trail = temp_state(ui.ctx(), trail_key);
-        let (pointer, pressed, left_by) = ui.input(|input| {
+        let wait_key = self.id.with("hover-wait");
+        let wait: HoverWait = temp_state(ui.ctx(), wait_key);
+        let (pointer, pressed, left_by, now) = ui.input(|input| {
             let pressed = input.pointer.any_pressed();
             (
                 input.pointer.hover_pos(),
                 pressed.then(|| input.pointer.press_origin()).flatten(),
                 trail.follow(&input.events, self.edge(), page.y_range()),
+                input.time,
             )
         });
         set_temp_state(ui.ctx(), trail_key, trail);
@@ -487,27 +554,28 @@ impl<'a> Drawer<'a> {
         if !*open && (strip_clicked || pressed.is_some_and(|at| visible.contains(at) && ours(at))) {
             *open = true;
         }
-        let peek = if *open {
-            Peek::Tucked
+        let on_strip = pointer.is_some_and(|pos| strip.contains(pos) && ours(pos));
+        let (wait, peek) = if *open {
+            (HoverWait::Idle, Peek::Tucked)
         } else {
             match (self.opening, peeked, pointer) {
-                (PanelOpening::Hover, Peek::Tucked, Some(pos))
-                    if strip.contains(pos) && ours(pos) =>
-                {
-                    Peek::Out
+                (PanelOpening::Hover, Peek::Tucked, _) => {
+                    wait.after(now, on_strip, left_over_strip, pointer.is_none(), ui.ctx())
                 }
-                (PanelOpening::Hover, Peek::Tucked, None) if left_over_strip => Peek::Out,
                 // Out of the window, it waits for the pointer's return.
-                (PanelOpening::Hover, Peek::Out, None) => Peek::Out,
-                (PanelOpening::Hover, Peek::Out, Some(pos)) if visible.contains(pos) => Peek::Out,
+                (PanelOpening::Hover, Peek::Out, None) => (HoverWait::Idle, Peek::Out),
+                (PanelOpening::Hover, Peek::Out, Some(pos)) if visible.contains(pos) => {
+                    (HoverWait::Idle, Peek::Out)
+                }
                 (PanelOpening::Hover | PanelOpening::Click, Peek::Tucked | Peek::Out, _) => {
-                    Peek::Tucked
+                    (HoverWait::Idle, Peek::Tucked)
                 }
             }
         };
+        set_temp_state(ui.ctx(), wait_key, wait);
         set_temp_state(ui.ctx(), peek_key, peek);
         if peek != peeked {
-            ui.ctx().request_repaint();
+            Repaint::Tick.apply(ui.ctx());
         }
         if tucked {
             cover(ui, layer, strip);
@@ -1099,23 +1167,47 @@ mod tests {
     }
 
     /// With Open panels on hover, resting the pointer on a closed
-    /// panel's strip slides it out, and it slides back once the pointer
-    /// leaves it; it stays closed in the settings (`layout.md`).
+    /// panel's strip for a quarter of a second slides it out, and it
+    /// slides back once the pointer leaves it; it stays closed in the
+    /// settings (`layout.md`).
     #[test]
     fn a_closed_panel_peeks_out_while_the_pointer_rests_on_its_strip() {
         let mut open = false;
         let frames = [
             rest(IN_MIDDLE, 3, false),
-            rest(ON_STRIP, 30, false),
+            rest(ON_STRIP, 60, false),
             rest(IN_PANEL, 10, false),
             rest(IN_MIDDLE, 30, false),
         ]
         .concat();
         let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
         assert!(widths[..3].iter().copied().all(is_strip), "{widths:?}");
-        assert!(is_open(widths[32]), "out on the strip: {widths:?}");
-        assert!(is_open(widths[42]), "out while in it: {widths:?}");
-        assert!(is_strip(widths[72]), "back once it leaves: {widths:?}");
+        assert!(
+            widths[3..18].iter().copied().all(is_strip),
+            "still closed before a quarter second: {widths:?}"
+        );
+        assert!(is_open(widths[62]), "out on the strip: {widths:?}");
+        assert!(is_open(widths[72]), "out while in it: {widths:?}");
+        assert!(is_strip(widths[102]), "back once it leaves: {widths:?}");
+        assert!(!open, "never opened in the settings");
+    }
+
+    /// Resting on a closed panel's strip for less than a quarter of a
+    /// second, then leaving it, leaves the panel closed (`layout.md`).
+    #[test]
+    fn a_short_rest_on_a_strip_leaves_the_panel_closed() {
+        let mut open = false;
+        let frames = [
+            rest(IN_MIDDLE, 3, false),
+            rest(ON_STRIP, 10, false),
+            rest(IN_MIDDLE, 30, false),
+        ]
+        .concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(
+            widths.iter().copied().all(is_strip),
+            "a short rest leaves it closed: {widths:?}"
+        );
         assert!(!open, "never opened in the settings");
     }
 
@@ -1126,7 +1218,7 @@ mod tests {
     fn a_peeking_panel_waits_while_the_pointer_is_out_of_the_window() {
         let mut open = false;
         let frames = [
-            rest(ON_STRIP, 30, false),
+            rest(ON_STRIP, 60, false),
             away(30),
             rest(IN_PANEL, 10, false),
             away(10),
@@ -1135,40 +1227,66 @@ mod tests {
         .concat();
         let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
         assert!(
-            is_open(widths[59]),
+            is_open(widths[89]),
             "out while the pointer is away: {widths:?}"
         );
         assert!(
-            is_open(widths[69]),
+            is_open(widths[99]),
             "and when it comes back in it: {widths:?}"
         );
-        assert!(is_open(widths[79]), "away again: {widths:?}");
+        assert!(is_open(widths[109]), "away again: {widths:?}");
         assert!(
-            is_strip(widths[109]),
+            is_strip(widths[139]),
             "back beside it, it slides back: {widths:?}"
         );
         assert!(!open, "never opened in the settings");
     }
 
     /// A pointer that leaves the window by a closed panel's side, too
-    /// quick to rest on its strip, slides the panel out; leaving the
-    /// other way does not (`layout.md`).
+    /// quick to rest on its strip, slides the panel out after a quarter
+    /// of a second; leaving the other way does not (`layout.md`).
     #[test]
     fn a_pointer_leaving_by_a_panels_side_slides_it_out() {
         let near = egui::pos2(60.0, 450.0);
         let mut open = false;
-        let frames = [rest(IN_PANEL, 3, false), rest(near, 1, false), away(30)].concat();
+        let frames = [rest(IN_PANEL, 3, false), rest(near, 1, false), away(60)].concat();
         let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
         assert!(is_strip(widths[3]), "{widths:?}");
         assert!(
-            is_open(widths[33]),
+            widths[4..19].iter().copied().all(is_strip),
+            "still closed before a quarter second: {widths:?}"
+        );
+        assert!(
+            is_open(widths[63]),
             "it left by the panel's side: {widths:?}"
         );
-        let frames = [rest(near, 3, false), rest(IN_PANEL, 1, false), away(30)].concat();
+        let frames = [rest(near, 3, false), rest(IN_PANEL, 1, false), away(60)].concat();
         let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
         assert!(
             widths.iter().copied().all(is_strip),
             "it left the other way: {widths:?}"
+        );
+        assert!(!open, "never opened in the settings");
+    }
+
+    /// Leaving the window by a closed panel's side and coming back
+    /// beside it before a quarter of a second leaves the panel closed
+    /// (`layout.md`).
+    #[test]
+    fn coming_back_before_the_hover_delay_leaves_the_panel_closed() {
+        let near = egui::pos2(60.0, 450.0);
+        let mut open = false;
+        let frames = [
+            rest(IN_PANEL, 3, false),
+            rest(near, 1, false),
+            away(8),
+            rest(IN_MIDDLE, 30, false),
+        ]
+        .concat();
+        let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
+        assert!(
+            widths.iter().copied().all(is_strip),
+            "coming back early leaves it closed: {widths:?}"
         );
         assert!(!open, "never opened in the settings");
     }
@@ -1179,14 +1297,14 @@ mod tests {
     fn a_click_in_a_peeking_panel_keeps_it_open() {
         let mut open = false;
         let frames = [
-            rest(ON_STRIP, 30, false),
+            rest(ON_STRIP, 60, false),
             rest(IN_PANEL, 2, true),
             rest(IN_MIDDLE, 30, false),
         ]
         .concat();
         let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
         assert!(open, "the click opened it: {widths:?}");
-        assert!(is_open(widths[61]), "it stays out: {widths:?}");
+        assert!(is_open(widths[91]), "it stays out: {widths:?}");
         let frames = [rest(IN_MIDDLE, 3, false), rest(IN_MIDDLE, 30, true)].concat();
         let widths = peek_widths(PanelOpening::Hover, &mut open, &frames);
         assert!(!open, "the click beside it closed it");
@@ -1198,13 +1316,13 @@ mod tests {
     #[test]
     fn with_hover_off_a_click_on_the_strip_opens_the_panel() {
         let mut open = false;
-        let widths = peek_widths(PanelOpening::Click, &mut open, &rest(ON_STRIP, 30, false));
+        let widths = peek_widths(PanelOpening::Click, &mut open, &rest(ON_STRIP, 60, false));
         assert!(widths.iter().copied().all(is_strip), "{widths:?}");
         assert!(!open);
-        let frames = [rest(ON_STRIP, 3, false), rest(ON_STRIP, 30, true)].concat();
+        let frames = [rest(ON_STRIP, 3, false), rest(ON_STRIP, 60, true)].concat();
         let widths = peek_widths(PanelOpening::Click, &mut open, &frames);
         assert!(open, "the click opened it");
-        assert!(is_open(widths[32]), "{widths:?}");
+        assert!(is_open(widths[62]), "{widths:?}");
     }
 
     /// A strip is a hundredth of the window, but never narrower than a
