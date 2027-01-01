@@ -641,7 +641,7 @@ impl Rows {
             // item grids lead them (`action-tree.md`). The problem mark and the grip have
             // their own tips.
             if !on_mark && !on_grip && (tip.is_some() || !targets_tip.is_empty()) {
-                let named = if sense.contains_pointer() {
+                let named = if crate::layout::pointer_on(&sense) {
                     places.as_slice()
                 } else {
                     &[]
