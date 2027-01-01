@@ -26,7 +26,7 @@ impl GlyphFont {
 /// built with (today's persisted UI font size, 12 by default).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextRole {
-    /// The count in a bubble on a button.
+    /// The count in a bubble.
     Tiny,
     Small,
     Body,

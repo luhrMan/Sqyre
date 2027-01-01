@@ -333,6 +333,10 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    assert!(
+        harness.draws_text("2") && !harness.draws_text_where(|text| text.contains("(2)")),
+        "a group's count stands in its bubble, not in its text"
+    );
     let farm = harness.rects_containing("Farm (2)");
     let barley = harness.label_rects("Barley");
     let wheat_header = harness.rects_containing("Wheat (1)");

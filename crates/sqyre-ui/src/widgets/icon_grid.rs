@@ -420,10 +420,16 @@ fn group_contents(
     let mut removed = None;
     let total = group.cells.len();
     let count = total + group.others.len();
-    let title = egui::RichText::new(format!("{}{} ({count})", group.tint.sign(), group.title));
-    ui.label(match group.tint.colors(theme) {
-        Some(tint) => title.color(to_egui_color(tint.line)),
-        None => title,
+    let title = format!("{}{}", group.tint.sign(), group.title);
+    crate::layout::centred_row(ui, |ui| {
+        let shown = egui::RichText::new(&title);
+        let response = ui.label(match group.tint.colors(theme) {
+            Some(tint) => shown.color(to_egui_color(tint.line)),
+            None => shown,
+        });
+        let bubble = super::count::CountBubble::new(ui, theme, count);
+        super::labeled(&response, egui::Role::Label, true, &bubble.name(&title));
+        bubble.show(ui);
     });
     // A tooltip has its own width and cannot scroll; a form has both.
     let (width, rows, side) = match picked {

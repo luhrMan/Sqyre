@@ -15,12 +15,12 @@
 //! it can be pressed. The tint is part of the one widget, so
 //! call sites cannot pick a presentation of their own.
 
-use sqyre_theme::{Line, Radius, Size, Space, Theme};
+use sqyre_theme::{Line, Radius, Size, Theme};
 
+use super::count::CountBubble;
 use super::drawn::{Pen, Points};
 use super::icon::{paint, ActionIconSpec};
 use super::texture::{TextureKey, TextureStore};
-use crate::shell::to_egui_color;
 
 /// What a button does, as its tint (`layout.md`): red destroys
 /// or clears, or marks an error; green adds or creates; orange
@@ -247,7 +247,7 @@ pub(crate) fn scrolled_tab_button(
 ) -> bool {
     let response = toggle_response(ui, icon, label, enabled_color(ui), selected);
     if let Some(count) = count {
-        count_bubble(ui, theme, &response, count);
+        corner_count(ui, theme, &response, count);
     }
     if selected {
         let key = ui.make_persistent_id("shown-tab");
@@ -260,31 +260,14 @@ pub(crate) fn scrolled_tab_button(
     response.clicked()
 }
 
-/// Paint `count` in a bubble over the top right corner of `button`, and
+/// Paint `count` in its bubble over the top right corner of `button`, and
 /// tell it to a screen reader after the button's name.
-fn count_bubble(ui: &egui::Ui, theme: &Theme, button: &egui::Response, count: usize) {
-    let palette = theme.palette();
-    let pen = Pen::new(ui.painter());
-    let font = egui::FontId::proportional(theme.text_size(sqyre_theme::TextRole::Tiny));
-    let color = to_egui_color(palette.text_strong);
-    let text = pen.layout_no_wrap(count.to_string(), font, color);
-    let pad = theme.space(Space::Xs) / 2.0;
-    let size = egui::vec2(
-        (text.size().x + pad * 2.0).max(text.size().y),
-        text.size().y,
-    );
+fn corner_count(ui: &egui::Ui, theme: &Theme, button: &egui::Response, count: usize) {
+    let bubble = CountBubble::new(ui, theme, count);
     // Half the gap to the next button is its own.
     let right = button.rect.right() + ui.spacing().item_spacing.x / 2.0;
-    let corner = egui::pos2(right - size.x, button.rect.top());
-    let rect = egui::Rect::from_min_size(corner, size);
-    let edge = pen.stroke(
-        Points::from(Line::Hairline),
-        to_egui_color(palette.accent_line),
-    );
-    let radius = Points::measured(size.y / 2.0);
-    let fill = to_egui_color(palette.surface);
-    pen.rect(rect, radius, fill, edge, egui::StrokeKind::Inside);
-    pen.galley(rect.center() - text.size() / 2.0, text, color);
+    let corner = egui::pos2(right - bubble.size().x, button.rect.top());
+    bubble.paint(ui, corner);
     ui.ctx().accesskit_node_builder(button.id, |node| {
         node.set_description(count.to_string());
     });

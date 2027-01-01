@@ -6355,7 +6355,10 @@ pub(crate) mod tests {
         let mut harness = Harness::new(TestApp::new(HeadingRoot));
         harness.run();
         assert!(harness.has_label("Attempts"), "the section title shows");
-        assert!(harness.has_label("(3)"), "its count shows weak after it");
+        assert!(
+            harness.has_label("3"),
+            "its count shows in a bubble after it"
+        );
         assert!(harness.has_label("Details"), "the group title shows");
         let title = harness.label_rects("Attempts")[0];
         let action = harness.label_rects("New attempt")[0];
@@ -6364,7 +6367,7 @@ pub(crate) mod tests {
             "its actions sit at the right end of the title row ({action:?} vs {title:?})"
         );
         let line = title_line(&harness, title).expect("the title's line");
-        let count = harness.label_rects("(3)")[0];
+        let count = harness.label_rects("3")[0];
         assert!(count[2] < line.min && line.max <= action[0], "{line:?}");
         assert!(
             !harness.has_label("Every try, in order"),
