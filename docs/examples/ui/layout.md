@@ -13,7 +13,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - A checkbox's check and a group's open/closed arrow are one mark size, 12 pt in the 18 pt icon square, at every spacing density.
 - Two surfaces that show the same kind of thing use the same step. A new kind of thing is a new named step.
 - A number that is not a size or a space (a zoom, a rate, a hold time) has its own unit, so it can never be used as one.
-- Pills are one look: summary pills, tag chips, `+N` markers and label chips share one radius and padding; a variable chip inside a pill is the one smaller pill. A pill is filled with the accent colour, an action's with the colour of its icon, or a tag filter's with its green or red, solid, with text that reads on it; a variable chip inside has its own fill, one for a known variable and the warning's for an unknown one, and a thin outline that sets it off the pill.
+- Pills are one look: summary pills, tag chips, `+N` markers and label chips share one radius and padding; a variable chip inside a pill is the one smaller pill. A pill is filled with the accent colour, an action's with the colour of its icon, or a tag filter's with its green or red, solid, with text that reads on it; a variable chip inside has its own fill, one for a known variable and the warning's for an unknown one, and a thin outline that sets it off the pill. A count on a button ([shell.md](shell.md)) is no pill but a smaller round bubble in the page's own colour, with a thin accent outline.
 
 ### Buttons and button areas
 
@@ -65,7 +65,7 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
 - Whatever scrolls also scrolls by dragging it with the mouse or a finger: it follows, slides on when let go while moving, and springs back when pulled past its end. A drag that begins on a button or a row presses and selects nothing. What has a drag of its own keeps it: a grip, text being selected, a number, a preview image, a grid of cells, a panel's edge.
 - A vertical scrollbar stands on the edge of the panel, popup or window it scrolls, in the padding beside the content, so it covers none of the content until it is pointed at. A horizontal scrollbar at the bottom of a panel, popup or window stands on that container's bottom edge the same way, including a panel's foot at the window's bottom.
 - The one framed group is a tag filter's items: a card in that filter's colour, as wide as they are.
-- A preview image has a ring one hairline wide of the transparency checkerboard just outside what shows of it, light and dark squares alternating, so its edges are plain at every zoom: round the image while it is smaller than its box, round the box once it is zoomed past it. This holds wherever one shows: a form, a tool, a place's screen, a log, Match Check, a mask's preview or a tooltip. An item's and a program's icons, in grids, forms and tooltips, keep a hairline border instead. An icon beside a name has none.
+- A preview image has a ring one hairline wide of the transparency checkerboard just outside what shows of it, light and dark squares alternating, so its edges are plain at every zoom: round the image while it is smaller than its box, round the box once it is zoomed past it. This holds wherever one shows: a form, a tool, a place's screen, a log, Match Check, a mask's preview or a tooltip. An item's and a program's icons, in grids, forms and tooltips, keep a hairline border instead, with no checkerboard behind them: what is clear in one shows what it stands on. An icon beside a name has none.
 - A preview of an icon or a mask in a form or a tooltip is no larger than a cell of the item grid, on its longer side; a smaller one is enlarged to that. A picture of the screen (a search area, a log, a tool) is shown larger, and so is the mask editor.
 - While a preview image is zoomed in, dragging it with the left or middle button moves it; the right button does not.
 - A popup or prompt is only as large as what it holds, and grows and shrinks with it.
@@ -250,9 +250,9 @@ Every space, size, colour, stroke, radius and text style comes from the theme, s
   `Test: crates/sqyre-app/src/data/lists/tests.rs::the_mouse_drags_a_form_and_the_tabs`
 - the one where a square picture is shown fitted in its box, then zoomed past it → four sides of checkerboard one hairline wide go round the picture, then round the inside of the box, with nothing over them
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::a_preview_has_a_checkered_ring_at_every_zoom`
-- the one where an item's icon is shown → it has a hairline border, not the ring
+- the one where an item's icon is shown → it has a hairline border, not the ring, and no checkerboard behind it
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::an_item_icon_is_bordered_with_a_hairline`
-- the one where a 32×32 icon, a 128×256 icon and a 720×540 search area picture show in a tooltip and a form → each icon stops at a grid cell's size, keeping its proportions, and the picture keeps its larger box
+- the one where a 32×32 icon, a 128×256 icon and a 720×540 search area picture show in a tooltip → each icon stops at a grid cell's size, keeping its proportions, and the picture keeps its larger box
   `Test: crates/sqyre-ui/src/widgets/image_view.rs::an_icons_preview_is_no_larger_than_a_grid_cell`
 - the one where a place's preview has no picture of its screen yet, then has one → it has one checkered ring either way
   `Test: crates/sqyre-ui/src/widgets/coord.rs::a_place_preview_is_bordered`

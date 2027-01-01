@@ -212,17 +212,10 @@ pub(crate) fn paint_cell(
     let [w, h] = tex.resolution().map(|side| side as f32);
     let scale = super::image_view::fit_scale(w, h, inner.width(), inner.height());
     let image = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h) * scale);
+    let edge = ImageKind::Icon.edge();
+    super::image_view::paint_backed_image(&pen, textures, theme, image, tex.id(), edge);
     if shown.is_some() {
-        super::image_view::paint_checkered_image(&pen, textures, theme, image, tex.id());
-        let edge = ImageKind::Icon.edge();
         super::image_view::paint_border(&pen, textures, theme, edge, rect, image);
-    } else {
-        pen.image(
-            tex.id(),
-            image,
-            super::image_view::full_uv(),
-            egui::Color32::WHITE,
-        );
     }
 }
 

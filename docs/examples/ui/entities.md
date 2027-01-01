@@ -244,7 +244,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
   `Test: crates/sqyre-persist/src/op/apply/tests.rs::a_variable_is_renamed_within_its_macro`
 - the one where Farm is renamed "bake" while Bake exists and Caller runs Bake, and Enter is pressed at the prompt → the prompt lists Caller's Run Macro reference unmarked, Enter chooses Overwrite, and "bake" is Farm under its taken-over name with the reference kept
   `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_macro_onto_a_taken_name_asks_and_enter_overwrites`
-- the one where Other is renamed "game" while Game exists, Farm moves to Game~Close and searches Game~Inv, and Other also has Close → the prompt marks the Image Search reference "(Overwrite clears it too)" and leaves the Mouse Move reference unmarked; Cancel changes nothing
+- the one where Other is renamed "game" while Game exists, Farm moves to Game~Close and searches Game~Inv, and Other also has Close → the prompt says in bullets under each answer what it does, marks the Image Search reference "(Overwrite clears it too)" and leaves the Mouse Move reference unmarked; Cancel changes nothing
   `Test: crates/sqyre-app/src/confirms/tests.rs::renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears`
 - the one where Sword is renamed "Gem" while Gem exists, and an overlay button's Disable saves while the prompt waits → Overwrite and Clear still make Sword the one Gem, and Cancel keeps both
   `Test: crates/sqyre-app/src/confirms/tests.rs::an_entity_rename_lands_after_a_commit_under_its_prompt`

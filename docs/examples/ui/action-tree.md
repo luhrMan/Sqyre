@@ -88,6 +88,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where a tree longer than the panel is scrolled to its end → a row's height of space stands under its last action, whose right click opens the menu, and an action dropped on the last one's lower edge goes after it; a tree of three actions does not scroll
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_full_tree_ends_in_space_for_the_menu`
+- the one where a tree of three actions shows in windows of several heights, on a display whose scale is not a whole number → it has no scrollbar in any
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_tree_that_fits_has_no_scrollbar_at_a_fractional_scale`
 
 ### Add action
 

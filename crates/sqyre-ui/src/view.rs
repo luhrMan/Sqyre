@@ -1255,14 +1255,16 @@ impl<'a> ShowCx<'a> {
     }
 
     /// [`Self::tab_button`] in a [`Self::horizontal_scrolled`] row,
-    /// which scrolls to it when it becomes the selected one.
+    /// which scrolls to it when it becomes the selected one. A `count`
+    /// of what it holds stands in a bubble on its corner.
     pub fn scrolled_tab_button(
         &mut self,
         icon: ActionIconSpec,
         label: &str,
         selected: bool,
+        count: Option<usize>,
     ) -> bool {
-        widgets::button::scrolled_tab_button(self.ui, &icon, label, selected)
+        widgets::button::scrolled_tab_button(self.ui, self.theme, &icon, label, selected, count)
     }
 
     /// An icon-only button with an enabled state; `tip` is the

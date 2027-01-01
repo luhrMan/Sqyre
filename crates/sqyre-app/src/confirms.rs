@@ -632,12 +632,7 @@ impl SqyreApp {
             })
             .collect();
         Some((
-            format!(
-                "{} “{}” already exists. Overwrite replaces it and keeps the references \
-                 that still fit; Clear replaces it and clears every reference to it.",
-                kind.spec().title,
-                new_name
-            ),
+            format!("{} “{}” already exists.", kind.spec().title, new_name),
             lines,
         ))
     }

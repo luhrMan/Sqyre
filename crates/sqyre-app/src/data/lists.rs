@@ -43,6 +43,8 @@ struct Open {
     entities: Vec<DataEntityRow>,
     /// The names of all that the tab could list.
     entity_names: Vec<String>,
+    /// How much of the selected program each tab lists; none without one.
+    tab_counts: Vec<(DataTab, usize)>,
     /// The entity row under the pointer.
     hovered: Option<Path>,
     /// What the marks of the rows are from, once they have any.
@@ -224,15 +226,21 @@ impl Lists {
     ) {
         self.clear_entities();
         self.mark_again();
-        let (Some(kind), Some(program_id)) = (tab.entity_kind(), selected) else {
+        let library = core.library.handle.library();
+        let program = selected.and_then(|id| Some((id, library.programs().by_id(id)?)));
+        let tabs = DataTab::ALL.iter().copied();
+        let counted = tabs.filter_map(|tab| {
+            let (_, (_, program)) = program?;
+            Some((tab, tab_count(program, tab, core.library.primary)?))
+        });
+        self.open.tab_counts = counted.collect();
+        let (Some(kind), Some((program_id, (program_name, program)))) =
+            (tab.entity_kind(), program)
+        else {
             return;
         };
         let index = tab.entity_index().expect("entity tab");
         let query = &self.entity_queries[index];
-        let library = core.library.handle.library();
-        let Some((program_name, program)) = library.programs().by_id(program_id) else {
-            return;
-        };
         let bucket = active_bucket(program, core.library.primary);
         let listed = entities_of(program, kind, bucket);
         self.open.entity_names = suggestions(listed.iter().map(|(_, name)| *name));
@@ -356,6 +364,7 @@ impl Lists {
                 query: &mut self.program_query,
                 sort: &mut self.program_sort,
                 tab,
+                tab_counts: &self.open.tab_counts,
             },
             entities: &self.open.entities,
             hovered: &mut self.open.hovered,

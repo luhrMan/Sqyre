@@ -6,10 +6,9 @@ use sqyre_domain::{
 };
 use sqyre_persist::Draft;
 use sqyre_ui::{
-    glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageKind, ImageView,
-    ImageViewState, Intent, MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark,
-    RefOption, RowPicture, Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, View,
-    WindowPickerView,
+    glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageView, Intent,
+    MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, RefOption, RowPicture,
+    Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, View, WindowPickerView,
 };
 
 use crate::data::tools::{match_check_path, screen_cap_path, MatchCheck, ScreenCap};
@@ -327,18 +326,27 @@ pub struct ProgramListView<'a> {
     pub sort: &'a mut ListSort,
     /// The editor tab showing now.
     pub tab: DataTab,
+    pub tab_counts: &'a [(DataTab, usize)],
 }
 
 /// The editor tabs in tab order from the left end of a panel's foot,
-/// `showing` selected (`shell.md`), then what `after` adds to the row.
-fn show_tabs_foot(cx: &mut ShowCx<'_>, showing: DataTab, after: impl FnOnce(&mut ShowCx<'_>)) {
+/// `showing` selected and each with its count in `counts` (`shell.md`),
+/// then what `after` adds to the row.
+fn show_tabs_foot(
+    cx: &mut ShowCx<'_>,
+    showing: DataTab,
+    counts: &[(DataTab, usize)],
+    after: impl FnOnce(&mut ShowCx<'_>),
+) {
     cx.panel_foot(Segment::Field("foot"), |cx| {
         cx.horizontal_scrolled(|cx| {
             for tab in DataTab::ALL {
                 if tab.starts_group() {
                     cx.row_separator();
                 }
-                if cx.scrolled_tab_button(tab.icon(), tab.label(), *tab == showing) {
+                let count = counts.iter().find(|(of, _)| of == tab);
+                let count = count.map(|(_, count)| *count);
+                if cx.scrolled_tab_button(tab.icon(), tab.label(), *tab == showing, count) {
                     cx.intent(Intent::Select(tab.path()));
                 }
             }
@@ -360,7 +368,7 @@ impl SideView for ProgramListView<'_> {
 impl View for ProgramListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         // Reserved before the list scrolls (`layout.md`).
-        show_tabs_foot(cx, self.tab, |_| {});
+        show_tabs_foot(cx, self.tab, self.tab_counts, |_| {});
         cx.search_row(
             "programs",
             self.names,
@@ -433,6 +441,8 @@ impl View for ProgramListView<'_> {
 /// at its foot.
 pub struct DataCenterView<'a> {
     pub tab: DataTab,
+    /// How much of the selected program each tab lists.
+    pub tab_counts: &'a [(DataTab, usize)],
     /// Entity rows for the active tab (empty on Programs).
     pub rows: &'a [DataEntityRow],
     /// The entities' saved images, for the items' grid and the rows' tooltips.
@@ -570,7 +580,7 @@ impl DataCenterView<'_> {
     /// The centre's pinned foot (`shell.md`): the editor tabs, and the
     /// program form's Save at its right end.
     fn show_foot(&self, cx: &mut ShowCx<'_>) {
-        show_tabs_foot(cx, self.tab, |cx| {
+        show_tabs_foot(cx, self.tab, self.tab_counts, |cx| {
             if let Some(form) = self.program_form.as_ref().filter(|f| f.draft.is_some()) {
                 cx.space_before_last(1);
                 cx.update_strip(&form.name.path, "program", form.dirty);
@@ -819,9 +829,8 @@ impl View for ScreenCapView<'_> {
             let mut image = ImageView {
                 bytes: &shot.png,
                 alt: "Search area picture",
-                kind: ImageKind::Screen,
                 state: &mut self.cap.zoom,
-                refresh: Some((again, edited(take))),
+                refresh: (again, edited(take)),
             };
             image.show(cx);
         }
@@ -926,7 +935,7 @@ pub struct VariantRow {
 
 /// Right, Items tab: the item's name row and form over its draft,
 /// its icon variants (a grid of cells with their own menus, the selected
-/// one's name under it), that one's image, and the Update strip.
+/// one's name under it), and the Update strip.
 pub struct ItemFormView<'a> {
     pub name: NameRowView<'a>,
     pub draft: &'a mut Draft<Item>,
@@ -939,9 +948,6 @@ pub struct ItemFormView<'a> {
     pub pick_enabled: bool,
     /// Whether a picked image is on its way.
     pub picking: bool,
-    /// The selected variant's image bytes, when its file reads.
-    pub image_bytes: Option<std::sync::Arc<[u8]>>,
-    pub zoom: &'a mut ImageViewState,
     /// A variant delete awaiting confirmation: its path and prompt.
     pub confirm_delete: Option<(Path, String)>,
 }
@@ -953,17 +959,6 @@ impl View for ItemFormView<'_> {
         cx.sharing(names, |cx| self.name.show(cx));
         draft_form(cx, &self.name.path, "item", self.dirty, |cx| {
             cx.sharing(names, |cx| cx.form(&mut self.draft.value));
-            if let Some(bytes) = &self.image_bytes {
-                let mut image = ImageView {
-                    bytes,
-                    alt: "Item image",
-                    kind: ImageKind::Icon,
-                    state: self.zoom,
-                    refresh: None,
-                };
-                image.show(cx);
-            }
-            cx.text("Icon variants");
             if self.variants.is_empty() {
                 cx.text("No icon variants");
             }

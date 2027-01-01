@@ -74,13 +74,18 @@ pub fn answered_items(answer: &str) -> Vec<ItemRef> {
 pub struct ChoicePromptView {
     path: Path,
     message: String,
-    lines: Vec<String>,
     choices: [Choice; 2],
+    /// What holds whichever is picked.
+    lines: Vec<String>,
+    /// The references a pick changes.
+    references: Vec<String>,
 }
 
 struct Choice {
     label: &'static str,
     icon: ActionIconSpec,
+    /// What it does, a point each; none where its name says it.
+    does: &'static [&'static str],
     /// The field its `Edited` intent names under the prompt's path.
     field: &'static str,
     /// Whether it saves; the others replace or drop something.
@@ -97,26 +102,23 @@ impl ChoicePromptView {
     /// A rename onto a taken name (`entities.md`), with the references
     /// it changes.
     pub fn replace(message: &str, changes: &[String]) -> Self {
-        let mut lines = Vec::new();
-        if !changes.is_empty() {
-            let mut text = "It also changes:".to_string();
-            push_listed(&mut text, changes);
-            lines.push(text);
-        }
         Self {
             path: replace_path(),
             message: message.to_string(),
-            lines,
+            lines: Vec::new(),
+            references: changes.to_vec(),
             choices: [
                 Choice {
                     label: "Overwrite",
                     icon: ActionIconSpec::Glyph(glyph::WARNING),
+                    does: &["Replaces it", "Keeps the references that still fit"],
                     field: "replace-overwrite",
                     saves: false,
                 },
                 Choice {
                     label: "Clear",
                     icon: ActionIconSpec::Glyph(glyph::ERASER),
+                    does: &["Replaces it", "Clears every reference to it"],
                     field: "replace-clear",
                     saves: false,
                 },
@@ -129,12 +131,8 @@ impl ChoicePromptView {
         Self {
             path: restore_path(),
             message: format!("Restore {}?", archive.display()),
+            references: Vec::new(),
             lines: vec![
-                "Merge adds the backup to what you have; where both have something of one \
-                 name, the backup's is kept."
-                    .to_string(),
-                "Replace all puts the backup in place of every macro, program and image."
-                    .to_string(),
                 "Both use the backup's settings. What is replaced stays in the data folder's \
                  trash for 30 days."
                     .to_string(),
@@ -143,12 +141,17 @@ impl ChoicePromptView {
                 Choice {
                     label: "Merge",
                     icon: ActionIconSpec::Glyph(glyph::PLUS),
+                    does: &[
+                        "Adds the backup to what you have",
+                        "Keeps the backup's where both have something of one name",
+                    ],
                     field: "restore-merge",
                     saves: false,
                 },
                 Choice {
                     label: "Replace all",
                     icon: ActionIconSpec::Glyph(glyph::WARNING),
+                    does: &["Puts the backup in place of every macro, program and image"],
                     field: "restore-overwrite",
                     saves: false,
                 },
@@ -162,16 +165,19 @@ impl ChoicePromptView {
             path: unsaved_path(),
             message: prompt.message,
             lines: prompt.lines,
+            references: Vec::new(),
             choices: [
                 Choice {
                     label: "Save",
                     icon: ActionIconSpec::Glyph(glyph::FLOPPY_DISK),
+                    does: &[],
                     field: "unsaved-save",
                     saves: true,
                 },
                 Choice {
                     label: "Discard",
                     icon: ActionIconSpec::Glyph(glyph::TRASH),
+                    does: &[],
                     field: "unsaved-discard",
                     saves: false,
                 },
@@ -184,20 +190,20 @@ impl ChoicePromptView {
         Self {
             path: stale_yaml_path(),
             message: "This macro changed after you began editing its YAML.".to_string(),
-            lines: vec![
-                "Overwrite saves your YAML over those changes.".to_string(),
-                "Reload drops your YAML and shows the macro as it is now.".to_string(),
-            ],
+            lines: Vec::new(),
+            references: Vec::new(),
             choices: [
                 Choice {
                     label: "Overwrite",
                     icon: ActionIconSpec::Glyph(glyph::WARNING),
+                    does: &["Saves your YAML over those changes"],
                     field: "yaml-overwrite",
                     saves: false,
                 },
                 Choice {
                     label: "Reload",
                     icon: ActionIconSpec::Glyph(glyph::ARROW_CLOCKWISE),
+                    does: &["Drops your YAML", "Shows the macro as it is now"],
                     field: "yaml-reload",
                     saves: false,
                 },
@@ -207,6 +213,15 @@ impl ChoicePromptView {
 
     fn show_body(&self, cx: &mut ShowCx<'_>) {
         cx.text(&self.message);
+        for choice in self.choices.iter().filter(|choice| !choice.does.is_empty()) {
+            cx.section_heading(choice.label, None, "", |_| {});
+            cx.text(&listed(choice.does));
+        }
+        if !self.references.is_empty() {
+            let count = Some(self.references.len());
+            cx.section_heading("References it changes", count, "", |_| {});
+            cx.text(&listed(&self.references));
+        }
         for line in &self.lines {
             cx.text(line);
         }
@@ -781,13 +796,19 @@ pub fn menu_path() -> Path {
 /// Add `lines` to a prompt's `text`, one bullet each: the first
 /// twelve, then how many more there are.
 pub(crate) fn push_listed(text: &mut String, lines: &[String]) {
+    if !lines.is_empty() {
+        text.push('\n');
+        text.push_str(&listed(lines));
+    }
+}
+
+/// `lines` as bullets, and how many more there are past the first dozen.
+fn listed(lines: &[impl std::fmt::Display]) -> String {
     const SHOWN: usize = 12;
-    for line in lines.iter().take(SHOWN) {
-        text.push_str(&format!("\n• {line}"));
-    }
-    if lines.len() > SHOWN {
-        text.push_str(&format!("\n…and {} more", lines.len() - SHOWN));
-    }
+    let shown = lines.iter().take(SHOWN).map(|line| format!("• {line}"));
+    let more = lines.len().saturating_sub(SHOWN);
+    let more = (more > 0).then(|| format!("…and {more} more"));
+    shown.chain(more).collect::<Vec<_>>().join("\n")
 }
 
 /// What a recording made: the actions to add of it, and what to call the

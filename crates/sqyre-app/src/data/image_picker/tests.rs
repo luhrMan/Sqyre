@@ -106,9 +106,14 @@ fn picking_an_image_creates_and_selects_a_variant_with_the_picked_bytes() {
             "the picked variant is selected afterwards"
         );
         assert_eq!(
-            data_view(state).images.item.as_deref(),
+            data_view(state)
+                .images
+                .variants
+                .iter()
+                .find(|row| row.name == "gold")
+                .map(|row| &*row.images[0]),
             Some(&ONE_PIXEL_PNG[..]),
-            "the form shows the picked image"
+            "its cell shows the picked image"
         );
     }
     // Saving the item's own edits leaves the variant standing.
@@ -202,7 +207,11 @@ fn a_first_picked_variant_is_original_with_the_picked_bytes() {
         "the picked variant is selected"
     );
     assert_eq!(
-        data_view(state).images.item.as_deref(),
+        data_view(state)
+            .images
+            .variants
+            .first()
+            .map(|row| &*row.images[0]),
         Some(&ONE_PIXEL_PNG[..]),
         "the variant starts from the picked image, not a blank"
     );

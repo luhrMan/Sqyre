@@ -392,6 +392,12 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
         "the cleared area reference is marked: {:?}",
         pending.lines
     );
+    for title in ["Overwrite", "Clear", "References it changes", "(2)"] {
+        assert!(harness.draws_text(title), "{title} heads its points");
+    }
+    assert!(harness.draws_text("• Replaces it\n• Clears every reference to it"));
+    harness.run_steps(20);
+    harness.audit_shot("prompt-replace");
     harness.click_label("Cancel");
     harness.run_steps(2);
     let state = harness.state();
@@ -517,7 +523,7 @@ fn yaml_save_onto_a_taken_name_asks_before_landing() {
             .is_some(),
         "nothing landed yet"
     );
-    harness.click_label("Overwrite");
+    harness.click_button_label("Overwrite");
     harness.run_steps(2);
     let state = harness.state();
     assert!(state.pending_replace.is_none(), "the prompt answered");

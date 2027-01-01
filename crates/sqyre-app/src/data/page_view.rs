@@ -78,8 +78,6 @@ impl DataPage {
                     }),
                     pick_enabled: image_actions_enabled,
                     picking: shown.picking_image,
-                    image_bytes: shown.images.item,
-                    zoom: shown.images.item_zoom,
                     confirm_delete: asked(is_variant),
                 })),
                 None,
@@ -183,10 +181,12 @@ impl DataPage {
                 (body, None)
             }
         };
+        let tab_counts = shown.lists.programs.tab_counts;
         DataPageView {
             list: shown.lists.programs,
             center: DataCenterView {
                 tab: shown.tab,
+                tab_counts,
                 rows: shown.lists.entities,
                 images: icons,
                 selected_path: shown.selected_path,
