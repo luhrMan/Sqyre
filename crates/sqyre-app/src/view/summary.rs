@@ -30,6 +30,7 @@ fn push_action(
     rows.push(TreeRow {
         node: TreeNode::Action(action.id),
         label: action.display_name(),
+        count: None,
         icon: icon_for(action),
         category: Some(action.action_type().category()),
         containing_list,
@@ -61,7 +62,8 @@ fn push_action(
         let kids = action.else_children().unwrap_or(&[]);
         rows.push(TreeRow {
             node: TreeNode::Else(action.id),
-            label: format!("Else ({})", kids.len()),
+            label: "Else".to_string(),
+            count: Some(kids.len()),
             icon: ActionIconSpec::Glyph(""),
             category: None,
             containing_list: TreeNodeRef::Action(action.id),

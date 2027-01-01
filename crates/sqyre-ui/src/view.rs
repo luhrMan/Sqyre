@@ -1186,6 +1186,12 @@ impl<'a> ShowCx<'a> {
         widgets::painted_text(self.ui, text);
     }
 
+    /// A count in its bubble, beside text whose button already carries
+    /// the accessible name and the count.
+    pub fn painted_count(&mut self, count: usize) {
+        widgets::count::CountBubble::new(self.ui, self.theme, count).show(self.ui);
+    }
+
     /// Pop a new problem's tooltip once (I17): when `newest_since`
     /// passes the `seen_since` watermark, show `message` as a forced
     /// tooltip and raise the mark. egui 0.38 popups run an invisible
@@ -1633,7 +1639,7 @@ impl<'a> ShowCx<'a> {
     }
 
     /// A section's title row (`layout.md`): bold heading-size title,
-    /// a weak `(n)` count when given, its `help` as a tooltip on
+    /// a count in a bubble when given, its `help` as a tooltip on
     /// the title, and `actions` at the right end of the row.
     pub fn section_heading(
         &mut self,
@@ -1764,6 +1770,7 @@ impl<'a> ShowCx<'a> {
         count: Option<usize>,
     ) -> RowOutcome {
         let items = widgets::list::row_menu_items(kind);
+        let theme = self.theme;
         let (ui, mut rest) = self.split();
         let tex = picture
             .icon
@@ -1781,6 +1788,7 @@ impl<'a> ShowCx<'a> {
             ))),
             (None, None) => None,
         };
+        let count = count.map(|count| widgets::count::CountBubble::new(ui, theme, count));
         let row = widgets::list::list_row_icon_response(ui, label, selected, lead, count);
         if !widgets::place_tip::picture_tip(ui, &mut rest, &row, picture.place) {
             let of = crate::ImageKind::of(kind);

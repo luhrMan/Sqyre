@@ -85,6 +85,8 @@ pub struct TreeRow {
     /// The action's whole name: the row's accessible name, and its
     /// shown text only while it has no pills (`action-tree.md`).
     pub label: String,
+    /// How many actions an Else holds, in a bubble after its label.
+    pub count: Option<usize>,
     pub icon: ActionIconSpec,
     /// The action's category: its row paints the pastel type badge
     /// behind the icon. `None` (an Else folder row) paints plain.
@@ -461,7 +463,10 @@ impl Rows {
         let icons = icon * (1.0 + f32::from(program)) + grip_width(ui, row.node, self.icon_side);
         let mark = super::problem_mark::problem_mark_width(ui, row.mark(open));
         let text = if row.pills.is_empty() {
-            super::names::widest(ui, LABEL_STYLE, [row.label.as_str()]) + gap
+            let count = row.count.map_or(0.0, |count| {
+                super::count::CountBubble::new(ui, theme, count).size().x + gap
+            });
+            super::names::widest(ui, LABEL_STYLE, [row.label.as_str()]) + gap + count
         } else {
             let font = PILL_STYLE.resolve(ui.style());
             let fill = action_fill(row.category, &self.palette);
@@ -485,6 +490,7 @@ impl Rows {
     ) -> impl FnMut(&mut egui::Ui, &mut Rest<'_>) {
         let icon = row.icon.clone();
         let label = row.label.clone();
+        let count = row.count;
         let has_badge = row.category.is_some();
         let fill = action_fill(row.category, &self.palette);
         let side = self.icon_side;
@@ -529,7 +535,12 @@ impl Rows {
                     // A long name is cut short in its row, with its
                     // whole text as its accessible name and on hover
                     // (`surfaces.md`).
-                    let room = ui.available_width() - mark_w - grip_w;
+                    let bubble =
+                        count.map(|count| super::count::CountBubble::new(ui, theme, count));
+                    let mut room = ui.available_width() - mark_w - grip_w;
+                    if let Some(bubble) = &bubble {
+                        room -= bubble.size().x + ui.spacing().item_spacing.x;
+                    }
                     let look = |mut name: egui::RichText| {
                         if disabled {
                             name = name.strikethrough();
@@ -542,6 +553,11 @@ impl Rows {
                         super::elide::elided_label(ui, &label, LABEL_STYLE, room, look);
                     if cut {
                         crate::surface::tip(ui, &response, &label);
+                    }
+                    if let Some(bubble) = bubble {
+                        let name = bubble.name(&label);
+                        super::labeled(&response, egui::Role::Label, true, &name);
+                        bubble.show(ui);
                     }
                 } else {
                     let mut pills_rect = egui::Rect::NOTHING;
@@ -1655,6 +1671,7 @@ pub(crate) fn tree_row(
     TreeRow {
         node,
         label: String::new(),
+        count: None,
         icon: ActionIconSpec::Glyph(""),
         category: None,
         containing_list,

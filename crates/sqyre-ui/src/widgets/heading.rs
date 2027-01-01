@@ -6,7 +6,7 @@
 use sqyre_theme::{Space, Theme};
 
 /// A section's title row, two gaps below what is above it: the title, its
-/// weak `(n)` count when given, its `help` as a tooltip on the title, a line
+/// count in a bubble when given, its `help` as a tooltip on the title, a line
 /// across the room left, and its actions at the right end of the row.
 pub(crate) fn section_heading(
     ui: &mut egui::Ui,
@@ -21,8 +21,8 @@ pub(crate) fn section_heading(
     let look = (egui::TextStyle::Heading, color);
     title_row(ui, above, title, look, |ui, title| {
         if let Some(count) = count {
-            let weak = crate::shell::to_egui_color(theme.palette().text_muted);
-            ui.label(egui::RichText::new(format!("({count})")).color(weak));
+            let shown = super::count::CountBubble::new(ui, theme, count).show(ui);
+            super::labeled(&shown, egui::Role::Label, true, &count.to_string());
         }
         if !help.is_empty() {
             crate::surface::tip(ui, &title, help);

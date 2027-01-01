@@ -392,7 +392,7 @@ fn renaming_a_program_onto_a_taken_name_marks_what_overwrite_clears() {
         "the cleared area reference is marked: {:?}",
         pending.lines
     );
-    for title in ["Overwrite", "Clear", "References it changes", "(2)"] {
+    for title in ["Overwrite", "Clear", "References it changes", "2"] {
         assert!(harness.draws_text(title), "{title} heads its points");
     }
     assert!(harness.draws_text("• Replaces it\n• Clears every reference to it"));
