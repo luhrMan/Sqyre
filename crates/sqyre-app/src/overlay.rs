@@ -41,6 +41,8 @@ pub(crate) struct OverlaySync {
     shell_events: ShellEvents,
     /// What the façade was last given, but for a capture.
     snapshot: Option<OverlaySnapshot>,
+    /// The form's button the snapshot was built from.
+    drafted: Option<OverlayButton>,
     /// How many snapshots were built.
     built: u64,
     /// The snapshot is out of date.
@@ -122,6 +124,7 @@ impl OverlaySync {
             running,
             shell_events,
             snapshot: None,
+            drafted: None,
             built: 0,
             dirty: true,
             relocating: (false, None),
@@ -164,7 +167,7 @@ impl OverlaySync {
 
     /// Show the buttons as they are now, or none while capturing. The
     /// snapshot is built again only when a commit, a settled settings
-    /// change, an editor-tab change or an edit of the previewed button
+    /// change, an editor-tab change or an edit of the button in the form
     /// dirtied it.
     pub(crate) fn sync(&mut self, core: &Core, editing: &Editing<'_>) {
         let relocating = (editing.relocates(), editing.selected);
@@ -172,9 +175,9 @@ impl OverlaySync {
             self.relocating = relocating;
             self.dirty = true;
         }
-        let shown = self.snapshot.as_ref().and_then(|s| s.preview.as_ref());
-        if let (Some(shown), Some(draft)) = (shown, editing.draft) {
-            self.dirty |= shown.button != *draft;
+        if self.drafted.as_ref() != editing.draft {
+            self.drafted = editing.draft.cloned();
+            self.dirty = true;
         }
         if self.dirty {
             self.snapshot = Some(build_snapshot(core, editing));
@@ -352,7 +355,8 @@ fn button_draft(library: &Library, program: &str, button: &str) -> Option<Draft<
 /// The app-resolved snapshot: every enabled button with its
 /// desktop position, gate rectangle, and program binding, the
 /// hub's rested satellites, and the editor preview while the
-/// Overlay Buttons tab shows a selected button.
+/// Overlay Buttons tab shows a selected button. The hub has no preview:
+/// its own face is drawn from the form.
 fn build_snapshot(core: &Core, editing: &Editing<'_>) -> OverlaySnapshot {
     let library = core.library.handle.library();
     let ctx = PlaceCtx::now(core);
@@ -360,13 +364,17 @@ fn build_snapshot(core: &Core, editing: &Editing<'_>) -> OverlaySnapshot {
     let hub_key = NameKey::of(sqyre_domain::QUICK_ACCESS_HUB_NAME);
     let general_key = NameKey::of(sqyre_domain::GENERAL_PROGRAM);
 
+    let relocate = editing.relocates();
+    let selected = editing.selected.filter(|_| relocate);
+
     let mut buttons = Vec::new();
     let mut hub_button: Option<&OverlayButton> = None;
     for (program_name, program) in library.programs().iter() {
         let is_general = *program_name.key() == general_key;
-        for (name, button) in program.overlay_buttons.iter() {
+        for (id, name, button) in program.overlay_buttons.entries() {
             if is_general && *name.key() == hub_key {
-                hub_button = Some(button);
+                let draft = editing.draft.filter(|_| selected == Some(id));
+                hub_button = Some(draft.unwrap_or(button));
             } else if button.enabled {
                 buttons.push(resolve_button(
                     library,
@@ -379,11 +387,12 @@ fn build_snapshot(core: &Core, editing: &Editing<'_>) -> OverlaySnapshot {
         }
     }
 
-    let relocate = editing.relocates();
-    let selected = editing.selected.filter(|_| relocate);
     let preview = selected.and_then(|id| {
         library.programs().iter().find_map(|(name, program)| {
             let (button_name, stored) = program.overlay_buttons.by_id(id)?;
+            if *name.key() == general_key && *button_name.key() == hub_key {
+                return None;
+            }
             Some(Box::new(resolve_button(
                 library,
                 (name, program),

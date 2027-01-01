@@ -100,6 +100,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/sqyre-overlay/src/hub_layout.rs::relocate_emits_raw_face_only`
 - the one where the fan opens → the satellites animate outward from the hub
   `Test: crates/sqyre-overlay/src/hub_layout.rs::fan_animation_travels_out_from_hub`
+- the one where the display is scaled to 200% → the hub is where it was dropped, as every button is
+  `Test: crates/sqyre-overlay/src/hub_layout.rs::hub_place_scales_with_the_display`
 
 ### Placement and paint
 
@@ -109,6 +111,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_keeps_the_grab_point_under_the_pointer`
 - the one where a button's X, size and corner radius are raised in its form → the button on the desktop changes with each, before Save
   `Test: crates/sqyre-app/src/overlay/tests.rs::the_previewed_button_follows_its_form`
+- the one where the hub is open in its form and its size is raised → the desktop has one hub, with the new size
+  `Test: crates/sqyre-app/src/overlay/tests.rs::the_edited_hub_shows_once_as_its_form_has_it`
 - the one where new specs arrive while a button is being dragged → it keeps its live place until removed
   `Test: crates/sqyre-overlay/src/host_core.rs::a_dragged_button_keeps_its_place_until_removed`
 - the one where a button's paint changes, border width or hover tint included → the layered update repaints it

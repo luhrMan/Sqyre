@@ -45,6 +45,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - An item's form shows its icons once, in their grid, without a larger copy of the selected one.
 - Item icons no longer have a checkered background, which hid small ones.
 - Clicking empty space of a program's entity list, the item grid or an item's icon variants unselects what was selected. The program stays.
+- Editing the Quick Access Hub's button shows one hub on the desktop, not two, and it follows the form before Save. On a scaled display the hub now stays where you drop it.
 
 ### Settings
 
