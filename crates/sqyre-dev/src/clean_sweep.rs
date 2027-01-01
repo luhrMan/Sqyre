@@ -9,13 +9,15 @@
 //! Dependencies are left alone.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
 
-use crate::files::{modified, name, FileContext, FileError};
+use crate::files::{existing, modified, name, remove_dir, FileContext, FileError};
+
+/// How Cargo starts the fingerprint names of units that are linked to run.
+const LINKED: &[&str] = &["test-", "bin-", "example-", "bench-"];
 
 /// Deletes what is superseded in each target directory, or only lists it.
 pub(crate) fn run(targets: &[&str], dry_run: bool) -> Result<bool, FileError> {
@@ -27,7 +29,8 @@ pub(crate) fn run(targets: &[&str], dry_run: bool) -> Result<bool, FileError> {
             }
         } else if !old.is_empty() {
             for path in &old {
-                delete(path)?;
+                // Another build may delete the same directory first.
+                remove_dir(path)?;
             }
             println!(
                 "{}: removed {} superseded builds",
@@ -39,12 +42,24 @@ pub(crate) fn run(targets: &[&str], dry_run: bool) -> Result<bool, FileError> {
     Ok(true)
 }
 
-/// Another build may delete the same directory first.
-fn delete(path: &Path) -> Result<(), FileError> {
-    match std::fs::remove_dir_all(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error).during("delete", path),
-        Ok(()) | Err(_) => Ok(()),
+/// Deletes every test and program of ours in `target`, whatever its age, so that
+/// those found after the next build are the ones it linked. Libraries stay.
+pub(crate) fn remove_linked(target: &Path) -> Result<(), FileError> {
+    let mut found = Builds::default();
+    read_dir(target, &mut found)?;
+    for (path, build) in found.builds.iter().filter(|(path, _)| is_ours(path)) {
+        let units = || build.fingerprints.iter().map(|print| &print.identity.0);
+        if !units().any(|unit| LINKED.iter().any(|kind| unit.starts_with(kind))) {
+            continue;
+        }
+        // Cargo links a second copy of a program into the profile's directory.
+        for program in units().filter_map(|unit| unit.strip_prefix("bin-")?.strip_suffix(".json")) {
+            let copy = up(path, 3).join(format!("{program}{}", std::env::consts::EXE_SUFFIX));
+            existing("delete", &copy, std::fs::remove_file(&copy))?;
+        }
+        remove_dir(path)?;
     }
+    Ok(())
 }
 
 /// One copy of a unit: `<profile>/build/<crate>/<hash>/`.
@@ -183,11 +198,9 @@ fn cache_crate(path: &Path) -> Option<&str> {
 }
 
 fn read_dir(dir: &Path, found: &mut Builds) -> Result<(), FileError> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        // A build that runs meanwhile replaces directories.
-        Err(source) if source.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error).during("read", dir),
+    // A build that runs meanwhile replaces directories.
+    let Some(entries) = existing("read", dir, std::fs::read_dir(dir))? else {
+        return Ok(());
     };
     for entry in entries {
         let entry = entry.during("read", dir)?;
@@ -206,15 +219,6 @@ fn read_dir(dir: &Path, found: &mut Builds) -> Result<(), FileError> {
         }
     }
     Ok(())
-}
-
-/// `None` when the file is gone.
-fn existing<T>(path: &Path, result: io::Result<T>) -> Result<Option<T>, FileError> {
-    match result {
-        Ok(value) => Ok(Some(value)),
-        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error).during("read", path),
-    }
 }
 
 /// Notes `path` if it is a file of `build/<crate>/<hash>/` that tells builds
@@ -255,8 +259,10 @@ fn read_file(path: &Path, found: &mut Builds) -> Result<(), FileError> {
 /// `None` when the file is gone or half written: a build is running, and a
 /// build that cannot be read is never deleted.
 fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>, FileError> {
-    let (Some(text), Some(written)) = (existing(path, std::fs::read(path))?, modified(path)?)
-    else {
+    let (Some(text), Some(written)) = (
+        existing("read", path, std::fs::read(path))?,
+        modified(path)?,
+    ) else {
         return Ok(None);
     };
     let Ok(Value::Object(mut fields)) = serde_json::from_slice(&text) else {
@@ -274,7 +280,7 @@ fn read_fingerprint(path: &Path) -> Result<Option<Fingerprint>, FileError> {
     fields.remove("rustc");
     fields.remove("local");
     let hash_file = path.with_extension("");
-    let hash = existing(&hash_file, std::fs::read(&hash_file))?;
+    let hash = existing("read", &hash_file, std::fs::read(&hash_file))?;
     Ok(Some(Fingerprint {
         written,
         hash: hash.as_deref().and_then(parse_hash),
@@ -448,6 +454,40 @@ mod tests {
                 "incremental/sqyre_a-old".to_owned()
             ]
         );
+    }
+
+    #[test]
+    fn what_is_linked_goes_whatever_its_age_and_libraries_stay() {
+        let target = Target::new();
+        target.build("sqyre-a", 1, 0, "[]", &[]);
+        target.build("serde", 2, 0, "[]", &[]);
+        let program = format!("sqyre-app{}", std::env::consts::EXE_SUFFIX);
+        let linked = [
+            ("sqyre-a", "test-lib-sqyre_a"),
+            ("sqyre-a", "test-integration-test-gone"),
+            ("sqyre-app", "bin-sqyre-app"),
+        ];
+        for (hash, (krate, unit)) in (3..).zip(linked) {
+            let dir = build_dir(krate, hash);
+            target.write(&format!("{dir}/fingerprint/{unit}.json"), "{}", hash);
+        }
+        target.write(&program, "", 5);
+        target.write("sqyre-app.d", "", 5);
+
+        remove_linked(target.0.path()).expect("linked units go");
+
+        let debug = target.0.path().join("debug");
+        for (hash, (krate, unit)) in (3..).zip(linked) {
+            assert!(!debug.join(build_dir(krate, hash)).exists(), "{unit}");
+        }
+        assert!(!debug.join(program).exists());
+        for kept in [
+            &build_dir("sqyre-a", 1),
+            &build_dir("serde", 2),
+            "sqyre-app.d",
+        ] {
+            assert!(debug.join(kept).exists(), "{kept}");
+        }
     }
 
     #[test]

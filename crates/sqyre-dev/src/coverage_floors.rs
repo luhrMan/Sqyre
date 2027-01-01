@@ -10,7 +10,8 @@ use std::process::ExitStatus;
 use serde::Deserialize;
 
 use crate::build;
-use crate::files::{modified, read, FileContext, FileError};
+use crate::clean_sweep;
+use crate::files::{existing, modified, read, FileContext, FileError};
 use crate::lcov::{self, FileLines};
 use crate::test_code::{CrateSources, SourceError};
 
@@ -168,10 +169,8 @@ fn newest_input(root: &Path) -> Result<std::time::SystemTime, FileError> {
 }
 
 fn newest_under(dir: &Path, newest: &mut std::time::SystemTime) -> Result<(), FileError> {
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error).during("read", dir),
+    let Some(entries) = existing("read", dir, std::fs::read_dir(dir))? else {
+        return Ok(());
     };
     for entry in entries {
         let entry = entry.during("read", dir)?;
@@ -186,9 +185,10 @@ fn newest_under(dir: &Path, newest: &mut std::time::SystemTime) -> Result<(), Fi
     Ok(())
 }
 
-/// Runs the instrumented tests of [`CRATES`] and returns their lcov report.
-fn measure(root: &Path) -> Result<String, FloorsError> {
-    println!("Running llvm-cov for the crates with floors...");
+/// Clears what an earlier coverage run would add to the next report: its counters
+/// and the tests and programs it linked. `cargo llvm-cov` reports on every one it
+/// finds, so the code of an outdated one would count as never run.
+pub(crate) fn clean(root: &Path) -> Result<(), FloorsError> {
     let clean = build::cargo(root)
         .args(["llvm-cov", "clean", "--profraw-only"])
         .status()
@@ -196,6 +196,14 @@ fn measure(root: &Path) -> Result<String, FloorsError> {
     if !clean.success() {
         return Err(FloorsError::LlvmCov(clean));
     }
+    clean_sweep::remove_linked(&build::target_dir(root).join("llvm-cov-target"))?;
+    Ok(())
+}
+
+/// Runs the instrumented tests of [`CRATES`] and returns their lcov report.
+fn measure(root: &Path) -> Result<String, FloorsError> {
+    println!("Running llvm-cov for the crates with floors...");
+    clean(root)?;
     let dir = tempfile::tempdir().map_err(FloorsError::Start)?;
     let report = dir.path().join("lcov.info");
     let status = build::cargo(root)
