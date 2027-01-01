@@ -6,27 +6,21 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Window and layout
 
-- The Sqyre shield in the toolbar, and the shield shown for an item with no icon, take your accent colour, and change with it as soon as you pick another.
-- The window icon, the tray icon, and on Linux the icon your desktop shows for Sqyre, take that accent too, and change with it as soon as you pick another.
-- Closed side panels keep a thin strip at the window's edges, with the icons and images of what they hold, one for each program, tag group or Settings section, and a mark at the top if anything in them has a problem. Rest the pointer on one, or leave the window by its side, to slide it out; it stays out while the pointer is outside the window, and click in it to keep it open. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
+- The shield, empty item icons, window icon, tray icon, and on Linux the desktop icon take your accent colour, and change with it as soon as you pick another.
+- Closed side panels keep a thin strip at the window's edges, with pictures of the programs, tag groups or Settings sections they hold, and a mark at the top if anything in them has a problem. Rest the pointer on a strip for a quarter of a second, or leave the window by that side, to slide the panel out; it stays out while the pointer is outside the window, and a click in it keeps it open. The right panel slides out with the form of what is selected. Pointing beside an open panel still marks a place on the desktop; a click there still closes the panel. The toolbar no longer has buttons for the side panels. Turn off Settings → Appearance → Open panels on hover to open them with a click instead.
 - Side panels can be dragged as narrow as a twentieth of the window.
-- A closed side panel waits a quarter of a second before it slides out, whether the pointer rests on its strip or leaves the window by that side.
-- The right panel slides out with the form of what is selected, in the Data Editor and on the Macros page.
-- Pointing at a list row or an action beside an open side panel still marks its place on the desktop; a click there still closes the panel.
-- The toolbar no longer has buttons to show and hide the side panels: open one from its strip at the window's edge.
 - How many things a tab, a list row, a group or a section holds shows in the same small bubble everywhere, over its top right corner.
 - The questions before overwriting, restoring or reloading explain each answer in short bullets under its name.
-- A problem is marked on the field to fix, its action and its macro in the list, all at once. Clicking a mark opens the form at that field, and a failed run's error is on the action that failed until the macro runs again.
+- A problem is marked on the field to fix, its action and its macro in the list, all at once. Clicking a mark opens the form at that field, and a failed run's error stays on the action that failed until the macro runs again.
 - A request that was refused or just did not work, such as pasting when the clipboard holds no actions, is a warning that goes away by itself after 10 seconds.
 
 ### Macros
 
-- In the macro list, clicking a group's icon or name switches its hotkeys on or off, in place of the separate button: a group that is on has a border and shows the hotkey icon. Its arrow opens and closes it, as ← and → do while it has the keyboard. Instead of lines between the rows, each open group has a tinted block behind all it holds, stronger for a group inside another.
-- Cells of a search area are chosen in a popup: click the program icon at the front of the field. The icon turns into a grid once cells are chosen. A Prompt shows the cells right away.
-- In the Logs window, clicking a section's name opens and closes it, not only its arrow.
-- A Prompt's question can have a preset answer: a text, a point, a search area, items or an atlas, filled in when the Prompt appears. A preset search area opens with its cells ready to pick.
-- A Prompt can ask for a "Search area on desktop": you pick the cells right on your screen, with Sqyre out of the way, and Esc goes on with the macro when everything is answered.
-- The action tree no longer shows a scrollbar when all its actions fit, as it did at some window heights on a scaled display.
+- In the macro list, clicking a group's icon or name switches its hotkeys on or off. A group that is on has a border and the hotkey icon. Its arrow, or ← and →, opens and closes it. Each open group has a tinted block behind what it holds.
+- Cells of a search area are chosen in a popup from the program icon at the front of the field. The icon turns into a grid once cells are chosen. A Prompt shows the cells right away.
+- In the Logs window, clicking a section's name opens and closes it.
+- A Prompt's question can have a preset answer, and a Prompt can ask for a search area on the desktop: you pick the cells on your screen, and Esc goes on when everything is answered.
+- The action tree no longer shows a scrollbar when all its actions fit.
 - Clicking empty space of the action tree or the variables list unselects the action or variable. The macro stays.
 
 ### Action tree
@@ -35,28 +29,23 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Forms
 
-- Click anywhere in a program, macro, mask, atlas, point or search area field to pick it, in place of a small search button at its end. Names are no longer typed there: type in the picker's search, pick one of the macro's variables from the same list, or pick Not set to empty the field. A program's running window is picked the same way.
+- Click anywhere in a program, macro, mask, atlas, point or search area field to pick it. Type in the picker's search, pick a variable from the same list, or pick Not set to empty the field. A program's running window is picked the same way.
 - Clicking an item that an action or a Prompt already holds no longer removes it. Right-click it and pick Remove, or click it again in the picker.
-- A point's X and Y, a search area's edges, a wait's time and a row range now have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.
+- A point's X and Y, a search area's edges, a wait's time and a row range have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.
 - An accented letter in a color no longer closes Sqyre. The color shows as a problem instead.
 
 ### Data Editor
 
 - Programs, items and icon variants show as their icons in lists, pickers, the title and the palette. Point at one to see its name.
-- Each overlay button in the list shows a small picture of the button as it looks on screen.
-- Each point and search area in the list shows a small picture of its screen with the place marked.
-- Programs shows in a small bubble how many programs there are, and each entity tab how much the selected program has on it.
-- Pointing at an overlay button or an atlas in the list marks it on your screen, an atlas by all its points and search areas.
-- Pointing at a point or search area in the list marks it on your screen, also while a side panel is open over the rest of the page.
-- An item's form shows its icons once, in their grid, without a larger copy of the selected one.
-- Item icons no longer have a checkered background, which hid small ones.
+- Overlay buttons, points and search areas in the list show a small picture of how they look on screen.
+- An item's form shows its icons once, in their grid, and item icons no longer have a checkered background.
 - Clicking empty space of a program's entity list, the item grid or an item's icon variants unselects what was selected. The program stays.
-- Editing the Quick Access Hub's button shows one hub on the desktop, not two, and it follows the form before Save. On a scaled display the hub now stays where you drop it.
+- Editing the Quick Access Hub's button shows one hub on the desktop, and it follows the form before Save. On a scaled display the hub stays where you drop it.
 
 ### Settings
 
 - Searching the settings no longer opens the right panel and pulls the list away while you type.
-- Preview desktop outline is on for new setups. It now marks every point and search area on your screen while you edit it or point at anything that names it: actions, their fields, atlas members and search results, several at once where there are several.
+- Preview desktop outline is on for new setups. It marks every point and search area on your screen while you edit it or point at anything that names it, including in a list, also while a side panel is open.
 - Clicking empty space of Action defaults unselects the action type. The section stays.
 
 ### Speed
