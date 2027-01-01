@@ -308,14 +308,14 @@ check-now: diff-quality check-fmt clippy deny machete
 # Report-only coverage (no % gate). Requires cargo-llvm-cov + llvm-tools-preview.
 # One instrumented nextest (fallback: cargo test) run; HTML + LCOV + JSON summary.
 # CI uses this instead of a separate `make test` to avoid compiling twice.
-# --no-report already keeps old builds; cargo-llvm-cov rejects --no-clean beside it.
+# coverage-clean clears the last run but keeps the instrumented libraries. --no-report
+# already keeps old builds; cargo-llvm-cov rejects --no-clean beside it.
 .PHONY: coverage coverage-now
 coverage: ## llvm-cov nextest -> HTML + lcov + summary.json (install: cargo-llvm-cov)
 coverage-now:
 	$(call require-cargo-tool,llvm-cov,rustup component add llvm-tools-preview)
 	@mkdir -p $(TARGET_DIR)/coverage
-	# Keep the instrumented sqyre-* builds; only last run's counters would mix in.
-	$(CARGO) llvm-cov clean --profraw-only
+	$(DEV) coverage-clean
 	@if $(CARGO) nextest --version >/dev/null 2>&1; then \
 		$(CARGO) llvm-cov nextest --workspace --no-report $(CARGO_FLAGS); \
 	else \

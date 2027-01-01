@@ -25,6 +25,7 @@ use git::Git;
 const USAGE: &str = "\
 usage: sqyre-dev <command>
   coverage-floors [--report <lcov file>]    check line coverage against its floors
+  coverage-clean                            clear the last coverage run, keeping built libraries
   diff-quality [<base> [<head>]]            check a diff (default: since main, uncommitted included)
   agent-review [<base> [<head>]]            have the agent CLI review commits (default: since main)
   agent-tokens <projects dir>               tokens each .claude/agents agent has used
@@ -52,6 +53,7 @@ fn main() -> ExitCode {
         ["coverage-floors", "--report", report] => {
             exit(coverage_floors::run(&root, Some(Path::new(report))))
         }
+        ["coverage-clean"] => done(coverage_floors::clean(&root)),
         ["diff-quality", range @ ..] if range.len() <= 2 => exit(diff_quality::run(
             &git,
             range.first().copied(),

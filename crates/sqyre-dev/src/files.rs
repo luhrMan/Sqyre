@@ -33,13 +33,28 @@ pub(crate) fn read(path: &Path) -> Result<String, FileError> {
     std::fs::read_to_string(path).during("read", path)
 }
 
+/// `None` when `path` is gone.
+pub(crate) fn existing<T>(
+    action: &'static str,
+    path: &Path,
+    result: io::Result<T>,
+) -> Result<Option<T>, FileError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(source) if source.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).during(action, path),
+    }
+}
+
 /// When `path` was last written; `None` when it is gone.
 pub(crate) fn modified(path: &Path) -> Result<Option<SystemTime>, FileError> {
-    match std::fs::symlink_metadata(path) {
-        Ok(data) => data.modified().map(Some).during("read", path),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error).during("read", path),
-    }
+    let time = std::fs::symlink_metadata(path).and_then(|data| data.modified());
+    existing("read", path, time)
+}
+
+/// Deletes `dir` and what is in it, if it is there.
+pub(crate) fn remove_dir(dir: &Path) -> Result<(), FileError> {
+    existing("delete", dir, std::fs::remove_dir_all(dir)).map(|_| ())
 }
 
 /// The last part of `path`; empty when it has none or is not UTF-8.

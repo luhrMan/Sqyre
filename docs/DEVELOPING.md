@@ -88,7 +88,7 @@ Build caches (all gitignored):
 
 ## Make targets
 
-The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-floors`) and the packaging, Windows, Android and emulator targets are commands of `crates/sqyre-dev`; `cargo run -p sqyre-dev` lists them with their arguments. New build logic goes there, not in a shell script.
+The checks (`diff-quality`, `agent-review`, `clean-sweep`, `coverage-clean`, `coverage-floors`) and the packaging, Windows, Android and emulator targets are commands of `crates/sqyre-dev`; `cargo run -p sqyre-dev` lists them with their arguments. New build logic goes there, not in a shell script.
 
 | Target | Output |
 |--------|--------|
@@ -262,7 +262,7 @@ Headless CI uses Null* backends / stub hotkeys where hooks are unavailable.
 
 ### Coverage
 
-`make coverage` instruments the full workspace (nextest when available), runs tests once, and writes HTML + LCOV + JSON under `target/coverage/` with **no** percentage gate. Requires `cargo-llvm-cov` and `llvm-tools-preview` (preinstalled in the dev container). CI uses this instead of a separate `make test` so the suite is not compiled twice. Normal local `make test` does **not** need these tools. Instrumented `sqyre-*` builds stay in `target/llvm-cov-target/` between runs; each run only clears the previous `.profraw` counters.
+`make coverage` instruments the full workspace (nextest when available), runs tests once, and writes HTML + LCOV + JSON under `target/coverage/` with **no** percentage gate. Requires `cargo-llvm-cov` and `llvm-tools-preview` (preinstalled in the dev container). CI uses this instead of a separate `make test` so the suite is not compiled twice. Normal local `make test` does **not** need these tools. Instrumented `sqyre-*` libraries stay in `target/llvm-cov-target/` between runs. `make coverage` and `make coverage-floors` first clear the last run's counters and the tests and programs it linked (`sqyre-dev coverage-clean`): `cargo llvm-cov` reports on every one it finds, and the code of an outdated one would count as never run.
 
 `make coverage-floors` fails when line coverage drops below the floors in [`scripts/coverage-floors.json`](../scripts/coverage-floors.json). It leaves out code only tests compile, found by following each crate's `mod` declarations and `#[cfg(test)]` items, not by file name.
 
