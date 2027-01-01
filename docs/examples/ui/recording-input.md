@@ -15,7 +15,7 @@ Macro-action, hotkey-chord, single-key, and screen-click capture each own their 
 - The points and search areas that recordings and picks make are kept in the Temporary program, which the Data Editor's program list and the palette do not show. Closing the app removes those that nothing saved names: no macro, one that does not load included, no action default and no program. A point and a search area of the same name stay while either is named.
 - A recorded or picked place is kept on the monitor it is on. One on no monitor goes to the nearest monitor, at its edge.
 - Cells are picked on the desktop too, from the pin over a search area's cells preview, which shows once its grid control is on, in a form or a run's Prompt. A click takes one cell and a drag its block, up to the grid's edge; begun on a picked cell it takes them away, and begun beside the grid it does nothing. Each goes into the field at once and the pick stays open until Esc, which ends it and keeps what was picked. A pick that begins with the whole area, or with every cell of the grid as the grid control leaves it, starts from no cells; the field goes back to the whole area when none is left. Android has no such button: it sees no touch in another app.
-- A cells pick asked for by a run's Prompt ends when that Prompt goes.
+- A cells pick asked for by a run's Prompt ends when that Prompt goes. A question for a Search area on desktop opens one by itself, and hides the window its own way ([waiting-actions.md](../runtime/waiting-actions.md)).
 - Overlay macro buttons are cleared and the quick-access fan snaps shut while screen-click or macro-action capture is armed.
 
 ## Examples

@@ -51,6 +51,19 @@ impl SqyreApp {
         self.run.answered_area(self.macros.picked_question()?)
     }
 
+    /// Pick what the field at `path` holds on the desktop. Cells for a
+    /// question of the run's Prompt are not asked for where its answer's
+    /// grid is not on the desktop.
+    pub(crate) fn pick_on_screen(&mut self, path: &Path) {
+        let default = self.settings.open_default();
+        self.macros.pick_on_screen(&self.core, default, path);
+        if let Some(answered) = self.answered_area() {
+            if !self.macros.has_cells_to_pick(&self.core, answered) {
+                self.macros.drop_prompt_pick(&self.core);
+            }
+        }
+    }
+
     /// What a cells pick outlines on the desktop, and what it fills.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub(crate) fn cell_pick_marks(&self) -> Option<(DesktopRect, Vec<DesktopRect>)> {

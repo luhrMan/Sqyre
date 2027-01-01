@@ -4,19 +4,24 @@ use sqyre_domain::LogType;
 use sqyre_domain::{kind, EntityId, EntityName};
 use sqyre_executor::{Launch, RunKit};
 use sqyre_ports::HighlightSnapshot;
-use sqyre_ui::{JobId, Path};
+use sqyre_ui::{JobId, Path, Segment};
 use std::time::{Duration, Instant};
 
 use crate::feedback;
-use crate::run::PromptChange;
+use crate::run::{DesktopPick, PromptChange};
 use crate::services::build_run_services;
 use crate::surfaces::Surface;
 use crate::view::macros::MacroCenterKind;
+use crate::view::overlays::run_prompt_path;
 use crate::view::PageKind;
 use crate::SqyreApp;
 
 /// How long the app's end waits for a stopped run.
 const LAST_RUN_WAIT: Duration = Duration::from_secs(1);
+
+/// How long a run waits for the window, hidden for a pick on the desktop,
+/// to be back.
+const RETURN_WITHIN: Duration = Duration::from_secs(1);
 
 impl SqyreApp {
     /// Adopt an overlay button's run (launched from the kit
@@ -199,10 +204,71 @@ impl SqyreApp {
             PromptChange::Asked => {
                 self.macros.drop_prompt_pick(&self.core);
                 self.opening(Surface::RunPrompt, None);
-                self.set_tray_visible(true);
+                if !self.pick_next_on_desktop() {
+                    self.set_tray_visible(true);
+                }
             }
-            PromptChange::Unchanged => {}
+            PromptChange::Unchanged => self.follow_desktop_pick(),
             PromptChange::Nothing => self.macros.drop_prompt_pick(&self.core),
         }
+    }
+
+    /// Open the cells pick of the Prompt's next question with a preset area
+    /// on the desktop. Whether there was one.
+    fn pick_next_on_desktop(&mut self) -> bool {
+        while let Some(question) = self.run.next_to_pick() {
+            let question = run_prompt_path().child(Segment::Index(question));
+            self.pick_on_screen(&question.child(Segment::Field("pick-cells")));
+            if self.macros.picked_question().is_some() {
+                self.run.picks_on_desktop(self.core.cx.window_focused());
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Go on after the cells of a question on the desktop are picked: to
+    /// the next such question, then past the Prompt once all is answered,
+    /// else back to its dialog.
+    fn follow_desktop_pick(&mut self) {
+        let focused = self.core.cx.window_focused();
+        if let Some(question) = self.macros.picked_question() {
+            if self.run.is_on_desktop(question) {
+                self.run.picks_on_desktop(focused);
+            }
+            return;
+        }
+        match self.run.desktop_pick() {
+            None => {}
+            Some(DesktopPick::Picking { hides }) => {
+                if self.pick_next_on_desktop() {
+                    return;
+                }
+                if !self.run.is_answered() {
+                    self.run.set_desktop_pick(None);
+                    self.set_tray_visible(true);
+                } else if hides {
+                    let since = Instant::now();
+                    self.run
+                        .set_desktop_pick(Some(DesktopPick::Returning { since }));
+                    self.core.cx.request_focus();
+                    self.core.platform.jobs.wake();
+                } else {
+                    self.confirm_desktop_pick();
+                }
+            }
+            Some(DesktopPick::Returning { since }) => {
+                if focused || since.elapsed() >= RETURN_WITHIN {
+                    self.confirm_desktop_pick();
+                } else {
+                    self.core.platform.jobs.wake();
+                }
+            }
+        }
+    }
+
+    fn confirm_desktop_pick(&mut self) {
+        self.run.set_desktop_pick(None);
+        self.run.confirm_prompt(&self.core.platform.prompts);
     }
 }

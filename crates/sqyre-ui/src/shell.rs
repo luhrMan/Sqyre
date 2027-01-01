@@ -306,6 +306,7 @@ impl Shell {
             }
         }
         self.tray_hidden = now_tray_hidden;
+        cx.set_window_focused(!now_hidden && ctx.input(|i| i.focused));
         if cx.take_focus_request() {
             // X11 does not focus a minimized window.
             if ctx.input(|i| i.viewport().minimized == Some(true)) {

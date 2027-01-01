@@ -81,11 +81,7 @@ impl ItemRef {
     pub fn to_wire(&self) -> String {
         match self {
             Self::Item(ItemTarget { item, variant }) => {
-                let mut text = format!(
-                    "{}{PROGRAM_DELIMITER}{}",
-                    item.program.as_str(),
-                    item.name.as_str()
-                );
+                let mut text = item.write();
                 if let Some(variant) = variant {
                     text.push_str(PROGRAM_DELIMITER);
                     text.push_str(variant.as_str());
@@ -95,6 +91,17 @@ impl ItemRef {
             Self::Var(name) => format!("{{{}}}", name.as_str()),
             Self::Malformed(text) => text.clone(),
         }
+    }
+
+    /// The references in `text`, one per line.
+    pub fn parse_lines(text: &str) -> Vec<Self> {
+        text.lines().map(|line| Self::parse(line.trim())).collect()
+    }
+
+    /// `items` as [`ItemRef::parse_lines`] reads them.
+    pub fn write_lines(items: &[Self]) -> String {
+        let lines: Vec<String> = items.iter().map(Self::to_wire).collect();
+        lines.join("\n")
     }
 
     /// Follow `change`: rename what the reference names, or

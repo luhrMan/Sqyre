@@ -880,8 +880,7 @@ impl SqyreApp {
             (Control::CancelKeys, _) => self.macros.cancel_key_record(&self.core),
             (Control::RecordKeys, _) => self.open_key_record(path),
             (Control::PickOnScreen, _) => {
-                let default = self.settings.open_default();
-                self.macros.pick_on_screen(&self.core, default, path);
+                self.pick_on_screen(path);
             }
             (Control::OnPage, PageKind::Macros) => {
                 self.macros.edited(&mut self.core, path);
@@ -1245,9 +1244,10 @@ impl App for SqyreApp {
         // (`recording-input.md`): off on Android, whose one
         // window is the pick's surface.
         let hide_for_recording = HIDE_FOR_RECORDING_SUPPORTED
-            && self.core.settings.value.ui.hide_app_during_recording
-            && (self.core.platform.bridges.screen_click.is_armed()
-                || self.core.platform.bridges.recording.is_armed());
+            && (self.run.hides_window()
+                || self.core.settings.value.ui.hide_app_during_recording
+                    && (self.core.platform.bridges.screen_click.is_armed()
+                        || self.core.platform.bridges.recording.is_armed()));
         self.core.cx.set_hidden_for_recording(hide_for_recording);
         settings::push_panic_key(&self.core);
         settings::sync_logging(&self.core.settings.value);

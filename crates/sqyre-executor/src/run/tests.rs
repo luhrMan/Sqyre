@@ -426,6 +426,7 @@ fn prompt() -> Action {
             label: "Where".into(),
             variable_name: EntityName::new("Spot"),
             kind: Default::default(),
+            ..Default::default()
         }],
     }))
 }
@@ -922,4 +923,27 @@ fn a_run_says_how_close_together_its_looks_can_be() {
         );
         assert_eq!(*capturer.pace.lock(), None, "{what}: the run is over");
     }
+}
+
+/// A Prompt's preset reads its variables when the Prompt is reached; an
+/// unknown one leaves the answer empty (waiting-actions.md).
+#[test]
+fn a_presets_variables_are_read_when_asked() {
+    let mut vars = sqyre_domain::VariableStore::default();
+    let area = ScalarValue::String("Game~Grid@1,1-1,1".into());
+    vars.set(EntityName::new("last"), area);
+    let question = |area: &str| PromptQuestion {
+        kind: sqyre_domain::PromptQuestionKind::SearchAreaOnDesktop,
+        preset_search_area: sqyre_domain::CoordRef::parse(area),
+        ..Default::default()
+    };
+    let asked = |area| super::preset_now(&question(area), &vars).preset();
+    assert_eq!(asked("{last}"), "Game~Grid@1,1-1,1");
+    assert_eq!(asked("Game~Grid"), "Game~Grid");
+    assert_eq!(asked("{gone}"), "");
+    assert_eq!(
+        asked("Game~{last}"),
+        "",
+        "a variable is the whole reference"
+    );
 }

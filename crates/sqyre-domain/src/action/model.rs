@@ -942,6 +942,7 @@ crate::string_enum! {
         Text = "text" => "Text",
         Point = "point" => "Point",
         SearchArea = "searcharea" => "Search area",
+        SearchAreaOnDesktop = "searchareaondesktop" => "Search area on desktop",
         Item = "item" => "Items",
         Atlas = "atlas" => "Atlas",
     }
@@ -964,13 +965,100 @@ pub struct PromptQuestion {
     #[field(label = "Variable", output = Output, needed, summary = tree)]
     pub variable_name: EntityName<kind::Variable>,
     /// What the answer is: free text, or a point, search area, item or
-    /// atlas picked from the running program.
+    /// atlas picked from the running program. A search area on desktop has
+    /// its cells picked on the desktop itself.
     #[serde(default)]
     #[field(label = "Ask for")]
     pub kind: PromptQuestionKind,
+    /// The text the answer starts with.
+    #[serde(
+        rename = "presettext",
+        default,
+        skip_serializing_if = "String::is_empty"
+    )]
+    #[field(label = "Preset text")]
+    pub preset_text: String,
+    /// The point the answer starts with.
+    #[serde(
+        rename = "presetpoint",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    #[field(label = "Preset point")]
+    pub preset_point: CoordRef<kind::Point>,
+    /// The search area the answer starts with. The prompt opens on picking
+    /// its cells.
+    #[serde(
+        rename = "presetsearcharea",
+        default,
+        skip_serializing_if = "crate::is_default"
+    )]
+    #[field(label = "Preset search area")]
+    pub preset_search_area: CoordRef<kind::SearchArea>,
+    /// The items the answer starts with.
+    #[serde(rename = "presetitems", default, skip_serializing_if = "Vec::is_empty")]
+    #[field(label = "Preset items")]
+    pub preset_items: Vec<crate::ItemRef>,
+    /// The program of the atlas the answer starts with.
+    #[serde(
+        rename = "presetprogram",
+        default,
+        skip_serializing_if = "EntityName::is_empty"
+    )]
+    #[field(label = "Preset program")]
+    pub preset_program: EntityName<kind::Program>,
+    /// The atlas the answer starts with, within the program.
+    #[serde(
+        rename = "presetatlas",
+        default,
+        skip_serializing_if = "EntityName::is_empty"
+    )]
+    #[field(label = "Preset atlas")]
+    pub preset_atlas: EntityName<kind::Atlas>,
 }
 
-impl Unused for PromptQuestion {}
+impl PromptQuestion {
+    /// The answer the question starts with, as an answer is written; empty
+    /// without a preset.
+    pub fn preset(&self) -> String {
+        match self.kind {
+            PromptQuestionKind::Text => self.preset_text.clone(),
+            PromptQuestionKind::Point => self.preset_point.to_wire(),
+            PromptQuestionKind::SearchArea | PromptQuestionKind::SearchAreaOnDesktop => {
+                self.preset_search_area.to_wire()
+            }
+            PromptQuestionKind::Item => crate::ItemRef::write_lines(&self.preset_items),
+            PromptQuestionKind::Atlas => {
+                if self.preset_program.is_empty() || self.preset_atlas.is_empty() {
+                    return String::new();
+                }
+                crate::program_ref(&self.preset_program, &self.preset_atlas)
+            }
+        }
+    }
+}
+
+impl Unused for PromptQuestion {
+    fn unused(&self, field: FieldId<Self>) -> bool {
+        let used_by: &[PromptQuestionKind] = if field == Self::PRESET_TEXT {
+            &[PromptQuestionKind::Text]
+        } else if field == Self::PRESET_POINT {
+            &[PromptQuestionKind::Point]
+        } else if field == Self::PRESET_SEARCH_AREA {
+            &[
+                PromptQuestionKind::SearchArea,
+                PromptQuestionKind::SearchAreaOnDesktop,
+            ]
+        } else if field == Self::PRESET_ITEMS {
+            &[PromptQuestionKind::Item]
+        } else if field == Self::PRESET_PROGRAM || field == Self::PRESET_ATLAS {
+            &[PromptQuestionKind::Atlas]
+        } else {
+            return false;
+        };
+        !used_by.contains(&self.kind)
+    }
+}
 
 /// Built-in navigation chords for [`ActionKind::NavigateSelect`].
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]

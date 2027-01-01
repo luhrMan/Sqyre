@@ -5,8 +5,9 @@ use crate::coords::Coords;
 use crate::error::Failure;
 use crate::{ActionError, RunError, RunKit};
 use sqyre_domain::{
-    kind, monitor_size_vars, validate_continue_key, Action, ActionKind, DelayClass, EntityId,
-    EntityName, LoopJumpMode, Macro, MacroMeta, ScalarValue, VariableStore, WaitMode,
+    kind, monitor_size_vars, validate_continue_key, Action, ActionKind, CoordEntity, CoordRef,
+    DelayClass, EntityId, EntityName, ItemRef, LoopJumpMode, Macro, MacroMeta, PromptQuestion,
+    ScalarValue, VariableStore, WaitMode,
 };
 use sqyre_ports::{
     ChordWait, Highlight, LiveVariable, LogEntry, Motion, PromptOutcome, WaitOutcome, WindowInfo,
@@ -441,7 +442,9 @@ impl<'k> Runner<'k> {
         // Asking brings Sqyre to the front. Where the desktop does not
         // tell what was there, there is nothing to return to.
         let before = s.windows.active().ok().flatten();
-        let answers = match s.prompt.ask(&message, &p.questions, &s.stop)? {
+        let vars = &frame.vars;
+        let questions: Vec<_> = p.questions.iter().map(|q| preset_now(q, vars)).collect();
+        let answers = match s.prompt.ask(&message, &questions, &s.stop)? {
             PromptOutcome::Answered(answers) => answers,
             PromptOutcome::Cancelled => {
                 self.log(id, "Prompt cancelled: the run stops");
@@ -493,6 +496,26 @@ impl<'k> Runner<'k> {
         let flow = self.macro_body(&named.name, &named.macro_);
         self.stack.pop();
         flow
+    }
+}
+
+/// What the preset `r` names now; unset when it names nothing.
+fn coord_now<K: CoordEntity>(r: &CoordRef<K>, vars: &VariableStore) -> CoordRef<K> {
+    Coords::target(r, vars, "preset").map_or(CoordRef::Unset, CoordRef::Entity)
+}
+
+/// `question` with the variables of its preset read now. One that cannot be
+/// read leaves the answer to the user.
+fn preset_now(question: &PromptQuestion, vars: &VariableStore) -> PromptQuestion {
+    PromptQuestion {
+        preset_text: crate::text::expand(&question.preset_text, vars).unwrap_or_default(),
+        preset_point: coord_now(&question.preset_point, vars),
+        preset_search_area: coord_now(&question.preset_search_area, vars),
+        preset_items: crate::text::item_targets(&question.preset_items, vars)
+            .into_iter()
+            .map(ItemRef::Item)
+            .collect(),
+        ..question.clone()
     }
 }
 

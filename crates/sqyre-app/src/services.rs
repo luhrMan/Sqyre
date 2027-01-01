@@ -361,6 +361,7 @@ mod tests {
             label: "Note".into(),
             variable_name: EntityName::new("Note"),
             kind: PromptQuestionKind::Text,
+            ..Default::default()
         }
     }
 

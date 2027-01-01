@@ -52,6 +52,11 @@ pub enum Follow {
     Clear,
 }
 
+/// The reference text of `name` in `program`: `Program~Name`.
+pub fn program_ref(program: &EntityName<kind::Program>, name: impl fmt::Display) -> String {
+    format!("{program}{PROGRAM_DELIMITER}{name}")
+}
+
 /// An entity of kind `K` in a program, both names compared by key.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct EntityRef<K: Kind> {
@@ -67,12 +72,9 @@ impl<K: Kind> EntityRef<K> {
         }
     }
 
-    fn write(&self) -> String {
-        format!(
-            "{}{PROGRAM_DELIMITER}{}",
-            self.program.as_str(),
-            self.name.as_str()
-        )
+    /// The reference text, `Program~Name`.
+    pub fn write(&self) -> String {
+        program_ref(&self.program, &self.name)
     }
 
     /// This reference under `change`, when the change names a program or a

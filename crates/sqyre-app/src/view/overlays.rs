@@ -64,9 +64,16 @@ pub struct PromptDisplayQuestion {
     pub picked: std::sync::Arc<[sqyre_ui::TargetGroup]>,
 }
 
-/// The items that an item question's `answer` names, one a line.
-pub fn answered_items(answer: &str) -> Vec<ItemRef> {
-    answer.lines().map(ItemRef::parse).collect()
+impl PromptDisplayQuestion {
+    /// Whether its cells are picked on the desktop.
+    pub fn is_on_desktop(&self) -> bool {
+        self.kind == PromptQuestionKind::SearchAreaOnDesktop
+    }
+}
+
+/// Whether each of a Prompt's `answers` is given.
+pub fn all_answered(answers: &[String]) -> bool {
+    answers.iter().all(|answer| !answer.trim().is_empty())
 }
 
 /// A prompt that asks between ways to go ahead: Enter picks the first,
@@ -314,10 +321,13 @@ impl View for AnswerView<'_> {
                 let picked = cx.answer_choice(&label, answer, options);
                 picked.map(|wire| **answer = wire).is_some()
             }
-            PromptQuestionKind::SearchArea => {
+            PromptQuestionKind::SearchArea | PromptQuestionKind::SearchAreaOnDesktop => {
                 let area = answer.split_once('@').map_or(&***answer, |(area, _)| area);
                 // The same area again keeps its cells.
                 let picked = cx.answer_choice(&label, area, options);
+                if picked.is_some() && question.is_on_desktop() {
+                    cx.intent(Intent::Edited(cx.child_path(Segment::Field("pick-cells"))));
+                }
                 let other = picked.filter(|wire| wire != area);
                 let picked = other.map(|wire| **answer = wire).is_some();
                 let mut area = CoordRef::parse(answer);
@@ -332,11 +342,10 @@ impl View for AnswerView<'_> {
                 picked || cells
             }
             PromptQuestionKind::Item => {
-                let mut items = answered_items(answer);
+                let mut items = ItemRef::parse_lines(answer);
                 let changed = cx.items_choice(&label, options, &question.picked, &mut items);
                 if changed {
-                    let lines: Vec<String> = items.iter().map(ItemRef::to_wire).collect();
-                    **answer = lines.join("\n");
+                    **answer = ItemRef::write_lines(&items);
                 }
                 changed
             }
@@ -372,8 +381,7 @@ impl RunPromptView<'_> {
                 cx.show_child(Segment::Index(index), &mut view);
             }
         });
-        let ready = self.answers.len() == self.questions.len()
-            && self.answers.iter().all(|answer| !answer.trim().is_empty());
+        let ready = self.answers.len() == self.questions.len() && all_answered(self.answers);
         // Enter confirms once every answer stands, while no
         // widget in the prompt holds the keyboard (surfaces.md).
         if ready && cx.take_enter() {

@@ -10,11 +10,11 @@ use sqyre_ui::Path;
 
 use super::list::commit_new_macro;
 use super::{MacroId, Selection};
-use crate::catalog::program_ref;
 use crate::confirms::PendingRename;
 use crate::core::{Core, Report};
 use crate::gate::Gate;
 use crate::view::macros::{broken_path, AiBuilderView, YamlBuilderView};
+use sqyre_domain::program_ref;
 
 /// The YAML and AI Builders. Which macro is selected is told to them.
 #[derive(Default)]

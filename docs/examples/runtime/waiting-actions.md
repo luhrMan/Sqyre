@@ -28,8 +28,11 @@ A run can pause until time passes, until a continue chord, or until the user ans
 
 - Prompt is its own action in the Wait category. It opens one dialog in the main window with a section per question: a text field, or a button that shows the answer and opens the searchable picker of its kind ([lists.md](../ui/lists.md)), as a field of a form does.
 - A search area's cell grid ([data-editor-forms.md](../ui/data-editor-forms.md#search-area-cells)) stands under its button once an area is picked. Picking the same area again keeps the cells. The picker of items stays open for several, and those picked show as icons under its button, and the menu of one (right-click or Shift+F10) removes it, as in a form.
+- A question can have a preset of its kind: **Preset text**, **Preset point**, **Preset search area** with or without cells, **Preset items**, or **Preset program** and **Preset atlas**. It is the answer from the start, to keep or change. A preset's variables are read when the Prompt is reached; outside a text, a variable is the whole reference, as in any other action. A preset that names nothing there is leaves the answer empty. A preset search area stands with its cell grid open.
+- **Search area on desktop** asks for a search area too, but its cells are picked on the desktop itself ([recording-input.md](../ui/recording-input.md)): at once for a preset area, one question after the other, else when the area is chosen in the dialog. Esc ends the pick; then the run goes on as after Confirm when every question has its answer, else the dialog comes to the front for the rest. An area that is not on the desktop now is not picked there, and its dialog shows.
+- For such a pick the window stays out of the way: a preset area does not bring it to the front, and a window that has the keyboard hides until the pick ends, whatever **hide during recording** says. On Android, which cannot pick over other apps, the question is asked as a Search area.
 - A picker open over the dialog has the keys: Enter picks and confirms nothing, and Esc or a click outside closes the picker alone. Questions with the same words each have their own.
-- When a run reaches a Prompt, Sqyre's window comes to the front, whether it was hidden in the tray, minimized or behind another.
+- When a run reaches a Prompt, but for a pick on the desktop, Sqyre's window comes to the front, whether it was hidden in the tray, minimized or behind another.
 - After Confirm, the window that was in front when the Prompt was reached comes back, and the next action waits until it is there, as after a Focus Window ([window-focus.md](window-focus.md)). One that cannot come back (closed, or the desktop refuses) is logged and the run goes on. Cancel brings nothing back.
 - The dialog is as tall as its questions. Past half the window they scroll together, with Confirm and Cancel in view below them.
 - Confirm is disabled until every question has a non-empty answer.
@@ -114,6 +117,18 @@ A run can pause until time passes, until a continue chord, or until the user ans
   `Test: crates/sqyre-executor/src/run/tests.rs::a_window_that_does_not_return_is_logged_and_the_run_goes_on`
 - the one where a Prompt asks four questions, then forty → the dialog keeps its height while it is open, and Confirm stays in the window
   `Test: crates/sqyre-app/src/run/tests.rs::a_prompt_keeps_its_size_and_its_buttons_in_view`
+- the one where a text question is preset to ten, a point to one that is gone, and a search area to Game~Grid → the answers start as ten, empty, and Game~Grid with its cell grid open  
+  `Test: crates/sqyre-app/src/run/tests.rs::a_preset_fills_its_answer`
+- the one where a question of each kind holds a preset of every kind → only its own kind's is shown and answers  
+  `Test: crates/sqyre-domain/tests/derive_fields.rs::a_prompt_question_has_the_preset_of_its_kind`
+- the one where a preset is {last}, which holds Game~Grid@1,1-1,1, then {gone}, which nothing set, then Game~{last} → the answer starts as Game~Grid@1,1-1,1, then empty, then empty  
+  `Test: crates/sqyre-executor/src/run/tests.rs::a_presets_variables_are_read_when_asked`
+- the one where two questions ask for a Search area on desktop, both preset to Game~Grid → each is picked in turn with the window hidden, and the second Esc hands both answers to the run without Confirm  
+  `Test: crates/sqyre-app/src/run/tests.rs::a_preset_area_on_the_desktop_is_picked_without_the_dialog`
+- the one where such a pick opens while the window is behind another, then while it has the keyboard → it stays as it is, then hides  
+  `Test: crates/sqyre-app/src/run/tests.rs::a_window_behind_stays_there_for_a_pick_on_the_desktop`
+- the one where a Search area on desktop without a preset is asked with a text → choosing Grid in the dialog hides the window and opens the pick, and Esc brings the dialog back for the text  
+  `Test: crates/sqyre-app/src/run/tests.rs::an_area_chosen_in_the_dialog_is_picked_on_the_desktop`
 - the one where the run is stopped while its Prompt's cells are picked → the pick ends and hotkeys resume
   `Test: crates/sqyre-app/src/run/tests.rs::a_stopped_run_ends_its_prompts_pick`
 - the one where Confirm is clicked while any answer is still empty → nothing is handed back and the dialog stays; once every question has its pick, Confirm hands the answers over

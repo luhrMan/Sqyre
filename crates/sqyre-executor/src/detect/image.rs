@@ -19,9 +19,9 @@ use crate::run::{Frame, Runner, Step};
 use crate::RunKit;
 use rayon::prelude::*;
 use sqyre_domain::{
-    expand_image_search_targets, grid_item_placements, kind, ordered_item_targets, variant_name,
-    Action, CatalogItemRef, CoordRef, EntityId, EntityName, ImageSearch, Item, ItemRef,
-    ItemSortInfo, ItemTarget, Mask, NameKey, Percent, VariableStore, PROGRAM_DELIMITER,
+    expand_image_search_targets, grid_item_placements, kind, ordered_item_targets, program_ref,
+    variant_name, Action, CatalogItemRef, CoordRef, EntityId, EntityName, ImageSearch, Item,
+    ItemRef, ItemSortInfo, ItemTarget, Mask, NameKey, Percent, VariableStore,
 };
 use sqyre_ports::{Capture, DesktopRect, ImageBuf, SearchError, SearchInput};
 use std::collections::{HashMap, HashSet};
@@ -326,7 +326,7 @@ impl Runner<'_> {
                         })
                 })
                 .collect();
-            let label = format!("{}{PROGRAM_DELIMITER}{name}", t.item.program);
+            let label = program_ref(&t.item.program, &name);
             if variants.is_empty() {
                 self.log(action.id, format!("{label} has no icon to look for"));
                 continue;

@@ -11,12 +11,12 @@ use sqyre_domain::{
 use sqyre_persist::{InProgram, Library, Made, OfProgram, Op, Target};
 use sqyre_ui::{Command, NewEntity, Path, Segment};
 
-use crate::catalog::program_ref;
 use crate::confirms::PendingRename;
 use crate::core::Core;
 use crate::data::draft::DataDesired;
 use crate::data::lists::active_bucket;
 use crate::view::data::{program_path, DataSelection};
+use sqyre_domain::program_ref;
 
 /// The name as spelled of the selected entity, wherever its
 /// program holds it.
