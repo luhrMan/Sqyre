@@ -342,6 +342,32 @@ fn the_item_grid_shows_every_item_and_selects_by_click() {
     assert_eq!(program.items.by_id(id).expect("item").0.as_str(), "Rope");
 }
 
+/// Empty space of the item grid unselects the item; the program stays
+/// (`lists.md`).
+#[test]
+fn a_click_on_empty_space_unselects_the_item() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    commit_item(&mut app, game, "Bag");
+    select_program(&mut app, game);
+    app.data.tab = DataTab::Items;
+    app.refresh_derived();
+    let mut harness = open_data_editor(app);
+    crate::test_support::show_left(&mut harness);
+    harness.click_label("Items");
+    harness.run_steps(2);
+    harness.click_label("Bag");
+    harness.run_steps(2);
+    assert!(harness.state().data.entity().is_some());
+    crate::test_support::use_middle(&mut harness);
+    let [left, _, right, bottom] = harness.label_rect("Bag").expect("Bag");
+    harness.click_at([(left + right) / 2.0, bottom + 48.0]);
+    harness.run_steps(2);
+    let state = harness.state();
+    assert_eq!(state.data.entity(), None);
+    assert_eq!(state.data.selection.program, Some(game));
+}
+
 #[test]
 fn the_saved_program_icon_reaches_the_program_list_row() {
     let (mut app, dir) = fixture_app();

@@ -8,7 +8,7 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 ### The tree
 
-- The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)).
+- The tree is the one tree view ([lists.md](lists.md)): its rows, keys, selection and drag and drop are the tree view's. Selecting an action shows its form in the right panel ([shell.md](shell.md)); hovering it shows its fields in a tooltip ([surfaces.md](surfaces.md)). A click or a tap on empty space of the tree unselects every action, and the right panel asks for one.
 - The tree shows a macro's actions, not the root that holds them: the root is no row, and cannot be selected, dragged or disabled.
 - Every action has a grip at its row's right end. Dragging the grip, with the mouse or a finger, moves the action, or every selected one when it is among them; a drag from anywhere else in the tree scrolls it ([layout.md](layout.md)) and changes nothing. An Else has no grip: it moves with its action.
 - An action's guide ([lists.md](lists.md)) is in its type badge's colour, and an Else's is in its action's.
@@ -62,6 +62,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
 
 - the one where an action's name is clicked in the tree → the action is selected and its form shows, and no row stands for the root  
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::clicking_an_actions_name_selects_it`
+- the one where an action is selected and empty space under the tree's rows is clicked → none is selected, the form goes, and the macro stays
+  `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_click_on_empty_space_unselects_the_action`
 - the one where an action that holds others is selected → its form names neither its actions nor its Else actions
   `Test: crates/sqyre-ui/src/test.rs::every_blank_action_type_renders_each_visible_label_once`
 

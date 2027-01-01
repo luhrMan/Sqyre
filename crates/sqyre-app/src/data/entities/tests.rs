@@ -273,6 +273,28 @@ fn an_items_icon_variants_are_a_grid_with_the_selected_ones_name_under_it() {
     }
 }
 
+/// Empty space of the variant grid unselects the variant; the item stays
+/// (`data-editor-forms.md`).
+#[test]
+fn a_click_on_empty_space_unselects_the_icon_variant() {
+    let (mut harness, [_original, gold, _silver], _dir) = bag_with_three_icons();
+    harness.click_label("Gold");
+    harness.run_steps(2);
+    assert_eq!(shown_variant(&mut harness).0, Some(gold));
+    let [_, top, right, bottom] = harness.label_rect("Silver").expect("Silver");
+    harness.click_at([right + 24.0, (top + bottom) / 2.0]);
+    harness.run_steps(2);
+    assert_eq!(shown_variant(&mut harness).0, None);
+    assert!(
+        harness.state().data.entity().is_some(),
+        "Bag stays selected"
+    );
+    assert!(
+        harness.label_rect("Variant name").is_none(),
+        "the name field goes"
+    );
+}
+
 fn library(harness: &Harness<SqyreApp>) -> &sqyre_persist::Library {
     harness.state().core.library.handle.library()
 }
