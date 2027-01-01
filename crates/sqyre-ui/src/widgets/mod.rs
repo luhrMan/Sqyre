@@ -274,17 +274,27 @@ fn pair_frame_inner<R>(
 /// The line between two parts of a row (`layout.md`): a pair's
 /// leading icon and its editor, or two groups of buttons. Drawn like
 /// a pair's own frame at the control height, with the row's gap on
-/// each side.
+/// each side. Buttons stacked in a column have it across the column.
 pub(crate) fn row_separator(ui: &mut egui::Ui, theme: &sqyre_theme::Theme) {
     let width = sqyre_theme::Line::Hairline.width();
-    let size = egui::vec2(width, ui.spacing().interact_size.y);
+    let stacked = ui.layout().main_dir().is_vertical();
+    let size = if stacked {
+        egui::vec2(button::icon_button_size(ui).x, width)
+    } else {
+        egui::vec2(width, ui.spacing().interact_size.y)
+    };
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let pen = drawn::Pen::new(ui.painter());
     let stroke = pen.stroke(
         sqyre_theme::Line::Hairline.into(),
         crate::shell::to_egui_color(theme.palette().accent_line),
     );
-    pen.segment([rect.center_top(), rect.center_bottom()], stroke);
+    let line = if stacked {
+        [rect.left_center(), rect.right_center()]
+    } else {
+        [rect.center_top(), rect.center_bottom()]
+    };
+    pen.segment(line, stroke);
 }
 
 /// Name a widget for assistive tech (its AccessKit label).

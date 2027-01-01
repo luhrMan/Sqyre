@@ -773,15 +773,13 @@ mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             use crate::intent::Room;
             use crate::path::Segment;
-            use crate::view::SidePanel;
             cx.place(
                 Room::Toolbar,
                 Segment::Named("toolbar"),
                 &mut TextLine("toolbar"),
             );
-            for (side, name) in [(SidePanel::Left, "left"), (SidePanel::Right, "right")] {
-                cx.side(side, Segment::Named(name), &mut TextLine(name));
-            }
+            cx.dock(Segment::Named("left"), &mut TextLine("left"));
+            cx.side(Segment::Named("right"), &mut TextLine("right"));
             cx.place(
                 Room::Center,
                 Segment::Named("center"),
@@ -793,7 +791,7 @@ mod tests {
     struct TextLine(&'static str);
 
     impl crate::view::SideView for TextLine {
-        fn strip(&self) -> crate::view::Strip {
+        fn strip(&self) -> crate::view::StripPicture {
             crate::test::tests::test_strip()
         }
     }

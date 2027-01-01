@@ -217,13 +217,17 @@ fn a_place_is_picked_from_its_whole_value() {
         ("Not set", ""),
     ] {
         harness.open_picker("Search area");
-        assert!(harness.has_label("Variables"), "their own section");
+        // The list's tab of that name stands at its foot.
+        let sections = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+            harness.label_rects("Variables").len() - 1
+        };
+        assert_eq!(sections(&harness), 1, "their own section");
         assert!(!harness.has_label("{foundX}"), "a number names no place");
         harness.audit_shot(&format!("picker-place-{pick}"));
         harness.click_label(pick);
         harness.run_steps(3);
         assert_eq!(area(&harness), wire);
-        assert!(!harness.has_label("Variables"), "{pick}: it closed");
+        assert_eq!(sections(&harness), 0, "{pick}: it closed");
         let shown = if wire.is_empty() { "Not set" } else { wire };
         // Cut short where it does not fit.
         let value = |drawn: &str| {
@@ -433,7 +437,7 @@ fn the_forms_strip_has_the_selected_items_image() {
         let images = [(Segment::Item(bag), [image.clone()].into_iter().collect())].into();
         let gate = app.gate();
         let page = app.data.page_view(&app.core, &images, &gate, None);
-        page.form.strip().picture
+        page.form.strip()
     };
     assert_eq!(picture(bag), StripPicture::Saved(image.clone()));
     assert_eq!(picture(rope), StripPicture::Icon(DataTab::Items.icon()));
@@ -584,8 +588,10 @@ fn separators_part_the_editor_tabs_by_group() {
     harness.run_steps(2);
     harness.click_label("Data Editor");
     harness.run_steps(2);
-    // The list's own foot has the same tabs and lines, over these.
-    crate::test_support::use_middle(&mut harness);
+    crate::test_support::show_left(&mut harness);
+    // All of them fit in a panel this wide, in one row.
+    harness.drag(false, [200.0, 400.0], [420.0, 400.0]);
+    harness.run_steps(2);
     // The tabs stand at the foot, below anything else of their name.
     let tab_rect = |tab: &DataTab| {
         let rects = harness.label_rects(tab.label()).into_iter();
@@ -615,66 +621,71 @@ fn separators_part_the_editor_tabs_by_group() {
     );
 }
 
-/// The Data Editor in a window too narrow for all its tabs.
+/// The Data Editor with its list open at a width not all the tabs fit in.
 fn narrow_data_editor() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
     let (app, dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [NARROW, 420.0]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 420.0]);
     harness.run_steps(2);
-    crate::test_support::use_middle(&mut harness);
+    crate::test_support::show_left(&mut harness);
     harness.click_label("Data Editor");
     harness.run_steps(6);
     (harness, dir)
 }
 
-/// A window's width that not all the editor tabs fit in.
-const NARROW: f32 = 160.0;
+/// The list's width at first, which not all the editor tabs fit in.
+const NARROW: f32 = 200.0;
 
-/// The editor tabs start at the left end of the middle's foot, in view
-/// with the left panel closed, the program's Save at the right end of the
-/// same row. The open left panel has them at its own foot, where one
-/// opens its tab and leaves the panel open (`shell.md`).
+/// The editor tabs stand at the list's foot alone, the program's Save in
+/// the middle's. One opens its tab and leaves the list as wide as it is;
+/// with room for icons alone they stand one under the other (`shell.md`).
 #[test]
-fn the_editor_tabs_stand_in_the_middles_foot_and_the_lists() {
+fn the_editor_tabs_stand_in_the_lists_foot() {
     let (mut app, _dir) = fixture_app();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
-    crate::test_support::use_middle(&mut harness);
     let first = harness.label_rect("Programs").expect("the first tab");
-    let last = harness.label_rect("Match Check").expect("the last tab");
     let save = harness.label_rect("Save program").expect("Save");
     assert!(first[0] < 32.0, "at the left end: {first:?}");
     assert!(first[3] > 780.0, "at the window's bottom: {first:?}");
-    assert_eq!([first[1], first[1]], [last[1], save[1]], "one row");
-    assert!(last[2] < 600.0, "the tabs stay together: {last:?}");
-    assert!(save[2] > 1168.0, "at the right end: {save:?}");
-    crate::test_support::show_left(&mut harness);
+    assert!(save[0] > 200.0, "beside the list: {save:?}");
     for tab in DataTab::ALL {
         let rects = harness.label_rects(tab.label());
-        assert_eq!(rects.len(), 2, "{tab:?} is in both feet: {rects:?}");
-        assert_eq!(rects[0][1], rects[1][1], "{tab:?} at one level");
+        assert_eq!(rects.len(), 1, "{tab:?} is in one foot: {rects:?}");
+        assert_eq!(rects[0][1], first[1], "{tab:?} is in the row");
     }
+    harness.run_steps(30);
     harness.audit_shot("data-editor-programs-left");
-    // The panel's own lies over the middle's.
-    let [left, top, right, bottom] = harness.label_rects("Items")[0];
-    harness.click_at([(left + right) / 2.0, (top + bottom) / 2.0]);
-    harness.run_steps(2);
-    assert_eq!(harness.state().data.tab, DataTab::Items);
-    assert!(
-        harness.state().core.settings.value.ui.left_panel_open,
-        "the panel stays open"
-    );
+    for open in [true, false] {
+        if !open {
+            crate::test_support::hide_left(&mut harness);
+            harness.run_steps(2);
+            harness.audit_shot("data-editor-narrow");
+            let rects = DataTab::ALL
+                .iter()
+                .map(|tab| harness.label_rect(tab.label()).expect("the tab"));
+            let rects: Vec<_> = rects.collect();
+            assert!(rects.is_sorted_by(|a, b| a[3] <= b[1]), "{rects:?}");
+            assert!(rects.iter().all(|tab| tab[2] < 60.0), "{rects:?}");
+        }
+        let tab = if open { DataTab::Items } else { DataTab::Masks };
+        harness.click_label(tab.label());
+        harness.run_steps(2);
+        assert_eq!(harness.state().data.tab, tab);
+        let ui = &harness.state().core.settings.value.ui;
+        assert_eq!(ui.left_panel_open, open, "the list stays as it is");
+    }
 }
 
 /// The editor tabs stay on one row, and the mouse wheel over them
-/// brings the last one into a middle too narrow for all (`shell.md`).
+/// brings the last one into a panel too narrow for all (`shell.md`).
 #[test]
 fn the_editor_tabs_scroll_sideways_on_one_row() {
     let (mut harness, _dir) = narrow_data_editor();
     let first = harness.label_rect("Items").expect("Items renders");
     let last = harness.label_rect("Match Check").expect("the tab renders");
     assert_eq!(first[1], last[1], "one row");
-    assert!(last[2] > NARROW, "the row is wider than the middle");
+    assert!(last[2] > NARROW, "the row is wider than the panel");
     harness.wheel_largest_label_containing("Masks", -200.0);
     let last = harness.label_rect("Match Check").expect("the tab renders");
     assert!(last[2] <= NARROW, "{last:?} is in view");

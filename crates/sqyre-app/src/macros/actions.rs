@@ -433,12 +433,9 @@ impl Actions {
         if self.selected() == Some(id) && shown && self.edit_open(change) {
             return;
         }
-        let library = core.library.handle.library();
-        let target = library.target::<kind::Action>(id);
-        if let Some(mut draft) = target.and_then(|target| library.draft::<Action>(target)) {
-            change(&mut draft.value);
-            core.commit(vec![Op::update(draft)], &Path::action(id));
-        }
+        core.update::<Action>(id, &Path::action(id), |action| {
+            change(action);
+        });
     }
 
     pub(super) fn save(&mut self, core: &mut Core, macro_: Option<MacroId>) {
@@ -499,6 +496,8 @@ impl Actions {
             Command::New
             | Command::Duplicate
             | Command::Rename
+            | Command::ToggleFavorite
+            | Command::ToggleHotkey
             | Command::Undo
             | Command::Redo
             | Command::RunMacro

@@ -25,13 +25,12 @@ pub enum ActionIconSpec {
         label: String,
         pressed: bool,
     },
+    /// The initials of a name, for a thing with no picture of its own.
+    Initials(String),
     /// A filled circle: every record button.
     Record,
-    /// A window outline with its left strip filled: the left
-    /// panel toggle.
-    PanelLeft,
     /// A window outline with its right strip filled: the right
-    /// panel toggle.
+    /// panel, while it has nothing to edit.
     PanelRight,
 }
 
@@ -94,6 +93,7 @@ pub mod glyph {
     pub const PLUS: &str = regular::PLUS;
     pub const SPARKLE: &str = regular::SPARKLE;
     pub const NEWSPAPER: &str = regular::NEWSPAPER;
+    pub const STAR: &str = regular::STAR;
     pub const STOP: &str = regular::STOP;
     pub const TAG: &str = regular::TAG;
     pub const TIMER: &str = regular::TIMER;
@@ -135,26 +135,22 @@ pub(crate) fn paint(
     match spec {
         ActionIconSpec::Glyph(glyph) => {
             let side = rect.width().min(rect.height());
-            let font = egui::FontId::proportional(side * 0.85);
-            let galley = painter.layout_no_wrap((*glyph).to_string(), font, color);
-            let pos = if galley.mesh_bounds.is_positive() {
-                rect.center() - galley.mesh_bounds.center().to_vec2()
-            } else {
-                rect.center() - galley.size() * 0.5
-            };
-            painter.galley(pos, galley, color);
+            paint_letters(&pen, rect, color, glyph, side * 0.85, f32::INFINITY);
         }
         ActionIconSpec::ImageSearch => paint_image_search(&pen, rect, color),
         ActionIconSpec::MouseDrag => paint_mouse_drag(&pen, rect, color),
         ActionIconSpec::Grid => paint_grid(&pen, rect, color),
         ActionIconSpec::Mouse(button) => paint_mouse_button(&pen, rect, color, *button),
         ActionIconSpec::Key { label, pressed } => paint_keycap(&pen, rect, color, label, *pressed),
+        ActionIconSpec::Initials(letters) => {
+            let side = rect.width().min(rect.height());
+            paint_letters(&pen, rect, color, letters, side * 0.8, side);
+        }
         ActionIconSpec::Record => {
             let radius = Points::measured(rect.width().min(rect.height()) * 0.35);
             pen.circle_filled(rect.center(), radius, color);
         }
-        ActionIconSpec::PanelLeft => paint_panel(&pen, rect, color, true),
-        ActionIconSpec::PanelRight => paint_panel(&pen, rect, color, false),
+        ActionIconSpec::PanelRight => paint_panel(&pen, rect, color),
     }
 }
 
@@ -279,7 +275,7 @@ fn paint_mouse_drag(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
     }
 }
 
-fn paint_panel(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, left: bool) {
+fn paint_panel(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
     let s = rect.width().min(rect.height());
     let stroke = pen.stroke(Points::measured(stroke_width(s)), color);
     let frame = egui::Rect::from_center_size(rect.center(), egui::vec2(s * 0.85, s * 0.7));
@@ -290,14 +286,7 @@ fn paint_panel(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, left: bool
         egui::StrokeKind::Middle,
     );
     let strip_w = frame.width() * 0.3;
-    let strip = if left {
-        egui::Rect::from_min_size(frame.min, egui::vec2(strip_w, frame.height()))
-    } else {
-        egui::Rect::from_min_size(
-            egui::pos2(frame.right() - strip_w, frame.top()),
-            egui::vec2(strip_w, frame.height()),
-        )
-    };
+    let strip = frame.with_min_x(frame.right() - strip_w);
     pen.rect_filled(strip, Points::measured(s * 0.08), color);
 }
 
@@ -414,24 +403,31 @@ fn paint_keycap(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, label: &s
     };
 
     let max_w = cap.width() - s * 0.2;
-    let layout = |size: f32| {
-        pen.layout_no_wrap(
-            label.to_owned(),
-            egui::FontId::proportional(size),
-            text_color,
-        )
-    };
-    let size = s * 0.6;
+    paint_letters(pen, cap, text_color, label, s * 0.6, max_w);
+}
+
+/// Paint `letters` centred in `rect`, `size` high, or smaller where they
+/// would be wider than `max_w`.
+fn paint_letters(
+    pen: &Pen<'_>,
+    rect: egui::Rect,
+    color: egui::Color32,
+    letters: &str,
+    size: f32,
+    max_w: f32,
+) {
+    let layout =
+        |size: f32| pen.layout_no_wrap(letters.to_owned(), egui::FontId::proportional(size), color);
     let mut galley = layout(size);
     if galley.size().x > max_w {
         galley = layout(size * max_w / galley.size().x);
     }
     let pos = if galley.mesh_bounds.is_positive() {
-        cap.center() - galley.mesh_bounds.center().to_vec2()
+        rect.center() - galley.mesh_bounds.center().to_vec2()
     } else {
-        cap.center() - galley.size() * 0.5
+        rect.center() - galley.size() * 0.5
     };
-    pen.galley(pos, galley, text_color);
+    pen.galley(pos, galley, color);
 }
 
 #[cfg(test)]

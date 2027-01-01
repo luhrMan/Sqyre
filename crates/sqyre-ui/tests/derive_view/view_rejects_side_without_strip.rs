@@ -6,11 +6,11 @@ impl View for LeafView {
     fn show(&mut self, _cx: &mut ShowCx<'_>) {}
 }
 
-/// A side panel's view must say what its strip shows.
+/// The right panel's view must say what its strip shows.
 #[derive(View)]
 struct Page {
-    #[field(place = Left)]
-    list: LeafView,
+    #[field(place = Right)]
+    form: LeafView,
 }
 
 fn main() {}

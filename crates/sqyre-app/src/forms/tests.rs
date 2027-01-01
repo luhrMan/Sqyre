@@ -182,6 +182,7 @@ fn what_leaves_the_form_on_show_keeps_its_edits() {
 #[test]
 fn a_row_menu_edit_saves_while_the_form_is_hidden() {
     let (mut app, _dir, farm, action) = app_with_macro();
+    crate::test_support::open_form(&mut app);
     let disabled = |app: &SqyreApp| {
         let library = app.core.library.handle.library();
         let (_, macro_) = library.macros().by_id(farm).expect("Farm");

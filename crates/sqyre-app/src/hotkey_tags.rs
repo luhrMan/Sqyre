@@ -36,7 +36,7 @@ pub(crate) fn saved_hotkey_tags(settings: &Settings) -> Vec<TagName> {
 }
 
 /// Arm the hotkeys of the macros the chosen tags pick, all of them
-/// when no tag is chosen, and keep the choice in the settings.
+/// when no tag is chosen, but for those turned off, and keep the choice in the settings.
 pub(crate) fn bind_hotkeys(core: &mut Core) {
     let filters = core.library.armed_tags();
     let bindings: Vec<ChordBinding> = core
@@ -45,6 +45,7 @@ pub(crate) fn bind_hotkeys(core: &mut Core) {
         .library()
         .macros()
         .entries()
+        .filter(|(_, _, macro_)| !macro_.meta.hotkey_off)
         .filter(|(_, _, macro_)| {
             filters.is_empty() || filters.iter().any(|f| picks(f, &macro_.meta.tags))
         })

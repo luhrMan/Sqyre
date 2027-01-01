@@ -88,6 +88,8 @@ fn the_data_editors_title_renames_the_program_and_what_is_selected_of_it() {
     let (app, _dir, bag) = bag_selected();
     let mut harness = Harness::with_size(app, WINDOW);
     harness.run_steps(2);
+    // Only the title says the names.
+    crate::test_support::use_middle(&mut harness);
     let program = harness.label_rect("Program Game").expect("the program");
     let item = harness.label_rect("Item Bag").expect("the item");
     assert!(program[2] < item[0], "{program:?} {item:?}");

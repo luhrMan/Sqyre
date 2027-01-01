@@ -597,7 +597,7 @@ mod tests {
             for icon in [
                 RowIcon::Spec(ActionIconSpec::Glyph(glyph::TRASH)),
                 RowIcon::Spec(ActionIconSpec::MouseDrag),
-                RowIcon::Spec(ActionIconSpec::PanelLeft),
+                RowIcon::Spec(ActionIconSpec::PanelRight),
             ] {
                 for kind in [
                     ButtonKind::Neutral,

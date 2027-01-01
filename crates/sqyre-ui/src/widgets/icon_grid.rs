@@ -559,7 +559,7 @@ fn remove_menu(
     let place = (group.tint.sign(), &group.title, target.to_wire());
     let id = ui.make_persistent_id(("held-item", place));
     let items = [super::list::MenuItem::remove(())];
-    super::list::row_menu(ui, theme, id, held, held.has_focus(), &items).is_some()
+    super::list::row_menu(ui, theme, id, held, held.has_focus(), items.chunks(1)).is_some()
 }
 
 fn group_contents(

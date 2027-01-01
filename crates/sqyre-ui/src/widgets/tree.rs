@@ -919,6 +919,10 @@ where
         widths,
     } = shown;
     let id = ui.make_persistent_id(path);
+    // With room for icons alone, every row starts at the edge, without an
+    // arrow (`layout.md`).
+    let narrow = crate::layout::narrow(ui);
+    let indent = if narrow { Points::ZERO } else { indent() };
     let mut state = TreeViewState::<Id>::load(ui, id).unwrap_or_default();
     for row in rows {
         if let Some(open) = row.open {
@@ -1039,6 +1043,9 @@ where
     let paint = std::rc::Rc::new(std::cell::RefCell::new(paint));
     let show_rows = |ui: &mut egui::Ui| {
         super::list::fit_to_whole_viewport(ui);
+        if narrow {
+            ui.spacing_mut().icon_width = 0.0;
+        }
         // A finite max width (the scroll width) so row labels are
         // laid out — and cut short — against the panel, or the widest
         // row that scrolls, not an infinite one (`surfaces.md` elision).
@@ -1053,7 +1060,7 @@ where
         let tint = ui.visuals().widgets.hovered.weak_bg_fill;
         super::stripe::stripes(ui, origin.y, stride, shown.len(), marked, tint);
         let guides = guides(rows, &shown, main);
-        paint_blocks(ui, origin, stride, &guides);
+        paint_blocks(ui, origin, stride, indent, &guides);
         // The view fills a panel taller than this, so only one that the
         // rows fill scrolls for it.
         let least = if config.space_below {
@@ -1065,7 +1072,7 @@ where
             .allow_multi_selection(config.multi_select)
             .allow_drag_and_drop(config.allow_drag_and_drop)
             .indent_hint_style(IndentHintStyle::None)
-            .override_indent(Some(indent().get()))
+            .override_indent(Some(indent.get()))
             .min_width(width)
             .max_width(width)
             .min_height(least)
@@ -1077,6 +1084,7 @@ where
                     row_height: config.row_height,
                     allow_drag_and_drop: config.allow_drag_and_drop,
                     tree_focused,
+                    narrow,
                 };
                 build_level(builder, &level, &mut pos, 0);
             });
@@ -1140,7 +1148,8 @@ where
     outcome
 }
 
-/// Empty space of the tree: keep the selection, or clear it (`lists.md`).
+/// Empty space of the tree was clicked: keep the selection, or clear it
+/// (`lists.md`).
 fn empty_click<Id>(
     config: &ShellConfig,
     state: &mut TreeViewState<Id>,
@@ -1149,12 +1158,9 @@ fn empty_click<Id>(
 ) where
     Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
 {
-    if config.keep_selection {
-        state.set_selected(selected.to_vec());
-    } else {
-        outcome.cleared = true;
-        state.set_selected(Vec::new());
-    }
+    outcome.cleared = true;
+    let kept = if config.keep_selection { selected } else { &[] };
+    state.set_selected(kept.to_vec());
 }
 
 /// The step of a plain (unmodified) ↑/↓ press this frame, if any.
@@ -1306,7 +1312,7 @@ fn guides<Id: PartialEq>(
 
 /// Fill the blocks among `guides` behind the rows, which stand `stride`
 /// apart from `origin` down: each from its row's indent to the panel's edge.
-fn paint_blocks(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]) {
+fn paint_blocks(ui: &egui::Ui, origin: egui::Pos2, stride: f32, indent: Points, guides: &[Guide]) {
     let pen = Pen::new(ui.painter());
     let right = crate::layout::container_width(ui).max;
     // So that blocks that follow each other stand apart.
@@ -1315,7 +1321,7 @@ fn paint_blocks(ui: &egui::Ui, origin: egui::Pos2, stride: f32, guides: &[Guide]
         let Nesting::Block(tint) = guide.nesting else {
             continue;
         };
-        let left = origin.x + (indent() * guide.level as f32).get();
+        let left = origin.x + (indent * guide.level as f32).get();
         let top = origin.y + guide.line as f32 * stride + inset;
         let bottom = origin.y + (guide.end + 1) as f32 * stride - inset;
         let block = egui::Rect::from_x_y_ranges(left..=right, top..=bottom);
@@ -1385,6 +1391,8 @@ struct BuildLevel<'a, Id, F> {
     row_height: f32,
     allow_drag_and_drop: bool,
     tree_focused: bool,
+    /// Dirs have no arrow.
+    narrow: bool,
 }
 
 fn build_level<Id, F>(
@@ -1407,13 +1415,15 @@ fn build_level<Id, F>(
             paint_node.borrow_mut()(index, tree_focused, ui);
         };
         if row.is_dir {
-            let is_open = builder.node(
-                NodeBuilder::dir(row.id.clone())
-                    .flatten(row.hidden)
-                    .height(level.row_height)
-                    .drop_allowed(level.allow_drag_and_drop)
-                    .label_ui(label),
-            );
+            let mut dir = NodeBuilder::dir(row.id.clone())
+                .flatten(row.hidden)
+                .height(level.row_height)
+                .drop_allowed(level.allow_drag_and_drop)
+                .label_ui(label);
+            if level.narrow {
+                dir = dir.closer(|_, _| {});
+            }
+            let is_open = builder.node(dir);
             if is_open {
                 build_level(builder, level, pos, depth + 1);
             } else {

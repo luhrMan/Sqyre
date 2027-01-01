@@ -530,13 +530,13 @@ fn a_macro_is_picked_from_a_searchable_popup() {
     harness.open_picker("Macro");
     harness.run_steps(3);
     assert!(harness.has_label("Save action"), "the form stays");
-    // The list is closed, so only the picker's row shows.
-    assert_eq!(harness.label_rects("Farm").len(), 1);
+    // The narrow list names it too, by its icon.
+    assert_eq!(harness.label_rects("Farm").len(), 2);
     assert!(harness.label_is_focused("Search Macro"));
     harness.type_into_label("Search Macro", "brn");
     harness.run_steps(2);
-    assert!(harness.label_rects("Farm").is_empty(), "filtered out");
-    assert_eq!(harness.label_rects("Barn").len(), 1);
+    assert_eq!(harness.label_rects("Farm").len(), 1, "filtered out");
+    assert_eq!(harness.label_rects("Barn").len(), 2);
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     assert!(!harness.has_label("Search Macro"), "picking closed it");
@@ -629,6 +629,7 @@ fn brace_completion_replaces_just_the_token() {
 #[test]
 fn brace_completion_arrows_wrap_and_enter_picks() {
     let (mut app, _dir) = fixture_app();
+    crate::test_support::open_form(&mut app);
     tagged_macro(&mut app, "Farm", &[]);
     let macro_id = first_macro(&app);
     let target = app
