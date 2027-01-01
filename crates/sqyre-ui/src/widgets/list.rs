@@ -245,7 +245,7 @@ fn row_button(
     match icon {
         Some(RowLead::Textures(textures)) => {
             for &tex in textures {
-                let size = super::icon::fitted_size(ui.ctx(), tex);
+                let size = super::icon::fitted_size(ui.ctx(), tex, side);
                 // The square stays whatever the image's shape, so labels align.
                 let image = egui::Image::new((tex, size)).fit_to_exact_size(size);
                 atoms.push_right(image.atom_size(egui::Vec2::splat(side)));

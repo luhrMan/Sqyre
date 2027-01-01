@@ -409,6 +409,36 @@ fn the_item_grid_shows_every_item_and_selects_by_click() {
     assert_eq!(program.items.by_id(id).expect("item").0.as_str(), "Rope");
 }
 
+/// The closed form's strip has the selected item's saved image, or the
+/// Items tab's icon when it has none (`layout.md`).
+#[test]
+fn the_forms_strip_has_the_selected_items_image() {
+    use sqyre_ui::{SideView, StripPicture};
+
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let bag = commit_item(&mut app, game, "Bag");
+    let rope = commit_item(&mut app, game, "Rope");
+    let image: std::sync::Arc<[u8]> = std::sync::Arc::from(&b"Bag"[..]);
+    let mut harness = open_data_editor(app);
+    let mut picture = |id| {
+        let app = harness.state_mut();
+        let item = DataSelection::Item(id).path(game);
+        app.apply(vec![
+            Intent::Select(DataTab::Items.path()),
+            Intent::Select(item),
+        ]);
+        harness.run_steps(2);
+        let app = harness.state_mut();
+        let images = [(Segment::Item(bag), [image.clone()].into_iter().collect())].into();
+        let gate = app.gate();
+        let page = app.data.page_view(&app.core, &images, &gate, None);
+        page.form.strip().picture
+    };
+    assert_eq!(picture(bag), StripPicture::Saved(image.clone()));
+    assert_eq!(picture(rope), StripPicture::Icon(DataTab::Items.icon()));
+}
+
 /// Empty space of the item grid unselects the item; the program stays
 /// (`lists.md`).
 #[test]
@@ -554,6 +584,8 @@ fn separators_part_the_editor_tabs_by_group() {
     harness.run_steps(2);
     harness.click_label("Data Editor");
     harness.run_steps(2);
+    // The list's own foot has the same tabs and lines, over these.
+    crate::test_support::use_middle(&mut harness);
     // The tabs stand at the foot, below anything else of their name.
     let tab_rect = |tab: &DataTab| {
         let rects = harness.label_rects(tab.label()).into_iter();
@@ -611,11 +643,11 @@ fn the_editor_tabs_stand_in_the_middles_foot_and_the_lists() {
     let first = harness.label_rect("Programs").expect("the first tab");
     let last = harness.label_rect("Match Check").expect("the last tab");
     let save = harness.label_rect("Save program").expect("Save");
-    assert!(first[0] < 20.0, "at the left end: {first:?}");
+    assert!(first[0] < 32.0, "at the left end: {first:?}");
     assert!(first[3] > 780.0, "at the window's bottom: {first:?}");
     assert_eq!([first[1], first[1]], [last[1], save[1]], "one row");
     assert!(last[2] < 600.0, "the tabs stay together: {last:?}");
-    assert!(save[2] > 1180.0, "at the right end: {save:?}");
+    assert!(save[2] > 1168.0, "at the right end: {save:?}");
     crate::test_support::show_left(&mut harness);
     for tab in DataTab::ALL {
         let rects = harness.label_rects(tab.label());

@@ -90,7 +90,8 @@ pub(crate) struct TintColors {
 /// more there are: a tooltip cannot scroll.
 const TIP_ROWS: usize = 3;
 
-/// How many `cell`-wide columns fit in `width`, at least one.
+/// How many cells `cell` long, side by side or one below the other, fit
+/// in `width`, at least one.
 pub(crate) fn columns(width: f32, cell: f32, gap: f32) -> usize {
     // The slack keeps a cell sized to fill the row from rounding out of it.
     (((width + gap) / (cell + gap) + 0.01).floor() as usize).max(1)
@@ -238,10 +239,7 @@ pub(crate) fn fallback_icon(
 
 /// Paint `shown` into `rect`.
 pub(crate) fn paint_shown_icon(ui: &egui::Ui, shown: ShownIcon, rect: egui::Rect) {
-    match shown {
-        ShownIcon::Texture(tex) => super::icon::paint_texture_icon(ui, tex, rect),
-        ShownIcon::ProgramsGlyph => super::icon::paint_programs_glyph(ui, rect),
-    }
+    super::RowIcon::from(shown).paint(ui, rect, ui.visuals().text_color());
 }
 
 /// `shown` as a row lead. `tex` holds the texture when `shown` is one.
@@ -249,7 +247,7 @@ fn shown_lead<'a>(shown: ShownIcon, tex: &'a Option<egui::TextureId>) -> super::
     match shown {
         ShownIcon::Texture(_) => super::list::RowLead::Textures(tex.as_slice()),
         ShownIcon::ProgramsGlyph => super::list::RowLead::Painted(Box::new(|ui, rect| {
-            super::icon::paint_programs_glyph(ui, rect);
+            paint_shown_icon(ui, ShownIcon::ProgramsGlyph, rect);
         })),
     }
 }
@@ -338,7 +336,7 @@ pub(crate) fn paint_cell(
     // A program with no icon shows the Programs glyph; an item or variant
     // shows the brand shield. Neither draws the name.
     if shown.is_none() && program {
-        super::icon::paint_programs_glyph(ui, inner);
+        paint_shown_icon(ui, ShownIcon::ProgramsGlyph, inner);
         return;
     }
     let tex = shown

@@ -43,8 +43,8 @@ pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
     App, ClipboardPress, Frame, FrameCx, IconView, KeyPresses, LibraryCx, Making, PaletteOutcome,
     PaletteRowView, PanelOpening, RefOption, RefOptions, RowOutcome, RowPicture,
-    RunningProgramOutcome, ShowCx, SidePanel, SideView, Strip, TargetTint, View, WindowPickerRow,
-    WindowPickerView, ZoomPress,
+    RunningProgramOutcome, ShowCx, SidePanel, SideView, Strip, StripPicture, TargetTint, View,
+    WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use walk::{FieldNames, FormPart, PICKS_OVER_OTHER_APPS};
 pub use widgets::action_types::ActionTypeRow;
