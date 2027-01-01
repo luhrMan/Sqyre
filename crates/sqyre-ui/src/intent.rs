@@ -45,15 +45,6 @@ impl From<Room> for Place {
     }
 }
 
-impl From<crate::view::SidePanel> for Place {
-    fn from(side: crate::view::SidePanel) -> Self {
-        match side {
-            crate::view::SidePanel::Left => Self::Left,
-            crate::view::SidePanel::Right => Self::Right,
-        }
-    }
-}
-
 /// One user command, dispatched from `Intent::Run` however it was
 /// offered (button, menu, shortcut, palette).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,8 +119,6 @@ pub struct NewEntity {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
     Select(Path),
-    /// Select it from a closed panel's strip: no panel opens with it.
-    Switch(Path),
     Open(Path),
     Close(Path),
     Run(Path, Command),

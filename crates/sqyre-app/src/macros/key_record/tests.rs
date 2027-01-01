@@ -276,6 +276,7 @@ fn key_record_records_esc_and_enter_and_keeps_the_chord_on_release() {
 fn a_later_key_recorder_takes_the_chord_from_the_first() {
     use sqyre_domain::Key;
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
+    crate::test_support::open_form(&mut app);
     app.sync_forms();
     edit_action(&mut app, |action| {
         action.kind = ActionKind::Wait(sqyre_domain::Wait::default());

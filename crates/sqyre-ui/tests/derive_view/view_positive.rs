@@ -1,4 +1,4 @@
-use sqyre_ui::{ActionIconSpec, ShowCx, SideView, Strip, StripPicture, View};
+use sqyre_ui::{ActionIconSpec, ShowCx, SideView, StripPicture, View};
 
 struct LeafView;
 
@@ -7,11 +7,8 @@ impl View for LeafView {
 }
 
 impl SideView for LeafView {
-    fn strip(&self) -> Strip {
-        Strip {
-            picture: StripPicture::Icon(ActionIconSpec::PanelLeft),
-            mark: None,
-        }
+    fn strip(&self) -> StripPicture {
+        StripPicture::Icon(ActionIconSpec::PanelRight)
     }
 }
 

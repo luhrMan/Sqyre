@@ -962,31 +962,33 @@ impl<A: App> Harness<A> {
         self.inner.ctx.viewport_rect()
     }
 
-    /// Whether a side panel's clip stands on a window edge, below the
-    /// toolbar (`layout.md`).
-    fn a_side_panel_clips(&self) -> bool {
+    /// Whether the open right panel's clip stands on the window's edge,
+    /// below the toolbar (`layout.md`).
+    fn the_right_panel_clips(&self) -> bool {
         let window = self.window();
         self.inner.output().shapes.iter().any(|clipped| {
             let clip = clipped.clip_rect;
             clip.top() > 1.0
                 && clip.width() < window.width() - 2.0
                 && clip.height() > window.height() / 4.0
-                && (clip.left() <= window.left() + 2.0 || clip.right() >= window.right() - 2.0)
+                && clip.left() > window.left() + 2.0
+                && clip.right() >= window.right() - 2.0
         })
     }
 
-    /// Whether `clip` is the middle's, under an open side panel
+    /// Whether `clip` is the middle's, under the open right panel
     /// (`layout.md`). The toolbar stays in view.
     fn under_an_open_panel(&self, clip: egui::Rect, rect: egui::Rect) -> bool {
-        if !self.a_side_panel_clips() {
+        if !self.the_right_panel_clips() {
             return false;
         }
-        // The middle stands between the side panels' strips, and a row
-        // that scrolls in its foot stops at its padding.
+        // The middle stops at the right panel's strip, and a row that
+        // scrolls in its foot at its padding.
         let padding = self.inner.ctx.global_style().spacing.window_margin.sum().x;
-        let window = self.window().width();
-        let middle = window - 2.0 * crate::layout::strip_width(window) - padding - 2.0;
-        clip.top() > 1.0 && clip.width() >= middle && rect.intersects(clip)
+        let window = self.window();
+        let edge = window.right() - crate::layout::strip_width(window.width()) + 1.0;
+        let middle = (edge - padding - 2.0)..=edge;
+        clip.top() > 1.0 && middle.contains(&clip.right()) && rect.intersects(clip)
     }
 
     /// What the last frame's layout got wrong (`layout.md`): text or a
@@ -1127,13 +1129,8 @@ pub(crate) mod tests {
     use sqyre_theme::Theme;
 
     /// What a test view's strip shows: that it is a panel.
-    pub(crate) fn test_strip() -> crate::view::Strip {
-        crate::view::Strip {
-            picture: crate::view::StripPicture::Icon(
-                crate::widgets::icon::ActionIconSpec::PanelLeft,
-            ),
-            mark: None,
-        }
+    pub(crate) fn test_strip() -> crate::view::StripPicture {
+        crate::view::StripPicture::Icon(crate::widgets::icon::ActionIconSpec::PanelRight)
     }
 
     /// Show `view` at `place`, through the side panels' own call there.
@@ -1144,12 +1141,11 @@ pub(crate) mod tests {
         view: &mut V,
     ) {
         use crate::intent::{Place, Room};
-        use crate::view::SidePanel;
         match place {
             Place::Toolbar => cx.place(Room::Toolbar, segment, view),
-            Place::Left => cx.side(SidePanel::Left, segment, view),
+            Place::Left => cx.dock(segment, view),
             Place::Center => cx.place(Room::Center, segment, view),
-            Place::Right => cx.side(SidePanel::Right, segment, view),
+            Place::Right => cx.side(segment, view),
             Place::Window => cx.place(Room::Window, segment, view),
         }
     }
@@ -1973,7 +1969,7 @@ pub(crate) mod tests {
     }
 
     impl crate::view::SideView for LongText {
-        fn strip(&self) -> crate::view::Strip {
+        fn strip(&self) -> crate::view::StripPicture {
             test_strip()
         }
     }
@@ -6202,16 +6198,8 @@ pub(crate) mod tests {
 
     impl View for RightPanelRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.side(
-                crate::view::SidePanel::Left,
-                crate::path::Segment::Named("list"),
-                &mut self.list,
-            );
-            cx.side(
-                crate::view::SidePanel::Right,
-                crate::path::Segment::Named("form"),
-                &mut self.form,
-            );
+            cx.dock(crate::path::Segment::Named("list"), &mut self.list);
+            cx.side(crate::path::Segment::Named("form"), &mut self.form);
             cx.place(
                 crate::intent::Room::Center,
                 crate::path::Segment::Named("center"),
@@ -6223,7 +6211,7 @@ pub(crate) mod tests {
     struct LeafList(&'static str);
 
     impl crate::view::SideView for LeafList {
-        fn strip(&self) -> crate::view::Strip {
+        fn strip(&self) -> crate::view::StripPicture {
             test_strip()
         }
     }
@@ -6282,11 +6270,13 @@ pub(crate) mod tests {
             .first()
             .copied()
             .expect("right panel label");
-        // Left panel hugs the left edge, the centre has the whole
-        // width under them, the right panel sits at the right edge
-        // of the 960 harness.
+        // Left panel hugs the left edge, the centre stands beside it,
+        // the right panel sits at the right edge of the 960 harness.
         assert!(list[0] < 100.0, "left label at {list:?}");
-        assert!(centre[0] < 100.0, "centre label at {centre:?}");
+        assert!(
+            (200.0..300.0).contains(&centre[0]),
+            "centre label at {centre:?}"
+        );
         assert!(form[0] > 600.0, "right label at {form:?}");
     }
 

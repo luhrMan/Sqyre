@@ -14,6 +14,6 @@ note: required by a bound in `ShowCx::<'a>::side`
    |
    | impl<'a> ShowCx<'a> {
 ...
-   |     pub fn side<V: SideView>(&mut self, side: SidePanel, segment: Segment, view: &mut V) {
+   |     pub fn side<V: SideView>(&mut self, segment: Segment, view: &mut V) {
    |                    ^^^^^^^^ required by this bound in `ShowCx::<'a>::side`
    = note: this error originates in the derive macro `View` (in Nightly builds, run with -Z macro-backtrace for more info)

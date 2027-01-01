@@ -8,7 +8,7 @@ use sqyre_persist::{Draft, Library};
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageView, Intent,
     MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, RefOption, RowPicture,
-    Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, StripButton, StripPicture, View,
+    Scoring, SearchAreaEditor, Segment, ShowCx, SidePanel, SideView, StripPicture, View,
     WindowPickerView,
 };
 
@@ -300,8 +300,7 @@ pub struct DataEntityRow {
 }
 
 /// The Data Editor page: program list left, the selected program's
-/// entities — or, on the Programs tab, its own form — centre, both
-/// over the editor tabs, the selected entity's form right
+/// entities — or, on the Programs tab, its own form — centre, the selected entity's form right
 /// (`shell.md` Data Editor).
 #[derive(View)]
 pub struct DataPageView<'a> {
@@ -317,8 +316,6 @@ pub struct DataPageView<'a> {
 /// (`shell.md`).
 pub struct ProgramListView<'a> {
     pub programs: &'a [ProgramListRow],
-    /// The worst of the rows' marks, for the closed panel's strip.
-    pub mark: Option<&'a ProblemMark>,
     pub selected: Option<EntityId<kind::Program>>,
     /// The broken program selected by name, if any.
     pub selected_broken: Option<&'a str>,
@@ -331,33 +328,24 @@ pub struct ProgramListView<'a> {
     pub tab_counts: &'a [(DataTab, usize)],
 }
 
-/// The editor tabs in tab order from the left end of a panel's foot,
-/// `showing` selected and each with its count in `counts` when it has
-/// one (`shell.md`), then what `after` adds to the row.
-fn show_tabs_foot(
-    cx: &mut ShowCx<'_>,
-    showing: DataTab,
-    counts: &[(DataTab, usize)],
-    after: impl FnOnce(&mut ShowCx<'_>),
-) {
-    cx.panel_foot(Segment::Field("foot"), |cx| {
-        cx.horizontal_scrolled(|cx| {
+impl ProgramListView<'_> {
+    /// The editor tabs in tab order, the one showing selected and each with
+    /// its count when it has one, in the panel's foot (`shell.md`).
+    fn show_tabs(&self, cx: &mut ShowCx<'_>) {
+        cx.foot_tabs(Segment::Field("foot"), |cx| {
             for tab in DataTab::ALL {
                 if tab.starts_group() {
                     cx.row_separator();
                 }
-                let count = counts.iter().find(|(of, _)| of == tab);
-                let count = count.map(|(_, count)| *count);
-                if cx.scrolled_tab_button(tab.icon(), tab.label(), *tab == showing, count) {
+                let mut counts = self.tab_counts.iter();
+                let count = counts.find(|(of, _)| of == tab).map(|(_, count)| *count);
+                if cx.scrolled_tab_button(tab.icon(), tab.label(), *tab == self.tab, count) {
                     cx.intent(Intent::Select(tab.path()));
                 }
             }
-            after(cx);
         });
-    });
-}
+    }
 
-impl ProgramListView<'_> {
     fn is_selected(&self, row: &ProgramListRow) -> bool {
         match row {
             ProgramListRow::Loaded { id, .. } => self.selected == Some(*id),
@@ -375,32 +363,10 @@ impl ProgramListView<'_> {
     }
 }
 
-impl SideView for ProgramListView<'_> {
-    /// The editor tab on show, and the worst of the programs' marks.
-    fn strip(&self) -> Strip {
-        Strip {
-            picture: StripPicture::Icon(self.tab.icon()),
-            mark: self.mark.cloned(),
-        }
-    }
-
-    fn strip_buttons(&self) -> impl Iterator<Item = StripButton> {
-        self.programs.iter().enumerate().map(|(index, row)| {
-            let (ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name, .. }) = row;
-            StripButton {
-                picture: StripPicture::Program(NameKey::of(name)),
-                label: name.to_string(),
-                selected: self.is_selected(row),
-                path: Self::row_path(index, row),
-            }
-        })
-    }
-}
-
 impl View for ProgramListView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         // Reserved before the list scrolls (`layout.md`).
-        show_tabs_foot(cx, self.tab, self.tab_counts, |_| {});
+        self.show_tabs(cx);
         cx.search_row(
             "programs",
             self.suggestions,
@@ -416,7 +382,7 @@ impl View for ProgramListView<'_> {
         }
         let total = programs.len();
         let selected_index = programs.iter().position(|row| self.is_selected(row));
-        let (next, _) = cx.virtual_rows(total, selected_index, |cx, index| {
+        let (next, away) = cx.virtual_rows(total, selected_index, |cx, index| {
             let row = &programs[index];
             let selected = selected_index == Some(index);
             let outcome = match row {
@@ -452,18 +418,17 @@ impl View for ProgramListView<'_> {
         // ↑/↓ from a focused row (lists.md).
         if let Some(next) = next {
             cx.intent(Intent::Select(Self::row_path(next, &programs[next])));
+        } else if away {
+            cx.intent(SidePanel::Left.toggle());
         }
     }
 }
 
 /// Centre: on the Programs tab the selected program's own form
 /// (or why a broken one does not load); on an entity tab the
-/// selected program's entities of that kind. The editor tabs stand
-/// at its foot.
+/// selected program's entities of that kind.
 pub struct DataCenterView<'a> {
     pub tab: DataTab,
-    /// How much of the selected program each tab lists.
-    pub tab_counts: &'a [(DataTab, usize)],
     /// Entity rows for the active tab (empty on Programs).
     pub rows: &'a [DataEntityRow],
     /// The entities' saved images, for the items' grid and the rows' tooltips.
@@ -601,15 +566,13 @@ impl DataCenterView<'_> {
         }
     }
 
-    /// The centre's pinned foot (`shell.md`): the editor tabs, and the
-    /// program form's Save at its right end.
+    /// The program form's Save, in the centre's pinned foot (`shell.md`).
     fn show_foot(&self, cx: &mut ShowCx<'_>) {
-        show_tabs_foot(cx, self.tab, self.tab_counts, |cx| {
-            if let Some(form) = self.program_form.as_ref().filter(|f| f.draft.is_some()) {
-                cx.space_before_last(1);
+        if let Some(form) = self.program_form.as_ref().filter(|f| f.draft.is_some()) {
+            cx.panel_foot(Segment::Field("foot"), |cx| {
                 cx.update_strip(&form.name.path, "program", form.dirty);
-            }
-        });
+            });
+        }
     }
 
     /// An entity's delete prompt, under its list.
@@ -769,8 +732,8 @@ impl DataEntityRow {
 impl SideView for DataFormView<'_> {
     /// What the form edits, by its own image or else its tab's icon, or a
     /// panel while it edits nothing.
-    fn strip(&self) -> Strip {
-        let picture = match &self.body {
+    fn strip(&self) -> StripPicture {
+        match &self.body {
             DataFormBody::None(_) => StripPicture::Icon(ActionIconSpec::PanelRight),
             DataFormBody::Item(_)
             | DataFormBody::Point(_)
@@ -783,10 +746,6 @@ impl SideView for DataFormView<'_> {
                 let own = self.picture.clone();
                 own.unwrap_or_else(|| StripPicture::Icon(self.tab.icon()))
             }
-        };
-        Strip {
-            picture,
-            mark: None,
         }
     }
 }

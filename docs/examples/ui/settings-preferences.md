@@ -31,7 +31,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - Line wrapping is on at first: text boxes of several lines break a line that does not fit. With it off they scroll sideways ([layout.md](layout.md)).
 - With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
-- Open panels on hover, on at first, opens a closed side panel when the pointer rests on its strip for half a second; off, a click on the strip opens it ([layout.md](layout.md)).
+- Open panels on hover, on at first, opens the closed right panel when the pointer rests on its strip for half a second; off, a click on the strip opens it ([layout.md](layout.md)).
 
 ### Panic key
 
@@ -96,7 +96,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - the one where the window border is on, then turned off → one rounded line runs around the window, then none  
   `Test: crates/sqyre-ui/src/window_frame.rs::the_window_border_is_a_rounded_line_at_the_edge_while_it_is_on`  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`
-- the one where Open panels on hover starts on, is turned off, then on → resting on a strip opens a panel, then only a click does, then resting does again  
+- the one where Open panels on hover starts on, is turned off, then on → resting on the right strip opens the panel, then only a click does, then resting does again  
   `Test: crates/sqyre-app/src/settings/tests.rs::open_panels_on_hover_picks_what_opens_a_closed_panel`
 - the one where the title bar is turned off → the toolbar has Minimize, Maximize and Close window, and a press at the window's corner resizes it both ways  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_toolbar_has_the_windows_buttons_while_the_title_bar_is_off`  

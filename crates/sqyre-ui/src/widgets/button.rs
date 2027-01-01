@@ -434,20 +434,7 @@ pub(super) fn button_box(
     } else {
         egui::Sense::hover()
     };
-    let (_, response) = ui.allocate_exact_size(size, sense);
-    paint_chrome(ui, &response, enabled, selected);
-    response
-}
-
-/// Paint a button's fill, frame and focus ring around `response`, for its
-/// state: bare until it is hovered, pressed, focused or `selected`.
-pub(crate) fn paint_chrome(
-    ui: &egui::Ui,
-    response: &egui::Response,
-    enabled: bool,
-    selected: bool,
-) {
-    let rect = response.rect;
+    let (rect, response) = ui.allocate_exact_size(size, sense);
     let visuals = &ui.style().visuals;
     let hovered = response.hovered();
     let down = response.is_pointer_button_down_on();
@@ -488,6 +475,7 @@ pub(crate) fn paint_chrome(
             egui::StrokeKind::Outside,
         );
     }
+    response
 }
 
 /// Raster size for the brand textures (displayed at [`Size::BrandIcon`]).
@@ -609,7 +597,7 @@ mod tests {
             for icon in [
                 RowIcon::Spec(ActionIconSpec::Glyph(glyph::TRASH)),
                 RowIcon::Spec(ActionIconSpec::MouseDrag),
-                RowIcon::Spec(ActionIconSpec::PanelLeft),
+                RowIcon::Spec(ActionIconSpec::PanelRight),
             ] {
                 for kind in [
                     ButtonKind::Neutral,

@@ -282,6 +282,7 @@ fn builtin_rows_read_name_dash_description() {
 #[test]
 fn a_refused_save_keeps_the_variable_edits() {
     let (mut app, _dir, farm, _) = app_with_macro();
+    crate::test_support::open_form(&mut app);
     let library = app.core.library.handle.library();
     let macro_ = library.target::<kind::Macro>(farm).expect("Farm");
     let op = Op::create::<sqyre_domain::VariableDecl>(

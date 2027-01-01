@@ -1024,11 +1024,6 @@ impl SqyreApp {
     fn take(&mut self, intent: Intent) {
         match intent {
             Intent::Select(path) => self.select(&path),
-            Intent::Switch(path) => {
-                if !self.settings.select(&self.core.platform, &path) {
-                    self.select(&path);
-                }
-            }
             Intent::Open(path) => self.open_path(&path),
             Intent::Close(path) => self.close_path(&path),
             Intent::Confirm(path) => self.confirm_path(&path),

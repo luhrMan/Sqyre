@@ -103,11 +103,13 @@ fn expand_view(input: &DeriveInput) -> syn::Result<TokenStream2> {
                     let segment = raw.strip_prefix("r#").unwrap_or(&raw).to_string();
                     let segment = quote!(#p::Segment::Named(#segment));
                     let place = view_place(f)?;
-                    // A side panel's view says what its strip shows.
                     let call = match &place {
-                        Some((ViewPlace::Left | ViewPlace::Right, place)) => {
-                            let side = quote!(#p::SidePanel::#place);
-                            quote!(cx.side(#side, #segment, &mut self.#ident);)
+                        Some((ViewPlace::Left, _)) => {
+                            quote!(cx.dock(#segment, &mut self.#ident);)
+                        }
+                        // Its view says what the closed panel's strip shows.
+                        Some((ViewPlace::Right, _)) => {
+                            quote!(cx.side(#segment, &mut self.#ident);)
                         }
                         Some((
                             ViewPlace::Toolbar | ViewPlace::Center | ViewPlace::Window,

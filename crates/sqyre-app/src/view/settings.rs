@@ -7,8 +7,7 @@ use sqyre_domain::{
 };
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
-    ProblemMark, RefOption, Room, Segment, ShowCx, SidePanel, SideView, Strip, StripButton,
-    StripPicture, View,
+    ProblemMark, RefOption, Room, Segment, ShowCx, SideView, StripPicture, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -69,7 +68,7 @@ impl SettingsSection {
         self.specs().iter().any(|spec| spec.advanced)
     }
 
-    /// The section's icon, on the closed list's strip.
+    /// The section's icon, all its row shows in a narrow list.
     fn icon(self) -> ActionIconSpec {
         ActionIconSpec::Glyph(match self {
             SettingsSection::General => glyph::GEAR,
@@ -324,11 +323,7 @@ impl View for SettingsPageView<'_> {
             permissions_missing: self.permissions_missing,
         };
         // The middle goes last: it takes all the room that is left.
-        cx.side(
-            SidePanel::Left,
-            Segment::Named("sections"),
-            &mut sections_view,
-        );
+        cx.dock(Segment::Named("sections"), &mut sections_view);
         // Nothing matches, as the sections' list says.
         if self.sections.is_empty() {
             return;
@@ -336,7 +331,7 @@ impl View for SettingsPageView<'_> {
         let search = selected.search(self.query);
         if selected == SettingsSection::Permissions {
             let mut empty = TextView("Permissions has no advanced settings.");
-            cx.side(SidePanel::Right, Segment::Named("advanced"), &mut empty);
+            cx.side(Segment::Named("advanced"), &mut empty);
             if let Some(permissions) = self.permissions.as_mut() {
                 cx.place(Room::Center, Segment::Named("permissions"), permissions);
             }
@@ -348,10 +343,10 @@ impl View for SettingsPageView<'_> {
                 search,
             };
             if let Some(form) = self.default_form.as_mut() {
-                cx.side(SidePanel::Right, Segment::Named("form"), form);
+                cx.side(Segment::Named("form"), form);
             } else {
                 let mut empty = TextView("Select an action type");
-                cx.side(SidePanel::Right, Segment::Named("form"), &mut empty);
+                cx.side(Segment::Named("form"), &mut empty);
             }
             cx.place(Room::Center, Segment::Named("action-defaults"), &mut types);
             return;
@@ -363,7 +358,7 @@ impl View for SettingsPageView<'_> {
             panic: None,
             data: None,
         };
-        cx.side(SidePanel::Right, Segment::Named("advanced"), &mut advanced);
+        cx.side(Segment::Named("advanced"), &mut advanced);
         let panic_setting = self.settings.runtime.panic_key.clone();
         let panic_row =
             if selected == SettingsSection::General && search.shows_part(PANIC_KEY_WORDS) {
@@ -397,26 +392,6 @@ pub struct SettingsSectionsView<'a> {
     pub permissions_missing: bool,
 }
 
-impl SideView for SettingsSectionsView<'_> {
-    /// A list of the sections.
-    fn strip(&self) -> Strip {
-        Strip {
-            picture: StripPicture::Icon(ActionIconSpec::Glyph(glyph::LIST_BULLETS)),
-            mark: None,
-        }
-    }
-
-    fn strip_buttons(&self) -> impl Iterator<Item = StripButton> {
-        let sections = self.sections.iter();
-        sections.map(|section| StripButton {
-            picture: StripPicture::Icon(section.icon()),
-            label: section.label().to_string(),
-            selected: *section == self.selected,
-            path: section.path(),
-        })
-    }
-}
-
 impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         let names = RefOption::named(self.names);
@@ -435,7 +410,7 @@ impl View for SettingsSectionsView<'_> {
                     )
                 });
             let outcome = cx.marked_row(mark.as_ref(), |cx| {
-                cx.selectable_row_outcome(section.label(), *section == self.selected)
+                cx.icon_row_outcome(&section.icon(), section.label(), *section == self.selected)
             });
             any_focused |= outcome.focused;
             if outcome.clicked {
@@ -551,11 +526,8 @@ pub struct DefaultFormView<'a> {
 
 impl SideView for DefaultFormView<'_> {
     /// The action type's icon.
-    fn strip(&self) -> Strip {
-        Strip {
-            picture: StripPicture::Icon(super::summary::icon_for(self.action)),
-            mark: None,
-        }
+    fn strip(&self) -> StripPicture {
+        StripPicture::Icon(super::summary::icon_for(self.action))
     }
 }
 
@@ -583,17 +555,14 @@ pub struct TextView(pub &'static str);
 
 impl SideView for TextView {
     /// The settings it stands in for.
-    fn strip(&self) -> Strip {
+    fn strip(&self) -> StripPicture {
         settings_strip()
     }
 }
 
 /// What a Settings form's strip shows.
-fn settings_strip() -> Strip {
-    Strip {
-        picture: StripPicture::Icon(super::PageKind::Settings.icon()),
-        mark: None,
-    }
+fn settings_strip() -> StripPicture {
+    StripPicture::Icon(super::PageKind::Settings.icon())
 }
 
 impl View for TextView {
@@ -740,7 +709,7 @@ pub struct SettingsSectionFormView<'a> {
 }
 
 impl SideView for SettingsSectionFormView<'_> {
-    fn strip(&self) -> Strip {
+    fn strip(&self) -> StripPicture {
         settings_strip()
     }
 }

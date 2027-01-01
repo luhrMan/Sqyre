@@ -290,7 +290,7 @@ fn accessible_names_over_the_root_and_macros_page() {
     );
 }
 
-/// The side panels open from their strips and their open
+/// The side panels open and close and their open
 /// state is saved, nothing else about them (shell.md): the
 /// list and the form leave their panels, widths stay egui's.
 #[test]
@@ -302,12 +302,12 @@ fn side_panels_close_and_their_open_state_is_saved() {
     harness.run_steps(2);
     assert!(harness.has_label("Search macros"), "the list panel shows");
     crate::test_support::hide_left(&mut harness);
-    assert!(!harness.has_label("Search macros"), "the left panel closed");
+    assert!(harness.has_label("Show left panel"), "its icons are left");
     assert!(!harness.state().core.settings.value.ui.left_panel_open);
     harness.click_label("Show left panel");
     harness.run_steps(2);
     assert!(
-        harness.has_label("Search macros"),
+        harness.has_label("Hide left panel"),
         "the left panel reopened"
     );
 
@@ -331,6 +331,7 @@ fn side_panels_close_and_their_open_state_is_saved() {
         harness.label_rects("Tolerance").is_empty(),
         "the closed panel stays closed across a derived refresh"
     );
+    crate::test_support::hide_left(&mut harness);
     let loaded = saved_settings(harness.state());
     assert!(
         !loaded.ui.left_panel_open && !loaded.ui.right_panel_open,
@@ -340,11 +341,10 @@ fn side_panels_close_and_their_open_state_is_saved() {
     );
 }
 
-/// A side panel slides over the middle, one at a time, stays open while
-/// the list is used, and closes when the dimmed middle beside it is
-/// clicked (`layout.md`).
+/// The left panel stands beside the middle and stays while the right one
+/// slides over the middle and is closed by a click beside it (`layout.md`).
 #[test]
-fn a_side_panel_slides_one_over_the_middle() {
+fn the_form_slides_over_the_middle_beside_the_list() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
     crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
@@ -357,8 +357,8 @@ fn a_side_panel_slides_one_over_the_middle() {
     assert_eq!(open(&harness), (true, false), "the list, to begin with");
     let [_, _, right, _] = harness.label_rect("New macros").expect("New macros");
     assert!(
-        right < 1200.0,
-        "the list leaves the middle in view: {right}"
+        right < 200.0,
+        "the list leaves the middle its room: {right}"
     );
     harness.audit_shot("left-drawer");
 
@@ -372,43 +372,35 @@ fn a_side_panel_slides_one_over_the_middle() {
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(4);
-    assert_eq!(open(&harness), (false, true), "an action shows its form");
+    assert_eq!(open(&harness), (true, true), "an action shows its form");
     let [left, ..] = harness.label_rect("Select a variable").expect("the form");
-    assert!(left > 0.0, "the form leaves the middle in view: {left}");
+    assert!(left > right, "the form leaves the list in view: {left}");
     harness.audit_shot("right-drawer");
-    harness.click_label("Show left panel");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (true, false), "the list in its place");
-    harness.click_label("Show right panel");
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (false, true), "and the form in its place");
 
     harness.click_at([1100.0, 400.0]);
     harness.run_steps(2);
     assert_eq!(
         open(&harness),
-        (false, true),
+        (true, true),
         "a click in the form is its own"
     );
-    harness.click_at([40.0, 400.0]);
+    harness.click_at([600.0, 400.0]);
     harness.run_steps(4);
+    assert_eq!(open(&harness), (true, false), "a click beside it closes it");
+    harness.click_label("Hide left panel");
+    harness.run_steps(2);
     assert_eq!(
         open(&harness),
         (false, false),
-        "a click beside it closes it"
+        "a click in the list's empty space leaves its icons"
     );
-    harness.click_label("Show left panel");
-    harness.run_steps(4);
-    harness.click_at([1100.0, 400.0]);
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (false, false), "and beside the list");
 }
 
-/// On a phone held upright a side panel slides over the middle, one at a
-/// time, stays open while the list is used, and closes when the strip
-/// beside it is tapped (`layout.md`).
+/// On a phone held upright one side panel is open at a time: the list
+/// shrinks to its icons for the form, and the form goes for the list. A tap
+/// beside the form closes it (`layout.md`).
 #[test]
-fn a_phone_held_upright_slides_one_panel_over_the_middle() {
+fn a_phone_held_upright_has_one_side_panel_open() {
     let (mut app, _dir, _macro_id, action_id) = app_with_macro();
     app.core.settings.value.ui.left_panel_open = true;
     crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
@@ -451,16 +443,10 @@ fn a_phone_held_upright_slides_one_panel_over_the_middle() {
         (false, true),
         "a tap in the form is its own"
     );
-    harness.finger_down([20.0, 450.0], 1);
-    harness.finger_lifts([20.0, 450.0]);
+    harness.finger_down([60.0, 450.0], 1);
+    harness.finger_lifts([60.0, 450.0]);
     harness.run_steps(4);
     assert_eq!(open(&harness), (false, false), "a tap beside it closes it");
-    harness.click_label("Show left panel");
-    harness.run_steps(4);
-    harness.finger_down([390.0, 450.0], 1);
-    harness.finger_lifts([390.0, 450.0]);
-    harness.run_steps(4);
-    assert_eq!(open(&harness), (false, false), "and beside the list");
 }
 
 /// Selecting a row opens a closed right panel when the panel has something
@@ -541,12 +527,11 @@ fn a_double_click_on_a_side_panels_edge_closes_it() {
     let middle = |r: [f32; 4]| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
     harness.double_click_at(middle(left));
     harness.run_steps(4);
-    assert!(!harness.has_label("Search macros"), "the left panel closed");
-    assert!(harness.has_label("Show left panel"), "its strip says so");
+    assert!(harness.has_label("Show left panel"), "its icons are left");
     crate::test_support::show_right(&mut harness);
     harness.run_steps(2);
     let mut edges = harness.label_rects("Resize panel");
-    edges.retain(|edge| edge[3] - edge[1] > edge[2] - edge[0] && edge[0] > 100.0);
+    edges.retain(|edge| edge[3] - edge[1] > edge[2] - edge[0] && edge[0] > 300.0);
     let [right] = edges[..] else {
         panic!("the open right panel's edge: {edges:?}");
     };
@@ -1540,16 +1525,17 @@ fn a_click_on_a_rows_mark_goes_to_the_marked_field() {
     let text = mark(&mut harness).text().to_string();
     assert!(listed(&mut harness), "the selected macro's row is marked");
     let in_tree = harness.label_rects(&text);
-    assert_eq!(in_tree.len(), 1, "{text}: the form is closed");
-    let at = in_tree[0];
+    assert_eq!(in_tree.len(), 2, "{text}: the macro's and the action's row");
+    let at = in_tree.into_iter().max_by(|a, b| a[0].total_cmp(&b[0]));
+    let at = at.expect("the action's");
     harness.click_at([(at[0] + at[2]) / 2.0, (at[1] + at[3]) / 2.0]);
     harness.run_steps(6);
     let ui = &harness.state().core.settings.value.ui;
     assert!(ui.right_panel_open && !ui.left_panel_open, "the form shows");
     assert_eq!(
         harness.label_rects(&text).len(),
-        2,
-        "the field is marked, and the row still"
+        3,
+        "the field is marked, and the rows still"
     );
     assert!(listed(&mut harness), "and the macro's row");
 
@@ -1564,8 +1550,8 @@ fn a_click_on_a_rows_mark_goes_to_the_marked_field() {
     harness.run_steps(2);
     assert_eq!(
         harness.label_rects(&text).len(),
-        1,
-        "the edits fix the field; the row is as saved"
+        2,
+        "the edits fix the field; the rows are as saved"
     );
 }
 

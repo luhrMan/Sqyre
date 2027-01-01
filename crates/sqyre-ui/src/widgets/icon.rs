@@ -29,11 +29,8 @@ pub enum ActionIconSpec {
     Initials(String),
     /// A filled circle: every record button.
     Record,
-    /// A window outline with its left strip filled: the left
-    /// panel toggle.
-    PanelLeft,
     /// A window outline with its right strip filled: the right
-    /// panel toggle.
+    /// panel, while it has nothing to edit.
     PanelRight,
 }
 
@@ -153,8 +150,7 @@ pub(crate) fn paint(
             let radius = Points::measured(rect.width().min(rect.height()) * 0.35);
             pen.circle_filled(rect.center(), radius, color);
         }
-        ActionIconSpec::PanelLeft => paint_panel(&pen, rect, color, true),
-        ActionIconSpec::PanelRight => paint_panel(&pen, rect, color, false),
+        ActionIconSpec::PanelRight => paint_panel(&pen, rect, color),
     }
 }
 
@@ -279,7 +275,7 @@ fn paint_mouse_drag(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
     }
 }
 
-fn paint_panel(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, left: bool) {
+fn paint_panel(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32) {
     let s = rect.width().min(rect.height());
     let stroke = pen.stroke(Points::measured(stroke_width(s)), color);
     let frame = egui::Rect::from_center_size(rect.center(), egui::vec2(s * 0.85, s * 0.7));
@@ -290,14 +286,7 @@ fn paint_panel(pen: &Pen<'_>, rect: egui::Rect, color: egui::Color32, left: bool
         egui::StrokeKind::Middle,
     );
     let strip_w = frame.width() * 0.3;
-    let strip = if left {
-        egui::Rect::from_min_size(frame.min, egui::vec2(strip_w, frame.height()))
-    } else {
-        egui::Rect::from_min_size(
-            egui::pos2(frame.right() - strip_w, frame.top()),
-            egui::vec2(strip_w, frame.height()),
-        )
-    };
+    let strip = frame.with_min_x(frame.right() - strip_w);
     pen.rect_filled(strip, Points::measured(s * 0.08), color);
 }
 

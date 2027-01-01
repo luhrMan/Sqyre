@@ -148,77 +148,93 @@ fn a_macro_is_marked_with_its_unknown_variables() {
     assert_eq!(marks(&mut app), []);
 }
 
-/// The closed list's strip has the worst of its rows' marks, and none
-/// when nothing is wrong (`layout.md`).
+/// The favorites stand first, in a group of their own, and in their tags'
+/// groups too; a search filters both (`lists.md`).
 #[test]
-fn the_lists_strip_has_the_worst_of_its_marks() {
-    use sqyre_ui::SideView;
-
-    let (mut app, _dir) = fixture_app();
-    tagged_macro(&mut app, "Barley", &[]);
-    tagged_macro(&mut app, "Wheat", &[]);
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    harness.run_steps(2);
-    let strip_mark = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
-        let mark = crate::test_support::macros_view(harness.state_mut())
-            .list
-            .strip()
-            .mark;
-        mark.map(|mark| mark.text().to_string())
-    };
-    assert_eq!(strip_mark(&mut harness), None);
-    let app = harness.state_mut();
-    let wheat = Path::macro_(macro_named(app, "Wheat"));
-    app.core
-        .report
-        .problems
-        .lock()
-        .warning(wheat, "a little damp");
-    let barley = Path::macro_(macro_named(app, "Barley"));
-    app.core.report.error(barley, "too dry");
-    harness.run_steps(2);
-    let shown = strip_mark(&mut harness).expect("a mark");
-    assert!(shown.starts_with("Error: too dry"), "{shown}");
-}
-
-/// The closed list's strip has the favorites in the list's order, whatever
-/// it is searched for, then the middle's views (`layout.md`).
-#[test]
-fn the_lists_strip_has_the_favorites_and_the_views() {
-    use sqyre_ui::SideView;
-
+fn favorites_lead_the_list() {
     let (mut app, _dir) = fixture_app();
     for name in ["Wheat", "farm potions", "Barley"] {
-        tagged_macro(&mut app, name, &["Crops", "Farm"]);
+        tagged_macro(&mut app, name, &["Crops"]);
     }
+    let rows = |app: &mut SqyreApp| -> Vec<String> {
+        app.macros.rebuild_list(&app.core.library);
+        let list = macros_view(app).list;
+        let rows = list.macros.iter().map(|row| match row {
+            MacroListRow::Group { label, count, .. } => format!("{label} ({count})"),
+            MacroListRow::Macro { name, .. } | MacroListRow::Broken { name, .. } => name.clone(),
+        });
+        rows.collect()
+    };
+    let plain = ["Crops (3)", "Barley", "farm potions", "Wheat"];
+    assert_eq!(rows(&mut app), plain);
     for name in ["Wheat", "farm potions"] {
         let path = Path::macro_(macro_named(&app, name));
         app.apply(vec![Intent::Run(path, Command::ToggleFavorite)]);
     }
-    app.macros.list.query = "Barley".to_string();
-    app.macros.rebuild_list(&app.core.library);
-    let potions = Path::macro_(macro_named(&app, "farm potions"));
-    app.apply(vec![Intent::Switch(potions)]);
-    app.apply(vec![Intent::Switch(MacroCenterKind::Variables.path())]);
-    let list = macros_view(&mut app).list;
-    let initials: Vec<&str> = list.favorites.iter().map(|f| f.initials.as_str()).collect();
-    assert_eq!(initials, ["FP", "Wh"]);
-    let buttons: Vec<(String, bool)> = list
-        .strip_buttons()
-        .map(|button| (button.label, button.selected))
-        .collect();
-    let button = |label: &str, selected| (label.to_string(), selected);
-    assert_eq!(
-        buttons,
-        [
-            button("farm potions", true),
-            button("Wheat", false),
-            button("Macro tree", false),
-            button("Variables", true),
-            button("AI Macro Builder", false),
-            button("YAML Macro Builder", false),
-        ]
+    let led = [&["Favorites (2)", "farm potions", "Wheat"][..], &plain].concat();
+    assert_eq!(rows(&mut app), led);
+    app.macros.list.query = "potions".to_string();
+    let found = ["Favorites (1)", "farm potions", "Crops (1)", "farm potions"];
+    assert_eq!(rows(&mut app), found);
+}
+
+/// The left panel with room for icons alone is the same list: its groups
+/// and macros, marked where something is wrong, over the middle's views in
+/// a column. Its magnifier makes room and takes the keyboard (`layout.md`).
+#[test]
+fn a_narrow_list_keeps_its_rows_marks_and_views() {
+    let (mut app, _dir) = fixture_app();
+    for name in ["Wheat", "farm potions"] {
+        tagged_macro(&mut app, name, &["Crops"]);
+    }
+    let potions = macro_named(&app, "farm potions");
+    app.apply(vec![Intent::Run(
+        Path::macro_(potions),
+        Command::ToggleFavorite,
+    )]);
+    let wheat = Path::macro_(macro_named(&app, "Wheat"));
+    app.core.report.error(wheat, "too dry");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    crate::test_support::show_left(&mut harness);
+    harness.run_steps(4);
+    let wide = harness.label_rect("Wheat").expect("Wheat");
+    harness.audit_shot("left-panel-wide");
+    crate::test_support::hide_left(&mut harness);
+    harness.run_steps(4);
+    harness.audit_shot("left-panel-narrow");
+    let row = harness.label_rect("Wheat").expect("Wheat");
+    assert!(row[2] < 60.0, "its icon alone: {row:?}");
+    assert!((row[1] - wide[1]).abs() < 40.0, "{row:?} was at {wide:?}");
+    assert_eq!(harness.label_rects("farm potions").len(), 2);
+    // The status line says it too.
+    let mut marks = harness.rects_containing("too dry");
+    marks.retain(|mark| mark[2] < 60.0);
+    let [mark] = marks[..] else {
+        panic!("one mark: {marks:?}");
+    };
+    assert!(
+        mark[1] >= row[1] && mark[3] <= row[3],
+        "{mark:?} at {row:?}"
     );
+    let tops = MacroCenterKind::LANDED
+        .iter()
+        .map(|kind| harness.label_rect(kind.label()).expect("the view")[1]);
+    assert!(tops.is_sorted_by(|a, b| a < b), "one under the other");
+    harness.click_label("Variables");
+    harness.run_steps(2);
+    let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        harness.state().core.settings.value.ui.left_panel_open
+    };
+    assert!(harness.state().macros.shows(MacroCenterKind::Variables));
+    harness.click_label("Wheat");
+    harness.run_steps(2);
+    assert!(!open(&harness), "using it does not make room");
+    harness.click_label("Search macros");
+    harness.run_steps(4);
+    assert!(open(&harness));
+    harness.type_text("whe");
+    harness.run_steps(2);
+    assert_eq!(harness.state().macros.list.query, "whe");
 }
 
 /// Favorite and Disable hotkey in a macro's row menu change only that, are
@@ -272,12 +288,6 @@ fn a_macros_menu_has_its_switches_beside_rename() {
     harness.run_steps(2);
     harness.secondary_click_label("Barley");
     harness.run_steps(2);
-    harness.click_label("Favorite");
-    harness.run_steps(2);
-    harness.audit_shot("strip-beside-open-list");
-    crate::test_support::hide_left(&mut harness);
-    harness.run_steps(20);
-    harness.audit_shot("strip-of-closed-list");
 }
 
 /// A closed group is marked for the macros it hides, a macro in several
@@ -624,7 +634,7 @@ fn a_drag_scrolls_the_macro_list() {
             harness.rects_containing("M15").first().expect("M15")[1]
         };
         let before = top(&harness);
-        harness.drag(finger, [200.0, 700.0], [200.0, 400.0]);
+        harness.drag(finger, [100.0, 700.0], [100.0, 400.0]);
         let moved = before - top(&harness);
         assert!((270.0..=300.0).contains(&moved), "by {moved}");
         assert_eq!(harness.state().macros.selection.loaded, selected);
