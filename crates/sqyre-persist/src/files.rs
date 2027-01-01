@@ -71,14 +71,14 @@ impl std::fmt::Display for FileAction {
 }
 
 /// The folder a kind's files sit in, relative to the data folder:
-/// `images/{folder}` or `images/{folder}/{program}`; `None` for a kind with
+/// its layout's folder, or that folder's `{program}`; `None` for a kind with
 /// no files.
 pub(crate) fn entity_folder(
     kind: EntityKind,
     program: &EntityName<kind::Program>,
 ) -> Option<PathBuf> {
     let layout = kind.files()?;
-    let mut path = PathBuf::from("images").join(layout.folder);
+    let mut path = PathBuf::from(layout.folder);
     if layout.per_program {
         path.push(program.as_str());
     }
@@ -116,16 +116,16 @@ pub(crate) fn variant_file(
         .files()
         // A variant's files are its item's icons, so it always has a layout.
         .expect("an icon variant has an item's files");
-    let mut path = PathBuf::from("images").join(layout.folder);
+    let mut path = PathBuf::from(layout.folder);
     if layout.per_program {
         path.push(program.as_str());
     }
-    path.push(format!("{item}~{variant}.png"));
+    path.push(format!("{item}~{variant}.{}", layout.extension));
     path
 }
 
 /// Everything a program keeps on disk, relative to the data folder: each
-/// per-program folder its entities keep their images in, then its process
+/// per-program folder its entities keep their files in, then its process
 /// icon. Two programs' lists pair up in order.
 pub(crate) fn program_files(program: &EntityName<kind::Program>) -> Vec<PathBuf> {
     let mut folders = Vec::new();
@@ -136,7 +136,7 @@ pub(crate) fn program_files(program: &EntityName<kind::Program>) -> Vec<PathBuf>
         if !layout.per_program {
             continue;
         }
-        let folder = PathBuf::from("images").join(layout.folder);
+        let folder = PathBuf::from(layout.folder);
         if !folders.contains(&folder) {
             folders.push(folder);
         }
@@ -153,11 +153,11 @@ fn file_in(kind: EntityKind, program: &EntityName<kind::Program>, name: &str) ->
         .files()
         // Only a kind `entity_file` found a layout for reaches here.
         .expect("a kind with a file has a layout");
-    let mut path = PathBuf::from("images").join(layout.folder);
+    let mut path = PathBuf::from(layout.folder);
     if layout.per_program {
         path.push(program.as_str());
     }
-    path.push(format!("{name}.png"));
+    path.push(format!("{name}.{}", layout.extension));
     path
 }
 
@@ -199,7 +199,7 @@ pub(crate) enum FileStep {
         required: bool,
     },
     /// New bytes at `to`.
-    Write { to: PathBuf, png: Arc<[u8]> },
+    Write { to: PathBuf, bytes: Arc<[u8]> },
     /// A copy of `from` (file or folder) at `to`; a missing `from` follows
     /// `required`.
     Copy {
@@ -291,12 +291,12 @@ fn carry_out_one(
 ) -> std::result::Result<(), FileError> {
     match step {
         FileStep::Move { from, to, required } => move_rel(data, from, to, *required, moved),
-        FileStep::Write { to, png } => {
+        FileStep::Write { to, bytes } => {
             let staged = staged_path(trash, to)?;
             if let Some(parent) = staged.parent() {
                 make_dir(parent)?;
             }
-            fs::write(&staged, png).map_err(|source| FileError::Io {
+            fs::write(&staged, bytes).map_err(|source| FileError::Io {
                 action: FileAction::Write,
                 path: staged.clone(),
                 source,

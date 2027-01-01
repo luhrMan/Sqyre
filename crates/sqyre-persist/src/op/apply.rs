@@ -479,7 +479,7 @@ impl Preview {
         }
         self.files.push(FileStep::Write {
             to: path,
-            png: image.shared(),
+            bytes: image.shared(),
         });
         Ok(id)
     }
@@ -508,7 +508,7 @@ impl Preview {
         if let Some(image) = image {
             self.files.push(FileStep::Write {
                 to: path,
-                png: image.shared(),
+                bytes: image.shared(),
             });
         }
     }

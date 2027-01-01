@@ -6,7 +6,7 @@ use crate::{GENERAL_PROGRAM, ORIGINAL_VARIANT, QUICK_ACCESS_HUB_NAME, TEMPORARY_
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameRule {
     /// A single safe file-name component without the `~` catalog delimiter:
-    /// the name may become a file or folder under `images/`.
+    /// the name may become a file or folder under the data folder.
     FileName,
     /// Any non-empty name: the entity is named after another (an overlay
     /// button after its macro).
@@ -28,13 +28,15 @@ pub struct ReservedName {
     pub held_by: &'static str,
 }
 
-/// Where an entity's image files live under `images/`.
+/// Where an entity's files live under the data folder.
 #[derive(Debug, PartialEq, Eq)]
 pub struct FileLayout {
-    /// Folder under `images/`.
+    /// Folder under the data folder, its parts joined by `/`.
     pub folder: &'static str,
-    /// The files sit in a folder per program, `images/{folder}/{program}/`.
+    /// The files sit in a folder per program, `{folder}/{program}/`.
     pub per_program: bool,
+    /// What the files' names end in, without the dot.
+    pub extension: &'static str,
     /// `{name}~….png` files belong to the entity too (an item's icon
     /// variants).
     pub with_suffixes: bool,
@@ -45,7 +47,8 @@ pub struct FileLayout {
 }
 
 impl FileLayout {
-    const fn per_program(
+    /// PNG images in a folder per program.
+    const fn images(
         folder: &'static str,
         folder_label: &'static str,
         file_label: &'static str,
@@ -53,6 +56,7 @@ impl FileLayout {
         Self {
             folder,
             per_program: true,
+            extension: "png",
             with_suffixes: false,
             file_label,
             folder_label,
@@ -63,7 +67,7 @@ impl FileLayout {
 /// An item's icons: the files of every icon variant, and so the item's too.
 const ICONS: FileLayout = FileLayout {
     with_suffixes: true,
-    ..FileLayout::per_program("icons", "icons", "item icon")
+    ..FileLayout::images("images/icons", "icons", "item icon")
 };
 
 /// What is true of every entity of one kind: how it is named in messages and
@@ -87,7 +91,7 @@ pub struct KindSpec {
     pub name_rule: NameRule,
     /// Names only Sqyre gives.
     pub reserved: &'static [ReservedName],
-    /// The image files that go with an entity, if any.
+    /// The files that go with an entity, if any.
     pub files: Option<FileLayout>,
     /// Names whose entity can't be renamed or deleted: Sqyre relies on it.
     pub fixed: &'static [&'static str],
@@ -191,7 +195,7 @@ const PROGRAM: KindSpec = KindSpec::named("program", "programs", "Program", "Pro
     .fixing(&[GENERAL_PROGRAM])
     .with_files(FileLayout {
         per_program: false,
-        ..FileLayout::per_program("process", "process icons", "process icon")
+        ..FileLayout::images("images/process", "process icons", "process icon")
     });
 const ITEM: KindSpec = KindSpec::named("item", "items", "Item", "Items")
     .of(IN_PROGRAM)
@@ -203,8 +207,8 @@ const SEARCH_AREA: KindSpec =
     KindSpec::named("search area", "search areas", "Search Area", "Search Areas")
         .of(IN_PROGRAM)
         .per_resolution()
-        .with_files(FileLayout::per_program(
-            "SearchAreas",
+        .with_files(FileLayout::images(
+            "images/SearchAreas",
             "search areas",
             "search area image",
         ));

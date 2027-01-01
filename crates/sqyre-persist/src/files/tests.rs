@@ -135,7 +135,7 @@ fn each_step_kind_moves_and_reversing_the_moves_puts_the_folder_back() {
         },
         FileStep::Write {
             to: PathBuf::from("images/icons/Quest/Sword~Original.png"),
-            png: Arc::from(&b"sword"[..]),
+            bytes: Arc::from(&b"sword"[..]),
         },
         FileStep::Copy {
             from: PathBuf::from("images/process/Game.png"),
@@ -277,7 +277,7 @@ fn a_write_onto_a_taken_path_is_refused() {
     write(&data, "images/icons/Game/Bag~Original.png", b"bag");
     let steps = [FileStep::Write {
         to: PathBuf::from("images/icons/Game/Bag~Original.png"),
-        png: Arc::from(&b"new"[..]),
+        bytes: Arc::from(&b"new"[..]),
     }];
     assert!(matches!(
         carry_out(&data, &trash(&data), &steps),
