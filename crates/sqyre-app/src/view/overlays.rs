@@ -663,7 +663,8 @@ impl LogsWindowView<'_> {
 impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
-            cx.search_row("logs", self.names, None, self.query, self.sort, None);
+            let names = RefOption::named(self.names);
+            cx.search_row("logs", &names, None, self.query, self.sort, None);
             if cx.icon_button_kind(
                 ActionIconSpec::Glyph(glyph::ERASER),
                 "Clear log",

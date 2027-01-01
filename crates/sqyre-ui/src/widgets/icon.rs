@@ -121,6 +121,16 @@ fn stroke_width(side: f32) -> f32 {
     (side * 0.055).clamp(0.5, side * 0.08)
 }
 
+/// The Programs glyph, for a program with no saved icon (`lists.md`).
+pub(crate) fn paint_programs_glyph(ui: &egui::Ui, rect: egui::Rect) {
+    paint(
+        ui.painter(),
+        rect,
+        &ActionIconSpec::Glyph(glyph::APP_WINDOW),
+        ui.visuals().text_color(),
+    );
+}
+
 /// Paint `spec` centred in `rect` at `color`.
 pub(crate) fn paint(
     painter: &egui::Painter,
@@ -170,22 +180,20 @@ pub(crate) fn fitted_size(ctx: &egui::Context, tex: egui::TextureId) -> egui::Ve
     })
 }
 
+/// Paint `tex` fitted into `rect`, at its own proportions.
+pub(crate) fn paint_texture_icon(ui: &egui::Ui, tex: egui::TextureId, rect: egui::Rect) {
+    let uv = super::image_view::full_uv();
+    let image = egui::Rect::from_center_size(rect.center(), fitted_size(ui.ctx(), tex));
+    Pen::new(ui.painter()).image(tex, image, uv, egui::Color32::WHITE);
+}
+
 /// Allocate the one icon square and paint a texture in it (a
 /// program's or an item's saved icon beside its name).
 pub(crate) fn texture_icon(ui: &mut egui::Ui, tex: egui::TextureId) -> egui::Response {
     let side = sqyre_theme::Size::Icon.points();
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
-    paint_texture(ui, rect, tex);
+    paint_texture_icon(ui, tex, rect);
     response
-}
-
-/// Paint an image in the square `rect`, at its own proportions.
-pub(super) fn paint_texture(ui: &egui::Ui, rect: egui::Rect, tex: egui::TextureId) {
-    let scale = rect.width() / sqyre_theme::Size::Icon.points();
-    let size = fitted_size(ui.ctx(), tex) * scale;
-    let image = egui::Rect::from_center_size(rect.center(), size);
-    let uv = super::image_view::full_uv();
-    Pen::new(ui.painter()).image(tex, image, uv, egui::Color32::WHITE);
 }
 
 /// Paint a form field's icon. The field's name is the accessible

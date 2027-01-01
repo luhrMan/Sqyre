@@ -5,16 +5,18 @@
 mod tests;
 
 use sqyre_domain::{
-    ordered_catalog_items, CatalogItemSort, EntityName, EntityRef, ItemRef, ItemSortInfo,
-    ItemTarget, ListSort, Program, ProgramEntityKind, Resolution, TagName, WireEnum,
+    ordered_catalog_items, CatalogItemSort, EntityKind, EntityName, EntityRef, ItemRef,
+    ItemSortInfo, ItemTarget, ListSort, Program, ProgramEntityKind, Resolution, TagName, WireEnum,
 };
 use sqyre_persist::UiSettings;
 use sqyre_ports::RgbaIcon;
-use sqyre_ui::{name_matches, Path, ProblemMark, Segment};
+use sqyre_ui::{name_matches, Path, ProblemMark, RefOption, Segment};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
-use crate::catalog::{place_named, shown_programs, suggestions};
+use crate::catalog::{
+    item_icon_option, place_named, program_icon_option, shown_programs, suggestions,
+};
 use crate::core::Core;
 use crate::placement::ui_scale;
 use crate::view::data::{
@@ -40,10 +42,15 @@ struct Open {
     programs: Vec<ProgramListRow>,
     /// The names of all that the list could show, for the search to suggest.
     program_names: Vec<String>,
+    /// Those names as icon-only suggestions.
+    program_suggestions: Vec<RefOption>,
     entities: Vec<DataEntityRow>,
     /// The names of all that the tab could list.
     entity_names: Vec<String>,
-    /// How much of the selected program each tab lists; none without one.
+    /// Those names as the search suggests them.
+    entity_suggestions: Vec<RefOption>,
+    /// How much Programs lists, and how much of the selected program each
+    /// entity tab lists; none of those without one. Tools have none.
     tab_counts: Vec<(DataTab, usize)>,
     /// The entity row under the pointer.
     hovered: Option<Path>,
@@ -59,7 +66,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) programs: ProgramListView<'a>,
     pub(crate) entities: &'a [DataEntityRow],
     pub(crate) hovered: &'a mut Option<Path>,
-    pub(crate) names: &'a [String],
+    pub(crate) suggestions: &'a [RefOption],
     pub(crate) query: &'a mut String,
     pub(crate) sort: &'a mut dyn WireEnum,
 }
@@ -175,6 +182,13 @@ impl Lists {
         let broken = library.broken_programs().iter();
         let broken = broken.map(|b| b.name().as_str());
         self.open.program_names = suggestions(names.chain(broken));
+        let icons = &core.library.program_icons;
+        self.open.program_suggestions = self
+            .open
+            .program_names
+            .iter()
+            .map(|name| program_icon_option(name, icons))
+            .collect();
         let mut loaded: Vec<ProgramListRow> = shown_programs(library)
             .filter(|(_, name, _)| !searching || name_matches(&self.program_query, name.as_str()))
             .map(|(id, name, program)| (id, name, tab_count(program, tab, primary)))
@@ -229,12 +243,15 @@ impl Lists {
         self.mark_again();
         let library = core.library.handle.library();
         let program = selected.and_then(|id| Some((id, library.programs().by_id(id)?)));
-        let tabs = DataTab::ALL.iter().copied();
-        let counted = tabs.filter_map(|tab| {
-            let (_, (_, program)) = program?;
-            Some((tab, tab_count(program, tab, core.library.primary)?))
-        });
-        self.open.tab_counts = counted.collect();
+        let programs = shown_programs(library).count() + library.broken_programs().len();
+        let mut counted = vec![(DataTab::Programs, programs)];
+        if let Some((_, (_, program))) = program {
+            let tabs = DataTab::ALL.iter().copied().filter(|tab| !tab.is_tool());
+            counted.extend(tabs.filter_map(|tab| {
+                tab_count(program, tab, core.library.primary).map(|count| (tab, count))
+            }));
+        }
+        self.open.tab_counts = counted;
         let (Some(kind), Some((program_id, (program_name, program)))) =
             (tab.entity_kind(), program)
         else {
@@ -245,6 +262,27 @@ impl Lists {
         let bucket = active_bucket(program, core.library.primary);
         let listed = entities_of(program, kind, bucket);
         self.open.entity_names = suggestions(listed.iter().map(|(_, name)| *name));
+        self.open.entity_suggestions = if EntityKind::from(kind).icon_only() {
+            listed
+                .iter()
+                .map(|(entity, name)| {
+                    let DataSelection::Item(id) = entity else {
+                        return RefOption::new(*name, *name);
+                    };
+                    item_icon_option(
+                        *name,
+                        *name,
+                        library,
+                        &core.library.images,
+                        &core.library.program_icons,
+                        program_name,
+                        *id,
+                    )
+                })
+                .collect()
+        } else {
+            RefOption::named(&self.open.entity_names)
+        };
         let matches = |name: &str| query.trim().is_empty() || name_matches(query, name);
         let face_side = (sqyre_theme::Size::Icon.points() * ui_scale(core)).round() as u32;
         let row = |entity: DataSelection, name: &str| DataEntityRow {
@@ -301,6 +339,7 @@ impl Lists {
     pub(super) fn clear_entities(&mut self) {
         self.open.entities.clear();
         self.open.entity_names.clear();
+        self.open.entity_suggestions.clear();
     }
 
     /// Mark each row with the problems at it or below it (I17), when they
@@ -353,7 +392,7 @@ impl Lists {
                 mark: self.open.mark.as_ref(),
                 selected: selection.program,
                 selected_broken: selection.broken.as_ref().map(EntityName::as_str),
-                names: &self.open.program_names,
+                suggestions: &self.open.program_suggestions,
                 query: &mut self.program_query,
                 sort: &mut self.program_sort,
                 tab,
@@ -361,7 +400,7 @@ impl Lists {
             },
             entities: &self.open.entities,
             hovered: &mut self.open.hovered,
-            names: &self.open.entity_names,
+            suggestions: &self.open.entity_suggestions,
             query: &mut self.entity_queries[at],
             sort,
         }

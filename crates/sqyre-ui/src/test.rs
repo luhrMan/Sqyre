@@ -1295,11 +1295,10 @@ pub(crate) mod tests {
 
     impl View for IconRowRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let mut game = crate::RefOption::new("Game", "Game");
-            game.saved_icon = cx.program_icon(&sqyre_domain::NameKey::of("Game"));
-            let (ui, mut rest) = cx.split();
-            let game = crate::widgets::combo::option_row(ui, &mut rest, &game, false);
-            if game.clicked() {
+            let path = Path::root();
+            let icon = cx.program_icon(&sqyre_domain::NameKey::of("Game"));
+            let game = cx.program_row(&path, "Game", false, icon.as_ref(), None);
+            if game.clicked {
                 cx.intent(Intent::Run(Path::root(), Command::RunMacro));
             }
             let plain = cx.selectable_row_outcome("Plain", false);
@@ -1421,10 +1420,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_row_with_a_program_icon_keeps_its_label_and_click() {
+    fn a_program_row_is_its_icon_and_keeps_its_click() {
         let mut harness = Harness::new(icon_row_app());
         harness.run();
-        assert!(harness.has_label("Game"), "the icon row keeps its label");
+        assert!(
+            harness.has_label("Game"),
+            "the icon row keeps its accessible name"
+        );
+        assert!(!harness.draws_text("Game"), "the name is not drawn");
         assert!(harness.has_label("Plain"), "the plain row stands beside it");
         harness.click_label("Game");
         harness.run_steps(2);
@@ -1432,6 +1435,26 @@ pub(crate) mod tests {
         harness.click_label("Plain");
         harness.run_steps(2);
         assert_eq!(harness.state().clicks, 2, "and so does the row without one");
+    }
+
+    struct BareProgramRow;
+
+    impl View for BareProgramRow {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            cx.program_row(&Path::root(), "Quest", false, None, None);
+        }
+    }
+
+    #[test]
+    fn a_program_without_an_icon_is_the_programs_glyph() {
+        let mut harness = Harness::new(TestApp::new(BareProgramRow));
+        harness.run();
+        assert!(harness.has_label("Quest"));
+        assert!(!harness.draws_text("Quest"), "the name is not drawn");
+        assert!(
+            harness.draws_text(crate::glyph::APP_WINDOW),
+            "the Programs glyph stands for it"
+        );
     }
 
     struct WindowRoot;
@@ -1477,6 +1500,7 @@ pub(crate) mod tests {
                     icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
                     place: None,
+                    icon_only: false,
                 },
                 crate::PaletteRowView {
                     label: "Fish".into(),
@@ -1484,6 +1508,7 @@ pub(crate) mod tests {
                     icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
                     place: None,
+                    icon_only: false,
                 },
                 crate::PaletteRowView {
                     label: "Feed".into(),
@@ -1491,6 +1516,7 @@ pub(crate) mod tests {
                     icon: crate::ActionIconSpec::Glyph(crate::glyph::PLAY),
                     saved_icon: None,
                     place: None,
+                    icon_only: false,
                 },
             ];
             let mut sort = ListSort::default();
@@ -1565,6 +1591,56 @@ pub(crate) mod tests {
         harness.press_test_key(TestKey::Escape);
         harness.run_steps(2);
         assert!(harness.state().closed, "second Esc closed it");
+    }
+
+    struct IconJumpRoot {
+        query: String,
+        selected: usize,
+        picked: Option<usize>,
+        open_now: bool,
+    }
+
+    impl View for IconJumpRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let rows = vec![crate::PaletteRowView {
+                label: "Game".into(),
+                hint: String::new(),
+                icon: crate::ActionIconSpec::Glyph(crate::glyph::APP_WINDOW),
+                saved_icon: None,
+                place: None,
+                icon_only: true,
+            }];
+            let mut sort = ListSort::default();
+            let outcome = cx.palette(
+                &Path::named("palette"),
+                (&mut self.query, &mut sort),
+                &rows,
+                &mut self.selected,
+                self.open_now,
+            );
+            self.open_now = false;
+            if let crate::PaletteOutcome::Picked(index) = outcome {
+                self.picked = Some(index);
+            }
+        }
+    }
+
+    /// A palette jump to a program is that program's icon; the name is
+    /// the accessible name (`shell.md`).
+    #[test]
+    fn an_icon_only_palette_jump_is_its_icon() {
+        let mut harness = Harness::new(TestApp::new(IconJumpRoot {
+            query: String::new(),
+            selected: 0,
+            picked: None,
+            open_now: true,
+        }));
+        harness.run_steps(3);
+        assert!(harness.has_label("Game"), "the jump keeps its name");
+        assert!(!harness.draws_text("Game"), "the jump draws no name");
+        harness.click_label("Game");
+        harness.run_steps(2);
+        assert_eq!(harness.state().picked, Some(0), "a click picks the jump");
     }
 
     struct LabelRoot(&'static str);
@@ -2312,6 +2388,183 @@ pub(crate) mod tests {
         assert_eq!(harness.state().framed, "farm");
     }
 
+    /// A picker of icon-only options is a grid of those icons; the names
+    /// stay accessible and are not drawn (`lists.md`).
+    struct IconPickersRoot {
+        framed: String,
+    }
+
+    impl View for IconPickersRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let options: Vec<crate::RefOption> = ["Barn", "Farm", "Field"]
+                .into_iter()
+                .map(|name| crate::RefOption::new(name, name.to_lowercase()).with_icon_only())
+                .collect();
+            let (ui, mut rest) = cx.split();
+            let picked =
+                crate::widgets::picker(ui, &mut rest, "Framed", &self.framed, &options, None, 0.0);
+            if let Some(wire) = picked {
+                self.framed = wire;
+            }
+        }
+    }
+
+    #[test]
+    fn an_icon_picker_is_a_grid_and_draws_no_names() {
+        let mut harness = Harness::new(TestApp::new(IconPickersRoot {
+            framed: "barn".into(),
+        }));
+        harness.run_steps(3);
+        assert!(harness.has_label("Framed"));
+        assert!(!harness.draws_text("Barn"), "the closed button is the icon");
+        harness.click_label("Framed");
+        harness.run_steps(3);
+        for name in ["Barn", "Farm", "Field"] {
+            assert!(harness.has_label(name), "{name}");
+            assert!(!harness.draws_text(name), "{name} is not drawn");
+        }
+        harness.click_label("Farm");
+        harness.run_steps(3);
+        assert_eq!(harness.state().framed, "farm");
+        assert!(!harness.has_label("Search Framed"), "a pick closes it");
+    }
+
+    /// A field that may be left empty, its options icons alone.
+    struct UnsetPickerRoot {
+        program: String,
+    }
+
+    impl View for UnsetPickerRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::widgets;
+            let options = ["Quest", "Farm"].map(|name| {
+                let option = crate::RefOption::new(name, name);
+                option.with_icon_only().with_program()
+            });
+            let (ui, mut rest) = cx.split();
+            let offered = widgets::Offered::or_unset(&options[..]);
+            let current = self.program.as_str();
+            let picked =
+                widgets::picker_frameless(ui, &mut rest, "Program", current, offered, None, 0.0);
+            if let Some(wire) = picked {
+                self.program = wire;
+            }
+        }
+    }
+
+    /// "Not set" stands over the options and empties the field, but what is
+    /// typed never finds it beside another option (`fields.md`).
+    #[test]
+    fn not_set_empties_a_field_and_is_not_found_beside_an_option() {
+        let mut harness = Harness::new(TestApp::new(UnsetPickerRoot {
+            program: "Quest".into(),
+        }));
+        harness.run_steps(3);
+        assert!(
+            !harness.draws_text("Quest"),
+            "the closed button is its icon"
+        );
+        harness.open_picker("Program");
+        harness.audit_shot("picker-unset-icons");
+        let top = |harness: &Harness<_>, name: &str| harness.label_rect(name).expect("shown")[1];
+        assert!(top(&harness, "Not set") < top(&harness, "Farm"));
+        // In "Not set" too.
+        harness.type_into_label("Search Program", "st");
+        harness.run_steps(2);
+        assert!(harness.has_label("Quest") && !harness.has_label("Not set"));
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert_eq!(harness.state().program, "Quest");
+        harness.open_picker("Program");
+        harness.click_label("Not set");
+        harness.run_steps(3);
+        assert_eq!(harness.state().program, "");
+        assert!(harness.draws_text("Not set"));
+    }
+
+    struct ProgramPickerRoot {
+        framed: String,
+    }
+
+    impl View for ProgramPickerRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let options: Vec<crate::RefOption> = ["Quest"]
+                .into_iter()
+                .map(|name| {
+                    crate::RefOption::new(name, name)
+                        .with_icon_only()
+                        .with_program()
+                })
+                .collect();
+            let (ui, mut rest) = cx.split();
+            let picked =
+                crate::widgets::picker(ui, &mut rest, "Program", &self.framed, &options, None, 0.0);
+            if let Some(wire) = picked {
+                self.framed = wire;
+            }
+        }
+    }
+
+    #[test]
+    fn a_program_picker_without_an_icon_is_the_programs_glyph() {
+        let mut harness = Harness::new(TestApp::new(ProgramPickerRoot {
+            framed: "Quest".into(),
+        }));
+        harness.run_steps(3);
+        assert!(
+            !harness.draws_text("Quest"),
+            "the closed button is the icon"
+        );
+        assert!(
+            harness.draws_text(crate::glyph::APP_WINDOW),
+            "the closed button is the Programs glyph"
+        );
+        harness.click_label("Program");
+        harness.run_steps(3);
+        assert!(harness.has_label("Quest"));
+        assert!(!harness.draws_text("Quest"), "the cell is not the name");
+        assert!(
+            harness.draws_text(crate::glyph::APP_WINDOW),
+            "the cell is the Programs glyph"
+        );
+    }
+
+    struct SavedIconPickerRoot {
+        framed: String,
+    }
+
+    impl View for SavedIconPickerRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            let icon = std::sync::Arc::from(&ONE_PIXEL_PNG[..]);
+            let options = [crate::RefOption::new("Quest", "Quest")
+                .with_saved_icon(icon)
+                .with_icon_only()
+                .with_program()];
+            let (ui, mut rest) = cx.split();
+            let picked =
+                crate::widgets::picker(ui, &mut rest, "Program", &self.framed, &options, None, 0.0);
+            if let Some(wire) = picked {
+                self.framed = wire;
+            }
+        }
+    }
+
+    #[test]
+    fn a_picker_grid_falls_back_to_the_saved_icon() {
+        let mut harness = Harness::new(TestApp::new(SavedIconPickerRoot {
+            framed: "Quest".into(),
+        }));
+        harness.run_steps(3);
+        harness.click_label("Program");
+        harness.run_steps(3);
+        assert!(harness.has_label("Quest"));
+        assert!(!harness.draws_text("Quest"), "the cell is not the name");
+        assert!(
+            !harness.draws_text(crate::glyph::APP_WINDOW),
+            "the cell is the saved icon, not the Programs glyph"
+        );
+    }
+
     /// The sort menu stands over the picker's popup, and what it picks
     /// lasts (`lists.md`).
     #[test]
@@ -2555,14 +2808,8 @@ pub(crate) mod tests {
     impl View for NamesRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut sort = ListSort::default();
-            cx.search_row(
-                "things",
-                &self.names,
-                None,
-                &mut self.query,
-                &mut sort,
-                None,
-            );
+            let names = crate::RefOption::named(&self.names);
+            cx.search_row("things", &names, None, &mut self.query, &mut sort, None);
         }
     }
 

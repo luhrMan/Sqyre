@@ -921,10 +921,17 @@ pub(crate) fn tags_edit(
     named(cx, label, help, |cx| {
         let theme = cx.theme();
         let added = pair(cx, label, problem, |row| {
-            let (ui, rest) = row.split();
+            let (ui, mut rest) = row.split();
             let offers = widgets::Offers::Tags(rest.cx.known_tags(kind));
-            let (added, entry) =
-                widgets::list_entry(ui, label, TAG_HINT, value, offers, parse, TagName::eq);
+            let (added, entry) = widgets::list_entry(
+                (ui, &mut rest),
+                label,
+                TAG_HINT,
+                value,
+                offers,
+                parse,
+                TagName::eq,
+            );
             rest.field_control(ui, &entry);
             added
         });
@@ -961,10 +968,17 @@ fn tag_filters_edit(
     named(cx, spec.label, spec.help, |cx| {
         let theme = cx.theme();
         let added = pair(cx, spec.label, problem, |row| {
-            let (ui, rest) = row.split();
+            let (ui, mut rest) = row.split();
             let offers = widgets::Offers::TagFilters(rest.cx.known_tags(items));
-            let (added, entry) =
-                widgets::list_entry(ui, spec.label, TAG_HINT, value, offers, parse, same);
+            let (added, entry) = widgets::list_entry(
+                (ui, &mut rest),
+                spec.label,
+                TAG_HINT,
+                value,
+                offers,
+                parse,
+                same,
+            );
             rest.field_control(ui, &entry);
             added
         });
@@ -1083,7 +1097,9 @@ fn cells_button(cx: &mut ShowCx<'_>, value: &mut CoordRef<kind::SearchArea>) -> 
     let path = cx.path().clone();
     let (ui, mut rest) = cx.split();
     let saved = (!chosen).then(|| program_icon(ui, &mut rest, &program));
-    let icon = saved.flatten().unwrap_or(glyph::SQUARES_FOUR.into());
+    let icon = saved
+        .flatten()
+        .map_or_else(|| glyph::SQUARES_FOUR.into(), widgets::RowIcon::Texture);
     let color = if chosen {
         crate::shell::to_egui_color(rest.theme.palette().accent)
     } else {
@@ -1160,14 +1176,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             let options = cx.ref_options(kind);
             let add = make_option(cx, kind, None);
             let made = take_made(cx);
-            let program = (kind == EntityKind::Program)
-                .then(|| NameKey::of(value.as_str().trim()))
-                .filter(|key| !key.is_empty());
             let (ui, mut rest) = cx.split();
-            let current = widgets::Value {
-                lead: program.and_then(|program| program_icon(ui, &mut rest, &program)),
-                ..value.as_str().into()
-            };
+            let current = value.as_str();
             let offered = widgets::Offered::or_unset(&*options);
             let label = spec.label;
             let picked =
@@ -1480,8 +1490,11 @@ fn coord_edit<K: CoordEntity>(
     let current = widgets::Value {
         text: &text,
         option,
-        lead: program.and_then(|program| program_icon(ui, &mut rest, program.key())),
+        lead: program
+            .and_then(|program| program_icon(ui, &mut rest, program.key()))
+            .map(widgets::icon_grid::ShownIcon::Texture),
         place,
+        ..widgets::Value::default()
     };
     let offered = widgets::Offered::or_unset(widgets::Several {
         items: &options,
@@ -1856,10 +1869,9 @@ fn program_icon(
     ui: &egui::Ui,
     rest: &mut crate::view::Rest<'_>,
     program: &NameKey,
-) -> Option<widgets::RowIcon> {
+) -> Option<egui::TextureId> {
     let bytes = rest.cx.program_icon(program)?;
-    let tex = rest.textures.saved_icon(ui.ctx(), &bytes)?;
-    Some(widgets::RowIcon::Texture(tex))
+    rest.textures.saved_icon(ui.ctx(), &bytes)
 }
 
 #[cfg(test)]

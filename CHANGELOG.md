@@ -36,9 +36,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Data Editor
 
+- Programs, items and icon variants show as their icons in lists, pickers, the title and the palette. Point at one to see its name.
 - Each overlay button in the list shows a small picture of the button as it looks on screen.
 - Each point and search area in the list shows a small picture of its screen with the place marked.
-- Each tab shows in a small bubble how much the selected program has on it.
+- Programs shows in a small bubble how many programs there are, and each entity tab how much the selected program has on it.
 - Pointing at an overlay button or an atlas in the list marks it on your screen, an atlas by all its points and search areas.
 - Pointing at a point or search area in the list marks it on your screen, also while a side panel is open over the rest of the page.
 - An item's form shows its icons once, in their grid, without a larger copy of the selected one.

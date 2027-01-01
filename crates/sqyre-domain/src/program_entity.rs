@@ -302,6 +302,15 @@ impl EntityKind {
         Self::Variant,
     ];
 
+    /// Whether a program, an item or an icon variant shows as its icon
+    /// alone, with the name in the tooltip (`lists.md`).
+    pub const fn icon_only(self) -> bool {
+        matches!(
+            self,
+            Self::Program | Self::Of(ProgramEntityKind::Item) | Self::Variant
+        )
+    }
+
     /// The facts about this kind.
     pub const fn spec(self) -> &'static KindSpec {
         match self {
@@ -353,6 +362,17 @@ mod tests {
                 .filter(|k| **k == EntityKind::Of(kind))
                 .count();
             assert_eq!(n, 1, "{kind}");
+        }
+    }
+
+    #[test]
+    fn programs_items_and_variants_show_as_their_icons() {
+        for kind in EntityKind::ALL {
+            let icon_only = matches!(
+                kind,
+                EntityKind::Program | EntityKind::Of(ProgramEntityKind::Item) | EntityKind::Variant
+            );
+            assert_eq!(kind.icon_only(), icon_only, "{kind}");
         }
     }
 }

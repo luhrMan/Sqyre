@@ -88,7 +88,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Match Check
 
-- Match Check lists the program's items. With an item and a search area chosen, it looks at the area again and again and shows how well the item's icon variant matches everywhere, with the matches marked, the way an Image Search with these settings finds them.
+- Match Check lists the program's items. With an item and a search area chosen, it looks at the area again and again and shows how well the item's icon variant matches everywhere, with the matches marked, the way an Image Search with these settings finds them. The Icon variant field and its picker show each variant as its icon, with the name in the tooltip.
 - The settings start as a new Image Search's and are kept only while Sqyre runs.
 - Hold the picture stops looking at the screen; changing a setting then matches the held picture again.
 - A look that fails says why and is not tried again until Look again is clicked, or the item, variant, search area or a setting changes.
@@ -274,6 +274,8 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Match Check
 
+- the one where Match Check has Ore's Original variant chosen → the Icon variant field and its picker keep the name Original and draw none of it
+  `Test: crates/sqyre-app/src/data/tools/tests.rs::match_check_shows_the_icon_variant_as_its_icon`
 - the one where the item is looked for twice, then the picture is held → it looks no more, until Blur is changed and the held picture is matched once  
   `Test: crates/sqyre-app/src/data/tools/tests.rs::match_check_looks_again_and_again_until_held`
 - the one where the icon cannot be read → the reason shows and nothing is tried again until Look again  

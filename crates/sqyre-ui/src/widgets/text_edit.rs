@@ -133,7 +133,7 @@ pub(crate) enum Offers<'a> {
 /// reads one trimmed entry (`None` for a blank one). An entry takes the
 /// place of one that is the `same`. Returns whether `value` changed.
 pub(crate) fn list_entry<T: PartialEq>(
-    ui: &mut egui::Ui,
+    (ui, rest): (&mut egui::Ui, &mut crate::view::Rest<'_>),
     label: &str,
     hint: &str,
     value: &mut Vec<T>,
@@ -151,11 +151,21 @@ pub(crate) fn list_entry<T: PartialEq>(
     let tag = |name: &str| TagName::new(name);
     let picked = match offers {
         Offers::Tags(known) => {
-            super::name_completion_menu(ui, &response, &mut text, 0, known, tag, missing)
+            let known = crate::RefOption::named(known);
+            super::name_completion_menu(ui, rest, &response, &mut text, (0, &known), tag, missing)
         }
         Offers::TagFilters(known) => {
             let start = super::filter_tag_start(&text);
-            super::name_completion_menu(ui, &response, &mut text, start, known, tag, |_| true)
+            let known = crate::RefOption::named(known);
+            super::name_completion_menu(
+                ui,
+                rest,
+                &response,
+                &mut text,
+                (start, &known),
+                tag,
+                |_| true,
+            )
         }
     };
     let whole = picked || !response.has_focus();
