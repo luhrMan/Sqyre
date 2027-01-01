@@ -164,6 +164,12 @@ struct SummaryParam {
     place: Option<PlaceRef>,
 }
 
+/// The points and search areas that the shown fields of `action` name.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn named_places(action: &Action) -> Vec<PlaceRef> {
+    summary_params(action).2
+}
+
 /// The pills and tooltip one action row carries, derived at
 /// commit from its fields in form order (I15: the walk reads them,
 /// never computes them). Pills are the tree-shown fields' values

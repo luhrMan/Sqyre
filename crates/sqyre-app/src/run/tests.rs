@@ -545,14 +545,14 @@ fn questions_with_the_same_label_have_a_picker_each() {
 fn a_prompts_options_show_their_place() {
     let asked = [("Where", PromptQuestionKind::Point)];
     let (mut harness, _job, _dir) = prompt_over_game(&asked);
-    crate::test_support::pretend_run(harness.state_mut());
+    let _running = crate::test_support::pretend_long_run(harness.state_mut());
     harness.open_picker("Where");
     harness.hover_label("Game~Far");
     harness.run_steps(4);
     let app = harness.state();
     let place = sqyre_ui::PlaceRef::parse(ProgramEntityKind::Point, "Game~Far");
-    assert_eq!(app.hovered_place, place);
-    assert_eq!(app.previewed_place(), None, "a macro runs");
+    assert_eq!(app.hovered_places, Vec::from_iter(place));
+    assert!(app.previewed_places().is_empty(), "a macro runs");
     harness.audit_shot("run-prompt-picker");
 }
 

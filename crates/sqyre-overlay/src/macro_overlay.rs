@@ -1073,6 +1073,13 @@ fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::Butto
     }
 }
 
+/// Where `button` is drawn when its corner is at `(x, y)`, all in physical
+/// pixels, at `ppp` of them to a point.
+pub fn button_rect(button: &OverlayButton, (x, y): (i32, i32), ppp: f32) -> DesktopRect {
+    let face = button_face(button, x, y, ppp);
+    DesktopRect::new(face.x, face.y, face.w as i32, face.h as i32)
+}
+
 /// `button`'s face as the overlay paints it, shrunk to `side` pixels
 /// square: its list row's icon (`lists.md`).
 pub fn button_icon(button: &OverlayButton, side: u32) -> sqyre_ports::RgbaIcon {

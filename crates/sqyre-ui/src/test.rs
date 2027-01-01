@@ -5342,6 +5342,44 @@ pub(crate) mod tests {
         harness.audit_shot("action-places-tooltip");
     }
 
+    /// Each kind of widget that names a place tells the app while the
+    /// pointer is on it, an action all of its own, and the list row leaves
+    /// it to the app (desktop-marks.md).
+    #[test]
+    fn whatever_names_a_place_tells_it_while_pointed_at() {
+        use sqyre_domain::ProgramEntityKind::{Point, SearchArea};
+        let spot = || crate::PlaceRef::parse(Point, "Game~Spot").expect("a place");
+        let zone = || crate::PlaceRef::parse(SearchArea, "Game~Zone").expect("a place");
+        let mut harness = places_harness();
+        let mut told = |label: &str| {
+            // The field's icon and its box share the field's name.
+            if label == "Point" {
+                harness.hover_largest_label_containing(label);
+            } else {
+                harness.hover_label(label);
+            }
+            harness.run_steps(2);
+            harness.state_mut().intents.clear();
+            harness.run_steps(1);
+            let intents = harness.state().intents.iter();
+            let places = intents.filter_map(|intent| match intent {
+                Intent::Preview(place) => Some(place.clone()),
+                _ => None,
+            });
+            places.collect::<Vec<_>>()
+        };
+        assert_eq!(told("Game~Zone"), [zone()], "an option");
+        assert_eq!(told("Member"), [spot()], "a label");
+        assert_eq!(told("Point"), [spot()], "a field's box");
+        assert_eq!(told("Wait"), [spot(), zone()], "an action");
+        assert_eq!(told("Smooth"), [], "what names none");
+
+        let mut rows = Harness::with_size(TestApp::new(PlaceRowsRoot), [900.0, 800.0]);
+        rows.hover_label("Spot");
+        rows.run_steps(2);
+        assert!(rows.state().intents.is_empty());
+    }
+
     /// The box around a place goes out and comes back, in a tooltip as in
     /// its form, and shows when either opens (data-editor-forms.md).
     #[test]

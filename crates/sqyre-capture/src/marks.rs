@@ -7,7 +7,7 @@
 use crate::CaptureError;
 use sqyre_domain::LogType;
 use sqyre_ports::diag::cap_log;
-use sqyre_ports::outline_geometry::{edge_placements, MarkFill};
+use sqyre_ports::outline_geometry::{outline_edges, MarkFill};
 use sqyre_ports::DesktopRect;
 
 /// The gold every mark and the selection cover are drawn in.
@@ -106,7 +106,7 @@ impl OsMarkSurface {
         let edges: Vec<DesktopRect>;
         let rects = if self.fill == MarkFill::Wash && !self.marks.blends() {
             // A filled mark would hide what it marks.
-            edges = rects.iter().copied().flat_map(edge_placements).collect();
+            edges = outline_edges(rects);
             &edges
         } else {
             rects

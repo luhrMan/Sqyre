@@ -10,7 +10,7 @@
 use sqyre_domain::LogType;
 use sqyre_ports::diag::{cap_log, event_log};
 use sqyre_ports::outline_geometry::{
-    edge_placements, marker_rect, outline_should_clear, sample_marker_points,
+    marker_rect, outline_edges, outline_should_clear, sample_marker_points, OUTLINE_CAP,
 };
 use sqyre_ports::DesktopRect;
 use std::time::Instant;
@@ -34,10 +34,11 @@ pub(crate) fn log_if_slow(category: &str, ms: u128) {
     }
 }
 
-/// Hollow selection rectangle over the desktop: four edge rectangles.
+/// Hollow rectangles over the desktop, each of four edge rectangles.
 pub struct SelectionOutline<S: MarkSurface> {
     surface: S,
-    last: Option<DesktopRect>,
+    /// What it goes around.
+    last: Vec<DesktopRect>,
     /// Whether its edges are on the screen: a blinking one goes out.
     lit: bool,
 }
@@ -46,49 +47,51 @@ impl<S: MarkSurface> SelectionOutline<S> {
     pub fn over(surface: S) -> Self {
         Self {
             surface,
-            last: None,
+            last: Vec::new(),
             lit: false,
         }
     }
 
-    /// Show/update the outline for absolute desktop corners.
-    pub fn set_rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
-        let rect = DesktopRect::from_corners(left, top, right, bottom);
-        if outline_should_clear(rect) {
+    /// Show/update an outline around each of `rects`, up to
+    /// [`OUTLINE_CAP`]. One too small to have an inside is left out.
+    pub fn set_rects(&mut self, rects: &[DesktopRect]) {
+        let drawn = rects.iter().copied();
+        let drawn = drawn.filter(|rect| !outline_should_clear(*rect));
+        let drawn: Vec<DesktopRect> = drawn.take(OUTLINE_CAP).collect();
+        let Some(first) = drawn.first() else {
             self.clear();
             return;
-        }
-        if self.last == Some(rect) {
+        };
+        if self.last == drawn {
             return;
         }
-        if self.last.is_none() {
+        if self.last.is_empty() {
+            let (right, bottom) = (first.right(), first.bottom());
             event_log(
                 LogType::DesktopMarks,
                 "SQYRE_OUTLINE",
                 &[
                     ("op", "show"),
-                    (
-                        "rect",
-                        &format!("{},{}-{},{}", rect.x, rect.y, rect.right(), rect.bottom()),
-                    ),
+                    ("rect", &format!("{},{}-{right},{bottom}", first.x, first.y)),
+                    ("count", &drawn.len().to_string()),
                     ("backend", self.surface.backend()),
                 ],
             );
         }
         let start = Instant::now();
-        self.surface.set_rects(&edge_placements(rect));
+        self.surface.set_rects(&outline_edges(&drawn));
         log_if_slow("OUTLINE", start.elapsed().as_millis());
-        self.last = Some(rect);
+        self.last = drawn;
         self.lit = true;
     }
 
     /// Put the edges out, or show them again where they were.
     pub fn light(&mut self, lit: bool) {
-        let Some(rect) = self.last.filter(|_| self.lit != lit) else {
+        if self.last.is_empty() || self.lit == lit {
             return;
-        };
+        }
         if lit {
-            self.surface.set_rects(&edge_placements(rect));
+            self.surface.set_rects(&outline_edges(&self.last));
         } else {
             self.surface.set_rects(&[]);
         }
@@ -96,14 +99,15 @@ impl<S: MarkSurface> SelectionOutline<S> {
     }
 
     pub fn clear(&mut self) {
-        if self.last.take().is_some() {
+        if !self.last.is_empty() {
+            self.last.clear();
             self.surface.set_rects(&[]);
         }
     }
 
     /// True while there is a rectangle, lit or not.
     pub fn is_active(&self) -> bool {
-        self.last.is_some()
+        !self.last.is_empty()
     }
 
     /// The surface drawing the edges.
@@ -170,7 +174,7 @@ impl MarkSurface for PoolSurface {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_ports::outline_geometry::{EDGE_PX, MARKER_CAP, MARKER_PX};
+    use sqyre_ports::outline_geometry::{edge_placements, EDGE_PX, MARKER_CAP, MARKER_PX};
 
     /// Records every `set_rects` call.
     #[derive(Default)]
@@ -191,10 +195,10 @@ mod tests {
     #[test]
     fn the_outline_sends_its_four_edges_once() {
         let mut outline = SelectionOutline::over(Recording::default());
-        outline.set_rect(10, 20, 110, 220);
-        outline.set_rect(10, 20, 110, 220);
+        outline.set_rects(&[DesktopRect::from_corners(10, 20, 110, 220)]);
+        outline.set_rects(&[DesktopRect::from_corners(10, 20, 110, 220)]);
         assert!(outline.is_active());
-        outline.set_rect(0, 0, EDGE_PX, EDGE_PX);
+        outline.set_rects(&[DesktopRect::new(0, 0, EDGE_PX, EDGE_PX)]);
         outline.clear();
         let sent = &outline.surface().0;
         assert_eq!(sent.len(), 2, "{sent:?}");
@@ -212,10 +216,10 @@ mod tests {
     fn a_blinking_outline_goes_out_and_comes_back() {
         let mut outline = SelectionOutline::over(Recording::default());
         for lit in [true, false, false, true, false] {
-            outline.set_rect(10, 20, 110, 220);
+            outline.set_rects(&[DesktopRect::from_corners(10, 20, 110, 220)]);
             outline.light(lit);
         }
-        outline.set_rect(30, 20, 130, 220);
+        outline.set_rects(&[DesktopRect::from_corners(30, 20, 130, 220)]);
         outline.clear();
         outline.light(true);
         let shown = |left| edge_placements(DesktopRect::from_corners(left, 20, left + 100, 220));
@@ -228,6 +232,28 @@ mod tests {
             vec![],
         ];
         assert_eq!(outline.surface().0, want);
+    }
+
+    /// Several places each have their outline, up to the cap, and one too
+    /// small to draw takes none of the others with it.
+    #[test]
+    fn several_places_are_outlined_at_once() {
+        let mut outline = SelectionOutline::over(Recording::default());
+        let at = |x| DesktopRect::new(x, 0, 50, 40);
+        outline.set_rects(&[at(0), DesktopRect::new(9, 9, 1, 1), at(100)]);
+        outline.light(false);
+        outline.light(true);
+        let many: Vec<DesktopRect> = (0..1000).map(at).collect();
+        outline.set_rects(&many);
+        outline.set_rects(&[]);
+        let sent = &outline.surface().0;
+        let both = [edge_placements(at(0)), edge_placements(at(100))].concat();
+        assert_eq!(sent[0], both);
+        assert!(sent[1].is_empty(), "out");
+        assert_eq!(sent[2], both, "back");
+        assert_eq!(sent[3].len(), MARKER_CAP);
+        assert!(sent[4].is_empty());
+        assert!(!outline.is_active());
     }
 
     /// Point markers are squares centered on the points, capped by sampling.

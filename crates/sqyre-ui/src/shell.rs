@@ -5,8 +5,10 @@
 
 use sqyre_theme::{Line, Size, Space, TextRole, Theme, PHOSPHOR_FAMILY, PHOSPHOR_FILL_FAMILY};
 
+use crate::intent::Intent;
 use crate::path::Path;
 use crate::view::{App, ShowCx, View};
+use crate::PlaceRef;
 
 /// What `run` needs from the app binary: window title/id/size. The
 /// look is the app's, carried per frame ([`Frame::theme`]).
@@ -211,6 +213,8 @@ pub(crate) struct Shell {
     tray_hidden: bool,
     /// The app asked to quit: its close is not the user's.
     quitting: bool,
+    /// The places that what was under the pointer last frame names.
+    pointed_at: Vec<PlaceRef>,
 }
 
 impl Shell {
@@ -271,6 +275,12 @@ impl Shell {
                 crate::window_frame::show(ui.ctx(), &theme);
             }
         }
+        let pointed_at = intents.iter().filter_map(|intent| match intent {
+            Intent::Preview(place) => Some(place.clone()),
+            _ => None,
+        });
+        // The app marks them on the desktop at the next poll.
+        crate::repaint::track_hover(ui.ctx(), &mut self.pointed_at, pointed_at.collect());
         if !intents.is_empty() {
             app.apply(intents);
         }

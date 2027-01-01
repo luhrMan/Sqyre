@@ -47,10 +47,10 @@ pub struct RecordingSync<'a> {
     pub screen_click: &'a ScreenClick,
     /// Macro recording, when armed.
     pub recording: Option<&'a Recording>,
-    /// Tooltip/selection preview rectangle (desktop pixels).
-    pub preview: Option<DesktopRect>,
+    /// The places that the window names or edits (desktop pixels).
+    pub preview: &'a [DesktopRect],
     /// Since when the marker in the window's picture of a place has
-    /// blinked, when one was drawn: the preview blinks with it.
+    /// blinked, when one was drawn: the previews blink with it.
     pub pictured_since: Option<Instant>,
     /// A pinned log find to outline (desktop pixels).
     pub pinned_find: Option<DesktopRect>,
@@ -63,7 +63,7 @@ pub struct RecordingSync<'a> {
 /// The blinking of the marks on the desktop.
 struct MarkBlink {
     clock: Instant,
-    outline: Blink<DesktopRect>,
+    outline: Blink<Vec<DesktopRect>>,
     /// By how many points there are and the last one.
     points: Blink<(usize, (i32, i32))>,
 }
@@ -91,14 +91,15 @@ impl MarkBlink {
     fn at(
         &mut self,
         now: Duration,
-        outlined: Option<DesktopRect>,
+        outlined: &[DesktopRect],
         since: Option<Duration>,
         points: &[(i32, i32)],
     ) -> Lit {
-        if let (Some(rect), Some(since)) = (outlined, since) {
-            self.outline.join(rect, since);
+        let outlined = Some(outlined).filter(|rects| !rects.is_empty());
+        if let (Some(rects), Some(since)) = (outlined, since) {
+            self.outline.join(rects.to_vec(), since);
         }
-        let outline = outlined.map(|rect| self.outline.at(now, rect));
+        let outline = outlined.map(|rects| self.outline.at(now, rects.to_vec()));
         if outline.is_none() {
             self.outline = Blink::default();
         }
@@ -356,27 +357,33 @@ impl RecordingOverlay {
         let selection = screen_click.draft().and_then(|d| d.area());
         // The block under a drag stays lit; what only says where a place is
         // blinks.
-        let marked = input.preview.or(input.pinned_find);
-        let blinking = marked.filter(|_| selection.is_none());
+        let marked = if input.preview.is_empty() {
+            input.pinned_find.as_slice()
+        } else {
+            input.preview
+        };
+        let blinking = if selection.is_none() { marked } else { &[] };
         let now = self.blink.clock.elapsed();
         let clock = self.blink.clock;
-        let pictured = input.pictured_since.filter(|_| input.preview.is_some());
+        let pictured = input.pictured_since.filter(|_| !input.preview.is_empty());
         let since = pictured.map(|since| since.saturating_duration_since(clock));
         let lit = self.blink.at(now, blinking, since, input.recorded_points);
-        let rect = selection.or(marked);
+        let rects = selection.as_ref().map_or(marked, std::slice::from_ref);
 
         #[cfg(target_os = "linux")]
         if self.cover.is_some() {
             // Skip rubber-band paint once the gesture finished — closing
             // the cover destroys it; a clear blit here only stalls.
             if recording {
+                // The cover has one: a pick previews no more than its area.
+                let rect = rects.first().copied();
                 self.apply_cover_rect(rect.filter(|_| lit.outline));
             }
         } else {
-            self.apply_outline(rect, lit.outline);
+            self.apply_outline(rects, lit.outline);
         }
         #[cfg(not(target_os = "linux"))]
-        self.apply_outline(rect, lit.outline);
+        self.apply_outline(rects, lit.outline);
 
         if let Some(recording) = input.recording {
             if recording.is_armed() {
@@ -403,7 +410,7 @@ impl RecordingOverlay {
                 self.cover_failed = false;
                 self.last_desktop_sample = None;
             }
-            if rect.is_none() {
+            if rects.is_empty() {
                 if let Some(outline) = self.outline.as_mut() {
                     if outline.is_active() {
                         mark_site("outline:clear_on_idle");
@@ -644,8 +651,8 @@ impl RecordingOverlay {
         );
     }
 
-    fn apply_outline(&mut self, rect: Option<DesktopRect>, lit: bool) {
-        let Some(rect) = rect else {
+    fn apply_outline(&mut self, rects: &[DesktopRect], lit: bool) {
+        if rects.is_empty() {
             if let Some(outline) = self.outline.as_mut() {
                 if outline.is_active() {
                     mark_site("outline:clear");
@@ -653,10 +660,10 @@ impl RecordingOverlay {
                 }
             }
             return;
-        };
+        }
         self.ensure_outline();
         if let Some(outline) = self.outline.as_mut() {
-            outline.set_rect(rect.x, rect.y, rect.right(), rect.bottom());
+            outline.set_rects(rects);
             outline.light(lit);
         }
     }
@@ -868,7 +875,7 @@ mod tests {
         RecordingSync {
             screen_click,
             recording,
-            preview: None,
+            preview: &[],
             pictured_since: None,
             pinned_find: None,
             recorded_points: &[],
@@ -962,8 +969,8 @@ mod tests {
             points,
             left: left.map(ms),
         };
-        let place = Some(DesktopRect::new(10, 20, 100, 200));
-        assert_eq!(blink.at(ms(0), None, None, &[]), lit(true, true, None));
+        let place = &[DesktopRect::new(10, 20, 100, 200)];
+        assert_eq!(blink.at(ms(0), &[], None, &[]), lit(true, true, None));
         assert_eq!(
             blink.at(ms(100), place, None, &[]),
             lit(true, true, Some(500))
@@ -983,7 +990,7 @@ mod tests {
             lit(false, true, Some(100))
         );
         // The place leaves while it is out, and comes back showing.
-        assert_eq!(blink.at(ms(1050), None, None, &[]), lit(true, true, None));
+        assert_eq!(blink.at(ms(1050), &[], None, &[]), lit(true, true, None));
         assert_eq!(
             blink.at(ms(1060), place, None, &[]),
             lit(true, true, Some(500))
@@ -994,7 +1001,7 @@ mod tests {
     fn the_outline_blinks_with_the_picture_in_the_window() {
         let ms = Duration::from_millis;
         let mut blink = MarkBlink::new();
-        let place = Some(DesktopRect::new(10, 20, 100, 200));
+        let place = &[DesktopRect::new(10, 20, 100, 200)];
         let mut outline = |now, since: Option<u64>| {
             let lit = blink.at(ms(now), place, since.map(ms), &[]);
             (lit.outline, lit.left)

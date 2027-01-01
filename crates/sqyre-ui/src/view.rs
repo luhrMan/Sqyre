@@ -1177,9 +1177,6 @@ impl<'a> ShowCx<'a> {
         let (ui, mut rest) = self.split();
         let row = ui.scope(|ui| contents(&mut rest.at(ui, path))).response;
         widgets::place_tip::place_tip(ui, &mut rest, &row, Some(place));
-        if row.container_contains_pointer() {
-            rest.intents.push(Intent::Preview(place.clone()));
-        }
     }
 
     /// Text painted with no accessible node of its own, beside
@@ -1530,13 +1527,9 @@ impl<'a> ShowCx<'a> {
         widgets::multiline_view(self.ui, self.theme, label, value, rows)
     }
 
-    /// Keep in `slot` what the pointer is on `now`, and show another
-    /// frame when it moved on, for what the app shows about it.
+    /// [`crate::repaint::track_hover`], for a view's own `slot`.
     pub fn track_hover<T: PartialEq>(&mut self, slot: &mut Option<T>, now: Option<T>) {
-        if *slot != now {
-            *slot = now;
-            self.ui.ctx().request_repaint();
-        }
+        crate::repaint::track_hover(self.ui.ctx(), slot, now);
     }
 
     /// The problem mark (`layout.md`), its tooltip saying why. A click
@@ -1789,7 +1782,7 @@ impl<'a> ShowCx<'a> {
             (None, None) => None,
         };
         let row = widgets::list::list_row_icon_response(ui, label, selected, lead, count);
-        if !widgets::place_tip::place_tip(ui, &mut rest, &row, picture.place) {
+        if !widgets::place_tip::picture_tip(ui, &mut rest, &row, picture.place) {
             let of = crate::ImageKind::of(kind);
             let images = picture.images;
             widgets::icon_grid::image_tip(ui, rest.textures, rest.theme, &row, None, images, of);

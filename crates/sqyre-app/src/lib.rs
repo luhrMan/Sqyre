@@ -181,8 +181,8 @@ pub struct SqyreApp {
     /// The page showing now; the only "is it showing" state (no back stack).
     page: PageKind,
     data: DataPage,
-    /// The place that what is under the pointer names.
-    hovered_place: Option<sqyre_ui::PlaceRef>,
+    /// The places that what is under the pointer names.
+    hovered_places: Vec<sqyre_ui::PlaceRef>,
     hotkey_tags: HotkeyTags,
     palette: Palette,
     logs: LogsWindow,
@@ -291,7 +291,7 @@ impl SqyreApp {
             data,
             hooks: Hooks::default(),
             settings: SettingsPage::default(),
-            hovered_place: None,
+            hovered_places: Vec::new(),
             hotkey_tags: HotkeyTags::default(),
             palette: Palette::default(),
             logs: LogsWindow::default(),
@@ -534,7 +534,7 @@ impl SqyreApp {
     /// finished and refreshed.
     fn sync_frame(&mut self) {
         // The view says it again while the pointer stays.
-        self.hovered_place = None;
+        self.hovered_places.clear();
         self.sync_forms();
         // The drafts that the forms opened or dropped.
         self.core.cx.set_ask_before_close(self.any_unsaved());
@@ -586,7 +586,7 @@ impl SqyreApp {
         {
             let (picking, picked) = self.cell_pick_marks().unzip();
             let marks = overlay::Marks {
-                place: picking.or_else(|| self.previewed_place()),
+                places: picking.map_or_else(|| self.previewed_places(), |area| vec![area]),
                 picked: picked.unwrap_or_default(),
                 find: self.logs.outlined_find(&self.core.platform),
             };
@@ -977,7 +977,7 @@ impl SqyreApp {
             Intent::Confirm(path) => self.confirm_path(&path),
             Intent::Run(path, command) => self.run_command(&path, command),
             Intent::Edited(path) => self.edited(&path),
-            Intent::Preview(place) => self.hovered_place = Some(place),
+            Intent::Preview(place) => self.hovered_places.push(place),
             Intent::Look(monitor) => {
                 let gate = self.gate();
                 self.monitor_looks.look_at(&self.core, &gate, monitor);

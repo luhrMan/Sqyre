@@ -249,20 +249,34 @@ impl DataPage {
         Some(DataTarget::Variant(program, item, variant))
     }
 
-    /// The point or search area that the Points or Search Areas tab shows,
-    /// where it is on the desktop: the one under the pointer, else the one
-    /// being edited, as its form has it.
+    /// Where the entity under the pointer in the tab's list is on the
+    /// desktop.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
-    pub(crate) fn outlined_place(&self, core: &Core) -> Option<DesktopRect> {
-        // Not Screen Cap's: the box would be in its picture.
-        let shown = |entity: &DataSelection| {
-            entity.tab() == self.tab && matches!(self.tab, DataTab::Points | DataTab::SearchAreas)
+    pub(crate) fn hovered_places(&self, core: &Core) -> Vec<DesktopRect> {
+        self.places_of(core, self.lists.hovered())
+    }
+
+    /// Where the entity being edited is on the desktop.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    pub(crate) fn edited_places(&self, core: &Core) -> Vec<DesktopRect> {
+        // A button being edited is on the desktop itself.
+        let drawn = |entity: &DataSelection| matches!(entity, DataSelection::OverlayButton(_));
+        let marked = self.selection.entity.filter(|entity| !drawn(entity));
+        self.places_of(core, marked)
+    }
+
+    /// Where `entity` is on the desktop, as its form has it when it is open.
+    /// Nowhere on a tab that is not its own: on Screen Cap's the box would
+    /// be in the picture.
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    fn places_of(&self, core: &Core, entity: Option<DataSelection>) -> Vec<DesktopRect> {
+        let entity = entity.filter(|entity| entity.tab() == self.tab);
+        let Some((program, entity)) = self.selection.program.zip(entity) else {
+            return Vec::new();
         };
-        let hovered = self.lists.hovered().filter(shown);
-        let entity = hovered.or(self.selection.entity.filter(shown))?;
         let edited = self.form.edits() == Some(DataDesired::Entity(entity));
         let draft = self.form.draft().filter(|_| edited);
-        outline::place_of(core, self.selection.program?, entity, draft)
+        outline::places_of(core, program, entity, draft)
     }
 
     /// What the form on show should edit: the selected program on the

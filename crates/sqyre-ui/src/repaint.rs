@@ -25,3 +25,12 @@ impl Repaint {
         }
     }
 }
+
+/// Keep in `slot` what the pointer is on `now`, and show another frame when
+/// it moved on, for what the app shows about it.
+pub(crate) fn track_hover<T: PartialEq>(ctx: &egui::Context, slot: &mut T, now: T) {
+    if *slot != now {
+        *slot = now;
+        Repaint::Tick.apply(ctx);
+    }
+}

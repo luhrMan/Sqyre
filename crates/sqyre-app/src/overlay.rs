@@ -73,8 +73,8 @@ impl Editing<'_> {
 /// What to mark on the desktop besides the buttons.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) struct Marks {
-    /// The place shown in the window.
-    pub(crate) place: Option<DesktopRect>,
+    /// The places shown in the window.
+    pub(crate) places: Vec<DesktopRect>,
     /// The cells picked so far, while picking cells.
     pub(crate) picked: Vec<DesktopRect>,
     /// The Logs window's find.
@@ -208,7 +208,7 @@ impl OverlaySync {
         let left = self.outlines.sync(sqyre_overlay::recording::RecordingSync {
             screen_click: &bridges.screen_click,
             recording: Some(&bridges.recording),
-            preview: marks.place,
+            preview: &marks.places,
             pictured_since: core.cx.take_marker_since(),
             pinned_find: marks.find,
             recorded_points: &points,
@@ -479,6 +479,16 @@ fn resolve_xy(library: &Library, button: &OverlayButton, ctx: &PlaceCtx) -> (i32
         return fallback;
     };
     point_place(library, target, ctx).unwrap_or(fallback)
+}
+
+/// Where `button` is on the desktop.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub(crate) fn placed_button(
+    library: &Library,
+    button: &OverlayButton,
+    ctx: &PlaceCtx,
+) -> DesktopRect {
+    sqyre_overlay::button_rect(button, resolve_xy(library, button, ctx), ctx.ui_scale)
 }
 
 /// The gate's search rectangle: the `show_when_found` search area

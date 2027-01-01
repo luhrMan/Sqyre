@@ -394,8 +394,7 @@ impl AddOption<'_> {
 
 /// The popup of a picker hanging from its button `anchor`: `options` as
 /// searchable rows, the one `current` stands for marked. A pick closes it
-/// and returns its wire text. The place that the option under the pointer
-/// names is outlined on the desktop.
+/// and returns its wire text.
 fn picker_popup(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
@@ -408,7 +407,6 @@ fn picker_popup(
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let asked = Cell::new(None);
     let mut asks = None;
-    let mut hovered = None;
     let mut picked = None;
     surface::Surface::menu(id, anchor).show(ui, |ui| {
         keep_width(ui, super::pair_cap(ui, 1));
@@ -422,11 +420,7 @@ fn picker_popup(
         let find = |query: &str, sort| matching(options, query, sort);
         let current = |option: &&RefOption| is_current(option, current);
         let option = searched_rows(ui, theme, &of, find, current, |ui, option, current| {
-            let row = option_row(ui, rest, option, current);
-            if row.hovered() {
-                hovered.clone_from(&option.place);
-            }
-            row
+            option_row(ui, rest, option, current)
         });
         if let Some(option) = option {
             picked = Some(option.wire.clone());
@@ -437,14 +431,6 @@ fn picker_popup(
         }
     });
     rest.intents.extend(asks);
-    // Another frame when it moved on, for what the app shows about it.
-    if temp_state::<Option<crate::PlaceRef>>(ui.ctx(), id) != hovered {
-        set_temp_state(ui.ctx(), id, hovered.clone());
-        ui.ctx().request_repaint();
-    }
-    if let Some(place) = hovered {
-        rest.intents.push(Intent::Preview(place));
-    }
     picked
 }
 

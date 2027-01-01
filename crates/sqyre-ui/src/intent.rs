@@ -138,7 +138,7 @@ pub enum Intent {
     /// Add the actions this clipboard text holds.
     Paste(String),
     /// The pointer is on what names this place: outline it on the
-    /// desktop. Said each frame while it is.
+    /// desktop. Said each frame while it is, for each place named.
     Preview(PlaceRef),
     /// Look at this monitor: a canvas has no picture of it to draw over,
     /// or a new one was asked for.

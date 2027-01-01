@@ -5,8 +5,8 @@
 
 use crate::action::fields::{FieldKind, FieldMut, FieldRef, FieldType, KeyedRows};
 use crate::{
-    kind, EntityId, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey, OverlayButton,
-    Percent, ScalarValue, TagName, Unused, Visit,
+    kind, EntityId, EntityKind, EntityName, FieldId, Fields, Kind, MapKey, MaskShape, NameKey,
+    OverlayButton, Percent, ProgramEntityKind, ScalarValue, TagName, Unused, Visit,
 };
 use serde::de::{Error as _, MapAccess, Visitor};
 use serde::ser::SerializeMap;
@@ -896,15 +896,20 @@ impl AtlasTarget {
             Self::SearchArea(name) => name.as_str(),
         }
     }
+
+    /// What kind of entity the member is.
+    pub fn kind(&self) -> ProgramEntityKind {
+        match self {
+            Self::Point(_) => ProgramEntityKind::Point,
+            Self::SearchArea(_) => ProgramEntityKind::SearchArea,
+        }
+    }
 }
 
 /// "point Close", "search area Inventory": the kind's noun and the name.
 impl fmt::Display for AtlasTarget {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let noun = match self {
-            Self::Point(_) => kind::Point::KIND.spec().noun,
-            Self::SearchArea(_) => kind::SearchArea::KIND.spec().noun,
-        };
+        let noun = EntityKind::Of(self.kind()).spec().noun;
         write!(f, "{noun} {}", self.name())
     }
 }

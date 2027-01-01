@@ -35,8 +35,8 @@ impl sqyre_domain::Unused for ActionColorPrefs {}
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, sqyre_domain::Fields)]
 #[serde(default)]
 pub struct UiSettings {
-    /// Draw a gold box on the desktop around the point or search area
-    /// being edited, or the one under the pointer in a list.
+    /// Draw a gold box on the desktop around each point and search area
+    /// that is being edited, or that what is under the pointer names.
     #[field(advanced, section = "Recording")]
     pub preview_desktop_outline: bool,
     /// In the macro list, show a program's tag group as just its icon and
@@ -100,7 +100,7 @@ pub struct UiSettings {
 impl Default for UiSettings {
     fn default() -> Self {
         Self {
-            preview_desktop_outline: false,
+            preview_desktop_outline: true,
             compact_program_headers: true,
             show_empty_program_headers: false,
             window_border: true,
