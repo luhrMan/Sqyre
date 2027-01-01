@@ -115,6 +115,36 @@ fn tray_quit_requests_close_without_showing_the_window() {
     );
 }
 
+/// The tray icon's S and outline follow the accent, and stay put
+/// while the accent does.
+#[test]
+fn the_tray_icon_follows_the_accent() {
+    use sqyre_ports::test_support::FakeTray;
+
+    let (mut app, _dir) = fixture_app();
+    let tray = std::rc::Rc::new(FakeTray::new(true));
+    app.tray = Some(tray.clone());
+    app.poll();
+    let first = tray.icons();
+    assert_eq!(first.len(), 1, "the tray takes the saved accent at once");
+    let (width, height, gold) = first[0].clone();
+    assert_eq!((width, height), (32, 32));
+    let (drawn, _, _) =
+        crate::tray::load_tray_rgba(sqyre_theme::BRAND_GOLD).expect("gold tray icon");
+    assert_eq!(gold, drawn);
+
+    app.core.settings.value.ui.accent_color = "#285ae6".into();
+    app.poll();
+    let icons = tray.icons();
+    assert_eq!(icons.len(), 2, "a new accent redraws the tray icon");
+    let (blue, _, _) =
+        crate::tray::load_tray_rgba(sqyre_theme::Color::rgb(40, 90, 230)).expect("blue tray icon");
+    assert_eq!(icons[1].2, blue);
+
+    app.poll();
+    assert_eq!(tray.icons().len(), 2, "the same accent leaves the icon");
+}
+
 #[test]
 fn frame_without_a_commit_recomputes_nothing() {
     let (mut app, _dir) = fixture_app();

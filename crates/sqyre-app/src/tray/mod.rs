@@ -116,12 +116,18 @@ impl Tray for OsTray {
         self.hidden.store(hidden, Ordering::SeqCst);
         self.backend.sync_hidden(hidden);
     }
+
+    fn set_icon(&self, rgba: Vec<u8>, width: u32, height: u32) {
+        self.backend.set_icon(rgba, width, height);
+    }
 }
 
-/// The app icon as unpremultiplied RGBA at `size`×`size`.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
-fn load_tray_rgba(size: u32) -> Result<(Vec<u8>, u32, u32), TrayError> {
-    sqyre_theme::app_icon::app_icon_rgba(size, sqyre_theme::BRAND_GOLD).ok_or(TrayError::Rasterize)
+/// The tray pixmap's side, in pixels.
+const TRAY_ICON_SIZE: u32 = 32;
+
+/// The app icon as unpremultiplied RGBA at [`TRAY_ICON_SIZE`].
+pub(crate) fn load_tray_rgba(accent: sqyre_theme::Color) -> Result<(Vec<u8>, u32, u32), TrayError> {
+    sqyre_theme::app_icon::app_icon_rgba(TRAY_ICON_SIZE, accent).ok_or(TrayError::Rasterize)
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]
@@ -130,14 +136,18 @@ mod tests {
 
     #[test]
     fn the_tray_icon_rasterizes_at_32px() {
-        let (rgba, width, height) = load_tray_rgba(32).expect("rasterize tray icon");
-        assert_eq!((width, height), (32, 32));
-        assert_eq!(rgba.len(), 32 * 32 * 4);
+        let (rgba, width, height) =
+            load_tray_rgba(sqyre_theme::BRAND_GOLD).expect("rasterize tray icon");
+        assert_eq!((width, height), (TRAY_ICON_SIZE, TRAY_ICON_SIZE));
+        assert_eq!(rgba.len(), (TRAY_ICON_SIZE * TRAY_ICON_SIZE * 4) as usize);
         assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
     }
 
     #[test]
-    fn a_zero_size_icon_refuses() {
-        assert!(load_tray_rgba(0).is_err());
+    fn the_tray_icon_takes_the_accent() {
+        let (gold, _, _) = load_tray_rgba(sqyre_theme::BRAND_GOLD).expect("gold tray icon");
+        let (blue, _, _) =
+            load_tray_rgba(sqyre_theme::Color::rgb(40, 90, 230)).expect("blue tray icon");
+        assert_ne!(gold, blue);
     }
 }
