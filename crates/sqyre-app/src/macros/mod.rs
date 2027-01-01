@@ -442,6 +442,11 @@ impl MacroPage {
         self.variables.select(id);
     }
 
+    /// Unselect the declared variable; the macro stays.
+    pub(crate) fn deselect_variable(&mut self) {
+        self.variables.deselect();
+    }
+
     /// Show `center` in the middle.
     pub(crate) fn show_center(&mut self, center: MacroCenterKind) {
         self.center = center;

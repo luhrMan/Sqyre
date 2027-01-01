@@ -91,9 +91,12 @@ fn types() -> impl Iterator<Item = &'static ActionTypeMeta> {
     types.into_iter()
 }
 
+/// The type Action defaults selects when it opens with none.
+const FIRST: ActionType = ActionType::Move;
+
 /// The Action defaults section.
 pub(super) struct ActionDefaults {
-    selected: ActionType,
+    selected: Option<ActionType>,
     /// The selected type's default being edited, while the section shows.
     form: Option<Action>,
 }
@@ -101,7 +104,7 @@ pub(super) struct ActionDefaults {
 impl Default for ActionDefaults {
     fn default() -> Self {
         Self {
-            selected: ActionType::Move,
+            selected: Some(FIRST),
             form: None,
         }
     }
@@ -111,7 +114,7 @@ impl ActionDefaults {
     /// Open the selected type's default while the section is `shown`, and
     /// close it when it is not.
     pub(super) fn sync_form(&mut self, core: &Core, shown: bool) {
-        let wanted = shown.then_some(self.selected);
+        let wanted = shown.then_some(self.selected).flatten();
         if self.form.as_ref().map(Action::action_type) == wanted {
             return;
         }
@@ -187,8 +190,22 @@ impl ActionDefaults {
             return false;
         };
         let named = type_named_in(row);
-        self.selected = named.unwrap_or(self.selected);
+        if named.is_some() {
+            self.selected = named;
+        }
         named.is_some()
+    }
+
+    /// Unselect the type; Action defaults stays.
+    pub(super) fn deselect(&mut self) {
+        self.selected = None;
+    }
+
+    /// The first type, when the section opens with none selected.
+    pub(super) fn select_first(&mut self) {
+        if self.selected.is_none() {
+            self.selected = Some(FIRST);
+        }
     }
 
     /// The types that have fields to set, and whether each starts as
@@ -198,7 +215,7 @@ impl ActionDefaults {
         types()
             .map(|meta| ActionTypeRow {
                 action_type: meta.action_type,
-                selected: meta.action_type == self.selected,
+                selected: Some(meta.action_type) == self.selected,
                 changed: defaults.contains_key(meta.action_type.key()),
             })
             .collect()

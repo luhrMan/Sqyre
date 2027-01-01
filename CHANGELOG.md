@@ -23,6 +23,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - A Prompt's question can have a preset answer: a text, a point, a search area, items or an atlas, filled in when the Prompt appears. A preset search area opens with its cells ready to pick.
 - A Prompt can ask for a "Search area on desktop": you pick the cells right on your screen, with Sqyre out of the way, and Esc goes on with the macro when everything is answered.
 - The action tree no longer shows a scrollbar when all its actions fit, as it did at some window heights on a scaled display.
+- Clicking empty space of the action tree or the variables list unselects the action or variable. The macro stays.
 
 ### Forms
 
@@ -39,11 +40,13 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Pointing at a point or search area in the list marks it on your screen, also while a side panel is open over the rest of the page.
 - An item's form shows its icons once, in their grid, without a larger copy of the selected one.
 - Item icons no longer have a checkered background, which hid small ones.
+- Clicking empty space of a program's entity list, the item grid or an item's icon variants unselects what was selected. The program stays.
 
 ### Settings
 
 - Searching the settings no longer opens the right panel and pulls the list away while you type.
 - Preview desktop outline is on for new setups. It now marks every point and search area on your screen while you edit it or point at anything that names it: actions, their fields, atlas members and search results, several at once where there are several.
+- Clicking empty space of Action defaults unselects the action type. The section stays.
 
 ### Speed
 

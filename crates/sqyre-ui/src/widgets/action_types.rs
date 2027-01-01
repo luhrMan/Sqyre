@@ -65,12 +65,14 @@ fn changed_label(name: &str) -> String {
 
 /// `rows`, those of a category together, as the popup that adds an action
 /// shows them. Returns the type to select: the one clicked, or the one an
-/// arrow key goes to while one of them holds the keyboard.
+/// arrow key goes to while one of them holds the keyboard. Empty space of
+/// the list is the second value (`lists.md`).
 pub(crate) fn action_type_list(
     ui: &mut egui::Ui,
     theme: &Theme,
     rows: &[ActionTypeRow],
-) -> Option<ActionType> {
+    id: egui::Id,
+) -> (Option<ActionType>, bool) {
     // Room for every mark, so that a change moves nothing.
     let labels: Vec<String> = action_type_table()
         .iter()
@@ -80,6 +82,8 @@ pub(crate) fn action_type_list(
     let title = |row: &ActionTypeRow| row.action_type.meta().category.label();
     let mut did = icon_grid::GridDid::default();
     let mut places = Vec::new();
+    let viewport = ui.clip_rect();
+    let empty = super::list::sense_empty(ui, viewport, id);
     did.picked = titled_sections(ui, theme, rows, title, columns, |ui, _, row| {
         let meta = row.action_type.meta();
         let label = if row.changed {
@@ -92,12 +96,15 @@ pub(crate) fn action_type_list(
         places.push(tile.rect);
         tile
     });
+    let away = empty.clicked_empty(ui, viewport, did.picked.is_some());
     let selected = rows.iter().position(|row| row.selected);
     let sections = grid_sections(rows, |row| (title(row), columns));
-    let next = did.next_by_keys(ui, selected, sections, rows.len())?;
+    let Some(next) = did.next_by_keys(ui, selected, sections, rows.len()) else {
+        return (None, away);
+    };
     // An arrow key may reach one that is scrolled out of sight.
     ui.scroll_to_rect(places[next], None);
-    Some(rows[next].action_type)
+    (Some(rows[next].action_type), false)
 }
 
 /// As many columns as hold the widest of `labels` in a tile, and how wide

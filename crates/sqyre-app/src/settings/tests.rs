@@ -648,6 +648,22 @@ fn a_log_type_ticked_in_settings_shows_in_the_terminal() {
 /// Open panels on hover, on at first, picks what opens a closed side
 /// panel from its strip: resting on it, or only a click (`layout.md`).
 #[test]
+fn a_click_on_empty_space_of_the_settings_sections_keeps_the_selection() {
+    let (mut app, _dir) = fixture_app();
+    app.apply(vec![Intent::Select(PageKind::Settings.path())]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::show_left(&mut harness);
+    assert_eq!(harness.state().settings.selected, SettingsSection::General);
+    let [left, _, right, bottom] = harness.label_rect("Logging").expect("Logging");
+    harness.click_at([(left + right) / 2.0, bottom + 48.0]);
+    harness.run_steps(2);
+    assert_eq!(harness.state().settings.selected, SettingsSection::General);
+}
+
+/// Open panels on hover, on at first, picks what opens a closed side
+/// panel from its strip: resting on it, or only a click (`layout.md`).
+#[test]
 fn open_panels_on_hover_picks_what_opens_a_closed_panel() {
     use sqyre_ui::PanelOpening;
     let (mut app, _dir) = fixture_app();

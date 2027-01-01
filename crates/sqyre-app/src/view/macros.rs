@@ -648,17 +648,23 @@ impl View for VariablesCenterView<'_> {
         if self.declared.is_empty() {
             cx.text("No declared variables");
         }
-        cx.list(|cx| {
+        let away = cx.list_away(|cx| {
+            let mut took = false;
             for row in self.declared {
                 let label = format!("{}: {}", row.name, row.kind_label);
                 let selected = Some(row.id) == self.selected;
                 if cx.marked_row(row.problem.as_ref(), |cx| {
                     cx.selectable_row(&label, selected)
                 }) {
+                    took = true;
                     cx.intent(Intent::Select(variable_path(row.id)));
                 }
             }
+            took
         });
+        if away {
+            cx.intent(Intent::Deselect(MacroCenterKind::Variables.path()));
+        }
         cx.text("Runtime");
         if self.runtime.is_empty() {
             cx.text("No runtime variables");
@@ -926,12 +932,16 @@ impl View for MacroCenterView<'_> {
                 .collect(),
         });
         let outcome = cx.tree_view(rows, &self.selected_rows, &self.run, commands.as_ref());
-        match outcome.selected[..] {
-            [] => {}
-            // The selected one too: its form may stand behind the
-            // macro's settings (`shell.md`).
-            [row] => cx.intent(Intent::Select(row.path())),
-            _ => cx.intent(Intent::SelectRows(outcome.selected)),
+        if outcome.cleared {
+            cx.intent(Intent::SelectRows(Vec::new()));
+        } else {
+            match outcome.selected[..] {
+                [] => {}
+                // The selected one too: its form may stand behind the
+                // macro's settings (`shell.md`).
+                [row] => cx.intent(Intent::Select(row.path())),
+                _ => cx.intent(Intent::SelectRows(outcome.selected)),
+            }
         }
         if let Some(moved) = outcome.moved {
             cx.intent(Intent::MoveActions(moved));
