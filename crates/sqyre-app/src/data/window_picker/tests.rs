@@ -46,11 +46,11 @@ fn an_unbound_program_row_leads_with_the_window_glyph_and_no_folder() {
             sqyre_ports::test_support::window("Farm Game", "farm", "/games/farm"),
         ]));
     let harness = open_data_editor(app);
-    assert!(
-        harness.has_label("Pick window"),
-        "the leading icon is the window picker button"
+    assert_eq!(
+        harness.value_of_label("Pick window").as_deref(),
+        Some("(none)"),
+        "the value is the window picker's button and names no window"
     );
-    assert!(harness.has_label("(none)"), "the row names no window");
     let state = harness.state();
     assert_eq!(program_binding(state), (String::new(), String::new()));
     assert!(
@@ -84,6 +84,30 @@ fn running_program_leads_with_the_saved_process_icon_when_bound() {
         "the saved process icon is the leading icon while bound as saved"
     );
     assert!(harness.has_label("Pick window"));
+}
+
+/// The whole value opens the picker, and a name too long for it is cut short
+/// before Clear and the folder.
+#[test]
+fn the_running_programs_value_opens_the_window_picker() {
+    let title = "Farm Game ".repeat(30);
+    let (mut app, _dir) = fixture_app();
+    let _game = commit_bound_program(&mut app, "Game", "/games/farm", &title);
+    let mut harness = open_data_editor(app);
+    crate::test_support::use_middle(&mut harness);
+    let value = harness.label_rect("Pick window").expect("the value");
+    let clear = harness.label_rect("Clear").expect("the eraser");
+    let folder = harness.label_rect("/games/farm").expect("the folder");
+    assert!(value[2] <= clear[0] && clear[2] <= folder[0]);
+    assert!(
+        value[2] - value[0] > folder[2] - value[2],
+        "it has the room that the buttons leave"
+    );
+    harness.audit_shot("running-program");
+    let middle = [(value[0] + value[2]) / 2.0, (value[1] + value[3]) / 2.0];
+    harness.click_at(middle);
+    harness.run_steps(2);
+    assert!(harness.state().data.running.picker.is_some());
 }
 
 #[test]

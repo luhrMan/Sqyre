@@ -6,11 +6,11 @@ use crate::{
     IMAGE_SEARCH_BUILTIN_VARS,
 };
 
-/// The variables of `macro_`'s own that may name an item: those it declares
+/// The variables of `macro_`'s own that may name an item or a place: those it declares
 /// and those its actions write, but for the numbers they always write (a
 /// place found). What Sqyre sets while it runs is left out, but not a name
 /// of the macro's own that is spelled like one of those.
-pub fn item_variable_names(macro_: &Macro) -> KnownVariableNames {
+pub fn reference_variable_names(macro_: &Macro) -> KnownVariableNames {
     own_variable_names(macro_, |role| !role.is_number())
 }
 
@@ -120,10 +120,13 @@ mod tests {
     fn a_macros_own_names_leave_the_builtins_out() {
         let search = Action::new(ActionKind::blank(crate::ActionType::ImageSearch));
         let mut m = Macro::new(0, vec![]);
-        assert!(item_variable_names(&m).is_empty(), "nothing of its own");
+        assert!(
+            reference_variable_names(&m).is_empty(),
+            "nothing of its own"
+        );
         m.root = root_loop(vec![search]);
         let names = |m: &Macro| {
-            let own = item_variable_names(m);
+            let own = reference_variable_names(m);
             let mut names: Vec<_> = own.iter().map(|n| n.as_str().to_owned()).collect();
             names.sort();
             names

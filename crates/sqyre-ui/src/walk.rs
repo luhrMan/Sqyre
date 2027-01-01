@@ -11,9 +11,9 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use sqyre_domain::{
-    kind, Action, Bounded, CellSelection, ColorSource, CoordRef, Count, EntityKind, FieldKind,
-    FieldMut, FieldRef, FieldSpec, ItemRef, Key, KeyedRows, MonitorSlot, NameKey, NumberMut,
-    NumberRef, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
+    kind, Action, Bounded, CellSelection, ColorSource, CoordEntity, CoordRef, Count, EntityKind,
+    FieldKind, FieldMut, FieldRef, FieldSpec, ItemRef, Key, KeyedRows, MonitorSlot, NameKey,
+    NumberMut, NumberRef, ProgramEntityKind, Rgb, RowList, ScalarValue, TagFilter, TagName, Visit,
 };
 use sqyre_ports::Monitor;
 use sqyre_theme::Size;
@@ -101,10 +101,7 @@ impl ShowCx<'_> {
         value: &mut Vec<ItemRef>,
     ) -> bool {
         // Its answers are items.
-        let offers = widgets::Several {
-            items: options,
-            variables: &[],
-        };
+        let offers = options.into();
         let picked = item_picker(self, (label, true), offers, None, value);
         picked | held_items(self, groups, value)
     }
@@ -562,7 +559,7 @@ fn least_pair(
         FieldRef::FixedColor(_) => pair_width(ui, set_toggle + text, 1),
         FieldRef::Color(_) | FieldRef::HexColor(_) => pair_width(ui, text, 1),
         FieldRef::Key(_) | FieldRef::OptionalKey(_) => {
-            let names = Key::ALL.iter().map(|key| key.as_str());
+            let names = key_options().iter().map(|key| key.label.as_str());
             pair_width(ui, choice_width(ui, names), 0) + mark
         }
         FieldRef::Monitor(_) => {
@@ -573,7 +570,8 @@ fn least_pair(
             let labels = value.choices().iter().map(|choice| choice.label);
             pair_width(ui, choice_width(ui, labels), 0) + mark
         }
-        FieldRef::Point(_) | FieldRef::Area(_) | FieldRef::Ref(..) => row(1),
+        // The button of its cells.
+        FieldRef::Area(_) => row(1),
         FieldRef::OneOf(value) => {
             let (spec, field) = value.chosen();
             least_pair(ui, spec, &field, problem)
@@ -581,6 +579,8 @@ fn least_pair(
         FieldRef::Toggle(_) => pair_width(ui, toggle, 0),
         FieldRef::Text(_)
         | FieldRef::Name(_)
+        | FieldRef::Point(_)
+        | FieldRef::Ref(..)
         | FieldRef::Output(..)
         | FieldRef::Value(_)
         | FieldRef::ItemRefs(_)
@@ -1093,12 +1093,12 @@ fn cells_button(cx: &mut ShowCx<'_>, value: &mut CoordRef<kind::SearchArea>) -> 
         return None;
     };
     let chosen = target.cells.is_some();
-    let program = area_program(value)?;
+    let program = target.area.program.key().clone();
     let path = cx.path().clone();
     let (ui, mut rest) = cx.split();
-    let saved = rest.cx.program_icon(&program).filter(|_| !chosen);
+    let saved = (!chosen).then(|| program_icon(ui, &mut rest, &program));
     let icon = saved
-        .and_then(|bytes| rest.textures.saved_icon(ui.ctx(), &bytes))
+        .flatten()
         .map_or_else(|| glyph::SQUARES_FOUR.into(), widgets::RowIcon::Texture);
     let color = if chosen {
         crate::shell::to_egui_color(rest.theme.palette().accent)
@@ -1173,32 +1173,19 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
             changed
         }
         FieldMut::Ref(mut value, kind) => {
-            // Its picker hangs from the row's picker button; the text
-            // itself stays editable here. Editor and picker are one
-            // bordered pair (`layout.md`).
-            let mut text = value.as_str().to_string();
-            // A program reference leads its editor with that
-            // program's saved icon when it has one (`fields.md`).
-            let program = (kind == EntityKind::Program)
-                .then(|| NameKey::of(text.trim()))
-                .filter(|key| !key.is_empty());
             let options = cx.ref_options(kind);
             let add = make_option(cx, kind, None);
             let made = take_made(cx);
             let (ui, mut rest) = cx.split();
-            if let Some(program) = &program {
-                paint_program_icon(ui, rest.textures, rest.cx, program);
-            }
-            let reserve = widgets::bare_icon_width(ui);
-            let response =
-                widgets::singleline_bounded_frameless_response(ui, spec.label, &mut text, reserve);
-            rest.field_control(ui, &response);
-            let changed = response.changed();
-            let picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options, add);
+            let current = value.as_str();
+            let offered = widgets::Offered::or_unset(&*options);
+            let label = spec.label;
+            let picked =
+                widgets::picker_frameless(ui, &mut rest, label, current, offered, add, 0.0);
             let picked = picked.or(made);
-            let changed = changed || picked.is_some();
-            if changed {
-                value.set(picked.unwrap_or(text));
+            let changed = picked.is_some();
+            if let Some(wire) = picked {
+                value.set(wire);
             }
             changed
         }
@@ -1244,20 +1231,11 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Monitor(value) => monitor_edit(cx, spec, value),
         FieldMut::Value(value) => scalar_text_edit(cx, spec, value, 0.0),
         FieldMut::NumberExpr(value) => number_expr_edit(cx, spec, value),
-        FieldMut::Point(value) => {
-            let program = point_program(value);
-            coord_edit(cx, spec, &value.to_wire(), program, |wire| {
-                *value = CoordRef::parse(wire);
-            })
-        }
+        FieldMut::Point(value) => coord_edit(cx, spec.label, value, true),
         FieldMut::Area(value) => {
             let cells = cells_button(cx, value);
             // That button has the program's icon.
-            let program = area_program(value).filter(|_| cells.is_none());
-            let edited = coord_edit(cx, spec, &value.to_wire(), program, |wire| {
-                *value = CoordRef::parse(wire);
-            });
-            edited || cells == Some(true)
+            coord_edit(cx, spec.label, value, cells.is_none()) || cells == Some(true)
         }
         FieldMut::Color(value) => {
             let mut text = value.to_wire();
@@ -1308,13 +1286,21 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
                 .collect();
             let (ui, mut rest) = cx.split();
             let label = value.label();
-            match widgets::picker_frameless(ui, &mut rest, spec.label, label, &options, None, 0.0) {
+            match widgets::picker_frameless(
+                ui,
+                &mut rest,
+                spec.label,
+                label,
+                options.as_slice(),
+                None,
+                0.0,
+            ) {
                 Some(wire) => value.set_wire(&wire),
                 None => false,
             }
         }
         FieldMut::Key(value) => {
-            let wire = recorded_key(cx, spec, value.as_str(), key_options());
+            let wire = recorded_key(cx, spec, value.as_str(), key_options().into());
             let key = wire.and_then(|wire| Key::try_parse(&wire));
             if let Some(key) = key {
                 *value = key;
@@ -1323,7 +1309,8 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         }
         FieldMut::OptionalKey(value) => {
             let current = value.map_or("", |k| k.as_str());
-            let wire = recorded_key(cx, spec, current, &KEY_OPTIONS);
+            let offered = widgets::Offered::or_unset(key_options());
+            let wire = recorded_key(cx, spec, current, offered);
             if let Some(wire) = &wire {
                 *value = Key::try_parse(wire);
             }
@@ -1367,30 +1354,20 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
 /// `text` in one line, offering variables after a `{` and leaving
 /// `reserve` for what follows it.
 fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reserve: f32) -> bool {
-    let response = variable_text_response(cx, spec, text, reserve);
-    cx.field_control(&response);
-    response.changed()
-}
-
-/// [`variable_text`], for a caller that hangs a tooltip on it.
-fn variable_text_response(
-    cx: &mut ShowCx<'_>,
-    spec: &FieldSpec,
-    text: &mut String,
-    reserve: f32,
-) -> egui::Response {
     let names = cx.variable_names();
     let variables = widgets::Variables {
         names: &names,
         theme: cx.theme(),
     };
-    widgets::singleline_bounded_frameless_with_var_completion(
+    let response = widgets::singleline_bounded_frameless_with_var_completion(
         cx.ui(),
         spec.label,
         text,
         reserve,
         variables,
-    )
+    );
+    cx.field_control(&response);
+    response.changed()
 }
 
 /// What asks for the value of the field at `cx` to be taken from the screen.
@@ -1480,66 +1457,53 @@ fn recorded_key(
     cx: &mut ShowCx<'_>,
     spec: &FieldSpec,
     current: &str,
-    options: &[RefOption],
+    offered: widgets::Offered<'_>,
 ) -> Option<String> {
     let add = Some(record_option(cx, spec));
     let (ui, mut rest) = cx.split();
-    widgets::picker_frameless(ui, &mut rest, spec.label, current, options, add, 0.0)
+    widgets::picker_frameless(ui, &mut rest, spec.label, current, offered, add, 0.0)
 }
 
-fn coord_edit(
+/// The picker of a point or search area, which has the macro's variables too
+/// and whose `+` picks a new place on the screen. Its value is `led` by the
+/// icon of the program it is in. Returns whether one was picked.
+fn coord_edit<K: CoordEntity>(
     cx: &mut ShowCx<'_>,
-    spec: &'static FieldSpec,
-    current: &str,
-    program: Option<NameKey>,
-    mut set: impl FnMut(&str),
+    label: &str,
+    value: &mut CoordRef<K>,
+    led: bool,
 ) -> bool {
-    let mut text = current.to_string();
-    let entity = match spec.kind {
-        sqyre_domain::FieldKind::Coord(entity) => entity,
-        _ => {
-            let response =
-                widgets::singleline_bounded_frameless_response(cx.ui(), spec.label, &mut text, 0.0);
-            cx.field_control(&response);
-            let changed = response.changed();
-            if changed {
-                set(&text);
-            }
-            return changed;
-        }
+    let options = cx.ref_options(EntityKind::Of(K::ENTITY));
+    let variables = widgets::variable_options(&cx.reference_variable_names());
+    let pick = format!("Pick {label} on screen");
+    let add = widgets::AddOption::fixed(widgets::AddBy::New, pick, pick_on_screen(cx));
+    let text = value.to_wire();
+    let program = value.program().filter(|_| led);
+    let (ui, mut rest) = cx.split();
+    // With its cells, or not among the options.
+    let place = crate::PlaceRef::parse(K::ENTITY, &text);
+    let option = match &place {
+        Some(crate::PlaceRef::Area(CoordRef::Entity(target))) => Some(target.area.write()),
+        Some(crate::PlaceRef::Area(_) | crate::PlaceRef::Point(_) | crate::PlaceRef::Spot(_))
+        | None => None,
     };
-    let kind = sqyre_domain::EntityKind::Of(entity);
-    let options = cx.ref_options(kind);
-    let mut changed;
-    let picked;
-    {
-        let (ui, rest) = cx.split();
-        // A reference into a program leads its editor
-        // with that program's saved icon (`fields.md`).
-        if let Some(program) = &program {
-            paint_program_icon(ui, rest.textures, rest.cx, program);
-        }
-    }
-    let reserve = widgets::bare_icon_width(cx.ui());
-    let editor = variable_text_response(cx, spec, &mut text, reserve);
-    cx.field_control(&editor);
-    changed = editor.changed();
-    let label = format!("Pick {} on screen", spec.label);
-    let add = widgets::AddOption::fixed(widgets::AddBy::New, label, pick_on_screen(cx));
-    {
-        let (ui, mut rest) = cx.split();
-        // What the box names now, typed or not, is what it pictures.
-        if crate::layout::pointer_on(&editor) {
-            let place = crate::PlaceRef::parse(entity, &text);
-            widgets::place_tip::place_tip(ui, &mut rest, &editor, place.as_ref());
-        }
-        picked = widgets::picker_slot(ui, &mut rest, spec.label, &text, &options, Some(add));
-    }
+    let current = widgets::Value {
+        text: &text,
+        option,
+        lead: program
+            .and_then(|program| program_icon(ui, &mut rest, program.key()))
+            .map(widgets::icon_grid::ShownIcon::Texture),
+        place,
+        ..widgets::Value::default()
+    };
+    let offered = widgets::Offered::or_unset(widgets::Several {
+        items: &options,
+        variables: &variables,
+    });
+    let picked = widgets::picker_frameless(ui, &mut rest, label, current, offered, Some(add), 0.0);
+    let changed = picked.is_some();
     if let Some(wire) = picked {
-        set(&wire);
-        changed = true;
-    } else if changed {
-        set(&text);
+        *value = CoordRef::parse(&wire);
     }
     changed
 }
@@ -1604,7 +1568,7 @@ fn item_entry(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, value: &mut Vec<Ite
         ItemRef::Var(_) | ItemRef::Malformed(_) => None,
     });
     let add = make_option(cx, kind, held);
-    let variables = widgets::variable_options(&cx.item_variable_names());
+    let variables = widgets::variable_options(&cx.reference_variable_names());
     let offers = widgets::Several {
         items: &options,
         variables: &variables,
@@ -1826,7 +1790,7 @@ fn number_expr_switch(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut ScalarV
     let label = format!("Use a variable for {}", spec.label);
     let slot = (glyph::BRACKETS_CURLY, label.as_str(), label.as_str());
     let current = value.as_display();
-    let picked = widgets::picker_slot_of(ui, &mut rest, slot, &current, &options, None);
+    let picked = widgets::picker_slot(ui, &mut rest, slot, &current, &options);
     let Some(wire) = picked else {
         return false;
     };
@@ -1871,8 +1835,15 @@ fn monitor_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut MonitorSlot) 
         .map(|monitor| RefOption::new(named(monitor), monitor.slot.get().to_string()))
         .collect();
     let (ui, mut rest) = cx.split();
-    let picked =
-        widgets::picker_frameless(ui, &mut rest, spec.label, &current, &options, None, 0.0);
+    let picked = widgets::picker_frameless(
+        ui,
+        &mut rest,
+        spec.label,
+        current.as_str(),
+        options.as_slice(),
+        None,
+        0.0,
+    );
     let monitor = picked.and_then(|wire| {
         let mut slots = monitors.iter().map(|monitor| monitor.slot);
         slots.find(|slot| slot.get().to_string() == wire)
@@ -1883,54 +1854,24 @@ fn monitor_edit(cx: &mut ShowCx<'_>, spec: &FieldSpec, value: &mut MonitorSlot) 
     }
 }
 
-/// What a key that may be left out is chosen from: none, then every key.
-static KEY_OPTIONS: LazyLock<Vec<RefOption>> = LazyLock::new(|| {
-    let keys = Key::ALL.iter().map(|key| key.as_str());
-    std::iter::once(RefOption::new(sqyre_domain::EMPTY_NOT_SET, ""))
-        .chain(keys.map(|key| RefOption::new(key, key)))
-        .collect()
-});
-
 /// Every key.
 fn key_options() -> &'static [RefOption] {
-    &KEY_OPTIONS[1..]
+    static KEYS: LazyLock<Vec<RefOption>> = LazyLock::new(|| {
+        let keys = Key::ALL.iter().map(|key| key.as_str());
+        keys.map(|key| RefOption::new(key, key)).collect()
+    });
+    &KEYS
 }
 
-/// Paint `program`'s saved process icon at the one icon size,
-/// when the app derived one and it decodes (`fields.md`).
-fn paint_program_icon(
-    ui: &mut egui::Ui,
-    textures: &mut crate::widgets::texture::TextureStore,
-    cx: &crate::FrameCx,
+/// `program`'s saved process icon, when the app derived one and it decodes:
+/// what a field that names the program leads with (`fields.md`).
+fn program_icon(
+    ui: &egui::Ui,
+    rest: &mut crate::view::Rest<'_>,
     program: &NameKey,
-) {
-    if let Some(bytes) = cx.program_icon(program) {
-        paint_saved_icon(ui, textures, &bytes);
-    }
-}
-
-/// Paint a saved icon's bytes at the one icon size, when they
-/// decode.
-fn paint_saved_icon(
-    ui: &mut egui::Ui,
-    textures: &mut crate::widgets::texture::TextureStore,
-    bytes: &[u8],
-) {
-    if let Some(tex) = textures.saved_icon(ui.ctx(), bytes) {
-        widgets::icon::texture_icon(ui, tex);
-    }
-}
-
-/// The program a point reference reaches into, when it names an
-/// entity (a variable or malformed text names none).
-fn point_program(value: &CoordRef<kind::Point>) -> Option<NameKey> {
-    value.program().map(|program| program.key().clone())
-}
-
-/// The program an area reference reaches into, when it names an
-/// entity.
-fn area_program(value: &CoordRef<kind::SearchArea>) -> Option<NameKey> {
-    value.program().map(|program| program.key().clone())
+) -> Option<egui::TextureId> {
+    let bytes = rest.cx.program_icon(program)?;
+    rest.textures.saved_icon(ui.ctx(), &bytes)
 }
 
 #[cfg(test)]

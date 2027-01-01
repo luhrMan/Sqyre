@@ -326,7 +326,7 @@ pub struct FrameCx {
     form_problems: Vec<Problem>,
     /// The selected macro's known variable spellings, for completion.
     variables: Vec<String>,
-    item_variables: Vec<String>,
+    reference_variables: Vec<String>,
     /// The items of the open form's items field, as they are grouped.
     target_groups: std::sync::Arc<[crate::TargetGroup]>,
     /// What new values start with, as the settings say.
@@ -400,7 +400,7 @@ impl FrameCx {
             cue: parking_lot::Mutex::new(None),
             form_problems: Vec::new(),
             variables: Vec::new(),
-            item_variables: Vec::new(),
+            reference_variables: Vec::new(),
             target_groups: std::sync::Arc::default(),
             new_values: NewValues::default(),
             making: Making::default(),
@@ -456,10 +456,10 @@ impl FrameCx {
 
     /// Set the selected macro's known variable spellings (the
     /// app's derived data, rebuilt at commit and selection), and those of
-    /// them that may name an item, `for_items`.
-    pub fn set_variable_names(&mut self, names: Vec<String>, for_items: Vec<String>) {
+    /// them that may name an item or a place, `for_references`.
+    pub fn set_variable_names(&mut self, names: Vec<String>, for_references: Vec<String>) {
         self.variables = names;
-        self.item_variables = for_items;
+        self.reference_variables = for_references;
     }
 
     /// Set the app's looks at monitors.
@@ -629,10 +629,10 @@ impl FrameCx {
         self.variables.clone()
     }
 
-    /// Those of [`Self::variable_names`] that may name an item: the macro's
-    /// own, but for numbers, for the Items picker (`fields.md`).
-    pub(crate) fn item_variable_names(&self) -> Vec<String> {
-        self.item_variables.clone()
+    /// Those of [`Self::variable_names`] that may name an item or a place: the
+    /// macro's own, but for numbers, for their pickers (`fields.md`).
+    pub(crate) fn reference_variable_names(&self) -> Vec<String> {
+        self.reference_variables.clone()
     }
 
     /// Whether the main window hides for an armed capture
@@ -1506,9 +1506,9 @@ impl<'a> ShowCx<'a> {
         self.cx.variable_names()
     }
 
-    /// Those of [`Self::variable_names`] that may name an item.
-    pub(crate) fn item_variable_names(&self) -> Vec<String> {
-        self.cx.item_variable_names()
+    /// Those of [`Self::variable_names`] that may name an item or a place.
+    pub(crate) fn reference_variable_names(&self) -> Vec<String> {
+        self.cx.reference_variable_names()
     }
 
     /// The selected macro's known variables, for chips (`fields.md`):
@@ -2434,15 +2434,14 @@ impl<'a> ShowCx<'a> {
     }
 
     /// The program form's running-program row
-    /// (`data-editor-forms.md`): one leading icon — the loaded
-    /// process icon when `icon` is given, otherwise the window
-    /// glyph — whose click opens the window picker as a Popup
-    /// surface from the row; beside it the eraser that clears the
-    /// binding, the bound name (the title, else the path, else
-    /// "(none)"), a problem mark for problems at `row_path`, and
-    /// the folder glyph shown only while a process path stands,
-    /// its tooltip and accessible name that path. While `picker`
-    /// is given, its Popup hangs from the leading icon: the
+    /// (`data-editor-forms.md`): a pair whose value, the bound name
+    /// (the title, else the path, else "(none)") led by the loaded
+    /// process icon when `icon` is given, otherwise the window glyph,
+    /// opens the window picker as a Popup surface. After it stand the
+    /// eraser that clears the binding and the folder glyph shown only
+    /// while a process path stands, its tooltip and accessible name
+    /// that path, then a problem mark for problems at `row_path`.
+    /// While `picker` is given, its Popup hangs from the value: the
     /// search takes focus when it appears, Esc closes it, and a
     /// row click picks that window and closes it. The caller
     /// turns the outcome into intents.
@@ -2467,15 +2466,23 @@ impl<'a> ShowCx<'a> {
         let (ui, rest) = self.split();
         let tex = icon.and_then(|icon| rest.textures.icon(ui.ctx(), icon));
         let mut outcome = RunningProgramOutcome::default();
-        let anchor = crate::layout::centred_row(ui, |ui| {
-            let icon = match tex {
-                Some(tex) => widgets::RowIcon::Texture(tex),
-                None => glyph::APP_WINDOW.into(),
-            };
-            let anchor = widgets::icon_response(ui, icon, "Pick window");
-            if anchor.clicked() {
-                outcome.pick_clicked = true;
-            }
+        let value = widgets::Value {
+            text: &name,
+            lead: Some(tex.map_or(
+                widgets::icon_grid::ShownIcon::ProgramsGlyph,
+                widgets::icon_grid::ShownIcon::Texture,
+            )),
+            ..widgets::Value::default()
+        };
+        let contents = |ui: &mut egui::Ui| {
+            let room = widgets::elide::room_before(ui, 1 + usize::from(!path.is_empty()));
+            let (anchor, cut) =
+                widgets::picker_button(ui, "Pick window", &value, false, room..=room);
+            outcome.pick_clicked = anchor.clicked();
+            let help = "Process and window title that must own focus for this \
+                        program's overlay buttons to show.";
+            let whole = cut.then(|| format!("{name}\n\n"));
+            crate::surface::tip(ui, &anchor, whole.unwrap_or_default() + help);
             // Clear sits next to the picker it empties.
             let has_binding = !path.is_empty() || !title.is_empty();
             if widgets::icon_button_kind(
@@ -2489,18 +2496,6 @@ impl<'a> ShowCx<'a> {
             ) {
                 outcome.clear_clicked = true;
             }
-            let mark = widgets::problem_mark::problem_mark_width(ui, problem.as_ref());
-            let room = widgets::elide::room_before(ui, usize::from(!path.is_empty())) - mark;
-            let mono = egui::TextStyle::Monospace;
-            let (shown, cut) =
-                widgets::elide::elided_label(ui, &name, mono, room, egui::Label::new);
-            let help = "Process and window title that must own focus for this \
-                        program's overlay buttons to show.";
-            let whole = cut.then(|| format!("{name}\n\n"));
-            crate::surface::tip(ui, &shown, whole.unwrap_or_default() + help);
-            if let Some(problem) = &problem {
-                widgets::problem_mark::problem_mark(ui, rest.theme, problem, rest.intents);
-            }
             if !path.is_empty() {
                 let icon = glyph::FOLDER.into();
                 let folder = widgets::icon_response(ui, icon, path);
@@ -2509,6 +2504,11 @@ impl<'a> ShowCx<'a> {
                 }
             }
             anchor
+        };
+        let width = ui.available_width();
+        let (theme, mark) = (rest.theme, problem.as_ref());
+        let anchor = widgets::form_pair_frame(ui, theme, width, mark, rest.intents, |ui| {
+            crate::layout::centred_row(ui, contents)
         });
         if let Some(picker) = picker {
             // Esc closes the picker (taken here, before the popup

@@ -47,9 +47,9 @@ pub(crate) use button::{
 pub(crate) use checkbox::{checkbox, checkbox_response};
 pub(crate) use color::color_slot;
 pub(crate) use combo::{
-    filter_tag_start, grid_picker, keep_width, name_completion_menu, picker, picker_frameless,
-    picker_slot, picker_slot_of, searched_rows, variable_options, AddBy, AddOption, Asked,
-    Searched, Several,
+    filter_tag_start, grid_picker, keep_width, name_completion_menu, picker, picker_button,
+    picker_frameless, picker_slot, searched_rows, variable_options, AddBy, AddOption, Asked,
+    Offered, Searched, Several, Value,
 };
 pub(crate) use multiline::{multiline, multiline_view, multiline_with_at_completion};
 pub(crate) use num_entry::{number, number_reserving, number_width, optional};

@@ -1,8 +1,8 @@
 //! Tests of the Data Editor lists: program and entity rows, and what is selected.
 
 use sqyre_domain::{
-    kind, ActionKind, EntityKind, EntityName, Item, ItemRef, NameKey, ProgramEntityKind, TagFilter,
-    TagName,
+    kind, ActionKind, CoordRef, EntityKind, EntityName, Item, ItemRef, NameKey, ProgramEntityKind,
+    TagFilter, TagName,
 };
 use sqyre_persist::{DataDir, InProgram, Op, Retained};
 use sqyre_ui::{App, Intent, Path, Segment};
@@ -48,8 +48,9 @@ fn data_editor_new_program_and_tabs_render() {
         harness.has_label("Pick window"),
         "the running-program row leads the program form"
     );
-    assert!(
-        harness.has_label("(none)"),
+    assert_eq!(
+        harness.value_of_label("Pick window").as_deref(),
+        Some("(none)"),
         "an unbound program names no running window"
     );
     harness.click_label("New programs");
@@ -179,6 +180,72 @@ fn the_items_picker_offers_the_known_variables() {
         assert_eq!(wires, held);
         assert!(harness.has_label("Search Items"), "the picker stays");
     }
+}
+
+/// A place is picked from its whole value, its picker having the macro's
+/// variables below the places and "Not set" to empty it; a name that is
+/// not there shows until another is picked (`fields.md`).
+#[test]
+fn a_place_is_picked_from_its_whole_value() {
+    let (mut app, _dir, macro_id, action_id) = app_with_macro();
+    crate::test_support::commit_variable(&mut app, macro_id, "spot");
+    app.apply(vec![Intent::Select(Path::action(action_id))]);
+    app.sync_forms();
+    edit_action(&mut app, |action| {
+        let ActionKind::ImageSearch(search) = &mut action.kind else {
+            panic!("expected Image Search");
+        };
+        search.detection.search_area = CoordRef::parse("Game~Gone");
+    });
+    app.sync_fields();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
+    assert!(harness.draws_text("Game~Gone"), "what is not there shows");
+    let area = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let ActionKind::ImageSearch(search) = &form_action(harness.state()).kind else {
+            panic!("expected Image Search");
+        };
+        search.detection.search_area.to_wire()
+    };
+    for (pick, wire) in [
+        ("{spot}", "{spot}"),
+        (
+            "General~Monitor 1 Center Square",
+            "General~Monitor 1 Center Square",
+        ),
+        ("Not set", ""),
+    ] {
+        harness.open_picker("Search area");
+        assert!(harness.has_label("Variables"), "their own section");
+        assert!(!harness.has_label("{foundX}"), "a number names no place");
+        harness.audit_shot(&format!("picker-place-{pick}"));
+        harness.click_label(pick);
+        harness.run_steps(3);
+        assert_eq!(area(&harness), wire);
+        assert!(!harness.has_label("Variables"), "{pick}: it closed");
+        let shown = if wire.is_empty() { "Not set" } else { wire };
+        // Cut short where it does not fit.
+        let value = |drawn: &str| {
+            let start = drawn.trim_end_matches('\u{2026}');
+            !start.is_empty() && shown.starts_with(start)
+        };
+        assert!(harness.draws_text_where(value), "{pick}: the value");
+    }
+
+    // With cells chosen it still opens on their search area.
+    edit_action(harness.state_mut(), |action| {
+        let ActionKind::ImageSearch(search) = &mut action.kind else {
+            panic!("expected Image Search");
+        };
+        search.detection.search_area = CoordRef::parse("General~Monitor 1@1,1-1,1");
+    });
+    harness.state_mut().sync_fields();
+    harness.run_steps(2);
+    harness.open_picker("Search area");
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(3);
+    assert_eq!(area(&harness), "General~Monitor 1");
 }
 
 /// What Sqyre sets while a macro runs is not in an items field's picker;

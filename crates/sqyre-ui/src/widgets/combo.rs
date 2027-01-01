@@ -5,7 +5,8 @@
 //! under an entry box.
 
 use std::cell::Cell;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
+use std::sync::LazyLock;
 
 use egui::text_selection::text_cursor_state::is_word_char;
 use sqyre_domain::{NameKey, OwnSort};
@@ -16,7 +17,7 @@ use super::icon_grid;
 use super::temp::{set_temp_state, temp_state};
 use crate::surface;
 use crate::view::{RefOption, Rest};
-use crate::Intent;
+use crate::{Intent, PlaceRef};
 
 /// What a searchable popup keeps while it is open.
 #[derive(Clone, Default)]
@@ -310,9 +311,13 @@ fn stepped_option(
 
 /// The options whose label matches `query` as every list filter matches,
 /// in the order of `sort`.
-fn matching<'o>(options: &'o [RefOption], query: &str, sort: OwnSort) -> Vec<&'o RefOption> {
-    let options = options.iter();
+fn matching<'o>(
+    options: impl IntoIterator<Item = &'o RefOption>,
+    query: &str,
+    sort: OwnSort,
+) -> Vec<&'o RefOption> {
     let mut found: Vec<&RefOption> = options
+        .into_iter()
         .filter(|option| crate::name_matches(query, &option.label))
         .collect();
     sort.sort(&mut found, |option| &option.label);
@@ -340,11 +345,6 @@ fn option_shown(ui: &egui::Ui, rest: &mut Rest<'_>, option: &RefOption) -> icon_
         option.saved_icon.as_deref(),
         option.program,
     )
-}
-
-/// Paint `option`'s icon into `rect`.
-fn paint_option_icon(ui: &egui::Ui, rest: &mut Rest<'_>, option: &RefOption, rect: egui::Rect) {
-    icon_grid::paint_shown_icon(ui, option_shown(ui, rest, option), rect);
 }
 
 /// One option of a picker as a row: led by its saved icon, when it has one
@@ -376,18 +376,26 @@ pub(crate) fn keep_width(ui: &mut egui::Ui, width: f32) {
     ui.set_width(width.min(ui.available_width()));
 }
 
-/// `found` as a grid of icon cells, those `selected` lit, the highlight
-/// marked. The index of the one clicked.
-fn option_grid_found<'o>(
+/// The `items` a picker found as a grid of icon cells, those `selected` lit,
+/// the first being option `first` of the search. The index of the one
+/// clicked.
+fn item_cells(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
-    theme: &Theme,
-    found: impl Iterator<Item = &'o RefOption>,
-    selected: impl Fn(&RefOption) -> bool,
+    items: &[Found<'_>],
+    first: usize,
     highlight: Highlight,
+    selected: impl Fn(&RefOption) -> bool,
 ) -> Option<usize> {
-    let mark = |ui: &egui::Ui, index, cell: &egui::Response| highlight.mark(ui, index, cell);
-    icon_grid::option_grid(ui, rest.textures, theme, found, selected, mark)
+    if items.is_empty() {
+        return None;
+    }
+    let mark = |ui: &egui::Ui, index, cell: &egui::Response| {
+        highlight.mark(ui, first + index, cell);
+    };
+    let cells = items.iter().map(|(_, option)| *option);
+    let clicked = icon_grid::option_grid(ui, rest.textures, rest.theme, cells, selected, mark);
+    clicked.map(|index| first + index)
 }
 
 /// What a picker's button asks for and its hover tip, or why it cannot.
@@ -435,8 +443,8 @@ impl AddOption<'_> {
     }
 }
 
-/// The popup of a picker hanging from its button `anchor`: `options` as
-/// searchable rows, the one `current` stands for marked. A pick closes it
+/// The popup of a picker hanging from its button `anchor`: what is `offered`
+/// as searchable rows, the one `current` stands for marked. A pick closes it
 /// and returns its wire text.
 fn picker_popup(
     ui: &mut egui::Ui,
@@ -444,7 +452,7 @@ fn picker_popup(
     anchor: &egui::Response,
     label: &str,
     current: &str,
-    options: &[RefOption],
+    offered: Offered<'_>,
     add: Option<AddOption<'_>>,
 ) -> Option<String> {
     let id = ui.make_persistent_id(("sqyre-picker", label));
@@ -460,22 +468,34 @@ fn picker_popup(
             add: add.as_ref().map(|add| (add, &asked)),
         };
         let theme = rest.theme;
-        let find = |query: &str, sort| matching(options, query, sort);
-        let is_chosen = |option: &&RefOption| is_current(option, current);
-        let option = if icon_options(options) {
+        // A grid of icons for what shows as its icon, else rows.
+        let as_icons = icon_options(offered.of.items);
+        let mut columns = 1;
+        if as_icons {
             keep_width(ui, ui.spacing().tooltip_width);
-            let columns = icon_grid::cell_columns(ui);
-            let show = |ui: &mut egui::Ui, found: &[&RefOption], highlight: Highlight| {
-                let selected = |option: &RefOption| is_current(option, current);
-                option_grid_found(ui, rest, theme, found.iter().copied(), selected, highlight)
+            columns = icon_grid::cell_columns(ui);
+        }
+        let find = |query: &str, sort| offered.found(query, sort);
+        let marked = |option: &RefOption| is_current(option, current);
+        let show = |ui: &mut egui::Ui, found: &[Found<'_>], highlight: Highlight| {
+            let [unset, items, variables] = split_found(found);
+            let mut row = |ui: &mut egui::Ui, (_, option): &Found<'_>| {
+                option_row(ui, rest, option, marked(option))
             };
-            searched(ui, theme, &of, find, is_chosen, |_| ((), columns), show)
-        } else {
-            searched_rows(ui, theme, &of, find, is_chosen, |ui, option, current| {
-                option_row(ui, rest, option, current)
-            })
+            let mut clicked = option_rows(ui, unset, 0, highlight, &mut row);
+            let first = unset.len();
+            clicked = clicked.or(if as_icons {
+                item_cells(ui, rest, items, first, highlight, marked)
+            } else {
+                option_rows(ui, items, first, highlight, row)
+            });
+            let first = first + items.len();
+            clicked.or(variable_rows(ui, rest, variables, first, highlight, marked))
         };
-        if let Some(option) = option {
+        let starts = |(_, option): &Found<'_>| marked(option);
+        let section = |(kind, _): &Found<'_>| section_of(*kind, columns);
+        let option = searched(ui, theme, &of, find, starts, section, show);
+        if let Some((_, option)) = option {
             picked = Some(option.wire.clone());
         }
         asks = asked.take();
@@ -487,36 +507,68 @@ fn picker_popup(
     picked
 }
 
-/// The picker as a bare trailing icon slot beside a text editor:
-/// a magnifier button (named `label`, with the field's tooltip) opening the
-/// options — the value itself, `current`, stays in the editor.
+/// A picker as a bare icon button that shows `glyph`, named `label` with
+/// `tip`, after an editor that holds the value, `current`.
 pub(crate) fn picker_slot(
-    ui: &mut egui::Ui,
-    rest: &mut Rest<'_>,
-    label: &str,
-    current: &str,
-    options: &[RefOption],
-    add: Option<AddOption<'_>>,
-) -> Option<String> {
-    let tip = rest.tip.clone();
-    let tip = tip.as_deref().unwrap_or(label);
-    let glass = super::icon::glyph::MAGNIFYING_GLASS;
-    picker_slot_of(ui, rest, (glass, label, tip), current, options, add)
-}
-
-/// [`picker_slot`] whose button shows `glyph`, named `label` with `tip`.
-pub(crate) fn picker_slot_of(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     (glyph, label, tip): (&'static str, &str, &str),
     current: &str,
     options: &[RefOption],
-    add: Option<AddOption<'_>>,
 ) -> Option<String> {
     let icon = super::icon::ActionIconSpec::Glyph(glyph);
     let kind = super::ButtonKind::Neutral;
     let anchor = super::icon_button_tipped(ui, &icon, label, kind, rest.theme, true, tip);
-    picker_popup(ui, rest, &anchor, label, current, options, add)
+    picker_popup(ui, rest, &anchor, label, current, options.into(), None)
+}
+
+/// The value a picker's button shows.
+#[derive(Default)]
+pub(crate) struct Value<'a> {
+    pub(crate) text: &'a str,
+    /// The wire text of the option it is, where that is not `text`: of a
+    /// search area's cells, the area.
+    pub(crate) option: Option<String>,
+    /// The icon of what it names, in the button too.
+    pub(crate) lead: Option<icon_grid::ShownIcon>,
+    /// Only that icon shows, and `text` is its name.
+    pub(crate) icon_only: bool,
+    /// The place it names, for the tooltip, where the picked option's own
+    /// does not say it all.
+    pub(crate) place: Option<PlaceRef>,
+}
+
+impl<'a> From<&'a str> for Value<'a> {
+    fn from(text: &'a str) -> Self {
+        Self {
+            text,
+            ..Self::default()
+        }
+    }
+}
+
+impl Value<'_> {
+    /// The wire text of the option it is.
+    fn wire(&self) -> &str {
+        self.option.as_deref().unwrap_or(self.text)
+    }
+
+    /// The one of `options` it is, unless it is none or not among them.
+    fn chosen<'o>(&self, options: &'o [RefOption]) -> Option<&'o RefOption> {
+        let wire = self.wire();
+        let mut options = options.iter().filter(|_| !wire.is_empty());
+        options.find(|option| is_current(option, wire))
+    }
+
+    /// Itself, as its icon alone when it is one of `options` that shows so
+    /// (`lists.md`).
+    fn shown_among(mut self, ui: &egui::Ui, rest: &mut Rest<'_>, options: &[RefOption]) -> Self {
+        if let Some(option) = self.chosen(options).filter(|option| option.icon_only) {
+            self.lead = Some(option_shown(ui, rest, option));
+            self.icon_only = true;
+        }
+        self
+    }
 }
 
 /// A picker entry: a button naming the current choice, by its label or its
@@ -531,37 +583,153 @@ pub(crate) fn picker(
     add: Option<AddOption<'_>>,
     width: f32,
 ) -> Option<String> {
-    let button = picker_button(ui, rest, label, current, options, true, width);
+    let current = Value::from(current).shown_among(ui, rest, options);
+    let (button, _) = picker_button(ui, label, &current, true, width..=f32::INFINITY);
     rest.field_control(ui, &button);
-    picker_of(ui, rest, &button, (label, current), options, add)
+    picker_of(ui, rest, &button, (label, current), options.into(), add)
 }
 
 /// [`picker`] frameless, for a picker inside a bordered pair
 /// (a field's own, or the panic key's): the pair's frame
 /// owns the stroke, so the button paints none of its own. It fills the
-/// pair but for the `reserve` for what follows it.
-pub(crate) fn picker_frameless(
+/// pair but for the `reserve` for what follows it, and cuts a longer value
+/// short.
+pub(crate) fn picker_frameless<'a>(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     label: &str,
-    current: &str,
-    options: &[RefOption],
+    current: impl Into<Value<'a>>,
+    offered: impl Into<Offered<'a>>,
     add: Option<AddOption<'_>>,
     reserve: f32,
 ) -> Option<String> {
     let room = ui.available_width() - reserve;
-    let button = picker_button(ui, rest, label, current, options, false, room);
+    let offered = offered.into();
+    let current = current.into().shown_among(ui, rest, offered.of.items);
+    let (button, cut) = picker_button(ui, label, &current, false, room..=room);
+    if cut {
+        surface::tip(ui, &button, current.text);
+    }
     rest.field_control(ui, &button);
-    picker_of(ui, rest, &button, (label, current), options, add)
+    picker_of(ui, rest, &button, (label, current), offered, add)
 }
 
-/// What a [`grid_picker`] offers.
+/// The options of a picker that may have variables too: a [`grid_picker`]'s,
+/// or those of an [`Offered`].
 #[derive(Clone, Copy)]
 pub(crate) struct Several<'o> {
-    /// Cells of an icon grid.
+    /// Cells of a grid picker's icon grid, or else rows.
     pub(crate) items: &'o [RefOption],
-    /// Rows in a section of their own under it, when there are any.
+    /// Rows in a section of their own under them, when there are any.
     pub(crate) variables: &'o [RefOption],
+}
+
+/// What a picker of one offers.
+#[derive(Clone, Copy)]
+pub(crate) struct Offered<'o> {
+    of: Several<'o>,
+    /// The row that empties the field, before the others.
+    unset: Option<&'o RefOption>,
+}
+
+impl<'o> From<&'o [RefOption]> for Several<'o> {
+    fn from(items: &'o [RefOption]) -> Self {
+        let variables = &[];
+        Self { items, variables }
+    }
+}
+
+impl<'o> From<&'o [RefOption]> for Offered<'o> {
+    fn from(items: &'o [RefOption]) -> Self {
+        Self {
+            of: items.into(),
+            unset: None,
+        }
+    }
+}
+
+impl<'o> Offered<'o> {
+    /// `of`, or nothing: a field that may be left empty.
+    pub(crate) fn or_unset(of: impl Into<Several<'o>>) -> Self {
+        static UNSET: LazyLock<RefOption> =
+            LazyLock::new(|| RefOption::new(sqyre_domain::EMPTY_NOT_SET, ""));
+        Self {
+            of: of.into(),
+            unset: Some(&UNSET),
+        }
+    }
+}
+
+/// The section of a picker that an option found stands in, in their order.
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
+enum Kind {
+    Unset,
+    Item,
+    Variable,
+}
+
+type Found<'o> = (Kind, &'o RefOption);
+
+impl<'o> Several<'o> {
+    /// Those that match `query`, each section in the order of `sort`.
+    fn found(self, query: &str, sort: OwnSort) -> Vec<Found<'o>> {
+        let items = matching(self.items, query, sort).into_iter();
+        let variables = matching(self.variables, query, sort).into_iter();
+        items
+            .map(|option| (Kind::Item, option))
+            .chain(variables.map(|option| (Kind::Variable, option)))
+            .collect()
+    }
+}
+
+impl<'o> Offered<'o> {
+    /// [`Several::found`], after the row that empties the field. That one
+    /// shows while nothing is typed, or when it alone matches: Enter after
+    /// a letter or two never empties a field.
+    fn found(self, query: &str, sort: OwnSort) -> Vec<Found<'o>> {
+        let mut found = self.of.found(query, sort);
+        if query.trim().is_empty() || found.is_empty() {
+            let unset = matching(self.unset, query, sort).into_iter();
+            found.splice(0..0, unset.map(|option| (Kind::Unset, option)));
+        }
+        found
+    }
+}
+
+/// The section of `kind`, whose items stand `columns` to a row.
+fn section_of(kind: Kind, columns: usize) -> (Kind, usize) {
+    match kind {
+        Kind::Item => (kind, columns),
+        Kind::Unset | Kind::Variable => (kind, 1),
+    }
+}
+
+/// What was `found` by section: the row that empties the field, the items,
+/// then the variables.
+fn split_found<'f, 'o>(found: &'f [Found<'o>]) -> [&'f [Found<'o>]; 3] {
+    let (unset, rest) = found.split_at(found.partition_point(|(kind, _)| *kind < Kind::Item));
+    let (items, variables) = rest.split_at(rest.partition_point(|(kind, _)| *kind == Kind::Item));
+    [unset, items, variables]
+}
+
+/// The `variables` a picker found as rows under their heading, the first
+/// being option `first` of the search; nothing when there are none. Returns
+/// the index of the one clicked.
+fn variable_rows(
+    ui: &mut egui::Ui,
+    rest: &mut Rest<'_>,
+    variables: &[Found<'_>],
+    first: usize,
+    highlight: Highlight,
+    selected: impl Fn(&RefOption) -> bool,
+) -> Option<usize> {
+    if variables.is_empty() {
+        return None;
+    }
+    super::heading::section_heading(ui, rest.theme, "Variables", None, "", |_| {});
+    option_rows(ui, variables, first, highlight, |ui, (_, option)| {
+        option_row(ui, rest, option, selected(option))
+    })
 }
 
 /// [`picker`] of several: its options are an icon grid that stays open,
@@ -576,14 +744,8 @@ pub(crate) fn grid_picker<'o>(
     framed: bool,
     selected: impl Fn(&RefOption) -> bool,
 ) -> Option<&'o RefOption> {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Kind {
-        Item,
-        Variable,
-    }
-
     let room = ui.available_width();
-    let anchor = picker_button(ui, rest, label, "Pick\u{2026}", &[], framed, room);
+    let (anchor, _) = picker_button(ui, label, &"Pick\u{2026}".into(), framed, room..=room);
     rest.field_control(ui, &anchor);
     let id = ui.make_persistent_id(("sqyre-picker", label));
     let theme = rest.theme;
@@ -598,36 +760,15 @@ pub(crate) fn grid_picker<'o>(
             add: add.as_ref().map(|add| (add, &asked)),
         };
         let columns = icon_grid::cell_columns(ui);
-        let find = |query: &str, sort| {
-            let items = matching(options.items, query, sort);
-            let variables = matching(options.variables, query, sort).into_iter();
-            let mut found: Vec<_> = items
-                .into_iter()
-                .map(|option| (Kind::Item, option))
-                .collect();
-            found.extend(variables.map(|option| (Kind::Variable, option)));
-            found
-        };
-        let section = |(kind, _): &(Kind, &RefOption)| match kind {
-            Kind::Item => (Kind::Item, columns),
-            Kind::Variable => (Kind::Variable, 1),
-        };
-        let show = |ui: &mut egui::Ui, found: &[(Kind, &RefOption)], highlight: Highlight| {
-            let (items, variables) =
-                found.split_at(found.partition_point(|(kind, _)| *kind == Kind::Item));
-            let cells = items.iter().map(|(_, option)| *option);
-            let mut clicked = None;
-            if !items.is_empty() {
-                clicked = option_grid_found(ui, rest, theme, cells, &selected, highlight);
-            }
-            if !variables.is_empty() {
-                super::heading::section_heading(ui, theme, "Variables", None, "", |_| {});
-            }
+        let find = |query: &str, sort| options.found(query, sort);
+        let section = |(kind, _): &Found<'_>| section_of(*kind, columns);
+        let show = |ui: &mut egui::Ui, found: &[Found<'_>], highlight: Highlight| {
+            let [_, items, variables] = split_found(found);
+            let clicked = item_cells(ui, rest, items, 0, highlight, &selected);
             let first = items.len();
-            let row = option_rows(ui, variables, first, highlight, |ui, (_, option)| {
-                option_row(ui, rest, option, selected(option))
-            });
-            clicked.or(row)
+            clicked.or(variable_rows(
+                ui, rest, variables, first, highlight, &selected,
+            ))
         };
         let found = searched(ui, theme, &of, find, |_| false, section, show);
         picked = found.map(|(_, option)| option);
@@ -642,65 +783,70 @@ fn picker_of(
     ui: &mut egui::Ui,
     rest: &mut Rest<'_>,
     button: &egui::Response,
-    (label, current): (&str, &str),
-    options: &[RefOption],
+    (label, current): (&str, Value<'_>),
+    offered: Offered<'_>,
     add: Option<AddOption<'_>>,
 ) -> Option<String> {
-    let picked = picker_popup(ui, rest, button, label, current, options, add);
-    if let Some(option) = options.iter().find(|option| is_current(option, current)) {
-        super::place_tip::option_tip(ui, rest, button, option);
+    let wire = current.wire();
+    let picked = picker_popup(ui, rest, button, label, wire, offered, add);
+    if !super::place_tip::place_tip(ui, rest, button, current.place.as_ref()) {
+        if let Some(option) = current.chosen(offered.of.items) {
+            super::place_tip::option_tip(ui, rest, button, option);
+        }
     }
     picked
 }
 
-/// A picker's button, at least `width` wide, showing `current` from its
-/// left like a text box, or its icon when that option is icon-only.
+/// A picker's button, as wide as `widths` lets what it shows be, with
+/// `current` from its left like a text box, and whether that was cut short.
 #[expect(
     clippy::disallowed_methods,
     reason = "leaf controls are private to widgets/ (a permitted site)"
 )]
-fn picker_button(
+pub(crate) fn picker_button(
     ui: &mut egui::Ui,
-    rest: &mut Rest<'_>,
     label: &str,
-    current: &str,
-    options: &[RefOption],
+    current: &Value<'_>,
     framed: bool,
-    width: f32,
-) -> egui::Response {
-    let chosen = options.iter().find(|option| is_current(option, current));
-    if let Some(option) = chosen.filter(|option| option.icon_only && !current.is_empty()) {
-        let side = sqyre_theme::Size::Icon.points();
-        let response = ui.add(
-            egui::Button::new(egui::Atom::grow())
-                .gap(0.0)
-                .frame(framed)
-                .min_size(egui::vec2(width.max(side), side)),
-        );
-        let icon = egui::Rect::from_center_size(
-            egui::pos2(
-                response.rect.left() + ui.spacing().button_padding.x + side / 2.0,
-                response.rect.center().y,
-            ),
-            egui::Vec2::splat(side),
-        );
-        paint_option_icon(ui, rest, option, icon);
-        super::labeled(&response, egui::Role::ComboBox, true, label);
-        return response;
-    }
-    let shown = if current.is_empty() {
+    widths: RangeInclusive<f32>,
+) -> (egui::Response, bool) {
+    let whole = if current.text.is_empty() {
         sqyre_domain::EMPTY_NOT_SET
     } else {
-        current
+        current.text
     };
-    let response = ui.add(
-        egui::Button::new((shown, egui::Atom::grow()))
-            .gap(0.0)
-            .frame(framed)
-            .min_size(egui::vec2(width, 0.0)),
-    );
+    let spacing = ui.spacing();
+    let side = sqyre_theme::Size::Icon.points();
+    let square = egui::IdSalt::new("picker-lead");
+    let lead = current.lead.as_ref().map(|_| side + spacing.item_spacing.x);
+    let room = widths.end() - spacing.button_padding.x * 2.0 - lead.unwrap_or(0.0);
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let shown = super::elide::elided_shown(ui, whole, &font, room.max(0.0));
+    let cut = !current.icon_only && shown != whole;
+    let mut atoms = egui::Atoms::default();
+    if let Some(width) = lead {
+        atoms.push_right(egui::Atom::custom(square, egui::vec2(width, side)));
+    }
+    if !current.icon_only {
+        atoms.push_right(egui::RichText::new(shown));
+    }
+    atoms.push_right(egui::Atom::grow());
+    let button = egui::Button::new(atoms)
+        .gap(0.0)
+        .frame(framed)
+        .min_size(egui::vec2(*widths.start(), 0.0));
+    let laid = button.atom_ui(ui);
+    if let (Some(icon), Some(rect)) = (current.lead, laid.rect(square)) {
+        let rect = rect.with_max_x(rect.left() + side);
+        icon_grid::paint_shown_icon(ui, icon, rect);
+    }
+    let response = laid.response;
     super::labeled(&response, egui::Role::ComboBox, true, label);
-    response
+    // The name is the field's, so a screen reader hears the value after it.
+    ui.ctx().accesskit_node_builder(response.id, |node| {
+        node.set_value(whole);
+    });
+    (response, cut)
 }
 
 /// An unfinished `{…` token at the end of `value`: its `{` byte

@@ -25,7 +25,7 @@ fn a_places_picker_adds_one_from_the_screen_at_its_top_right() {
     harness.run_steps(2);
     let add = "Pick Search area on screen";
     assert!(!harness.has_label(add), "none beside the field");
-    harness.click_button_label("Search area");
+    harness.open_picker("Search area");
     harness.run_steps(3);
     harness.audit_shot("picker-add-place");
     let search = harness.text_box_rect("Search Search area");
@@ -51,7 +51,7 @@ fn screen_pick_area_writes_a_temporary_search_area() {
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
-    harness.click_button_label("Search area");
+    harness.open_picker("Search area");
     harness.run_steps(3);
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
@@ -147,7 +147,7 @@ fn screen_pick_point_writes_a_temporary_point() {
     harness.click_label("Mouse Move");
     harness.run_steps(2);
     crate::test_support::show_right(&mut harness);
-    harness.click_button_label("Point");
+    harness.open_picker("Point");
     harness.run_steps(3);
     harness.click_button_label("Pick Point on screen");
     harness.run_steps(2);
@@ -329,7 +329,7 @@ fn a_pick_for_a_form_in_a_closed_panel_changes_nothing() {
     let select = Intent::Select(Path::action(action_id));
     harness.state_mut().apply(vec![select]);
     harness.run_steps(2);
-    harness.click_button_label("Search area");
+    harness.open_picker("Search area");
     harness.run_steps(3);
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);
@@ -359,7 +359,7 @@ fn capture_polling_keeps_running_on_another_page() {
         .state_mut()
         .apply(vec![Intent::Select(Path::action(action_id))]);
     harness.run_steps(2);
-    harness.click_button_label("Search area");
+    harness.open_picker("Search area");
     harness.run_steps(3);
     harness.click_button_label("Pick Search area on screen");
     harness.run_steps(2);

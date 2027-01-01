@@ -2236,7 +2236,8 @@ pub(crate) mod tests {
                 })
                 .collect();
             let (ui, mut rest) = cx.split();
-            let slot = widgets::picker_slot(ui, &mut rest, "Slot", &self.slot, &options, None);
+            let look = (widgets::icon::glyph::BRACKETS_CURLY, "Slot", "Slot");
+            let slot = widgets::picker_slot(ui, &mut rest, look, &self.slot, &options);
             if let Some(wire) = slot {
                 self.slot = wire;
             }
@@ -2245,8 +2246,15 @@ pub(crate) mod tests {
             if let Some(wire) = framed {
                 self.framed = wire;
             }
-            let bare =
-                widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options, None, 0.0);
+            let bare = widgets::picker_frameless(
+                ui,
+                &mut rest,
+                "Bare",
+                self.bare.as_str(),
+                options.as_slice(),
+                None,
+                0.0,
+            );
             if let Some(wire) = bare {
                 self.bare = wire;
             }
@@ -2419,6 +2427,59 @@ pub(crate) mod tests {
         harness.run_steps(3);
         assert_eq!(harness.state().framed, "farm");
         assert!(!harness.has_label("Search Framed"), "a pick closes it");
+    }
+
+    /// A field that may be left empty, its options icons alone.
+    struct UnsetPickerRoot {
+        program: String,
+    }
+
+    impl View for UnsetPickerRoot {
+        fn show(&mut self, cx: &mut ShowCx<'_>) {
+            use crate::widgets;
+            let options = ["Quest", "Farm"].map(|name| {
+                let option = crate::RefOption::new(name, name);
+                option.with_icon_only().with_program()
+            });
+            let (ui, mut rest) = cx.split();
+            let offered = widgets::Offered::or_unset(&options[..]);
+            let current = self.program.as_str();
+            let picked =
+                widgets::picker_frameless(ui, &mut rest, "Program", current, offered, None, 0.0);
+            if let Some(wire) = picked {
+                self.program = wire;
+            }
+        }
+    }
+
+    /// "Not set" stands over the options and empties the field, but what is
+    /// typed never finds it beside another option (`fields.md`).
+    #[test]
+    fn not_set_empties_a_field_and_is_not_found_beside_an_option() {
+        let mut harness = Harness::new(TestApp::new(UnsetPickerRoot {
+            program: "Quest".into(),
+        }));
+        harness.run_steps(3);
+        assert!(
+            !harness.draws_text("Quest"),
+            "the closed button is its icon"
+        );
+        harness.open_picker("Program");
+        harness.audit_shot("picker-unset-icons");
+        let top = |harness: &Harness<_>, name: &str| harness.label_rect(name).expect("shown")[1];
+        assert!(top(&harness, "Not set") < top(&harness, "Farm"));
+        // In "Not set" too.
+        harness.type_into_label("Search Program", "st");
+        harness.run_steps(2);
+        assert!(harness.has_label("Quest") && !harness.has_label("Not set"));
+        harness.press_test_key(TestKey::Enter);
+        harness.run_steps(3);
+        assert_eq!(harness.state().program, "Quest");
+        harness.open_picker("Program");
+        harness.click_label("Not set");
+        harness.run_steps(3);
+        assert_eq!(harness.state().program, "");
+        assert!(harness.draws_text("Not set"));
     }
 
     struct ProgramPickerRoot {
@@ -6657,13 +6718,9 @@ pub(crate) mod tests {
             let fields = |cx: &mut ShowCx<'_>| {
                 cx.field_pair("Program", "Where it runs", |cx| {
                     let (ui, mut rest) = cx.split();
-                    let slot = widgets::bare_icon_width(ui) * 2.0;
-                    let mut text = "Game".to_string();
-                    let editor = widgets::singleline_bounded_frameless_response(
-                        ui, "Program", &mut text, slot,
-                    );
-                    rest.field_control(ui, &editor);
-                    widgets::picker_slot(ui, &mut rest, "Program", "Game", &[], None);
+                    let clear = widgets::bare_icon_width(ui);
+                    let none: &[crate::RefOption] = &[];
+                    widgets::picker_frameless(ui, &mut rest, "Program", "Game", none, None, clear);
                     cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Clear");
                 });
                 crate::walk::flag_edit(cx, "disabled", "Disabled", &mut self.on);
@@ -6684,7 +6741,7 @@ pub(crate) mod tests {
             let tip = "Program\n\nWhere it runs";
             let shown = |harness: &Harness<_>| label_node_count(harness, tip);
             assert_eq!(shown(&harness), 0, "before any hover");
-            for role in [Role::TextInput, Role::Button, Role::Label] {
+            for role in [Role::ComboBox, Role::Label] {
                 let nodes = harness.inner.query_all_by_role_and_label(role, "Program");
                 nodes.last().expect("it shows").hover();
                 harness.run();
