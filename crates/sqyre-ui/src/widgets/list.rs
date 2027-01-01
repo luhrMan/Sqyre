@@ -761,6 +761,8 @@ pub(crate) struct MenuItem<P = Command> {
     pub tip: String,
     pub icon: ActionIconSpec,
     pub kind: ButtonKind,
+    /// It switches something that is on, which its frame shows.
+    pub on: bool,
 }
 
 impl<P> MenuItem<P> {
@@ -781,6 +783,7 @@ impl<P> MenuItem<P> {
             tip: tip.to_string(),
             icon: ActionIconSpec::Glyph(icon),
             kind,
+            on: false,
         }
     }
 
@@ -813,6 +816,41 @@ pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
         Some(MenuItem::new(Ok(command), label, icon, kind))
     }
     kind.ops().iter().filter_map(|&op| item(op)).collect()
+}
+
+/// The lines of a macro's row menu (`lists.md`): what is done to it in
+/// place side by side, then the kind's other entries, each on its own.
+fn macro_menu_lines(menu: &GroupedMenu) -> Vec<Vec<MenuItem>> {
+    let (renames, others): (Vec<_>, Vec<_>) = row_menu_items(EntityKind::Macro)
+        .into_iter()
+        .partition(|item| item.command == Some(Command::Rename));
+    let switch = |pick, label, icon, on| MenuItem {
+        on,
+        ..MenuItem::new(pick, label, icon, ButtonKind::Neutral)
+    };
+    let favorite = if menu.favorite {
+        "Unfavorite"
+    } else {
+        "Favorite"
+    };
+    let (hotkey, pick) = match menu.hotkey {
+        HotkeyMark::None => ("Disable hotkey", Err("This macro has no hotkey")),
+        HotkeyMark::On => ("Disable hotkey", Ok(Command::ToggleHotkey)),
+        HotkeyMark::Off => ("Enable hotkey", Ok(Command::ToggleHotkey)),
+    };
+    let hotkey_on = menu.hotkey == HotkeyMark::On;
+    let mut in_place = renames;
+    in_place.extend([
+        switch(
+            Ok(Command::ToggleFavorite),
+            favorite,
+            glyph::STAR,
+            menu.favorite,
+        ),
+        switch(pick, hotkey, glyph::COMMAND, hotkey_on),
+    ]);
+    let others = others.into_iter().map(|item| vec![item]);
+    std::iter::once(in_place).chain(others).collect()
 }
 
 /// Whether a row's menu opens now, and where: on a `secondary`
@@ -863,7 +901,14 @@ pub(crate) fn with_row_menu(
     items: &[MenuItem],
 ) -> RowOutcome {
     let id = ui.make_persistent_id(path);
-    let picked = row_menu(ui, theme, id, response, response.has_focus(), items);
+    let picked = row_menu(
+        ui,
+        theme,
+        id,
+        response,
+        response.has_focus(),
+        items.chunks(1),
+    );
     RowOutcome::of(
         response,
         picked.or_else(|| rename_on_double_click(response, items)),
@@ -879,17 +924,18 @@ fn rename_on_double_click(response: &egui::Response, items: &[MenuItem]) -> Opti
 }
 
 /// The menu of `row`, its state under `id`, opened as [`row_menu_open`]
-/// says: what was picked, if anything.
+/// says, its `lines` as [`menu_pick`] shows them: what was picked, if
+/// anything.
 pub(crate) fn row_menu<P: Copy>(
     ui: &mut egui::Ui,
     theme: &Theme,
     id: egui::Id,
     row: &egui::Response,
     keyed_focus: bool,
-    items: &[MenuItem<P>],
+    lines: impl IntoIterator<Item = impl AsRef<[MenuItem<P>]>>,
 ) -> Option<P> {
     let (open_now, anchor) = row_menu_open(ui, row.rect, row.secondary_clicked(), keyed_focus);
-    menu_pick(ui, theme, id, anchor, open_now, items.chunks(1))
+    menu_pick(ui, theme, id, anchor, open_now, lines)
 }
 
 /// The row menu itself, anchored and opened as [`row_menu_open`]
@@ -913,9 +959,19 @@ pub(crate) fn menu_pick<P: Copy>(
             };
             let enabled = item.command.is_some();
             let MenuItem {
-                icon, label, kind, ..
+                icon,
+                label,
+                kind,
+                on,
+                ..
             } = item;
-            if super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip).clicked() {
+            let response = if *on {
+                let color = kind.color(ui, theme);
+                super::toggle_response(ui, super::RowIcon::Spec(icon.clone()), label, color, true)
+            } else {
+                super::icon_button_tipped(ui, icon, label, *kind, theme, enabled, tip)
+            };
+            if response.clicked() {
                 picked = item.command;
                 surface::close_popups(ui.ctx());
             }
@@ -981,12 +1037,23 @@ impl GroupSwitch {
     }
 }
 
-/// A grouped leaf's row-menu target: its path (a pick runs there)
-/// and its kind (the menu its ops allow).
+/// A macro's row-menu target: its path (a pick runs there), and what the
+/// menu's switches stand at.
 #[derive(Clone, Debug)]
 pub struct GroupedMenu {
     pub path: Path,
-    pub kind: EntityKind,
+    pub favorite: bool,
+    pub hotkey: HotkeyMark,
+}
+
+/// Whether a macro's hotkey starts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HotkeyMark {
+    /// It has no hotkey.
+    None,
+    On,
+    /// It has one that is turned off.
+    Off,
 }
 
 /// What one grouped-list frame produced: the leaf clicked,
@@ -1207,10 +1274,10 @@ impl<Id: Clone + PartialEq> GroupedRows<'_, Id> {
         }
         if let Some(menu) = &row.menu {
             let keyed_focus = response.has_focus() || tree_focused;
-            let items = row_menu_items(menu.kind);
+            let lines = macro_menu_lines(menu);
             let id = ui.make_persistent_id(&menu.path);
-            let picked = row_menu(ui, self.theme, id, &response, keyed_focus, &items);
-            if let Some(command) = picked.or_else(|| rename_on_double_click(&response, &items)) {
+            let picked = row_menu(ui, self.theme, id, &response, keyed_focus, &lines);
+            if let Some(command) = picked.or_else(|| rename_on_double_click(&response, &lines[0])) {
                 *self.menu_pick.borrow_mut() = Some((menu.path.clone(), command));
             }
         }

@@ -7,7 +7,8 @@ use sqyre_domain::{
 };
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
-    ProblemMark, RefOption, Room, Segment, ShowCx, SidePanel, SideView, Strip, StripPicture, View,
+    ProblemMark, RefOption, Room, Segment, ShowCx, SidePanel, SideView, Strip, StripButton,
+    StripPicture, View,
 };
 
 use crate::changelog::VersionNotes;
@@ -405,9 +406,14 @@ impl SideView for SettingsSectionsView<'_> {
         }
     }
 
-    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
+    fn strip_buttons(&self) -> impl Iterator<Item = StripButton> {
         let sections = self.sections.iter();
-        sections.map(|section| StripPicture::Icon(section.icon()))
+        sections.map(|section| StripButton {
+            picture: StripPicture::Icon(section.icon()),
+            label: section.label().to_string(),
+            selected: *section == self.selected,
+            path: section.path(),
+        })
     }
 }
 

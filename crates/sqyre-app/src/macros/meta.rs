@@ -89,6 +89,16 @@ impl Meta {
         }
     }
 
+    /// Make the change that was saved to macro `id` by `switch` to its
+    /// unsaved edits too, so saving them does not undo it.
+    pub(super) fn switched(&mut self, id: MacroId, switch: impl Fn(&mut MacroMeta)) {
+        let open = self.open.draft.get_mut();
+        if let Some(draft) = open.filter(|draft| draft.target().id() == id) {
+            switch(&mut draft.value);
+            self.open.draft.measure();
+        }
+    }
+
     /// Whether `path` is one of the settings' fields, which then changed.
     /// Its Record button is the key recorder's.
     pub(super) fn edited(&mut self, path: &Path) -> bool {

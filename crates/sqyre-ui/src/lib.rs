@@ -43,8 +43,8 @@ pub use shell::{run, CoveredEdges, RunError, ShellOptions};
 pub use view::{
     App, ClipboardPress, Frame, FrameCx, IconView, KeyPresses, LibraryCx, Making, PaletteOutcome,
     PaletteRowView, PanelOpening, RefOption, RefOptions, RowOutcome, RowPicture,
-    RunningProgramOutcome, ShowCx, SidePanel, SideView, Strip, StripPicture, TargetTint, View,
-    WindowPickerRow, WindowPickerView, ZoomPress,
+    RunningProgramOutcome, ShowCx, SidePanel, SideView, Strip, StripButton, StripPicture,
+    TargetTint, View, WindowPickerRow, WindowPickerView, ZoomPress,
 };
 pub use walk::{FieldNames, FormPart, PICKS_OVER_OTHER_APPS};
 pub use widgets::action_types::ActionTypeRow;
@@ -58,7 +58,7 @@ pub use widgets::icon_grid::{images_or_icon, ItemVariants, TargetCell, TargetGro
 pub use widgets::image_view::{ImageKind, ImageView, ImageViewState};
 pub use widgets::list::{
     name_matches, text_matches, GroupSwitch, GroupedListOutcome, GroupedListRow, GroupedMenu,
-    RowRename, RowRenameEvent,
+    HotkeyMark, RowRename, RowRenameEvent,
 };
 pub use widgets::mask::{MaskEditor, MaskScrimState};
 pub use widgets::match_check::{HeatmapStampMap, MatchCheckState, MatchCheckView, Scoring};

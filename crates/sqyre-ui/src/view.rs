@@ -37,9 +37,6 @@ pub enum StripPicture {
     Icon(ActionIconSpec),
     /// A program's saved icon, or the Programs glyph when it has none.
     Program(NameKey),
-    /// A tag group's: the first of its programs' saved icons that decodes,
-    /// or a tag.
-    Group(Vec<std::sync::Arc<[u8]>>),
     /// Saved image bytes, as an item's.
     Saved(std::sync::Arc<[u8]>),
     /// An overlay button's face.
@@ -57,18 +54,25 @@ impl StripPicture {
                 saved = rest.cx.program_icon(name);
                 (saved.as_deref().map(IconView::Bytes), true)
             }
-            Self::Group(icons) => {
-                let mut icons = icons.iter();
-                let decoded = icons.find_map(|icon| rest.textures.saved_icon(ui.ctx(), icon));
-                let tag = || widgets::RowIcon::from(glyph::TAG);
-                return decoded.map_or_else(tag, widgets::RowIcon::Texture);
-            }
             Self::Saved(bytes) => (Some(IconView::Bytes(bytes)), false),
             Self::Face(face) => (Some(IconView::Rgba(face)), false),
         };
         let decoded = icon.and_then(|icon| rest.textures.icon(ui.ctx(), icon));
         widgets::icon_grid::fallback_icon(ui, rest.textures, rest.theme, decoded, program).into()
     }
+}
+
+/// A button on the strip of a closed side panel, which switches to what
+/// the panel lists without opening it (`layout.md`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StripButton {
+    pub picture: StripPicture,
+    /// Its tooltip, which its accessible name says it shows.
+    pub label: String,
+    /// What it stands for is on show now.
+    pub selected: bool,
+    /// What a click selects.
+    pub path: Path,
 }
 
 /// What the strip of a closed side panel shows of what the panel holds
@@ -88,9 +92,9 @@ pub struct Strip {
 pub trait SideView: View {
     fn strip(&self) -> Strip;
 
-    /// A picture for each row the panel lists, top first. Only those the
-    /// strip has room for are taken.
-    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
+    /// A button for each thing the panel switches to, top first. Only
+    /// those the strip has room for are taken.
+    fn strip_buttons(&self) -> impl Iterator<Item = StripButton> {
         std::iter::empty()
     }
 }
@@ -130,7 +134,7 @@ impl SidePanel {
 /// (`layout.md`). A click or tap on the strip opens it either way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PanelOpening {
-    /// Resting the pointer on the strip for a quarter of a second
+    /// Resting the pointer on the strip for half a second
     /// opens it until the pointer leaves, or a click in it keeps it
     /// open.
     #[default]
@@ -1147,10 +1151,18 @@ impl<'a> ShowCx<'a> {
         let (ui, mut rest) = self.split();
         // Above the pictures, the mark takes the room of one.
         let room = layout::strip_room(ui).saturating_sub(usize::from(mark.is_some()));
-        let rows = view.strip_rows().take(room.max(1));
-        let mut pictures: Vec<_> = rows.map(|row| row.shown(ui, &mut rest)).collect();
+        let buttons = view.strip_buttons().take(room.max(1));
+        let mut pictures: Vec<_> = buttons
+            .map(|button| layout::StripItem {
+                icon: button.picture.shown(ui, &mut rest),
+                button: Some(button),
+            })
+            .collect();
         if pictures.is_empty() {
-            pictures.push(strip.picture.shown(ui, &mut rest));
+            pictures.push(layout::StripItem {
+                icon: strip.picture.shown(ui, &mut rest),
+                button: None,
+            });
         }
         rest.place = Place::from(side);
         rest.rows = RowCount::start();
@@ -1162,12 +1174,14 @@ impl<'a> ShowCx<'a> {
             opening,
             strip: &layout::StripFace { pictures, mark },
         };
-        let peeked = layout::show_side(ui, &drawn, &mut open, |ui| {
-            ui.push_id(path.clone(), |ui| {
-                let mut child = rest.at(ui, path.clone());
-                view.show(&mut child);
+        let layout::SideShown { peeked, switched } =
+            layout::show_side(ui, &drawn, &mut open, |ui| {
+                ui.push_id(path.clone(), |ui| {
+                    let mut child = rest.at(ui, path.clone());
+                    view.show(&mut child);
+                });
             });
-        });
+        rest.intents.extend(switched.map(Intent::Switch));
         if open != was_open {
             rest.intents.push(side.toggle());
         }

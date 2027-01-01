@@ -1,12 +1,13 @@
 //! The Macros page: the macro list, the action tree and its popups, the
 //! Builders, the Variables view, and the forms on the right.
 
-use sqyre_domain::{kind, Action, EntityId, EntityKind, ListSort, MacroMeta, TagName};
+use sqyre_domain::{kind, Action, EntityId, ListSort, MacroMeta, TagName};
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, ButtonKind, Command, DescribedOption, GroupSwitch, GroupedListRow,
-    GroupedMenu, Intent, Path, ProblemMark, RefOption, RowRename, RowRenameEvent, Segment, ShowCx,
-    SideView, Strip, StripPicture, TreeCommands, TreeNode, TreeRow, View,
+    GroupedMenu, HotkeyMark, Intent, Path, ProblemMark, RefOption, RowRename, RowRenameEvent,
+    Segment, ShowCx, SideView, Strip, StripButton, StripPicture, TreeCommands, TreeNode, TreeRow,
+    View,
 };
 
 use crate::name_edit::NameEdit;
@@ -211,6 +212,8 @@ pub enum MacroListRow {
     Macro {
         id: EntityId<kind::Macro>,
         name: String,
+        favorite: bool,
+        hotkey: HotkeyMark,
         /// Why it cannot run and what was reported at it, unless that is
         /// marked nearer to it.
         problem: Option<ProblemMark>,
@@ -233,11 +236,22 @@ pub enum MacroListNode {
     Broken(String),
 }
 
+/// A favorite macro's button on the closed list's strip.
+#[derive(Clone, Debug)]
+pub struct FavoriteMacro {
+    pub id: EntityId<kind::Macro>,
+    pub name: String,
+    /// What stands for it there.
+    pub initials: String,
+}
+
 pub struct MacroListView<'a> {
     /// Display rows, filtered, grouped and sorted by the app.
     pub macros: &'a [MacroListRow],
     /// The worst of the rows' marks, for the closed panel's strip.
     pub mark: Option<&'a ProblemMark>,
+    /// The favorites, for that strip.
+    pub favorites: &'a [FavoriteMacro],
     pub selected: Option<EntityId<kind::Macro>>,
     /// The broken macro selected by name, if any.
     pub selected_broken: Option<&'a str>,
@@ -271,28 +285,21 @@ impl SideView for MacroListView<'_> {
         }
     }
 
-    /// A group's is its program's icon, or a tag. A macro has none, as
-    /// each would be the same glyph, nor has what a closed group hides.
-    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
-        let mut closed_at = None;
-        self.macros.iter().filter_map(move |row| {
-            let (MacroListRow::Group { depth, .. }
-            | MacroListRow::Macro { depth, .. }
-            | MacroListRow::Broken { depth, .. }) = row;
-            if closed_at.is_some_and(|closed| *depth > closed) {
-                return None;
-            }
-            closed_at = None;
-            match row {
-                MacroListRow::Group {
-                    collapsed, icons, ..
-                } => {
-                    closed_at = collapsed.then_some(*depth);
-                    Some(StripPicture::Group(icons.clone()))
-                }
-                MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => None,
-            }
-        })
+    /// The favorite macros, then the middle's views.
+    fn strip_buttons(&self) -> impl Iterator<Item = StripButton> {
+        let favorites = self.favorites.iter().map(|favorite| StripButton {
+            picture: StripPicture::Icon(ActionIconSpec::Initials(favorite.initials.clone())),
+            label: favorite.name.clone(),
+            selected: self.selected == Some(favorite.id),
+            path: Path::macro_(favorite.id),
+        });
+        let views = MacroCenterKind::LANDED.iter().map(|kind| StripButton {
+            picture: StripPicture::Icon(kind.icon()),
+            label: kind.label().to_string(),
+            selected: *kind == self.macro_view,
+            path: kind.path(),
+        });
+        favorites.chain(views)
     }
 }
 
@@ -390,6 +397,8 @@ impl View for MacroListView<'_> {
                 MacroListRow::Macro {
                     id,
                     name,
+                    favorite,
+                    hotkey,
                     problem,
                     depth,
                 } => GroupedListRow {
@@ -402,7 +411,8 @@ impl View for MacroListView<'_> {
                     problem: problem.clone(),
                     menu: Some(GroupedMenu {
                         path: Path::macro_(*id),
-                        kind: EntityKind::Macro,
+                        favorite: *favorite,
+                        hotkey: *hotkey,
                     }),
                     icons: Vec::new(),
                     switch: None,

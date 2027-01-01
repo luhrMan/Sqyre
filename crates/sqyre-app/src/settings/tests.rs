@@ -645,6 +645,24 @@ fn a_log_type_ticked_in_settings_shows_in_the_terminal() {
     assert!(!shows(&harness, LogType::InputFrames));
 }
 
+/// A section's button on the closed list's strip shows the section and
+/// opens neither panel, though it has advanced settings (`layout.md`).
+#[test]
+fn a_strips_section_button_opens_no_panel() {
+    let (mut app, _dir) = fixture_app();
+    app.apply(vec![Intent::Select(PageKind::Settings.path())]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::hide_left(&mut harness);
+    harness.click_label("Show Overlay");
+    harness.run_steps(2);
+    let app = harness.state();
+    assert_eq!(app.settings.selected, SettingsSection::Overlay);
+    assert!(app.settings.fills_right_panel(), "it has advanced settings");
+    let ui = &app.core.settings.value.ui;
+    assert_eq!((ui.left_panel_open, ui.right_panel_open), (false, false));
+}
+
 /// Open panels on hover, on at first, picks what opens a closed side
 /// panel from its strip: resting on it, or only a click (`layout.md`).
 #[test]

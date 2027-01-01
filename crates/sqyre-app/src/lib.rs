@@ -1002,6 +1002,8 @@ impl SqyreApp {
             Command::Save
             | Command::Duplicate
             | Command::Rename
+            | Command::ToggleFavorite
+            | Command::ToggleHotkey
             | Command::Delete
             | Command::Move
             | Command::Copy
@@ -1022,6 +1024,11 @@ impl SqyreApp {
     fn take(&mut self, intent: Intent) {
         match intent {
             Intent::Select(path) => self.select(&path),
+            Intent::Switch(path) => {
+                if !self.settings.select(&self.core.platform, &path) {
+                    self.select(&path);
+                }
+            }
             Intent::Open(path) => self.open_path(&path),
             Intent::Close(path) => self.close_path(&path),
             Intent::Confirm(path) => self.confirm_path(&path),
@@ -1136,6 +1143,12 @@ impl SqyreApp {
                     self.macros.duplicate(&mut self.core, path);
                 }
             }
+            Command::ToggleFavorite => self
+                .macros
+                .switch_meta(&mut self.core, path, |meta| meta.favorite ^= true),
+            Command::ToggleHotkey => self
+                .macros
+                .switch_meta(&mut self.core, path, |meta| meta.hotkey_off ^= true),
             Command::Delete => self.request_delete(path),
             Command::Copy => {
                 self.macros.copy(&self.core, path);

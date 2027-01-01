@@ -10,14 +10,18 @@ use std::sync::Arc;
 use sqyre_domain::{kind, shared_spelling, EntityName, ListSort, MacroMeta, TagName};
 use sqyre_persist::settings::bounds::DEFAULT_DELAY_MS;
 use sqyre_persist::{Library, Op, Settings, UiSettings};
-use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Problems, Segment};
+use sqyre_ui::{
+    name_matches, DescribedOption, HotkeyMark, Path, Problem, ProblemMark, Problems, Segment,
+};
 
 use super::{action_error_path, macro_in, saved_problems, templates, MacroId, Selection};
 use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
-use crate::view::macros::{HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView};
+use crate::view::macros::{
+    FavoriteMacro, HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView,
+};
 
 /// The macro list. Which macro is selected is told to it.
 pub(super) struct MacroList {
@@ -40,6 +44,8 @@ struct Open {
     /// `macros` filtered, grouped by tag path and ordered, with the ones
     /// that do not load.
     rows: Vec<MacroListRow>,
+    /// The favorites in the list's order, whatever it is searched for.
+    favorites: Vec<FavoriteMacro>,
     /// The generation of the problems that `rows` are marked with, once they
     /// are.
     marked: Option<u64>,
@@ -116,7 +122,37 @@ struct Listed {
     id: MacroId,
     name: String,
     runnable: bool,
+    favorite: bool,
+    hotkey: HotkeyMark,
     tags: Vec<TagName>,
+}
+
+/// Whether the hotkey of a macro with the settings `meta` starts it.
+fn hotkey_mark(meta: &MacroMeta) -> HotkeyMark {
+    if meta.hotkey.is_empty() {
+        HotkeyMark::None
+    } else if meta.hotkey_off {
+        HotkeyMark::Off
+    } else {
+        HotkeyMark::On
+    }
+}
+
+/// One or two letters that stand for `name`: the first of its first two
+/// words, or the first two of its only word.
+fn initials(name: &str) -> String {
+    let mut words = name
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty());
+    match (words.next(), words.next()) {
+        (Some(first), Some(second)) => first
+            .chars()
+            .take(1)
+            .chain(second.chars().take(1))
+            .flat_map(char::to_uppercase)
+            .collect(),
+        (word, _) => word.unwrap_or(name).chars().take(2).collect(),
+    }
 }
 
 /// Commit `op`, which makes a macro, and find the macro it made.
@@ -187,6 +223,8 @@ impl MacroList {
             id,
             name: name.as_str().to_string(),
             runnable: matches!(library.runnable(id), Some(Ok(_))),
+            favorite: macro_.meta.favorite,
+            hotkey: hotkey_mark(&macro_.meta),
             tags: macro_.meta.tags.clone(),
         });
         self.open.macros = listed.collect();
@@ -298,6 +336,16 @@ impl MacroList {
             }
         }
         let descending = self.sort == ListSort::Descending;
+        let favorites = self.open.macros.iter().filter(|listed| listed.favorite);
+        let mut favorites: Vec<FavoriteMacro> = favorites
+            .map(|listed| FavoriteMacro {
+                id: listed.id,
+                name: listed.name.clone(),
+                initials: initials(&listed.name),
+            })
+            .collect();
+        self.sort.sort(&mut favorites, |favorite| &favorite.name);
+        self.open.favorites = favorites;
         // Each bound program's name-or-tag paths with its saved
         // icon: a group header at one of those paths leads with
         // the icon (`lists.md`). Built owned so the rows borrow
@@ -337,6 +385,8 @@ impl MacroList {
                 out.push(MacroListRow::Macro {
                     id: listed.id,
                     name: listed.name.clone(),
+                    favorite: listed.favorite,
+                    hotkey: listed.hotkey,
                     problem: None,
                     // `depth` is this node's children's level (the
                     // root's direct macros sit at the top level).
@@ -442,6 +492,8 @@ impl MacroList {
                 rows.push(MacroListRow::Macro {
                     id: listed.id,
                     name: listed.name.clone(),
+                    favorite: listed.favorite,
+                    hotkey: listed.hotkey,
                     problem: None,
                     depth: 1,
                 });
@@ -581,6 +633,7 @@ impl MacroList {
         MacroListView {
             macros: &self.open.rows,
             mark: self.open.mark.as_ref(),
+            favorites: &self.open.favorites,
             selected: selection.loaded,
             selected_broken: selection.broken.as_ref().map(EntityName::as_str),
             names: &self.open.names,

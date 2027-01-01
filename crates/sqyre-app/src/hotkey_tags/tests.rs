@@ -2,7 +2,7 @@
 
 use sqyre_domain::{kind, EntityName, Key, MacroMeta, TagName};
 use sqyre_persist::{DataDir, Op};
-use sqyre_ui::{Command, Path};
+use sqyre_ui::{App, Command, Intent, Path};
 
 use crate::test_support::{fixture_app, macro_named, macro_rows, saved_settings};
 use crate::SqyreApp;
@@ -33,6 +33,21 @@ fn tagged_app() -> (SqyreApp, tempfile::TempDir) {
     add(&mut app, "Plow", &["farm"]);
     add(&mut app, "Solo", &[]);
     (app, dir)
+}
+
+/// A hotkey that is turned off starts nothing and stays set, until it is
+/// turned on again (`global-keys.md`).
+#[test]
+fn a_hotkey_turned_off_is_not_armed() {
+    let (mut app, _dir) = tagged_app();
+    let fight = Path::macro_(macro_named(&app, "Fight"));
+    let switch = Intent::Run(fight, Command::ToggleHotkey);
+    app.apply(vec![switch.clone()]);
+    app.refresh_derived();
+    assert_eq!(armed(&app), ["Bake", "Plow", "Solo"]);
+    app.apply(vec![switch]);
+    app.refresh_derived();
+    assert_eq!(armed(&app), ["Bake", "Fight", "Plow", "Solo"]);
 }
 
 #[test]

@@ -9,9 +9,9 @@ use sqyre_persist::{DataDir, Op, Retained};
 use sqyre_ui::{App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
-    app_with_macro, commit_bound_program, edit_action, first_macro, fixture_app, form_action,
-    insert_action, macro_named, macro_names, macro_rows, macros_view, open_rename, pretend_run,
-    saved_settings, tagged_macro, typed_name, ONE_PIXEL_PNG,
+    app_with_macro, commit_bound_program, edit_action, edit_macro_settings, first_macro,
+    fixture_app, form_action, insert_action, macro_named, macro_names, macro_rows, macros_view,
+    open_rename, pretend_run, saved_settings, tagged_macro, typed_name, ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{view, SqyreApp};
@@ -181,26 +181,103 @@ fn the_lists_strip_has_the_worst_of_its_marks() {
     assert!(shown.starts_with("Error: too dry"), "{shown}");
 }
 
-/// The closed list's strip has a picture for each tag group, open or
-/// closed, and none for a macro (`layout.md`).
+/// The closed list's strip has the favorites in the list's order, whatever
+/// it is searched for, then the middle's views (`layout.md`).
 #[test]
-fn the_lists_strip_has_a_picture_for_each_tag_group() {
-    use sqyre_ui::{SideView, StripPicture};
+fn the_lists_strip_has_the_favorites_and_the_views() {
+    use sqyre_ui::SideView;
 
     let (mut app, _dir) = fixture_app();
-    tagged_macro(&mut app, "Barley", &["Crops"]);
-    tagged_macro(&mut app, "Solo", &[]);
-    let strip =
-        |app: &mut SqyreApp| -> Vec<StripPicture> { macros_view(app).list.strip_rows().collect() };
-    // Crops, then what has no tag.
-    let shown = vec![StripPicture::Group(Vec::new()); 2];
-    assert_eq!(strip(&mut app), shown);
-    let MacroListRow::Group { key, .. } = macro_rows(&mut app)[0].clone() else {
-        panic!("Crops leads the list");
-    };
-    app.macros.list.collapsed.insert(key);
+    for name in ["Wheat", "farm potions", "Barley"] {
+        tagged_macro(&mut app, name, &["Crops", "Farm"]);
+    }
+    for name in ["Wheat", "farm potions"] {
+        let path = Path::macro_(macro_named(&app, name));
+        app.apply(vec![Intent::Run(path, Command::ToggleFavorite)]);
+    }
+    app.macros.list.query = "Barley".to_string();
     app.macros.rebuild_list(&app.core.library);
-    assert_eq!(strip(&mut app), shown);
+    let potions = Path::macro_(macro_named(&app, "farm potions"));
+    app.apply(vec![Intent::Switch(potions)]);
+    app.apply(vec![Intent::Switch(MacroCenterKind::Variables.path())]);
+    let list = macros_view(&mut app).list;
+    let initials: Vec<&str> = list.favorites.iter().map(|f| f.initials.as_str()).collect();
+    assert_eq!(initials, ["FP", "Wh"]);
+    let buttons: Vec<(String, bool)> = list
+        .strip_buttons()
+        .map(|button| (button.label, button.selected))
+        .collect();
+    let button = |label: &str, selected| (label.to_string(), selected);
+    assert_eq!(
+        buttons,
+        [
+            button("farm potions", true),
+            button("Wheat", false),
+            button("Macro tree", false),
+            button("Variables", true),
+            button("AI Macro Builder", false),
+            button("YAML Macro Builder", false),
+        ]
+    );
+}
+
+/// Favorite and Disable hotkey in a macro's row menu change only that, are
+/// one undo step each, and leave unsaved settings to be saved with them
+/// (`lists.md`).
+#[test]
+fn a_macros_menu_switches_it_and_keeps_its_unsaved_settings() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barley", &[]);
+    let id = macro_named(&app, "Barley");
+    let path = Path::macro_(id);
+    app.apply(vec![Intent::Select(path.clone())]);
+    app.refresh_derived();
+    let saved = |app: &SqyreApp| {
+        let library = app.core.library.handle.library();
+        library.macros().by_id(id).expect("Barley").1.meta.clone()
+    };
+    edit_macro_settings(&mut app, |meta| meta.global_delay = 7);
+    app.apply(vec![Intent::Run(path.clone(), Command::ToggleFavorite)]);
+    app.refresh_derived();
+    assert!(saved(&app).favorite);
+    assert_eq!(saved(&app).global_delay, 0, "the edit is not saved yet");
+    app.apply(vec![Intent::Run(path.clone(), Command::Save)]);
+    assert!(saved(&app).favorite, "saving the edit keeps the favorite");
+    assert_eq!(saved(&app).global_delay, 7);
+    app.apply(vec![Intent::Run(path, Command::ToggleFavorite)]);
+    assert!(!saved(&app).favorite);
+}
+
+/// A macro's row menu has Rename, Favorite and its hotkey's switch side by
+/// side, and Duplicate and Delete under them (`lists.md`).
+#[test]
+fn a_macros_menu_has_its_switches_beside_rename() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barley", &[]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.secondary_click_label("Barley");
+    harness.run_steps(2);
+    let top = |label: &str| harness.label_rect(label).expect(label)[1];
+    let line = top("Rename");
+    assert_eq!([top("Favorite"), top("Disable hotkey")], [line, line]);
+    assert!(top("Duplicate") > line && top("Delete") > top("Duplicate"));
+    harness.click_label("Favorite");
+    harness.run_steps(2);
+    harness.secondary_click_label("Barley");
+    harness.run_steps(2);
+    harness.audit_shot("macro-row-menu");
+    assert!(harness.has_label("Unfavorite"));
+    harness.click_label("Unfavorite");
+    harness.run_steps(2);
+    harness.secondary_click_label("Barley");
+    harness.run_steps(2);
+    harness.click_label("Favorite");
+    harness.run_steps(2);
+    harness.audit_shot("strip-beside-open-list");
+    crate::test_support::hide_left(&mut harness);
+    harness.run_steps(20);
+    harness.audit_shot("strip-of-closed-list");
 }
 
 /// A closed group is marked for the macros it hides, a macro in several

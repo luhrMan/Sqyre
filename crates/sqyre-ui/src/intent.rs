@@ -61,6 +61,10 @@ pub enum Command {
     New,
     Duplicate,
     Rename,
+    /// Make a macro a favorite, or no longer one.
+    ToggleFavorite,
+    /// Turn a macro's hotkey off, or on again.
+    ToggleHotkey,
     Delete,
     Copy,
     Cut,
@@ -124,6 +128,8 @@ pub struct NewEntity {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
     Select(Path),
+    /// Select it from a closed panel's strip: no panel opens with it.
+    Switch(Path),
     Open(Path),
     Close(Path),
     Run(Path, Command),

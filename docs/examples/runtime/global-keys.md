@@ -15,6 +15,7 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - A panic key other than Esc stops the run when pressed without Ctrl or Shift. With no panic key set, no single key stops a run (the failsafe still does).
 - A stop or failsafe fires before the key reaches the continue wait, macro chords and macro recording.
 - Right Ctrl is its own key, `rctrl`, like `rshift`, `ralt` and `rcmd`: every hook and the focused-window path report it as `rctrl`, so a recorder saves `rctrl` for it. A chord matches either side of a modifier, so a chord saved with `ctrl` still fires from right Ctrl (and a chord saved with `rctrl` from left Ctrl). The failsafe folds the sides too.
+- **Hotkey off.** Disable hotkey in a macro's row menu keeps its hotkey set but never armed, whatever groups are chosen, until Enable hotkey.
 - **Hotkey tags.** A group's icon and name in the macro list switch its hotkeys, Untagged's too; switched on, they have a slight border and show the hotkey icon. Choosing groups arms only the hotkeys of the macros in them, groups under them included; with none chosen every hotkey is armed. A group under a chosen one shows as chosen and cannot be changed on its own. The choice is saved, follows a renamed tag, and drops a tag no macro has any more.
 - **Following the focused program.** With its setting on, the program in front chooses the tags instead: its name and its macro tags, those some macro has. A window that is no program's chooses none, so every hotkey is armed. While Sqyre is in front, or the desktop does not say, the last program stands. The groups cannot be switched meanwhile, and the choice made with them is kept for when the setting is off.
 - **Pressed during a run.** The running macro's own hotkey does what the setting says: nothing, stop the run, or stop it and start it again once it has ended. Every other macro's hotkey does nothing then, and does not start its macro afterwards.
@@ -38,6 +39,8 @@ While Sqyre is not focused, its global hook still sees every key; each press goe
 - the one where Wheat's name is pressed in the macro list, then Farm's, then Farm's again → only Farm/Wheat's macro is armed, then everything in Farm (and still after Sqyre reopens), then every macro  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_groups_hotkey_switch_arms_it_alone_and_is_saved`  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::hotkey_tags_arm_only_their_macros_and_none_arms_all`
+- the one where Fight's hotkey is disabled, then enabled → every other hotkey is armed, then Fight's too  
+  `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_hotkey_turned_off_is_not_armed`
 - the one where Raid is chosen and its only macro is deleted → the choice goes with it and every hotkey is armed  
   `Test: crates/sqyre-app/src/hotkey_tags/tests.rs::a_chosen_tag_goes_with_its_last_macro`
 - the one where Farm is chosen, the hotkeys follow the focused program, and Raid's window, Sqyre, then a notes window come to the front → only Raid's macros are armed, still only Raid's, then every macro; with the setting off, Farm's again  

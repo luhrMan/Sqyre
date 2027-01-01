@@ -206,6 +206,8 @@ impl Variables {
             Command::New
             | Command::Duplicate
             | Command::Rename
+            | Command::ToggleFavorite
+            | Command::ToggleHotkey
             | Command::Copy
             | Command::Cut
             | Command::Move

@@ -71,6 +71,14 @@ pub struct MacroMeta {
     /// Whether the hotkey fires when pressed or when released.
     #[serde(default, skip_serializing_if = "crate::is_default")]
     pub hotkey_trigger: HotkeyTrigger,
+    /// Whether the hotkey is turned off: it stays set, and starts nothing.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(skip)]
+    pub hotkey_off: bool,
+    /// Whether the macro has a button on the closed macro list's strip.
+    #[serde(default, skip_serializing_if = "crate::is_default")]
+    #[field(skip)]
+    pub favorite: bool,
     /// Tags that group the macro.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[field(section = "Grouping", kind = Tags(crate::EntityKind::Macro))]
@@ -87,6 +95,8 @@ impl Default for MacroMeta {
             mouse_delay: DEFAULT_MOUSE_DELAY,
             hotkey: Vec::new(),
             hotkey_trigger: HotkeyTrigger::Press,
+            hotkey_off: false,
+            favorite: false,
             tags: Vec::new(),
         }
     }

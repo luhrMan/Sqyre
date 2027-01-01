@@ -8,7 +8,7 @@ use sqyre_persist::{Draft, Library};
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageView, Intent,
     MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, RefOption, RowPicture,
-    Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, StripPicture, View,
+    Scoring, SearchAreaEditor, Segment, ShowCx, SideView, Strip, StripButton, StripPicture, View,
     WindowPickerView,
 };
 
@@ -357,6 +357,24 @@ fn show_tabs_foot(
     });
 }
 
+impl ProgramListView<'_> {
+    fn is_selected(&self, row: &ProgramListRow) -> bool {
+        match row {
+            ProgramListRow::Loaded { id, .. } => self.selected == Some(*id),
+            ProgramListRow::Broken { name, .. } => self.selected_broken == Some(name.as_str()),
+        }
+    }
+
+    /// What selects `row`. What does not load has no identity, only its
+    /// `index` in the list.
+    fn row_path(index: usize, row: &ProgramListRow) -> Path {
+        match row {
+            ProgramListRow::Loaded { id, .. } => program_path(*id),
+            ProgramListRow::Broken { .. } => Path::root().child(Segment::Index(index)),
+        }
+    }
+}
+
 impl SideView for ProgramListView<'_> {
     /// The editor tab on show, and the worst of the programs' marks.
     fn strip(&self) -> Strip {
@@ -366,10 +384,15 @@ impl SideView for ProgramListView<'_> {
         }
     }
 
-    fn strip_rows(&self) -> impl Iterator<Item = StripPicture> {
-        self.programs.iter().map(|row| {
+    fn strip_buttons(&self) -> impl Iterator<Item = StripButton> {
+        self.programs.iter().enumerate().map(|(index, row)| {
             let (ProgramListRow::Loaded { name, .. } | ProgramListRow::Broken { name, .. }) = row;
-            StripPicture::Program(NameKey::of(name))
+            StripButton {
+                picture: StripPicture::Program(NameKey::of(name)),
+                label: name.to_string(),
+                selected: self.is_selected(row),
+                path: Self::row_path(index, row),
+            }
         })
     }
 }
@@ -387,19 +410,16 @@ impl View for ProgramListView<'_> {
             None,
         );
         let programs = self.programs;
-        let selected = self.selected;
-        let selected_broken = self.selected_broken;
         if programs.is_empty() {
             cx.empty_list(self.query, "No programs yet");
             return;
         }
         let total = programs.len();
-        let selected_index = programs.iter().position(|row| match row {
-            ProgramListRow::Loaded { id, .. } => Some(*id) == selected,
-            ProgramListRow::Broken { name, .. } => selected_broken == Some(name.as_str()),
-        });
-        let (next, _) =
-            cx.virtual_rows(total, selected_index, |cx, index| match &programs[index] {
+        let selected_index = programs.iter().position(|row| self.is_selected(row));
+        let (next, _) = cx.virtual_rows(total, selected_index, |cx, index| {
+            let row = &programs[index];
+            let selected = selected_index == Some(index);
+            let outcome = match row {
                 ProgramListRow::Loaded {
                     id,
                     name,
@@ -410,43 +430,28 @@ impl View for ProgramListView<'_> {
                     // The program's saved icon leads its row when it
                     // has one (`lists.md`).
                     let icon = cx.program_icon(&NameKey::of(name));
-                    let outcome = cx.marked_row(problem.as_ref(), |cx| {
-                        cx.program_row(&path, name, Some(*id) == selected, icon.as_ref(), *count)
-                    });
-                    if outcome.clicked {
-                        cx.intent(Intent::Select(path));
-                    }
-                    outcome
+                    cx.marked_row(problem.as_ref(), |cx| {
+                        cx.program_row(&path, name, selected, icon.as_ref(), *count)
+                    })
                 }
-                ProgramListRow::Broken { name, problem } => {
-                    let is_selected = selected_broken == Some(name.as_str());
-                    let outcome = cx.marked_row(Some(problem), |cx| {
-                        cx.program_row(
-                            &cx.child_path(Segment::Index(index)),
-                            name,
-                            is_selected,
-                            None,
-                            None,
-                        )
-                    });
-                    if outcome.clicked {
-                        let path = cx.child_path(Segment::Index(index));
-                        cx.intent(Intent::Select(path));
-                    }
-                    outcome
-                }
-            });
+                ProgramListRow::Broken { name, problem } => cx.marked_row(Some(problem), |cx| {
+                    cx.program_row(
+                        &cx.child_path(Segment::Index(index)),
+                        name,
+                        selected,
+                        None,
+                        None,
+                    )
+                }),
+            };
+            if outcome.clicked {
+                cx.intent(Intent::Select(Self::row_path(index, row)));
+            }
+            outcome
+        });
         // ↑/↓ from a focused row (lists.md).
         if let Some(next) = next {
-            match &programs[next] {
-                ProgramListRow::Loaded { id, .. } => {
-                    cx.intent(Intent::Select(program_path(*id)));
-                }
-                ProgramListRow::Broken { .. } => {
-                    let path = cx.child_path(Segment::Index(next));
-                    cx.intent(Intent::Select(path));
-                }
-            }
+            cx.intent(Intent::Select(Self::row_path(next, &programs[next])));
         }
     }
 }
