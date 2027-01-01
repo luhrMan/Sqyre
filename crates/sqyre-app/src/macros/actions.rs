@@ -17,10 +17,10 @@ use sqyre_domain::{
 };
 use sqyre_persist::{InTree, Library, Op};
 use sqyre_ui::{Command, Path, Problem, ProblemMark, TreeMove, TreeNode, TreeRow};
-use sqyre_validate::{FieldWarning, ValidateError, VariableWarnings};
+use sqyre_validate::{validate_action, FieldWarning, ValidateError, VariableWarnings};
 
-use super::{macro_in, saved_problems, warning_at, MacroId};
-use crate::core::{Core, MarkedFrom, Report};
+use super::{error_at, macro_in, saved_problems, warning_at, MacroId};
+use crate::core::{Core, Report};
 use crate::draft_slot::DraftSlot;
 use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
@@ -47,6 +47,8 @@ struct Open {
     together: Vec<TreeNode>,
     /// The selected action being edited, while its page and view show.
     draft: DraftSlot<Action>,
+    /// The number of the error that says why the draft cannot be saved.
+    refused: Option<u64>,
     /// The macro's tree, listed again when it changes.
     rows: Vec<TreeRow>,
     /// What is wrong with its actions as saved, listed with `rows`.
@@ -54,8 +56,9 @@ struct Open {
     /// The action whose row stands for each action that has none, for being
     /// inside a hidden Else.
     hidden_in: HashMap<ActionId, ActionId>,
-    /// What the marks of `rows` are from, once they have any.
-    marked: Option<MarkedFrom>,
+    /// The generation of the problems that `rows` are marked with, once they
+    /// are.
+    marked: Option<u64>,
     /// Where a paste asked for in one of the tree's menus goes, till it
     /// comes.
     paste_at: Option<PasteAt>,
@@ -210,8 +213,7 @@ impl Actions {
     }
 
     /// Mark the rows with the problems at their actions and on any field of
-    /// them, but those that the open form marks (I17), when those changed or
-    /// the rows are new.
+    /// them (I17), when those changed or the rows are new.
     pub(super) fn mark_problems(&mut self, core: &Core) {
         /// Mark the row at `pos` and every row below it, its Else and
         /// that one's included; what it is marked with.
@@ -241,7 +243,7 @@ impl Actions {
             here
         }
         let problems = core.report.problems.lock();
-        let generation = Some(MarkedFrom::now(core, &problems));
+        let generation = Some(problems.generation());
         if self.open.marked == generation {
             return;
         }
@@ -255,7 +257,6 @@ impl Actions {
         let of_actions: Vec<(ActionId, &Problem)> = saved
             .iter()
             .chain(problems.iter())
-            .filter(|problem| !core.cx.is_field_marked(&problem.scope))
             .filter_map(|problem| {
                 let id = problem.scope.action_id()?;
                 Some((hidden_in.get(&id).copied().unwrap_or(id), problem))
@@ -330,8 +331,24 @@ impl Actions {
     /// Drop the form's draft, and the problems of its edits.
     pub(super) fn close_form(&mut self, report: &Report) {
         if let Some(id) = self.open.draft.close() {
-            report.forget(&Path::action(id));
+            self.forget_edits(report, id);
         }
+    }
+
+    /// Drop the problems of the edits to action `id`.
+    fn forget_edits(&mut self, report: &Report, id: ActionId) {
+        report.forget(&Path::action(id));
+        if let Some(refused) = self.open.refused.take() {
+            report.problems.lock().drop_reported(refused);
+        }
+    }
+
+    /// Say at the field of action `id` that `error` is in why its edits
+    /// cannot be saved.
+    fn refuse(&mut self, report: &Report, id: ActionId, error: &ValidateError) {
+        self.forget_edits(report, id);
+        let refused = report.problems.lock().report(error_at(id, error));
+        self.open.refused = Some(refused);
     }
 
     /// The selected action as its open form has it.
@@ -364,11 +381,11 @@ impl Actions {
             return false;
         }
         if let Some(draft) = self.open.draft.get() {
-            let scope = Path::action(draft.target().id());
-            core.report.forget(&scope);
+            let id = draft.target().id();
             let macro_ = macro_in(core.library.handle.library(), macro_);
-            if let Err(error) = validate(&draft.value, macro_) {
-                core.report.error(scope, error.to_string());
+            match validate(&draft.value, macro_) {
+                Ok(()) => self.forget_edits(&core.report, id),
+                Err(error) => self.refuse(&core.report, id, &error),
             }
             self.open.draft.measure();
         }
@@ -431,14 +448,14 @@ impl Actions {
         let Some(draft) = self.open.draft.get().cloned() else {
             return;
         };
-        let scope = Path::action(draft.target().id());
+        let id = draft.target().id();
         // Ordinary validation failures keep the draft for fixing.
         let macro_ = macro_in(core.library.handle.library(), macro_);
         if let Err(error) = validate(&draft.value, macro_) {
-            core.report.error(scope, error.to_string());
+            self.refuse(&core.report, id, &error);
             return;
         }
-        if self.open.draft.commit(core, draft, &scope) {
+        if self.open.draft.commit(core, draft, &Path::action(id)) {
             self.sync_form(core, true);
         }
     }
@@ -692,7 +709,10 @@ impl Actions {
         if let Some((id, macro_)) = macro_.zip(macro_in(library, macro_)) {
             let edited = self.edited_action().filter(|_| self.is_dirty());
             let edited = edited.zip(self.selected());
-            let mut warn = |id, warning: &FieldWarning| desired.push(warning_at(id, warning));
+            let mut warn = |id, warning: &FieldWarning| {
+                let Problem { scope, message, .. } = warning_at(id, warning);
+                desired.push((scope, message));
+            };
             let saved = library.action_findings(id).map(|found| &found.warnings);
             for (id, warning) in saved.into_iter().flatten() {
                 if edited.is_none_or(|(_, edited)| edited != *id) {
@@ -706,6 +726,32 @@ impl Actions {
             }
         }
         core.report.sync_variables(desired);
+    }
+
+    /// Give the form what is wrong with its action, for its fields to mark:
+    /// as it is saved, or as the edits not saved yet have it. Runs on
+    /// commits and intent batches, never per frame.
+    pub(super) fn check_form(&self, core: &mut Core, macro_: Option<MacroId>) {
+        let found = match (
+            self.selected(),
+            macro_in(core.library.handle.library(), macro_),
+        ) {
+            (Some(id), Some(macro_)) => match self.edited_action().filter(|_| self.is_dirty()) {
+                Some(edited) => {
+                    let error = validate_action(edited, Some(macro_)).err();
+                    let error = error.map(|error| error_at(id, &error));
+                    let warnings = VariableWarnings::new(macro_).of_action(edited);
+                    let warnings = warnings.iter().map(|warning| warning_at(id, warning));
+                    error.into_iter().chain(warnings).collect()
+                }
+                None => {
+                    let of_form = |problem: &&Problem| problem.scope.action_id() == Some(id);
+                    self.open.saved.iter().filter(of_form).cloned().collect()
+                }
+            },
+            _ => Vec::new(),
+        };
+        core.cx.set_form_problems(found);
     }
 
     /// Give the open form's fields what they offer and show of the library:

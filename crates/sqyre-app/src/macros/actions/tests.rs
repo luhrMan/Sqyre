@@ -1914,7 +1914,7 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         .expect("a mark in the field's row");
     assert!(mark[0] >= value[2], "after the field: {mark:?} {value:?}");
     let before = harness.rects_containing("Warning: ").len();
-    harness.hover_largest_label_containing("Warning: ");
+    harness.hover_at([(mark[0] + mark[2]) / 2.0, (mark[1] + mark[3]) / 2.0]);
     harness.run();
     assert!(
         harness.rects_containing("Warning: ").len() > before,
@@ -1964,13 +1964,11 @@ fn unknown_variable_warnings_show_on_the_field_and_never_block_save() {
         });
         marked.map(|row| row.node.owner()).collect::<Vec<_>>()
     };
-    assert_eq!(rows_that_warn(&mut harness), [], "its field has the mark");
-    crate::test_support::hide_right(&mut harness);
-    harness.run_steps(1);
-    assert_eq!(rows_that_warn(&mut harness), [action_id]);
-    crate::test_support::show_right(&mut harness);
-    harness.run_steps(1);
-    assert_eq!(rows_that_warn(&mut harness), [], "the field is back");
+    assert_eq!(
+        rows_that_warn(&mut harness),
+        [action_id],
+        "beside its field"
+    );
     set_value(&mut harness, "plain text");
     assert!(
         harness

@@ -556,10 +556,10 @@ fn the_page_tabs_and_history_stand_at_the_command_rows_ends() {
     assert!(status[0][2] <= undo[0], "{status:?} before {undo:?}");
 }
 
-/// A problem at an action marks its tree row, not the macro's list row, which
-/// has only the macro's own; clearing them unmarks both (I17).
+/// A problem at an action marks its tree row and the macro's list row, which
+/// has the macro's own too; clearing them unmarks both (I17).
 #[test]
-fn a_problem_marks_the_nearest_row_that_shows() {
+fn a_problem_marks_its_row_and_its_macros() {
     let (mut app, _dir, macro_id, action_id) = app_with_macro();
     // An action that can run has no mark of its own.
     edit_action(&mut app, |action| {
@@ -602,7 +602,7 @@ fn a_problem_marks_the_nearest_row_that_shows() {
             MacroListRow::Group { .. } | MacroListRow::Broken { .. } => None,
         })
         .expect("the list row's mark");
-    assert_eq!(rows_mark.text(), "Error: cannot run");
+    assert_eq!(rows_mark.text(), "Error: cannot run\nError: bad blur");
     let before = harness.label_rects(rows_mark.text()).len();
     harness.hover_label(rows_mark.text());
     harness.run();
@@ -1480,6 +1480,63 @@ fn a_refused_paste_is_a_warning_that_goes_by_itself() {
     let over = std::time::Instant::now() + sqyre_ui::PASSING_FOR;
     problems.lock().drop_passed(over);
     assert_eq!(said(), []);
+}
+
+/// An Image Search with nothing to search for is marked at its field, its
+/// row and its macro's, and a click on the row's mark slides its form out.
+#[test]
+fn a_click_on_a_rows_mark_goes_to_the_marked_field() {
+    let (app, _dir, _, find) = app_with_macro();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
+    let listed = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let mut rows = macro_rows(harness.state_mut()).iter();
+        rows.any(|row| {
+            matches!(
+                row,
+                MacroListRow::Macro {
+                    problem: Some(_),
+                    ..
+                }
+            )
+        })
+    };
+    let mark = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let mut rows = macros_view(harness.state_mut()).rows.iter();
+        let row = rows.find(|row| row.node.owner() == find).expect("its row");
+        row.problem.clone().expect("its mark")
+    };
+    let text = mark(&mut harness).text().to_string();
+    assert!(listed(&mut harness), "the selected macro's row is marked");
+    let in_tree = harness.label_rects(&text);
+    assert_eq!(in_tree.len(), 1, "{text}: the form is closed");
+    let at = in_tree[0];
+    harness.click_at([(at[0] + at[2]) / 2.0, (at[1] + at[3]) / 2.0]);
+    harness.run_steps(6);
+    let ui = &harness.state().core.settings.value.ui;
+    assert!(ui.right_panel_open && !ui.left_panel_open, "the form shows");
+    assert_eq!(
+        harness.label_rects(&text).len(),
+        2,
+        "the field is marked, and the row still"
+    );
+    assert!(listed(&mut harness), "and the macro's row");
+
+    edit_action(harness.state_mut(), |action| match &mut action.kind {
+        ActionKind::ImageSearch(search) => {
+            search.targets = vec![ItemRef::parse("Game~Bag")];
+            search.detection.search_area = CoordRef::area("Game", "Box");
+        }
+        other => panic!("expected Image Search, got {other:?}"),
+    });
+    harness.state_mut().apply(vec![]);
+    harness.run_steps(2);
+    assert_eq!(
+        harness.label_rects(&text).len(),
+        1,
+        "the edits fix the field; the row is as saved"
+    );
 }
 
 /// An action that cannot run: its mark goes to the field that has to be

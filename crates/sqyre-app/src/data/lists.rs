@@ -10,12 +10,12 @@ use sqyre_domain::{
 };
 use sqyre_persist::UiSettings;
 use sqyre_ports::RgbaIcon;
-use sqyre_ui::{name_matches, Path, Problem, ProblemMark, Segment};
+use sqyre_ui::{name_matches, Path, ProblemMark, Segment};
 
 use super::entities::entities_of;
 use super::{ProgramId, Selection};
 use crate::catalog::{place_named, shown_programs, suggestions};
-use crate::core::{Core, MarkedFrom};
+use crate::core::Core;
 use crate::placement::ui_scale;
 use crate::view::data::{
     program_path, DataEntityRow, DataSelection, DataTab, ProgramListRow, ProgramListView,
@@ -47,8 +47,9 @@ struct Open {
     tab_counts: Vec<(DataTab, usize)>,
     /// The entity row under the pointer.
     hovered: Option<Path>,
-    /// What the marks of the rows are from, once they have any.
-    marked: Option<MarkedFrom>,
+    /// The generation of the problems the rows are marked with, once they
+    /// are.
+    marked: Option<u64>,
     /// The worst of the programs' marks, for the closed panel's strip.
     mark: Option<ProblemMark>,
 }
@@ -302,36 +303,28 @@ impl Lists {
         self.open.entity_names.clear();
     }
 
-    /// Mark each row with the problems at it or below it that nothing nearer
-    /// to them marks (I17), when they changed: neither a field on show nor,
-    /// for a program, one of the rows of `tab`.
+    /// Mark each row with the problems at it or below it (I17), when they
+    /// changed.
     pub(super) fn mark_problems(&mut self, core: &Core, tab: DataTab) {
         let problems = core.report.problems.lock();
-        let now = Some(MarkedFrom::now(core, &problems));
+        let now = Some(problems.generation());
         if self.open.marked == now {
             return;
         }
         self.open.marked = now;
-        let mut left: Vec<&Problem> = problems
-            .iter()
-            .filter(|problem| !core.cx.is_field_marked(&problem.scope))
-            .collect();
-        let mut take = |path: &Path| {
-            let at = |problem: &&Problem| problem.scope.is_within(path);
-            let (here, others) = left.iter().copied().partition(at);
-            left = others;
-            let here: Vec<&Problem> = here;
-            ProblemMark::of(here)
+        let within = |path: &Path| {
+            let all = problems.iter();
+            ProblemMark::of(all.filter(|problem| problem.scope.is_within(path)))
         };
         // An item is a cell of a grid, which has no marks.
         if tab.entity_kind() != Some(ProgramEntityKind::Item) {
             for row in &mut self.open.entities {
-                row.problem = take(&row.path);
+                row.problem = within(&row.path);
             }
         }
         for row in &mut self.open.programs {
             if let ProgramListRow::Loaded { id, problem, .. } = row {
-                *problem = take(&program_path(*id));
+                *problem = within(&program_path(*id));
             }
         }
         let marks = self.open.programs.iter().filter_map(|row| match row {

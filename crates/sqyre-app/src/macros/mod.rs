@@ -248,10 +248,7 @@ impl MacroPage {
 
     /// Mark the list and the tree with the problems at their rows.
     pub(crate) fn mark_problems(&mut self, core: &Core) {
-        // The tree marks what is wrong with the actions it shows.
-        let in_tree = self.selection.loaded;
-        let in_tree = in_tree.filter(|_| self.shows(MacroCenterKind::Tree));
-        self.list.mark_problems(core, in_tree);
+        self.list.mark_problems(core);
         self.actions.mark_problems(core);
     }
 
@@ -792,11 +789,12 @@ impl MacroPage {
         self.actions.nudge(core, self.selection.loaded, path);
     }
 
-    /// Warn at the fields of the selected macro's actions that name no
-    /// variable it knows.
-    pub(crate) fn warn_unknown_variables(&self, core: &mut Core) {
+    /// Say at the fields of the selected macro's actions what is wrong with
+    /// them.
+    pub(crate) fn check_fields(&self, core: &mut Core) {
         self.actions
             .warn_unknown_variables(core, self.selection.loaded);
+        self.actions.check_form(core, self.selection.loaded);
     }
 
     /// Give the open form's fields what they offer and show of the library.
@@ -1071,10 +1069,14 @@ pub(crate) fn action_error_path(
     Some(field_path(*action, &error.field_steps()))
 }
 
-/// The walk path of the field of action `id` that `warning` is on, and what
-/// it says.
-fn warning_at(id: ActionId, warning: &FieldWarning) -> (Path, String) {
-    (field_path(id, &warning.path), warning.unknown.to_string())
+/// `error` in action `id`, at the field it is in.
+fn error_at(id: ActionId, error: &ValidateError) -> Problem {
+    Problem::error(field_path(id, &error.field_steps()), error.to_string())
+}
+
+/// `warning` in action `id`, at the field it is on.
+fn warning_at(id: ActionId, warning: &FieldWarning) -> Problem {
+    Problem::warning(field_path(id, &warning.path), warning.unknown.to_string())
 }
 
 /// What is wrong with the saved actions of macro `id`, found when the
@@ -1084,13 +1086,9 @@ fn saved_problems(library: &Library, id: MacroId) -> Vec<Problem> {
         return Vec::new();
     };
     let errors = found.errors.iter();
-    let errors = errors.map(|(id, error)| {
-        Problem::error(field_path(*id, &error.field_steps()), error.to_string())
-    });
-    let warnings = found.warnings.iter().map(|(id, warning)| {
-        let (path, message) = warning_at(*id, warning);
-        Problem::warning(path, message)
-    });
+    let errors = errors.map(|(id, error)| error_at(*id, error));
+    let warnings = found.warnings.iter();
+    let warnings = warnings.map(|(id, warning)| warning_at(*id, warning));
     errors.chain(warnings).collect()
 }
 

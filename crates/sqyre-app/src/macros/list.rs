@@ -15,7 +15,7 @@ use sqyre_ui::{name_matches, DescribedOption, Path, Problem, ProblemMark, Proble
 use super::{action_error_path, macro_in, saved_problems, templates, MacroId, Selection};
 use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
-use crate::core::{Core, LibraryData, MarkedFrom};
+use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
 use crate::view::macros::{HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView};
 
@@ -40,23 +40,17 @@ struct Open {
     /// `macros` filtered, grouped by tag path and ordered, with the ones
     /// that do not load.
     rows: Vec<MacroListRow>,
-    /// What the marks of `rows` are from, and the macro whose action tree
-    /// showed then, once they have any.
-    marked: Option<(MarkedFrom, Option<MacroId>)>,
+    /// The generation of the problems that `rows` are marked with, once they
+    /// are.
+    marked: Option<u64>,
     /// The worst of the marks of `rows`, for the closed panel's strip.
     mark: Option<ProblemMark>,
     /// The selected macro's name being typed, in its row.
     name: NameEdit<MacroId>,
 }
 
-/// The problems of macro `id` that nothing nearer to them marks: neither a
-/// field on show nor, for the macro `in_tree`, its action tree.
-fn unmarked_problems(
-    core: &Core,
-    reported: &Problems,
-    id: MacroId,
-    in_tree: Option<MacroId>,
-) -> Vec<Problem> {
+/// Everything wrong with macro `id` and its actions.
+fn problems_of(core: &Core, reported: &Problems, id: MacroId) -> Vec<Problem> {
     let library = core.library.handle.library();
     let Some(macro_) = macro_in(library, Some(id)) else {
         return Vec::new();
@@ -74,12 +68,6 @@ fn unmarked_problems(
         problem.scope.macro_id() == Some(id) || action.is_some_and(|id| macro_.root.contains_id(id))
     };
     found.extend(reported.iter().filter(here).cloned());
-    found.retain(|problem| {
-        // The root has no row in the tree.
-        let action = problem.scope.action_id();
-        let has_row = in_tree == Some(id) && action.is_some_and(|id| id != macro_.root.id);
-        !has_row && !core.cx.is_field_marked(&problem.scope)
-    });
     found
 }
 
@@ -471,13 +459,12 @@ impl MacroList {
         self.open.marked = None;
     }
 
-    /// Mark the rows with the problems of their macros that nothing nearer
-    /// marks (I17), when those changed or the rows are new. `in_tree` is the
-    /// macro whose action tree shows. A closed group is marked for the
-    /// macros it hides.
-    pub(super) fn mark_problems(&mut self, core: &Core, in_tree: Option<MacroId>) {
+    /// Mark the rows with the problems of their macros (I17), when those
+    /// changed or the rows are new. A closed group is marked for the macros
+    /// it hides.
+    pub(super) fn mark_problems(&mut self, core: &Core) {
         let problems = core.report.problems.lock();
-        let from = Some((MarkedFrom::now(core, &problems), in_tree));
+        let from = Some(problems.generation());
         if self.open.marked == from {
             return;
         }
@@ -486,7 +473,7 @@ impl MacroList {
         let mut found: HashMap<usize, Vec<Problem>> = HashMap::new();
         for (at, on) in marking_rows(rows) {
             let of_row = match &rows[at] {
-                MacroListRow::Macro { id, .. } => unmarked_problems(core, &problems, *id, in_tree),
+                MacroListRow::Macro { id, .. } => problems_of(core, &problems, *id),
                 MacroListRow::Broken { name, .. } => {
                     let library = core.library.handle.library();
                     let broken = library.broken_macro(&EntityName::new(name.clone()));

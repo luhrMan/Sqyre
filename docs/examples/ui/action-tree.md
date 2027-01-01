@@ -77,6 +77,8 @@ A macro's actions are one tree: select an action to edit it in the right panel, 
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::a_rows_paste_goes_by_that_row`
 - the one where the pasted text holds no actions → nothing is added, and a warning at the macro says so until its time is over
   `Test: crates/sqyre-app/src/tests.rs::a_refused_paste_is_a_warning_that_goes_by_itself`
+- the one where an Image Search without items is marked in the tree, and that mark is clicked while the side panels are closed → its form slides out, with the Items field marked, and the list stays closed
+  `Test: crates/sqyre-app/src/tests.rs::a_click_on_a_rows_mark_goes_to_the_marked_field`
 - the one where a Save Variable names no variable and its problem is gone to → the action is selected and the keyboard is in Variable
   `Test: crates/sqyre-app/src/tests.rs::going_to_an_actions_error_puts_the_keyboard_in_its_field`
   `Test: crates/sqyre-validate/src/lib.rs::an_actions_error_leads_to_its_field`

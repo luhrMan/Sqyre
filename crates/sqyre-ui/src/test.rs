@@ -416,6 +416,13 @@ impl<A: App> Harness<A> {
         self.clicks_at(pos, egui::PointerButton::Primary, 2);
     }
 
+    /// Move the pointer to `pos`, over whatever is there, in one frame.
+    pub fn hover_at(&mut self, pos: [f32; 2]) {
+        let moved = egui::Event::PointerMoved(egui::Pos2::from(pos));
+        self.inner.input_mut().events.push(moved);
+        self.run_steps(1);
+    }
+
     /// Click at `pos`, on whatever is there.
     pub fn click_at(&mut self, pos: [f32; 2]) {
         self.clicks_at(pos, egui::PointerButton::Primary, 1);
@@ -429,10 +436,8 @@ impl<A: App> Harness<A> {
     /// Move the pointer to `pos` in one frame, and click `times` in the
     /// next.
     fn clicks_at(&mut self, pos: [f32; 2], button: egui::PointerButton, times: usize) {
+        self.hover_at(pos);
         let pos = egui::Pos2::from(pos);
-        let events = &mut self.inner.input_mut().events;
-        events.push(egui::Event::PointerMoved(pos));
-        self.run_steps(1);
         for pressed in [true, false].repeat(times) {
             let events = &mut self.inner.input_mut().events;
             events.push(egui::Event::PointerButton {
