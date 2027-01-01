@@ -22,6 +22,11 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - A Prompt's question can have a preset answer, and a Prompt can ask for a search area on the desktop: you pick the cells on your screen, and Esc goes on when everything is answered.
 - The action tree no longer shows a scrollbar when all its actions fit.
 - Clicking empty space of the action tree or the variables list unselects the action or variable. The macro stays.
+- Mouse 4 and Mouse 5 can be recorded as keys, for a macro hotkey, the panic key, or a wait.
+
+### Actions
+
+- A Press can click Mouse 4 or Mouse 5.
 
 ### Action tree
 
