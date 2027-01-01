@@ -50,7 +50,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 ### References
 
-- A reference is any stored field that names an entity: macro action fields (Move point, search areas, Image Search targets, Run Macro, Navigate Select program and atlas; its In atlas and In collection name variables, not entities), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
+- A reference is any stored field that names an entity: macro action fields (Move point, Follow Path path and start point, search areas, Image Search targets, Run Macro, Navigate Select program and atlas; its In atlas and In collection name variables, not entities), macro and program tags, atlas members, item masks, overlay button points and visibility gates, and hotkey tag filters.
 - A point or search-area reference names its program and its entity, `Program~Name`, with `@cells` after a search area (a Move point may be a cell picked in a grid). Program and entity names compare by key, as names do. A reference without its program, or with a variable inside other text, is reported by validation, names nothing, and is kept as written.
 - An item reference (an Image Search target, an overlay button's item) names its program and its item, `Program~Item`, with `~Variant` for one of the item's icons, or is one whole `{variable}` whose value, when the search runs, is item references, one per line. Its names compare by key. A target without its program, with an empty part, or with a variable inside other text (`Game~{x}`: set a variable to the reference and use `{that}` instead) is reported by validation, saving included, names nothing, and is kept as written.
 - Rename rewrites every reference to the entity and to what belongs to it.
@@ -74,7 +74,7 @@ Anything Sqyre stores under a name is an entity. Every kind is created, renamed,
 
 - An entity's files follow it: item icons and icon variants, search-area images, and a program's image folders are renamed with it and removed with it. A deleted entity's files go to the trash, and undo brings them back.
 - A program's process icon is one of its files: setting it, replacing it and removing it are each one change, and undo restores the file it replaced.
-- A Mouse Path's positions are one file of its own, which follows it like any entity's. A path whose file is missing or can't be read is reported by validation wherever it is used, and a macro that follows it does not run; the file is left as it is.
+- A Mouse Path's positions are one file of its own, which follows it like any entity's. A path whose file is missing or can't be read says so in its form, and a run that may follow it does not begin ([playback-input.md](../runtime/playback-input.md)); the file is left as it is.
 - Every file an Overwrite replaces goes to the trash too. Startup empties trash older than 30 days.
 - A change and its files are all or nothing: when a file can't be written, moved or removed, or the save fails, every move is undone and nothing changes.
 - An item's icon files are read at load as its variants: `Item~Variant.png` is variant "Variant" of the item whose key "Item" is, whatever its spelling. When two files name one variant in two spellings ("Gold" and "gold"), the first in sorted order is kept and the other is left on disk. A file whose item or variant part could not be such a name is left on disk too.

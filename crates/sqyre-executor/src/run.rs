@@ -6,8 +6,8 @@ use crate::error::Failure;
 use crate::{ActionError, RunError, RunKit};
 use sqyre_domain::{
     kind, monitor_size_vars, validate_continue_key, Action, ActionKind, CoordEntity, CoordRef,
-    DelayClass, EntityId, EntityName, ItemRef, LoopJumpMode, Macro, MacroMeta, PromptQuestion,
-    ScalarValue, VariableStore, WaitMode,
+    DelayClass, EntityId, EntityName, FollowPath, ItemRef, LoopJumpMode, Macro, MacroMeta,
+    PromptQuestion, ScalarValue, VariableStore, WaitMode,
 };
 use sqyre_ports::{
     ChordWait, Highlight, LiveVariable, LogEntry, Motion, PromptOutcome, WaitOutcome, WindowInfo,
@@ -88,14 +88,16 @@ pub fn run(
     };
     let s = &kit.services;
     let cursor = kit.options.restore_cursor.then(|| s.input.cursor());
-    let result = catch_unwind(AssertUnwindSafe(|| runner.macro_body(name, macro_))).unwrap_or_else(
-        |panic| {
-            Err(RunError::Panicked {
-                name: name.clone(),
-                message: panic_message(&*panic),
-            })
-        },
-    );
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        runner.check_paths(name, &macro_.root, &mut vec![name.clone()])?;
+        runner.macro_body(name, macro_)
+    }))
+    .unwrap_or_else(|panic| {
+        Err(RunError::Panicked {
+            name: name.clone(),
+            message: panic_message(&*panic),
+        })
+    });
     s.highlights.emit(Highlight::ClearAll);
     if kit.options.release_held_inputs {
         if let Err(e) = s.held.release_all() {
@@ -173,6 +175,48 @@ impl<'k> Runner<'k> {
             action,
             fill,
         });
+    }
+
+    /// Every mouse path `action` and what it holds may follow has its steps,
+    /// in the macros it runs too, so that a run does not stop halfway for a
+    /// file. A disabled action is left out; a path that a variable names is
+    /// known only when it is reached.
+    fn check_paths(
+        &self,
+        name: &EntityName<kind::Macro>,
+        action: &Action,
+        seen: &mut Vec<EntityName<kind::Macro>>,
+    ) -> Result<(), RunError> {
+        if action.flags.disabled {
+            return Ok(());
+        }
+        if let ActionKind::FollowPath(FollowPath {
+            path: CoordRef::Entity(path),
+            ..
+        }) = &action.kind
+        {
+            self.coords.steps(path).map_err(|e| RunError::Action {
+                macro_: name.clone(),
+                action: action.id,
+                kind: action.action_type(),
+                source: Box::new(e.into()),
+            })?;
+        }
+        if let ActionKind::RunMacro(run) = &action.kind {
+            // One that can't be looked up fails where it is run.
+            if let (false, Ok(named)) = (
+                seen.contains(&run.macro_name),
+                self.kit.macros.get(run.macro_name.key()),
+            ) {
+                seen.push(named.name.clone());
+                self.check_paths(&named.name, &named.macro_.root, seen)?;
+            }
+        }
+        let inner = action.kind.children().iter();
+        for child in inner.chain(action.kind.else_actions().unwrap_or_default()) {
+            self.check_paths(name, child, seen)?;
+        }
+        Ok(())
     }
 
     fn macro_body(
@@ -378,6 +422,7 @@ impl<'k> Runner<'k> {
                 })
             }
             ActionKind::Move(m) => self.move_to(id, m, frame),
+            ActionKind::FollowPath(f) => self.follow_path(id, f, frame),
             ActionKind::Press(p) => self.press(id, *p, frame),
             ActionKind::Scroll(s) => self.scroll(s.direction),
             ActionKind::Type(t) => self.type_text(id, t, frame),

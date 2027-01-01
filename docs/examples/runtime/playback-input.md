@@ -16,6 +16,7 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - Quitting stops a run that is going on and waits up to a second for it to end, so it lets go of what it holds. For one that does not end in time Sqyre lets go itself, when the setting to release held inputs is on.
 - One Scroll action turns the wheel three notches, up or down.
 - Follow Path moves the mouse through its Mouse Path's positions, in whole desktop pixels and never scaled to the screen. Each position is sent at its time since the path began, so a late one does not delay those after it. A stop ends it between two positions.
+- A run does not begin while a Follow Path it may reach, in a macro it runs too, names a mouse path that is gone or has no steps to read: the error is at that action. A disabled one does not count, and a path that a variable names is looked up when it is reached.
 - Follow Path begins at its start point, or where the mouse is when it has none. Where the system can't tell where the mouse is, a Follow Path with no start point fails and says so.
 - After each action the run waits the macro's global delay, then its mouse delay after a mouse press, a scroll, a move or a path, or its keyboard delay after a key press or typed text.
 - Type sends any character. On X11 a character the keyboard layout lacks is bound to a spare keycode for its one press. On Wayland a letter or digit is pressed through the portal (a capital inside Shift); any other character is typed over XWayland, which only reaches X11 windows.
@@ -29,6 +30,16 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 
 ## Examples
 
+- the one where Follow Path starts at (100, 50) and its steps are 1 right at once, 3 right and 2 up after 8 ms, and 1 left and 5 down after 20 ms → the mouse goes to (100, 50), (101, 50), (104, 48) and (103, 53), 8 and 20 ms before the last two
+  `Test: crates/sqyre-executor/src/input/tests.rs::a_path_is_followed_step_by_step_from_its_start_point`
+- the one where it has no start point → it goes on from (10, 20), where the mouse is; where the system can't tell, it fails and nothing moves
+  `Test: crates/sqyre-executor/src/input/tests.rs::a_path_with_no_start_point_begins_where_the_mouse_is`
+- the one where sending a step takes longer than the time to the next → the next goes at once, and the one after that on time
+  `Test: crates/sqyre-executor/src/input/tests.rs::a_late_step_does_not_delay_the_ones_after_it`
+- the one where the run is stopped between two steps of a path → no further step is sent
+  `Test: crates/sqyre-executor/src/input/tests.rs::a_stop_ends_a_path_between_two_steps`
+- the one where a macro presses A, then runs Sub, whose loop follows a path with no file → nothing is pressed and the error is at the Follow Path in Sub; with the Follow Path disabled it runs
+  `Test: crates/sqyre-executor/src/input/tests.rs::a_run_does_not_begin_when_a_path_it_may_follow_has_no_steps`
 - the one where the cursor is at 7, 9 when a run starts and the setting is on, then off → it goes back there after held inputs are let go; it is left alone  
   `Test: crates/sqyre-executor/src/run/tests.rs::the_cursor_goes_back_after_a_run_when_asked_to`
 - the one where the desktop refuses all input as a run ends → the run still ends well, and its log says that held inputs were not let go and the cursor was not put back  

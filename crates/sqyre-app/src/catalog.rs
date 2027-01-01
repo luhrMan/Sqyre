@@ -250,6 +250,7 @@ pub fn build_ref_options(
 ) -> RefOptions {
     let mut points: Vec<RefOption> = Vec::new();
     let mut areas: Vec<RefOption> = Vec::new();
+    let mut paths: Vec<RefOption> = Vec::new();
     let images_at = |at| images.get(&at).cloned().unwrap_or_default();
     let items: Vec<RefOption> = item_refs(library)
         .map(|(program, id, wire)| {
@@ -277,6 +278,10 @@ pub fn build_ref_options(
                 .into_values()
                 .map(|wire| named_place(ProgramEntityKind::Point, wire, icon())),
         );
+        paths.extend(program.mouse_paths.iter().map(|(name, _)| {
+            let wire = program_ref(program_name, name);
+            named_place(ProgramEntityKind::MousePath, wire, icon())
+        }));
         areas.extend(area_names.into_values().map(|(wire, images)| {
             named_place(ProgramEntityKind::SearchArea, wire, icon())
                 .with_images(images)
@@ -310,6 +315,7 @@ pub fn build_ref_options(
     RefOptions::new(vec![
         (EntityKind::Of(ProgramEntityKind::Point), points),
         (EntityKind::Of(ProgramEntityKind::SearchArea), areas),
+        (EntityKind::Of(ProgramEntityKind::MousePath), paths),
         (EntityKind::Of(ProgramEntityKind::Item), items),
         (EntityKind::Macro, macros),
         (EntityKind::Program, programs),

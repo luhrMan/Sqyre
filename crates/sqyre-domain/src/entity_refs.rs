@@ -432,6 +432,7 @@ fn follow_field(
     match field {
         FieldMut::Point(r) => followed(r.follow(change)),
         FieldMut::Area(r) => followed(r.follow(change)),
+        FieldMut::Path(r) => followed(r.follow(change)),
         FieldMut::Ref(mut name, kind) => {
             if let Some(next) = name_change(kind, program, name.key(), change) {
                 let was_cleared = next.is_empty();

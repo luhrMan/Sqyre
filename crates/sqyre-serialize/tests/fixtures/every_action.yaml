@@ -158,6 +158,9 @@ root:
     smoothlow: 0.1
     smoothhigh: 0.3
     smoothdelayms: 4
+  - type: followpath
+    path: Prog~Open
+    start: Prog~Point
   - type: savevariable
     variablename: v
     destination: out.txt

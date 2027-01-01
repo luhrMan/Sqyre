@@ -2787,12 +2787,16 @@ pub(crate) mod tests {
     fn the_arrows_cross_the_sections_of_the_action_types() {
         use sqyre_domain::ActionType::{FindPixel, ImageSearch, Move, NavigateSelect, Ocr};
         use TestKey::{ArrowDown, ArrowRight, ArrowUp};
-        // Mouse & Keyboard has two rows of two, Detection one and a half.
+        // Mouse & Keyboard has two and a half rows of two, Detection one
+        // and a half.
         let cases: [(&[TestKey], _); 5] = [
             (&[], Move),
-            (&[ArrowDown, ArrowDown], ImageSearch),
+            (&[ArrowDown, ArrowDown, ArrowDown], ImageSearch),
             (&[ArrowRight, ArrowDown, ArrowDown], Ocr),
-            (&[ArrowDown, ArrowDown, ArrowRight, ArrowRight], FindPixel),
+            (
+                &[ArrowDown, ArrowDown, ArrowDown, ArrowRight, ArrowRight],
+                FindPixel,
+            ),
             (&[ArrowUp], NavigateSelect),
         ];
         for (keys, reached) in cases {

@@ -117,6 +117,9 @@ pub(crate) fn first_referenced_program(action: &Action) -> Option<NameKey> {
             FieldRef::Area(area) => {
                 *found = area.program().map(|program| program.key().clone());
             }
+            FieldRef::Path(path) => {
+                *found = path.program().map(|program| program.key().clone());
+            }
             FieldRef::ItemRefs(targets) => {
                 for target in targets {
                     if let Some(program) = target.program() {
@@ -352,13 +355,14 @@ fn field_summary_params(
             let Some(text) = set_text(spec, text) else {
                 return;
             };
-            // An unset point, search area or cell range shows its
-            // pill inline even when a set one is tooltip-only.
-            let unset_coord = matches!(
-                other,
-                FieldRef::Point(sqyre_domain::CoordRef::Unset)
-                    | FieldRef::Area(sqyre_domain::CoordRef::Unset)
-            );
+            // A point, search area or cell range that is needed and unset
+            // shows its pill inline even when a set one is tooltip-only.
+            let unset_coord = spec.needed
+                && matches!(
+                    other,
+                    FieldRef::Point(sqyre_domain::CoordRef::Unset)
+                        | FieldRef::Area(sqyre_domain::CoordRef::Unset)
+                );
             push_summary_param(spec, text, unset_coord, params);
             let place = match other {
                 FieldRef::Point(point) => Some(PlaceRef::Point(point.clone())),
@@ -488,6 +492,7 @@ fn field_summary_text(spec: &FieldSpec, value: FieldRef<'_>) -> String {
         FieldRef::Value(scalar) | FieldRef::NumberExpr(scalar) => scalar.as_display(),
         FieldRef::Point(coord) => coord.display_label(),
         FieldRef::Area(coord) => coord.display_label(),
+        FieldRef::Path(coord) => coord.display_label(),
         FieldRef::Color(ColorSource::Unset) => String::new(),
         FieldRef::Color(ColorSource::Rgb(rgb)) => rgb.to_string(),
         FieldRef::Color(ColorSource::Var(name)) => format!("{{{}}}", name.as_str()),

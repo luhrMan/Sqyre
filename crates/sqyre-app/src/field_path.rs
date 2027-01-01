@@ -168,6 +168,7 @@ fn set_coord_field(fields: &mut dyn Visit, segments: &[Segment], wire: &str) -> 
         match held_mut(value) {
             FieldMut::Point(slot) => *slot = CoordRef::parse(wire),
             FieldMut::Area(slot) => *slot = CoordRef::parse(wire),
+            FieldMut::Path(slot) => *slot = CoordRef::parse(wire),
             FieldMut::Color(slot) => *slot = ColorSource::parse(wire),
             _ => return false,
         }

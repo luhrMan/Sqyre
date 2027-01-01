@@ -580,6 +580,7 @@ fn least_pair(
         FieldRef::Text(_)
         | FieldRef::Name(_)
         | FieldRef::Point(_)
+        | FieldRef::Path(_)
         | FieldRef::Ref(..)
         | FieldRef::Output(..)
         | FieldRef::Value(_)
@@ -1232,6 +1233,7 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
         FieldMut::Value(value) => scalar_text_edit(cx, spec, value, 0.0),
         FieldMut::NumberExpr(value) => number_expr_edit(cx, spec, value),
         FieldMut::Point(value) => coord_edit(cx, spec.label, value, true),
+        FieldMut::Path(value) => coord_edit(cx, spec.label, value, true),
         FieldMut::Area(value) => {
             let cells = cells_button(cx, value);
             // That button has the program's icon.
@@ -1465,8 +1467,8 @@ fn recorded_key(
     widgets::picker_frameless(ui, &mut rest, spec.label, current, offered, add, 0.0)
 }
 
-/// The picker of a point or search area, which has the macro's variables too
-/// and whose `+` picks a new place on the screen. Its value is `led` by the
+/// The picker of a point, search area or mouse path, which has the macro's
+/// variables too. The `+` of one that is a place picks a new one on the screen. Its value is `led` by the
 /// icon of the program it is in. Returns whether one was picked.
 fn coord_edit<K: CoordEntity>(
     cx: &mut ShowCx<'_>,
@@ -1477,12 +1479,14 @@ fn coord_edit<K: CoordEntity>(
     let options = cx.ref_options(EntityKind::Of(K::ENTITY));
     let variables = widgets::variable_options(&cx.reference_variable_names());
     let pick = format!("Pick {label} on screen");
-    let add = widgets::AddOption::fixed(widgets::AddBy::New, pick, pick_on_screen(cx));
     let text = value.to_wire();
+    let place = crate::PlaceRef::parse(K::ENTITY, &text);
+    let add = place
+        .is_some()
+        .then(|| widgets::AddOption::fixed(widgets::AddBy::New, pick, pick_on_screen(cx)));
     let program = value.program().filter(|_| led);
     let (ui, mut rest) = cx.split();
     // With its cells, or not among the options.
-    let place = crate::PlaceRef::parse(K::ENTITY, &text);
     let option = match &place {
         Some(crate::PlaceRef::Area(CoordRef::Entity(target))) => Some(target.area.write()),
         Some(crate::PlaceRef::Area(_) | crate::PlaceRef::Point(_) | crate::PlaceRef::Spot(_))
@@ -1501,7 +1505,7 @@ fn coord_edit<K: CoordEntity>(
         items: &options,
         variables: &variables,
     });
-    let picked = widgets::picker_frameless(ui, &mut rest, label, current, offered, Some(add), 0.0);
+    let picked = widgets::picker_frameless(ui, &mut rest, label, current, offered, add, 0.0);
     let changed = picked.is_some();
     if let Some(wire) = picked {
         *value = CoordRef::parse(&wire);

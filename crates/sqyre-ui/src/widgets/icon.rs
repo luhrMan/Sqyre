@@ -40,6 +40,7 @@ impl ActionIconSpec {
     pub fn for_type(action_type: ActionType) -> Self {
         match action_type {
             ActionType::Move => Self::MouseDrag,
+            ActionType::FollowPath => Self::Glyph(glyph::PATH),
             ActionType::ImageSearch => Self::ImageSearch,
             ActionType::ForEachCell => Self::Grid,
             other => Self::Glyph(other.icon()),

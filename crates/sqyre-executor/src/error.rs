@@ -87,6 +87,8 @@ pub enum ActionError {
     NoQuestions,
     #[error("the Prompt got {got} answers to {asked} questions")]
     PromptAnswers { asked: usize, got: usize },
+    #[error("the path has no start point, and the system can't tell where the mouse is")]
+    NoCursor,
     #[error("no window was focused before this one")]
     NoPreviousWindow,
     #[error("the variable {name} is not set")]

@@ -11,10 +11,10 @@ error[E0277]: `EntityName<sqyre_domain::kind::Variable>` is not a field type
             CatalogItemSort
             ColorSource
             ConditionOperator
+            CoordRef<sqyre_domain::kind::MousePath>
             CoordRef<sqyre_domain::kind::Point>
             CoordRef<sqyre_domain::kind::SearchArea>
             GridSize
-            HorizontalOrder
           and $N others
 
 error[E0277]: `EntityName<sqyre_domain::kind::Variable>` is not a field type
@@ -30,8 +30,8 @@ error[E0277]: `EntityName<sqyre_domain::kind::Variable>` is not a field type
             CatalogItemSort
             ColorSource
             ConditionOperator
+            CoordRef<sqyre_domain::kind::MousePath>
             CoordRef<sqyre_domain::kind::Point>
             CoordRef<sqyre_domain::kind::SearchArea>
             GridSize
-            HorizontalOrder
           and $N others

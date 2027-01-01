@@ -1571,6 +1571,22 @@ impl Unused for Move {
     }
 }
 
+/// Moves the mouse through a recorded mouse path, at the speed it was
+/// recorded.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, crate::Fields)]
+pub struct FollowPath {
+    /// The recorded movement.
+    #[serde(default)]
+    #[field(needed, summary = tree)]
+    pub path: CoordRef<kind::MousePath>,
+    /// Where the path begins; empty begins where the mouse is.
+    #[serde(default, skip_serializing_if = "CoordRef::is_unset")]
+    #[field(summary = tip)]
+    pub start: CoordRef<kind::Point>,
+}
+
+impl Unused for FollowPath {}
+
 /// Turns the mouse wheel three notches.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, crate::Fields)]
 pub struct Scroll {
@@ -1783,6 +1799,7 @@ pub enum ActionKind {
     Wait(Wait),
     Prompt(Prompt),
     Move(Move),
+    FollowPath(FollowPath),
     /// A press of a key or a mouse button.
     Press(Press),
     Scroll(Scroll),

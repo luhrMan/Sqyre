@@ -56,6 +56,7 @@ impl ActionKind {
                 smooth_high: DEFAULT_SMOOTH_HIGH,
                 smooth_delay_ms: Millis(DEFAULT_SMOOTH_DELAY_MS),
             }),
+            ActionType::FollowPath => ActionKind::FollowPath(FollowPath::default()),
             ActionType::Press => ActionKind::Press(Press::default()),
             ActionType::Scroll => ActionKind::Scroll(Scroll {
                 direction: ScrollDirection::Down,

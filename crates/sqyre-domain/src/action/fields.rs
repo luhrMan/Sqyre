@@ -45,7 +45,7 @@ use super::press::Press;
 use crate::variables::VariableType;
 use crate::{
     kind, ActionType, BindingRole, Bounded, ColorSource, CoordRef, Count, EntityKind, EntityName,
-    ItemRef, Key, Kind, MonitorSlot, NameMut, NewValues, OcrMatchMode, PlaneFlip,
+    FollowPath, ItemRef, Key, Kind, MonitorSlot, NameMut, NewValues, OcrMatchMode, PlaneFlip,
     ProgramEntityKind, Rgb, ScalarValue, TagFilter, TagName,
 };
 
@@ -508,6 +508,8 @@ field_types! {
     CoordRef<kind::Point> => FieldKind::Coord(ProgramEntityKind::Point), Point(v => v), Point(v => v);
     CoordRef<kind::SearchArea> => FieldKind::Coord(ProgramEntityKind::SearchArea),
         Area(v => v), Area(v => v);
+    CoordRef<kind::MousePath> => FieldKind::Coord(ProgramEntityKind::MousePath),
+        Path(v => v), Path(v => v);
     ColorSource => FieldKind::Color, Color(v => v), Color(v => v);
     Option<Count> => FieldKind::Count, Count(v => v.as_ref()), Count(v => v);
     Vec<ItemRef> => FieldKind::Refs(EntityKind::Of(ProgramEntityKind::Item)),
@@ -606,6 +608,7 @@ pub enum FieldRef<'a> {
     NumberExpr(&'a ScalarValue),
     Point(&'a CoordRef<kind::Point>),
     Area(&'a CoordRef<kind::SearchArea>),
+    Path(&'a CoordRef<kind::MousePath>),
     Color(&'a ColorSource),
     Count(Option<&'a Count>),
     ItemRefs(&'a [ItemRef]),
@@ -651,6 +654,7 @@ pub enum FieldMut<'a> {
     NumberExpr(&'a mut ScalarValue),
     Point(&'a mut CoordRef<kind::Point>),
     Area(&'a mut CoordRef<kind::SearchArea>),
+    Path(&'a mut CoordRef<kind::MousePath>),
     Color(&'a mut ColorSource),
     Count(&'a mut Option<Count>),
     ItemRefs(&'a mut Vec<ItemRef>),
@@ -1053,6 +1057,7 @@ action_fields! {
     Wait(Wait),
     Prompt(Prompt),
     Move(Move),
+    FollowPath(FollowPath),
     Press(Press),
     Scroll(Scroll),
     Type(Type),
