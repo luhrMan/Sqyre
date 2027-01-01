@@ -193,6 +193,7 @@ pub(crate) fn install(ctx: &egui::Context, theme: &Theme) {
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, build_visuals(theme));
     ctx.set_fonts(build_fonts(theme.mono_ui()));
+    ctx.add_glyph_rasterizer(crate::emoji::rasterizer());
     ctx.set_zoom_factor(theme.zoom());
     let mut style = build_style(theme);
     if ctx.os() == egui::os::OperatingSystem::Android {
@@ -897,7 +898,7 @@ mod tests {
             cx.scroll_vertical(|cx| {
                 let filler = |cx: &mut ShowCx<'_>| (0..16).for_each(|_| cx.text("row"));
                 filler(cx);
-                cx.text_edit("Name", "", &mut self.0.name, false);
+                cx.name_edit("Name", "", &mut self.0.name, false);
                 crate::widgets::number(cx, &COUNT, &mut self.0.count, None);
                 cx.multiline_edit("Notes", &mut self.0.notes, 3);
             });

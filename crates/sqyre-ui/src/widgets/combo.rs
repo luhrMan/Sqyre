@@ -254,6 +254,19 @@ pub(crate) fn searched_sections<T>(
     )
 }
 
+/// Put what a search of [`searched_sections`] found in the order of `sort`
+/// by its `label`, within the neighbours that `title` heads alike.
+pub(crate) fn sort_sections<T>(
+    found: &mut [T],
+    sort: OwnSort,
+    title: impl Fn(&T) -> &'static str,
+    label: impl Fn(&T) -> &str,
+) {
+    for section in found.chunk_by_mut(|a, b| title(a) == title(b)) {
+        sort.sort(section, &label);
+    }
+}
+
 /// `options` in sections, each headed by the title that `title` gives its
 /// neighbours, `columns` to a row. `option` paints one, given its index.
 /// Returns the index of the one clicked.

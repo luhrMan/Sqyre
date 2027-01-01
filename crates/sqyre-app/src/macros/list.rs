@@ -133,23 +133,10 @@ fn hotkey_mark(meta: &MacroMeta) -> HotkeyMark {
     }
 }
 
-/// One or two letters that stand for the macro `name` where there is no
-/// room for it: the first of its first two words, or the first two of its
-/// only word.
-fn initials(name: &str) -> ActionIconSpec {
-    let mut words = name
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty());
-    let letters = match (words.next(), words.next()) {
-        (Some(first), Some(second)) => first
-            .chars()
-            .take(1)
-            .chain(second.chars().take(1))
-            .flat_map(char::to_uppercase)
-            .collect(),
-        (word, _) => word.unwrap_or(name).chars().take(2).collect(),
-    };
-    ActionIconSpec::Initials(letters)
+/// What stands for the macro `name` where there is no room for it: its
+/// first emoji, or the icon every macro without one has.
+fn stand_in(name: &str) -> ActionIconSpec {
+    ActionIconSpec::emoji_of(name).unwrap_or(ActionIconSpec::Glyph(glyph::FLOW_ARROW))
 }
 
 /// Commit `op`, which makes a macro, and find the macro it made.
@@ -195,7 +182,7 @@ impl Listed {
         MacroListRow::Macro {
             id: self.id,
             name: self.name.clone(),
-            stand_in: initials(&self.name),
+            stand_in: stand_in(&self.name),
             favorite: self.favorite,
             hotkey: self.hotkey,
             problem: None,
@@ -515,7 +502,7 @@ impl MacroList {
             for (name, error) in broken {
                 let index = rows.len();
                 rows.push(MacroListRow::Broken {
-                    stand_in: initials(&name),
+                    stand_in: stand_in(&name),
                     name,
                     problem: ProblemMark::error(Path::root().child(Segment::Index(index)), &error),
                     depth: 1,

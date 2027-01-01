@@ -1017,6 +1017,13 @@ impl<A: App> Harness<A> {
             })
             .collect();
         let mut texts: Vec<(egui::Rect, String)> = Vec::new();
+        // The opaque badges, such as a count or a small problem mark, that
+        // stand over the corner of an icon, each with how many of `texts`
+        // were there before it. No control is this low.
+        let mut badges: Vec<(egui::Rect, usize)> = Vec::new();
+        let badge = |shape: &egui::epaint::RectShape| {
+            shape.fill.is_opaque() && shape.rect.height() <= sqyre_theme::Size::IconMark.points()
+        };
         for clipped in &self.inner.output().shapes {
             let clip = clipped.clip_rect;
             // A strip one row tall that scrolls sideways shows the rest
@@ -1034,6 +1041,9 @@ impl<A: App> Harness<A> {
                     if shape.rect.intersects(clip) && leaves(shape.rect) {
                         faults.push(format!("a pair at {:?} is cut off", shape.rect));
                     }
+                }
+                egui::Shape::Rect(shape) if badge(shape) => {
+                    badges.push((shape.rect, texts.len()));
                 }
                 egui::Shape::Text(text) => {
                     let rect = text.galley.mesh_bounds.translate(text.pos.to_vec2());
@@ -1066,14 +1076,16 @@ impl<A: App> Harness<A> {
                         let one = |other: &egui::Rect, text: &str| {
                             text == what && (line.center() - other.center()).abs().max_elem() < edge
                         };
-                        let under = texts
-                            .iter()
-                            .filter(|(other, text)| line.intersects(*other) && !one(other, text));
-                        faults.extend(
-                            under.map(|(_, under)| {
-                                format!("{what:?} at {line:?} is over {under:?}")
-                            }),
-                        );
+                        let on_badge = |at: usize| {
+                            let mut over = badges.iter().filter(|(_, before)| at < *before);
+                            over.any(|(badge, _)| badge.contains_rect(line))
+                        };
+                        let under = texts.iter().enumerate().filter(|(at, (other, text))| {
+                            line.intersects(*other) && !one(other, text) && !on_badge(*at)
+                        });
+                        faults.extend(under.map(|(_, (_, under))| {
+                            format!("{what:?} at {line:?} is over {under:?}")
+                        }));
                         texts.push((line, what.to_owned()));
                     }
                 }
@@ -1770,7 +1782,7 @@ pub(crate) mod tests {
 
     impl View for PromptRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Message", "", &mut self.behind, false);
+            cx.name_edit("Message", "", &mut self.behind, false);
             if self.open {
                 let id = cx.ui().make_persistent_id("recorder-prompt");
                 crate::surface::Surface::recorder(id).show(cx.ui(), |ui| {
@@ -6219,7 +6231,7 @@ pub(crate) mod tests {
     impl View for LeafList {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut text = String::from("value");
-            cx.text_edit(self.0, "", &mut text, false);
+            cx.name_edit(self.0, "", &mut text, false);
         }
     }
 
@@ -6313,10 +6325,28 @@ pub(crate) mod tests {
 
     impl View for SlashRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.text_edit("Name", "", &mut self.name, false);
+            cx.name_edit("Name", "", &mut self.name, false);
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
             cx.search_row("things", &[], None, &mut self.query, &mut self.sort, None);
         }
+    }
+
+    /// A name's field that was never typed in takes an emoji at its end, also
+    /// one of several characters, found by words of its name (`fields.md`).
+    #[test]
+    fn a_name_field_takes_an_emoji_picked_by_name() {
+        let mut harness = Harness::new(TestApp::new(SlashRoot::default()));
+        harness.state_mut().view.name = "Fika ".to_string();
+        harness.run_steps(2);
+        harness.click_label("Add an emoji");
+        harness.run_steps(4);
+        harness.type_text("SWED flag");
+        harness.run_steps(2);
+        harness.click_label("flag: Sweden");
+        harness.run_steps(3);
+        assert_eq!(harness.state().view.name, "Fika 🇸🇪");
+        assert!(harness.label_is_focused("Name"));
+        assert!(!harness.has_label("flag: Sweden"), "it closed");
     }
 
     /// `/` focuses the search, unless another field holds focus

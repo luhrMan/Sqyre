@@ -824,7 +824,7 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
         for (index, point) in review.points.iter_mut().enumerate() {
             let name = |cx: &mut ShowCx<'_>| {
                 cx.text(&format!("Point {}", index + 1));
-                cx.text_edit("Point name", "", &mut point.name, false);
+                cx.name_edit("Point name", "", &mut point.name, false);
             };
             cx.row(|cx| cx.place_row(&point.place, |cx| cx.horizontal(name)));
             if let Some(near) = &mut point.near {

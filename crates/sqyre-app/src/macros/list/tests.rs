@@ -6,7 +6,7 @@ use sqyre_domain::{
     kind, ActionKind, ActionType, EntityName, ListSort, MacroMeta, NameKey, ProgramMeta, TagName,
 };
 use sqyre_persist::{DataDir, Op, Retained};
-use sqyre_ui::{App, Command, Intent, Path, Segment};
+use sqyre_ui::{glyph, ActionIconSpec, App, Command, Intent, Path, Segment};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, edit_action, edit_macro_settings, first_macro,
@@ -180,12 +180,27 @@ fn favorites_lead_the_list() {
 
 /// The left panel with room for icons alone is the same list: its groups
 /// and macros, marked where something is wrong, over the middle's views in
-/// a column. Its magnifier makes room and takes the keyboard (`layout.md`).
+/// a column. A macro has its name's first emoji, or the icon of any macro.
+/// Its magnifier makes room and takes the keyboard (`layout.md`).
 #[test]
 fn a_narrow_list_keeps_its_rows_marks_and_views() {
     let (mut app, _dir) = fixture_app();
-    for name in ["Wheat", "farm potions"] {
+    for name in ["Wheat", "farm potions", "Morning 🐔 eggs", "🇸🇪 Fika"] {
         tagged_macro(&mut app, name, &["Crops"]);
+    }
+    app.refresh_derived();
+    let icons = macros_view(&mut app).list.macros.iter();
+    let icons: Vec<_> = icons
+        .filter_map(|row| match row {
+            MacroListRow::Macro { stand_in, .. } => Some(stand_in.clone()),
+            MacroListRow::Group { .. } | MacroListRow::Broken { .. } => None,
+        })
+        .collect();
+    let plain = ActionIconSpec::Glyph(glyph::FLOW_ARROW);
+    let emoji = |text: &str| ActionIconSpec::Emoji(text.to_string());
+    for (icon, count) in [(&plain, 2), (&emoji("🐔"), 1), (&emoji("🇸🇪"), 1)] {
+        let shown = icons.iter().filter(|shown| *shown == icon).count();
+        assert!(shown >= count, "{icon:?} in {icons:?}");
     }
     let potions = macro_named(&app, "farm potions");
     app.apply(vec![Intent::Run(
@@ -203,7 +218,15 @@ fn a_narrow_list_keeps_its_rows_marks_and_views() {
     harness.run_steps(4);
     harness.audit_shot("left-panel-narrow");
     let row = harness.label_rect("Wheat").expect("Wheat");
-    assert!(row[2] < 60.0, "its icon alone: {row:?}");
+    assert!(row[2] <= 20.0, "its icon alone: {row:?}");
+    let middle = |label: &str| {
+        let [left, _, right, _] = harness.label_rect(label).expect(label);
+        (left + right) / 2.0
+    };
+    for label in ["Search macros", "Variables"] {
+        let off = middle(label) - middle("Wheat");
+        assert!(off.abs() < 1.0, "{label} is {off} beside the rows");
+    }
     assert!((row[1] - wide[1]).abs() < 40.0, "{row:?} was at {wide:?}");
     assert_eq!(harness.label_rects("farm potions").len(), 2);
     // The status line says it too.
@@ -1374,6 +1397,47 @@ fn a_rename_from_the_menu_is_cancelled_by_esc_and_by_its_button() {
         assert!(app.leaving.is_none(), "{cancel} asks nothing");
         assert_eq!(macro_names(app), ["Barn", "Farm"], "{cancel}");
     }
+}
+
+/// The emoji button of a row being renamed puts the emoji at the text cursor
+/// and gives the field the keyboard back, also when nothing is picked. The
+/// field stays open all the while (`fields.md`).
+#[test]
+fn a_renamed_macro_takes_an_emoji_at_the_cursor() {
+    let (mut harness, _dir) = farm_and_barn();
+    let barn = macro_named(harness.state(), "Barn");
+    open_rename(harness.state_mut(), barn);
+    harness.run_steps(2);
+    let open = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| {
+        let [left, top, right, bottom] = harness.label_rect("Add an emoji").expect("it");
+        harness.click_at([(left + right) / 2.0, (top + bottom) / 2.0]);
+        harness.run_steps(4);
+        assert!(harness.label_is_focused("Search emojis"));
+        assert_eq!(harness.state().macros.renamed(), Some(barn));
+    };
+    open(&mut harness);
+    harness.audit_shot("emoji-picker");
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(3);
+    assert!(harness.label_is_focused("Macro name"));
+    assert_eq!(*typed_name(harness.state_mut()), "Barn");
+
+    harness.press_test_key(sqyre_ui::test::TestKey::ArrowRight);
+    harness.type_text(" ");
+    harness.run_steps(1);
+    open(&mut harness);
+    harness.type_text("rice sheaf");
+    harness.run_steps(2);
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(3);
+    assert_eq!(*typed_name(harness.state_mut()), "Barn 🌾");
+    assert!(harness.label_is_focused("Macro name"));
+    harness.type_text("!");
+    harness.run_steps(1);
+    harness.audit_shot("emoji-name");
+    harness.press_test_key(sqyre_ui::test::TestKey::Enter);
+    harness.run_steps(2);
+    assert_eq!(macro_names(harness.state()), ["Barn 🌾!", "Farm"]);
 }
 
 /// Leaving the field with nothing typed closes it; with a name typed the

@@ -1160,6 +1160,13 @@ fn cells_edit(
 #[deny(clippy::wildcard_enum_match_arm)]
 fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>) -> bool {
     match field {
+        FieldMut::Text(value) if spec.is_name() => {
+            let reserve = widgets::bare_icon_width(cx.ui());
+            let mut editor = variable_editor(cx, spec, value, reserve);
+            let theme = cx.theme();
+            widgets::emoji_button(cx.ui(), theme, &mut editor, value);
+            editor.changed()
+        }
         FieldMut::Text(value) => variable_text(cx, spec, value, 0.0),
         FieldMut::Name(mut value) | FieldMut::Output(mut value, _) => {
             let mut text = value.as_str().to_string();
@@ -1351,9 +1358,19 @@ fn edit_value(cx: &mut ShowCx<'_>, spec: &'static FieldSpec, field: FieldMut<'_>
     }
 }
 
+/// [`variable_editor`]; whether it changed `text`.
+fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reserve: f32) -> bool {
+    variable_editor(cx, spec, text, reserve).changed()
+}
+
 /// `text` in one line, offering variables after a `{` and leaving
 /// `reserve` for what follows it.
-fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reserve: f32) -> bool {
+fn variable_editor(
+    cx: &mut ShowCx<'_>,
+    spec: &FieldSpec,
+    text: &mut String,
+    reserve: f32,
+) -> egui::Response {
     let names = cx.variable_names();
     let variables = widgets::Variables {
         names: &names,
@@ -1367,7 +1384,7 @@ fn variable_text(cx: &mut ShowCx<'_>, spec: &FieldSpec, text: &mut String, reser
         variables,
     );
     cx.field_control(&response);
-    response.changed()
+    response
 }
 
 /// What asks for the value of the field at `cx` to be taken from the screen.

@@ -208,9 +208,14 @@ pub(crate) fn narrow(ui: &egui::Ui) -> bool {
     levels.any(|level| level.info.tags.contains(NARROW))
 }
 
+/// `contents` one under the other in the middle of a [`narrow`] panel.
+pub(crate) fn narrow_column<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    ui.vertical_centered(contents).inner
+}
+
 /// The widths of the left panel, its frame included.
 struct DockWidths {
-    /// One list row's icon.
+    /// Its share of the window, but room for one list row's icon.
     least: f32,
     /// Where the rows' names and the search field begin to show.
     details: f32,
@@ -221,27 +226,39 @@ struct DockWidths {
 
 impl DockWidths {
     fn of(ui: &egui::Ui, frame: &egui::Frame) -> Self {
-        let spacing = ui.spacing();
-        let line = ui.visuals().widgets.noninteractive.bg_stroke.width.round();
+        let line = dock_line(ui);
         let around = frame.total_margin().sum().x + line;
-        // A gap before a tree's rows, and their mark after them.
-        let beside = spacing.button_padding.x * 2.0
-            + spacing.item_spacing.x
-            + sqyre_theme::Size::IconMark.points();
         let details = widgets::list::search_field_least(ui) + around;
         let share = if upright(ui.ctx()) {
             DRAWER_SHARE
         } else {
             PANEL_SHARE_MAX
         };
-        let most = (ui.max_rect().width() * share).max(details);
+        let window = ui.max_rect().width();
+        let most = (window * share).max(details);
         Self {
-            least: sqyre_theme::Size::Icon.points() + beside + around,
+            least: (window * DOCK_SHARE_MIN).max(sqyre_theme::Size::Icon.points() + line),
             details,
             start: sqyre_theme::Size::ListPanel.points().clamp(details, most),
             most,
         }
     }
+}
+
+/// The line at the left panel's edge, whose width is part of the panel's.
+fn dock_line(ui: &egui::Ui) -> f32 {
+    ui.visuals().widgets.noninteractive.bg_stroke.width.round()
+}
+
+/// The padding of the rows and the margin at each side of a left panel
+/// `width` wide: as anywhere while an icon has room between them, else what
+/// it leaves, the rows' first.
+fn dock_sides(ui: &egui::Ui, frame: &egui::Frame, width: f32) -> (f32, i8) {
+    let spare = width - dock_line(ui) - sqyre_theme::Size::Icon.points();
+    let side = (spare / 2.0).max(0.0);
+    let padding = ui.spacing().button_padding.x.min(side);
+    let margin = frame.inner_margin.leftf().min(side - padding);
+    (padding, margin as i8)
 }
 
 /// Show `contents` in the left panel, beside the middle (`layout.md`).
@@ -250,7 +267,7 @@ impl DockWidths {
 /// Empty space of the panel and its edge, double clicked, switch that.
 pub(crate) fn show_dock(ui: &mut egui::Ui, open: &mut bool, contents: impl FnOnce(&mut egui::Ui)) {
     const NAME: &str = "sqyre-left";
-    let frame = panel_frame(ui);
+    let mut frame = panel_frame(ui);
     let widths = DockWidths::of(ui, &frame);
     let id = ui.make_persistent_id(NAME);
     let opened = id.with("opened");
@@ -269,6 +286,10 @@ pub(crate) fn show_dock(ui: &mut egui::Ui, open: &mut bool, contents: impl FnOnc
         };
         keep_width(ui.ctx(), id, width);
     }
+    let width = width_of(ui, id).unwrap_or(widths.start);
+    let (padding, margin) = dock_sides(ui, &frame, width.max(widths.least));
+    frame.inner_margin.left = margin;
+    frame.inner_margin.right = margin;
     #[expect(
         clippy::disallowed_methods,
         reason = "renderer-owned panel placement (layout is a permitted site)"
@@ -285,6 +306,10 @@ pub(crate) fn show_dock(ui: &mut egui::Ui, open: &mut bool, contents: impl FnOnc
         let mut tags = egui::UiStackInfo::default();
         if narrow {
             tags = tags.with_tag(NARROW);
+            // Nothing stands side by side: a tree's rows have no gap before
+            // them.
+            ui.spacing_mut().item_spacing.x = 0.0;
+            ui.spacing_mut().button_padding.x = padding;
         }
         // Under everything the panel holds.
         let empty = ui.interact(room, id.with("empty"), egui::Sense::click());
@@ -393,6 +418,9 @@ fn side_contents(
 /// How much of the width a [`Drawer`] takes of what the left panel leaves,
 /// and the left panel may take, when the window is taller than it is wide.
 const DRAWER_SHARE: f32 = 0.85;
+
+/// How much of the window's width the left panel takes at the least.
+const DOCK_SHARE_MIN: f32 = 0.015;
 
 /// How much of the window's width a closed [`Drawer`] still shows.
 const STRIP_SHARE: f32 = 0.02;
@@ -1647,6 +1675,18 @@ mod tests {
         let (width, narrow, opened) = run(drag(260.0, 75.0));
         assert_eq!((width, narrow, opened), (75.0, true, false));
         assert_eq!(run(drag(75.0, 180.0)), (180.0, false, true));
+    }
+
+    /// At its least the left panel takes 1.5 percent of the window, or an
+    /// icon's width where that is more (`layout.md`).
+    #[test]
+    fn the_left_panel_shrinks_to_its_share_of_the_window() {
+        for (window, least) in [(4000.0, 60.0), (2000.0, 30.0), (800.0, 19.0)] {
+            let ctx = egui::Context::default();
+            let settled = vec![vec![]; 3];
+            let [left, ..] = panel_widths(&ctx, window, 0.0, [false, false], settled);
+            assert_eq!(left.round(), least, "of {window}");
+        }
     }
 
     /// What a side panel holds never sets its width (`layout.md`).

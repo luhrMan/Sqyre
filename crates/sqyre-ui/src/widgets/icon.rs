@@ -25,8 +25,8 @@ pub enum ActionIconSpec {
         label: String,
         pressed: bool,
     },
-    /// The initials of a name, for a thing with no picture of its own.
-    Initials(String),
+    /// An emoji, in its own colours.
+    Emoji(String),
     /// A filled circle: every record button.
     Record,
     /// A window outline with its right strip filled: the right
@@ -35,6 +35,11 @@ pub enum ActionIconSpec {
 }
 
 impl ActionIconSpec {
+    /// The first emoji of `name`, if it has one.
+    pub fn emoji_of(name: &str) -> Option<Self> {
+        crate::emoji::first_in(name).map(|emoji| Self::Emoji(emoji.to_owned()))
+    }
+
     /// The icon for an action type with no per-action payload.
     pub fn for_type(action_type: ActionType) -> Self {
         match action_type {
@@ -93,6 +98,8 @@ pub mod glyph {
     pub const PLUS: &str = regular::PLUS;
     pub const SPARKLE: &str = regular::SPARKLE;
     pub const NEWSPAPER: &str = regular::NEWSPAPER;
+    pub const FLOW_ARROW: &str = regular::FLOW_ARROW;
+    pub const SMILEY: &str = regular::SMILEY;
     pub const STAR: &str = regular::STAR;
     pub const STOP: &str = regular::STOP;
     pub const TAG: &str = regular::TAG;
@@ -142,9 +149,9 @@ pub(crate) fn paint(
         ActionIconSpec::Grid => paint_grid(&pen, rect, color),
         ActionIconSpec::Mouse(button) => paint_mouse_button(&pen, rect, color, *button),
         ActionIconSpec::Key { label, pressed } => paint_keycap(&pen, rect, color, label, *pressed),
-        ActionIconSpec::Initials(letters) => {
+        ActionIconSpec::Emoji(emoji) => {
             let side = rect.width().min(rect.height());
-            paint_letters(&pen, rect, color, letters, side * 0.8, side);
+            paint_letters(&pen, rect, color, emoji, side, side);
         }
         ActionIconSpec::Record => {
             let radius = Points::measured(rect.width().min(rect.height()) * 0.35);

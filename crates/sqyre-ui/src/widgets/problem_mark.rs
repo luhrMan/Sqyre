@@ -85,7 +85,8 @@ pub(crate) fn marked_row<R>(
     })
 }
 
-/// [`problem_mark`], small, at the panel's edge beside the icon of `row`.
+/// [`problem_mark`], small, at the panel's edge beside the icon of `row`, or
+/// over its corner where there is no room beside it.
 fn edge_mark(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -100,6 +101,10 @@ fn edge_mark(
     let response = ui.interact(at, id, egui::Sense::click());
     super::labeled(&response, egui::Role::Button, true, mark.text());
     crate::surface::tip(ui, &response, mark.text());
+    // Opaque, so that it reads over the icon.
+    let pen = super::drawn::Pen::new(ui.painter());
+    let radius = super::drawn::Points::from(sqyre_theme::Radius::Xs);
+    pen.rect_filled(at, radius, ui.visuals().panel_fill);
     let color = mark_kind(mark).color(ui, theme);
     super::icon::paint(ui.painter(), at, &MARK_ICON, color);
     go_on_click(&response, mark, intents);

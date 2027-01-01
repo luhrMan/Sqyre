@@ -1447,7 +1447,9 @@ impl<'a> ShowCx<'a> {
             let (ui, mut rest) = cx.split();
             // The foot has the room of its last frame only: let it grow.
             ui.set_max_height(half);
-            crate::surface::scroll_within(ui, half, |ui| tabs(&mut rest.at(ui, path)));
+            crate::surface::scroll_within(ui, half, |ui| {
+                layout::narrow_column(ui, |ui| tabs(&mut rest.at(ui, path)));
+            });
         });
     }
 
@@ -1474,13 +1476,14 @@ impl<'a> ShowCx<'a> {
         widgets::list::scroll_horizontal(ui, |ui| rest.at(ui, path).horizontal(f))
     }
 
-    /// A text field's pair (`layout.md`): the icon of the field
-    /// named `label` and a one-line entry bound to `value`. Returns
+    /// A name's pair (`layout.md`): the icon of the field named `label`, a
+    /// one-line entry bound to `value` and the button that adds an emoji to
+    /// it. Returns
     /// whether the text changed (callers emit `Edited`) or was
     /// submitted with Enter. `help` joins the name on the field's
     /// tooltip. With `take_keys` it takes the keyboard this frame, the
     /// whole text selected.
-    pub fn text_edit(
+    pub fn name_edit(
         &mut self,
         label: &str,
         help: &str,
@@ -1488,7 +1491,7 @@ impl<'a> ShowCx<'a> {
         take_keys: bool,
     ) -> widgets::text_edit::TextEntry {
         self.field_pair(label, help, |cx| {
-            widgets::singleline_bounded_frameless_entry(cx.ui, label, value, take_keys)
+            widgets::name_entry(cx.ui, cx.theme, label, value, take_keys)
         })
     }
 
