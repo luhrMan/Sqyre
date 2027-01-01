@@ -53,29 +53,26 @@ impl Runner<'_> {
             PressState::Tap => &[Stroke::Down, Stroke::Up],
         };
         self.screen_changed = true;
-        match p.input {
-            PressInput::Key(key) => {
-                self.log(id, format!("{} {}", p.state.label(), key.as_str()));
-                for stroke in strokes {
-                    input.key(key, *stroke)?;
+        if let Some(button) = p.input.button() {
+            self.log(id, format!("{} {} button", p.state.label(), button.label()));
+            for (i, stroke) in strokes.iter().enumerate() {
+                let stopped =
+                    i > 0 && self.sleep_ms(u64::try_from(frame.meta.mouse_delay).unwrap_or(0));
+                if *stroke == Stroke::Down {
+                    if let Some((x, y)) = input.cursor() {
+                        self.kit.services.click_fx.click_at(x, y);
+                    }
+                }
+                input.button(button, *stroke)?;
+                // Only now: a tap lets go of the button it pressed.
+                if stopped {
+                    return Ok(Flow::Stopped);
                 }
             }
-            PressInput::Button(button) => {
-                self.log(id, format!("{} {} button", p.state.label(), button.label()));
-                for (i, stroke) in strokes.iter().enumerate() {
-                    let stopped =
-                        i > 0 && self.sleep_ms(u64::try_from(frame.meta.mouse_delay).unwrap_or(0));
-                    if *stroke == Stroke::Down {
-                        if let Some((x, y)) = input.cursor() {
-                            self.kit.services.click_fx.click_at(x, y);
-                        }
-                    }
-                    input.button(button, *stroke)?;
-                    // Only now: a tap lets go of the button it pressed.
-                    if stopped {
-                        return Ok(Flow::Stopped);
-                    }
-                }
+        } else if let PressInput::Key(key) = p.input {
+            self.log(id, format!("{} {}", p.state.label(), key.as_str()));
+            for stroke in strokes {
+                input.key(key, *stroke)?;
             }
         }
         Ok(Flow::Next)

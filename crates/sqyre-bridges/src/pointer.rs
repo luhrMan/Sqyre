@@ -8,7 +8,7 @@ use std::sync::Arc;
 /// Which mouse buttons are down, as the hook last saw them (the overlay
 /// reads it to tell a drag from a hover).
 #[derive(Debug, Clone, Default)]
-pub struct PointerButtons(Arc<[AtomicBool; 3]>);
+pub struct PointerButtons(Arc<[AtomicBool; 5]>);
 
 impl PointerButtons {
     pub fn new() -> Self {
@@ -20,6 +20,8 @@ impl PointerButtons {
             MouseButton::Left => 0,
             MouseButton::Right => 1,
             MouseButton::Middle => 2,
+            MouseButton::Mouse4 => 3,
+            MouseButton::Mouse5 => 4,
         };
         &self.0[i]
     }

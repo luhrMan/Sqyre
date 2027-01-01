@@ -201,9 +201,10 @@ impl Recording {
     }
 
     /// The pressed set now: each key that went down or up since the last
-    /// sync is recorded once. Esc, which ends the recording, never is. The
-    /// hook calls this on every key, and the UI each frame, so a press is
-    /// not lost while focus settles.
+    /// sync is recorded once. Esc, which ends the recording, never is.
+    /// `mouse4` and `mouse5` never are either: they are recorded as
+    /// buttons. The hook calls this on every key, and the UI each frame,
+    /// so a press is not lost while focus settles.
     pub fn sync_pressed_keys(&self, pressed: &HashSet<Key>) {
         let mut g = self.0.state.lock();
         if !g.armed {
@@ -221,7 +222,7 @@ impl Recording {
             .into_iter()
             .map(|key| (key, true))
             .chain(up.into_iter().map(|key| (key, false)))
-            .filter(|(key, _)| *key != Key::Esc);
+            .filter(|(key, _)| *key != Key::Esc && key.mouse_button().is_none());
         for (key, pressed) in changes {
             g.events.push(RecordEvent::Key { key, pressed, at });
         }

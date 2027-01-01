@@ -57,11 +57,20 @@ fn a_recording_keeps_moves_clicks_and_key_edges() {
         [(Key::A, true), (Key::A, false)],
         "a held key records once; Esc never"
     );
+    rec.on_button(MouseButton::Mouse4, true);
+    rec.sync_pressed_keys(&set(&[Key::Mouse4]));
+    rec.on_button(MouseButton::Mouse4, false);
+    rec.sync_pressed_keys(&set(&[]));
+    assert_eq!(
+        keys(&rec.events()),
+        [(Key::A, true), (Key::A, false)],
+        "a side button is recorded as a button, not as a key"
+    );
     assert_eq!(
         rec.status(),
         Some(RecordingStatus {
             pointer: (5, 6),
-            events: 4
+            events: 6
         })
     );
 }

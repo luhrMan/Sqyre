@@ -3,7 +3,13 @@ use super::*;
 #[test]
 fn each_button_latches_on_its_own() {
     let buttons = PointerButtons::new();
-    for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
+    for button in [
+        MouseButton::Left,
+        MouseButton::Right,
+        MouseButton::Middle,
+        MouseButton::Mouse4,
+        MouseButton::Mouse5,
+    ] {
         buttons.set(button, true);
         assert!(buttons.is_down(button));
         buttons.set(button, false);

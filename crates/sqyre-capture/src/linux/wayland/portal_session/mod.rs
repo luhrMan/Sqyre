@@ -79,6 +79,8 @@ enum EisCmd {
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
+const BTN_SIDE: u32 = 0x113;
+const BTN_EXTRA: u32 = 0x114;
 
 pub(super) struct PwStreamSetup {
     pub(super) node_id: u32,

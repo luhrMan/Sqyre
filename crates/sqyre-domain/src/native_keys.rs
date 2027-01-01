@@ -142,6 +142,8 @@ native_keys! {
     NumAsterisk => 55, 0x6A;
     NumSlash => 98, 0x6F, extended;
     NumPeriod => 83, 0x6E;
+    Mouse4 => 275, 0x05;
+    Mouse5 => 276, 0x06;
 }
 
 /// The [`Key`] a Linux evdev key code names; the reverse of [`evdev_code`].

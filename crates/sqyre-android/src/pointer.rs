@@ -73,6 +73,8 @@ impl PointerPlanner {
             MouseButton::Left => false,
             MouseButton::Right => true,
             MouseButton::Middle => return Err(PointerError::Unsupported("middle click")),
+            MouseButton::Mouse4 => return Err(PointerError::Unsupported("mouse4 click")),
+            MouseButton::Mouse5 => return Err(PointerError::Unsupported("mouse5 click")),
         };
         let pos = self.pos.ok_or(PointerError::NoPosition)?;
         if down {
@@ -227,6 +229,10 @@ mod tests {
         assert_eq!(
             p.click(MouseButton::Middle, true, t),
             Err(PointerError::Unsupported("middle click"))
+        );
+        assert_eq!(
+            p.click(MouseButton::Mouse4, true, t),
+            Err(PointerError::Unsupported("mouse4 click"))
         );
         let mut fresh = PointerPlanner::default();
         assert_eq!(
