@@ -383,7 +383,10 @@ fn the_saved_program_icon_reaches_the_program_list_row() {
         Some(&b"icon-bytes"[..]),
         "the list row's icon lookup answers by key"
     );
-    assert!(harness.has_label("Game"), "the row paints beside its icon");
+    assert!(
+        harness.has_label("Game"),
+        "the row keeps its accessible name"
+    );
     harness.click_label("Game");
     harness.run_steps(2);
     assert_eq!(harness.state().data.selection.program, Some(game));
@@ -680,6 +683,12 @@ fn palette_and_ref_options_carry_the_saved_program_icon() {
         Some(&b"icon-bytes"[..]),
         "the item option carries its program's icon"
     );
+    assert_eq!(items[0].images.len(), 1);
+    assert_eq!(
+        items[0].images[0].as_ref(),
+        &b"icon-bytes"[..],
+        "the item option's images are that icon too"
+    );
     let row = search_palette(&mut app, "Game")
         .into_iter()
         .find(|row| row.label == "Game")
@@ -689,6 +698,33 @@ fn palette_and_ref_options_carry_the_saved_program_icon() {
         Some(&b"icon-bytes"[..]),
         "the palette's program row carries the icon"
     );
+    assert!(
+        row.icon_only,
+        "the palette's program jump is that icon alone"
+    );
+    select_program(&mut app, game);
+    app.data.tab = DataTab::Items;
+    app.refresh_derived();
+    let bag = app
+        .data
+        .lists
+        .open
+        .entity_suggestions
+        .iter()
+        .find(|option| option.wire == "Bag")
+        .expect("Bag's search suggestion");
+    assert_eq!(
+        bag.saved_icon.as_deref(),
+        Some(&b"icon-bytes"[..]),
+        "the item suggestion carries its program's icon"
+    );
+    assert_eq!(bag.images.len(), 1);
+    assert_eq!(
+        bag.images[0].as_ref(),
+        &b"icon-bytes"[..],
+        "the item suggestion's images are that icon too"
+    );
+    assert!(bag.icon_only, "the item suggestion is that icon alone");
 }
 
 #[test]
@@ -891,9 +927,22 @@ fn each_search_suggests_the_names_of_its_whole_list() {
     app.data.rebuild_programs(&app.core);
     app.data.rebuild_entities(&app.core);
     let page = data_view(&mut app);
-    assert_eq!(page.lists.programs.names, ["Game", "General"]);
+    let program_names: Vec<_> = page
+        .lists
+        .programs
+        .suggestions
+        .iter()
+        .map(|option| option.label.as_str())
+        .collect();
+    assert_eq!(program_names, ["Game", "General"]);
     assert!(page.lists.entities.is_empty(), "filtered out");
-    assert_eq!(page.lists.names, ["Close"]);
+    let entity_names: Vec<_> = page
+        .lists
+        .suggestions
+        .iter()
+        .map(|option| option.label.as_str())
+        .collect();
+    assert_eq!(entity_names, ["Close"]);
 
     let settings = settings_view(&mut app).names;
     for name in ["Appearance", "Panic key", "Image Search", "Density"] {

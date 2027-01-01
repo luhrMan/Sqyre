@@ -316,13 +316,14 @@ pub(crate) fn option_tip(
     option: &crate::RefOption,
 ) {
     if !place_tip(ui, rest, anchor, option.place.as_ref()) {
-        super::icon_grid::image_tip(
+        let images = option.shown_images();
+        super::icon_grid::named_image_tip(
             ui,
             rest.textures,
             rest.theme,
             anchor,
-            None,
-            &option.images,
+            (option.icon_only, option.label.as_str()),
+            &images,
             option.image_kind,
         );
     }

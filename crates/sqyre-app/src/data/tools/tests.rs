@@ -441,3 +441,22 @@ fn loading_the_library_again_drops_match_checks_failure() {
     assert!(harness.has_label("Select an item with an icon"));
     assert!(!harness.has_label(&why), "{why} was of the last item");
 }
+
+/// Match Check's Icon variant is the variant's icon; the name is not drawn
+/// (`data-editor-forms.md`).
+#[test]
+fn match_check_shows_the_icon_variant_as_its_icon() {
+    let (app, _search, _dir) = matching(vec![Ok(one_hit()); 2]);
+    let mut harness = Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::show_right(&mut harness);
+    assert!(harness.has_label("Icon variant"));
+    assert!(!harness.draws_text("Original"), "the name is not drawn");
+    harness.open_picker("Icon variant");
+    harness.run_steps(2);
+    assert!(
+        harness.has_label("Original"),
+        "the picker cell keeps the name"
+    );
+    assert!(!harness.draws_text("Original"), "the cell draws no name");
+}
