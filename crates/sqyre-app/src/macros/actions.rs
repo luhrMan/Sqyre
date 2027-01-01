@@ -33,6 +33,8 @@ type ActionId = EntityId<kind::Action>;
 #[derive(Default)]
 pub(super) struct Actions {
     open: Open,
+    /// Whether the form shows, not just waits in a closed panel.
+    pub(super) form_open: bool,
 }
 
 /// What belongs to the loaded library; a reload starts it anew.
@@ -43,7 +45,7 @@ struct Open {
     /// The rows last selected together, which count while the form's is
     /// one of them.
     together: Vec<TreeNode>,
-    /// The selected action being edited, while its form shows.
+    /// The selected action being edited, while its page and view show.
     draft: DraftSlot<Action>,
     /// The macro's tree, listed again when it changes.
     rows: Vec<TreeRow>,
@@ -311,10 +313,10 @@ impl Actions {
         self.open.together = place.together;
     }
 
-    /// Edit the selected action while its form is `shown`; one the library
-    /// no longer holds is not selected either.
-    pub(super) fn sync_form(&mut self, core: &Core, shown: bool) {
-        if !shown {
+    /// Edit the selected action while its `view` shows; one the library no
+    /// longer holds is not selected either.
+    pub(super) fn sync_form(&mut self, core: &Core, view: bool) {
+        if !view {
             self.close_form(&core.report);
             return;
         }
@@ -340,7 +342,7 @@ impl Actions {
     /// The action whose form shows: `default`, the action default being
     /// edited, else the selected one, as its open form has it.
     pub(super) fn form_on_show<'a>(&'a self, default: Option<&'a Action>) -> Option<&'a Action> {
-        default.or_else(|| self.edited_action())
+        default.or_else(|| self.edited_action().filter(|_| self.form_open))
     }
 
     /// Edit the action in the open form; `change` says whether it did.
@@ -723,8 +725,8 @@ impl Actions {
         };
         let names = macro_named(sqyre_domain::collect_known_variable_names);
         let for_items = macro_named(sqyre_domain::item_variable_names);
-        // From the form where one shows, else the saved action.
-        let form = self.form_on_show(default);
+        // From the form where one is open, else the saved action.
+        let form = default.or_else(|| self.edited_action());
         let saved = || root_in(library, macro_)?.find_by_id(self.selected()?);
         let groups = |action: &Action| match &action.kind {
             ActionKind::ImageSearch(search) => Some(target_groups(search, &core.library)),
