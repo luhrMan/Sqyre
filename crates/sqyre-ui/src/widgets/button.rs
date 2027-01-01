@@ -321,7 +321,7 @@ fn finish_tip(ui: &mut egui::Ui, response: &egui::Response, label: &str, enabled
     crate::surface::tip(ui, response, text);
 }
 
-/// What a button row paints in its icon box: a painted spec, a
+/// What a button paints in its icon square: a painted spec, a
 /// texture (a process icon the renderer resolved from its store), or a
 /// colour a field holds.
 pub(crate) enum RowIcon {
@@ -355,22 +355,30 @@ fn icon_row(
     } else {
         ui.visuals().weak_text_color()
     };
-    match icon {
-        RowIcon::Spec(spec) => paint(ui.painter(), icon_rect, &spec, color),
-        RowIcon::Texture(tex) => {
-            let uv = super::image_view::full_uv();
-            Pen::new(ui.painter()).image(tex, icon_rect, uv, egui::Color32::WHITE);
-        }
+    paint_row_icon(ui, icon_rect, &icon, color);
+    super::labeled(&response, egui::Role::Button, enabled, label);
+    response
+}
+
+/// Paint `icon` in the square `rect`, a glyph in `color` and an image at its
+/// own proportions.
+pub(super) fn paint_row_icon(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    icon: &RowIcon,
+    color: egui::Color32,
+) {
+    match *icon {
+        RowIcon::Spec(ref spec) => paint(ui.painter(), rect, spec, color),
+        RowIcon::Texture(tex) => super::icon::paint_texture(ui, rect, tex),
         RowIcon::Swatch(fill) => {
             let pen = Pen::new(ui.painter());
             // Edged in the icon colour: the fill may be the panel's own.
             let edge = pen.stroke(Points::from(Line::Hairline), color);
             let radius = Points::from(Radius::Xs);
-            pen.rect(icon_rect, radius, fill, edge, egui::StrokeKind::Inside);
+            pen.rect(rect, radius, fill, edge, egui::StrokeKind::Inside);
         }
     }
-    super::labeled(&response, egui::Role::Button, enabled, label);
-    response
 }
 
 /// The padding around an icon button's icon: the density's gap,

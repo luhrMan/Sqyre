@@ -93,7 +93,7 @@ fn a_pickers_plus_names_what_it_makes_as_new_does() {
         other => panic!("expected Run Macro, got {other:?}"),
     };
     for (typed, made) in [("", "New Macro"), ("New Macro", "New Macro 2")] {
-        harness.click_button_label("Macro");
+        harness.open_picker("Macro");
         harness.run_steps(3);
         if !typed.is_empty() {
             harness.type_into_label("Search Macro", typed);
@@ -154,7 +154,7 @@ fn an_atlas_is_made_in_the_actions_program() {
             other => panic!("expected Navigate Select, got {other:?}"),
         });
         harness.run_steps(2);
-        harness.click_button_label("Atlas");
+        harness.open_picker("Atlas");
         harness.run_steps(3);
         harness.hover_label("New atlas");
         harness.run_steps(40);
@@ -191,7 +191,7 @@ fn a_mask_is_made_from_an_items_form() {
     let row = DataSelection::Item(bag).path(game);
     harness.state_mut().apply(vec![Intent::Select(row)]);
     harness.run_steps(3);
-    harness.click_button_label("Mask");
+    harness.open_picker("Mask");
     harness.run_steps(3);
     harness.type_into_label("Search Mask", "Ring");
     harness.run_steps(2);
@@ -259,7 +259,7 @@ fn nothing_is_made_while_a_macro_runs() {
 fn a_name_that_cannot_be_saved_is_reported() {
     let (mut harness, _dir) = form_of(ActionType::RunMacro, &[]);
     let before = macro_names(harness.state());
-    harness.click_button_label("Macro");
+    harness.open_picker("Macro");
     harness.run_steps(3);
     harness.type_into_label("Search Macro", "Farm~Barn");
     harness.run_steps(2);

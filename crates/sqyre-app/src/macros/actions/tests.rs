@@ -527,7 +527,7 @@ fn a_macro_is_picked_from_a_searchable_popup() {
             other => panic!("expected Run Macro, got {other:?}"),
         }
     }
-    harness.click_button_label("Macro");
+    harness.open_picker("Macro");
     harness.run_steps(3);
     assert!(harness.has_label("Save action"), "the form stays");
     // The list is closed, so only the picker's row shows.

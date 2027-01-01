@@ -770,7 +770,7 @@ impl Actions {
             known.as_ref().map(spellings).unwrap_or_default()
         };
         let names = macro_named(sqyre_domain::collect_known_variable_names);
-        let for_items = macro_named(sqyre_domain::item_variable_names);
+        let for_references = macro_named(sqyre_domain::reference_variable_names);
         // From the form where one is open, else the saved action.
         let form = default.or_else(|| self.edited_action());
         let saved = || root_in(library, macro_)?.find_by_id(self.selected()?);
@@ -779,7 +779,7 @@ impl Actions {
             _ => None,
         };
         let groups = form.and_then(groups).or_else(|| groups(saved()?));
-        core.cx.set_variable_names(names, for_items);
+        core.cx.set_variable_names(names, for_references);
         core.cx.set_target_groups(groups.unwrap_or_default());
     }
 

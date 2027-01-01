@@ -175,10 +175,17 @@ pub(crate) fn fitted_size(ctx: &egui::Context, tex: egui::TextureId) -> egui::Ve
 pub(crate) fn texture_icon(ui: &mut egui::Ui, tex: egui::TextureId) -> egui::Response {
     let side = sqyre_theme::Size::Icon.points();
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::hover());
-    let uv = super::image_view::full_uv();
-    let image = egui::Rect::from_center_size(rect.center(), fitted_size(ui.ctx(), tex));
-    Pen::new(ui.painter()).image(tex, image, uv, egui::Color32::WHITE);
+    paint_texture(ui, rect, tex);
     response
+}
+
+/// Paint an image in the square `rect`, at its own proportions.
+pub(super) fn paint_texture(ui: &egui::Ui, rect: egui::Rect, tex: egui::TextureId) {
+    let scale = rect.width() / sqyre_theme::Size::Icon.points();
+    let size = fitted_size(ui.ctx(), tex) * scale;
+    let image = egui::Rect::from_center_size(rect.center(), size);
+    let uv = super::image_view::full_uv();
+    Pen::new(ui.painter()).image(tex, image, uv, egui::Color32::WHITE);
 }
 
 /// Paint a form field's icon. The field's name is the accessible

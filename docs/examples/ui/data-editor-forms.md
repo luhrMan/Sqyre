@@ -16,7 +16,7 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Running program
 
-- The running-program row has one leading icon. A loaded process icon is that icon; otherwise it is the window glyph. Clicking it opens the window picker.
+- The running-program row is one pair: the bound window's name, then Clear and the folder. The name is led by one icon, the loaded process icon or otherwise the window glyph, and clicking anywhere on the two opens the window picker. A name too long for the row is cut short.
 - Saving a binding saves the picked window's icon as the program's icon in the same step, so one Undo takes both back; saving a new binding that has no icon drops the stale one. The picker's rows lead with each window's OS icon when it has one.
 - The folder glyph is shown only when a process path is set. Its tooltip is that path.
 - Clicking the folder opens the file manager at the tooltip path. A directory opens itself. A file opens the folder that contains it; Windows Explorer selects the file.
@@ -104,10 +104,12 @@ Two tools use the catalog without changing what they list: Screen Cap takes a se
 
 ### Running program
 
-- the one where Game has no bound window → the row leads with the window glyph button, names "(none)", shows no folder, and no process icon stands
+- the one where Game has no bound window → the row's value leads with the window glyph, names "(none)", shows no folder, and no process icon stands
   `Test: crates/sqyre-app/src/data/window_picker/tests.rs::an_unbound_program_row_leads_with_the_window_glyph_and_no_folder`
 - the one where Game's saved process icon is on disk and Game is bound to /games/farm → that saved icon leads the row instead of the window glyph
   `Test: crates/sqyre-app/src/data/window_picker/tests.rs::running_program_leads_with_the_saved_process_icon_when_bound`
+- the one where Game is bound to a window whose title is longer than the row, and the middle of its value is clicked → the value takes the room that Clear and the folder leave, and the window picker opens
+  `Test: crates/sqyre-app/src/data/window_picker/tests.rs::the_running_programs_value_opens_the_window_picker`
 - the one where Zeta Farm and Alpha Fish windows are listed → the picker rows stand in the focuser's own order with Zeta above Alpha, not A–Z
   `Test: crates/sqyre-app/src/data/window_picker/tests.rs::window_picker_keeps_the_window_lists_own_order`
 - the one where the picker search is given "FRM" over Farm Game and Zeta Fish → Farm Game stays and Zeta Fish goes

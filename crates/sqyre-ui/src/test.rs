@@ -2160,7 +2160,8 @@ pub(crate) mod tests {
                 })
                 .collect();
             let (ui, mut rest) = cx.split();
-            let slot = widgets::picker_slot(ui, &mut rest, "Slot", &self.slot, &options, None);
+            let look = (widgets::icon::glyph::BRACKETS_CURLY, "Slot", "Slot");
+            let slot = widgets::picker_slot(ui, &mut rest, look, &self.slot, &options);
             if let Some(wire) = slot {
                 self.slot = wire;
             }
@@ -2169,8 +2170,15 @@ pub(crate) mod tests {
             if let Some(wire) = framed {
                 self.framed = wire;
             }
-            let bare =
-                widgets::picker_frameless(ui, &mut rest, "Bare", &self.bare, &options, None, 0.0);
+            let bare = widgets::picker_frameless(
+                ui,
+                &mut rest,
+                "Bare",
+                self.bare.as_str(),
+                options.as_slice(),
+                None,
+                0.0,
+            );
             if let Some(wire) = bare {
                 self.bare = wire;
             }
@@ -6463,13 +6471,9 @@ pub(crate) mod tests {
             let fields = |cx: &mut ShowCx<'_>| {
                 cx.field_pair("Program", "Where it runs", |cx| {
                     let (ui, mut rest) = cx.split();
-                    let slot = widgets::bare_icon_width(ui) * 2.0;
-                    let mut text = "Game".to_string();
-                    let editor = widgets::singleline_bounded_frameless_response(
-                        ui, "Program", &mut text, slot,
-                    );
-                    rest.field_control(ui, &editor);
-                    widgets::picker_slot(ui, &mut rest, "Program", "Game", &[], None);
+                    let clear = widgets::bare_icon_width(ui);
+                    let none: &[crate::RefOption] = &[];
+                    widgets::picker_frameless(ui, &mut rest, "Program", "Game", none, None, clear);
                     cx.icon_button(ActionIconSpec::Glyph(glyph::X), "Clear");
                 });
                 crate::walk::flag_edit(cx, "disabled", "Disabled", &mut self.on);
@@ -6490,7 +6494,7 @@ pub(crate) mod tests {
             let tip = "Program\n\nWhere it runs";
             let shown = |harness: &Harness<_>| label_node_count(harness, tip);
             assert_eq!(shown(&harness), 0, "before any hover");
-            for role in [Role::TextInput, Role::Button, Role::Label] {
+            for role in [Role::ComboBox, Role::Label] {
                 let nodes = harness.inner.query_all_by_role_and_label(role, "Program");
                 nodes.last().expect("it shows").hover();
                 harness.run();

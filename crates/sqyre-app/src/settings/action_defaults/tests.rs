@@ -188,7 +188,7 @@ fn a_default_is_edited_and_its_reference_picked_in_settings() {
     harness.run_steps(2);
     crate::test_support::show_right(&mut harness);
     harness.run_steps(2);
-    harness.click_button_label("Macro");
+    harness.open_picker("Macro");
     harness.run_steps(2);
     assert!(harness.has_label("Search Macro"), "the picker opened");
     assert!(harness.has_label("Reset to blank"), "beside the form");

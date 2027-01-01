@@ -114,7 +114,7 @@ fn a_pickers_option_under_the_pointer_is_outlined() {
     harness.run_steps(2);
     crate::test_support::show_right(&mut harness);
     assert_eq!(harness.state().previewed_places(), [], "no menu is open");
-    harness.click_nth_label("Point", 2);
+    harness.open_picker("Point");
     harness.run_steps(2);
     harness.hover_label("General~Monitor 1 Center");
     harness.run_steps(3);
