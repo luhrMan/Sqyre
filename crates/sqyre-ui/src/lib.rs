@@ -46,7 +46,7 @@ pub use view::{
     RunningProgramOutcome, ShowCx, SidePanel, SideView, Strip, TargetTint, View, WindowPickerRow,
     WindowPickerView, ZoomPress,
 };
-pub use walk::{FieldNames, FormPart};
+pub use walk::{FieldNames, FormPart, PICKS_OVER_OTHER_APPS};
 pub use widgets::action_types::ActionTypeRow;
 pub use widgets::coord::{
     AreaGeometry, CoordGeometries, MonitorLook, MonitorPicture, PointEditor, PointGeometry,

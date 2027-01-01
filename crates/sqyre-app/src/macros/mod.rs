@@ -558,6 +558,18 @@ impl MacroPage {
         self.screen_picker.question()
     }
 
+    /// Whether the area `answered` to the question picked for has its grid
+    /// on the desktop.
+    pub(crate) fn has_cells_to_pick(
+        &self,
+        core: &Core,
+        answered: CoordRef<kind::SearchArea>,
+    ) -> bool {
+        self.screen_picker
+            .cells(core, None, Some(answered))
+            .is_some()
+    }
+
     /// What a cells pick outlines on the desktop, and what it fills.
     /// `answered` is the area the question picked for has now.
     #[cfg(any(target_os = "linux", target_os = "windows"))]

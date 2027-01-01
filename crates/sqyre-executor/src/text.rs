@@ -79,8 +79,8 @@ pub(crate) fn item_targets(targets: &[ItemRef], vars: &VariableStore) -> Vec<Ite
                 let Some(value) = vars.get(name.key()) else {
                     continue;
                 };
-                for line in value.as_display().lines().map(str::trim) {
-                    if let ItemRef::Item(item) = ItemRef::parse(line) {
+                for read in ItemRef::parse_lines(&value.as_display()) {
+                    if let ItemRef::Item(item) = read {
                         out.push(item);
                     }
                 }

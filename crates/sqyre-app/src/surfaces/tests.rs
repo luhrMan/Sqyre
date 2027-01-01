@@ -101,6 +101,7 @@ fn ask_prompt(app: &mut SqyreApp) -> JobId {
         label: "Amount".into(),
         variable_name: EntityName::new("amount"),
         kind: PromptQuestionKind::Text,
+        ..Default::default()
     };
     let job = app
         .core

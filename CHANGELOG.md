@@ -14,6 +14,8 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Macros
 
+- A Prompt's question can have a preset answer: a text, a point, a search area, items or an atlas, filled in when the Prompt appears. A preset search area opens with its cells ready to pick.
+- A Prompt can ask for a "Search area on desktop": you pick the cells right on your screen, with Sqyre out of the way, and Esc goes on with the macro when everything is answered.
 - The action tree no longer shows a scrollbar when all its actions fit, as it did at some window heights on a scaled display.
 
 ### Forms

@@ -347,6 +347,8 @@ struct WindowCx {
     hidden_for_recording: bool,
     /// The window hides in the system tray.
     tray_hidden: bool,
+    /// The window shows and has the keyboard.
+    focused: bool,
     /// Closing the window hides it in the tray.
     close_to_tray: bool,
     /// The app has something to ask before its window closes.
@@ -497,6 +499,11 @@ impl FrameCx {
         self.window.lock().hidden_for_recording = hidden;
     }
 
+    /// Set whether the window shows and has the keyboard.
+    pub(crate) fn set_window_focused(&self, focused: bool) {
+        self.window.lock().focused = focused;
+    }
+
     /// Set whether the window hides in the system tray.
     pub fn set_tray_hidden(&self, hidden: bool) {
         self.window.lock().tray_hidden = hidden;
@@ -638,6 +645,12 @@ impl FrameCx {
     /// panels and keeps polling the app.
     pub fn hidden_for_recording(&self) -> bool {
         self.window.lock().hidden_for_recording
+    }
+
+    /// Whether the main window shows and has the keyboard, as of its last
+    /// frame.
+    pub fn window_focused(&self) -> bool {
+        self.window.lock().focused
     }
 
     /// Whether the main window hides in the system tray (the tray

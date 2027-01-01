@@ -1095,9 +1095,9 @@ fn edit_field(
 /// Whether cells can be picked on the desktop: not on Android, which
 /// sees no touch in another app (`recording-input.md`).
 #[cfg(target_os = "android")]
-const PICKS_OVER_OTHER_APPS: bool = false;
+pub const PICKS_OVER_OTHER_APPS: bool = false;
 #[cfg(not(target_os = "android"))]
-const PICKS_OVER_OTHER_APPS: bool = true;
+pub const PICKS_OVER_OTHER_APPS: bool = true;
 
 /// The cells of the known search area `value` names, whose grid is
 /// `geometry`'s (`data-editor-forms.md`): the grid control, and the canvas

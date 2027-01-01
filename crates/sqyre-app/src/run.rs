@@ -6,24 +6,27 @@
 mod tests;
 
 use sqyre_domain::LogType;
+use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::Instant;
 
 use parking_lot::Mutex;
 use sqyre_bridges::{partition_pending, StopFlag};
 use sqyre_domain::{
-    kind, CoordRef, Coordinates, Entities, EntityId, EntityKind, EntityName, Kind,
-    ProgramEntityKind, PromptQuestion, PromptQuestionKind,
+    kind, program_ref, CoordRef, Coordinates, Entities, EntityId, EntityKind, EntityName, ItemRef,
+    Kind, NameKey, ProgramEntityKind, PromptQuestion, PromptQuestionKind,
 };
 use sqyre_executor::{Launch, RunError};
 use sqyre_persist::{HotkeyWhileRunning, Library};
 use sqyre_ui::{JobId, Jobs, Path, RefOption};
 
-use crate::catalog::{named_place, program_ref};
+use crate::catalog::named_place;
 use crate::core::{Core, LibraryData};
 use crate::macros::item_groups;
+use crate::placement::{placed_grid, PlaceCtx};
 use crate::request::Request;
 use crate::services::PromptService;
-use crate::view::overlays::{answered_items, ChooserRow, PromptDisplayQuestion, RunPromptView};
+use crate::view::overlays::{all_answered, ChooserRow, PromptDisplayQuestion, RunPromptView};
 
 /// What runs, and what waits to run or to be answered.
 #[derive(Default)]
@@ -60,6 +63,22 @@ struct Answers {
     fresh: bool,
     questions: Vec<PromptDisplayQuestion>,
     drafts: Vec<String>,
+    /// The questions whose preset area still opens its cells on the
+    /// desktop, in order.
+    to_pick: VecDeque<usize>,
+    desktop: Option<DesktopPick>,
+}
+
+/// The cells pick of a Prompt's question on the desktop, from when it opens
+/// until the Prompt goes on (`waiting-actions.md`).
+#[derive(Clone, Copy)]
+pub(crate) enum DesktopPick {
+    /// Under way. The window hides for it when it had the focus: one behind
+    /// another stays there.
+    Picking { hides: bool },
+    /// Every answer is given, and the hidden window comes back before the
+    /// run goes on, or it would come up over what the run turns to.
+    Returning { since: Instant },
 }
 
 /// A run that has ended.
@@ -246,11 +265,24 @@ impl RunState {
         if self.answers.prompt == Some(pending.id) {
             return PromptChange::Unchanged;
         }
+        let mut questions = build_prompt_questions(&pending.questions, core);
+        let mut drafts = Vec::new();
+        for (shown, asked) in questions.iter_mut().zip(&pending.questions) {
+            let answer = preset_answer(shown, &asked.preset(), core);
+            show_picked(shown, &answer, &core.library);
+            drafts.push(answer);
+        }
+        let to_pick = questions.iter().zip(&drafts).enumerate();
+        let to_pick =
+            to_pick.filter(|(_, (shown, answer))| shown.is_on_desktop() && !answer.is_empty());
+        let to_pick = to_pick.map(|(index, _)| index).collect();
         self.answers = Answers {
             prompt: Some(pending.id),
             fresh: true,
-            questions: build_prompt_questions(&pending.questions, core),
-            drafts: vec![String::new(); pending.questions.len()],
+            questions,
+            drafts,
+            to_pick,
+            desktop: None,
         };
         PromptChange::Asked
     }
@@ -268,9 +300,7 @@ impl RunState {
         };
         let question = self.answers.questions.get_mut(at);
         if let Some((question, answer)) = question.zip(self.answers.drafts.get(at)) {
-            if question.kind == PromptQuestionKind::Item {
-                question.picked = item_groups(answered_items(answer), data);
-            }
+            show_picked(question, answer, data);
         }
     }
 
@@ -279,6 +309,45 @@ impl RunState {
         if let Some(answer) = self.answers.drafts.get_mut(question) {
             *answer = wire.to_string();
         }
+    }
+
+    /// Take the next question to open on the desktop.
+    pub(crate) fn next_to_pick(&mut self) -> Option<usize> {
+        self.answers.to_pick.pop_front()
+    }
+
+    /// Whether `question` has its cells picked on the desktop.
+    pub(crate) fn is_on_desktop(&self, question: usize) -> bool {
+        let question = self.answers.questions.get(question);
+        question.is_some_and(PromptDisplayQuestion::is_on_desktop)
+    }
+
+    /// Such a pick is open. The first of several tells whether the window,
+    /// `focused` or not, hides for them.
+    pub(crate) fn picks_on_desktop(&mut self, focused: bool) {
+        let first = DesktopPick::Picking { hides: focused };
+        self.answers.desktop.get_or_insert(first);
+    }
+
+    pub(crate) fn desktop_pick(&self) -> Option<DesktopPick> {
+        self.answers.desktop
+    }
+
+    pub(crate) fn set_desktop_pick(&mut self, pick: Option<DesktopPick>) {
+        self.answers.desktop = pick;
+    }
+
+    /// Whether the window hides for a pick on the desktop.
+    pub(crate) fn hides_window(&self) -> bool {
+        matches!(
+            self.answers.desktop,
+            Some(DesktopPick::Picking { hides: true })
+        )
+    }
+
+    /// Whether every question of the Prompt has its answer.
+    pub(crate) fn is_answered(&self) -> bool {
+        all_answered(&self.answers.drafts)
     }
 
     /// Answer the pending prompt with the surface's drafts
@@ -307,6 +376,13 @@ impl RunState {
     }
 }
 
+/// Show the items that `answer` names, for a question that asks for items.
+fn show_picked(question: &mut PromptDisplayQuestion, answer: &str, data: &LibraryData) {
+    if question.kind == PromptQuestionKind::Item {
+        question.picked = item_groups(ItemRef::parse_lines(answer), data);
+    }
+}
+
 /// What each of a run Prompt's questions shows, its options from the
 /// library as it is now.
 fn build_prompt_questions(questions: &[PromptQuestion], core: &Core) -> Vec<PromptDisplayQuestion> {
@@ -315,11 +391,66 @@ fn build_prompt_questions(questions: &[PromptQuestion], core: &Core) -> Vec<Prom
         .map(|question| PromptDisplayQuestion {
             label: question.label.clone(),
             variable: question.variable_name.as_str().to_string(),
-            kind: question.kind,
+            kind: kind_here(question.kind),
             options: prompt_options(question.kind, core),
             picked: Arc::default(),
         })
         .collect()
+}
+
+/// How a question of `kind` is asked here: where nothing can be picked over
+/// other apps, an area's cells are picked in the window.
+fn kind_here(kind: PromptQuestionKind) -> PromptQuestionKind {
+    match kind {
+        PromptQuestionKind::SearchAreaOnDesktop if !sqyre_ui::PICKS_OVER_OTHER_APPS => {
+            PromptQuestionKind::SearchArea
+        }
+        PromptQuestionKind::SearchAreaOnDesktop
+        | PromptQuestionKind::Text
+        | PromptQuestionKind::Point
+        | PromptQuestionKind::SearchArea
+        | PromptQuestionKind::Item
+        | PromptQuestionKind::Atlas => kind,
+    }
+}
+
+/// The answer `question` starts with, from its `preset`: what it names of
+/// the options, and nothing of what is not there. A search area picked in
+/// the window has its cells open.
+fn preset_answer(question: &PromptDisplayQuestion, preset: &str, core: &Core) -> String {
+    let offered = |wire: &str| {
+        let key = NameKey::of(wire);
+        let mut options = question.options.iter().map(|option| &option.wire);
+        options.find(|option| NameKey::of(option) == key).cloned()
+    };
+    match question.kind {
+        PromptQuestionKind::Text => preset.to_string(),
+        PromptQuestionKind::Point | PromptQuestionKind::Atlas => {
+            offered(preset).unwrap_or_default()
+        }
+        PromptQuestionKind::SearchArea | PromptQuestionKind::SearchAreaOnDesktop => {
+            let CoordRef::<kind::SearchArea>::Entity(mut target) = CoordRef::parse(preset) else {
+                return String::new();
+            };
+            if offered(&target.area.write()).is_none() {
+                return String::new();
+            }
+            if question.kind == PromptQuestionKind::SearchArea && target.cells.is_none() {
+                let library = core.library.handle.library();
+                let grid = placed_grid(library, &target.area, &PlaceCtx::now(core));
+                // One cell is the whole area: there is none to choose.
+                let cells = grid.map(|grid| grid.every_cell());
+                target.cells = cells.filter(|cells| cells.len() > 1);
+            }
+            CoordRef::<kind::SearchArea>::Entity(target).to_wire()
+        }
+        PromptQuestionKind::Item => {
+            let items = ItemRef::parse_lines(preset).into_iter();
+            let offered = items.filter_map(|item| offered(&item.to_wire()));
+            let items: Vec<ItemRef> = offered.map(|wire| ItemRef::parse(&wire)).collect();
+            ItemRef::write_lines(&items)
+        }
+    }
 }
 
 /// The answers a question of `kind` offers, each a `Program~Name`.
@@ -331,10 +462,12 @@ fn prompt_options(kind: PromptQuestionKind, core: &Core) -> Vec<RefOption> {
             .into_iter()
             .map(|wire| named_place(ProgramEntityKind::Point, wire, None))
             .collect(),
-        PromptQuestionKind::SearchArea => recorded_refs(library, |at| &at.search_areas)
-            .into_iter()
-            .map(|wire| named_place(ProgramEntityKind::SearchArea, wire, None))
-            .collect(),
+        PromptQuestionKind::SearchArea | PromptQuestionKind::SearchAreaOnDesktop => {
+            recorded_refs(library, |at| &at.search_areas)
+                .into_iter()
+                .map(|wire| named_place(ProgramEntityKind::SearchArea, wire, None))
+                .collect()
+        }
         PromptQuestionKind::Item => core
             .cx
             .ref_options(EntityKind::Of(ProgramEntityKind::Item))

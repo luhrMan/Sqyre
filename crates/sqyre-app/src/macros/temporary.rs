@@ -17,10 +17,10 @@ use sqyre_persist::{InProgram, Library, OfProgram, Op, Settings};
 use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::{Path, PointGeometry, RecordedOn};
 
-use crate::catalog::program_ref;
 use crate::core::{Core, LibraryData};
 use crate::placement::PlaceCtx;
 use crate::{recorder, seed};
+use sqyre_domain::program_ref;
 
 /// Absolute desktop pixels to the monitor and the place on it that the
 /// catalog stores: on the monitor holding it (else the nearest,

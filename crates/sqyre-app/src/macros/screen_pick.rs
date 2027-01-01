@@ -134,7 +134,7 @@ impl ScreenPicker {
 
     /// The search area whose cells are being picked, as its field has
     /// it now, and its grid on the desktop.
-    fn cells(
+    pub(super) fn cells(
         &self,
         core: &Core,
         form: Option<&Action>,

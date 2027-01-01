@@ -75,7 +75,9 @@ pub use atlas::{assemble_atlas_nodes, AtlasLayout, AtlasMemberFault, AtlasNode, 
 pub use bindings::{BindingRole, VariableBinding};
 pub use bounded::{Bounded, BoundedNum};
 pub use color::{ColorSource, Rgb};
-pub use coord_ref::{AreaTarget, CoordEntity, CoordRef, EntityRef, Follow, PointTarget};
+pub use coord_ref::{
+    program_ref, AreaTarget, CoordEntity, CoordRef, EntityRef, Follow, PointTarget,
+};
 pub use count::{Count, CountError};
 pub use empty::{EMPTY_NONE, EMPTY_NOT_SET, EMPTY_UNSET};
 pub use entity_id::EntityId;

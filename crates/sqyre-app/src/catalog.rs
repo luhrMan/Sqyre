@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sqyre_domain::{
-    kind, shared_spelling, EntityId, EntityKind, EntityName, NameKey, Program, ProgramEntityKind,
-    Resolution, TagKey, TagName, PROGRAM_DELIMITER,
+    kind, program_ref, shared_spelling, EntityId, EntityKind, EntityName, NameKey, Program,
+    ProgramEntityKind, Resolution, TagKey, TagName,
 };
 use sqyre_persist::{DataDir, Library};
 use sqyre_ports::{LookupError, MacroLookup, NamedMacro, RunCatalog};
@@ -176,14 +176,6 @@ pub fn item_icon(
         let mut variants = icons.get(&Segment::Item(id))?.iter();
         variants.find(|bytes| !bytes.is_empty()).cloned()
     })
-}
-
-/// The reference text of `name` in `program`: `Program~Name`.
-pub(crate) fn program_ref(
-    program: &EntityName<kind::Program>,
-    name: impl std::fmt::Display,
-) -> String {
-    format!("{program}{PROGRAM_DELIMITER}{name}")
 }
 
 /// Every item's program, identity and reference text, by program and then

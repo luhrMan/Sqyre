@@ -1,8 +1,8 @@
 //! Tests of running macros: launches, the hotkey chooser and the run Prompt.
 
 use sqyre_domain::{
-    kind, Action, ActionKind, Atlas, EntityKind, EntityName, Item, MacroMeta, NameKey, Point,
-    ProgramEntityKind, PromptQuestionKind, Resolution, SearchArea,
+    kind, Action, ActionKind, Atlas, CoordRef, EntityKind, EntityName, Item, MacroMeta, NameKey,
+    Point, ProgramEntityKind, PromptQuestionKind, Resolution, SearchArea,
 };
 use sqyre_executor::Launch;
 use sqyre_persist::{InProgram, Op};
@@ -134,6 +134,7 @@ fn a_replaced_run_prompt_focuses_its_answer_again() {
         label: label.into(),
         variable_name: EntityName::new(label),
         kind: PromptQuestionKind::Text,
+        ..Default::default()
     };
     use sqyre_ports::RunPrompt as _;
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
@@ -216,6 +217,7 @@ fn a_prompt_answer_reaches_the_waiting_run() {
         label: "Note".into(),
         variable_name: EntityName::new("Note"),
         kind: PromptQuestionKind::Text,
+        ..Default::default()
     };
     use sqyre_ports::RunPrompt as _;
     let stop = sqyre_ports::StopSignal::never();
@@ -350,6 +352,7 @@ fn prompt_over_game(
             label: (*label).into(),
             variable_name: EntityName::new(format!("v{index}")),
             kind: *kind,
+            ..Default::default()
         })
         .collect();
     let prompt = app.core.platform.prompts.clone();
@@ -593,6 +596,7 @@ fn a_prompt_keeps_its_size_and_its_buttons_in_view() {
                 label: format!("Ask {index}"),
                 variable_name: EntityName::new(format!("v{index}")),
                 kind: PromptQuestionKind::Text,
+                ..Default::default()
             })
             .collect();
         let prompt = app.core.platform.prompts.clone();
@@ -635,6 +639,7 @@ fn prompt_picking_cells() -> (
         label: "Where".into(),
         variable_name: EntityName::new("Area"),
         kind: PromptQuestionKind::SearchArea,
+        ..Default::default()
     };
     let prompt = app.core.platform.prompts.clone();
     app.core
@@ -1078,6 +1083,7 @@ fn prompt_and_picker_options_keep_their_order() {
             label: "Which".into(),
             variable_name: EntityName::new("Answer"),
             kind,
+            ..Default::default()
         };
         let options = super::build_prompt_questions(&[question], &app.core)
             .remove(0)
@@ -1264,4 +1270,146 @@ fn overlay_button_on_an_unrunnable_macro_reports_through_the_kit() {
         "the error names the macro: {}",
         found[0]
     );
+}
+
+/// A run over Farm that waits on a Prompt with `questions`, over Game with
+/// its 3×4 area Grid at 100,100 to 180,160.
+fn asked_over_grid(
+    questions: Vec<sqyre_domain::PromptQuestion>,
+) -> (sqyre_ui::test::Harness<SqyreApp>, JobId, tempfile::TempDir) {
+    use sqyre_ports::RunPrompt as _;
+    let (mut app, dir, _macro_id, _action_id) = app_with_macro();
+    commit_grid(&mut app);
+    let prompt = app.core.platform.prompts.clone();
+    let asked = app
+        .core
+        .platform
+        .jobs
+        .spawn(move || prompt.ask("Pick", &questions, &sqyre_ports::StopSignal::never()));
+    crate::test_support::wait_for(&mut app, "the prompt", |app| {
+        app.core.platform.prompts.pending().is_some()
+    });
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    (harness, asked, dir)
+}
+
+/// A question for an area on the desktop, with the preset `area`.
+fn on_desktop(label: &str, area: &str) -> sqyre_domain::PromptQuestion {
+    sqyre_domain::PromptQuestion {
+        label: label.into(),
+        variable_name: EntityName::new(label),
+        kind: PromptQuestionKind::SearchAreaOnDesktop,
+        preset_search_area: CoordRef::parse(area),
+        ..Default::default()
+    }
+}
+
+/// Click the Grid's cell at `x`, `y` on the desktop, then press Esc.
+fn pick_a_cell(harness: &mut sqyre_ui::test::Harness<SqyreApp>, x: i32, y: i32) {
+    let click = harness.state().core.platform.bridges.screen_click.clone();
+    click.left_press_at(x, y);
+    click.left_release_at(x, y);
+    assert!(click.on_escape());
+    harness.run_steps(4);
+}
+
+fn answers_of(harness: &mut sqyre_ui::test::Harness<SqyreApp>, asked: JobId) -> Vec<String> {
+    use sqyre_ports::{PromptError, PromptOutcome};
+    let app = harness.state_mut();
+    crate::test_support::wait_for(app, "the answer", |app| {
+        app.core.platform.jobs.is_done(asked)
+    });
+    let jobs = &app.core.platform.jobs;
+    let outcome = jobs.drain::<Result<PromptOutcome, PromptError>>(asked);
+    match outcome.expect("it ended").expect("it asked") {
+        PromptOutcome::Answered(answers) => answers,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Each kind's preset is its answer from the start; what is not there any
+/// more is not (waiting-actions.md).
+#[test]
+fn a_preset_fills_its_answer() {
+    let question = |kind| sqyre_domain::PromptQuestion {
+        label: "Ask".into(),
+        variable_name: EntityName::new("v"),
+        kind,
+        preset_text: "ten".into(),
+        preset_point: CoordRef::parse("Game~Gone"),
+        preset_search_area: CoordRef::parse("game~grid"),
+        ..Default::default()
+    };
+    let (harness, _asked, _dir) = asked_over_grid(vec![
+        question(PromptQuestionKind::Text),
+        question(PromptQuestionKind::Point),
+        question(PromptQuestionKind::SearchArea),
+    ]);
+    let drafts = &harness.state().run.answers.drafts;
+    assert_eq!(drafts[..2], ["ten", ""]);
+    let CoordRef::<kind::SearchArea>::Entity(area) = CoordRef::parse(&drafts[2]) else {
+        panic!("{drafts:?}");
+    };
+    let every = sqyre_domain::CellSelection::whole(3, 4);
+    assert_eq!(area.cells, Some(every), "its cells stand open");
+    assert!(harness.label_rect("Cell selection canvas").is_some());
+}
+
+/// Cells of a preset area are picked on the desktop at once, with the
+/// window out of the way, and Esc is the Confirm (waiting-actions.md).
+#[test]
+fn a_preset_area_on_the_desktop_is_picked_without_the_dialog() {
+    let asked = vec![on_desktop("A", "Game~Grid"), on_desktop("B", "Game~Grid")];
+    let (mut harness, asked, _dir) = asked_over_grid(asked);
+    assert_eq!(harness.state().macros.picked_question(), Some(0));
+    assert!(harness.state().core.cx.hidden_for_recording());
+    pick_a_cell(&mut harness, 105, 105);
+    assert_eq!(harness.state().macros.picked_question(), Some(1));
+    assert!(harness.state().core.cx.hidden_for_recording());
+    pick_a_cell(&mut harness, 145, 105);
+    let answers = answers_of(&mut harness, asked);
+    assert_eq!(answers, ["Game~Grid@1,1-1,1", "Game~Grid@1,3-1,3"]);
+    assert!(!harness.state().core.cx.hidden_for_recording());
+}
+
+/// A window that is behind another stays there for such a pick, neither
+/// brought to the front nor hidden.
+#[test]
+fn a_window_behind_stays_there_for_a_pick_on_the_desktop() {
+    let (mut harness, _asked, _dir) = asked_over_grid(vec![on_desktop("A", "")]);
+    let run = &mut harness.state_mut().run;
+    run.set_desktop_pick(None);
+    run.picks_on_desktop(false);
+    assert!(!run.hides_window());
+    run.set_desktop_pick(None);
+    run.picks_on_desktop(true);
+    assert!(run.hides_window());
+}
+
+/// Without a preset the dialog asks for the area, whose choice opens the
+/// pick; an answer still missing brings the dialog back.
+#[test]
+fn an_area_chosen_in_the_dialog_is_picked_on_the_desktop() {
+    let note = sqyre_domain::PromptQuestion {
+        label: "Note".into(),
+        variable_name: EntityName::new("Note"),
+        ..Default::default()
+    };
+    let (mut harness, asked, _dir) = asked_over_grid(vec![on_desktop("Where", ""), note]);
+    assert!(!harness.state().macros.picks_on_screen());
+    pick_by_keyboard(&mut harness, "Where", "grid");
+    harness.run_steps(2);
+    assert!(harness.state().macros.picks_on_screen());
+    assert!(harness.state().core.cx.hidden_for_recording());
+    pick_a_cell(&mut harness, 105, 105);
+    let app = harness.state();
+    assert!(!app.core.cx.hidden_for_recording(), "the dialog is back");
+    assert!(app.core.platform.prompts.pending().is_some(), "still asked");
+    assert_eq!(app.run.answers.drafts, ["Game~Grid@1,1-1,1", ""]);
+    harness.state_mut().run.set_answer(1, "ok");
+    harness.click_label_after_steps("Confirm", 2);
+    harness.run_steps(2);
+    let answers = answers_of(&mut harness, asked);
+    assert_eq!(answers, ["Game~Grid@1,1-1,1", "ok"]);
 }

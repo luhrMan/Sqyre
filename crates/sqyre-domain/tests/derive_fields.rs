@@ -1,7 +1,8 @@
 //! `#[derive(Fields)]`: the table it builds, and the messages it gives.
 
 use sqyre_domain::{
-    BindingRole, FieldKind, FieldRef, Fields, PromptQuestion, PromptQuestionKind, Show, Visit,
+    kind, BindingRole, CoordRef, EntityKind, FieldKind, FieldRef, Fields, ItemRef,
+    ProgramEntityKind, PromptQuestion, PromptQuestionKind, Show, Visit,
 };
 
 #[test]
@@ -48,6 +49,66 @@ fn prompt_question_table_is_read_from_the_struct() {
                 false,
                 None
             ),
+            (
+                "presettext",
+                "Preset text",
+                FieldKind::Text,
+                false,
+                false,
+                Show::Never,
+                false,
+                None
+            ),
+            (
+                "presetpoint",
+                "Preset point",
+                FieldKind::Coord(ProgramEntityKind::Point),
+                false,
+                false,
+                Show::Never,
+                false,
+                None
+            ),
+            (
+                "presetsearcharea",
+                "Preset search area",
+                FieldKind::Coord(ProgramEntityKind::SearchArea),
+                false,
+                false,
+                Show::Never,
+                false,
+                None
+            ),
+            (
+                "presetitems",
+                "Preset items",
+                FieldKind::Refs(EntityKind::Of(ProgramEntityKind::Item)),
+                false,
+                false,
+                Show::Never,
+                false,
+                None
+            ),
+            (
+                "presetprogram",
+                "Preset program",
+                FieldKind::Ref(EntityKind::Program),
+                false,
+                false,
+                Show::Never,
+                false,
+                None
+            ),
+            (
+                "presetatlas",
+                "Preset atlas",
+                FieldKind::Ref(EntityKind::Of(ProgramEntityKind::Atlas)),
+                false,
+                false,
+                Show::Never,
+                false,
+                None
+            ),
         ]
     );
     assert!(fields.iter().all(|f| !f.help.is_empty()));
@@ -69,7 +130,8 @@ fn visits_hand_out_the_table_entries_in_order() {
         }
     });
     let keys: Vec<_> = seen.iter().map(|(k, _)| *k).collect();
-    assert_eq!(keys, ["label", "variablename", "kind"]);
+    assert_eq!(keys[..3], ["label", "variablename", "kind"]);
+    assert_eq!(keys.len(), <PromptQuestion as Fields>::FIELDS.len());
     assert_eq!(seen[0].1, "Where?");
     assert!(!question.ignores(&PromptQuestion::LABEL));
 }
@@ -97,4 +159,41 @@ fn ids_name_their_fields_and_rules_reach_through_flattened_members() {
 fn derive_messages() {
     let cases = trybuild::TestCases::new();
     cases.compile_fail("tests/derive_fields/*.rs");
+}
+
+#[test]
+fn a_prompt_question_has_the_preset_of_its_kind() {
+    let question = |kind| PromptQuestion {
+        kind,
+        preset_text: "ten".into(),
+        preset_point: CoordRef::<kind::Point>::parse("Game~Spot"),
+        preset_search_area: CoordRef::<kind::SearchArea>::parse("Game~Grid@1,1-1,2"),
+        preset_items: vec![ItemRef::parse("Game~Gem"), ItemRef::parse("Game~Sword")],
+        preset_program: "Game".into(),
+        preset_atlas: "Map".into(),
+        ..Default::default()
+    };
+    for (kind, preset, used) in [
+        (PromptQuestionKind::Text, "ten", 1),
+        (PromptQuestionKind::Point, "Game~Spot", 1),
+        (PromptQuestionKind::SearchArea, "Game~Grid@1,1-1,2", 1),
+        (
+            PromptQuestionKind::SearchAreaOnDesktop,
+            "Game~Grid@1,1-1,2",
+            1,
+        ),
+        (PromptQuestionKind::Item, "Game~Gem\nGame~Sword", 1),
+        (PromptQuestionKind::Atlas, "Game~Map", 2),
+    ] {
+        let question = question(kind);
+        assert_eq!(question.preset(), preset, "{kind:?}");
+        let fields = <PromptQuestion as Fields>::FIELDS[3..].iter();
+        let shown = fields.filter(|field| !question.ignores(field)).count();
+        assert_eq!(shown, used, "{kind:?}");
+    }
+    let blank = PromptQuestion {
+        kind: PromptQuestionKind::Atlas,
+        ..Default::default()
+    };
+    assert_eq!(blank.preset(), "");
 }
