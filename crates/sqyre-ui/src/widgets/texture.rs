@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
 use sqyre_ports::ImageBuf;
+use sqyre_theme::Color;
 
 /// What a cached texture is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -36,6 +37,8 @@ pub(crate) struct TextureStore {
     textures: HashMap<TextureKey, egui::TextureHandle>,
     /// The frame each image was last shown in.
     shown: HashMap<u64, u64>,
+    /// The accent the brand shield and shell were last drawn in.
+    brand_accent: Option<Color>,
 }
 
 /// Refuse pathological image files before decoding (the data dir
@@ -77,6 +80,7 @@ impl TextureStore {
         Self {
             textures: HashMap::new(),
             shown: HashMap::new(),
+            brand_accent: None,
         }
     }
 
@@ -136,6 +140,16 @@ impl TextureStore {
         let texture = ctx.load_texture(name, image, options);
         self.textures.insert(key, texture.clone());
         texture
+    }
+
+    /// The accent the brand textures were last drawn in, if any.
+    pub(crate) fn brand_accent(&self) -> Option<Color> {
+        self.brand_accent
+    }
+
+    /// Note that the brand textures now show `accent`.
+    pub(crate) fn set_brand_accent(&mut self, accent: Color) {
+        self.brand_accent = Some(accent);
     }
 
     /// The texture for raw RGBA `pixels` of `width` × `height`

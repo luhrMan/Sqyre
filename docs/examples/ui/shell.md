@@ -15,6 +15,7 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 - A double click on a name of the title makes that name a field, all of it selected, without opening a panel or changing the tab. It is the same rename as everywhere ([entities.md](entities.md#names)): Enter renames, Esc or the field's X keeps the old name, and a name half typed is asked about before it would go. A name that cannot be renamed, or not now, stays text.
 - The status line stands in the space between the page tabs, or Run, and Undo, and never moves them. Its own buttons come before its text, which is cut short to fit ([surfaces.md](surfaces.md)). A click on its problem mark goes to the worst problem, then the newest of those; a click on the problem text goes to the newest problem the line names ([layout.md](layout.md)).
 - The shield opens the command palette. While a macro runs its S animates as the loading spinner and the shield stops that macro instead, whichever macro is selected and on every page; its name and tooltip then say so ("Stop Farm"). The palette's shortcut opens the palette all the same.
+- The shield's S and outline are in the accent colour, and follow it as soon as the setting changes. The shield itself stays dark.
 
 ### Pages
 
@@ -217,6 +218,9 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/tests.rs::going_to_a_problem_opens_the_place_it_is_fixed_at`
 - the one where the brand shield at the toolbar's left end is clicked → the palette opens
   `Test: crates/sqyre-app/src/palette/tests.rs::brand_button_opens_the_palette`
+- the one where the accent is gold, then blue → the shield's S and outline are gold, then blue, and the shield stays dark
+  `Test: crates/sqyre-theme/src/app_icon.rs::the_shield_takes_the_accent_and_keeps_its_dark_body`
+  `Test: crates/sqyre-ui/src/widgets/button.rs::the_shield_follows_the_accent`
 - the one where Farm runs while macro Mine is selected, on each page in turn → the shield is named Stop Farm, Ctrl/Cmd+K opens the palette, and a click on the shield stops Farm and opens nothing
   `Test: crates/sqyre-app/src/run/tests.rs::the_shield_stops_the_macro_that_runs_from_every_page`
 - the one where the action tree shows in a wide window, then in a very narrow one → its toolbar has Add action and Record at the left and Delays, Hotkey and Tags at the right, with no Paste, and stays one row with no button on another

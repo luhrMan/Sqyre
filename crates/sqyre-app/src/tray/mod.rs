@@ -121,7 +121,7 @@ impl Tray for OsTray {
 /// The app icon as unpremultiplied RGBA at `size`×`size`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 fn load_tray_rgba(size: u32) -> Result<(Vec<u8>, u32, u32), TrayError> {
-    sqyre_theme::app_icon::app_icon_rgba(size).ok_or(TrayError::Rasterize)
+    sqyre_theme::app_icon::app_icon_rgba(size, sqyre_theme::BRAND_GOLD).ok_or(TrayError::Rasterize)
 }
 
 #[cfg(all(test, any(target_os = "linux", target_os = "windows")))]

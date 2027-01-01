@@ -15,7 +15,7 @@
 //! it can be pressed. The tint is part of the one widget, so
 //! call sites cannot pick a presentation of their own.
 
-use sqyre_theme::{Line, Radius, Size, Theme};
+use sqyre_theme::{Color, Line, Radius, Size, Theme};
 
 use super::count::CountBubble;
 use super::drawn::{Pen, Points};
@@ -463,30 +463,57 @@ pub(super) fn button_box(
 /// Raster size for the brand textures (displayed at [`Size::BrandIcon`]).
 const BRAND_PX: u32 = 128;
 
+/// The shield drawn in `accent`: the full shield, or with the S
+/// knocked out while it animates.
+fn brand_image(shell: bool, accent: Color) -> egui::ColorImage {
+    let raster = if shell {
+        sqyre_theme::app_icon::brand_shell_rgba(BRAND_PX, accent)
+    } else {
+        sqyre_theme::app_icon::app_icon_rgba(BRAND_PX, accent)
+    };
+    match raster {
+        Some((rgba, w, h)) => {
+            egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba)
+        }
+        None => egui::ColorImage::filled([1, 1], egui::Color32::TRANSPARENT),
+    }
+}
+
 /// The shield texture for the brand button: the full shield, or
-/// with the S knocked out while it animates.
+/// with the S knocked out while it animates. The S and outline
+/// follow the accent, and are drawn again when it changes.
 pub(super) fn brand_texture(
     ui: &egui::Ui,
     textures: &mut TextureStore,
+    theme: &Theme,
     shell: bool,
 ) -> egui::TextureHandle {
+    let accent = theme.palette().accent;
+    if textures.brand_accent() != Some(accent) {
+        let options = egui::TextureOptions::LINEAR;
+        let _ = textures.replace(
+            ui.ctx(),
+            TextureKey::BrandShield,
+            "sqyre-brand",
+            options,
+            brand_image(false, accent),
+        );
+        let _ = textures.replace(
+            ui.ctx(),
+            TextureKey::BrandShell,
+            "sqyre-brand-shell",
+            options,
+            brand_image(true, accent),
+        );
+        textures.set_brand_accent(accent);
+    }
     let (key, name) = if shell {
         (TextureKey::BrandShell, "sqyre-brand-shell")
     } else {
         (TextureKey::BrandShield, "sqyre-brand")
     };
     textures.get_or_load(ui.ctx(), key, name, egui::TextureOptions::LINEAR, || {
-        let raster = if shell {
-            sqyre_theme::app_icon::brand_shell_rgba(BRAND_PX)
-        } else {
-            sqyre_theme::app_icon::app_icon_rgba(BRAND_PX)
-        };
-        match raster {
-            Some((rgba, w, h)) => {
-                egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba)
-            }
-            None => egui::ColorImage::filled([1, 1], egui::Color32::TRANSPARENT),
-        }
+        brand_image(shell, accent)
     })
 }
 
@@ -504,7 +531,7 @@ pub(crate) fn brand_button(
 ) -> bool {
     let padding = ui.spacing().button_padding;
     let (response, icon_rect) = button_chrome(ui, Size::BrandIcon, padding, true, false);
-    let tex = brand_texture(ui, textures, running.is_some());
+    let tex = brand_texture(ui, textures, theme, running.is_some());
     let uv = super::image_view::full_uv();
     Pen::new(ui.painter()).image(tex.id(), icon_rect, uv, egui::Color32::WHITE);
     if running.is_some() {
@@ -619,6 +646,31 @@ mod tests {
             let larger = control + Size::BrandIcon.points() - Size::Icon.points();
             assert!(near(brand.y, larger), "{density:?}: brand {brand:?}");
         }
+    }
+
+    /// The shield's S and outline follow the accent, including when it
+    /// changes after the first draw.
+    #[test]
+    fn the_shield_follows_the_accent() {
+        let ctx = egui::Context::default();
+        let mut textures = TextureStore::default();
+        let gold = Theme::brand();
+        let blue = Theme::with_accent(Color::rgb(40, 90, 230));
+        let mut ids = None;
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            let first = brand_texture(ui, &mut textures, &gold, false).id();
+            let shell = brand_texture(ui, &mut textures, &gold, true).id();
+            ids = Some((first, shell));
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(textures.brand_accent(), Some(gold.palette().accent));
+        let (first, shell) = ids.expect("one frame ran");
+        ctx.run_ui(egui::RawInput::default(), |ui| {
+            assert_eq!(brand_texture(ui, &mut textures, &blue, false).id(), first);
+            assert_eq!(brand_texture(ui, &mut textures, &blue, true).id(), shell);
+        })
+        .drop_without_applying_deltas();
+        assert_eq!(textures.brand_accent(), Some(blue.palette().accent));
     }
 
     /// Save glows only while there is something to save, and yellow

@@ -17,8 +17,8 @@ fn packaged() -> PathBuf {
 }
 
 fn drawn() -> RgbaImage {
-    let (rgba, width, height) =
-        sqyre_theme::app_icon::app_icon_rgba(SIZE).expect("the app icon draws");
+    let (rgba, width, height) = sqyre_theme::app_icon::app_icon_rgba(SIZE, sqyre_theme::BRAND_GOLD)
+        .expect("the app icon draws");
     RgbaImage::from_raw(width, height, rgba).expect("four bytes a pixel")
 }
 
