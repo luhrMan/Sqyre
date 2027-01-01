@@ -4,13 +4,16 @@ use std::collections::{BTreeSet, HashSet};
 use std::num::NonZeroU32;
 
 use sqyre_domain::{
-    Action, ActionKind, ActionType, CoordRef, InsertSlot, MonitorSlot, TreeNodeRef,
+    Action, ActionKind, ActionType, CoordRef, InsertSlot, MonitorSlot, MousePath, NameKey,
+    TreeNodeRef, TEMPORARY_PROGRAM,
 };
 use sqyre_persist::{DataDir, InTree, Op};
 use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::{App, Path};
 
-use super::{comparable, create_area, create_point, monitor_relative, names, wire_name};
+use super::{
+    comparable, create_area, create_point, monitor_relative, names, path_place, wire_name,
+};
 use crate::test_support::{macro_named, tagged_macro};
 use crate::SqyreApp;
 
@@ -66,6 +69,12 @@ fn closing_the_app_clears_the_places_nothing_names() {
     for _ in 0..5 {
         create_area(&mut app.core, DesktopRect::new(0, 0, 10, 10)).expect("an area lands");
     }
+    let paths = (1..=5).map(|n| {
+        let place = path_place(&app.core.library, &format!("Rec{n:03}"));
+        Op::create(place.expect("Temporary"), MousePath::default())
+    });
+    let paths = paths.collect();
+    assert!(app.core.commit(paths, &Path::root()));
     tagged_macro(&mut app, "Farm", &[]);
     let farm = macro_named(&app, "Farm");
     let library = app.core.library.handle.library();
@@ -92,5 +101,9 @@ fn closing_the_app_clears_the_places_nothing_names() {
     let kept = ["Rec001", "Rec002", "Rec003"].map(String::from).into();
     assert_eq!(sorted(names(library, |at| &at.points)), kept);
     assert_eq!(sorted(names(library, |at| &at.search_areas)), kept);
+    let temporary = library.program(&NameKey::of(TEMPORARY_PROGRAM));
+    let paths = temporary.expect("Temporary").mouse_paths.iter();
+    let paths = paths.map(|(name, _)| name.as_str().to_string());
+    assert_eq!(sorted(paths.collect()), kept);
     assert!(library.unrunnable().next().is_none(), "Farm still runs");
 }

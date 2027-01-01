@@ -1,4 +1,4 @@
-//! The Temporary program's points and search areas, made from places on
+//! The Temporary program's points, search areas and mouse paths, made on
 //! the desktop: what recordings and screen picks save, and closing the app
 //! clears of what nothing uses.
 
@@ -13,7 +13,7 @@ use sqyre_domain::{
     MonitorSlot, NameKey, Point, ProgramEntityKind, RefHolder, Resolution, ScalarValue, SearchArea,
     PROGRAM_DELIMITER, TEMPORARY_PROGRAM,
 };
-use sqyre_persist::{InProgram, Library, OfProgram, Op, Settings};
+use sqyre_persist::{InProgram, Library, OfProgram, Op, Settings, Target};
 use sqyre_ports::{DesktopRect, Monitor};
 use sqyre_ui::{Path, PointGeometry, RecordedOn};
 
@@ -122,17 +122,40 @@ pub(super) fn place<K: OfProgram<At = Resolution>>(
     monitors: &[Monitor],
     name: &str,
 ) -> Option<InProgram<K>> {
-    let library = data.handle.library();
-    let programs = library.programs();
-    let id = programs.id(&NameKey::of(TEMPORARY_PROGRAM))?;
     Some(InProgram {
-        program: library.target::<kind::Program>(id)?,
+        program: program(data)?,
         at: data
             .primary
             .or_else(|| monitors.first().and_then(|m| m.resolution()))
             .unwrap_or_else(seed::fallback_resolution),
         name: EntityName::new(name),
     })
+}
+
+/// Where a new Temporary mouse path called `name` goes. `None` without that
+/// program.
+pub(super) fn path_place(data: &LibraryData, name: &str) -> Option<InProgram<kind::MousePath>> {
+    Some(InProgram {
+        program: program(data)?,
+        at: (),
+        name: EntityName::new(name),
+    })
+}
+
+fn program(data: &LibraryData) -> Option<Target<kind::Program>> {
+    let library = data.handle.library();
+    library.target(library.programs().id(&NameKey::of(TEMPORARY_PROGRAM))?)
+}
+
+/// The names a recording's new places can't take: those of the Temporary
+/// program's points and mouse paths.
+pub(super) fn recorded_names(library: &Library) -> HashSet<String> {
+    let mut taken = names(library, |at| &at.points);
+    if let Some(program) = library.program(&NameKey::of(TEMPORARY_PROGRAM)) {
+        let paths = program.mouse_paths.entries();
+        taken.extend(paths.map(|(_, name, _)| name.as_str().to_string()));
+    }
+    taken
 }
 
 /// The names the Temporary program's `held` have, at any resolution.
@@ -149,8 +172,8 @@ pub(super) fn names<K: Kind, T>(
         .collect()
 }
 
-/// Remove the Temporary program's points and search areas that nothing
-/// saved names (`recording-input.md`). The app is closing, so a failure is
+/// Remove the Temporary program's points, search areas and mouse paths that
+/// nothing saved names (`recording-input.md`). The app is closing, so a failure is
 /// only logged: they stay until the next close.
 pub(crate) fn clear_unused(data: &mut LibraryData, settings: &Settings) {
     let cleared = unused(data.handle.library(), settings).and_then(|ops| {
@@ -168,10 +191,11 @@ pub(crate) fn clear_unused(data: &mut LibraryData, settings: &Settings) {
     }
 }
 
-/// What deletes the Temporary points and search areas that nothing names.
+/// What deletes the Temporary points, search areas and mouse paths that
+/// nothing names.
 /// A name in any saved text counts: a variable may hold a reference, and an
 /// entry that does not load keeps its own. Text does not say which kind it
-/// names, so a point and a search area of one name stay together.
+/// names, so those of one name stay together.
 fn unused(library: &Library, settings: &Settings) -> Result<Vec<Op>, String> {
     let Some(program) = library.program(&NameKey::of(TEMPORARY_PROGRAM)) else {
         return Ok(Vec::new());
@@ -192,7 +216,9 @@ fn unused(library: &Library, settings: &Settings) -> Result<Vec<Op>, String> {
             && library.macros().preview(&deleted).is_empty()
             && library.programs().preview(&deleted).is_empty()
     };
-    let mut ops = Vec::new();
+    let mut ops = seed::deletes(library, &program.mouse_paths, |name| {
+        is_unused(ProgramEntityKind::MousePath, name)
+    });
     for held in program.coordinates.values() {
         ops.extend(seed::deletes(library, &held.points, |name| {
             is_unused(ProgramEntityKind::Point, name)

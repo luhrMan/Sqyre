@@ -807,7 +807,7 @@ fn listed(lines: &[impl std::fmt::Display]) -> String {
 }
 
 /// What a recording made: the actions to add of it, and what to call the
-/// points they move to. After the buttons, so a long one hides neither.
+/// points they move to and the paths they follow. After the buttons, so a long one hides neither.
 fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
     cx.scroll_to_fit(|cx| {
         for (index, action) in review.actions.iter_mut().enumerate() {
@@ -823,8 +823,13 @@ fn show_review(cx: &mut ShowCx<'_>, review: &mut Review) {
         }
         for (index, point) in review.points.iter_mut().enumerate() {
             let name = |cx: &mut ShowCx<'_>| {
-                cx.text(&format!("Point {}", index + 1));
-                cx.text_edit("Point name", "", &mut point.name, false);
+                let (noun, label) = if point.is_path {
+                    ("Path", "Path name")
+                } else {
+                    ("Point", "Point name")
+                };
+                cx.text(&format!("{noun} {}", index + 1));
+                cx.text_edit(label, "", &mut point.name, false);
             };
             cx.row(|cx| cx.place_row(&point.place, |cx| cx.horizontal(name)));
             if let Some(near) = &mut point.near {

@@ -637,7 +637,7 @@ impl MacroPage {
         let landed = match self.recorded.chosen(core) {
             Some(Ok(chosen)) => {
                 self.actions
-                    .insert(core, macro_, &by, chosen.points, chosen.actions)
+                    .insert(core, macro_, &by, chosen.places, chosen.actions)
             }
             Some(Err(problem)) => {
                 core.report.error(Path::macro_(macro_), problem);
