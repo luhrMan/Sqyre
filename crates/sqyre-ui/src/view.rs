@@ -219,7 +219,7 @@ fn window_options(
     let picked = widgets::searched_rows(ui, theme, &of, find, current, |ui, row, current| {
         let icon = row.icon.as_ref().map(IconView::Rgba);
         let icon = icon.and_then(|icon| textures.icon(ui.ctx(), icon));
-        let lead = icon.map(widgets::list::RowLead::Texture);
+        let lead = Some(widgets::list::RowLead::Textures(icon.as_slice()));
         widgets::list::list_row_icon_response(ui, &row.label, current, lead, None)
     });
     if picker.loading {
@@ -1192,17 +1192,22 @@ impl<'a> ShowCx<'a> {
         widgets::place_tip::place_tip(ui, &mut rest, &row, Some(place));
     }
 
-    /// Text painted with no accessible node of its own, beside
-    /// the button that already names the row (a group header's
-    /// caret): the header is heard once, from its button.
-    pub fn painted_text(&mut self, text: &str) {
-        widgets::painted_text(self.ui, text);
-    }
-
-    /// A count in its bubble, beside text whose button already carries
-    /// the accessible name and the count.
-    pub fn painted_count(&mut self, count: usize) {
-        widgets::count::CountBubble::new(self.ui, self.theme, count).show(self.ui);
+    /// The header that opens and closes the section named `label`, holding
+    /// `count`: its arrow and name are one button. `true` when it is to
+    /// open or close, by a click or by ← and →.
+    pub fn section_toggle(&mut self, label: &str, count: usize, open: bool) -> bool {
+        let arrow = ActionIconSpec::Glyph(if open {
+            glyph::CARET_DOWN
+        } else {
+            glyph::CARET_RIGHT
+        });
+        let lead = widgets::list::RowLead::Painted(Box::new(|ui: &egui::Ui, rect: egui::Rect| {
+            widgets::icon::paint(ui.painter(), rect, &arrow, ui.visuals().text_color());
+        }));
+        let count = widgets::count::CountBubble::new(self.ui, self.theme, count);
+        let header =
+            widgets::list::list_row_icon_response(self.ui, label, false, Some(lead), Some(count));
+        header.clicked() || widgets::list::header_keys_toggle(self.ui, &header, open)
     }
 
     /// Pop a new problem's tooltip once (I17): when `newest_since`
@@ -1794,8 +1799,8 @@ impl<'a> ShowCx<'a> {
                 .place
                 .and_then(|place| widgets::place_tip::PlaceIcon::of(rest.cx, place)),
         };
-        let lead = match (tex, &place_icon) {
-            (Some(tex), _) => Some(widgets::list::RowLead::Texture(tex)),
+        let lead = match (&tex, &place_icon) {
+            (Some(_), _) => Some(widgets::list::RowLead::Textures(tex.as_slice())),
             (None, Some(icon)) => Some(widgets::list::RowLead::Painted(Box::new(
                 |ui: &egui::Ui, rect: egui::Rect| icon.paint(ui, &mut rest, rect),
             ))),
@@ -1951,7 +1956,7 @@ impl<'a> ShowCx<'a> {
                 open: row.group.then_some(row.open),
                 hidden: false,
                 continues: false,
-                guide: rest.theme.palette().accent,
+                guide: None,
             })
             .collect();
         // Rows' stamped program icons, decoded once for the

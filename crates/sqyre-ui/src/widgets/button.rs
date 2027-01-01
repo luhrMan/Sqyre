@@ -263,36 +263,10 @@ pub(crate) fn scrolled_tab_button(
 /// Paint `count` in its bubble over the top right corner of `button`, and
 /// tell it to a screen reader after the button's name.
 fn corner_count(ui: &egui::Ui, theme: &Theme, button: &egui::Response, count: usize) {
-    let bubble = CountBubble::new(ui, theme, count);
-    // Half the gap to the next button is its own.
-    let right = button.rect.right() + ui.spacing().item_spacing.x / 2.0;
-    let corner = egui::pos2(right - bubble.size().x, button.rect.top());
-    bubble.paint(ui, corner);
+    CountBubble::new(ui, theme, count).over_button(ui, button.rect);
     ui.ctx().accesskit_node_builder(button.id, |node| {
         node.set_description(count.to_string());
     });
-}
-
-/// A group header's switch: a toggle button, or while blocked a
-/// disabled one that says why, which gives no response.
-pub(crate) fn switch_button(
-    ui: &mut egui::Ui,
-    switch: &super::list::GroupSwitch,
-) -> Option<egui::Response> {
-    let color = enabled_color(ui);
-    match &switch.blocked {
-        Some(why) => {
-            icon_button_enabled(ui, &switch.icon, &switch.label, false, why);
-            None
-        }
-        None => Some(toggle_response(
-            ui,
-            &switch.icon,
-            &switch.label,
-            color,
-            switch.on,
-        )),
-    }
 }
 
 /// The button a popup hangs from, tinted by what it does: it keeps

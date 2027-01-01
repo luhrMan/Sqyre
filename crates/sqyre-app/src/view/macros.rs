@@ -166,7 +166,7 @@ impl HotkeySwitch {
         }
     }
 
-    /// The header button showing it, on the group named `label`.
+    /// What the header of the group named `label` switches.
     fn button(&self, label: &str) -> GroupSwitch {
         GroupSwitch {
             icon: ActionIconSpec::Glyph(glyph::COMMAND),

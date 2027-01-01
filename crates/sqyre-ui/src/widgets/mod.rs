@@ -75,10 +75,9 @@ pub(crate) fn bare_icon_width(ui: &egui::Ui) -> f32 {
     button::icon_button_size(ui).x + ui.spacing().item_spacing.x
 }
 
-/// Painted text with no widget node of its own: the visible
-/// half of a header whose button half (a caret) already carries
-/// the accessible name, so a screen reader hears the header
-/// once. Allocated at its measured size, painted at body size.
+/// Painted text with no widget node of its own, where what stands
+/// beside it already carries the accessible name, so a screen
+/// reader hears it once. Allocated at its measured size, painted at body size.
 pub(crate) fn painted_text(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let font = egui::TextStyle::Body.resolve(ui.style());
     let galley = drawn::Pen::new(ui.painter()).layout_no_wrap(

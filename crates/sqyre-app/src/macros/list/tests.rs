@@ -203,13 +203,13 @@ fn a_problem_marks_one_row_of_the_macro_list() {
     assert_eq!(marks(&mut harness), [barley.clone(), wheat.clone()]);
 
     // Barley still has its row under Farm, open.
-    harness.click_label("Crops (1)");
+    click_arrow(&mut harness, "Crops (1)");
     harness.run_steps(2);
     assert_eq!(marks(&mut harness), [barley, wheat]);
 
     // With both closed, the first has Barley's; Farm, not Fields inside it,
     // has Wheat's.
-    harness.click_label("Farm (2)");
+    click_arrow(&mut harness, "Farm (2)");
     harness.run_steps(2);
     let closed = [on("Crops", "Error: too dry"), on("Farm", "Error: too wet")];
     assert_eq!(marks(&mut harness), closed);
@@ -363,7 +363,7 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     );
     assert!(untagged[0][1] < solo[0][1], "Untagged above its rows");
     assert!(solo[0][1] > wheat[0][1], "Untagged group is trailing");
-    harness.click_label("Farm (2)");
+    click_arrow(&mut harness, "Farm (2)");
     harness.run_steps(2);
     assert!(
         harness.rects_containing("Wheat").is_empty(),
@@ -390,11 +390,11 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     harness.run_steps(2);
     crate::test_support::show_left(&mut harness);
     if !harness.has_label("Barley") {
-        harness.click_label("Farm (2)");
+        click_arrow(&mut harness, "Farm (2)");
         harness.run_steps(2);
     }
     if !harness.has_label("Wheat") {
-        harness.click_label("Wheat (1)");
+        click_arrow(&mut harness, "Wheat (1)");
         harness.run_steps(2);
     }
     let selected_name = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
@@ -580,7 +580,7 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    harness.click_label("Farm (2)");
+    click_arrow(&mut harness, "Farm (2)");
     harness.run_steps(2);
     let row = |h: &sqyre_ui::test::Harness<SqyreApp>, name: &str| {
         h.state()
@@ -641,7 +641,7 @@ fn collapsed_groups_are_not_saved() {
     {
         let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
         harness.run_steps(2);
-        harness.click_label("Farm (2)");
+        click_arrow(&mut harness, "Farm (2)");
         harness.run_steps(2);
         assert!(
             harness.rects_containing("Wheat").is_empty(),
@@ -1045,6 +1045,101 @@ fn a_compact_header_shows_its_icon_and_count_and_keeps_its_name() {
     };
     assert!(width(true, "Game (1)") < width(false, "Game (1)"));
     assert_eq!(width(true, "Longish (1)"), width(false, "Longish (1)"));
+}
+
+/// Press the arrow of the group whose header is called `header`.
+fn click_arrow(harness: &mut sqyre_ui::test::Harness<SqyreApp>, header: &str) {
+    let [left, top, _, bottom] = harness.label_rect(header).expect(header);
+    let half_an_arrow = sqyre_theme::Size::IconMark.points() / 2.0;
+    harness.click_at([left - half_an_arrow - 4.0, (top + bottom) / 2.0]);
+}
+
+/// A group's icon and name switch its hotkeys and leave it open; its arrow
+/// opens and closes it (`lists.md`).
+#[test]
+fn a_headers_icon_and_name_switch_its_hotkeys_and_its_arrow_closes_it() {
+    let (mut app, dir) = fixture_app();
+    let _game = commit_bound_program(&mut app, "Game", "/games/game", "");
+    tagged_macro(&mut app, "Bake", &["Game"]);
+    tagged_macro(&mut app, "Plow", &["Longish/Under"]);
+    let icons = dir.path().join("data/images/process");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    std::fs::write(icons.join("Game.png"), ONE_PIXEL_PNG).expect("saved icon");
+    app.core.settings.value.ui.compact_program_headers = false;
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let chosen = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        harness.state().core.library.live_filters.clone()
+    };
+    let off = harness.label_rect("Game (1)").expect("the header");
+    let middle = (off[1] + off[3]) / 2.0;
+    harness.click_at([off[0] + sqyre_theme::Size::Icon.points() / 2.0, middle]);
+    harness.run_steps(2);
+    assert_eq!(chosen(&harness), [TagName::new("Game")], "by its icon");
+    let on = harness.label_rect("Game (1)").expect("the header");
+    assert!(on[2] > off[2], "the hotkey icon shows");
+    assert_eq!(on[0], off[0], "the name stays where it was");
+    harness.click_label("Longish (1)");
+    harness.run_steps(2);
+    harness.audit_shot("macro-list-headers");
+    assert!(
+        harness.has_label("Bake") && harness.has_label("Plow"),
+        "open"
+    );
+    harness.click_label("Game (1)");
+    harness.run_steps(2);
+    assert_eq!(chosen(&harness), [TagName::new("Longish")], "by its name");
+    click_arrow(&mut harness, "Game (1)");
+    harness.run_steps(2);
+    assert!(!harness.has_label("Bake"), "its arrow closes it");
+    assert_eq!(chosen(&harness), [TagName::new("Longish")]);
+}
+
+/// The group whose header has the keyboard closes with ← and opens with →
+/// (`lists.md`).
+#[test]
+fn left_and_right_close_and_open_the_focused_group() {
+    use sqyre_ui::test::TestKey::{ArrowLeft, ArrowRight};
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Barley", &["Farm"]);
+    tagged_macro(&mut app, "Solo", &[]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.focus_label("Farm (1)");
+    harness.run_steps(2);
+    for (key, open) in [(ArrowLeft, false), (ArrowLeft, false), (ArrowRight, true)] {
+        harness.press_test_key(key);
+        harness.run_steps(2);
+        assert_eq!(harness.has_label("Barley"), open);
+        assert!(
+            harness.label_is_focused("Farm (1)"),
+            "it keeps the keyboard"
+        );
+    }
+    assert!(harness.has_label("Solo"), "the other group stays open");
+    assert!(harness.state().core.library.live_filters.is_empty());
+}
+
+/// A group whose macros all do not load has no hotkeys to switch, and a
+/// press of its header does nothing (`lists.md`).
+#[test]
+fn a_header_with_no_hotkeys_to_switch_does_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let data = DataDir::at(dir.path().join("data"));
+    data.create().expect("data dir");
+    std::fs::write(
+        data.db_file(),
+        "macros:\n  Bad:\n    root: { type: not_a_real_action }\nprograms: {}\n",
+    )
+    .expect("db");
+    let app = SqyreApp::load_headless(&data).expect("app loads");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    harness.click_label("Untagged (1)");
+    harness.run_steps(2);
+    assert!(harness.has_label_contains("Bad"), "the group stays open");
+    assert!(harness.state().core.library.live_filters.is_empty());
 }
 
 /// Farm, tagged, with an action and a second macro, Barn, in a window.

@@ -699,18 +699,7 @@ impl View for LogsWindowView<'_> {
                         count,
                         collapsed: is_collapsed,
                     } => {
-                        let icon = if *is_collapsed {
-                            ActionIconSpec::Glyph(glyph::CARET_RIGHT)
-                        } else {
-                            ActionIconSpec::Glyph(glyph::CARET_DOWN)
-                        };
-                        let header_clicked = cx.horizontal(|cx| {
-                            let clicked = cx.icon_button(icon, &format!("{label} ({count})"));
-                            cx.painted_text(label);
-                            cx.painted_count(*count);
-                            clicked
-                        });
-                        if header_clicked {
+                        if cx.section_toggle(label, *count, !is_collapsed) {
                             let path = self
                                 .path
                                 .child(Segment::Field("log-section"))
