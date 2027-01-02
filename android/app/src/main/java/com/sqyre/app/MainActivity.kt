@@ -1,7 +1,9 @@
 package com.sqyre.app
 
+import android.Manifest
 import android.app.NativeActivity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -16,6 +18,7 @@ import java.io.File
 class MainActivity : NativeActivity() {
     private var projectionPending = false
     private var pickId: Int? = null
+    private var shown = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         SqyreBridge.attach(this)
@@ -32,12 +35,40 @@ class MainActivity : NativeActivity() {
 
     override fun onStart() {
         super.onStart()
+        shown = true
+        recheckPermissions()
+        askForNotifications()
+    }
+
+    /** Notifications may have been allowed, or the icon swiped away, since. */
+    private fun recheckPermissions() {
         SqyreBridge.nativeOnShellVisible(true)
-        // Notifications may have been allowed, or the icon swiped away, since.
         StatusIcon.update(this)
     }
 
+    /**
+     * Ask, once, for the notifications that Android 13 and later hide the status bar icon without.
+     * Not before the accessibility service is on, as there is no icon until then.
+     */
+    fun askForNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (!shown || SqyreAccessibilityService.instance == null) return
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        val asked = getPreferences(MODE_PRIVATE)
+        if (asked.getBoolean(ASKED_NOTIFICATIONS, false)) return
+        asked.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply()
+        requestPermissions(arrayOf(permission), REQUEST_NOTIFICATIONS)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // The dialog does not stop the activity, so no start follows it.
+        if (requestCode == REQUEST_NOTIFICATIONS && shown) recheckPermissions()
+    }
+
     override fun onStop() {
+        shown = false
         SqyreBridge.nativeOnShellVisible(false)
         super.onStop()
     }
@@ -169,5 +200,7 @@ class MainActivity : NativeActivity() {
         const val TAG = "SqyreMain"
         const val REQUEST_PROJECTION = 1
         const val REQUEST_PICK_DOCUMENT = 2
+        const val REQUEST_NOTIFICATIONS = 3
+        const val ASKED_NOTIFICATIONS = "asked_notifications"
     }
 }

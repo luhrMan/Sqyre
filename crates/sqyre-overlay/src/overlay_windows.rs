@@ -89,6 +89,12 @@ impl OverlayWindows {
         density.ok().flatten().unwrap_or(1.0)
     }
 
+    /// Whether the accessibility service, which the windows belong to, is on.
+    /// One the shell cannot tell of is taken as on.
+    pub fn service_on(&self) -> bool {
+        sqyre_android::bridge::accessibility_enabled().unwrap_or(true)
+    }
+
     /// Bring Sqyre's shell forward (a context pick needs a frame to drain).
     pub fn show_shell(&self) -> Result<(), OverlayWindowError> {
         sqyre_android::bridge::show_shell().map_err(|e| map("show shell", e))

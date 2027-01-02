@@ -16,7 +16,7 @@ pub trait OverlayDetection: Send + Sync {
     fn set_buttons_in_detection(&self, include: bool);
 }
 
-/// A held span, of detection or of screen capture: dropping it ends the span.
+/// A held span, of detection, of screen capture or of a run: dropping it ends the span.
 #[must_use = "the span ends when it is dropped"]
 pub struct HeldSpan {
     leave: Option<Box<dyn FnOnce() + Send>>,

@@ -10,7 +10,6 @@ mod tests;
 
 use std::sync::Arc;
 
-use parking_lot::Mutex;
 use sqyre_domain::{kind, CoordRef, EntityId, EntityName, NameKey, OverlayButton, Program};
 use sqyre_executor::Launch;
 use sqyre_overlay::{
@@ -35,8 +34,6 @@ pub(crate) struct OverlaySync {
     /// The façade, built once at startup; its one detection counter
     /// serves the buttons and every run.
     buttons: MacroOverlay,
-    /// The run-session mark the façade reads.
-    running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
     /// The Android shell's queues of what was done to its buttons.
     shell_events: ShellEvents,
     /// What the façade was last given, but for a capture.
@@ -52,6 +49,8 @@ pub(crate) struct OverlaySync {
     relocating: (bool, Option<EntityId<kind::OverlayButton>>),
     /// Last `buttons_in_detection` pushed onto the detection counter.
     detection_pushed: Option<bool>,
+    /// [`MacroOverlay::density`] the snapshot was built for.
+    density: f32,
     hub_fan_expanded: bool,
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     outlines: sqyre_overlay::recording::RecordingOverlay,
@@ -88,7 +87,6 @@ impl OverlaySync {
     pub(crate) fn new(core: &Core, shell_events: ShellEvents) -> Self {
         let platform = &core.platform;
         let adapters = &platform.adapters;
-        let running = Arc::default();
         let stop = platform.bridges.stop.clone();
         let jobs = platform.jobs.clone();
         let wake = Arc::new(move || jobs.wake());
@@ -98,7 +96,7 @@ impl OverlaySync {
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             pointer: platform.bridges.pointer.clone(),
             focuser: adapters.windows.clone(),
-            running: Arc::clone(&running),
+            running: shell_events.running_mark(),
             stop_raiser: Arc::new(move || stop.raise()),
             wake: wake.clone(),
             #[cfg(target_os = "android")]
@@ -121,7 +119,6 @@ impl OverlaySync {
         };
         Self {
             buttons,
-            running,
             shell_events,
             snapshot: None,
             drafted: None,
@@ -129,6 +126,7 @@ impl OverlaySync {
             dirty: true,
             relocating: (false, None),
             detection_pushed: None,
+            density: 1.0,
             hub_fan_expanded: false,
             #[cfg(any(target_os = "linux", target_os = "windows"))]
             outlines,
@@ -155,11 +153,6 @@ impl OverlaySync {
         }
     }
 
-    /// Mark the buttons of `macro_`, which runs, or of none.
-    pub(crate) fn mark_running(&self, macro_: Option<EntityName<kind::Macro>>) {
-        *self.running.lock() = macro_;
-    }
-
     /// What hides the buttons while a run looks at the screen.
     pub(crate) fn detection(&self) -> Arc<SpanCounter> {
         self.buttons.detection()
@@ -175,12 +168,17 @@ impl OverlaySync {
             self.relocating = relocating;
             self.dirty = true;
         }
+        let density = self.buttons.density();
+        if self.density != density {
+            self.density = density;
+            self.dirty = true;
+        }
         if self.drafted.as_ref() != editing.draft {
             self.drafted = editing.draft.cloned();
             self.dirty = true;
         }
         if self.dirty {
-            self.snapshot = Some(build_snapshot(core, editing));
+            self.snapshot = Some(build_snapshot(core, editing, density));
             self.built += 1;
             self.dirty = false;
             self.buttons.set_gate_catalog(core.library.catalog.clone());
@@ -189,7 +187,7 @@ impl OverlaySync {
         if bridges.screen_click.is_armed() || bridges.recording.is_armed() {
             let look = core.settings.value.overlay.clone();
             self.buttons
-                .sync(&OverlaySnapshot::empty(look, ui_scale(core)));
+                .sync(&OverlaySnapshot::empty(look, ui_scale(core) * density));
             self.hub_fan_expanded = false;
             self.buttons.set_hub_fan(false, true);
         } else if let Some(snapshot) = &self.snapshot {
@@ -370,10 +368,14 @@ fn button_draft(library: &Library, program: &str, button: &str) -> Option<Draft<
 /// hub's rested satellites, and the editor preview while the
 /// Overlay Buttons tab shows a selected button. The hub has no preview:
 /// its own face is drawn from the form.
-fn build_snapshot(core: &Core, editing: &Editing<'_>) -> OverlaySnapshot {
+///
+/// `density` makes the buttons larger and moves none: their places are
+/// stored without it.
+fn build_snapshot(core: &Core, editing: &Editing<'_>, density: f32) -> OverlaySnapshot {
     let library = core.library.handle.library();
     let ctx = PlaceCtx::now(core);
     let ui_scale = ctx.ui_scale;
+    let face_scale = ui_scale * density;
     let hub_key = NameKey::of(sqyre_domain::QUICK_ACCESS_HUB_NAME);
     let general_key = NameKey::of(sqyre_domain::GENERAL_PROGRAM);
 
@@ -419,7 +421,11 @@ fn build_snapshot(core: &Core, editing: &Editing<'_>) -> OverlaySnapshot {
     let hub = match hub_button {
         Some(hub) if hub.enabled => {
             let monitor = hub_monitor(&ctx.monitors, hub, ui_scale);
-            sqyre_overlay::hub_overlay_buttons(hub, monitor, 1.0, ui_scale, relocate)
+            let scale = sqyre_overlay::HubScale {
+                place: ui_scale,
+                size: face_scale,
+            };
+            sqyre_overlay::hub_overlay_buttons(hub, monitor, 1.0, scale, relocate)
         }
         _ => Vec::new(),
     };
@@ -430,7 +436,7 @@ fn build_snapshot(core: &Core, editing: &Editing<'_>) -> OverlaySnapshot {
         hub,
         settings: core.settings.value.overlay.clone(),
         relocate,
-        ui_scale,
+        ui_scale: face_scale,
     }
 }
 

@@ -294,6 +294,11 @@ object SqyreBridge {
         OK
     }
 
+    /** The accessibility service came on, perhaps with Sqyre in front. Main thread. */
+    fun accessibilityOn() {
+        activity.get()?.askForNotifications()
+    }
+
     @JvmStatic
     fun openNotificationSettings() {
         val ctx = appContext ?: return
@@ -357,7 +362,7 @@ object SqyreBridge {
 
     @JvmStatic
     fun clearOverlays(): Int = guarded("clearOverlays") {
-        OverlayWindows.clear(SqyreAccessibilityService.instance)
+        OverlayWindows.clear()
         OK
     }
 
