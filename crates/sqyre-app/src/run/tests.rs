@@ -1208,6 +1208,42 @@ fn overlay_button_launches_through_the_kit_and_stop_ends_it() {
     assert!(!app.shell_events.is_running(), "the run deregistered");
 }
 
+/// Over another app no frame runs, so a second tap comes before the first
+/// run's result was taken. Both results reach the next frame.
+#[test]
+fn overlay_runs_that_ended_over_another_app_all_report_on_the_next_frame() {
+    let (mut app, _dir) = fixture_app();
+    let scopes: Vec<Path> = ["Farm", "Mine"]
+        .into_iter()
+        .map(|name| {
+            tagged_macro(&mut app, name, &[]);
+            let macros = app.core.library.handle.library().macros();
+            Path::macro_(macros.id(&NameKey::of(name)).expect("created"))
+        })
+        .collect();
+    app.refresh_derived();
+    for name in ["Farm", "Mine"] {
+        let failing = EntityName::<kind::Macro>::new(name);
+        let missing = failing.clone();
+        let job = app
+            .shell_events
+            .start(failing, true, move || {
+                Err(sqyre_executor::RunError::MissingMacro { name: missing })
+            })
+            .expect("the run before it has ended");
+        crate::test_support::wait_for(&mut app, "the run's end", |app| {
+            app.core.platform.jobs.is_done(job)
+        });
+    }
+    app.poll();
+    assert!(!app.run.is_running() && !app.shell_events.is_running());
+    let problems = app.core.report.problems.lock();
+    for scope in scopes {
+        let reported = problems.iter().filter(|problem| problem.scope == scope);
+        assert_eq!(reported.count(), 1, "{scope:?}");
+    }
+}
+
 /// An overlay tap on a macro that cannot run surfaces the
 /// same launch error as the toolbar's, at the macro's path.
 #[test]

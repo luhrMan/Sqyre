@@ -48,7 +48,7 @@ pub struct AndroidHostServices {
     /// Foreground-window reads for the focus gate.
     pub focuser: Arc<dyn WindowFocuser>,
     /// The run session's mark (busy / press-to-stop), never a selection.
-    pub running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    pub running: crate::RunningMark,
     /// Press-to-stop setting.
     pub press_stops: Arc<AtomicBool>,
     /// Image-gate found-map shared with the gate poller.
@@ -404,6 +404,12 @@ fn host_loop(
     let mut last_tick = Instant::now();
     let mut controls_up = HashMap::new();
     while !stop.load(Ordering::Relaxed) {
+        // The windows went with the service: all are drawn anew once it is on.
+        if !services.windows.service_on() {
+            applied.clear();
+            phases.clear();
+            controls_up.clear();
+        }
         // Not hidden from a run's looks as the buttons can be: that is for
         // the whole run, and the run would have no way to be stopped.
         reconcile_controls(&controls, &services, &mut controls_up, &mut logged_off);

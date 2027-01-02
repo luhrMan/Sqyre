@@ -14,6 +14,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - A button's context menu offers Disable and Open settings for that button. Cancel and Esc (Windows) close a menu without a pick.
 - The button of the running macro shows the moving Sqyre S, the app's loading spinner, in place of its icon, on every desktop.
 - The running mark follows the macro that started the run; selecting another macro in the list does not move or clear it.
+- On Android a run ends, for its button and for the next press, when its macro does, also behind another app where Sqyre draws no frame. What each such run reports shows when Sqyre is next in front; only the last one's end is heard.
 
 ### Stop and Continue on Android
 
@@ -42,6 +43,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 - A button being dragged keeps its live position when new specs arrive; removing it cancels the drag and its tooltip.
 - The button being edited in the Data Editor shows on the desktop as its form has it, unsaved edits included.
 - A button placed on a point is at its own saved position while the point is a variable or on a monitor that is not connected ([../ui/data-editor-forms.md](../ui/data-editor-forms.md)).
+- On Android the buttons, Stop and Continue go when the accessibility service is turned off, and are back when it is on again.
+- On Android a button's size is in points, so it grows with the screen's density. Its X and Y are pixels of the screen, which density does not change.
 - Every paint change (including only a Windows border width or hover tint) repaints the button.
 
 ### Tooltip
@@ -67,6 +70,10 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/sqyre-overlay/src/run_controls.rs::stop_shows_during_a_run_and_continue_while_it_waits`
 - the one where a run on Android ends while another app is in front → its controls go, though Sqyre draws no frame  
   `Test: crates/sqyre-app/src/android/mod.rs::the_run_controls_follow_the_run_without_a_frame`
+- the one where Farm is started from its button over another app and ends there, then Mine's is pressed → Mine starts, and its button is the busy one  
+  `Test: crates/sqyre-app/src/android/mod.rs::a_run_that_ended_without_a_frame_makes_way_for_the_next`
+- the one where Farm and then Mine fail over another app → Sqyre shows both errors when it is next in front  
+  `Test: crates/sqyre-app/src/run/tests.rs::overlay_runs_that_ended_over_another_app_all_report_on_the_next_frame`
 - the one where Stop shows for the first time → it is in the middle of the right edge, Continue to its left  
   `Test: crates/sqyre-overlay/src/run_controls.rs::stop_starts_in_the_middle_of_the_right_edge_with_continue_inward`
 - the one where Stop is dropped at a place, then past the corner → it is there, then in the corner  
@@ -126,6 +133,9 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 
 - the one where a button's point is on monitor 2, then monitor 2 is unplugged → it moves from the point to its own saved position
   `Test: crates/sqyre-app/src/overlay/tests.rs::a_button_whose_points_monitor_is_missing_keeps_its_own_position`
+- the one where a phone's screen has 2.5 pixels to a point → the buttons and the hub's fan are 2.5 times as large, without overlap in the fan, and every button's corner is where it was placed
+  `Test: crates/sqyre-app/src/overlay/tests.rs::a_phones_density_enlarges_the_buttons_and_moves_none`  
+  `Test: crates/sqyre-overlay/src/hub_layout.rs::a_dense_screen_makes_the_fan_larger_where_the_hub_is`
 - the one where a button is relocate-dragged → the point it was grabbed by stays under the pointer
   `Test: crates/sqyre-overlay/src/host_core.rs::relocate_drag_keeps_the_grab_point_under_the_pointer`
 - the one where a button's X, size and corner radius are raised in its form → the button on the desktop changes with each, before Save

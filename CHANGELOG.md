@@ -75,6 +75,10 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - Failures in calls from the Android shell are written to the diagnostic log file.
 - Sqyre has an icon in the status bar while its accessibility service is on. Tap its notification to open Sqyre, or press Quit there.
 - A Stop button is on the screen while a macro runs, with Continue beside it when the macro waits for you. Only your finger presses them, never the macro. Drag them where you like, or turn them off in Settings, Overlay. They replace the buttons on the screen recording notification.
+- Overlay buttons are as large as their size says on any screen, and stay where you placed them.
+- An overlay button starts its macro again after the last run has ended, without opening Sqyre in between.
+- Sqyre asks once to show notifications, which its status bar icon needs, when its accessibility service is on.
+- Overlay buttons come back when the accessibility service is turned off and on again.
 
 ## 3.1
 

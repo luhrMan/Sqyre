@@ -96,12 +96,20 @@ pub struct HubButton {
     pub button: OverlayButton,
 }
 
+/// Physical pixels to a point, for where a button is and for how large.
+/// They part on a phone: a place there is stored without its density.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HubScale {
+    pub place: f32,
+    pub size: f32,
+}
+
 /// Build hub (+ radial satellites) for the overlay host from the seeded
 /// General overlay button, on `monitor` (the monitor holding the hub).
 ///
 /// `fan_t` is the open amount (`0` closed … `1` fully open). Satellites travel
 /// between the hub center and their rested fan slots (and stay in the list when
-/// closed so native overlay windows stay warm). `ppp` converts the button's size
+/// closed so native overlay windows stay warm). `scale` converts the button's size
 /// and place (points) into physical desktop pixels so high-DPI faces do not overlap when
 /// layout uses the same space as overlay window positions.
 ///
@@ -114,18 +122,18 @@ pub fn hub_overlay_buttons(
     hub: &OverlayButton,
     monitor: DesktopRect,
     fan_t: f32,
-    ppp: f32,
+    scale: HubScale,
     relocate: bool,
 ) -> Vec<HubButton> {
     if !hub.enabled {
         return Vec::new();
     }
-    let ppp = ppp.max(0.01);
+    let (place, ppp) = (scale.place.max(0.01), scale.size.max(0.01));
     let size_pt = Bounded::BUTTON_SIZE.clamp(hub.size) as f32;
     let size_px = (size_pt * ppp).round().max(1.0);
     let opacity = hub.icon_alpha;
     // Stored in points, as every button's place is.
-    let (stored_x, stored_y) = (hub.x as f32 * ppp, hub.y as f32 * ppp);
+    let (stored_x, stored_y) = (hub.x as f32 * place, hub.y as f32 * place);
     if relocate {
         // Raw desktop coords — host drag owns the face until drop snaps.
         return vec![hub_face(hub, stored_x, stored_y, size_pt)];
@@ -471,6 +479,14 @@ mod tests {
         DesktopRect::new(0, 0, 1920, 1080)
     }
 
+    /// The same for a place and a size, as on a desktop.
+    fn even(scale: f32) -> HubScale {
+        HubScale {
+            place: scale,
+            size: scale,
+        }
+    }
+
     #[test]
     fn satellites_fan_inward_from_right_edge() {
         let layout = SatelliteLayout {
@@ -533,7 +549,7 @@ mod tests {
     #[test]
     fn hub_buttons_are_disks() {
         let hub = test_hub_button();
-        let btns = hub_overlay_buttons(&hub, monitor(), 1.0, 1.0, false);
+        let btns = hub_overlay_buttons(&hub, monitor(), 1.0, even(1.0), false);
         assert_eq!(btns.len(), 5);
         for btn in &btns {
             assert!(
@@ -557,7 +573,7 @@ mod tests {
     fn disabled_hub_emits_nothing() {
         let mut hub = test_hub_button();
         hub.enabled = false;
-        assert!(hub_overlay_buttons(&hub, monitor(), 1.0, 1.0, false).is_empty());
+        assert!(hub_overlay_buttons(&hub, monitor(), 1.0, even(1.0), false).is_empty());
     }
 
     #[test]
@@ -565,7 +581,7 @@ mod tests {
         let mut hub = test_hub_button();
         hub.x = 400.0;
         hub.y = 300.0;
-        let btns = hub_overlay_buttons(&hub, monitor(), 1.0, 1.0, true);
+        let btns = hub_overlay_buttons(&hub, monitor(), 1.0, even(1.0), true);
         assert_eq!(btns.len(), 1, "no satellites while relocating");
         assert_eq!(btns[0].id, crate::HUB_FACE_ID);
         assert!((btns[0].button.x - 400.0).abs() < f64::EPSILON);
@@ -573,14 +589,40 @@ mod tests {
     }
 
     #[test]
+    fn a_dense_screen_makes_the_fan_larger_where_the_hub_is() {
+        let hub = OverlayButton {
+            x: 0.0,
+            y: 300.0,
+            size: 40.0,
+            enabled: true,
+            ..OverlayButton::default()
+        };
+        let phone = HubScale {
+            place: 1.0,
+            size: 2.5,
+        };
+        let placing = hub_overlay_buttons(&hub, monitor(), 1.0, phone, true);
+        assert_eq!((placing[0].button.x, placing[0].button.y), (0.0, 300.0));
+        let open = hub_overlay_buttons(&hub, monitor(), 1.0, phone, false);
+        assert_eq!((open[0].button.x, open[0].button.y), (0.0, 300.0));
+        let sat = 40.0 * 0.92 * f64::from(phone.size);
+        for (at, a) in open.iter().enumerate().skip(1) {
+            for b in &open[at + 1..] {
+                let apart = (a.button.x - b.button.x).hypot(a.button.y - b.button.y);
+                assert!(apart >= sat - 1.0, "{} over {}", a.id, b.id);
+            }
+        }
+    }
+
+    #[test]
     fn hub_place_scales_with_the_display() {
         let mut hub = test_hub_button();
         hub.x = 400.0;
         hub.y = 300.0;
-        let placing = hub_overlay_buttons(&hub, monitor(), 1.0, 2.0, true);
+        let placing = hub_overlay_buttons(&hub, monitor(), 1.0, even(2.0), true);
         assert_eq!((placing[0].button.x, placing[0].button.y), (800.0, 600.0));
         hub.x = 0.0;
-        let docked = hub_overlay_buttons(&hub, monitor(), 1.0, 2.0, false);
+        let docked = hub_overlay_buttons(&hub, monitor(), 1.0, even(2.0), false);
         assert_eq!((docked[0].button.x, docked[0].button.y), (0.0, 600.0));
     }
 
@@ -589,7 +631,7 @@ mod tests {
         let mut hub = test_hub_button();
         hub.size = 48.0;
         hub.icon_alpha = 100;
-        let btns = hub_overlay_buttons(&hub, monitor(), 1.0, 1.0, false);
+        let btns = hub_overlay_buttons(&hub, monitor(), 1.0, even(1.0), false);
         assert_eq!(btns[0].button.size, 48.0);
         assert_eq!(btns[0].button.icon_alpha, 100);
         assert_eq!(btns[1].button.icon_alpha, 100);
@@ -640,7 +682,7 @@ mod tests {
     #[test]
     fn fan_animation_travels_out_from_hub() {
         let hub = test_hub_button();
-        let closed = hub_overlay_buttons(&hub, monitor(), 0.0, 1.0, false);
+        let closed = hub_overlay_buttons(&hub, monitor(), 0.0, even(1.0), false);
         assert_eq!(closed.len(), 5, "closed fan keeps warm satellites");
         let hub_btn = &closed[0].button;
         let origin_x = hub_btn.x + (hub_btn.size - closed[1].button.size) * 0.5;
@@ -660,8 +702,8 @@ mod tests {
                 "no opacity fade while traveling"
             );
         }
-        let mid = hub_overlay_buttons(&hub, monitor(), 0.5, 1.0, false);
-        let open = hub_overlay_buttons(&hub, monitor(), 1.0, 1.0, false);
+        let mid = hub_overlay_buttons(&hub, monitor(), 0.5, even(1.0), false);
+        let open = hub_overlay_buttons(&hub, monitor(), 1.0, even(1.0), false);
         assert_eq!(mid.len(), 5);
         assert_eq!(open.len(), 5);
         let hub_btn = &open[0].button;

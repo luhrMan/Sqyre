@@ -92,7 +92,7 @@ pub struct OverlayServices {
     pub focuser: Arc<dyn WindowFocuser>,
     /// The run session's mark: `Some` while a macro runs. Shared with the
     /// app, which writes it on launch/finish; the façade only reads it.
-    pub running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    pub running: crate::RunningMark,
     /// Raises the run's stop on a press-to-stop release.
     pub stop_raiser: StopFn,
     /// Runs another app frame when the hosts queue work.
@@ -179,7 +179,8 @@ pub struct OverlaySnapshot {
     pub settings: OverlaySettings,
     /// Drag-to-relocate mode (Overlay Buttons tab active).
     pub relocate: bool,
-    /// egui pixels-per-point the specs' faces and tips scale by.
+    /// Physical pixels to a point of the specs' faces and tips, a phone's
+    /// [`MacroOverlay::density`] included.
     pub ui_scale: f32,
 }
 
@@ -359,6 +360,20 @@ impl MacroOverlay {
     /// The façade's one detection counter, for the app's service sets.
     pub fn detection(&self) -> Arc<SpanCounter> {
         Arc::clone(&self.detection)
+    }
+
+    /// Physical pixels to a point of the screen, where the monitors do not
+    /// tell it as their scale: on a phone. 1 on a desktop.
+    pub fn density(&self) -> f32 {
+        #[cfg(target_os = "android")]
+        {
+            let android = self.android_services.as_ref();
+            android.map_or(1.0, |android| android.windows.density())
+        }
+        #[cfg(any(target_os = "linux", target_os = "windows"))]
+        {
+            1.0
+        }
     }
 
     /// Show/hide buttons from the snapshot; clicks queue for draining.
@@ -792,10 +807,7 @@ impl MacroOverlay {
                 editor_pinned: false,
             });
         }
-        // `ppp` is the window's zoom alone: the monitors tell no scale on a
-        // phone, whose screen has several pixels to a point.
-        let density = self.android_services.as_ref().map(|a| a.windows.density());
-        let controls = RunControls::wanted(&snapshot.settings, ppp * density.unwrap_or(1.0));
+        let controls = RunControls::wanted(&snapshot.settings, ppp);
         if specs.is_empty() && controls.is_none() {
             if let Some(host) = self.android_host.take() {
                 host.shutdown();
@@ -1156,7 +1168,7 @@ mod tests {
     use sqyre_domain::kind;
     use sqyre_ports::test_support::ListedWindows;
 
-    fn services(running: Arc<Mutex<Option<EntityName<kind::Macro>>>>) -> OverlayServices {
+    fn services(running: crate::RunningMark) -> OverlayServices {
         OverlayServices {
             // No host: these tests assert the derived specs, and must
             // not open windows on the developer's desktop to do it.
@@ -1252,7 +1264,16 @@ mod tests {
             ..OverlayButton::default()
         };
         let monitor = DesktopRect::from_corners(0, 0, 1920, 1080);
-        hub_only.hub = crate::hub_overlay_buttons(&hub, monitor, 1.0, 1.0, false);
+        hub_only.hub = crate::hub_overlay_buttons(
+            &hub,
+            monitor,
+            1.0,
+            crate::HubScale {
+                place: 1.0,
+                size: 1.0,
+            },
+            false,
+        );
         assert!(!hub_only.hub.is_empty());
         let cases = [
             ("the hub alone", hub_only, false),

@@ -15,6 +15,9 @@ use std::sync::{atomic::AtomicBool, Arc};
 /// crate's host API (Decision 7).
 pub type WakeFn = Arc<dyn Fn() + Send + Sync>;
 
+/// The macro that runs now, for what shows or asks it without a frame.
+pub type RunningMark = Arc<Mutex<Option<EntityName<kind::Macro>>>>;
+
 /// Asks the app to stop the running macro (a press-to-stop release).
 /// A plain closure value over the app's stop flag (Decision 7).
 pub type StopFn = Arc<dyn Fn() + Send + Sync>;
@@ -69,7 +72,7 @@ pub struct HostQueues {
     /// Name of the macro the worker is running (busy and press-to-stop):
     /// the run session's own mark, updated by the app on launch/finish.
     /// Never a list selection (overlay-buttons.md).
-    pub running_macro: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    pub running_macro: crate::RunningMark,
     /// Mouse buttons down as the app's OS hook sees them, over any window.
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     pub pointer: PointerButtons,

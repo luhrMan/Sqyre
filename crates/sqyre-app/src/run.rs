@@ -80,13 +80,16 @@ pub(crate) enum DesktopPick {
     Returning { since: Instant },
 }
 
+/// What a run leaves on its job.
+pub(crate) type RunResult = Result<(), RunError>;
+
 /// A run that has ended.
 pub(crate) struct Ended {
     pub(crate) job: JobId,
     /// The path of the macro it was of.
     pub(crate) scope: Path,
     /// `None` when its thread left none.
-    pub(crate) result: Option<Result<(), RunError>>,
+    pub(crate) result: Option<RunResult>,
     /// The macro to start now.
     pub(crate) restart: Option<EntityName<kind::Macro>>,
 }

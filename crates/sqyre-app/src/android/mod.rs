@@ -10,6 +10,7 @@ mod kit;
 mod shell;
 
 use sqyre_domain::LogType;
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -18,12 +19,14 @@ use sqyre_bridges::{Bridges, ContinueSource, ContinueWait, StopFlag};
 use sqyre_domain::{kind, EntityName};
 use sqyre_executor::{Launch, RunKit};
 use sqyre_overlay::run_controls::{RunState, StopPlace};
+use sqyre_overlay::RunningMark;
 use sqyre_persist::Settings;
 use sqyre_ui::{JobId, Jobs, Path, Problems};
 
 pub use kit::AndroidKit;
 
 use crate::catalog::LibraryLookup;
+use crate::run::RunResult;
 
 /// How a continue wait can end on this platform: desktop hooks
 /// feed keys; Android has no global keys, so only its on-screen
@@ -39,9 +42,21 @@ pub fn continue_source() -> ContinueSource {
     }
 }
 
-/// One run in flight, whoever launched it: the name it runs and
-/// the job that carries its result. Foreground launches register
-/// here too, so an overlay tap sees them (and the reverse).
+/// Say that `name` was not started, as a run goes on.
+pub(crate) fn already_running(
+    problems: &Mutex<Problems>,
+    scope: Path,
+    name: &EntityName<kind::Macro>,
+) {
+    let message = format!("{} is already running", name.as_str());
+    problems
+        .lock()
+        .passing(scope, message, std::time::Instant::now());
+}
+
+/// One run, whoever launched it: the name it runs and the job that
+/// carries its result. Foreground launches register here too, so an
+/// overlay tap sees them (and the reverse).
 #[derive(Clone)]
 pub struct ActiveRun {
     pub name: EntityName<kind::Macro>,
@@ -54,7 +69,11 @@ pub struct ActiveRun {
 #[derive(Default)]
 struct Shared {
     kit: Mutex<Option<AndroidKit>>,
-    active: Mutex<Option<ActiveRun>>,
+    /// The runs whose result no frame has taken yet, oldest first. Only
+    /// the last can still be going: no frame runs behind another app, so
+    /// ended ones wait here while the next is started.
+    runs: Mutex<VecDeque<ActiveRun>>,
+    running: RunningMark,
     /// Relocate drags queued by the overlay host, drained per frame.
     pending_moves: Mutex<Vec<sqyre_overlay::OverlayButtonMove>>,
     /// Context picks queued by the overlay host, drained per frame.
@@ -105,16 +124,26 @@ impl ShellEvents {
     /// What the run in flight is doing. Asks the run's job, as no frame
     /// clears an ended run while another app is in front.
     pub fn run_state(&self) -> RunState {
-        match self.active() {
-            Some(run) if !self.jobs.is_done(run.job) => {
-                if self.continue_wait.is_waiting() {
-                    RunState::Waiting
-                } else {
-                    RunState::Running
-                }
-            }
-            Some(_) | None => RunState::Idle,
+        match self.in_flight() {
+            Some(_) if self.continue_wait.is_waiting() => RunState::Waiting,
+            Some(_) => RunState::Running,
+            None => RunState::Idle,
         }
+    }
+
+    /// The job of the run going on, whether or not a frame has seen it.
+    pub fn in_flight(&self) -> Option<JobId> {
+        self.going(&self.shared.runs.lock())
+    }
+
+    fn going(&self, runs: &VecDeque<ActiveRun>) -> Option<JobId> {
+        let last = runs.back()?.job;
+        (!self.jobs.is_done(last)).then_some(last)
+    }
+
+    /// The mark every run sets and takes back itself.
+    pub fn running_mark(&self) -> RunningMark {
+        Arc::clone(&self.shared.running)
     }
 
     /// The Stop button was dropped at `place`, to save on the next frame.
@@ -152,25 +181,39 @@ impl ShellEvents {
             return;
         };
         let scope = crate::core::macro_scope(kit.lookup().macro_id(name.key()));
-        if self.shared.active.lock().is_some() {
-            self.problems.lock().passing(
-                scope,
-                format!("{} is already running", name.as_str()),
-                std::time::Instant::now(),
-            );
-            return;
-        }
-        self.stop.lower();
         let job_name = name.clone();
         let run_kit = Arc::clone(kit.kit());
-        let job = self
-            .jobs
-            .spawn(move || run_kit.launch(Launch::Overlay, &job_name));
-        *self.shared.active.lock() = Some(ActiveRun {
-            name,
-            job,
-            overlay: true,
+        let started = self.start(name.clone(), true, move || {
+            run_kit.launch(Launch::Overlay, &job_name)
         });
+        if started.is_none() {
+            already_running(&self.problems, scope, &name);
+        }
+    }
+
+    /// Start `work`, a run of `name`, on a job. `None` while another run
+    /// goes on, from any origin.
+    pub fn start(
+        &self,
+        name: EntityName<kind::Macro>,
+        overlay: bool,
+        work: impl FnOnce() -> RunResult + Send + 'static,
+    ) -> Option<JobId> {
+        let mut runs = self.shared.runs.lock();
+        if self.going(&runs).is_some() {
+            return None;
+        }
+        self.stop.lower();
+        *self.shared.running.lock() = Some(name.clone());
+        let mark = self.running_mark();
+        // Taken back when the work ends, by a panic too.
+        let marked = sqyre_ports::HeldSpan::new(move || *mark.lock() = None);
+        let job = self.jobs.spawn(move || {
+            let _marked = marked;
+            work()
+        });
+        runs.push_back(ActiveRun { name, job, overlay });
+        Some(job)
     }
 
     /// A relocate drag settled on the overlay host: queue the move
@@ -242,32 +285,22 @@ impl ShellEvents {
         self.kit().map(|kit| kit.generation())
     }
 
-    /// The run in flight, if any.
+    /// The oldest run whose result no frame has taken yet, if any.
     pub fn active(&self) -> Option<ActiveRun> {
-        self.shared.active.lock().clone()
+        self.shared.runs.lock().front().cloned()
     }
 
-    /// Whether a run is in flight, from any origin.
+    /// Whether a run goes on, or has a result no frame has taken yet.
     pub fn is_running(&self) -> bool {
-        self.shared.active.lock().is_some()
+        !self.shared.runs.lock().is_empty()
     }
 
-    /// Register a foreground launch's job, so an overlay tap sees
-    /// the run and refuses like any other origin.
-    pub fn note_active(&self, name: EntityName<kind::Macro>, job: JobId) {
-        *self.shared.active.lock() = Some(ActiveRun {
-            name,
-            job,
-            overlay: false,
-        });
-    }
-
-    /// Clear the active run once its job was drained.
-    pub fn clear_active(&self, job: JobId) {
-        let mut active = self.shared.active.lock();
-        if active.as_ref().is_some_and(|run| run.job == job) {
-            *active = None;
-        }
+    /// Forget a run once its result was taken. Whether another was
+    /// started after it.
+    pub fn clear_active(&self, job: JobId) -> bool {
+        let mut runs = self.shared.runs.lock();
+        runs.retain(|run| run.job != job);
+        !runs.is_empty()
     }
 
     fn kit(&self) -> Option<AndroidKit> {
@@ -295,15 +328,18 @@ mod tests {
         assert_eq!(events.run_state(), RunState::Idle);
         let waiter = bridges.continue_wait.clone();
         let (go, started) = std::sync::mpsc::channel::<()>();
-        let job = events.jobs.spawn(move || {
+        let job = events.start(EntityName::new("Farm"), true, move || {
             started.recv().expect("the test lets it go");
             let wait = ChordWait {
                 keys: vec![Key::Esc],
                 hold_repeat: false,
             };
-            waiter.wait_for_chord(&[wait], &StopSignal::never())
+            waiter
+                .wait_for_chord(&[wait], &StopSignal::never())
+                .expect("waited");
+            Ok(())
         });
-        events.note_active(EntityName::new("Farm"), job);
+        assert!(job.is_some(), "nothing else runs");
         assert_eq!(events.run_state(), RunState::Running);
         go.send(()).expect("the run waits for it");
         let until = |state: RunState| {
@@ -317,6 +353,48 @@ mod tests {
         events.request_continue();
         until(RunState::Idle);
         assert!(events.is_running(), "no frame has cleared the run yet");
+    }
+
+    #[test]
+    fn a_run_that_ended_without_a_frame_makes_way_for_the_next() {
+        let (events, _bridges, _problems) = events();
+        let marked = || {
+            let mark = events.running_mark();
+            let name = mark.lock().clone();
+            name.map(|name| name.as_str().to_string())
+        };
+        let held = |name: &str| {
+            let (go, wait) = std::sync::mpsc::channel::<()>();
+            let job = events.start(EntityName::new(name), true, move || {
+                wait.recv().expect("the test lets it go");
+                Ok(())
+            });
+            job.map(|job| (job, go))
+        };
+        let end = |job: JobId, go: std::sync::mpsc::Sender<()>| {
+            go.send(()).expect("the run waits for it");
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !events.jobs.is_done(job) {
+                assert!(Instant::now() < deadline, "the run never ended");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let (farm, go) = held("Farm").expect("nothing runs");
+        assert!(held("Mine").is_none(), "Farm still runs");
+        assert_eq!(marked().as_deref(), Some("Farm"));
+        end(farm, go);
+        assert_eq!(marked(), None, "its button is no longer busy");
+
+        let (mine, go) = held("Mine").expect("Farm has ended");
+        assert_eq!(marked().as_deref(), Some("Mine"));
+        assert_eq!(events.in_flight(), Some(mine));
+        assert_eq!(events.active().map(|run| run.job), Some(farm));
+        assert!(events.clear_active(farm), "Mine was started after it");
+        assert_eq!(events.active().map(|run| run.job), Some(mine));
+        assert_eq!(marked().as_deref(), Some("Mine"), "Farm's result took none");
+        end(mine, go);
+        assert!(!events.clear_active(mine));
+        assert!(!events.is_running());
     }
 
     #[test]

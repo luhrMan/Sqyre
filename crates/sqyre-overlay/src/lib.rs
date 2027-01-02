@@ -107,11 +107,11 @@ pub use gate_poll::{GateButton, GatePoller, GateTarget, GateWatch};
 pub use host_common::{
     button_should_show, place_hub_satellite_face, point_in_rounded_rect,
     prepare_hub_satellite_spec, spec_contains, spec_contains_rounded, spec_delta,
-    tip_refresh_decision, GateVisibilityCtx, OverlayButtonMove, OverlayButtonSpec, SpecDelta,
-    TipButtonView, TipRefreshInput,
+    tip_refresh_decision, GateVisibilityCtx, OverlayButtonMove, OverlayButtonSpec, RunningMark,
+    SpecDelta, TipButtonView, TipRefreshInput,
 };
 pub use hub_fan::{hub_fan_ease, HUB_FAN_ANIM_SECS};
-pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton};
+pub use hub_layout::{hub_overlay_buttons, HubAction, HubButton, HubScale};
 #[cfg(target_os = "android")]
 pub use macro_overlay::AndroidServices;
 #[cfg(any(target_os = "linux", target_os = "windows"))]

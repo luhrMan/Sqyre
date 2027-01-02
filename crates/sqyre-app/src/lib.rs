@@ -1202,8 +1202,7 @@ impl App for SqyreApp {
         if let Some(left) = passing {
             self.core.platform.jobs.wake_after(left);
         }
-        self.adopt_overlay_run();
-        self.poll_run();
+        self.poll_runs();
         self.sync_tray_icon();
         self.poll_tray();
         // Here, not in `apply`: keys and picks arrive from the hook
