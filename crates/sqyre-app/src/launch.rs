@@ -8,6 +8,7 @@ use sqyre_ports::HighlightSnapshot;
 use sqyre_ui::{JobId, Path, Problem, Segment};
 use std::time::{Duration, Instant};
 
+use crate::android::already_running;
 use crate::core::macro_scope;
 use crate::feedback;
 use crate::macros::action_error_path;
@@ -74,11 +75,12 @@ impl SqyreApp {
     /// holds down: its thread ends with the process. One that does not stop
     /// in time has its inputs let go for it.
     pub(crate) fn end_run_for_good(&mut self) {
-        self.adopt_overlay_run();
+        // First, so that a run which has just ended does not start again.
+        self.run.stop(&self.core.platform.bridges.stop);
+        self.poll_runs();
         let Some(job) = self.run.job() else {
             return;
         };
-        self.run.stop(&self.core.platform.bridges.stop);
         let deadline = Instant::now() + LAST_RUN_WAIT;
         while !self.core.platform.jobs.is_done(job) {
             if Instant::now() < deadline {
@@ -97,21 +99,32 @@ impl SqyreApp {
         }
     }
 
+    /// Take in every run since the last frame: an overlay button may have
+    /// started several over another app, where no frame runs.
+    pub(crate) fn poll_runs(&mut self) {
+        loop {
+            self.adopt_overlay_run();
+            if !self.poll_run() {
+                return;
+            }
+        }
+    }
+
     /// End the run whose job is done, and start it again when its hotkey
-    /// asked for that.
-    pub(crate) fn poll_run(&mut self) {
+    /// asked for that. Whether one ended.
+    pub(crate) fn poll_run(&mut self) -> bool {
         let Some(ended) = self.run.take_ended(&self.core.platform.jobs) else {
-            return;
+            return false;
         };
-        self.shell_events.clear_active(ended.job);
-        self.overlay.mark_running(None);
+        let superseded = self.shell_events.clear_active(ended.job);
         // The palette's mutating commands return when the run ends.
         self.rebuild_palette();
         // A stopped run did not finish.
         let stopped = self.core.platform.bridges.stop.is_raised();
         let scope = ended.scope;
         match ended.result {
-            Some(Ok(())) if stopped => {}
+            // The stop flag is the last run's, and only its end is news.
+            Some(Ok(())) if stopped || superseded => {}
             Some(Ok(())) => self.core.play(sqyre_ports::Cue::Finish),
             Some(Err(error)) => {
                 let library = self.core.library.handle.library();
@@ -127,6 +140,7 @@ impl SqyreApp {
         if let Some(name) = ended.restart {
             self.launch(&name, Launch::Hotkey);
         }
+        true
     }
 
     pub(crate) fn launch_selected(&mut self) {
@@ -164,9 +178,7 @@ impl SqyreApp {
         let id = self.core.library.handle.library().macros().id(name.key());
         let scope = macro_scope(id);
         if self.run.is_running() || self.shell_events.is_running() {
-            self.core
-                .report
-                .passing(scope, format!("{} is already running", name.as_str()));
+            already_running(&self.core.report.problems, scope, name);
             return;
         }
         if id.is_none() {
@@ -175,17 +187,19 @@ impl SqyreApp {
                 .error(scope, format!("{} is not in the library", name.as_str()));
             return;
         }
-        self.core.platform.bridges.stop.lower();
         let kit = self.build_kit();
         let job_name = name.clone();
         let held = self.core.platform.adapters.held.clone();
         held.clear_for_run();
-        let job = self.core.platform.jobs.spawn(move || {
+        let started = self.shell_events.start(name.clone(), false, move || {
             held.settle_for_run();
             kit.launch(origin, &job_name)
         });
-        self.shell_events.note_active(name.clone(), job);
-        self.run_started(name.clone(), id, job);
+        match started {
+            Some(job) => self.run_started(name.clone(), id, job),
+            // An overlay button's run came in between.
+            None => already_running(&self.core.report.problems, scope, name),
+        }
     }
 
     pub(crate) fn run_started(
@@ -196,7 +210,6 @@ impl SqyreApp {
     ) {
         let scope = macro_scope(id);
         self.core.report.run_started(&scope);
-        self.overlay.mark_running(Some(name.clone()));
         self.run.started(name, id, job);
         // The palette leaves out every mutating command while a
         // macro runs (shell.md), so its entries rebuild here.

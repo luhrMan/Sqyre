@@ -34,17 +34,18 @@ class SqyreAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         instance = this
         StatusIcon.update(this)
+        SqyreBridge.accessibilityOn()
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        OverlayWindows.clear(this)
+        OverlayWindows.clear()
         instance = null
         StatusIcon.update(this)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        OverlayWindows.clear(this)
+        OverlayWindows.clear()
         instance = null
         StatusIcon.update(this)
         super.onDestroy()

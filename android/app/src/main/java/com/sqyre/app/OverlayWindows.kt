@@ -105,6 +105,8 @@ internal object OverlayWindows {
     ): Boolean {
         if (w <= 0 || h <= 0 || rgba.size < w * h * 4) return false
         return onMain {
+            // The service went off since this was asked for.
+            if (SqyreAccessibilityService.instance !== service) return@onMain
             val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba, 0, w * h * 4))
             val wm = manager(service)
@@ -147,16 +149,16 @@ internal object OverlayWindows {
         removeView(slot)
     }
 
-    fun clear(service: AccessibilityService?) {
+    /** Remove every window. The next one is the service's that is on then: an ended one's manager draws none. */
+    fun clear() {
         onMain {
-            if (service != null) windowManager = service.getSystemService(WindowManager::class.java)
             for (id in slots.keys.toList()) cancelLongPress(id)
             val leaving = slots.values.toList()
             slots.clear()
             drags.clear()
             controlLeft(ControlTouch.DRAGGED)
             for (slot in leaving) removeView(slot)
-            if (service == null) windowManager = null
+            windowManager = null
         }
     }
 

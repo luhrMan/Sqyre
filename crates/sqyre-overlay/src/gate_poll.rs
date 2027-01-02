@@ -19,9 +19,7 @@
 use crate::focus_gate::{button_is_focus_gated, program_owns_focus};
 use parking_lot::Mutex;
 use sqyre_domain::LogType;
-use sqyre_domain::{
-    kind, variant_name, EntityName, Mask, MatchMethod, NameKey, Percent, PlaneFlip,
-};
+use sqyre_domain::{variant_name, Mask, MatchMethod, NameKey, Percent, PlaneFlip};
 use sqyre_ports::diag::{event_log, mark_site, note};
 use sqyre_ports::{
     DesktopRect, FrameToken, Freshness, ImageBuf, OverlayDetection, RunCatalog, ScreenCapturer,
@@ -173,7 +171,7 @@ pub struct GatePoller {
     search: Arc<dyn TemplateSearch>,
     focuser: Arc<dyn WindowFocuser>,
     detection: Arc<SpanCounter>,
-    running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+    running: crate::RunningMark,
     catalog: Arc<Mutex<Arc<dyn RunCatalog>>>,
     watches: Arc<Mutex<Vec<GateWatch>>>,
     found_map: Arc<Mutex<HashMap<String, bool>>>,
@@ -190,7 +188,7 @@ impl GatePoller {
         catalog: Arc<dyn RunCatalog>,
         focuser: Arc<dyn WindowFocuser>,
         detection: Arc<SpanCounter>,
-        running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+        running: crate::RunningMark,
         found_map: Arc<Mutex<HashMap<String, bool>>>,
     ) -> Arc<Self> {
         Arc::new(Self {
@@ -433,7 +431,7 @@ pub fn target_files<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sqyre_domain::Program;
+    use sqyre_domain::{EntityName, Program};
     use sqyre_ports::test_support::{window, ListedWindows, MapCatalog, ScriptedSearch};
     use sqyre_ports::{CaptureError, DesktopRect, Hit, SearchOutput};
     use std::collections::BTreeMap;
@@ -545,7 +543,7 @@ mod tests {
         search: Arc<ScriptedSearch>,
         catalog: Arc<MapCatalog>,
         focuser: Arc<ListedWindows>,
-        running: Arc<Mutex<Option<EntityName<kind::Macro>>>>,
+        running: crate::RunningMark,
         tokens: Vec<u64>,
     ) -> (Arc<GatePoller>, Arc<Mutex<HashMap<String, bool>>>) {
         let found_map = Arc::new(Mutex::new(HashMap::new()));
@@ -561,7 +559,7 @@ mod tests {
         (poller, found_map)
     }
 
-    fn not_running() -> Arc<Mutex<Option<EntityName<kind::Macro>>>> {
+    fn not_running() -> crate::RunningMark {
         Arc::new(Mutex::new(None))
     }
 

@@ -8,7 +8,9 @@ use sqyre_ui::{App, Command, Intent};
 
 use crate::data::draft::DataDraft;
 use crate::data::DataEdits;
-use crate::test_support::{app_with_macro, fixture_app, macros_view, settings_view};
+use crate::test_support::{
+    app_with_macro, commit_program, fixture_app, macros_view, settings_view,
+};
 use crate::SqyreApp;
 
 /// Pick `action` in the hub's fan.
@@ -66,11 +68,6 @@ fn a_click_drained_on_a_frame_launches_through_the_one_path() {
             .as_deref(),
         Some("Farm"),
         "the click launched Farm as a run"
-    );
-    assert_eq!(
-        app.overlay.running.lock().as_ref().map(|n| n.as_str()),
-        Some("Farm"),
-        "the run-session mark follows the launch"
     );
 }
 
@@ -397,4 +394,43 @@ fn the_edited_hub_shows_once_as_its_form_has_it() {
     };
     // The face is laid out in `f32`.
     assert_eq!(face.button.size as f32, open.draft.value.size as f32);
+}
+
+#[test]
+fn a_phones_density_enlarges_the_buttons_and_moves_none() {
+    use sqyre_persist::InProgram;
+    let (mut app, _dir) = fixture_app();
+    let program = commit_program(&mut app, "Game");
+    let library = app.core.library.handle.library();
+    let target = library.target::<kind::Program>(program).expect("target");
+    let farm = OverlayButton {
+        x: 200.0,
+        y: 300.0,
+        enabled: true,
+        ..OverlayButton::default()
+    };
+    assert!(app.core.commit(
+        vec![
+            Op::create::<MacroMeta>(EntityName::<kind::Macro>::new("Farm"), MacroMeta::default(),),
+            Op::create::<OverlayButton>(
+                InProgram {
+                    program: target,
+                    at: (),
+                    name: EntityName::new("Farm"),
+                },
+                farm,
+            ),
+        ],
+        &Path::root(),
+    ));
+    let editing = Editing {
+        tab_shows: false,
+        selected: None,
+        draft: None,
+    };
+    let plain = build_snapshot(&app.core, &editing, 1.0);
+    let dense = build_snapshot(&app.core, &editing, 2.5);
+    let place = |of: &OverlaySnapshot| (of.buttons[0].x, of.buttons[0].y);
+    assert_eq!(place(&dense), place(&plain));
+    assert_eq!(dense.ui_scale, plain.ui_scale * 2.5);
 }
