@@ -10,26 +10,28 @@ use std::sync::Arc;
 use sqyre_domain::{reads_as_itself, EntityKind};
 
 use super::combo::{Offer, Suggestion};
-use super::multiline::{self, Completes, Look};
+use super::multiline::{self, Completes, LineMark, Look};
 use super::text_edit::Variables;
 use crate::view::RefOption;
 use context::{Enter, Typed, Wanted, INDENT};
 
 /// Edit the macro document `value` in the room that is left, which the box
-/// fills and scrolls in. `named` lists the entities of a kind. Returns
-/// whether it changed.
+/// fills and scrolls in. `named` lists the entities of a kind, `marks` the
+/// lines with a problem. Returns whether it changed.
 pub(crate) fn yaml_edit(
     ui: &mut egui::Ui,
     label: &str,
     value: &mut String,
     variables: Variables<'_>,
     named: &dyn Fn(EntityKind) -> Arc<[RefOption]>,
+    marks: &[LineMark],
 ) -> bool {
     let job = |ui: &egui::Ui, text: &str| highlight::job(ui, text, &variables);
     let look = Look {
         fills: true,
         numbered: true,
         job: Some(&job),
+        marks,
         ..Look::new(variables.theme, FEWEST_ROWS)
     };
     let offer = |text: &str, cursor: usize| {

@@ -8,7 +8,7 @@ use sqyre_domain::Loop;
 use sqyre_domain::{kind, Action, ActionKind, EntityName, Macro};
 
 /// The key a macro document writes its macro's name under.
-const NAME: &str = "name";
+pub(crate) const NAME: &str = "name";
 
 /// Decode a macro from its entry: its keys, without its name.
 pub fn decode_macro_from_map(data: &Value) -> Result<Macro> {
@@ -64,12 +64,6 @@ pub fn decode_actions(yaml: &str) -> Result<Vec<Action>> {
     Ok(serde_yaml::from_value(value)?)
 }
 
-/// A macro document: the macro's name and the macro.
-pub fn decode_macro_document(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro)> {
-    let (name, entry) = split_document(parse_guarded(yaml)?)?;
-    Ok((name, decode_macro_from_map(&entry)?))
-}
-
 /// A parsed macro document as its macro's name and entry.
 pub(crate) fn split_document(doc: Value) -> Result<(EntityName<kind::Macro>, Value)> {
     let mut entry = mapping(doc)?;
@@ -90,6 +84,13 @@ pub fn encode_macro_document(name: &EntityName<kind::Macro>, macro_: &Macro) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A document decoded and no more: what it holds is not checked.
+    fn decoded(yaml: &str) -> Result<(EntityName<kind::Macro>, Macro)> {
+        let (name, entry) = split_document(parse_guarded(yaml)?)?;
+        Ok((name, decode_macro_from_map(&entry)?))
+    }
+
     use proptest::prelude::*;
     use sqyre_domain::Millis;
     use sqyre_domain::Move;
@@ -152,7 +153,7 @@ root:
     - type: loopjump
       mode: break
 "#;
-        let (name, m) = decode_macro_document(yaml).unwrap();
+        let (name, m) = decoded(yaml).unwrap();
         assert_eq!(name.as_str(), "wait-var");
         assert_eq!(m.variable_decls.len(), 1);
         assert_eq!(m.root.children().len(), 2);
@@ -160,13 +161,11 @@ root:
 
     #[test]
     fn rejects_yaml_aliases_and_oversized_input() {
-        let err = decode_macro_document("a: &x [1]\nb: *x\n")
-            .unwrap_err()
-            .to_string();
+        let err = decoded("a: &x [1]\nb: *x\n").unwrap_err().to_string();
         assert!(err.contains("aliases"), "{err}");
 
         let big = format!("name: {}\n", "x".repeat(MAX_YAML_BYTES));
-        let err = decode_macro_document(&big).unwrap_err().to_string();
+        let err = decoded(&big).unwrap_err().to_string();
         assert!(err.contains("too large"), "{err}");
     }
 
@@ -182,14 +181,14 @@ root:
   type: wait
   time: 1
 "#;
-        let err = decode_macro_document(yaml).unwrap_err().to_string();
+        let err = decoded(yaml).unwrap_err().to_string();
         assert!(err.contains("root must be a loop"), "{err}");
     }
 
     #[test]
     fn root_loop_runs_once_whatever_the_file_says() {
         let yaml = "name: r\nroot:\n  type: loop\n  name: root\n  count: 5\n";
-        let (_, m) = decode_macro_document(yaml).unwrap();
+        let (_, m) = decoded(yaml).unwrap();
         assert!(matches!(
             m.root.kind,
             ActionKind::Loop(Loop {
@@ -219,7 +218,7 @@ root:
   - type: move
     smoothlow: 0.4
 "#;
-        let (_, m) = decode_macro_document(yaml).unwrap();
+        let (_, m) = decoded(yaml).unwrap();
         let kids = m.root.children();
         assert!(
             matches!(&kids[0].kind, ActionKind::ImageSearch(d) if d.match_scale_percent.0 == 5)
@@ -248,7 +247,7 @@ root:
     - type: notarealaction
       time: 1
 "#;
-        let err = decode_macro_document(yaml).unwrap_err().to_string();
+        let err = decoded(yaml).unwrap_err().to_string();
         assert!(
             err.contains("unknown variant `notarealaction`") && err.contains("`wait`"),
             "{err}"
@@ -351,7 +350,7 @@ root:
                     })),
             ]);
             let yaml = encode_macro_document(&name, &m).expect("encode yaml");
-            let (restored_name, restored) = decode_macro_document(&yaml).expect("decode yaml");
+            let (restored_name, restored) = decoded(&yaml).expect("decode yaml");
             prop_assert_eq!(restored_name.as_str(), name.as_str());
             prop_assert_eq!(&restored.root.children()[0].kind, &m.root.children()[0].kind);
             match (

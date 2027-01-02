@@ -325,6 +325,11 @@ impl Report {
         *reported = desired;
     }
 
+    /// Show `problem`. Returns the number it is reported as.
+    pub(crate) fn report(&self, problem: Problem) -> u64 {
+        self.problems.lock().report(problem)
+    }
+
     pub(crate) fn error(&self, scope: Path, message: impl Into<String>) {
         self.problems.lock().error(scope, message);
     }
@@ -345,7 +350,7 @@ impl Report {
     /// Show `problem`, which the run of the macro at `macro_` failed on,
     /// until that macro runs again.
     pub(crate) fn run_failed(&mut self, macro_: Path, problem: Problem) {
-        let since = self.problems.lock().report(problem);
+        let since = self.report(problem);
         self.runs.insert(macro_, since);
     }
 

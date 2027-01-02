@@ -2986,7 +2986,7 @@ pub(crate) mod tests {
                     (0..40).for_each(|_| cx.text("row"));
                 }),
                 BoxIn::Rest => {
-                    cx.yaml_edit("Notes", &mut self.text);
+                    cx.yaml_edit("Notes", &mut self.text, &path);
                 }
                 BoxIn::Popup => cx.popup_button(
                     &path,

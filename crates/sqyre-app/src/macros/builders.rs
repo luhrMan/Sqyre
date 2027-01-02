@@ -4,9 +4,9 @@
 #[cfg(test)]
 mod tests;
 
-use sqyre_domain::{kind, EntityName, Macro, MacroMeta};
+use sqyre_domain::{kind, EntityKind, EntityName, Macro, MacroMeta};
 use sqyre_persist::{Library, Op};
-use sqyre_ui::Path;
+use sqyre_ui::{Path, Problem, Segment};
 
 use super::list::commit_new_macro;
 use super::{MacroId, Selection};
@@ -134,6 +134,14 @@ impl Yaml {
         }
     }
 
+    /// Why its text is refused: marked at `line` of it when one line causes
+    /// it, and there until the text is edited or saved.
+    fn refusal(&self, line: Option<usize>, message: impl Into<String>) -> Problem {
+        let at = self.problem_path();
+        let scope = line.map_or_else(|| at.clone(), |line| at.child(Segment::Index(line)));
+        Problem::error(scope, message).fixed_at(at)
+    }
+
     fn is_dirty(&self) -> bool {
         self.source.is_some() && self.text != self.loaded_text
     }
@@ -142,8 +150,6 @@ impl Yaml {
 /// The YAML Builder's text, read and checked: a macro to save.
 pub(crate) struct YamlSave {
     pub(crate) scope: Path,
-    /// Where what is wrong with the text shows.
-    pub(crate) problems_at: Path,
     /// The macro changed after its text was loaded.
     pub(crate) stale: bool,
     pub(crate) name: YamlName,
@@ -159,7 +165,7 @@ pub(crate) enum YamlName {
     Taken,
     /// Another macro has it, and one that does not load has no rename to
     /// ask with.
-    Refused(String),
+    Refused(Problem),
 }
 
 /// The macro that `document`, in a code block or not, holds, with its name.
@@ -218,11 +224,22 @@ impl Builders {
     pub(super) fn close_yaml(&mut self, report: &Report) {
         if self.yaml.is_dirty() {
             report.forget(&self.yaml.path());
-            report.forget(&self.yaml.problem_path());
+            self.forget_yaml_problems(report);
         }
         self.yaml.source = None;
         self.yaml.text.clear();
         self.yaml.loaded_text.clear();
+    }
+
+    /// The YAML Builder's text is not what was refused any more.
+    pub(super) fn yaml_edited(&self, report: &Report) {
+        report.fixed_at(&self.yaml.problem_path());
+    }
+
+    /// Drop all that was said of the YAML Builder's text.
+    fn forget_yaml_problems(&self, report: &Report) {
+        report.forget(&self.yaml.problem_path());
+        self.yaml_edited(report);
     }
 
     /// Whether the YAML holds edits to save.
@@ -262,18 +279,27 @@ impl Builders {
     pub(super) fn read_yaml(&self, core: &Core) -> Option<YamlSave> {
         let source = self.yaml.source.as_ref()?;
         let scope = self.yaml.path();
-        let problems_at = self.yaml.problem_path();
-        core.report.forget(&problems_at);
-        let (decoded_name, decoded) = match sqyre_serialize::decode_macro_document(&self.yaml.text)
-        {
-            Ok(decoded) => decoded,
-            Err(error) => {
-                core.report.error(problems_at, format!("YAML: {error}"));
+        self.forget_yaml_problems(&core.report);
+        let text = &self.yaml.text;
+        let (decoded_name, decoded) = match sqyre_serialize::read_macro_document(text) {
+            Ok(read) => read,
+            Err(refused) => {
+                let message = format!("YAML: {refused}");
+                let problem = self.yaml.refusal(refused.line, message);
+                core.report.report(problem);
                 return None;
             }
         };
-        if let Err(error) = sqyre_validate::validate_macro(&decoded) {
-            core.report.error(problems_at, format!("YAML: {error}"));
+        let refuse_name = |message: String| {
+            let line = sqyre_serialize::macro_name_line(text);
+            self.yaml.refusal(Some(line), message)
+        };
+        // An import gets a name that may stand from persist.
+        let imports = *source == YamlSource::New;
+        let named = sqyre_validate::validate_named(EntityKind::Macro, decoded_name.as_str());
+        if let (Err(error), false) = (named, imports) {
+            let problem = refuse_name(format!("YAML: {error}"));
+            core.report.report(problem);
             return None;
         }
         let library = core.library.handle.library();
@@ -292,12 +318,12 @@ impl Builders {
             (None, _) => YamlName::Free,
             (Some(_), YamlSource::Loaded(_)) => YamlName::Taken,
             (Some(holder), YamlSource::Broken(_) | YamlSource::New) => {
-                YamlName::Refused(format!("A macro named {} already exists", holder.as_str()))
+                let message = format!("A macro named {} already exists", holder.as_str());
+                YamlName::Refused(refuse_name(message))
             }
         };
         Some(YamlSave {
             scope,
-            problems_at,
             stale: source.saved(library) != self.yaml.loaded_text,
             name,
             rename: PendingRename::Yaml {
@@ -401,6 +427,7 @@ impl Builders {
     pub(super) fn view(&mut self, gate: &Gate) -> (YamlBuilderView<'_>, AiBuilderView<'_>) {
         let yaml = YamlBuilderView {
             path: self.yaml.path(),
+            problems_at: self.yaml.problem_path(),
             imports: matches!(self.yaml.source, Some(YamlSource::New) | None),
             can_save: self.yaml.is_dirty() && gate.may_change(),
             text: &mut self.yaml.text,

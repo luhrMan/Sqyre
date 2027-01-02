@@ -1198,7 +1198,7 @@ mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             use crate::path::Segment;
             cx.panel_foot(Segment::Field("foot"), |cx| cx.text("foot"));
-            cx.yaml_edit("YAML", self.0);
+            cx.yaml_edit("YAML", self.0, &Path::root());
         }
     }
 

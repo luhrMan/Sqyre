@@ -35,9 +35,9 @@ pub fn check_yaml_safety(yaml: &str) -> Result<()> {
         }
         match event.data {
             EventData::Alias { .. } => {
-                return Err(SerializeError::Message(
-                    "yaml aliases are not allowed in imported documents",
-                ));
+                return Err(SerializeError::Alias {
+                    line: event.start_mark.line as usize,
+                });
             }
             EventData::SequenceStart { .. } | EventData::MappingStart { .. } => {
                 depth += 1;

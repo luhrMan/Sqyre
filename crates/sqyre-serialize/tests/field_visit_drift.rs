@@ -11,13 +11,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_yaml::{Mapping, Value};
 use sqyre_domain::{
-    Action, ActionType, EntityKind, FieldKind, FieldRef, FieldSpec, Fields, NumberRef, Program,
-    ProgramEntityKind, Visit,
+    Action, ActionType, EntityKind, FieldKind, FieldRef, FieldSpec, Fields, Macro, NumberRef,
+    Program, ProgramEntityKind, Visit,
 };
-use sqyre_serialize::{decode_macro_document, decode_program_from_map};
+use sqyre_serialize::{decode_macro_from_map, decode_program_from_map};
 
 const EVERY_ACTION: &str = include_str!("fixtures/every_action.yaml");
 const EVERY_ENTITY: &str = include_str!("fixtures/every_entity.yaml");
+
+/// The fixture's macro. Not every value in it can run.
+fn every_action_macro() -> Macro {
+    let entry: Value = serde_yaml::from_str(EVERY_ACTION).expect("YAML");
+    decode_macro_from_map(&entry).expect("decode fixture")
+}
 
 macro_rules! yaml {
     ($v:expr) => {
@@ -161,7 +167,7 @@ fn assert_written_matches(visited: &Mapping, written: &Mapping, at: &str) {
 
 #[test]
 fn every_written_key_is_a_visited_field_with_its_value() {
-    let (_, macro_) = decode_macro_document(EVERY_ACTION).expect("decode fixture");
+    let macro_ = every_action_macro();
     let mut actions = Vec::new();
     walk(&macro_.root, &mut actions);
     let mut written_keys: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
@@ -351,7 +357,7 @@ fn agrees(spec: &FieldSpec, value: FieldRef<'_>, seen: &mut Seen) {
 
 #[test]
 fn every_visited_value_agrees_with_its_spec_kind() {
-    let (_, macro_) = decode_macro_document(EVERY_ACTION).expect("decode fixture");
+    let macro_ = every_action_macro();
     let mut actions = Vec::new();
     walk(&macro_.root, &mut actions);
     let mut seen = Seen::default();

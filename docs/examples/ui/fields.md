@@ -65,6 +65,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
 - It offers what may stand at the text cursor: the keys its action, or whatever it is in, does not have yet; the action types; a choice's words; the names a reference may have; and the variables an action may write to. `{…` and `@…` offer the variables. What begins with what is typed comes first. Nothing is offered inside a word, for a whole word, or where Sqyre does not know what belongs.
 - The suggestions stand at the text cursor, here and in the AI builder, and open only for typing, never for moving through the text. ↑ and ↓ move through them, Enter, Tab or a click picks one, and Esc closes them and leaves the keyboard in the text. A pick replaces just what was typed, with quotes around a name that needs them; a variable's braces are completed by the rule for fields ([above](#variables-in-fields)). After a key is picked its values are offered at once.
 - Enter indents the new line to where the next key or list entry goes; on an empty list entry it leaves the list. Tab moves the line's rest, or the selected lines, one step in, and Shift+Tab moves them out.
+- Save refuses what the AI import refuses, a key Sqyre does not know included. A Save that is refused marks the line that causes it: the problem mark stands in place of its number, the message in its colour after the line's text, cut short to the room there is, and the box scrolls to it. The mark's tooltip has the whole message. Editing the text takes the mark away; the next Save checks again. Nothing is checked while typing.
 
 ## Examples
 
@@ -219,6 +220,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-ui/src/widgets/combo.rs::unfinished_tokens_open_and_close_by_the_rules`
 - the one where "two @s" is typed as the second line of a many-line box → the suggestions stand under the text cursor; ↑ goes to the last and Enter picks it without a new line; after Esc moving the cursor opens nothing and the next letter does; Tab and a click pick too, and typing goes on after the pick
   `Test: crates/sqyre-ui/src/test.rs::suggestions_stand_at_the_text_cursor_of_a_box_of_several_lines`
+- the one where a long text with an action type "wiat" is saved in the YAML builder → its line, scrolled to, has the mark and the message; once the text is edited they are gone
+  `Test: crates/sqyre-app/src/macros/builders/tests.rs::a_refused_yaml_save_marks_its_line`
+- the one where the text is not YAML, or a macro that cannot run → the line named is that of the unclosed quote, the repeated or unknown key, the wrong value or the action
+  `Test: crates/sqyre-serialize/src/document_lines.rs::text_that_cannot_be_read_names_its_line`
 - the one where "root:", Enter and "ty" are typed in the YAML builder and the suggestion is picked → the text is `root:`, then `type: ` one step in, and the action types are offered at once; moving the cursor there later offers nothing
   `Test: crates/sqyre-app/src/macros/builders/tests.rs::the_yaml_builder_offers_what_may_stand_there_while_typing`
 - the one where every field of every action type is typed in turn → each with a list of choices or names offers its own

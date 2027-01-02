@@ -1003,8 +1003,8 @@ macro_rules! action_fields {
 }
 
 /// The wire keys of a branch's actions and of its Else actions.
-const SUBACTIONS: &str = "subactions";
-const ELSE_ACTIONS: &str = "elseactions";
+pub const SUBACTIONS: &str = "subactions";
+pub const ELSE_ACTIONS: &str = "elseactions";
 
 const fn same_key(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());

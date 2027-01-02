@@ -136,6 +136,11 @@ impl ProblemMark {
         &self.text
     }
 
+    /// The number its newest worst problem was reported as.
+    pub(crate) fn since(&self) -> u64 {
+        self.since
+    }
+
     /// The problem a click on this mark goes to.
     pub fn target(&self) -> &Path {
         &self.target
