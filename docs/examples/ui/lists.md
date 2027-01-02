@@ -54,7 +54,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - Each level stands in from the one holding it. In the macro list each open group also has a block behind it: a faint tint of the accent behind its header and every row it holds, from its own indent to the panel's edge, over the rows' light and dark. A group inside another has its block on the other's, so each level is a step stronger, and blocks that follow each other stand a little apart. A closed group has none of its own.
 - In the action tree each open row that holds others has a guide: a line down from its arrow that branches to each row directly inside it and ends at the last one, or at its Else ([action-tree.md](action-tree.md)). A closed or empty one has none.
-- A guide is in its row's colour, the action type's ([action-tree.md](action-tree.md)), bright enough to read on the panel. The guide the selected row hangs from is brighter and thicker.
+- A guide is in its row's colour, the action type's ([action-tree.md](action-tree.md)), bright enough to read on the panel. Each branch is in the colour of the row it reaches. The guide the selected row hangs from is brighter and thicker.
 
 ### Selection and keys
 
@@ -238,6 +238,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 - the one where a loop holds a search with two actions inside and then a third action → the loop's guide branches to the search and the third action, the search's to its two, and selecting one of those two brightens the search's guide alone
   `Test: crates/sqyre-ui/src/widgets/tree.rs::a_guide_branches_to_the_rows_directly_inside`
+- the one where a loop holds a search → the line down from the loop is in the loop's colour, and its branch to the search in the search's
+  `Test: crates/sqyre-ui/src/widgets/tree.rs::a_branch_is_in_the_colour_of_the_row_it_reaches`
 - the one where that search is closed → its guide goes and the loop's still reaches the third action
   `Test: crates/sqyre-ui/src/widgets/tree.rs::a_closed_row_has_no_guide`
 - the one where Farm holds Barley and the group Grain, which holds Rye, and Solo is untagged → one block is behind Farm, Barley, Grain and Rye, one further in behind Grain and Rye, and one apart from them behind Untagged and Solo; with Grain closed, its own is gone
