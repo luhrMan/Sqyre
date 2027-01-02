@@ -132,6 +132,38 @@ fn breaks_a_word(galley: &egui::Galley, width: f32) -> bool {
     })
 }
 
+/// The events egui's window layer makes of a touch, or of the left mouse
+/// button.
+pub(crate) fn pointer_events(
+    finger: bool,
+    phase: egui::TouchPhase,
+    pos: egui::Pos2,
+) -> Vec<egui::Event> {
+    let mut events = Vec::new();
+    if finger {
+        events.push(egui::Event::Touch {
+            device_id: egui::TouchDeviceId(0),
+            id: egui::TouchId(0),
+            phase,
+            pos,
+            force: None,
+        });
+    }
+    events.push(egui::Event::PointerMoved(pos));
+    if phase != egui::TouchPhase::Move {
+        events.push(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: phase == egui::TouchPhase::Start,
+            modifiers: egui::Modifiers::NONE,
+        });
+    }
+    if finger && phase == egui::TouchPhase::End {
+        events.push(egui::Event::PointerGone);
+    }
+    events
+}
+
 impl<A: App> Harness<A> {
     pub fn new(app: A) -> Self {
         Self::with_size(app, [960.0, 640.0])
@@ -171,6 +203,12 @@ impl<A: App> Harness<A> {
         self.touch(egui::TouchPhase::Start, pos, steps);
     }
 
+    /// Move the finger that is down to `pos` and hold it there for `steps`
+    /// frames.
+    pub fn finger_moves(&mut self, pos: [f32; 2], steps: usize) {
+        self.touch(egui::TouchPhase::Move, pos, steps);
+    }
+
     /// Lift the finger at `pos`.
     pub fn finger_lifts(&mut self, pos: [f32; 2]) {
         self.touch(egui::TouchPhase::End, pos, 3);
@@ -193,32 +231,9 @@ impl<A: App> Harness<A> {
         self.press(true, phase, pos, steps);
     }
 
-    /// The events egui's window layer makes of a touch, or of the left
-    /// mouse button.
     fn press(&mut self, finger: bool, phase: egui::TouchPhase, pos: [f32; 2], steps: usize) {
-        let pos = egui::Pos2::from(pos);
-        let events = &mut self.inner.input_mut().events;
-        if finger {
-            events.push(egui::Event::Touch {
-                device_id: egui::TouchDeviceId(0),
-                id: egui::TouchId(0),
-                phase,
-                pos,
-                force: None,
-            });
-        }
-        events.push(egui::Event::PointerMoved(pos));
-        if phase != egui::TouchPhase::Move {
-            events.push(egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed: phase == egui::TouchPhase::Start,
-                modifiers: egui::Modifiers::NONE,
-            });
-        }
-        if finger && phase == egui::TouchPhase::End {
-            events.push(egui::Event::PointerGone);
-        }
+        let events = pointer_events(finger, phase, pos.into());
+        self.inner.input_mut().events.extend(events);
         self.run_steps(steps);
     }
 

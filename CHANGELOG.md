@@ -71,6 +71,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Android
 
+- Swipe right anywhere on the page to bring the left panel out, and left for the right panel. It follows your finger, and a swipe the other way puts it back.
 - Failures in calls from the Android shell are written to the diagnostic log file.
 - Sqyre has an icon in the status bar while its accessibility service is on. Tap its notification to open Sqyre, or press Quit there.
 - A Stop button is on the screen while a macro runs, with Continue beside it when the macro waits for you. Only your finger presses them, never the macro. Drag them where you like, or turn them off in Settings, Overlay. They replace the buttons on the screen recording notification.

@@ -8,13 +8,16 @@
 //! order, so panels show from the root `Ui` panel-safely whatever
 //! the declaration order; egui's own panel state does the rest.
 
+pub(crate) mod swipe;
+
 use std::time::Duration;
 
+use self::swipe::Swiped;
 use crate::intent::Room;
 use crate::path::{Path, Segment};
 use crate::shell::to_egui_color;
 use crate::surface;
-use crate::view::PanelOpening;
+use crate::view::{PanelOpening, SidePanel};
 use crate::widgets;
 use crate::widgets::drawn::{Pen, Points};
 use crate::widgets::temp::{set_temp_state, temp_state};
@@ -250,22 +253,25 @@ fn dock_line(ui: &egui::Ui) -> f32 {
     ui.visuals().widgets.noninteractive.bg_stroke.width.round()
 }
 
-/// The padding of the rows and the margin at each side of a left panel
-/// `width` wide: as anywhere while an icon has room between them, else what
-/// it leaves, the rows' first.
-fn dock_sides(ui: &egui::Ui, frame: &egui::Frame, width: f32) -> (f32, i8) {
+/// The padding of the rows of a left panel `width` wide, and its `frame` with
+/// the margin at each side: as anywhere while an icon has room between them,
+/// else what it leaves, the rows' first.
+fn dock_sides(ui: &egui::Ui, mut frame: egui::Frame, width: f32) -> (f32, egui::Frame) {
     let spare = width - dock_line(ui) - sqyre_theme::Size::Icon.points();
     let side = (spare / 2.0).max(0.0);
     let padding = ui.spacing().button_padding.x.min(side);
     let margin = frame.inner_margin.leftf().min(side - padding);
-    (padding, margin as i8)
+    frame.inner_margin.left = margin as i8;
+    frame.inner_margin.right = margin as i8;
+    (padding, frame)
 }
 
 /// Show `contents` in the left panel, beside the middle (`layout.md`).
 /// It is the same panel at any width: one too narrow for their details says
 /// so to its contents ([`narrow`]). `open` is whether it has room for them.
 /// Empty space of the panel and its edge, double clicked, switch that.
-/// Resting the pointer on it while it has none pops it out over the middle.
+/// Resting the pointer on it while it has none pops it out over the middle,
+/// where a swipe widens and narrows it too ([`swipe`]).
 pub(crate) fn show_dock(
     ui: &mut egui::Ui,
     opening: PanelOpening,
@@ -273,22 +279,21 @@ pub(crate) fn show_dock(
     contents: impl FnOnce(&mut egui::Ui),
 ) {
     const NAME: &str = "sqyre-left";
-    let mut frame = panel_frame(ui);
-    let widths = DockWidths::of(ui, &frame);
+    let wide_frame = panel_frame(ui);
+    let widths = DockWidths::of(ui, &wide_frame);
     let id = ui.make_persistent_id(NAME);
     let opened = id.with("opened");
-    let width_of = |ui: &egui::Ui, id| {
-        let state = egui::PanelState::load(ui.ctx(), id);
-        state.map(|state| state.size().x)
-    };
-    let last_open = width_of(ui, opened).map_or(widths.start, |last| last.max(widths.details));
+    let last_open =
+        kept_width(ui.ctx(), opened).map_or(widths.start, |last| last.max(widths.details));
     // `open` may be told from outside: take the last width that fits it.
-    let kept = width_of(ui, id);
+    let kept = kept_width(ui.ctx(), id);
     if kept.is_none_or(|width| (width >= widths.details) != *open) {
         let width = if *open { last_open } else { widths.least };
         keep_width(ui.ctx(), id, width);
     }
-    let width = width_of(ui, id).unwrap_or(widths.start).max(widths.least);
+    let width = kept_width(ui.ctx(), id)
+        .unwrap_or(widths.start)
+        .max(widths.least);
     let page = ui.available_rect_before_wrap();
     let hover = HoverPeek {
         id,
@@ -299,19 +304,26 @@ pub(crate) fn show_dock(
     };
     let layer = dock_peek_layer();
     let mut over = over_page(ui, "dock-peek", layer, page);
-    let (padding, margin) = dock_sides(ui, &frame, width);
-    let wide_frame = frame;
-    frame.inner_margin.left = margin;
-    frame.inner_margin.right = margin;
+    let out = last_open.min(widths.most);
+    let closed = if *open { widths.least } else { width };
+    if let Swiped::At(share) = swipe::follow(ui.ctx(), SidePanel::Left, out - closed, open) {
+        hover.tuck(ui.ctx());
+        dock_place(ui, left_panel(NAME), wide_frame, closed);
+        let now = egui::lerp(closed..=out, share);
+        let (padding, frame) = dock_sides(ui, wide_frame, now);
+        cover(ui, layer, page.with_max_x(page.left() + now));
+        ui.ctx().move_to_top(layer);
+        let panel = left_panel(NAME)
+            .frame(frame)
+            .exact_size(now)
+            .resizable(false);
+        show_dock_panel(&mut over, panel, id, padding, *open, contents);
+        return;
+    }
+    let (padding, frame) = dock_sides(ui, wide_frame, width);
     let mut visible = hover.strip;
     if hover.now(ui.ctx(), *open) == Peek::Out {
-        // Its place beside the middle, which keeps its room.
-        left_panel(NAME)
-            .frame(frame)
-            .exact_size(width)
-            .resizable(false)
-            .show(ui, egui::Ui::take_available_space);
-        let out = last_open.min(widths.most);
+        dock_place(ui, left_panel(NAME), frame, width);
         keep_width(ui.ctx(), over.make_persistent_id(NAME), out);
         // What it holds measures its room by the layer's.
         cover(ui, layer, page.with_max_x(page.left() + out));
@@ -329,7 +341,8 @@ pub(crate) fn show_dock(
     } else {
         let panel = left_panel(NAME)
             .frame(frame)
-            .size_range(widths.least..=widths.most);
+            .size_range(widths.least..=widths.most)
+            .resizable(*open || !edge_is_swiped(ui.ctx()) || ui.ctx().dragged_id().is_some());
         let shown = show_dock_panel(ui, panel, id, padding, *open, contents);
         let Some(rect) = shown.rect else {
             return;
@@ -350,6 +363,23 @@ pub(crate) fn show_dock(
         at.is_none_or(|at| at == layer || at == page_layer)
     };
     hover.follow(ui, *open, visible, in_use, ours);
+}
+
+/// The left `panel`'s place beside the middle, `width` wide, while it stands
+/// over the middle, which keeps its room.
+fn dock_place(ui: &mut egui::Ui, panel: egui::Panel, frame: egui::Frame, width: f32) {
+    panel
+        .frame(frame)
+        .exact_size(width)
+        .resizable(false)
+        .show(ui, egui::Ui::take_available_space);
+}
+
+/// Whether the edge of a closed side panel is no handle, as on Android, where
+/// a finger near it would catch it and a swipe from there brings the panel
+/// out (`layout.md`).
+fn edge_is_swiped(ctx: &egui::Context) -> bool {
+    ctx.os() == egui::os::OperatingSystem::Android
 }
 
 /// The layer the left panel pops out on, over the middle.
@@ -442,6 +472,11 @@ fn show_dock_panel(
 )]
 fn left_panel(name: &str) -> egui::Panel {
     egui::Panel::left(name)
+}
+
+/// The width egui remembers for the panel `id`.
+fn kept_width(ctx: &egui::Context, id: egui::Id) -> Option<f32> {
+    egui::PanelState::load(ctx, id).map(|kept| kept.size().x)
 }
 
 /// Have egui remember `width` for the panel `id`, as for one dragged to it.
@@ -790,6 +825,9 @@ struct Drawer<'a> {
 }
 
 impl<'a> Drawer<'a> {
+    /// What the `Ui` on its layer is called.
+    const OVER: &'static str = "drawer";
+
     fn new(ui: &egui::Ui, shown: &Side<'a>) -> Self {
         Self {
             id: ui.make_persistent_id("sqyre-right"),
@@ -809,16 +847,33 @@ impl<'a> Drawer<'a> {
     /// pinned foot via [`foot`], so navigation and form actions stay
     /// visible (`layout.md`).
     fn panel(&self, ui: &egui::Ui) -> egui::Panel {
-        let panel = egui_panel(self.id).frame(panel_frame(ui));
+        let panel = egui_panel(self.id)
+            .frame(panel_frame(ui))
+            .drag_to_open(!edge_is_swiped(ui.ctx()));
         if self.upright {
-            let width = self.page.width() * DRAWER_SHARE;
-            return panel.exact_size(width).resizable(false);
+            return panel.exact_size(self.whole_width(ui)).resizable(false);
         }
         // Never narrower than its strip, which has a floor of its own.
         let least = (self.window * PANEL_SHARE_MIN).max(self.strip_width());
         panel
-            .default_size(sqyre_theme::Size::FormPanel.points())
+            .default_size(self.whole_width(ui))
             .size_range(least..=self.window * PANEL_SHARE_MAX)
+    }
+
+    /// The id egui keeps the panel's width under, on the drawer's layer over
+    /// `ui`.
+    fn panel_id(&self, ui: &egui::Ui) -> egui::Id {
+        ui.make_persistent_id(egui::IdSalt::new(Self::OVER))
+            .with(self.id)
+    }
+
+    /// How wide the panel stands once it is out.
+    fn whole_width(&self, ui: &egui::Ui) -> f32 {
+        if self.upright {
+            return self.page.width() * DRAWER_SHARE;
+        }
+        let kept = kept_width(ui.ctx(), self.panel_id(ui));
+        kept.unwrap_or(sqyre_theme::Size::FormPanel.points())
     }
 
     fn strip_width(&self) -> f32 {
@@ -850,9 +905,30 @@ impl<'a> Drawer<'a> {
     fn show(self, ui: &mut egui::Ui, open: &mut bool, contents: impl FnOnce(&mut egui::Ui)) {
         let page = self.page;
         let layer = panel_layer(self.id.with("layer"));
-        let mut over = over_page(ui, "drawer", layer, page);
         let hover = self.hover();
-        let was_out = *open || hover.now(ui.ctx(), *open) == Peek::Out;
+        let way = self.whole_width(ui) - self.strip_width();
+        let swiped = swipe::follow(ui.ctx(), SidePanel::Right, way, open);
+        // A swiped panel stands partly past the window's edge.
+        let (held, past) = match swiped {
+            Swiped::At(share) => (true, way * (1.0 - share)),
+            Swiped::No | Swiped::Done => (false, 0.0),
+        };
+        let mut over = over_page(ui, Self::OVER, layer, page.with_max_x(page.max.x + past));
+        if held {
+            // Its contents measure their room by what shows of them: they
+            // slide as they are laid out, not in the room still in view.
+            over.set_clip_rect(over.max_rect());
+            hover.tuck(ui.ctx());
+        }
+        match swiped {
+            Swiped::No => {}
+            // egui slides nothing by itself, now or next.
+            Swiped::At(_) | Swiped::Done => {
+                let slide = self.panel_id(ui).with("animation");
+                ui.ctx().animate_bool_with_time(slide, held || *open, 0.0);
+            }
+        }
+        let was_out = held || *open || hover.now(ui.ctx(), *open) == Peek::Out;
         if was_out {
             // What it holds measures its room by the layer's, from the
             // first frame it is out.
@@ -865,7 +941,7 @@ impl<'a> Drawer<'a> {
             side_contents(ui, self.id, egui::UiStackInfo::default(), contents);
         });
         // egui shuts it when its edge is double clicked or dragged shut.
-        if was_out && !out {
+        if was_out && !out && !held {
             *open = false;
         }
         let visible = shown.map_or(strip, |shown| {
@@ -884,7 +960,8 @@ impl<'a> Drawer<'a> {
         }
         let ours = |pos: egui::Pos2| ui.ctx().layer_id_at(pos) == Some(layer);
         let pressed = ui.input(|input| {
-            let pressed = input.pointer.any_pressed();
+            // A finger on the strip may begin a swipe: its tap opens it.
+            let pressed = input.pointer.any_pressed() && !input.any_touches();
             pressed.then(|| input.pointer.press_origin()).flatten()
         });
         let opens = |at: egui::Pos2| visible.contains(at) && ours(at);
@@ -947,7 +1024,6 @@ impl<'a> Drawer<'a> {
     ) {
         let page = self.page;
         let strip_width = self.strip_width();
-        let current = visible.width();
         cover(ui, layer, page);
         ui.memory_mut(|memory| {
             let areas = memory.areas_mut();
@@ -960,14 +1036,8 @@ impl<'a> Drawer<'a> {
         });
         // What the panel left, down to the window's edge.
         let beside = over.available_rect_before_wrap();
-        let span = if self.upright {
-            page.width() * DRAWER_SHARE
-        } else {
-            // egui keeps the whole width while the panel slides.
-            let whole = egui::PanelState::load(ui.ctx(), self.id);
-            whole.map_or(current, |whole| whole.size().x.max(current))
-        };
-        let slid = ((current - strip_width) / (span - strip_width)).clamp(0.0, 1.0);
+        let way = self.whole_width(ui) - strip_width;
+        let slid = ((visible.width() - strip_width) / way).clamp(0.0, 1.0);
         let dim = to_egui_color(self.theme.palette().scrim).gamma_multiply(slid);
         Pen::new(over.painter()).rect_filled(beside, Points::ZERO, dim);
         // Leave the resize edge free on a wide window, so a drag or a

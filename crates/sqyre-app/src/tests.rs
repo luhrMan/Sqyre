@@ -448,6 +448,45 @@ fn a_phone_held_upright_has_one_side_panel_open() {
     assert_eq!(open(&harness), (false, false), "a tap beside it closes it");
 }
 
+/// On a phone a swipe over the list of actions brings the side panels out and
+/// puts them back, and selects nothing (`layout.md`).
+#[test]
+fn a_swipe_over_the_page_opens_and_closes_the_side_panels() {
+    let (mut app, _dir, _macro_id, _action_id) = app_with_macro();
+    app.core.settings.value.ui.left_panel_open = false;
+    crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
+    let mut harness = sqyre_ui::test::Harness::on_phone(app);
+    let (near, far) = ([240.0, 450.0], [400.0, 450.0]);
+    for (from, to, shot, open) in [
+        (near, far, "phone-left-swiped", (true, false)),
+        (
+            far,
+            [230.0, 450.0],
+            "phone-left-swiped-back",
+            (false, false),
+        ),
+        (far, [150.0, 450.0], "phone-right-swiped", (false, true)),
+        (
+            [150.0, 450.0],
+            far,
+            "phone-right-swiped-back",
+            (false, false),
+        ),
+    ] {
+        harness.finger_down(from, 1);
+        for part in [0.1, 0.3, 0.6] {
+            let x = from[0] + (to[0] - from[0]) * part;
+            harness.finger_moves([x, from[1]], 1);
+        }
+        harness.audit_shot(shot);
+        harness.finger_moves(to, 4);
+        harness.finger_lifts(to);
+        harness.run_steps(8);
+        let ui = &harness.state().core.settings.value.ui;
+        assert_eq!((ui.left_panel_open, ui.right_panel_open), open, "{shot}");
+    }
+}
+
 /// Selecting a row opens a closed right panel when the panel has something
 /// to show for it, the row already selected included (shell.md).
 #[test]
