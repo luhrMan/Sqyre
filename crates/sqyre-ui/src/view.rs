@@ -1803,13 +1803,9 @@ impl<'a> ShowCx<'a> {
 
     /// A list's search row (lists.md): filter field, whose magnifier
     /// offers the orders that `sort` may hold and which ends in the
-    /// list's `New` command button when `new` is given, then
-    /// expand/collapse all when the list is grouped
-    /// (`any_collapsed`: whether any group is closed).
+    /// list's `New` command button when `new` is given.
     /// Emits `Edited` at the search path when the query or sort
-    /// changes and `Run(new)` on `New`. The expand/collapse click
-    /// is reported in the outcome for the caller (the group's
-    /// owner) to act on, as a group header's toggle is. What is typed
+    /// changes and `Run(new)` on `New`. What is typed
     /// is completed from `names`, those of the whole list.
     pub fn search_row(
         &mut self,
@@ -1818,17 +1814,10 @@ impl<'a> ShowCx<'a> {
         new: Option<Command>,
         query: &mut String,
         sort: &mut dyn sqyre_domain::WireEnum,
-        any_collapsed: Option<bool>,
     ) -> SearchOutcome {
         let (ui, mut rest) = self.split();
-        let outcome = widgets::list::search_row(
-            ui,
-            &mut rest,
-            (list, names),
-            query,
-            sort,
-            (new.is_some(), any_collapsed),
-        );
+        let outcome =
+            widgets::list::search_row(ui, &mut rest, (list, names), query, sort, new.is_some());
         if outcome.changed {
             let path = self.child_path(Segment::Field("search"));
             self.intent(Intent::Edited(path));
@@ -1841,7 +1830,6 @@ impl<'a> ShowCx<'a> {
         }
         SearchOutcome {
             changed: outcome.changed,
-            expand_clicked: outcome.expand_clicked,
         }
     }
 
@@ -2104,8 +2092,8 @@ impl<'a> ShowCx<'a> {
     /// as the one list's selectable rows. A leaf's row-menu pick
     /// emits `Run(row path, command)`, as a double click does with
     /// Rename; the outcome reports the selected leaf and the groups
-    /// toggled this frame, and what the leaf shown as a name field by
-    /// `rename` did.
+    /// toggled or to be renamed, and what the row shown as a name field
+    /// by `rename` did.
     pub fn grouped_rows<Id>(
         &mut self,
         rows: &[widgets::list::GroupedListRow<Id>],
@@ -2134,6 +2122,7 @@ impl<'a> ShowCx<'a> {
         let toggled = Rc::new(RefCell::new(Vec::new()));
         let switched = Rc::new(RefCell::new(None));
         let menu_pick = Rc::new(RefCell::new(None));
+        let rename_asked = Rc::new(RefCell::new(None));
         let mark_intents = Rc::new(RefCell::new(Vec::new()));
         let mark_clicked = Rc::new(Cell::new(false));
         let focused = Rc::new(Cell::new(false));
@@ -2148,6 +2137,7 @@ impl<'a> ShowCx<'a> {
             clicked: clicked.clone(),
             toggled: toggled.clone(),
             menu_pick: menu_pick.clone(),
+            rename_asked: rename_asked.clone(),
             mark_intents: mark_intents.clone(),
             mark_clicked: mark_clicked.clone(),
             focused: focused.clone(),
@@ -2192,18 +2182,20 @@ impl<'a> ShowCx<'a> {
         if !mark_clicked {
             all_toggled.extend(toggled.borrow_mut().iter().cloned());
         }
+        all_toggled.retain(|id| !rows.iter().any(|row| row.stays_open && row.id == *id));
         let clicked_selected = clicked.borrow_mut().take();
         let pressed_switch = switched.borrow_mut().take();
+        let rename_asked = rename_asked.borrow_mut().take();
         let selected = if mark_clicked {
             None
         } else {
             clicked_selected.or(shell.selected.into_iter().next())
         };
         widgets::list::GroupedListOutcome {
-            picked: selected.is_some() && !shell.stepped,
             selected,
             toggled: all_toggled,
             switched: pressed_switch,
+            rename_asked,
             renamed: renamed.get(),
         }
     }
@@ -2917,9 +2909,6 @@ pub enum PaletteOutcome {
 pub struct SearchOutcome {
     /// The query or the sort changed (`Edited` already emitted).
     pub changed: bool,
-    /// The expand/collapse-all button was clicked: the caller,
-    /// which owns the groups, flips them and reports the edit.
-    pub expand_clicked: bool,
 }
 
 /// What a Logs-window find row did this frame.

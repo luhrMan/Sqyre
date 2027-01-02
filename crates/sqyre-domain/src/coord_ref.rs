@@ -81,7 +81,9 @@ impl<K: Kind> EntityRef<K> {
     /// This reference under `change`, when the change names a program or a
     /// program entity of kind `K`.
     pub(crate) fn follow(&mut self, change: &EntityChange) -> Follow {
-        let target = change.target();
+        let Some(target) = change.target() else {
+            return Follow::Untouched;
+        };
         let named = match (target, target.program()) {
             (EntityTarget::Program(program), _) => self.program == *program,
             (_, Some(program)) => {
@@ -94,20 +96,18 @@ impl<K: Kind> EntityRef<K> {
         if !named {
             return Follow::Untouched;
         }
-        match change {
-            EntityChange::Deleted(_) => Follow::Clear,
-            EntityChange::Renamed { from, to } => {
-                let mut name = match from {
-                    EntityTarget::Program(_) => self.program.as_mut(),
-                    _ => self.name.as_mut(),
-                };
-                if name.as_str() == to.name() {
-                    return Follow::Untouched;
-                }
-                name.set(to.name());
-                Follow::Renamed
-            }
+        let Some(to) = change.renamed_to() else {
+            return Follow::Clear;
+        };
+        let mut name = match target {
+            EntityTarget::Program(_) => self.program.as_mut(),
+            _ => self.name.as_mut(),
+        };
+        if name.as_str() == to.name() {
+            return Follow::Untouched;
         }
+        name.set(to.name());
+        Follow::Renamed
     }
 }
 
@@ -548,5 +548,10 @@ mod tests {
         let mut r = Point::point("Game", "Spot");
         let macro_ = EntityTarget::Macro(EntityName::new("Spot"));
         assert_eq!(r.follow(&EntityChange::Deleted(macro_)), Follow::Untouched);
+        let tag = EntityChange::TagRenamed {
+            from: "Game".into(),
+            to: "Quest".into(),
+        };
+        assert_eq!(r.follow(&tag), Follow::Untouched, "a tag is no program");
     }
 }

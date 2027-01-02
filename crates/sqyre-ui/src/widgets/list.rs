@@ -483,9 +483,6 @@ pub(crate) struct SearchRowOutcome {
     pub changed: bool,
     /// The list's `New` button was clicked.
     pub new_clicked: bool,
-    /// The expand/collapse-all button was clicked (a grouped
-    /// list only: `any_collapsed` given to [`search_row`]).
-    pub expand_clicked: bool,
 }
 
 /// What a search field did this frame.
@@ -606,12 +603,6 @@ fn search_field_buttons(adds: bool) -> usize {
     1 + usize::from(adds)
 }
 
-/// The narrowest a search field gets beside its list's buttons.
-fn search_field_least(ui: &egui::Ui, adds: bool) -> f32 {
-    let buttons = search_field_buttons(adds);
-    super::pair_width(ui, sqyre_theme::Size::ScrollMin.points(), buttons)
-}
-
 /// Where the search of `list` is told to take the keyboard once it shows.
 fn search_asked_id(list: &str) -> egui::Id {
     egui::Id::unique(("search-asked", list))
@@ -689,8 +680,7 @@ pub(crate) struct PageSearch {
 
 /// The search row at a list's top (lists.md): the bordered
 /// search field, whose magnifier sorts and which ends in `New` when
-/// `show_new`, then expand or collapse all when the list is grouped
-/// (`any_collapsed`). The row is always there, even over an
+/// `show_new`. The row is always there, even over an
 /// empty list. The field's hint (`Search {list}`) shows while
 /// it is empty and is its accessible name (`surfaces.md`). What is
 /// typed is completed from `names`, those of the whole list.
@@ -700,30 +690,19 @@ pub(crate) fn search_row(
     (list, names): (&str, &[RefOption]),
     query: &mut String,
     sort: &mut dyn WireEnum,
-    (show_new, any_collapsed): (bool, Option<bool>),
+    show_new: bool,
 ) -> SearchRowOutcome {
     let theme = rest.theme;
     let mut outcome = SearchRowOutcome::default();
-    // In a panel too narrow for both, the toggle stands under the field.
-    let under = any_collapsed.is_some()
-        && super::elide::room_before(ui, 1) < search_field_least(ui, show_new);
-    let beside = usize::from(any_collapsed.is_some() && !under);
     crate::layout::centred_row(ui, |ui| {
-        // The search field is one bordered pair (`layout.md`):
-        // magnifier inside at the left, clear slot inside at the
-        // right (always reserved, so typing never shifts the
-        // field), hint as the accessible name, New last. Expand
-        // stays outside the pair, after it.
-        // Bound the pair by the trailing button actually shown
-        // beside it, so the row can never grow the panel past
-        // its edge (the slice's clipping lesson).
         let new = format!("New {list}");
         let mut new_clicked = false;
         let mut add = |ui: &mut egui::Ui, _: &str| {
             new_clicked = add_button(ui, theme, &new, Ok(&new));
         };
         let add: Option<&mut ShowAdd<'_>> = if show_new { Some(&mut add) } else { None };
-        let width = super::elide::room_before(ui, beside).max(0.0);
+        // No wider than the panel, which it would grow.
+        let width = super::elide::room_before(ui, 0).max(0.0);
         let field = page_search_field(ui, rest, (list, names), query, Some(sort), add, width);
         outcome.new_clicked = new_clicked;
         outcome.changed = field.changed;
@@ -734,29 +713,8 @@ pub(crate) fn search_row(
             super::temp::set_temp_state(ui.ctx(), asked, false);
             field.editor.request_focus();
         }
-        if let Some(any_collapsed) = any_collapsed.filter(|_| !under) {
-            outcome.expand_clicked = expand_button(ui, any_collapsed);
-        }
     });
-    if let Some(any_collapsed) = any_collapsed.filter(|_| under) {
-        crate::layout::centred_row(ui, |ui| {
-            super::space_before_last(ui, 1);
-            outcome.expand_clicked = expand_button(ui, any_collapsed);
-        });
-    }
     outcome
-}
-
-/// Expand or collapse all (lists.md): a grouped list's toggle, labelled by
-/// what it will do — expand while any group is closed, else collapse.
-/// Returns whether it was clicked.
-fn expand_button(ui: &mut egui::Ui, any_collapsed: bool) -> bool {
-    let (icon, name) = if any_collapsed {
-        (glyph::TREE_STRUCTURE, "Expand all")
-    } else {
-        (glyph::SQUARE_SPLIT_VERTICAL, "Collapse all")
-    };
-    super::icon_button(ui, &ActionIconSpec::Glyph(icon), name)
 }
 
 /// The `+` that adds to a list, at the end of its search field or after its last row,
@@ -817,29 +775,34 @@ impl<P> MenuItem<P> {
     }
 }
 
-/// The row-menu entries `kind` allows, in menu order: `New` lives
+/// The row-menu entry of `op`: `New` lives
 /// in the search row and `Move` is drag-and-drop, never menu rows.
+fn op_menu_item(op: OpKind) -> Option<MenuItem> {
+    let (command, label, icon, kind) = match op {
+        OpKind::Duplicate => (
+            Command::Duplicate,
+            "Duplicate",
+            glyph::COPY,
+            ButtonKind::Neutral,
+        ),
+        OpKind::Rename => (
+            Command::Rename,
+            "Rename",
+            glyph::PENCIL,
+            ButtonKind::Neutral,
+        ),
+        OpKind::Delete => (Command::Delete, "Delete", glyph::TRASH, ButtonKind::Danger),
+        OpKind::New | OpKind::Move => return None,
+    };
+    Some(MenuItem::new(Ok(command), label, icon, kind))
+}
+
+/// The row-menu entries `kind` allows, in menu order.
 pub(crate) fn row_menu_items(kind: EntityKind) -> Vec<MenuItem> {
-    fn item(op: OpKind) -> Option<MenuItem> {
-        let (command, label, icon, kind) = match op {
-            OpKind::Duplicate => (
-                Command::Duplicate,
-                "Duplicate",
-                glyph::COPY,
-                ButtonKind::Neutral,
-            ),
-            OpKind::Rename => (
-                Command::Rename,
-                "Rename",
-                glyph::PENCIL,
-                ButtonKind::Neutral,
-            ),
-            OpKind::Delete => (Command::Delete, "Delete", glyph::TRASH, ButtonKind::Danger),
-            OpKind::New | OpKind::Move => return None,
-        };
-        Some(MenuItem::new(Ok(command), label, icon, kind))
-    }
-    kind.ops().iter().filter_map(|&op| item(op)).collect()
+    kind.ops()
+        .iter()
+        .filter_map(|&op| op_menu_item(op))
+        .collect()
 }
 
 /// The lines of a macro's row menu (`lists.md`): what is done to it in
@@ -931,15 +894,15 @@ pub(crate) fn row_menu_open(
 /// `response` (a list row or a grid cell) with its row menu: returns
 /// whether the row was clicked, the picked menu command if any, and
 /// whether the row holds the keyboard focus (the list's arrow keys,
-/// `lists.md`). Its menu state keys by the row's `path`.
+/// `lists.md`). Its menu state keys by `id_salt`, such as the row's path.
 pub(crate) fn with_row_menu(
     ui: &mut egui::Ui,
     theme: &Theme,
-    path: &Path,
+    id_salt: impl egui::AsIdSalt,
     response: &egui::Response,
     items: &[MenuItem],
 ) -> RowOutcome {
-    let id = ui.make_persistent_id(path);
+    let id = ui.make_persistent_id(id_salt);
     let picked = row_menu(
         ui,
         theme,
@@ -1044,6 +1007,10 @@ pub struct GroupedListRow<Id> {
     pub open: bool,
     pub problem: Option<crate::ProblemMark>,
     pub menu: Option<GroupedMenu>,
+    /// Whether a group's header offers Rename.
+    pub renames: bool,
+    /// A group that cannot be closed: the one a submenu is of.
+    pub stays_open: bool,
     /// Programs' saved process icons leading this row (`lists.md`):
     /// a tag group's programs' icons, in the app's order; empty
     /// for a row with none.
@@ -1093,16 +1060,16 @@ pub enum HotkeyMark {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GroupedListOutcome<Id> {
     pub selected: Option<Id>,
-    /// That leaf was clicked or activated, not stepped to with an arrow.
-    pub picked: bool,
     pub toggled: Vec<Id>,
     /// The group whose switch was pressed.
     pub switched: Option<Id>,
+    /// The group whose header asked to be renamed.
+    pub rename_asked: Option<Id>,
     /// What the row being renamed did.
     pub renamed: Option<RowRenameEvent>,
 }
 
-/// The leaf, or the name of the title, that shows a text field in place of
+/// The row, or the name of the title, that shows a text field in place of
 /// its label, to change its name (`lists.md`).
 pub struct RowRename<'a, Id> {
     pub id: Id,
@@ -1129,12 +1096,13 @@ pub enum RowRenameEvent {
 }
 
 /// The name field of a row or of the title being renamed (`lists.md`), on
-/// its own line, whose id comes from `list_id`, the list's or the title's.
+/// its own line, whose id comes from `list_id`, the list's or the title's, and
+/// `of`, what it names there.
 pub(super) fn rename_field(
     ui: &mut egui::Ui,
     theme: &Theme,
     list_id: egui::Id,
-    path: &Path,
+    of: impl egui::AsIdSalt,
     rename: RowRename<'_, impl Sized>,
 ) -> Option<RowRenameEvent> {
     let RowRename {
@@ -1145,7 +1113,7 @@ pub(super) fn rename_field(
         ..
     } = rename;
     // Its own id, whatever rows stand above it.
-    let id = list_id.with(path);
+    let id = list_id.with(of);
     let builder = egui::UiBuilder::new().scope_id(id);
     let (editor, emoji, cancelled) = ui
         .scope_builder(builder, |ui| {
@@ -1221,6 +1189,7 @@ pub(crate) struct GroupedRows<'a, Id> {
     pub toggled: Rc<RefCell<Vec<Id>>>,
     pub switched: Rc<RefCell<Option<Id>>>,
     pub menu_pick: Rc<RefCell<Option<(Path, Command)>>>,
+    pub rename_asked: Rc<RefCell<Option<Id>>>,
     /// A click on a problem mark, for the list to ask to go there.
     pub mark_intents: Rc<RefCell<Vec<Intent>>>,
     /// Whether a problem mark was clicked this frame, so the click is
@@ -1238,10 +1207,11 @@ pub(crate) struct GroupedRows<'a, Id> {
 impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, Id> {
     pub(crate) fn paint(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
         // Under the row's button and mark, which take their own clicks.
-        if self.rows[index].group {
+        let row = &self.rows[index];
+        if row.group && !row.stays_open && !self.is_renamed(row) {
             self.sense_toggle(index, ui);
         }
-        let problem = self.rows[index].problem.as_ref();
+        let problem = row.problem.as_ref();
         let clicked = self.clicked.borrow().clone();
         let toggled = self.toggled.borrow().len();
         let mut intents = Vec::new();
@@ -1257,6 +1227,12 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
             self.toggled.borrow_mut().truncate(toggled);
         }
         self.mark_intents.borrow_mut().extend(intents);
+    }
+
+    /// Whether `row` is a name field, unless one above it is.
+    fn is_renamed(&self, row: &GroupedListRow<Id>) -> bool {
+        let rename = self.rename.borrow();
+        rename.as_ref().is_some_and(|rename| rename.id == row.id)
     }
 
     /// Have a click anywhere in the row of the group at `index` open or close
@@ -1280,7 +1256,8 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
 
     /// The header of the group at `index`: a button of its programs' icons
     /// and its name, which opens and closes the group as the row beside it
-    /// does, and at the row's right end its switch, if it has one. While the
+    /// does, with its menu, and at the row's right end its switch, if it has
+    /// one. While the
     /// name holds the keyboard, ← closes the group and → opens it
     /// (`lists.md`).
     fn paint_header(&self, index: usize, ui: &mut egui::Ui) {
@@ -1306,8 +1283,17 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
         if response.has_focus() {
             self.focused.set(true);
         }
-        if response.clicked() || header_keys_toggle(ui, &response, row.open) {
+        let toggles = response.clicked() || header_keys_toggle(ui, &response, row.open);
+        if toggles && !row.stays_open {
             self.toggled.borrow_mut().push(row.id.clone());
+        }
+        if row.renames {
+            let rename: Vec<MenuItem> = op_menu_item(OpKind::Rename).into_iter().collect();
+            let id = self.list_id.with(("menu", &row.id));
+            let outcome = with_row_menu(ui, self.theme, id, &response, &rename);
+            if outcome.command.is_some() {
+                *self.rename_asked.borrow_mut() = Some(row.id.clone());
+            }
         }
         let Some(switch) = &row.switch else {
             return;
@@ -1327,6 +1313,12 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
     fn paint_row(&self, index: usize, tree_focused: bool, ui: &mut egui::Ui) {
         let row = &self.rows[index];
         let label = row.label.as_str();
+        let rename = self.rename.borrow_mut().take_if(|r| r.id == row.id);
+        if let Some(rename) = rename {
+            let did = rename_field(ui, self.theme, self.list_id, &row.id, rename);
+            self.renamed.set(did);
+            return;
+        }
         if row.group {
             self.paint_header(index, ui);
             return;
@@ -1334,14 +1326,6 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
         let count = row
             .count
             .map(|count| CountBubble::new(ui, self.theme, count));
-        if let Some(menu) = &row.menu {
-            let rename = self.rename.borrow_mut().take_if(|r| r.id == row.id);
-            if let Some(rename) = rename {
-                let did = rename_field(ui, self.theme, self.list_id, &menu.path, rename);
-                self.renamed.set(did);
-                return;
-            }
-        }
         let is_selected = self.selected == Some(&row.id);
         let icons = self.icons[index].as_slice();
         let lead = icons.get(..1).map(RowLead::Textures);

@@ -111,10 +111,10 @@ impl ItemRef {
         let Self::Item(ItemTarget { item, variant }) = self else {
             return Follow::Untouched;
         };
-        let EntityTarget::Variant {
+        let Some(EntityTarget::Variant {
             item: of_item,
             name,
-        } = change.target()
+        }) = change.target()
         else {
             return item.follow(change);
         };
@@ -125,16 +125,14 @@ impl ItemRef {
         if !named {
             return Follow::Untouched;
         }
-        match change {
-            EntityChange::Deleted(_) => Follow::Clear,
-            EntityChange::Renamed { to, .. } => {
-                if variant.as_str() == to.name() {
-                    return Follow::Untouched;
-                }
-                variant.as_mut().set(to.name());
-                Follow::Renamed
-            }
+        let Some(to) = change.renamed_to() else {
+            return Follow::Clear;
+        };
+        if variant.as_str() == to.name() {
+            return Follow::Untouched;
         }
+        variant.as_mut().set(to.name());
+        Follow::Renamed
     }
 }
 

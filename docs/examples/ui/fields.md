@@ -117,6 +117,8 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/unsaved/tests.rs::a_typed_name_is_asked_about`
 - the one where a macro's name is typed in its row and another macro is renamed, or the list is closed → it asks about the name first; with nothing typed, clicking another macro just closes the field
   `Test: crates/sqyre-app/src/macros/list/tests.rs::an_unfinished_rename_is_asked_about_before_another_macro`
+- the one where a tag's name is typed at its header and its submenu is closed, or a macro is renamed → it asks about the tag's name first; Save renames the tag, and an empty name is refused  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::an_unfinished_tag_name_is_asked_about`
 - the one where macro Barn is renamed in its row, the emoji button is clicked and Esc pressed, then a space is typed, the button clicked again, "rice sheaf" typed and Enter pressed → the field keeps the keyboard and the name both times, and then says "Barn 🌾"  
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_renamed_macro_takes_an_emoji_at_the_cursor`
 - the one where "SWED flag" is searched in the emojis of a name field not typed in yet and the flag of Sweden is clicked → the flag stands whole at the name's end  

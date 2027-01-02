@@ -81,7 +81,8 @@ pub fn all_answered(answers: &[String]) -> bool {
 pub struct ChoicePromptView {
     path: Path,
     message: String,
-    choices: [Choice; 2],
+    /// The first is Enter's.
+    choices: Vec<Choice>,
     /// What holds whichever is picked.
     lines: Vec<String>,
     /// The references a pick changes.
@@ -114,7 +115,7 @@ impl ChoicePromptView {
             message: message.to_string(),
             lines: Vec::new(),
             references: changes.to_vec(),
-            choices: [
+            choices: vec![
                 Choice {
                     label: "Overwrite",
                     icon: ActionIconSpec::Glyph(glyph::WARNING),
@@ -133,6 +134,23 @@ impl ChoicePromptView {
         }
     }
 
+    /// A tag renamed onto one there is (`entities.md`).
+    pub fn merge_tags(message: &str) -> Self {
+        Self {
+            path: replace_path(),
+            message: message.to_string(),
+            lines: Vec::new(),
+            references: Vec::new(),
+            choices: vec![Choice {
+                label: "Merge",
+                icon: ActionIconSpec::Glyph(glyph::TAG),
+                does: &["Gives everything with either tag this one"],
+                field: "replace-overwrite",
+                saves: false,
+            }],
+        }
+    }
+
     /// Restoring `archive` (`settings-preferences.md`, Backups).
     pub fn restore(archive: &std::path::Path) -> Self {
         Self {
@@ -144,7 +162,7 @@ impl ChoicePromptView {
                  trash for 30 days."
                     .to_string(),
             ],
-            choices: [
+            choices: vec![
                 Choice {
                     label: "Merge",
                     icon: ActionIconSpec::Glyph(glyph::PLUS),
@@ -173,7 +191,7 @@ impl ChoicePromptView {
             message: prompt.message,
             lines: prompt.lines,
             references: Vec::new(),
-            choices: [
+            choices: vec![
                 Choice {
                     label: "Save",
                     icon: ActionIconSpec::Glyph(glyph::FLOPPY_DISK),
@@ -199,7 +217,7 @@ impl ChoicePromptView {
             message: "This macro changed after you began editing its YAML.".to_string(),
             lines: Vec::new(),
             references: Vec::new(),
-            choices: [
+            choices: vec![
                 Choice {
                     label: "Overwrite",
                     icon: ActionIconSpec::Glyph(glyph::WARNING),
@@ -664,7 +682,7 @@ impl View for LogsWindowView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
         cx.horizontal(|cx| {
             let names = RefOption::named(self.names);
-            cx.search_row("logs", &names, None, self.query, self.sort, None);
+            cx.search_row("logs", &names, None, self.query, self.sort);
             if cx.icon_button_kind(
                 ActionIconSpec::Glyph(glyph::ERASER),
                 "Clear log",

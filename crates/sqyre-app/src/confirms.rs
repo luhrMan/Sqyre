@@ -6,9 +6,10 @@ mod tests;
 
 use std::collections::HashSet;
 
-use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEntityKind};
+use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEntityKind, TagName};
 use sqyre_persist::{
-    InProgram, Library, LibraryHandle, LiveHolders, Op, Replace, RestoreMode, Settings, Writer,
+    CommitError, InProgram, Library, LibraryHandle, LiveHolders, Op, Replace, RestoreMode,
+    Settings, Writer,
 };
 use sqyre_ui::{Command, Intent, Path, Submenu};
 
@@ -19,6 +20,7 @@ use crate::macros::{MacroEdits, Saving, YamlName};
 use crate::surfaces::Surface;
 use crate::unsaved::{Edits, Then};
 use crate::view::data::DataSelection;
+use crate::view::macros::{group_key, ListName};
 use crate::view::overlays::{push_listed, replace_path, restore_path, ChoicePromptView};
 use crate::view::PageKind;
 use crate::SqyreApp;
@@ -51,6 +53,11 @@ pub(crate) enum PendingRename {
         id: EntityId<kind::Program>,
         to: EntityName<kind::Program>,
     },
+    /// The last segment of tag `from` becomes `name`.
+    Tag {
+        from: TagName,
+        name: String,
+    },
     Variant {
         id: EntityId<kind::Variant>,
         to: EntityName<kind::Variant>,
@@ -82,6 +89,42 @@ impl PendingRename {
         let to = EntityName::new(typed.trim());
         let (current, _) = library.macros().by_id(id)?;
         (current.as_str() != to.as_str()).then_some(Self::Macro { id, to })
+    }
+
+    /// Tag `tag` renamed to what was `typed`. A program's name is its tag's,
+    /// so it is renamed with it.
+    pub(crate) fn of_tag(library: &Library, tag: TagName, typed: &str) -> Self {
+        let typed = typed.trim();
+        let program = match tag.key().segments() {
+            [name] => library.programs().id(name),
+            _ => None,
+        };
+        match program {
+            Some(id) => Self::Program {
+                id,
+                to: EntityName::new(typed),
+            },
+            None => Self::Tag {
+                from: tag,
+                name: typed.to_string(),
+            },
+        }
+    }
+
+    /// The tag that gets another name by it, and that name.
+    fn tag_renamed(&self, library: &Library) -> Option<(TagName, TagName)> {
+        match self {
+            Self::Tag { from, name } => Some((from.clone(), from.with_last(name)?)),
+            Self::Program { id, to } => {
+                let (from, _) = library.programs().by_id(*id)?;
+                Some((TagName::new(from.as_str()), TagName::new(to.as_str())))
+            }
+            Self::Macro { .. }
+            | Self::Variant { .. }
+            | Self::Entity { .. }
+            | Self::OverlayButton { .. }
+            | Self::Yaml { .. } => None,
+        }
     }
 }
 
@@ -182,22 +225,43 @@ impl SqyreApp {
         }
         self.sync_forms();
         let again = Intent::Run(Path::macro_(id), Command::Rename);
-        if !self.after_question(Then::Do(again)) {
-            let library = self.core.library.handle.library();
-            self.macros.open_name(library, id);
+        if !self.after_question(Then::Do(again.clone())) {
+            self.open_list_name(ListName::Macro(id), again);
         }
     }
 
-    /// Give the macro being renamed the name typed in its list row, or
+    /// Rename the tag whose header asked for it at `path`: the header
+    /// becomes a field for the name to be typed in.
+    pub(crate) fn rename_tag(&mut self, path: &Path) {
+        if let Some(tag) = self.macros.asked_tag() {
+            self.open_list_name(ListName::Tag(tag), Intent::Edited(path.clone()));
+        }
+    }
+
+    /// Make the list row of `of` a name field, as `again` does. A name half
+    /// typed for another row is asked about first.
+    fn open_list_name(&mut self, of: ListName, again: Intent) {
+        let name = Edits::Macro(MacroEdits::Name);
+        let other = self.macros.renamed().is_some_and(|now| now != of);
+        if other && self.is_unsaved(name) && self.ask_first(vec![name], Then::Do(again)) {
+            return;
+        }
+        let library = self.core.library.handle.library();
+        self.macros.open_name(library, of);
+    }
+
+    /// Give what is being renamed in the list the name typed in its row, or
     /// close the field when that is its name.
     fn save_macro_name(&mut self) {
-        let Some(id) = self.macros.renamed() else {
-            return;
-        };
         let library = self.core.library.handle.library();
-        match self.macros.renaming(library, id) {
+        match self.macros.renaming(library) {
             Some(pending) => {
-                self.commit_rename(&pending, &Path::macro_(id));
+                let scope = if let PendingRename::Macro { id, .. } = &pending {
+                    Path::macro_(*id)
+                } else {
+                    Path::root()
+                };
+                self.commit_rename(&pending, &scope);
             }
             None => self.macros.close_name(),
         }
@@ -335,7 +399,11 @@ impl SqyreApp {
     /// The prompt that asks which way to go ahead, while one waits.
     pub(crate) fn choice_prompt(&self) -> Option<ChoicePromptView> {
         if let Some(pending) = &self.pending_replace {
-            Some(ChoicePromptView::replace(&pending.message, &pending.lines))
+            Some(if matches!(pending.rename, PendingRename::Tag { .. }) {
+                ChoicePromptView::merge_tags(&pending.message)
+            } else {
+                ChoicePromptView::replace(&pending.message, &pending.lines)
+            })
         } else if let Some(archive) = self.backup.opened() {
             Some(ChoicePromptView::restore(archive))
         } else if self.macros.asks_which_yaml() {
@@ -397,6 +465,9 @@ impl SqyreApp {
                 to.clone(),
                 replace,
             )]),
+            PendingRename::Tag { from, name } => {
+                Some(vec![Op::rename_tag(from.clone(), name, replace.is_some())])
+            }
             PendingRename::Variant { id, to } => Some(vec![Op::rename(
                 library.target::<kind::Variant>(*id)?,
                 to.clone(),
@@ -512,7 +583,7 @@ impl SqyreApp {
             };
             matches!(
                 writer.preview(ops.clone(), &live),
-                Err(sqyre_persist::CommitError::Taken(_))
+                Err(CommitError::Taken(_) | CommitError::TagTaken(_))
             )
         };
         if taken {
@@ -545,6 +616,14 @@ impl SqyreApp {
         let mut lost = self.lost_to(ops.clone());
         // The YAML is what is being saved.
         lost.retain(|edits| *edits != Edits::Macro(MacroEdits::Yaml));
+        let library = self.core.library.handle.library();
+        let tag = pending.tag_renamed(library);
+        // So is the name typed for the tag, which is gone under its old one.
+        let typed = tag.as_ref().map(|(from, _)| ListName::Tag(from.clone()));
+        let typed = typed.filter(|of| self.macros.renamed().as_ref() == Some(of));
+        if typed.is_some() {
+            lost.retain(|edits| *edits != Edits::Macro(MacroEdits::Name));
+        }
         let again = Then::Rename {
             pending: pending.clone(),
             replace,
@@ -553,8 +632,23 @@ impl SqyreApp {
         if self.ask_first(lost, again) || !self.core.commit(ops, scope) {
             return false;
         }
+        if typed.is_some() {
+            self.macros.close_name();
+        }
+        if let Some((from, to)) = tag {
+            self.follow_tag_submenu(&from, &to);
+        }
         self.after_rename(pending);
         true
+    }
+
+    /// Keep the submenu of the group of tag `from` open once that is `to`.
+    fn follow_tag_submenu(&mut self, from: &TagName, to: &TagName) {
+        let from = Submenu::Group(group_key(from.key().segments()));
+        if self.submenu == Some(from) {
+            let outermost = to.key().segments().get(..1).unwrap_or_default();
+            self.submenu = Some(Submenu::Group(group_key(outermost)));
+        }
     }
 
     /// The unsaved edits of what `ops` would remove.
@@ -610,16 +704,21 @@ impl SqyreApp {
 
     fn replace_prompt_text(&mut self, pending: &PendingRename) -> Option<(String, Vec<String>)> {
         use sqyre_domain::EntityKind;
-        let kind = match pending {
-            PendingRename::Macro { .. } | PendingRename::Yaml { .. } => EntityKind::Macro,
-            PendingRename::Program { .. } => EntityKind::Program,
-            PendingRename::Variant { .. } => EntityKind::Variant,
-            PendingRename::Entity { entity, .. } => EntityKind::Of(entity.kind()),
-            PendingRename::OverlayButton { .. } => EntityKind::Of(ProgramEntityKind::OverlayButton),
+        let title = |kind: EntityKind| kind.spec().title;
+        let title = match pending {
+            PendingRename::Tag { .. } => "Tag",
+            PendingRename::Macro { .. } | PendingRename::Yaml { .. } => title(EntityKind::Macro),
+            PendingRename::Program { .. } => title(EntityKind::Program),
+            PendingRename::Variant { .. } => title(EntityKind::Variant),
+            PendingRename::Entity { entity, .. } => title(EntityKind::Of(entity.kind())),
+            PendingRename::OverlayButton { .. } => {
+                title(EntityKind::Of(ProgramEntityKind::OverlayButton))
+            }
         };
         let new_name = match pending {
             PendingRename::Macro { to, .. } => to.as_str().to_string(),
             PendingRename::Program { to, .. } => to.as_str().to_string(),
+            PendingRename::Tag { from, name } => from.with_last(name)?.as_str().to_string(),
             PendingRename::Variant { to, .. } => to.as_str().to_string(),
             PendingRename::Entity { to, .. } => to.clone(),
             PendingRename::OverlayButton { picked, .. } => picked.clone(),
@@ -639,10 +738,7 @@ impl SqyreApp {
                 }
             })
             .collect();
-        Some((
-            format!("{} “{}” already exists.", kind.spec().title, new_name),
-            lines,
-        ))
+        Some((format!("{title} “{new_name}” already exists."), lines))
     }
 
     /// The replace prompt's answer: rebuild the rename under
@@ -715,6 +811,7 @@ impl SqyreApp {
                 self.macros.drop_edits(&self.core.report, MacroEdits::Yaml);
             }
             PendingRename::Program { .. }
+            | PendingRename::Tag { .. }
             | PendingRename::Entity { .. }
             | PendingRename::Variant { .. } => {}
         }

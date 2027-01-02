@@ -14,8 +14,8 @@ use crate::Library;
 use sqyre_domain::{
     kind, Action, ActionType, EntityChange, EntityId, EntityKind, EntityName, EntityRef,
     EntityTarget, InsertSlot, Kind, Macro, MacroMeta, NameKey, NameRule, Program,
-    ProgramEntityKind, ProgramMeta, RefEdit, RefHolder, TreeError, TreeNodeRef, VariableDecl,
-    ORIGINAL_VARIANT,
+    ProgramEntityKind, ProgramMeta, RefEdit, RefHolder, TagName, TreeError, TreeNodeRef,
+    VariableDecl, ORIGINAL_VARIANT,
 };
 use sqyre_validate::{validate_named, ValidateError};
 use std::path::PathBuf;
@@ -33,6 +33,9 @@ pub enum CommitError {
     /// becomes of it.
     #[error("{0} already exists")]
     Taken(EntityTarget),
+    /// A rename of a tag onto one there is, without saying to join them.
+    #[error("tag “{0}” already exists")]
+    TagTaken(TagName),
     /// An entity Sqyre relies on cannot be renamed, deleted or replaced.
     #[error("{0} can't be renamed or deleted: Sqyre relies on it")]
     Fixed(EntityTarget),
@@ -175,6 +178,13 @@ impl Library {
     fn program_mut(&mut self, id: EntityId<kind::Program>) -> Result<&mut Program> {
         let found = self.programs.by_id_mut(id);
         found.ok_or(CommitError::NotFound(EntityKind::Program))
+    }
+
+    /// Every tag on a macro, a program or an item, as often as it is there.
+    fn tags(&self) -> impl Iterator<Item = &TagName> {
+        let programs = self.programs().iter();
+        let of_programs = programs.flat_map(|(_, program)| &program.meta.tags);
+        self.macro_tags().chain(of_programs).chain(self.item_tags())
     }
 
     /// The name of the macro an op names.
@@ -355,6 +365,7 @@ impl Preview {
                 to,
                 replace,
             } => self.rename(*target, to, *replace),
+            Change::RenameTag { from, name, merge } => self.rename_tag(from, name, *merge),
             Change::Delete(target) => self.delete(*target),
             Change::DeleteBroken(target) => self.delete_broken(target.clone()),
             Change::SeedTemporaryProgram => self.seed_temporary_program(),
@@ -749,6 +760,19 @@ impl Preview {
                 unreachable!("Op::rename is bounded by Renamable, which these kinds lack")
             }
         }
+    }
+
+    fn rename_tag(&mut self, from: &TagName, name: &str, merge: bool) -> Result<()> {
+        let to = from.with_last(name).ok_or(ValidateError::EmptyName)?;
+        // Those under `from` move with it.
+        let joined =
+            |tag: &TagName| tag.key().is_under(to.key()) && !tag.key().is_under(from.key());
+        if !merge && self.library.tags().any(joined) {
+            return Err(CommitError::TagTaken(to));
+        }
+        let from = from.clone();
+        self.follow(EntityChange::TagRenamed { from, to });
+        Ok(())
     }
 
     /// An item renamed in its program: its icon variant files move with it.

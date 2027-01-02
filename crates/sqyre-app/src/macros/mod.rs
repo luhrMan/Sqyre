@@ -34,8 +34,8 @@ use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
 use crate::parts::cannot_read;
 use crate::view::macros::{
-    ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, TreePopup, TreeSearchView,
-    VariableFormView, VariablesCenterView, YamlBuilderView, TREE_SEARCH,
+    ActionFormView, AiBuilderView, ListName, MacroCenterKind, MacroListView, TreePopup,
+    TreeSearchView, VariableFormView, VariablesCenterView, YamlBuilderView, TREE_SEARCH,
 };
 use crate::view::overlays::KeyRecordView;
 use actions::Actions;
@@ -428,19 +428,29 @@ impl MacroPage {
         }
     }
 
-    /// Renaming macro `id` to what was typed, when that is another name.
-    pub(crate) fn renaming(&self, library: &Library, id: MacroId) -> Option<PendingRename> {
-        self.list.renaming(library, id)
+    /// The rename in the list to what was typed, when that is another name.
+    pub(crate) fn renaming(&self, library: &Library) -> Option<PendingRename> {
+        self.list.renaming(library)
     }
 
-    /// The macro whose list row is a name field.
-    pub(crate) fn renamed(&self) -> Option<MacroId> {
+    /// What has a name field for its row in the list.
+    pub(crate) fn renamed(&self) -> Option<ListName> {
         self.list.renamed()
     }
 
-    /// Make the list row of macro `id` a field with its name.
-    pub(crate) fn open_name(&mut self, library: &Library, id: MacroId) {
-        self.list.open_name(library, id);
+    /// Whether `submenu` lists the row that is a name field.
+    pub(crate) fn lists_name(&self, submenu: &Submenu) -> bool {
+        self.list.lists_name(submenu)
+    }
+
+    /// The tag whose header in the list asked to be renamed.
+    pub(crate) fn asked_tag(&self) -> Option<TagName> {
+        self.list.asked_tag()
+    }
+
+    /// Make the list row of `of` a field with its name.
+    pub(crate) fn open_name(&mut self, library: &Library, of: ListName) {
+        self.list.open_name(library, of);
     }
 
     /// Close the name field, dropping what was typed.
@@ -448,13 +458,19 @@ impl MacroPage {
         self.list.close_name();
     }
 
-    /// Keep the name field on the selected macro's row, while that shows.
+    /// Keep the name field on its row, while that shows.
     pub(crate) fn sync_name(&mut self, library: &Library, showing: Showing) {
-        let shown = self
-            .selection
-            .loaded
-            .filter(|_| showing.page && showing.macro_row);
-        self.list.sync_name(library, shown);
+        self.list.sync_name(library, self.name_shown(showing));
+    }
+
+    /// Whether the name field's row shows. A macro's goes with its selection.
+    fn name_shown(&self, showing: Showing) -> bool {
+        let selected = match self.list.renamed() {
+            Some(ListName::Macro(id)) => self.selection.loaded == Some(id),
+            Some(ListName::Tag(_)) => true,
+            None => false,
+        };
+        selected && showing.page && showing.name_row
     }
 
     pub(crate) fn select_variable(&mut self, id: EntityId<kind::Variable>) {
@@ -951,9 +967,7 @@ impl MacroPage {
             MacroEdits::Action => {
                 self.action_form_shown(showing) && self.actions.form_is_selected()
             }
-            MacroEdits::Name => {
-                showing.page && showing.macro_row && self.list.renamed() == self.selection.loaded
-            }
+            MacroEdits::Name => self.name_shown(showing),
             MacroEdits::Settings => self.meta.form_is_shown(self.selection.loaded, self.popup),
             MacroEdits::Variable => {
                 self.variable_form_shown(showing) && self.variables.form_is_selected()
@@ -968,10 +982,7 @@ impl MacroPage {
     pub(crate) fn edits_gone_in(&self, edits: MacroEdits, library: &Library) -> bool {
         match edits {
             MacroEdits::Action => self.actions.edits_gone_in(library),
-            MacroEdits::Name => {
-                let renamed = self.list.renamed();
-                renamed.is_some_and(|id| library.target::<kind::Macro>(id).is_none())
-            }
+            MacroEdits::Name => self.list.name_gone_in(library),
             MacroEdits::Settings => self.meta.edits_gone_in(library),
             MacroEdits::Variable => self.variables.edits_gone_in(library),
             MacroEdits::Yaml => self.builders.yaml_gone_in(library),
@@ -1003,12 +1014,7 @@ impl MacroPage {
     pub(crate) fn describe_edits(&self, edits: MacroEdits, library: &Library) -> String {
         match edits {
             MacroEdits::Action => self.actions.describe_edits(),
-            MacroEdits::Name => {
-                format!(
-                    "the name of macro “{}”",
-                    name_of(library, self.list.renamed())
-                )
-            }
+            MacroEdits::Name => self.list.describe_name(),
             MacroEdits::Settings => self.meta.describe_edits(library),
             MacroEdits::Variable => self.variables.describe_edits(),
             MacroEdits::Yaml => self.builders.describe_yaml(library),

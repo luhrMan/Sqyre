@@ -326,15 +326,12 @@ pub fn build_ref_options(
 
 /// Every tag an item of `library` has.
 pub fn item_tags(library: &Library) -> Vec<String> {
-    let programs = library.programs().iter();
-    let items = programs.flat_map(|(_, program)| program.items.iter());
-    each_once(items.flat_map(|(_, item)| &item.tags))
+    each_once(library.item_tags())
 }
 
 /// Every tag a macro of `library` has.
 pub fn macro_tags(library: &Library) -> Vec<String> {
-    let macros = library.macros().iter();
-    each_once(macros.flat_map(|(_, macro_)| &macro_.meta.tags))
+    each_once(library.macro_tags())
 }
 
 /// `names` in their order, each once, for a search to suggest.

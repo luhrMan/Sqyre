@@ -359,7 +359,6 @@ fn seen(app: &mut SqyreApp, ids: &Ids) -> Vec<(Area, String)> {
         .map(|(_, view)| format!("{:?} {:?}", view.rows, view.expanded_image));
     seen.push((Area::Logs, format!("{log} {shown:?}")));
     let page = macros_view(app);
-    let listed = page.list.macros;
     let closed = |row: &&MacroListRow| {
         matches!(
             row,
@@ -369,8 +368,11 @@ fn seen(app: &mut SqyreApp, ids: &Ids) -> Vec<(Area, String)> {
             }
         )
     };
-    let closed = listed.iter().filter(closed).count();
-    seen.push((Area::MacroList, format!("{} {closed}", listed.len())));
+    let closed = page.list.macros.iter().filter(closed).count();
+    seen.push((
+        Area::MacroList,
+        format!("{} {closed}", page.list.listed.len()),
+    ));
     seen.push((Area::AiBuilder, page.ai.prompt.len().to_string()));
     let page = settings_view(app);
     let probing = page.permissions.as_ref().map(|shown| shown.probing);
@@ -987,17 +989,6 @@ const EDITS: &[Edit] = &[
             under(
                 Path::named("page"),
                 &[Segment::Named("list"), Segment::Field("group")],
-            )
-        },
-        reaches: &[(MACROS, &[Area::MacroList])],
-    },
-    Edit {
-        name: "all groups of the macro list",
-        before: collapse_groups,
-        path: |_| {
-            under(
-                Path::named("page"),
-                &[Segment::Named("list"), Segment::Field("groups")],
             )
         },
         reaches: &[(MACROS, &[Area::MacroList])],
