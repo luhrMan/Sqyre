@@ -322,6 +322,8 @@ impl Default for Making {
 /// tell each other about the window. The app keeps one for its whole
 /// life, so a library change replaces only [`LibraryCx`].
 pub struct FrameCx {
+    /// The font of the colour emojis, while they are installed.
+    emoji_font: Option<crate::EmojiFont>,
     problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
     library: LibraryCx,
     /// Whether the left and right panels show: the app saves it in
@@ -421,7 +423,18 @@ impl FrameCx {
             monitor_looks: Vec::new(),
             monitors: Vec::new(),
             window: parking_lot::Mutex::default(),
+            emoji_font: None,
         }
+    }
+
+    /// Set the font that draws emojis in colour; without one they are drawn
+    /// like the text around them.
+    pub fn set_emoji_font(&mut self, font: Option<crate::EmojiFont>) {
+        self.emoji_font = font;
+    }
+
+    pub fn emoji_font(&self) -> Option<&crate::EmojiFont> {
+        self.emoji_font.as_ref()
     }
 
     /// Replace what comes from the library, and nothing else.

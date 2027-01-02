@@ -24,6 +24,11 @@ pub(crate) fn fixture_app() -> (SqyreApp, tempfile::TempDir) {
     (app, dir)
 }
 
+/// The colour emojis' font.
+pub(crate) fn noto() -> Vec<u8> {
+    include_bytes!("../../sqyre-ui/assets/emoji/Noto-COLRv1.ttf").to_vec()
+}
+
 /// Record a click at each of the places, and press Esc.
 pub(crate) fn record_clicks(app: &mut SqyreApp, places: &[(i32, i32)]) {
     use sqyre_domain::MouseButton;
@@ -662,8 +667,9 @@ pub(crate) fn settings_view(app: &mut SqyreApp) -> SettingsPageView<'_> {
     let gate = app.gate();
     let data_tools = app.backup.view(&app.core, &gate);
     let update = app.update.view(&app.core, &gate);
+    let parts = app.parts.view(&app.gate());
     let store = &mut app.core.settings;
-    app.settings.view(store, data_tools, update)
+    app.settings.view(store, data_tools, update, parts)
 }
 
 /// Open the palette and type `query` into its search. What it lists.

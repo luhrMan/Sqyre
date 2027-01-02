@@ -19,12 +19,12 @@ fn target(text: &str, mode: OcrMatchMode) -> OcrTarget<'_> {
 #[test]
 fn a_phrase_is_one_find_over_its_words_and_says_it_is_in_the_text() {
     let words = [word("Iron", 0), word("Ore", 25), word("x3", 50)];
-    let finds = VisionOcr::new()
+    let finds = VisionOcr::new(PathBuf::new())
         .find(&words, &target("iron ore", OcrMatchMode::Exact))
         .expect("finds");
     assert_eq!(finds.rects, vec![DesktopRect::new(0, 10, 45, 8)]);
     assert!(finds.in_text);
-    let none = VisionOcr::new()
+    let none = VisionOcr::new(PathBuf::new())
         .find(&words, &target("gold", OcrMatchMode::Contains))
         .expect("finds");
     assert!(none.rects.is_empty() && !none.in_text);
@@ -32,7 +32,8 @@ fn a_phrase_is_one_find_over_its_words_and_says_it_is_in_the_text() {
 
 #[test]
 fn a_bad_pattern_is_a_pattern_error() {
-    let got = VisionOcr::new().find(&[word("a", 0)], &target("(", OcrMatchMode::Regex));
+    let got =
+        VisionOcr::new(PathBuf::new()).find(&[word("a", 0)], &target("(", OcrMatchMode::Regex));
     assert!(matches!(got, Err(OcrError::Pattern(_))), "{got:?}");
 }
 
@@ -109,4 +110,12 @@ fn preparing_follows_the_actions_fields_and_steps_are_named_and_rgb() {
     );
     let colour = MatchImage::from_raw(1, 1, 3, vec![1, 2, 3]);
     assert_eq!(rgb(&colour).map(|i| i.rgb().to_vec()), Some(vec![1, 2, 3]));
+}
+
+#[test]
+fn text_is_not_read_without_the_models() {
+    let dir = tempfile::tempdir().unwrap();
+    let ocr = VisionOcr::new(dir.path().to_path_buf());
+    assert!(!ocr.installed());
+    assert!(matches!(ocr.engine(), Err(OcrError::NotInstalled)));
 }

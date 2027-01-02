@@ -329,6 +329,12 @@ impl Report {
         self.problems.lock().error(scope, message);
     }
 
+    /// Report `problem` at `scope`, and write it to the log.
+    pub(crate) fn failed(&self, scope: Path, problem: String) {
+        sqyre_ports::diag::note(sqyre_domain::LogType::Application.failed(), &problem);
+        self.error(scope, problem);
+    }
+
     /// Warn of a request that was refused, or that failed and can just be
     /// made again: it goes by itself.
     pub(crate) fn passing(&self, scope: Path, message: impl Into<String>) {
@@ -336,10 +342,10 @@ impl Report {
         self.problems.lock().passing(scope, message, now);
     }
 
-    /// Show at `at` why the run of the macro at `macro_` failed, until that
-    /// macro runs again.
-    pub(crate) fn run_failed(&mut self, macro_: Path, at: Path, message: String) {
-        let since = self.problems.lock().report(Problem::error(at, message));
+    /// Show `problem`, which the run of the macro at `macro_` failed on,
+    /// until that macro runs again.
+    pub(crate) fn run_failed(&mut self, macro_: Path, problem: Problem) {
+        let since = self.problems.lock().report(problem);
         self.runs.insert(macro_, since);
     }
 
@@ -348,6 +354,11 @@ impl Report {
         if let Some(since) = self.runs.remove(macro_) {
             self.problems.lock().drop_reported(since);
         }
+    }
+
+    /// Drop the problems that are fixed at `place`, which was done.
+    pub(crate) fn fixed_at(&self, place: &Path) {
+        self.problems.lock().drop_fixed_at(place);
     }
 
     /// Drop the problems at `scope`.

@@ -37,7 +37,7 @@ app (root value, view state, intent dispatcher, builds the platform services; no
 | `sqyre-capture` | Capture, focus, monitors, windows |
 | `sqyre-input` | Pointer, keys, clipboard |
 | `sqyre-hotkeys` | OS hooks |
-| `sqyre-update` | Release check and self-replace |
+| `sqyre-update` | Release check and self-replace; pinned downloads |
 | `sqyre-probe` | Desktop session probe |
 | `sqyre-android` | JNI boundary |
 | `sqyre-dev` | Developer commands behind the Makefile and CI; nothing depends on it and it never ships |

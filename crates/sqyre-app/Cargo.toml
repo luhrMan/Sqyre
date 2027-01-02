@@ -43,13 +43,13 @@ sqyre-input = { path = "../sqyre-input" }
 sqyre-vision = { path = "../sqyre-vision" }
 sqyre-android = { path = "../sqyre-android" }
 sqyre-probe = { path = "../sqyre-probe" }
+sqyre-update = { path = "../sqyre-update" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 rfd = { workspace = true }
 
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 sqyre-hotkeys = { path = "../sqyre-hotkeys", features = ["hooks"] }
-sqyre-update = { path = "../sqyre-update" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Wayland capture, input and shortcuts go through the desktop portals.

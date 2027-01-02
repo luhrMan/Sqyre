@@ -12,6 +12,7 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
 - After a wait times out, one final search runs.
 - With only some cells of a search area selected, every search finds only what lies in those cells. OCR sees the others as white.
 - A capture or resolve failure is a miss (logged, then retried), not an abort of the macro.
+- An OCR action without text recognition installed is an error that ends the run, not a miss ([settings-preferences.md](../ui/settings-preferences.md#optional-downloads)).
 - A blank detection action searches `General~Monitor 1 Center Square`: a centered square covering 25% of monitor 1's area.
 - A search reuses the last result when the frame and region have not changed, and takes a fresh frame after input that may have changed the screen.
 - An Image Search looks for its items, or for one item in its grid cells, at the same time. Finds, claimed cells and log lines are as if it had looked for them one after another.
@@ -64,6 +65,8 @@ Authors get one wait/branch story across detection kinds; searches stay region-f
   `Test: crates/sqyre-executor/src/detect/tests.rs::a_search_reuses_an_unchanged_frame_and_input_takes_a_fresh_one`
 - the one where cells 1 and 3 of a row are selected → OCR and Find Pixel do not see cell 2, and a match reported there does not count; with cells 1 to 3 selected they see all of it  
   `Test: crates/sqyre-executor/src/detect/tests.rs::ocr_and_find_pixel_leave_out_the_cells_between_the_selected_ones`
+- the one where text recognition is not installed → the run ends at the OCR action with an error, and its else branch does not run  
+  `Test: crates/sqyre-executor/src/detect/tests.rs::an_ocr_without_text_recognition_ends_the_run_instead_of_missing`
 - the one where the first of two items is found in the first of two cells → the second item is looked for only in the other cell  
   `Test: crates/sqyre-executor/src/detect/tests.rs::over_cells_a_found_block_claims_its_cells`
 - the one where an item two cells wide shows in blocks that share a cell → one find, the first block  

@@ -438,6 +438,10 @@ impl ScriptedOcr {
 }
 
 impl Ocr for ScriptedOcr {
+    fn installed(&self) -> bool {
+        true
+    }
+
     fn recognize(&self, _input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
         self.0.next().unwrap_or_else(|| {
             Ok(OcrOutput {
@@ -555,6 +559,80 @@ impl FilePicker for ScriptedPicker {
 
     fn pick_folder(&self, request: &FilePickRequest) -> Result<PickOutcome, FilePickError> {
         self.answer(request)
+    }
+}
+
+/// Optional parts that are there or not; nothing is downloaded. It also
+/// reads, as OCR does: no text, and only while text recognition is there.
+#[derive(Debug, Default)]
+pub struct FakeParts {
+    installed: Mutex<Vec<crate::OptionalPart>>,
+    /// The font of the colour emojis, while they are there.
+    font: Option<Vec<u8>>,
+    /// No part can be downloaded.
+    offline: std::sync::atomic::AtomicBool,
+}
+
+impl FakeParts {
+    /// None installed; `font` is the colour emojis'.
+    pub fn with_font(font: Vec<u8>) -> Self {
+        Self {
+            font: Some(font),
+            ..Self::default()
+        }
+    }
+
+    pub fn set_offline(&self, offline: bool) {
+        let order = std::sync::atomic::Ordering::SeqCst;
+        self.offline.store(offline, order);
+    }
+}
+
+impl crate::OptionalParts for FakeParts {
+    fn is_installed(&self, part: crate::OptionalPart) -> bool {
+        self.installed.lock().contains(&part)
+    }
+
+    fn install(&self, part: crate::OptionalPart) -> Result<(), crate::BackendCause> {
+        if self.offline.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(std::sync::Arc::new(std::io::Error::other("no network")));
+        }
+        self.installed.lock().push(part);
+        Ok(())
+    }
+
+    fn add_file(&self, _file: &std::path::Path) -> Result<(), crate::BackendCause> {
+        self.installed
+            .lock()
+            .push(crate::OptionalPart::ColourEmojis);
+        Ok(())
+    }
+
+    fn remove(&self, part: crate::OptionalPart) -> Result<(), crate::BackendCause> {
+        self.installed.lock().retain(|there| *there != part);
+        Ok(())
+    }
+
+    fn emoji_font(&self) -> Option<Vec<u8>> {
+        let there = crate::OptionalParts::is_installed(self, crate::OptionalPart::ColourEmojis);
+        self.font.clone().filter(|_| there)
+    }
+}
+
+impl Ocr for FakeParts {
+    fn installed(&self) -> bool {
+        crate::OptionalParts::is_installed(self, crate::OptionalPart::TextRecognition)
+    }
+
+    fn recognize(&self, _input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
+        Ok(OcrOutput {
+            words: Vec::new(),
+            steps: Vec::new(),
+        })
+    }
+
+    fn find(&self, _words: &[OcrWord], _target: &OcrTarget<'_>) -> Result<OcrFinds, OcrError> {
+        Ok(OcrFinds::default())
     }
 }
 

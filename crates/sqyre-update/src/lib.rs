@@ -1,4 +1,5 @@
-//! Check GitHub Releases for a newer Sqyre build and self-replace the running binary.
+//! Check GitHub Releases for a newer Sqyre build and self-replace the running binary,
+//! and fetch the files Sqyre does not carry itself ([`Pinned`], [`parts`]).
 //!
 //! Supported install shapes: Linux raw binary, Linux AppImage (`$APPIMAGE`), Windows `.exe`.
 //! Flatpak installs (`FLATPAK_ID`) are unsupported — use `flatpak update` instead.
@@ -10,9 +11,12 @@
 //! size-capped and hash-verified before staging.
 
 mod env;
+pub mod parts;
+mod pinned;
 pub mod sign;
 mod version;
 
+pub use pinned::{Pinned, PinnedError};
 pub use sign::{embedded_verifying_key, SignError};
 pub use version::{parse_release_version, strip_v, VersionParts};
 
@@ -508,7 +512,7 @@ fn verified_changelog(
     let expected = sums
         .get(CHANGELOG_NAME)
         .ok_or_else(|| UpdateError::MissingAssetChecksum(CHANGELOG_NAME.into()))?;
-    let actual = sha256_hex(Sha256::new_with_prefix(&bytes));
+    let actual = pinned::digest(&bytes);
     if actual != *expected {
         return Err(UpdateError::ChecksumMismatch {
             name: CHANGELOG_NAME.into(),

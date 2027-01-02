@@ -193,7 +193,6 @@ pub(crate) fn install(ctx: &egui::Context, theme: &Theme) {
     ctx.set_theme(egui::ThemePreference::Dark);
     ctx.set_visuals_of(egui::Theme::Dark, build_visuals(theme));
     ctx.set_fonts(build_fonts(theme.mono_ui()));
-    ctx.add_glyph_rasterizer(crate::emoji::rasterizer());
     ctx.set_zoom_factor(theme.zoom());
     let mut style = build_style(theme);
     if ctx.os() == egui::os::OperatingSystem::Android {
@@ -208,6 +207,8 @@ pub(crate) fn install(ctx: &egui::Context, theme: &Theme) {
 #[derive(Default)]
 pub(crate) struct Shell {
     installed: Option<Theme>,
+    /// The font emojis are drawn with.
+    emoji_font: Option<crate::EmojiFont>,
     frames: u32,
     textures: crate::widgets::texture::TextureStore,
     /// The app id the desktop entry is written under. Empty in tests,
@@ -274,6 +275,7 @@ impl Shell {
                 install(ui.ctx(), &theme);
                 self.installed = Some(theme);
             }
+            self.follow_emoji_font(ui.ctx(), cx.emoji_font());
             self.follow_window(ui.ctx(), cx);
             if !self.window_hidden {
                 crate::layout::clear_of_covered_edges(ui, |ui| {
@@ -297,6 +299,18 @@ impl Shell {
         crate::repaint::track_hover(ui.ctx(), &mut self.pointed_at, pointed_at.collect());
         if !intents.is_empty() {
             app.apply(intents);
+        }
+    }
+
+    fn follow_emoji_font(&mut self, ctx: &egui::Context, font: Option<&crate::EmojiFont>) {
+        let same = match (&self.emoji_font, font) {
+            (None, None) => true,
+            (Some(was), Some(is)) => was.is(is),
+            (None, Some(_)) | (Some(_), None) => false,
+        };
+        if !same {
+            crate::emoji::draw_with(ctx, font);
+            self.emoji_font = font.cloned();
         }
     }
 

@@ -7,8 +7,9 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
+use sqyre_update::Pinned;
+
 use super::desktop_entry::{self, APP_ID, ICON};
-use super::fetch::Pinned;
 use super::release::build_version;
 use super::{bin_dir, copy, fresh_dir, remove_dir, target_dir, tool, write, BuildError};
 use crate::files::{read, FileContext};

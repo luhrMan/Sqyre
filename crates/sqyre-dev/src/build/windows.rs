@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use super::{bin_dir, ocr_models, BuildError};
+use super::{bin_dir, BuildError};
 
 #[cfg(not(windows))]
 mod cross;
@@ -26,7 +26,6 @@ const CARGO_BUILD: [&str; 7] = [
 ];
 
 pub(crate) fn run(root: &Path) -> Result<(), BuildError> {
-    ocr_models::ensure(root)?;
     let exe = bin_dir(root)?.join("sqyre.exe");
     build(root, &exe)?;
     println!("Windows binary: {}", exe.display());

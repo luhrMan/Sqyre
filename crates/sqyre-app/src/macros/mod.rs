@@ -32,6 +32,7 @@ use crate::field_path::{key_field_at, FieldEdit, FieldValue};
 use crate::forms::Showing;
 use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
+use crate::parts::cannot_read;
 use crate::view::macros::{
     ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, TreePopup, VariableFormView,
     VariablesCenterView, YamlBuilderView,
@@ -1110,7 +1111,8 @@ fn warning_at(id: ActionId, warning: &FieldWarning) -> Problem {
 
 /// What is wrong with the saved actions of macro `id`, found when the
 /// library last checked it: what the macro's list row and its tree both mark.
-fn saved_problems(library: &Library, id: MacroId) -> Vec<Problem> {
+fn saved_problems(core: &Core, id: MacroId) -> Vec<Problem> {
+    let library = core.library.handle.library();
     let Some(found) = library.action_findings(id) else {
         return Vec::new();
     };
@@ -1118,7 +1120,14 @@ fn saved_problems(library: &Library, id: MacroId) -> Vec<Problem> {
     let errors = errors.map(|(id, error)| error_at(*id, error));
     let warnings = found.warnings.iter();
     let warnings = warnings.map(|(id, warning)| warning_at(*id, warning));
-    errors.chain(warnings).collect()
+    let mut problems: Vec<Problem> = errors.chain(warnings).collect();
+    if let Some(macro_) = macro_in(library, Some(id)) {
+        let ocr = &*core.platform.adapters.ocr;
+        macro_
+            .root
+            .walk(&mut |action| problems.extend(cannot_read(ocr, action)));
+    }
+    problems
 }
 
 /// The macro `id` in `library`, when it is there.

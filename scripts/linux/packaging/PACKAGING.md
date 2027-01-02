@@ -41,9 +41,9 @@ Cargo uses workspace **`[profile.dist]`** (`codegen-units = 1` on top of thin LT
 
 On hosts without `/dev/fuse`, use `APPIMAGE_EXTRACT_AND_RUN=1` (zstd extract is ~sub-second; xz was multi-second). The AppDir binary is stripped (`strip --strip-unneeded`) before packing.
 
-### OCR models
+### Optional downloads
 
-The recipe requires `assets/ocr-models/text-detection.onnx` + `text-recognition.onnx` (run `make ocr-models`) — they are embedded into the binary via `include_bytes!`, so nothing model-related is installed into the AppDir.
+The OCR models and the colour emoji font are in no package: users install them from **Settings → Optional downloads**.
 
 ---
 
@@ -96,7 +96,7 @@ Treat launch as insufficient. After install on a graphical session, run `sqyre-p
 
 ## Bundled release (portable directory)
 
-Self-contained **`bin/sqyre-bundle/`** with its linked `.so` deps; the OCR models are embedded in the binary. The binary uses `$ORIGIN/lib` rpath.
+Self-contained **`bin/sqyre-bundle/`** with its linked `.so` deps. The binary uses `$ORIGIN/lib` rpath.
 
 ```bash
 make release-bundle

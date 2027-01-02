@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 use super::docker::Image;
-use super::{bin_dir, copy, ocr_models, remove_dir, tool, BuildError};
+use super::{bin_dir, copy, remove_dir, tool, BuildError};
 
 /// The `android` stage of the devcontainers' own Dockerfile.
 pub(super) const IMAGE: Image = Image {
@@ -43,7 +43,6 @@ fn abis(default: &str) -> Vec<String> {
 
 /// `cargo check` of the app, and of the platform crates on their own.
 pub(crate) fn check(root: &Path) -> Result<(), BuildError> {
-    ocr_models::ensure(root)?;
     let abis = abis("arm64-v8a");
     for packages in [
         &["-p", "sqyre-capture", "-p", "sqyre-input"][..],
@@ -64,7 +63,6 @@ pub(crate) fn apk(root: &Path) -> Result<(), BuildError> {
     for name in ["ANDROID_HOME", "ANDROID_NDK_HOME"] {
         crate::env::var_os(name).ok_or(BuildError::NoVariable(name))?;
     }
-    ocr_models::ensure(root)?;
     let (profile, gradle_task) = match crate::env::var("ANDROID_PROFILE").as_deref() {
         Some("release") => ("release", "assembleRelease"),
         Some("debug" | "") | None => ("debug", "assembleDebug"),

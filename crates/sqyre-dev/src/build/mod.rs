@@ -8,7 +8,6 @@ pub(crate) mod bundle;
 pub(crate) mod desktop_entry;
 mod docker;
 pub(crate) mod emulator;
-mod fetch;
 pub(crate) mod flatpak;
 pub(crate) mod ocr_models;
 pub(crate) mod queue;
@@ -41,18 +40,8 @@ pub(crate) enum BuildError {
     File(#[from] FileError),
     #[error(transparent)]
     Git(#[from] GitError),
-    #[error("cannot download {url}")]
-    Download {
-        url: &'static str,
-        #[source]
-        source: Box<ureq::Error>,
-    },
-    #[error("{url} has SHA-256 {actual}, not the pinned {expected}")]
-    Checksum {
-        url: &'static str,
-        expected: &'static str,
-        actual: String,
-    },
+    #[error(transparent)]
+    Pinned(#[from] sqyre_update::PinnedError),
     #[error("{0} is not set")]
     NoVariable(&'static str),
     #[error("CHANGELOG.md has no notes under '## {0}'")]

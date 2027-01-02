@@ -19,6 +19,8 @@ pub enum FileFilter {
     Zip,
     /// An audio cue file.
     Audio,
+    /// A file of an optional part.
+    PartFiles,
 }
 
 impl FileFilter {
@@ -28,6 +30,7 @@ impl FileFilter {
             Self::Images => &["png", "jpg", "jpeg", "bmp"],
             Self::Zip => &["zip"],
             Self::Audio => &["mp3"],
+            Self::PartFiles => &["onnx", "ttf"],
         }
     }
 
@@ -37,6 +40,8 @@ impl FileFilter {
             Self::Images => &["image/png", "image/jpeg", "image/bmp"],
             Self::Zip => &["application/zip"],
             Self::Audio => &["audio/mpeg"],
+            // Android knows no type for a model.
+            Self::PartFiles => &["*/*"],
         }
     }
 }
@@ -86,6 +91,14 @@ pub trait FilePicker: Send + Sync {
 
     /// Pick one folder.
     fn pick_folder(&self, request: &FilePickRequest) -> Result<PickOutcome, FilePickError>;
+}
+
+/// Delete `file`; one that is not there is no error.
+pub fn remove_if_there(file: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(file) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
+        Ok(()) | Err(_) => Ok(()),
+    }
 }
 
 /// Why a folder did not open.

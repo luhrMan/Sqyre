@@ -20,4 +20,3 @@ sqyre-update = { path = "../sqyre-update" }
 syn = { workspace = true, features = ["full", "visit"] }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
-ureq = { workspace = true }

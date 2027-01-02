@@ -292,7 +292,6 @@ jobs:
         uses: ./.github/actions/setup-rust-caches
         with:
           lock-hash: ${{ hashFiles('Cargo.lock', '.devcontainer/Dockerfile') }}
-          ocr: "true"
           target-key-prefix: cargo-target-linux-v3
           target-family: cargo-target-linux
           target-paths: target
@@ -386,7 +385,6 @@ jobs:
         uses: ./.github/actions/setup-rust-caches
         with:
           lock-hash: ${{ hashFiles('Cargo.lock', '.devcontainer/Dockerfile') }}
-          ocr: "true"
           target-key-prefix: cargo-target-android-check-v1
           target-family: cargo-target-android
           target-paths: |
@@ -477,13 +475,13 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cargo-workspace-v1-
 
-      # sqyre-vision include_bytes!()s the models.
+      # sqyre-vision's tests read with the models.
       - name: Cache OCR models
         id: ocr
         uses: actions/cache@v6
         with:
           path: assets/ocr-models
-          key: ocr-models-v1-${{ hashFiles('crates/sqyre-dev/src/build/ocr_models.rs') }}
+          key: ocr-models-v1-${{ hashFiles('crates/sqyre-update/src/parts.rs') }}
           restore-keys: |
             ocr-models-v1-
 
@@ -535,7 +533,6 @@ jobs:
         uses: ./.github/actions/setup-rust-caches
         with:
           lock-hash: ${{ hashFiles('Cargo.lock', '.devcontainer/Dockerfile') }}
-          ocr: "true"
           target-key-prefix: cargo-target-linux-dist-v1
           target-family: cargo-target-linux-dist
           target-paths: |
@@ -633,7 +630,6 @@ jobs:
         uses: ./.github/actions/setup-rust-caches
         with:
           lock-hash: ${{ hashFiles('Cargo.lock') }}
-          ocr: "true"
           registry: "false"
 
       # Weekly epoch: flathub runtimes update in place within a runtime-version,
@@ -710,7 +706,6 @@ jobs:
         uses: ./.github/actions/setup-rust-caches
         with:
           lock-hash: ${{ hashFiles('Cargo.lock', 'scripts/windows/Dockerfile') }}
-          ocr: "true"
           target-key-prefix: cargo-target-windows-gnu-v3
           target-family: cargo-target-windows
           target-paths: |
@@ -803,7 +798,6 @@ jobs:
         uses: ./.github/actions/setup-rust-caches
         with:
           lock-hash: ${{ hashFiles('Cargo.lock', '.devcontainer/Dockerfile') }}
-          ocr: "true"
           target-key-prefix: cargo-target-android-v1
           target-family: cargo-target-android
           target-paths: |

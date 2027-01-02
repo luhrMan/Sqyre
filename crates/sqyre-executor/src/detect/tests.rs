@@ -815,6 +815,10 @@ impl PixelSearch for Shown {
 }
 
 impl OcrPort for Shown {
+    fn installed(&self) -> bool {
+        true
+    }
+
     fn recognize(&self, input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
         self.images.lock().push(input.region.clone());
         Ok(OcrOutput {
@@ -873,4 +877,18 @@ fn ocr_and_find_pixel_leave_out_the_cells_between_the_selected_ones() {
     for image in shown.images.lock().iter() {
         assert_eq!(column(image, 25), [1, 0, 0]);
     }
+}
+
+#[test]
+fn an_ocr_without_text_recognition_ends_the_run_instead_of_missing() {
+    let mut h = harness();
+    h.ocr = Arc::new(sqyre_ports::test_support::FakeParts::default());
+    let error = h.run(vec![ocr("start", |_| {})]).expect_err("fails");
+    let crate::RunError::Action { source, .. } = error else {
+        panic!("{error}");
+    };
+    assert!(matches!(
+        *source,
+        crate::ActionError::Ocr(OcrError::NotInstalled)
+    ));
 }

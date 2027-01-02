@@ -32,7 +32,8 @@
 #                         PULSE_COOKIE property the way libpulse does, and
 #                         Flatpak HOME is not the host home — without this,
 #                         AUTH fails on cookie-required servers.
-#   --share=network       No in-app binary self-replace under Flatpak.
+#   --share=network       The optional downloads in Settings. No in-app binary
+#                         self-replace under Flatpak.
 #   --filesystem=xdg-run/at-spi:ro
 #                         GNOME Wayland window list/focus uses AT-SPI (Mutter has no
 #                         foreign-toplevel). Flatpak's default a11y proxy is filtered
@@ -140,15 +141,6 @@ modules:
         install -d "${FLATPAK_DEST}/share/applications"
         sed "s/^Exec=.*/Exec=sqyre/" com.sqyre.app.desktop > "${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop"
       - install -Dm644 com.sqyre.app.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
-      - |
-        set -euo pipefail
-        # OCR models are embedded via include_bytes! — needed at compile time.
-        for m in text-detection.onnx text-recognition.onnx; do
-          if [ ! -f "assets/ocr-models/$m" ]; then
-            echo "ERROR: assets/ocr-models/$m not found; run make ocr-models" >&2
-            exit 1
-          fi
-        done
       # OSTree refuses group/other write bits on objects.
       - find "${FLATPAK_DEST}" -type f -exec chmod u=rwX,go=rX {} +
       - find "${FLATPAK_DEST}" -type d -exec chmod u=rwx,go=rx {} +

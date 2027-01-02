@@ -34,6 +34,7 @@ mod monitor_looks;
 mod name_edit;
 mod overlay;
 mod palette;
+mod parts;
 mod placement;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod preview_outline;
@@ -96,6 +97,7 @@ use monitor_looks::MonitorLooks;
 use name_edit::NameEdit;
 use overlay::{Editing, OverlaySync};
 use palette::{Offer, Palette};
+use parts::PartsState;
 use request::Request;
 use run::RunState;
 use services::{AdapterSet, PromptService, SharedSinks};
@@ -161,6 +163,7 @@ pub struct SqyreApp {
     path_for: Option<capture::PathFor>,
     monitor_looks: MonitorLooks,
     update: UpdateState,
+    parts: PartsState,
     feedback: RunFeedback,
     /// What showed after the last sync of the forms: where their unsaved
     /// edits are.
@@ -210,7 +213,7 @@ impl SqyreApp {
         let jobs = Jobs::new();
         let wake_jobs = jobs.clone();
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(move || wake_jobs.wake());
-        let mut app = Self::build(data_dir, jobs, AdapterSet::new(wake)?)?;
+        let mut app = Self::build(data_dir, jobs, AdapterSet::new(data_dir, wake)?)?;
         app.start();
         Ok(app)
     }
@@ -288,6 +291,7 @@ impl SqyreApp {
             path_for: None,
             monitor_looks: MonitorLooks::default(),
             update: UpdateState::default(),
+            parts: PartsState::default(),
             feedback: RunFeedback::default(),
             shown: None,
             leaving: None,
@@ -331,6 +335,7 @@ impl SqyreApp {
         app.overlay.follow_settings(&app.core);
         settings::offer_new_values(&mut app.core);
         settings::sync_problems(&mut app.core);
+        app.parts.look(&app.core);
         app.refresh_derived();
         Ok(app)
     }
@@ -921,6 +926,7 @@ impl SqyreApp {
                 let asked = self.update.pressed(&self.core, &gate, press);
                 self.carry_out(asked);
             }
+            (Control::Part(press), _) => self.parts.pressed(&self.core, &gate, press),
             (Control::Zoom(press), _) => {
                 settings::zoom(&mut self.core.settings.value.ui, press);
             }
@@ -1217,6 +1223,7 @@ impl App for SqyreApp {
             self.opening(Surface::RestorePrompt, None);
         }
         self.update.poll(&mut self.core, SystemTime::now());
+        self.parts.poll(&mut self.core);
         self.refresh_if_changed();
     }
 
@@ -1239,6 +1246,7 @@ impl App for SqyreApp {
         let data_tools = self.backup.view(&self.core, &gate);
         let update = self.update.view(&self.core, &gate);
         let notice = self.update.notice();
+        let parts = self.parts.view(&gate);
         let problems = self.core.report.problems.lock();
         let note = self.core.step_note(Instant::now());
         let status = StatusView::of(&problems, &mut self.status_seen, note, notice);
@@ -1312,6 +1320,7 @@ impl App for SqyreApp {
                 &mut self.core.settings,
                 data_tools,
                 update,
+                parts,
             ))),
         };
         Frame {

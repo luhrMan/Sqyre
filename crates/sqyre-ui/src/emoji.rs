@@ -47,24 +47,45 @@ pub(crate) fn first_in(text: &str) -> Option<&str> {
 /// The font's family, in the fonts that hold it alone.
 const FONT: &str = "Noto Color Emoji";
 
-fn emoji_fonts() -> Fonts {
+/// The colour emojis' font, which the user installs. It must be sound:
+/// egui has no answer to one that is not.
+#[derive(Clone)]
+pub struct EmojiFont(Arc<FontData>);
+
+impl EmojiFont {
+    pub fn new(font: Vec<u8>) -> Self {
+        Self(Arc::new(FontData::from_owned(font)))
+    }
+
+    /// Whether `other` is this very font, not one with the same contents.
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+fn emoji_fonts(font: &EmojiFont) -> Fonts {
     let mut definitions = FontDefinitions::empty();
-    let font = FontData::from_static(include_bytes!("../assets/emoji/Noto-COLRv1.ttf"));
     definitions
         .font_data
-        .insert(FONT.to_owned(), Arc::new(font));
+        .insert(FONT.to_owned(), Arc::clone(&font.0));
     for family in [FontFamily::Proportional, FontFamily::Monospace] {
         definitions.families.insert(family, vec![FONT.to_owned()]);
     }
     Fonts::new(TextOptions::default(), definitions)
 }
 
+/// Draw every emoji with `font` from the next frame on, or with what the
+/// text's own fonts have when there is none.
+pub(crate) fn draw_with(ctx: &egui::Context, font: Option<&EmojiFont>) {
+    ctx.set_glyph_rasterizers(font.cloned().map(rasterizer).into_iter().collect());
+}
+
 /// Draws every emoji in its own colours, whatever the text around it is set
 /// in. A font in the text's own fallback chain could not: egui takes the
 /// first font that has a character, so the symbols that are both text and
 /// emoji, such as ⚠ and ❤, would always be one or the other.
-pub(crate) fn rasterizer() -> GlyphRasterizer {
-    let fonts = LazyLock::new(|| Mutex::new(emoji_fonts()));
+fn rasterizer(font: EmojiFont) -> GlyphRasterizer {
+    let fonts = LazyLock::new(move || Mutex::new(emoji_fonts(&font)));
     let draw = move |request: &GlyphRasterizerRequest<'_>| {
         if !egui::has_emoji_presentation(request.cluster) {
             return None;
@@ -109,15 +130,46 @@ fn rasterize(fonts: &mut Fonts, cluster: &str, size: f32) -> Option<egui::Raster
     })
 }
 
+/// The font, for tests that draw emojis.
+#[cfg(test)]
+pub(crate) fn noto() -> EmojiFont {
+    EmojiFont::new(include_bytes!("../assets/emoji/Noto-COLRv1.ttf").to_vec())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
+    fn emojis_take_their_colours_once_the_font_is_there() {
+        let ctx = egui::Context::default();
+        let coloured = || {
+            let mut coloured = false;
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let text = "\u{1f600}".to_owned();
+                    let font = FontId::proportional(16.0);
+                    let galley = ui
+                        .painter()
+                        .layout_no_wrap(text, font, egui::Color32::WHITE);
+                    coloured = galley.rows[0].glyphs.iter().any(|glyph| glyph.is_color);
+                });
+                output.textures_delta.clear();
+            }
+            coloured
+        };
+        assert!(!coloured());
+        draw_with(&ctx, Some(&noto()));
+        assert!(coloured());
+        draw_with(&ctx, None);
+        assert!(!coloured());
+    }
+
+    #[test]
     fn every_emoji_offered_draws_as_one_coloured_glyph() {
         assert!(all().len() > 1800, "{}", all().len());
         let undrawn = |emojis: &'static [Emoji]| {
-            let mut fonts = emoji_fonts();
+            let mut fonts = emoji_fonts(&noto());
             let mut drawn = move |emoji: &Emoji| {
                 first_in(emoji.text) == Some(emoji.text)
                     && rasterize(&mut fonts, emoji.text, 8.0).is_some()

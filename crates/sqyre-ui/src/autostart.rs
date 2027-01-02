@@ -29,10 +29,7 @@ pub fn set_autostart(
         .join(r"Microsoft\Windows\Start Menu\Programs\Startup")
         .join(format!("{title}.cmd"));
     if !on {
-        return match std::fs::remove_file(&file) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        };
+        return sqyre_ports::remove_if_there(&file);
     }
     std::fs::write(&file, startup_script(&std::env::current_exe()?))
 }

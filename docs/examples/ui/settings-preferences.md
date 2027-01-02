@@ -39,7 +39,7 @@ A preference the user changes is saved once it settles and comes back next time,
 
 ### Backups
 
-- A backup is one archive of the whole data folder: the library, its images and the settings. Older backups, the trash and the logs are not in it. Data has buttons to make one now, to restore one and to choose the folder they are kept in, and says when the last one was made.
+- A backup is one archive of the whole data folder: the library, its images and the settings. Older backups, the trash, the logs and the optional downloads are not in it. Data has buttons to make one now, to restore one and to choose the folder they are kept in, and says when the last one was made.
 - With scheduled backups on, one is made whenever the interval has passed since the last, also while the window is hidden, but not during a run. Only the newest are kept, as many as the setting says. One that fails says why and is tried again an hour later.
 - Restoring asks for an archive, checks it, then asks how: **Merge** adds it to what is there, the archive's winning where both have something of one name; **Replace all** puts it in place of everything. Both take the archive's settings, except where this computer keeps its backups and when it last made one.
 - An archive that is not a backup, or whose library or settings do not load, changes nothing, and neither does a restore that cannot finish. What a restore replaces stays in the trash like anything deleted. Undo does not reach past a restore.
@@ -52,6 +52,14 @@ A preference the user changes is saved once it settles and comes back next time,
 - On Linux an update replaces the AppImage Sqyre itself runs from, and the desktop's launcher starts that one. A Sqyre started by another program's AppImage leaves that program's file alone.
 - An installed update is used from the next start. Restart Sqyre quits and starts it at once; not during a run.
 - A copy that cannot replace itself says why instead: a Flatpak, a development build, Android.
+
+### Optional downloads
+
+- Text recognition, which OCR reads with, and the colour emojis are not part of Sqyre: each is downloaded when the user installs it here, and can be removed again, but not during a run. What a download holds is checked before it is used. One that fails says why.
+- Without a network the files can be downloaded elsewhere and added here one at a time, whatever they are named. A file that is none of them is refused.
+- While text recognition is not installed, every OCR action is marked with an error, in its macro's row and in the tree, and a click on the mark opens this section. A run ends at its first OCR action with the same error, and the same click ([search-detection.md](../runtime/search-detection.md)). Installing it clears them.
+- While the colour emojis are not installed, emojis are drawn like the text around them, and as a box where no font has them ([fields.md](fields.md)).
+- Backups leave both out, and a restore leaves them in place.
 
 ### Logging
 
@@ -109,7 +117,7 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/backups/tests.rs::a_failed_backup_says_so_and_waits_before_trying_again`
 - the one where four backups are made and two are kept → the two newest are left, and other files in the folder  
   `Test: crates/sqyre-persist/src/backup/tests.rs::only_the_newest_backups_are_kept`
-- the one where the user keeps backups inside the data folder → a backup holds none of them, and a restore leaves them there  
+- the one where the user keeps backups inside the data folder, and has a part installed → a backup holds neither, and a restore leaves both there  
   `Test: crates/sqyre-persist/src/backup/tests.rs::a_backup_holds_the_data_and_none_of_the_folders_that_stay`
 - the one where a backup with "farm" and "New" is merged into a library with "Farm" and "Solo" → Farm is the backup's, New is added, Solo stays  
   `Test: crates/sqyre-persist/src/backup/tests.rs::merging_prefers_the_archive_and_keeps_the_rest_under_its_own_spelling`
@@ -173,6 +181,16 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/tests.rs::unknown_panic_key_row_says_so`
 - the one where Settings → Permissions opens before any probe reports → it says "No permission data yet" and nothing shows granted
   `Test: crates/sqyre-app/src/settings/permissions/tests.rs::permissions_default_to_nothing_granted_until_probed`
+- the one where a macro has an OCR action and text recognition is not installed → its row and the action are marked; a click on the mark opens Optional downloads, and installing it there clears the marks
+  `Test: crates/sqyre-app/src/parts/tests.rs::a_macro_that_reads_text_is_marked_until_text_recognition_is_installed`
+- the one where a run ended at such an action → its error's mark opens Optional downloads, and goes once text recognition is installed
+  `Test: crates/sqyre-app/src/parts/tests.rs::a_run_that_cannot_read_says_where_to_install_it_until_it_is`
+- the one where the colour emojis are installed without a network, then added from a file, then removed → it says why not; emojis have colours; they have none
+  `Test: crates/sqyre-app/src/parts/tests.rs::a_part_that_cannot_be_downloaded_says_why_and_can_be_added_from_a_file`
+- the one where Remove is pressed during a run → the part stays
+  `Test: crates/sqyre-app/src/parts/tests.rs::nothing_is_removed_during_a_run`
+- the one where the emoji font is added under another name, and then another file → it is installed; the other is refused
+  `Test: crates/sqyre-app/src/parts/tests.rs::a_file_is_put_in_place_by_what_it_holds`
 - the one where Modifier keys is ticked in Logging → its lines show in the terminal, and Input frames' still do not  
   `Test: crates/sqyre-app/src/settings/tests.rs::a_log_type_ticked_in_settings_shows_in_the_terminal`
 - the one where the settings are untouched → the types that repeat are off  

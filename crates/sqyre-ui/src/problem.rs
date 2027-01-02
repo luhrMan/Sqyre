@@ -27,6 +27,8 @@ pub struct Problem {
     /// When it goes by itself: what it says was over at once, so there is
     /// nothing to fix. `None` while it has a cause that lasts.
     pub until: Option<Instant>,
+    /// Where it is fixed, when that is not where it is: its mark goes there.
+    pub fix: Option<Path>,
 }
 
 impl Problem {
@@ -37,17 +39,21 @@ impl Problem {
             message: message.into(),
             since: 0,
             until: None,
+            fix: None,
         }
     }
 
     pub fn warning(scope: Path, message: impl Into<String>) -> Self {
         Self {
             severity: Severity::Warning,
-            scope,
-            message: message.into(),
-            since: 0,
-            until: None,
+            ..Self::error(scope, message)
         }
+    }
+
+    /// This problem, which is fixed at `place`.
+    pub fn fixed_at(mut self, place: Path) -> Self {
+        self.fix = Some(place);
+        self
     }
 }
 
@@ -88,11 +94,10 @@ impl ProblemMark {
     /// The one mark for `problems`, errors first and each said once;
     /// none for no problems. A click goes to the worst, then the newest.
     pub fn of<'a>(problems: impl IntoIterator<Item = &'a Problem>) -> Option<Self> {
-        Self::merged(
-            problems
-                .into_iter()
-                .map(|p| Self::line(p.severity, p.scope.clone(), p.since, &p.message)),
-        )
+        Self::merged(problems.into_iter().map(|p| {
+            let target = p.fix.as_ref().unwrap_or(&p.scope).clone();
+            Self::line(p.severity, target, p.since, &p.message)
+        }))
     }
 
     /// The one mark for several, the worst first.
@@ -206,6 +211,12 @@ impl Problems {
         Some(next.duration_since(now))
     }
 
+    /// Drop every problem that is fixed at `place`, which was done.
+    pub fn drop_fixed_at(&mut self, place: &Path) {
+        self.items.retain(|p| p.fix.as_ref() != Some(place));
+        self.generation += 1;
+    }
+
     /// Drop the problem reported as number `since`, if it is still there.
     pub fn drop_reported(&mut self, since: u64) {
         self.items.retain(|p| p.since != since);
@@ -259,6 +270,18 @@ mod tests {
         assert_eq!(both.severity(), Severity::Error);
         assert_eq!(both.text(), "Error: bad blur\nWarning: careful");
         assert_eq!(both.target(), &Path::named("blur"));
+    }
+
+    #[test]
+    fn a_mark_goes_where_its_problem_is_fixed() {
+        let place = Path::named("settings");
+        let problem = Problem::error(Path::named("read"), "not installed").fixed_at(place.clone());
+        assert_eq!(ProblemMark::of([&problem]).unwrap().target(), &place);
+        let mut problems = Problems::new();
+        problems.report(problem);
+        problems.error(Path::named("read"), "something else");
+        problems.drop_fixed_at(&place);
+        assert_eq!(problems.iter().count(), 1);
     }
 
     #[test]
