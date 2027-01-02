@@ -13,7 +13,7 @@ use sqyre_ports::DesktopRect;
 #[cfg(target_os = "linux")]
 pub use sqyre_capture::linux::x11::display::{RootPointer, XDisplay};
 #[cfg(target_os = "linux")]
-pub use sqyre_capture::linux::x11::window::{blending_visual, OverlayWindow};
+pub use sqyre_capture::linux::x11::window::{alloc_pixel, blending_visual, OverlayWindow};
 #[cfg(target_os = "linux")]
 pub use sqyre_capture::{
     attach_argb_pixels, output_desktop_rect, GrabAccum, LayerShellConn, OutputGeom,

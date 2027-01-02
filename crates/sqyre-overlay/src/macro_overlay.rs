@@ -59,7 +59,7 @@ const FOCUS_POLL: Duration = Duration::from_millis(500);
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 const FOCUS_ERR_LOG_EVERY: Duration = Duration::from_secs(5);
 
-use sqyre_theme::{Color, BRAND_CREAM, BRAND_GOLD};
+use sqyre_theme::{Color, Parts, BRAND_CREAM};
 
 /// What the native button host starts from: the capture session its
 /// cursor reads go through (Linux only; the Win32 host polls no cursor
@@ -177,6 +177,8 @@ pub struct OverlaySnapshot {
     /// apply from here per sync; `buttons_in_detection` is pushed by
     /// the app on [`MacroOverlay::detection`] at settings settle.
     pub settings: OverlaySettings,
+    /// What buttons with no colour of their own, and the hub, are drawn in.
+    pub colors: Parts,
     /// Drag-to-relocate mode (Overlay Buttons tab active).
     pub relocate: bool,
     /// Physical pixels to a point of the specs' faces and tips, a phone's
@@ -186,12 +188,13 @@ pub struct OverlaySnapshot {
 
 impl OverlaySnapshot {
     /// Nothing shown (recording's screen-click capture, no buttons yet).
-    pub fn empty(settings: OverlaySettings, ui_scale: f32) -> Self {
+    pub fn empty(settings: OverlaySettings, colors: Parts, ui_scale: f32) -> Self {
         Self {
             buttons: Vec::new(),
             preview: None,
             hub: Vec::new(),
             settings,
+            colors,
             relocate: false,
             ui_scale,
         }
@@ -461,7 +464,7 @@ impl MacroOverlay {
             if busy {
                 busy_shown += 1;
             }
-            let mut spec = spec_from_resolved(btn, busy, ppp);
+            let mut spec = spec_from_resolved(btn, busy, ppp, &snapshot.colors);
             if snapshot.relocate {
                 spec.visibility_gated = false;
             }
@@ -474,7 +477,7 @@ impl MacroOverlay {
             if busy {
                 busy_shown += 1;
             }
-            let mut spec = spec_from_resolved(btn, busy, ppp);
+            let mut spec = spec_from_resolved(btn, busy, ppp, &snapshot.colors);
             spec.visibility_gated = false;
             specs.push(spec);
             shown += 1;
@@ -482,7 +485,7 @@ impl MacroOverlay {
 
         // Hub (+ radial satellites) are Sqyre chrome: no focus gate.
         for hb in snapshot.hub.iter().filter(|h| h.button.enabled) {
-            specs.push(spec_from_hub(hb, ppp));
+            specs.push(spec_from_hub(hb, ppp, &snapshot.colors));
             shown += 1;
         }
 
@@ -784,10 +787,16 @@ impl MacroOverlay {
             if preview_id.as_deref() == Some(spec_id(btn).as_str()) {
                 continue;
             }
-            specs.push(android_spec(btn, ppp, snapshot.relocate, false));
+            specs.push(android_spec(
+                btn,
+                ppp,
+                &snapshot.colors,
+                snapshot.relocate,
+                false,
+            ));
         }
         if let Some(btn) = snapshot.preview.as_deref() {
-            specs.push(android_spec(btn, ppp, true, true));
+            specs.push(android_spec(btn, ppp, &snapshot.colors, true, true));
         }
         for hb in snapshot.hub.iter().filter(|h| h.button.enabled) {
             specs.push(crate::button_visibility::AndroidButtonSpec {
@@ -801,13 +810,15 @@ impl MacroOverlay {
                     hb.button.x.round() as i32,
                     hb.button.y.round() as i32,
                     ppp,
+                    snapshot.colors.hub_button,
                 ),
                 focus_gated: false,
                 visibility_gated: false,
                 editor_pinned: false,
             });
         }
-        let controls = RunControls::wanted(&snapshot.settings, ppp);
+        let controls =
+            RunControls::wanted(&snapshot.settings, snapshot.colors.overlay_buttons, ppp);
         if specs.is_empty() && controls.is_none() {
             if let Some(host) = self.android_host.take() {
                 host.shutdown();
@@ -961,6 +972,7 @@ fn spec_id(btn: &ResolvedButton) -> String {
 fn android_spec(
     btn: &ResolvedButton,
     ppp: f32,
+    colors: &Parts,
     ungate: bool,
     editor_pinned: bool,
 ) -> crate::button_visibility::AndroidButtonSpec {
@@ -974,7 +986,7 @@ fn android_spec(
         program: btn.program.as_str().to_string(),
         process_path,
         window_title,
-        face: button_face(&btn.button, btn.x, btn.y, ppp),
+        face: button_face(&btn.button, btn.x, btn.y, ppp, colors.overlay_buttons),
         focus_gated: !ungate && button_is_focus_gated(btn.program.as_str()),
         visibility_gated: !ungate && btn.button.show_when_found.is_some(),
         editor_pinned,
@@ -1018,13 +1030,19 @@ fn gate_watch(btn: &ResolvedButton) -> Option<GateWatch> {
 }
 
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
-fn spec_from_resolved(btn: &ResolvedButton, busy: bool, ppp: f32) -> OverlayButtonSpec {
+fn spec_from_resolved(
+    btn: &ResolvedButton,
+    busy: bool,
+    ppp: f32,
+    colors: &Parts,
+) -> OverlayButtonSpec {
     OverlayButtonSpec {
         id: spec_id(btn),
         macro_name: btn.name.as_str().to_string(),
-        face: button_face(&btn.button, btn.x, btn.y, ppp),
+        face: button_face(&btn.button, btn.x, btn.y, ppp, colors.overlay_buttons),
         tip: btn.name.as_str().trim().to_string(),
         ui_scale: ppp,
+        accent: colors.overlay_buttons,
         busy,
         visibility_gated: btn.button.show_when_found.is_some(),
         input_enabled: true,
@@ -1034,7 +1052,7 @@ fn spec_from_resolved(btn: &ResolvedButton, busy: bool, ppp: f32) -> OverlayButt
 #[cfg(any(target_os = "linux", target_os = "windows", test))]
 /// The host arms satellites itself, once the fan is fully open
 /// ([`crate::host_common::prepare_hub_satellite_spec`]).
-fn spec_from_hub(hb: &crate::hub_layout::HubButton, ppp: f32) -> OverlayButtonSpec {
+fn spec_from_hub(hb: &crate::hub_layout::HubButton, ppp: f32, colors: &Parts) -> OverlayButtonSpec {
     OverlayButtonSpec {
         id: hb.id.clone(),
         macro_name: hb.macro_name.clone(),
@@ -1043,9 +1061,11 @@ fn spec_from_hub(hb: &crate::hub_layout::HubButton, ppp: f32) -> OverlayButtonSp
             hb.button.x.round() as i32,
             hb.button.y.round() as i32,
             ppp,
+            colors.hub_button,
         ),
         tip: hub_tip(&hb.id),
         ui_scale: ppp,
+        accent: colors.overlay_buttons,
         busy: false,
         visibility_gated: false,
         input_enabled: true,
@@ -1066,19 +1086,41 @@ fn hub_tip(id: &str) -> String {
     }
 }
 
-/// Painted face for one stored button at resolved desktop position.
-pub(crate) fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> crate::ButtonFace {
+/// The side of `button` in physical pixels, at `ppp` of them to a point.
+fn face_side(button: &OverlayButton, ppp: f32) -> u32 {
+    let points = Bounded::BUTTON_SIZE.clamp(button.size) as f32;
+    (points * ppp.max(0.01)).round().max(1.0) as u32
+}
+
+/// Painted face for one stored button at resolved desktop position. Its
+/// border and hovered icon are in `accent` where it has no colour of its
+/// own, and the shield is always.
+pub(crate) fn button_face(
+    button: &OverlayButton,
+    x: i32,
+    y: i32,
+    ppp: f32,
+    accent: Color,
+) -> crate::ButtonFace {
     let ppp = ppp.max(0.01);
-    let size_pt = Bounded::BUTTON_SIZE.clamp(button.size) as f32;
-    let phys = (size_pt * ppp).round().max(1.0);
-    let brand = button.icon.trim() == crate::HUB_ICON_ID;
+    let side = face_side(button, ppp);
+    let brand = is_shield(button);
+    let (icon, icon_hover) = if brand {
+        let shield = accent.with_alpha(button.icon_alpha).to_rgba();
+        (shield, shield)
+    } else {
+        (
+            rgba(button.icon_color, button.icon_alpha, BRAND_CREAM),
+            rgba(button.icon_hover_color, button.icon_alpha, accent),
+        )
+    };
     crate::ButtonFace {
         x,
         y,
-        w: phys as u32,
-        h: phys as u32,
+        w: side,
+        h: side,
         bg: rgba(button.bg_color, button.bg_alpha, Color::rgb(0, 0, 0)),
-        border: rgba(button.border_color, button.border_alpha, BRAND_GOLD),
+        border: rgba(button.border_color, button.border_alpha, accent),
         // Round to whole physical pixels so high-DPI borders stay a single
         // crisp ring instead of a soft double fringe from fractional coverage.
         border_width: {
@@ -1095,24 +1137,34 @@ pub(crate) fn button_face(button: &OverlayButton, x: i32, y: i32, ppp: f32) -> c
         } else {
             resolve_icon_glyph(&button.icon)
         },
-        icon: rgba(button.icon_color, button.icon_alpha, BRAND_CREAM),
-        icon_hover: rgba(button.icon_hover_color, button.icon_alpha, BRAND_GOLD),
+        icon,
+        icon_hover,
         brand,
     }
+}
+
+/// Whether `button` shows the Sqyre shield: the hub does.
+fn is_shield(button: &OverlayButton) -> bool {
+    button.icon.trim() == crate::HUB_ICON_ID
 }
 
 /// Where `button` is drawn when its corner is at `(x, y)`, all in physical
 /// pixels, at `ppp` of them to a point.
 pub fn button_rect(button: &OverlayButton, (x, y): (i32, i32), ppp: f32) -> DesktopRect {
-    let face = button_face(button, x, y, ppp);
-    DesktopRect::new(face.x, face.y, face.w as i32, face.h as i32)
+    let side = face_side(button, ppp) as i32;
+    DesktopRect::new(x, y, side, side)
 }
 
 /// `button`'s face as the overlay paints it, shrunk to `side` pixels
 /// square: its list row's icon (`lists.md`).
-pub fn button_icon(button: &OverlayButton, side: u32) -> sqyre_ports::RgbaIcon {
+pub fn button_icon(button: &OverlayButton, side: u32, colors: &Parts) -> sqyre_ports::RgbaIcon {
     let size = Bounded::BUTTON_SIZE.clamp(button.size) as f32;
-    let face = button_face(button, 0, 0, side.max(1) as f32 / size);
+    let accent = if is_shield(button) {
+        colors.hub_button
+    } else {
+        colors.overlay_buttons
+    };
+    let face = button_face(button, 0, 0, side.max(1) as f32 / size, accent);
     let paint = crate::raster::ButtonPaint::from_face(&face, false, false, 0.0);
     sqyre_ports::RgbaIcon {
         width: paint.face.w,
@@ -1235,12 +1287,59 @@ mod tests {
         }
     }
 
+    fn brand() -> Parts {
+        sqyre_theme::Palette::brand().parts
+    }
+
+    /// The hub and its satellites take its colour, a button with none of its
+    /// own the buttons' one, and one with its own keeps it
+    /// (overlay-buttons.md).
+    #[test]
+    fn faces_take_the_themes_colours_and_keep_their_own() {
+        let [hub, buttons] = [Color::rgb(40, 90, 230), Color::rgb(30, 200, 90)];
+        let colors = Parts {
+            hub_button: hub,
+            overlay_buttons: buttons,
+            ..brand()
+        };
+        let monitor = DesktopRect::new(0, 0, 1920, 1080);
+        let scale = crate::hub_layout::HubScale {
+            place: 1.0,
+            size: 1.0,
+        };
+        let stored = sqyre_persist::settings::default_quick_access_hub_button();
+        let faces = crate::hub_overlay_buttons(&stored, monitor, 1.0, scale, false);
+        let [face, satellite, ..] = faces.as_slice() else {
+            panic!("the hub and its satellites");
+        };
+        let of = |hb| spec_from_hub(hb, 1.0, &colors);
+        assert_eq!(of(face).face.icon, hub.with_alpha(220).to_rgba());
+        assert_eq!(of(satellite).face.border, hub.with_alpha(220).to_rgba());
+        assert_eq!(of(face).accent, buttons, "its tip, as every button's");
+
+        let plain = OverlayButton::default();
+        let own = OverlayButton {
+            border_color: Some(Rgb::new(1, 2, 3)),
+            ..OverlayButton::default()
+        };
+        let border = |button| {
+            let [r, g, b, _] = button_face(button, 0, 0, 1.0, buttons).border;
+            [r, g, b]
+        };
+        assert_eq!(border(&plain), [30, 200, 90]);
+        assert_eq!(border(&own), [1, 2, 3]);
+
+        let drawn = |colors: &Parts| button_icon(&stored, 26, colors).rgba;
+        assert_ne!(drawn(&colors), drawn(&brand()), "the hub's row");
+    }
+
     fn snapshot(buttons: Vec<ResolvedButton>) -> OverlaySnapshot {
         OverlaySnapshot {
             buttons,
             preview: None,
             hub: Vec::new(),
             settings: OverlaySettings::default(),
+            colors: brand(),
             relocate: false,
             ui_scale: 1.0,
         }
@@ -1258,7 +1357,7 @@ mod tests {
         let general = || vec![resolved("General", "Farm")];
         let mut hides_over_sqyre = over_sqyre(general(), false);
         hides_over_sqyre.settings.buttons_over_sqyre = false;
-        let mut hub_only = OverlaySnapshot::empty(OverlaySettings::default(), 1.0);
+        let mut hub_only = OverlaySnapshot::empty(OverlaySettings::default(), brand(), 1.0);
         let hub = OverlayButton {
             enabled: true,
             ..OverlayButton::default()
@@ -1439,7 +1538,11 @@ mod tests {
             1,
             "the button shows"
         );
-        overlay.sync(&OverlaySnapshot::empty(OverlaySettings::default(), 1.0));
+        overlay.sync(&OverlaySnapshot::empty(
+            OverlaySettings::default(),
+            brand(),
+            1.0,
+        ));
         assert_eq!(
             overlay.last_specs.as_ref().expect("specs").len(),
             0,
@@ -1512,7 +1615,7 @@ mod tests {
     fn face_reads_stored_values() {
         let mut btn = resolved("General", "Farm");
         btn.button.size = 40.0;
-        let face = button_face(&btn.button, 5, 6, 2.0);
+        let face = button_face(&btn.button, 5, 6, 2.0, sqyre_theme::BRAND_GOLD);
         assert_eq!((face.x, face.y, face.w), (5, 6, 80));
         assert_eq!(face.border, [0xdc, 0x9d, 0x2e, 255], "seeded gold border");
         assert_eq!(face.icon, [0xf5, 0xe6, 0xc0, 255], "seeded cream icon");
@@ -1527,7 +1630,7 @@ mod tests {
             size: 52.0,
             ..OverlayButton::default()
         };
-        let icon = button_icon(&button, 26);
+        let icon = button_icon(&button, 26, &brand());
         assert_eq!((icon.width, icon.height), (26, 26));
         assert_eq!(icon.rgba.len(), 26 * 26 * 4);
         let pixel = |x: usize, y: usize| &icon.rgba[(y * 26 + x) * 4..][..4];

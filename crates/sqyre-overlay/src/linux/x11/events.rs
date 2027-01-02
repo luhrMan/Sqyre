@@ -39,8 +39,11 @@ pub(super) fn drain_x_events(state: &mut HostState) -> bool {
                 continue;
             }
             if state.tip.as_ref().is_some_and(|t| t.win == win && t.mapped) {
-                if let Some(tip) = state.tip.as_ref() {
-                    let (tw, th, rgba) = raster::rasterize_tip(&tip.text, tip.ui_scale);
+                let tip = state.tip.as_ref();
+                let of = tip.and_then(|tip| Some((tip, state.core.buttons.get(&tip.for_id)?)));
+                if let Some((tip, button)) = of {
+                    let (tw, th, rgba) =
+                        raster::rasterize_tip(&tip.text, tip.ui_scale, button.spec.accent);
                     if tw > 0 && th > 0 && !rgba.is_empty() {
                         paint::blit_rgba(state, tip.win, tw, th, &rgba, false);
                     }

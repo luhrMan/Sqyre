@@ -58,13 +58,13 @@ use x11::xlib::{
     Below, ButtonPress, ButtonPressMask, ButtonRelease, ButtonReleaseMask, CWSibling, CWStackMode,
     CurrentTime, Display, EnterNotify, EnterWindowMask, Expose, ExposureMask, False, GrabModeAsync,
     LSBFirst, LeaveNotify, LeaveWindowMask, MotionNotify, PointerMotionMask, StructureNotifyMask,
-    Success, Window, XAllocColor, XColor, XConfigureWindow, XConnectionNumber, XCreateFontCursor,
-    XCreateGC, XCreateImage, XDefaultColormap, XDefaultDepth, XDefaultRootWindow, XDefaultScreen,
-    XDefaultVisual, XDefineCursor, XDestroyImage, XDestroyWindow, XDisplayHeight, XDisplayWidth,
-    XEvent, XFlush, XFree, XFreeColormap, XFreeCursor, XFreeGC, XGetWindowProperty, XGrabPointer,
-    XInternAtom, XMapRaised, XMapWindow, XMoveResizeWindow, XNextEvent, XPending, XPutImage,
-    XRectangle, XSelectInput, XStoreName, XSync, XUndefineCursor, XUngrabPointer, XUnmapWindow,
-    XWindowChanges, ZPixmap, XA_WINDOW,
+    Success, Window, XConfigureWindow, XConnectionNumber, XCreateFontCursor, XCreateGC,
+    XCreateImage, XDefaultDepth, XDefaultRootWindow, XDefaultScreen, XDefaultVisual, XDefineCursor,
+    XDestroyImage, XDestroyWindow, XDisplayHeight, XDisplayWidth, XEvent, XFlush, XFree,
+    XFreeColormap, XFreeCursor, XFreeGC, XGetWindowProperty, XGrabPointer, XInternAtom, XMapRaised,
+    XMapWindow, XMoveResizeWindow, XNextEvent, XPending, XPutImage, XRectangle, XSelectInput,
+    XStoreName, XSync, XUndefineCursor, XUngrabPointer, XUnmapWindow, XWindowChanges, ZPixmap,
+    XA_WINDOW,
 };
 
 mod events;
@@ -919,24 +919,13 @@ fn destroy_all(state: &mut HostState) {
     }
 }
 
-fn alloc_color(state: &HostState, rgb: [u8; 3]) -> c_ulong {
-    // SAFETY: HostState display invariant.
+fn alloc_color(state: &HostState, [r, g, b]: [u8; 3]) -> c_ulong {
+    let color = sqyre_domain::Rgb::new(r, g, b);
+    // SAFETY: HostState display invariant; the screen's default visual is live.
     unsafe {
-        let cmap = XDefaultColormap(state.display.as_ptr(), state.screen);
-        let mut color = XColor {
-            pixel: 0,
-            red: (rgb[0] as u16) << 8,
-            green: (rgb[1] as u16) << 8,
-            blue: (rgb[2] as u16) << 8,
-            flags: 0,
-            pad: 0,
-        };
-        if XAllocColor(state.display.as_ptr(), cmap, &mut color) != 0 {
-            color.pixel
-        } else {
-            // Fallback: pack assuming 24-bit TrueColor common on XWayland.
-            ((rgb[0] as c_ulong) << 16) | ((rgb[1] as c_ulong) << 8) | (rgb[2] as c_ulong)
-        }
+        let display = state.display.as_ptr();
+        let visual = XDefaultVisual(display, state.screen);
+        crate::host::alloc_pixel(display, state.screen, visual, color)
     }
 }
 

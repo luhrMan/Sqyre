@@ -8,8 +8,10 @@
 use crate::context_menu::{
     action_from_context_pick, context_menu_row_names, OverlayButtonContextAction,
 };
+use crate::host_common::OverlayButtonSpec;
 use crate::raster::{rasterize_menu, MenuRow};
 use sqyre_ports::DesktopRect;
+use sqyre_theme::Color;
 
 /// What the host should do after feeding the menu an input.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +35,8 @@ pub struct PopupMenu {
     pub h: u32,
     pub hover: Option<usize>,
     pub pressed: Option<usize>,
+    /// What its borders are drawn in.
+    accent: Color,
     /// Previous left sample for outside-press dismiss. Starts held so the
     /// press that opened the menu is not an outside press.
     last_btn1: bool,
@@ -40,25 +44,28 @@ pub struct PopupMenu {
 }
 
 impl PopupMenu {
-    /// Rasterize the panel and place it near `(anchor_x, anchor_y)` on that
+    /// Rasterize `button`'s panel, titled by its tip, and place it near `(anchor_x, anchor_y)` on that
     /// monitor. Returns the menu and its first frame (RGBA), or `None` when
     /// there is nothing to paint.
     pub fn open(
-        button_id: String,
-        title: String,
-        anchor_x: i32,
-        anchor_y: i32,
+        button: &OverlayButtonSpec,
+        (anchor_x, anchor_y): (i32, i32),
         monitors: &[DesktopRect],
     ) -> Option<(Self, Vec<u8>)> {
+        let title = match button.tip.trim() {
+            "" => button.id.clone(),
+            tip => tip.to_string(),
+        };
+        let accent = button.accent;
         let names = context_menu_row_names();
-        let (w, h, rgba, rows) = rasterize_menu(&title, &names, None, None);
+        let (w, h, rgba, rows) = rasterize_menu(&title, &names, None, None, accent);
         if w == 0 || h == 0 || rgba.is_empty() || rows.is_empty() {
             return None;
         }
         let (x, y) =
             crate::os_popup::place_cursor_popup(anchor_x, anchor_y, w as i32, h as i32, monitors);
         let menu = Self {
-            button_id,
+            button_id: button.id.clone(),
             title,
             names,
             rows,
@@ -68,6 +75,7 @@ impl PopupMenu {
             h,
             hover: None,
             pressed: None,
+            accent,
             last_btn1: true,
             last_escape: false,
         };
@@ -76,7 +84,13 @@ impl PopupMenu {
 
     /// Re-rasterize with the current hover / pressed rows.
     pub fn paint(&mut self) -> Option<Vec<u8>> {
-        let (w, h, rgba, rows) = rasterize_menu(&self.title, &self.names, self.hover, self.pressed);
+        let (w, h, rgba, rows) = rasterize_menu(
+            &self.title,
+            &self.names,
+            self.hover,
+            self.pressed,
+            self.accent,
+        );
         if w == 0 || h == 0 || rgba.is_empty() {
             return None;
         }
@@ -163,9 +177,36 @@ mod tests {
     use super::*;
 
     fn menu() -> PopupMenu {
-        PopupMenu::open("b".into(), "Title".into(), 100, 100, &[])
-            .expect("menu")
-            .0
+        let button = OverlayButtonSpec {
+            id: "b".into(),
+            tip: "Title".into(),
+            ..crate::host_common::tests::spec()
+        };
+        PopupMenu::open(&button, (100, 100), &[]).expect("menu").0
+    }
+
+    /// The menu is titled by the button's tip, or its id when it has none,
+    /// and stays in the button's colour when painted again.
+    #[test]
+    fn a_menu_takes_its_title_and_colour_from_its_button() {
+        assert_eq!(menu().title, "Title");
+        let painted = |accent| {
+            let button = OverlayButtonSpec {
+                id: "b".into(),
+                tip: " ".into(),
+                accent,
+                ..crate::host_common::tests::spec()
+            };
+            let (mut menu, first) = PopupMenu::open(&button, (100, 100), &[]).expect("menu");
+            assert_eq!(menu.title, "b");
+            assert_eq!(menu.paint().as_ref(), Some(&first), "nothing changed");
+            menu.pressed = Some(0);
+            menu.paint().expect("a frame")
+        };
+        let blue = Color::rgb(40, 90, 230);
+        let has_blue = |frame: &[u8]| frame.as_chunks::<4>().0.contains(&blue.to_rgba());
+        assert!(has_blue(&painted(blue)));
+        assert!(!has_blue(&painted(sqyre_theme::BRAND_GOLD)));
     }
 
     fn centre(m: &PopupMenu, row: usize) -> (i32, i32) {

@@ -29,7 +29,8 @@ A preference the user changes is saved once it settles and comes back next time,
 - UI scale multiplies the whole interface, the main window and the on-screen buttons alike. Ctrl/Cmd with + (or =) and - change it by a tenth and with 0 set it back to 1, everywhere but while keys are being recorded.
 - The font setting puts all text in the monospace font. An action colour that is empty, or is not a colour, is the built-in one.
 - Line wrapping is on at first: text boxes of several lines break a line that does not fit. With it off they scroll sideways ([layout.md](layout.md)).
-- With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
+- The accent colours the whole app: the window border, section titles, lines, what is selected or under the pointer, the toolbar's shield, the window and tray icons, the Quick Access Hub, overlay buttons with no colour of their own with their menus and tips, and the marks on the desktop. Each of these can have a colour of its own in Settings; one that is empty, or is not a colour, follows the accent. Status colours and action colours do not follow it.
+- With the window border on, as it is at first, a thin rounded line in its colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
 - Open panels on hover, on at first, opens the closed right panel when the pointer rests on its strip for half a second; off, only a click opens it ([layout.md](layout.md)).
 
@@ -92,13 +93,16 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_click_on_empty_space_unselects_the_action_type`
 - the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
-- the one where the new-button size is 40 and the accent #102030 → a new button has both; with the settings untouched it is the usual one  
+- the one where the new-button size is 40 and the icon colour #102030 → a new button has both, and no border colour of its own; with the settings untouched it is the usual one  
   `Test: crates/sqyre-persist/src/settings/overlay.rs::a_new_button_takes_the_settings_and_untouched_ones_change_nothing`
 - the one where Ctrl+= is pressed twice, Ctrl+0, then Ctrl+- nine times → 1.1, 1.2, 1, and no lower than 0.5  
   `Test: crates/sqyre-app/src/settings/tests.rs::zoom_shortcuts_edit_the_ui_scale`
 - the one where the wait colour is #102030, the detection colour nonsense, the font monospace, line wrapping and the title bar off and the scale 99 → each shows, the detection colour is the built-in one and the scale is 2.5  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`  
   `Test: crates/sqyre-ui/src/shell.rs::zoom_font_and_title_bar_follow_the_look`
+- the one where the accent is #285ae6, and then each themed part in turn #102030, then "nonsense" → every part is the accent but the one with its own colour, and with "nonsense" that one is too  
+  `Test: crates/sqyre-app/src/settings/tests.rs::every_part_follows_the_accent_unless_it_has_its_own_colour`  
+  `Test: crates/sqyre-theme/src/palette.rs::a_parts_own_colour_reaches_what_it_draws`
 - the one where the window border is on, then turned off → one rounded line runs around the window, then none  
   `Test: crates/sqyre-ui/src/window_frame.rs::the_window_border_is_a_rounded_line_at_the_edge_while_it_is_on`  
   `Test: crates/sqyre-app/src/settings/tests.rs::the_look_follows_the_appearance_settings`

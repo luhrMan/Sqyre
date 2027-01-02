@@ -7,7 +7,8 @@
 
 use crate::error::CaptureError;
 use crate::linux::session::LinuxSessionInfo;
-use crate::marks::{premultiplied_stroke, STROKE_B, STROKE_G, STROKE_R};
+use crate::marks::premultiplied;
+use sqyre_domain::Rgb;
 use std::os::raw::{c_int, c_long, c_uint, c_ulong};
 use x11::xlib::{
     AllocNone, CWBackPixel, CWBackingStore, CWBorderPixel, CWColormap, CWEventMask,
@@ -172,30 +173,31 @@ impl OverlayWindow {
     }
 }
 
-/// The stroke color as a pixel of `visual`: allocated in the default colormap,
+/// `color` as a pixel of `visual`: allocated in the default colormap,
 /// else packed from the visual's masks.
 ///
 /// # Safety
 /// `display` is live, `screen` valid on it, and `visual` null or a live `Visual`.
-pub(crate) unsafe fn alloc_stroke_pixel(
+pub unsafe fn alloc_pixel(
     display: *mut Display,
     screen: c_int,
     visual: *mut x11::xlib::Visual,
+    color: Rgb,
 ) -> c_ulong {
     // SAFETY: caller guarantees live `display`, valid `screen`, and `visual` null or
-    // a live `Visual` (null-checked before deref); `color` outlives `XAllocColor`.
+    // a live `Visual` (null-checked before deref); `cell` outlives `XAllocColor`.
     unsafe {
-        let mut color = XColor {
+        let mut cell = XColor {
             pixel: 0,
-            red: u16::from(STROKE_R) << 8,
-            green: u16::from(STROKE_G) << 8,
-            blue: u16::from(STROKE_B) << 8,
+            red: u16::from(color.r) << 8,
+            green: u16::from(color.g) << 8,
+            blue: u16::from(color.b) << 8,
             flags: 0,
             pad: 0,
         };
         let cmap = XDefaultColormap(display, screen);
-        if XAllocColor(display, cmap, &mut color) != 0 {
-            return color.pixel;
+        if XAllocColor(display, cmap, &mut cell) != 0 {
+            return cell.pixel;
         }
         let (rm, gm, bm) = if visual.is_null() {
             (0x00FF_0000, 0x0000_FF00, 0x0000_00FF)
@@ -206,7 +208,7 @@ pub(crate) unsafe fn alloc_stroke_pixel(
                 (*visual).blue_mask,
             )
         };
-        u64::from(pack_pixel(STROKE_R, STROKE_G, STROKE_B, rm, gm, bm))
+        u64::from(pack_pixel(color.r, color.g, color.b, rm, gm, bm))
     }
 }
 
@@ -236,11 +238,11 @@ pub unsafe fn blending_visual(display: *mut Display) -> Option<XVisualInfo> {
     }
 }
 
-/// The stroke color at `alpha` as a premultiplied pixel of a 32-bit `visual`.
+/// `color` at `alpha` as a premultiplied pixel of a 32-bit `visual`.
 ///
 /// # Safety
 /// `visual` is null or a live `Visual`.
-pub(crate) unsafe fn argb_stroke_pixel(visual: *mut Visual, alpha: u8) -> c_ulong {
+pub(crate) unsafe fn argb_pixel(visual: *mut Visual, color: Rgb, alpha: u8) -> c_ulong {
     let (rm, gm, bm) = if visual.is_null() {
         (0x00FF_0000, 0x0000_FF00, 0x0000_00FF)
     } else {
@@ -253,7 +255,7 @@ pub(crate) unsafe fn argb_stroke_pixel(visual: *mut Visual, alpha: u8) -> c_ulon
             )
         }
     };
-    let [r, g, b] = premultiplied_stroke(alpha);
+    let [r, g, b] = premultiplied(color, alpha);
     // Common 32-bit TrueColor: alpha in the remaining high bits.
     let alpha_mask = !(rm | gm | bm) & 0xFFFF_FFFF;
     u64::from(pack_pixel(r, g, b, rm, gm, bm) | place_channel(alpha, alpha_mask))
@@ -292,8 +294,9 @@ mod tests {
 
     #[test]
     fn an_argb_stroke_is_premultiplied() {
+        let color = Rgb::new(255, 200, 0);
         // SAFETY: a null visual is allowed.
-        let pixel = |alpha| unsafe { argb_stroke_pixel(std::ptr::null_mut(), alpha) };
+        let pixel = |alpha| unsafe { argb_pixel(std::ptr::null_mut(), color, alpha) };
         assert_eq!(pixel(255), 0xFFFF_C800);
         assert_eq!(pixel(90), 0x5A5A_4600);
     }

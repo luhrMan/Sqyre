@@ -3,16 +3,16 @@
 //! Used on GNOME/Wayland while Point / Color / SearchArea recording is armed so
 //! pointer events land on our window instead of an XWayland game.
 //!
-//! An ARGB (or low-opacity) window that blocks clicks and paints an opaque gold
+//! An ARGB (or low-opacity) window that blocks clicks and paints an opaque
 //! rubber-band itself: separate edge windows would sit above the cover and can
 //! steal ButtonRelease on XWayland.
 
 use crate::linux::x11::display::XDisplay;
 use crate::linux::x11::grab::apply_x_event;
-use crate::linux::x11::window::{alloc_stroke_pixel, argb_stroke_pixel, OverlayWindow};
+use crate::linux::x11::window::{alloc_pixel, argb_pixel, OverlayWindow};
 use crate::selection_grab::GrabPoll;
 use crate::CaptureError;
-use sqyre_domain::LogType;
+use sqyre_domain::{LogType, Rgb};
 use sqyre_ports::outline_geometry::{edge_placements, outline_should_clear};
 use sqyre_ports::DesktopRect;
 use std::ffi::CString;
@@ -40,7 +40,7 @@ pub struct SelectionCover {
     colormap: c_ulong,
     bounds: DesktopRect,
     last_pos: (i32, i32),
-    gold_pixel: c_ulong,
+    stroke_pixel: c_ulong,
     last_rect: Option<DesktopRect>,
     needs_paint: bool,
     cached_rects: Vec<DesktopRect>,
@@ -51,17 +51,18 @@ pub struct SelectionCover {
 unsafe impl Send for SelectionCover {}
 
 impl SelectionCover {
-    /// Map a click-blocking cover over the virtual desktop.
+    /// Map a click-blocking cover over the virtual desktop, whose rubber-band
+    /// is in `color`.
     ///
-    /// Prefers a 32-bit ARGB window so the gold rubber-band is opaque while the
+    /// Prefers a 32-bit ARGB window so the rubber-band is opaque while the
     /// rest stays transparent. Falls back to a low-opacity InputOutput cover.
-    pub fn open() -> Result<Self, CaptureError> {
+    pub fn open(color: Rgb) -> Result<Self, CaptureError> {
         sqyre_ports::diag::mark_site("snapshot:input_cover");
         let bounds = input_cover_bounds()?;
         let display = XDisplay::open()?;
         // SAFETY: `display` is live; failure paths free what they created and
         // dropping `display` closes it.
-        unsafe { map_input_overlay(display, bounds) }
+        unsafe { map_input_overlay(display, bounds, color) }
     }
 
     /// Xinerama outputs cached when the cover opened.
@@ -73,7 +74,7 @@ impl SelectionCover {
         }
     }
 
-    /// Paint or clear the gold rubber-band in window-local coordinates.
+    /// Paint or clear the rubber-band in window-local coordinates.
     pub fn set_rect(&mut self, left: i32, top: i32, right: i32, bottom: i32) {
         let rect = DesktopRect::from_corners(left, top, right, bottom);
         if outline_should_clear(rect) {
@@ -116,7 +117,7 @@ impl SelectionCover {
                 }
             }
         }
-        // Expose: refill from the background (cheap) then redraw gold.
+        // Expose: refill from the background (cheap) then redraw the edges.
         if self.needs_paint {
             self.repaint_from_background();
             self.needs_paint = false;
@@ -126,21 +127,21 @@ impl SelectionCover {
         out
     }
 
-    /// Fills `rect`'s edges with gold.
+    /// Fills `rect`'s edges.
     ///
     /// # Safety
     /// The display, window and GC are live.
-    unsafe fn fill_gold_edges(&self, rect: DesktopRect) {
+    unsafe fn fill_edges(&self, rect: DesktopRect) {
         // SAFETY: the caller's contract.
         unsafe {
-            XSetForeground(self.display.as_ptr(), self.gc, self.gold_pixel);
+            XSetForeground(self.display.as_ptr(), self.gc, self.stroke_pixel);
             for (x, y, ew, eh) in window_local_edges(self.bounds, rect) {
                 XFillRectangle(self.display.as_ptr(), self.window, self.gc, x, y, ew, eh);
             }
         }
     }
 
-    /// Redraw via `XClearWindow` (translucent black) + gold edges.
+    /// Redraw via `XClearWindow` (translucent black) + edges.
     fn repaint_from_background(&mut self) {
         if self.window == 0 || self.gc.is_null() {
             return;
@@ -149,14 +150,14 @@ impl SelectionCover {
         unsafe {
             XClearWindow(self.display.as_ptr(), self.window);
             if let Some(rect) = self.last_rect {
-                self.fill_gold_edges(rect);
+                self.fill_edges(rect);
             }
             XFlush(self.display.as_ptr());
         }
     }
 
     /// Clear the prior edges back to the see-through background, then draw
-    /// `rect`'s gold ones.
+    /// `rect`'s.
     fn paint(&mut self, rect: Option<DesktopRect>) {
         if self.window == 0 || self.gc.is_null() {
             return;
@@ -170,7 +171,7 @@ impl SelectionCover {
                 }
             }
             if let Some(rect) = rect {
-                self.fill_gold_edges(rect);
+                self.fill_edges(rect);
             }
             XFlush(self.display.as_ptr());
         }
@@ -245,6 +246,7 @@ const INPUT_COVER_OPACITY_FALLBACK: f32 = 0.02;
 unsafe fn map_input_overlay(
     x_display: XDisplay,
     bounds: DesktopRect,
+    color: Rgb,
 ) -> Result<SelectionCover, CaptureError> {
     let display = x_display.as_ptr();
     // SAFETY: `display` is live (owned by `x_display`); zeroed `vinfo` is valid
@@ -259,14 +261,14 @@ unsafe fn map_input_overlay(
 
         let events =
             ButtonPressMask | ButtonReleaseMask | PointerMotionMask | KeyPressMask | ExposureMask;
-        let (created, visual, depth, gold_pixel) = if argb {
+        let (created, visual, depth, stroke_pixel) = if argb {
             let created =
                 OverlayWindow::argb(bounds.x, bounds.y, width, height, vinfo.visual, vinfo.depth)
                     .backing_store()
                     .events(events)
                     .create(display, "ARGB selection cover")?;
-            let gold = argb_stroke_pixel(vinfo.visual, 255);
-            (created, vinfo.visual, vinfo.depth, gold)
+            let stroke = argb_pixel(vinfo.visual, color, 255);
+            (created, vinfo.visual, vinfo.depth, stroke)
         } else {
             let created = OverlayWindow::default_visual(bounds.x, bounds.y, width, height)
                 .background(0)
@@ -276,8 +278,8 @@ unsafe fn map_input_overlay(
                 .create(display, "selection cover")?;
             set_window_opacity(display, created.window, INPUT_COVER_OPACITY_FALLBACK);
             let visual = XDefaultVisual(display, screen);
-            let gold = alloc_stroke_pixel(display, screen, visual);
-            (created, visual, XDefaultDepth(display, screen), gold)
+            let stroke = alloc_pixel(display, screen, visual, color);
+            (created, visual, XDefaultDepth(display, screen), stroke)
         };
         let (window, colormap) = (created.window, created.colormap);
 
@@ -331,7 +333,7 @@ unsafe fn map_input_overlay(
         );
         sqyre_ports::diag::mark_site("snapshot:ready");
 
-        let _ = visual; // used above for gold / create
+        let _ = visual; // used above for the stroke / create
         Ok(SelectionCover {
             display: x_display,
             window,
@@ -340,7 +342,7 @@ unsafe fn map_input_overlay(
             colormap,
             bounds,
             last_pos: (bounds.x, bounds.y),
-            gold_pixel,
+            stroke_pixel,
             last_rect: None,
             needs_paint: false,
             cached_rects,

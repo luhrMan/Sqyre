@@ -1098,7 +1098,11 @@ fn an_overlay_buttons_row_leads_with_its_face() {
         .as_ref()
         .expect("Farm's row leads with its face");
     assert_eq!((face.width, face.height), (side as u32, side as u32));
-    let drawn = sqyre_overlay::button_icon(&sqyre_domain::OverlayButton::default(), side as u32);
+    let drawn = sqyre_overlay::button_icon(
+        &sqyre_domain::OverlayButton::default(),
+        side as u32,
+        &sqyre_theme::Palette::brand().parts,
+    );
     assert_eq!(*face, drawn, "as the overlay paints it");
     app.select(&DataTab::Masks.path());
     let rows = &app.data.lists.open.entities;

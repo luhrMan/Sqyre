@@ -177,7 +177,7 @@ pub struct SqyreApp {
     /// The system tray icon, when the platform installed one; its
     /// picks are drained in `frame` (`poll_tray`).
     tray: Option<std::rc::Rc<dyn Tray>>,
-    /// The accent the tray icon last took.
+    /// The colour the tray icon last took.
     tray_accent: Option<sqyre_theme::Color>,
     /// Whether the main window hides in the tray. The one copy: the
     /// tray's check mark mirrors it through `set_hidden`, and every
@@ -433,14 +433,14 @@ impl SqyreApp {
         }
     }
 
-    /// Keep the tray icon on the accent, including while the window is hidden.
+    /// Keep the tray icon in its colour, including while the window is hidden.
     fn sync_tray_icon(&mut self) {
         let Some(tray) = &self.tray else {
             return;
         };
-        let accent = settings::theme(&self.core.settings.value.ui)
-            .palette()
-            .accent;
+        let accent = settings::palette(&self.core.settings.value.ui)
+            .parts
+            .tray_icon;
         if self.tray_accent == Some(accent) {
             return;
         }

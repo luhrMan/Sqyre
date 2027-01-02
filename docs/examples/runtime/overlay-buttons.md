@@ -26,7 +26,7 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
 ### Hub fan
 
 - Satellites fan inward from a right-edge hub, stay on the monitor near corners, and do not overlap at high DPI. They are placed against the current hub position whatever order the specs arrive in.
-- Hub buttons are disks. A disabled hub sends nothing; relocate mode sends the raw face only.
+- Hub buttons are disks. The hub's shield and its satellites are in the accent colour, or the hub's own ([../ui/settings-preferences.md](../ui/settings-preferences.md)). A disabled hub sends nothing; relocate mode sends the raw face only.
 - The fan animates outward from the hub.
 
 ### Following the program in front
@@ -87,6 +87,8 @@ Floating overlay buttons: a click lands once, the Quick Access hub fans its sate
   `Test: crates/sqyre-overlay/src/popup_menu.rs::the_cancel_row_and_outside_presses_dismiss`
 - the one where the fan is open and the press lands on another program's window → the fan closes
   `Test: crates/sqyre-overlay/src/macro_overlay.rs::a_press_the_app_hook_sees_outside_the_open_fan_dismisses_it`
+- the one where the hub, the other buttons and one button each have a colour → the hub and its satellites take the hub's, a button with none the buttons', and the one with its own keeps it  
+  `Test: crates/sqyre-overlay/src/macro_overlay.rs::faces_take_the_themes_colours_and_keep_their_own`
 - the one where hub toggles arrive twice before the queue drains → they coalesce to one entry
   `Test: crates/sqyre-overlay/src/host_core.rs::two_hub_toggles_queue_one_entry`  
   `Test: crates/sqyre-overlay/src/host_press.rs::hub_click_coalesce_keeps_one`

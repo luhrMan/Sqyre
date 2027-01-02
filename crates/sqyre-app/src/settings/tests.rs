@@ -364,7 +364,7 @@ fn settings_search_hides_the_settings_it_does_not_find() {
         // Its title: all of it.
         ("sound", Sound, &[volume, finish], &[]),
         // A word of its help.
-        ("gold", Appearance, &[border], &[decorations, scale]),
+        ("thin", Appearance, &[border], &[decorations, scale]),
         // The title of a group: all of the group.
         ("window", Appearance, &[border, decorations], &[scale]),
         // A setting inside another, under Advanced.
@@ -507,6 +507,44 @@ fn the_look_follows_the_appearance_settings() {
     assert!(!theme(&app.core.settings.value.ui).window().border);
 }
 
+/// Every themed part is the accent until it has a colour of its own, which
+/// changes it alone (settings-preferences.md).
+#[test]
+fn every_part_follows_the_accent_unless_it_has_its_own_colour() {
+    use crate::settings::palette;
+    use sqyre_persist::PartColorPrefs;
+    use sqyre_theme::{Color, Parts};
+
+    type Setting = fn(&mut PartColorPrefs) -> &mut String;
+    type Part = fn(&mut Parts) -> &mut Color;
+    let parts: [(Setting, Part); 10] = [
+        (|own| &mut own.window_border, |to| &mut to.window_border),
+        (|own| &mut own.headers, |to| &mut to.headers),
+        (|own| &mut own.lines, |to| &mut to.lines),
+        (|own| &mut own.selection, |to| &mut to.selection),
+        (|own| &mut own.toolbar_shield, |to| &mut to.toolbar_shield),
+        (|own| &mut own.window_icon, |to| &mut to.window_icon),
+        (|own| &mut own.tray_icon, |to| &mut to.tray_icon),
+        (|own| &mut own.hub_button, |to| &mut to.hub_button),
+        (|own| &mut own.overlay_buttons, |to| &mut to.overlay_buttons),
+        (|own| &mut own.desktop_marks, |to| &mut to.desktop_marks),
+    ];
+    let mut ui = sqyre_persist::UiSettings::default();
+    assert_eq!(palette(&ui).parts, Parts::all(sqyre_theme::BRAND_GOLD));
+    ui.accent_color = "#285ae6".into();
+    let blue = Parts::all(Color::rgb(40, 90, 230));
+    assert_eq!(palette(&ui).parts, blue);
+    for (setting, part) in parts {
+        let mut ui = ui.clone();
+        *setting(&mut ui.part_colors) = "#102030".into();
+        let mut want = blue;
+        *part(&mut want) = Color::rgb(16, 32, 48);
+        assert_eq!(palette(&ui).parts, want);
+        *setting(&mut ui.part_colors) = "nonsense".into();
+        assert_eq!(palette(&ui).parts, blue);
+    }
+}
+
 /// Each colour in Settings has a picker, which writes it as `#rrggbb`.
 #[test]
 fn every_colour_setting_has_a_picker() {
@@ -560,8 +598,8 @@ fn every_colour_setting_has_a_picker() {
         }
     }
     assert_eq!(
-        found, 9,
-        "accent, six action colours and two for new buttons"
+        found, 18,
+        "accent, ten parts, six action colours and a new button's icon"
     );
 }
 

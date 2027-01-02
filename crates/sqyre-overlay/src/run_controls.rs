@@ -7,6 +7,7 @@ use crate::macro_overlay::button_face;
 use crate::ButtonFace;
 use sqyre_domain::OverlayButton;
 use sqyre_persist::settings::OverlaySettings;
+use sqyre_theme::Color;
 
 /// Points across: what a finger hits without looking.
 const SIZE: f64 = 44.0;
@@ -81,18 +82,21 @@ pub struct StopPlace {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RunControls {
     pub place: StopPlace,
+    /// What they are drawn in.
+    pub accent: Color,
     /// Physical pixels to a point.
     pub ui_scale: f32,
 }
 
 impl RunControls {
     /// The controls the settings ask for, if any.
-    pub fn wanted(settings: &OverlaySettings, ui_scale: f32) -> Option<Self> {
+    pub fn wanted(settings: &OverlaySettings, accent: Color, ui_scale: f32) -> Option<Self> {
         settings.stop_button_during_runs.then_some(Self {
             place: StopPlace {
                 x: settings.stop_button_x,
                 y: settings.stop_button_y,
             },
+            accent,
             ui_scale,
         })
     }
@@ -126,7 +130,7 @@ impl RunControls {
             bg_alpha: FILL,
             ..OverlayButton::default()
         };
-        let face = button_face(&button, 0, 0, self.ui_scale);
+        let face = button_face(&button, 0, 0, self.ui_scale, self.accent);
         let free = free_way(screen, (face.w, face.h));
         let x = along(self.place.x, free.0);
         let y = along(self.place.y, free.1);
@@ -159,7 +163,8 @@ mod tests {
     const SCREEN: (i32, i32) = (1080, 2400);
 
     fn controls() -> RunControls {
-        RunControls::wanted(&OverlaySettings::default(), 2.0).expect("on by default")
+        RunControls::wanted(&OverlaySettings::default(), sqyre_theme::BRAND_GOLD, 2.0)
+            .expect("on by default")
     }
 
     fn shown(run: RunState) -> Vec<RunControl> {
@@ -179,7 +184,10 @@ mod tests {
             stop_button_during_runs: false,
             ..OverlaySettings::default()
         };
-        assert_eq!(RunControls::wanted(&off, 2.0), None);
+        assert_eq!(
+            RunControls::wanted(&off, sqyre_theme::BRAND_GOLD, 2.0),
+            None
+        );
     }
 
     #[test]

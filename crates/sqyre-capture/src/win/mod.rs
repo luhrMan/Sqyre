@@ -69,6 +69,6 @@ fn backends_open_or_fail_without_panicking() {
     let _ = capture::OsCapturer::open();
     let _ = grab::SelectionGrab::open();
     for fill in [MarkFill::Solid, MarkFill::Wash] {
-        let _ = crate::OsMarkSurface::open(4, fill);
+        let _ = crate::OsMarkSurface::open(4, fill, sqyre_domain::Rgb::new(255, 200, 0));
     }
 }

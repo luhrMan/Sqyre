@@ -25,7 +25,11 @@ pub(crate) fn probe_outline_grab(
     caps.insert(
         Capability::OutlineOpen,
         opened("OUTLINE", || {
-            sqyre_capture::OsMarkSurface::open(4, MarkFill::Solid)
+            sqyre_capture::OsMarkSurface::open(
+                4,
+                MarkFill::Solid,
+                sqyre_domain::Rgb::new(255, 200, 0),
+            )
         }),
     );
     caps.insert(

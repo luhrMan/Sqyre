@@ -56,6 +56,7 @@ impl RunFeedback {
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     fn sync_marker(&mut self, core: &mut Core) {
+        let color = crate::settings::mark_color(&core.settings.value.ui);
         let runtime = &mut core.settings.value.runtime;
         let click_fx = &core.platform.shared.click_fx;
         // Without a desktop (a test's fakes) there is nothing to mark.
@@ -66,7 +67,7 @@ impl RunFeedback {
             return;
         }
         if self.marker.is_none() {
-            match sqyre_overlay::click_fx::ClickFxHost::start() {
+            match sqyre_overlay::click_fx::ClickFxHost::start(color) {
                 Ok(host) => {
                     click_fx.set_listener(Some(host.listener()));
                     self.marker = Some(host);
@@ -82,6 +83,7 @@ impl RunFeedback {
         }
         if let Some(host) = &self.marker {
             let bounds = sqyre_persist::settings::bounds::CLICK_FLASH_MS;
+            host.set_color(color);
             host.set_flash_ms(bounds.clamp(runtime.click_flash_ms));
         }
     }

@@ -24,6 +24,7 @@ use crate::android::ShellEvents;
 use crate::core::Core;
 use crate::placement::{area_rect, point_place, ui_scale, PlaceCtx};
 use crate::request::Request;
+use crate::settings::palette;
 use crate::view::data::DataTab;
 use crate::view::settings::SettingsSection;
 use crate::view::PageKind;
@@ -185,9 +186,12 @@ impl OverlaySync {
         }
         let bridges = &core.platform.bridges;
         if bridges.screen_click.is_armed() || bridges.recording.is_armed() {
-            let look = core.settings.value.overlay.clone();
+            let settings = &core.settings.value;
+            let colors = palette(&settings.ui).parts;
+            let overlay = settings.overlay.clone();
+            let scale = ui_scale(core) * density;
             self.buttons
-                .sync(&OverlaySnapshot::empty(look, ui_scale(core) * density));
+                .sync(&OverlaySnapshot::empty(overlay, colors, scale));
             self.hub_fan_expanded = false;
             self.buttons.set_hub_fan(false, true);
         } else if let Some(snapshot) = &self.snapshot {
@@ -214,6 +218,7 @@ impl OverlaySync {
             pinned_find: marks.find,
             recorded_points: &points,
             filled: &marks.picked,
+            color: crate::settings::mark_color(&core.settings.value.ui),
         });
         if let Some(left) = left {
             core.platform.jobs.wake_after(left);
@@ -435,6 +440,7 @@ fn build_snapshot(core: &Core, editing: &Editing<'_>, density: f32) -> OverlaySn
         preview,
         hub,
         settings: core.settings.value.overlay.clone(),
+        colors: palette(&core.settings.value.ui).parts,
         relocate,
         ui_scale: face_scale,
     }

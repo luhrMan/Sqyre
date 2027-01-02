@@ -7,6 +7,8 @@
 //! these types only draw rectangles and own the pointer grab.
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
+use sqyre_domain::Rgb;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::outline_geometry::MarkFill;
 use sqyre_ports::{CaptureError, DesktopRect};
 
@@ -83,7 +85,7 @@ impl SelectionGrab {
     }
 }
 
-/// A pool of gold, click-through, topmost rectangles (one surface per
+/// A pool of one-colour, click-through, topmost rectangles (one surface per
 /// session on capture), over its `OsMarkSurface`.
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub struct MarkPool {
@@ -93,8 +95,8 @@ pub struct MarkPool {
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 impl MarkPool {
     /// Open the session surface with `count` rectangles created up front.
-    pub fn open(count: usize, fill: MarkFill) -> Result<Self, CaptureError> {
-        sqyre_capture::OsMarkSurface::open(count, fill)
+    pub fn open(count: usize, fill: MarkFill, color: Rgb) -> Result<Self, CaptureError> {
+        sqyre_capture::OsMarkSurface::open(count, fill, color)
             .map(|inner| Self { inner })
             .map_err(|e| backend_error("open marks surface", e))
     }
@@ -158,9 +160,9 @@ impl std::error::Error for CoverOpenError {
 
 #[cfg(target_os = "linux")]
 impl InputCover {
-    /// Open the translucent input cover.
-    pub fn open_input_cover() -> Result<Self, CoverOpenError> {
-        sqyre_capture::SelectionCover::open()
+    /// Open the translucent input cover, with its rubber-band in `color`.
+    pub fn open_input_cover(color: Rgb) -> Result<Self, CoverOpenError> {
+        sqyre_capture::SelectionCover::open(color)
             .map(|inner| Self { inner })
             .map_err(|e| {
                 if e.is_retryable() {

@@ -16,12 +16,6 @@ use crate::hub_fan::hub_fan_ease;
 use sqyre_domain::{Bounded, CoordRef, OverlayButton, Rgb};
 use sqyre_ports::DesktopRect;
 
-use sqyre_theme::{BRAND_CREAM, BRAND_GOLD};
-
-/// Seeded satellite border colour (the theme's brand gold).
-const GOLD_RGB: Rgb = Rgb::new(BRAND_GOLD.r(), BRAND_GOLD.g(), BRAND_GOLD.b());
-/// Seeded satellite icon colour (the theme's brand cream).
-const CREAM_RGB: Rgb = Rgb::new(BRAND_CREAM.r(), BRAND_CREAM.g(), BRAND_CREAM.b());
 /// Seeded satellite border width in points.
 const SATELLITE_BORDER_WIDTH: f64 = 1.5;
 /// Button size assumed when a snap size is unusable.
@@ -332,12 +326,6 @@ fn hub_face(hub: &OverlayButton, x: f32, y: f32, size_pt: f32) -> HubButton {
     button.border_width = 0.0;
     button.border_alpha = 0;
     button.bg_alpha = 0;
-    if button.icon_color.is_none() {
-        button.icon_color = Some(CREAM_RGB);
-    }
-    if button.icon_hover_color.is_none() {
-        button.icon_hover_color = Some(GOLD_RGB);
-    }
     HubButton {
         id: crate::HUB_FACE_ID.into(),
         // The hub spec's click token is its internal id, as today's
@@ -362,13 +350,13 @@ fn satellite_face(action: &HubAction, x: f32, y: f32, size: f32, opacity: u8) ->
             size: f64::from(size),
             corner_radius: f64::from(hub_disk_radius(size)),
             border_width: SATELLITE_BORDER_WIDTH,
-            border_color: Some(GOLD_RGB),
+            border_color: None,
             border_alpha: opacity,
             bg_color: Some(Rgb::new(0, 0, 0)),
             bg_alpha: opacity.saturating_mul(200) / 255,
-            icon_color: Some(CREAM_RGB),
+            icon_color: None,
             icon_alpha: opacity,
-            icon_hover_color: Some(GOLD_RGB),
+            icon_hover_color: None,
             show_when_found: None,
         },
     }

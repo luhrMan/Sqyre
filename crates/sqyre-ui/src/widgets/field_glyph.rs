@@ -5,7 +5,7 @@ use egui_phosphor::regular;
 /// form section never do.
 pub(crate) fn field_glyph(label: &str) -> &'static str {
     match label {
-        "Accent color" | "Background color" | "Default accent color" => regular::PAINT_BUCKET,
+        "Accent color" | "Background color" => regular::PAINT_BUCKET,
         "Add else" => regular::PLUS_CIRCLE,
         "App" | "Process" => regular::CPU,
         "Append" => regular::PLUS_SQUARE,
@@ -45,7 +45,7 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
             regular::TIMER
         }
         "Close match distance" => regular::APPROXIMATE_EQUALS,
-        "Close to tray" | "System tray" => regular::TRAY,
+        "Close to tray" | "System tray" | "Tray icon" => regular::TRAY,
         "Color tolerance" => regular::PLUS_MINUS,
         "Cols" | "In col" | "Output col" => regular::COLUMNS,
         "Compact program headers" => regular::ARROWS_IN_LINE_VERTICAL,
@@ -78,12 +78,14 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Exit" => regular::SIGN_OUT,
         "Grayscale" => regular::CIRCLE_HALF_TILT,
         "Grouping" => regular::TABLE,
+        "Headers" => regular::TEXT_H,
         "Height" | "Output Y" | "Vertical" | "Y" => regular::ARROWS_VERTICAL,
         "Hide app during recording" => regular::EYE_SLASH,
         "Highlight active action" => regular::HIGHLIGHTER,
         "Hold repeat" | "Loop limit" | "Max iterations" => regular::REPEAT,
         "Horizontal" | "Output X" | "Width" | "X" => regular::ARROWS_HORIZONTAL,
         "Hotkey tags while focused" | "Tags" => regular::TAG,
+        "Hub button" => regular::CIRCLES_THREE,
         "Icon" => regular::IMAGE,
         "Icon hover color"
         | "Move cursor with nav"
@@ -102,6 +104,7 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Label" => regular::TAG_SIMPLE,
         "Launch on login" => regular::SIGN_IN,
         "Left" => regular::ARROW_LINE_LEFT,
+        "Lines" => regular::LINE_SEGMENT,
         "Line wrapping" => regular::ARROW_U_DOWN_LEFT,
         "Log image edge" | "Record move min distance" => regular::RULER,
         "Macro" => regular::FLOW_ARROW,
@@ -149,6 +152,7 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Right" => regular::ARROW_LINE_RIGHT,
         "Run macro depth" => regular::TREE_STRUCTURE,
         "Preset search area" | "Search area" => regular::SELECTION,
+        "Selection" => regular::SELECTION,
         "Shape" => regular::SHAPES,
         "Show empty program headers" => regular::FOLDER_DASHED,
         "Skip blank lines" => regular::SKIP_FORWARD,
@@ -169,9 +173,11 @@ pub(crate) fn field_glyph(label: &str) -> &'static str {
         "Ui scale" => regular::MAGNIFYING_GLASS_PLUS,
         "Update check interval hours" | "While" => regular::ARROWS_CLOCKWISE,
         "Update include prerelease" => regular::FLASK,
+        "Toolbar shield" => regular::SHIELD,
         "Variable" | "Variables" => regular::BRACKETS_CURLY,
         "Variant name" => regular::TEXTBOX,
         "Window border" => regular::FRAME_CORNERS,
+        "Window icon" => regular::APP_WINDOW,
         "Window title" => regular::BROWSER,
         "Wrap edges" => regular::ARROWS_OUT_LINE_HORIZONTAL,
         other => panic!("no icon for field {other}"),

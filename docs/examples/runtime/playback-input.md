@@ -25,7 +25,7 @@ A run presses keys, moves and clicks the mouse and types text through the OS's o
 - What a run failed on is an error at the action that failed, in whichever macro holds it, until the macro that was started runs again.
 - A defect in Sqyre that breaks off a run ends it like any failed run: the error is shown, held keys and buttons are let go, and the next macro can start.
 - With the setting on, the cursor goes back to where it was before the run, however the run ends.
-- With the setting on, a gold square marks where each press lands, for as long as the setting says; the newest press's replaces the one before.
+- With the setting on, a square in the colour of the desktop marks marks where each press lands, for as long as the setting says; the newest press's replaces the one before.
 - With the setting on, the running action is marked in its macro's tree and a container's row fills with its progress. Inside a closed row, that row is marked instead. The tree scrolls to the marked row when it changes; it opens and closes nothing.
 - A run that ends by itself plays the finish sound; a stopped or failed one does not. Adding and deleting have sounds too, and undo has none. Each can be turned off or be a file of the user's; one that does not play is replaced by the built-in sound.
 

@@ -84,9 +84,6 @@ pub struct OverlaySettings {
     /// Border width in points seeded into newly created buttons.
     #[field(kind = Bounded(Bounded::BORDER_WIDTH))]
     pub default_border_width: f64,
-    /// Border and hover colour seeded into new buttons, as `#rrggbb` (empty = gold).
-    #[field(kind = HexColor)]
-    pub default_accent_color: String,
     /// Icon colour seeded into new buttons, as `#rrggbb` (empty = cream).
     #[field(kind = HexColor)]
     pub default_icon_color: String,
@@ -109,7 +106,6 @@ impl Default for OverlaySettings {
             default_button_size: 26.0,
             default_corner_radius: 8.0,
             default_border_width: 1.5,
-            default_accent_color: String::new(),
             default_icon_color: String::new(),
             default_gate_interval_ms: 250,
         }
@@ -141,13 +137,10 @@ impl OverlaySettings {
 
     /// A new button, as the New buttons settings say.
     pub fn new_button(&self) -> OverlayButton {
-        let accent = Rgb::parse(&self.default_accent_color);
         OverlayButton {
             size: Bounded::BUTTON_SIZE.clamp(self.default_button_size),
             corner_radius: Bounded::CORNER_RADIUS.clamp(self.default_corner_radius),
             border_width: Bounded::BORDER_WIDTH.clamp(self.default_border_width),
-            border_color: accent,
-            icon_hover_color: accent,
             icon_color: Rgb::parse(&self.default_icon_color),
             ..OverlayButton::default()
         }
@@ -175,13 +168,17 @@ mod tests {
         );
         let settings = OverlaySettings {
             default_button_size: 40.0,
-            default_accent_color: "#102030".into(),
-            default_icon_color: "nonsense".into(),
+            default_icon_color: "#102030".into(),
             ..OverlaySettings::default()
         };
         let button = settings.new_button();
-        let accent = Some(sqyre_domain::Rgb::new(16, 32, 48));
-        assert_eq!((button.size, button.border_color), (40.0, accent));
-        assert_eq!((button.icon_hover_color, button.icon_color), (accent, None));
+        let icon = Some(Rgb::new(16, 32, 48));
+        assert_eq!((button.size, button.icon_color), (40.0, icon));
+        assert_eq!((button.border_color, button.icon_hover_color), (None, None));
+        let settings = OverlaySettings {
+            default_icon_color: "nonsense".into(),
+            ..settings
+        };
+        assert_eq!(settings.new_button().icon_color, None);
     }
 }

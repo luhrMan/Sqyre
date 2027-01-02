@@ -17,6 +17,7 @@ path = "src/bin/sqyre-probe.rs"
 [dependencies]
 sqyre-android = { path = "../sqyre-android" }
 sqyre-capture = { path = "../sqyre-capture" }
+sqyre-domain = { path = "../sqyre-domain" }
 sqyre-hotkeys = { path = "../sqyre-hotkeys" }
 sqyre-ports = { path = "../sqyre-ports" }
 sqyre-persist = { path = "../sqyre-persist" }
