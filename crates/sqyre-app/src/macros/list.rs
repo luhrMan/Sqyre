@@ -20,6 +20,7 @@ use crate::catalog::suggestions;
 use crate::confirms::PendingRename;
 use crate::core::{Core, LibraryData};
 use crate::name_edit::NameEdit;
+use crate::view::data::DataTab;
 use crate::view::macros::{
     groups, HotkeySwitch, MacroCenterKind, MacroListRow, MacroListView, FAVORITES,
 };
@@ -355,16 +356,14 @@ impl MacroList {
             }
         }
         let descending = self.sort == ListSort::Descending;
-        // Each bound program's name-or-tag paths with its saved
-        // icon: a group header at one of those paths leads with
-        // the icon (`lists.md`). Built owned so the rows borrow
-        // nothing from the library.
-        let program_tag_icons: Vec<(Vec<NameKey>, Arc<[u8]>)> = {
-            let mut out: Vec<(Vec<NameKey>, Arc<[u8]>)> = Vec::new();
+        // Each program's name-or-tag paths with its saved icon, if
+        // any: a group header at one of those paths leads with the
+        // icon (`lists.md`). Built owned so the rows borrow nothing
+        // from the library.
+        let program_tag_icons: Vec<ProgramPath> = {
+            let mut out: Vec<ProgramPath> = Vec::new();
             for (name, program) in data.handle.library().programs().iter() {
-                let Some(icon) = data.program_icons.get(name.key()) else {
-                    continue;
-                };
+                let icon = data.program_icons.get(name.key());
                 let mut paths: Vec<Vec<NameKey>> = vec![vec![name.key().clone()]];
                 for tag in &program.meta.tags {
                     let path = tag.key().segments().to_vec();
@@ -373,18 +372,19 @@ impl MacroList {
                     }
                 }
                 for path in paths {
-                    out.push((path, icon.clone()));
+                    out.push((path, icon.cloned()));
                 }
             }
             out
         };
+        type ProgramPath = (Vec<NameKey>, Option<Arc<[u8]>>);
         fn flatten(
             node: &Node,
             prefix: &mut Vec<NameKey>,
             spelled: &str,
             list: &MacroList,
             data: &LibraryData,
-            program_tag_icons: &[(Vec<NameKey>, Arc<[u8]>)],
+            program_tag_icons: &[ProgramPath],
             out: &mut Vec<MacroListRow>,
         ) {
             let depth = prefix.len();
@@ -411,11 +411,14 @@ impl MacroList {
                     .collect::<Vec<_>>()
                     .join("/");
                 let collapsed = list.is_collapsed(&group_key);
-                let icons = program_tag_icons
-                    .iter()
-                    .filter(|(path, _)| path == prefix)
-                    .map(|(_, icon)| icon.clone())
-                    .collect();
+                let programs = program_tag_icons.iter().filter(|(path, _)| path == prefix);
+                let programs: Vec<_> = programs.map(|(_, icon)| icon).collect();
+                let stand_in = if programs.is_empty() {
+                    ActionIconSpec::Glyph(glyph::TAG)
+                } else {
+                    DataTab::Programs.icon()
+                };
+                let icons = programs.into_iter().flatten().cloned().collect();
                 let tag = if spelled.is_empty() {
                     child.label.clone()
                 } else {
@@ -429,7 +432,7 @@ impl MacroList {
                     )),
                     key: group_key,
                     label: child.label.clone(),
-                    stand_in: ActionIconSpec::Glyph(glyph::TAG),
+                    stand_in,
                     depth,
                     count: child.count(),
                     collapsed,

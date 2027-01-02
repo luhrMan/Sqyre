@@ -226,7 +226,8 @@ fn the_left_bar_has_the_favorites_then_the_groups() {
     assert!(rects.is_sorted_by(|a, b| a[3] <= b[1]), "{rects:?}");
     for rect in rects {
         let off = (rect[0] + rect[2] - rects[0][0] - rects[0][2]) / 2.0;
-        assert!(rect[2] <= 20.0 && off.abs() < 1.0, "{rect:?}");
+        assert!(rect[0] >= 3.0 && rect[2] <= 21.0, "{rect:?}");
+        assert!(off.abs() < 1.0, "{rect:?}");
     }
     assert!(!harness.has_label("Loose") && !harness.has_label("Deep (4)"));
     // The status line says it too.
@@ -1092,6 +1093,39 @@ fn macro_list_group_headers_carry_their_programs_icon() {
         group_icons("raid"),
         Some(Vec::new()),
         "a subgroup below the program's path carries none"
+    );
+}
+
+/// On the left bar a group with the name or a tag of a program that has no
+/// saved icon has the Programs glyph, and any other group a tag (`layout.md`).
+#[test]
+fn a_group_of_a_program_without_an_icon_has_the_programs_glyph() {
+    let (mut app, _dir) = fixture_app();
+    let program = Op::create::<ProgramMeta>(
+        EntityName::<kind::Program>::new("Game"),
+        ProgramMeta {
+            tags: vec![TagName::new("Farm")],
+            ..ProgramMeta::default()
+        },
+    );
+    assert!(app.core.commit(vec![program], &Path::root()));
+    tagged_macro(&mut app, "Bake", &["Game", "Farm", "Mine"]);
+    let stand_ins: Vec<_> = crate::view::macros::groups(&app.macros.list.open.rows)
+        .filter_map(|group| match &group.rows[0] {
+            MacroListRow::Group {
+                label, stand_in, ..
+            } => Some((label.as_str(), stand_in.clone())),
+            MacroListRow::Macro { .. } | MacroListRow::Broken { .. } => None,
+        })
+        .collect();
+    let glyph = |glyph| ActionIconSpec::Glyph(glyph);
+    assert_eq!(
+        stand_ins,
+        [
+            ("Farm", glyph(glyph::APP_WINDOW)),
+            ("Game", glyph(glyph::APP_WINDOW)),
+            ("Mine", glyph(glyph::TAG)),
+        ]
     );
 }
 
