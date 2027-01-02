@@ -23,7 +23,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 - The Templates button is now at the bottom of the left bar, under the Macros page's views.
 - Right-click a macro and pick Favorite to have it at the top of the list too, in a Favorites group.
 - Right-click a macro and pick Disable hotkey to turn off its hotkey alone. The hotkey stays set for when you enable it again.
-- In the macro list, clicking a group's icon or name switches its hotkeys on or off. A group that is on has a border and the hotkey icon. Clicking the row beside them, or ← and →, opens and closes it. Each open group has a tinted block behind what it holds.
+- In the macro list, the hotkey button at the right end of a group's row switches its hotkeys on or off. Clicking the rest of the row, or ← and →, opens and closes the group. Each open group has a tinted block behind what it holds.
 - Cells of a search area are chosen in a popup from the program icon at the front of the field. The icon turns into a grid once cells are chosen. A Prompt shows the cells right away.
 - In the Logs window, clicking a section's name opens and closes it.
 - A Prompt's question can have a preset answer, and a Prompt can ask for a search area on the desktop: you pick the cells on your screen, and Esc goes on when everything is answered.

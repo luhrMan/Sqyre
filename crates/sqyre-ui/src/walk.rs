@@ -1101,11 +1101,7 @@ fn cells_button(cx: &mut ShowCx<'_>, value: &mut CoordRef<kind::SearchArea>) -> 
     let icon = saved
         .flatten()
         .map_or_else(|| glyph::SQUARES_FOUR.into(), widgets::RowIcon::Texture);
-    let color = if chosen {
-        crate::shell::to_egui_color(rest.theme.palette().accent)
-    } else {
-        ui.visuals().text_color()
-    };
+    let color = widgets::on_color(ui, rest.theme, chosen);
     let id = ui.make_persistent_id(path.child(Segment::Field("cells")));
     let open = egui::Popup::is_id_open(ui.ctx(), id);
     let anchor = widgets::toggle_response(ui, icon, "Choose cells", color, open);

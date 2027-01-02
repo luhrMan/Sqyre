@@ -47,7 +47,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 
 ### Groups
 
-- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count in a bubble ([layout.md](layout.md)). It has no arrow: a click anywhere in its row beside the header opens and closes the group, and however long the name, some of the row is left for that. The header's icons and name are one button: in the macro list it switches the group's hotkeys ([global-keys.md](../runtime/global-keys.md)), and does nothing on a group with none to switch. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip.
+- Rows may sit in groups by path (`Farm/Wheat`, a program), nested as the path nests, each group header showing its count in a bubble ([layout.md](layout.md)). It has no arrow: a click anywhere in its row, its icons and name included, opens and closes the group. In the macro list a button at the right end of the row, however long the name, switches the group's hotkeys ([global-keys.md](../runtime/global-keys.md)); a group with none to switch has no such button. Open and closed groups last for the session; they are not saved. A group header leads with the saved icons of the programs whose name or tags are that group, when they have them. With compact headers on, such a header shows its icons and count, and its name as its tip. The header of a submenu's own group shows its name without the icons ([layout.md](layout.md)).
 - A list may gather rows that have no group into a trailing named group (the macro list's Untagged).
 
 ### Nesting
@@ -229,10 +229,10 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/list/tests.rs::macro_list_group_headers_carry_their_programs_icon`
 - the one where headers are compact and only Game has an icon → Game's header is its icon and count, and Longish's keeps its name
   `Test: crates/sqyre-app/src/macros/list/tests.rs::a_compact_header_shows_its_icon_and_count_and_keeps_its_name`
-- the one where a group led by its program's icon is clicked on the icon, then on its name, then twice on its row beside them → its hotkeys are switched on, then off, while it stays open, and the row closes it and opens it
-  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_headers_icon_and_name_switch_its_hotkeys_and_its_row_closes_it`
-- the one where a group's name is too long for the panel and its row is clicked beside it → the group closes  
-  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_group_with_a_long_name_closes_by_its_row`
+- the one where a group led by its program's icon has the button at its row's right end clicked, then its icon, its name and its row beside them → its hotkeys are switched on while it stays open, then it closes, opens and closes
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_headers_switch_is_at_its_rows_end_and_the_rest_closes_it`
+- the one where a group's name is too long for the panel, and its hotkey button, then its name are clicked → the button is at the row's end and switches its hotkeys, and the name closes the group  
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_group_with_a_long_name_keeps_its_switch_and_closes`
 
 ### Nesting
 
@@ -275,8 +275,8 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::left_and_right_close_and_open_the_selected_row`
 - the one where a Logs section's header has the keyboard, then a form's Advanced, and ← and → are pressed → each closes and opens
   `Test: crates/sqyre-app/src/logs/tests.rs::logs_window_sections_finds_and_clear`, `crates/sqyre-ui/src/test.rs::left_and_right_close_and_open_the_advanced_group`
-- the one where the only macro in Untagged does not load and the header is clicked → nothing happens
-  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_header_with_no_hotkeys_to_switch_does_nothing`
+- the one where the only macro in Untagged does not load → Untagged's header has no hotkey button
+  `Test: crates/sqyre-app/src/macros/list/tests.rs::a_header_with_no_hotkeys_to_switch_has_no_switch`
 - the one where Barley is focused with Wheat selected, and Enter is pressed → Barley opens
   `Test: crates/sqyre-app/src/macros/list/tests.rs::list_arrows_wrap_and_enter_opens_the_focused_row`
 - the one where Barley holds focus in the grouped macro list and ↓ ↓ ↓ ↑ are pressed → the selection steps Wheat (skipping the subgroup header), Solo (skipping Untagged), wraps to Barley, then wraps back up to Solo

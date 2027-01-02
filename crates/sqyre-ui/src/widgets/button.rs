@@ -291,9 +291,40 @@ pub(crate) fn toggle_response(
     color: egui::Color32,
     selected: bool,
 ) -> egui::Response {
-    let response = icon_row(ui, icon, label, true, selected, color);
-    super::selected(&response, egui::Role::Button, true, selected, label);
-    crate::surface::tip(ui, &response, label);
+    framed_toggle(ui, icon, label, color, selected, true, label)
+}
+
+/// A [`toggle_response`] that switches something, in the accent while it is
+/// `on`. While it is `blocked` it cannot be pressed, and its tip says why.
+pub(crate) fn switch_response(
+    ui: &mut egui::Ui,
+    icon: RowIcon,
+    label: &str,
+    theme: &Theme,
+    on: bool,
+    blocked: Option<&str>,
+) -> egui::Response {
+    let color = on_color(ui, theme, on);
+    let tip = match blocked {
+        Some(why) => format!("{label}\n{why}"),
+        None => label.to_owned(),
+    };
+    framed_toggle(ui, icon, label, color, on, blocked.is_none(), &tip)
+}
+
+/// What [`toggle_response`] and [`switch_response`] show.
+fn framed_toggle(
+    ui: &mut egui::Ui,
+    icon: RowIcon,
+    label: &str,
+    color: egui::Color32,
+    selected: bool,
+    enabled: bool,
+    tip: &str,
+) -> egui::Response {
+    let response = icon_row(ui, icon, label, enabled, selected, color);
+    super::selected(&response, egui::Role::Button, enabled, selected, label);
+    crate::surface::tip(ui, &response, tip);
     response
 }
 
@@ -308,6 +339,15 @@ pub(crate) fn icon_response(ui: &mut egui::Ui, icon: RowIcon, label: &str) -> eg
 
 fn enabled_color(ui: &egui::Ui) -> egui::Color32 {
     ui.visuals().text_color()
+}
+
+/// The colour of a button's glyph: the accent while what it sets is `on`.
+pub(crate) fn on_color(ui: &egui::Ui, theme: &Theme, on: bool) -> egui::Color32 {
+    if on {
+        crate::shell::to_egui_color(theme.palette().accent)
+    } else {
+        enabled_color(ui)
+    }
 }
 
 /// The hover tip of an icon button: its label while enabled, its
@@ -380,7 +420,8 @@ fn icon_row(
 ) -> egui::Response {
     let padding = icon_button_padding(ui);
     let (response, icon_rect) = button_chrome(ui, Size::ButtonIcon, padding, enabled, selected);
-    let color = if enabled {
+    // What is on shows so, whether or not it can be pressed.
+    let color = if enabled || selected {
         color
     } else {
         ui.visuals().weak_text_color()

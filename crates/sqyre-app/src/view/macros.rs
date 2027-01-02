@@ -164,7 +164,7 @@ impl HotkeySwitch {
         }
     }
 
-    /// What the header of the group named `label` switches.
+    /// The button that switches the group named `label`, in its header.
     fn button(&self, label: &str) -> GroupSwitch {
         GroupSwitch {
             icon: ActionIconSpec::Glyph(glyph::COMMAND),
@@ -387,6 +387,8 @@ impl MacroListView<'_> {
         cx.bar_submenu(&icon, Submenu::Group(key.clone()), |cx| {
             let mut shown = self.grouped(group.rows);
             shown[0].open = true;
+            // Its icon stands beside it on the bar: here it says its name.
+            shown[0].icons.clear();
             self.show_rows(cx, shown, Some(key));
         });
     }

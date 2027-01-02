@@ -72,18 +72,18 @@ fn a_groups_hotkey_switch_arms_it_alone_and_is_saved() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     crate::test_support::show_list(&mut harness);
-    harness.click_label("Wheat (1)");
+    harness.click_label("Hotkeys of Wheat");
     harness.run_steps(2);
     assert_eq!(armed(harness.state()), ["Bake"]);
     // The tag above takes the one under it in.
-    harness.click_label("Farm (2)");
+    harness.click_label("Hotkeys of Farm");
     harness.run_steps(2);
     assert_eq!(armed(harness.state()), ["Bake", "Plow"]);
     let filters = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         harness.state().core.library.live_filters.clone()
     };
     assert_eq!(filters(&harness), [TagName::new("Farm")]);
-    harness.click_label("Wheat (1)");
+    harness.click_label("Hotkeys of Wheat");
     harness.run_steps(2);
     assert_eq!(
         filters(&harness),
@@ -95,7 +95,7 @@ fn a_groups_hotkey_switch_arms_it_alone_and_is_saved() {
     assert_eq!(saved.runtime.hotkey_tag_filters, ["Farm"]);
     let reopened = SqyreApp::load_headless(&data).expect("app loads");
     assert_eq!(armed(&reopened), ["Bake", "Plow"]);
-    harness.click_label("Farm (2)");
+    harness.click_label("Hotkeys of Farm");
     harness.run_steps(2);
     assert_eq!(armed(harness.state()).len(), 4, "no tag chosen arms all");
 }
@@ -144,19 +144,27 @@ fn hotkey_tags_follow_the_focused_program_and_leave_the_choice_alone() {
         _ => true,
     });
     assert!(blocked, "the switches wait");
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
+    harness.audit_shot("macro-list-followed");
+    harness.click_label("Hotkeys of Farm");
+    harness.run_steps(2);
+    let app = harness.state_mut();
+    assert_eq!(armed(app), ["Fight"], "a press does nothing");
 
     // A bound program comes before one whose name the window has.
     app.follow_focused_window(Some(window("Mine", "raid", "/games/raid")));
-    assert_eq!(armed(&app), ["Fight"]);
+    assert_eq!(armed(app), ["Fight"]);
     // A new macro of the followed program is armed at once.
-    add(&mut app, "Loot", &["Raid"]);
-    assert_eq!(armed(&app), ["Fight", "Loot"]);
+    add(app, "Loot", &["Raid"]);
+    assert_eq!(armed(app), ["Fight", "Loot"]);
     app.follow_focused_window(Some(window("Notes", "notes", "/bin/notes")));
-    assert_eq!(armed(&app).len(), 6, "no program of its own: all are armed");
+    assert_eq!(armed(app).len(), 6, "no program of its own: all are armed");
 
     app.core.settings.value.runtime.hotkey_tags_while_focused = false;
     app.follow_focused_window(None);
-    assert_eq!(armed(&app), ["Bake", "Plow"], "the choice is back");
+    assert_eq!(armed(app), ["Bake", "Plow"], "the choice is back");
     let saved = &app.core.settings.value.runtime.hotkey_tag_filters;
     assert_eq!(saved, &["Farm"]);
 }
