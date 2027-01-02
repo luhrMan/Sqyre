@@ -9,15 +9,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use sqyre_domain::{EntityKind, OpKind, WireEnum};
-use sqyre_theme::{Line, Radius, Theme};
+use sqyre_theme::Theme;
 
 use super::button::ButtonKind;
 use super::count::CountBubble;
-use super::drawn::{Pen, Points};
+use super::drawn::Points;
 use super::icon::{glyph, ActionIconSpec};
 use crate::intent::{Command, Intent};
 use crate::path::Path;
-use crate::shell::to_egui_color;
 use crate::surface;
 use crate::view::{RefOption, Rest, RowOutcome};
 
@@ -164,8 +163,7 @@ pub(crate) fn list_row_icon_response(
 ) -> egui::Response {
     let name = counted_name(label, count.as_ref());
     let counted = count.is_some();
-    let end = RowEnd { icon: None, count };
-    let (response, cut) = cut_row_button(ui, label, selected, icon, end);
+    let (response, cut) = cut_row_button(ui, label, selected, icon, count);
     if cut || counted {
         super::selected(&response, egui::Role::Button, true, selected, &name);
     }
@@ -186,8 +184,7 @@ pub(crate) fn list_row_icon_only(
     count: Option<CountBubble>,
 ) -> egui::Response {
     let name = counted_name(label, count.as_ref());
-    let end = RowEnd { icon: None, count };
-    let response = row_button(ui, "", selected, icon, end);
+    let response = row_button(ui, "", selected, icon, count);
     super::selected(&response, egui::Role::Button, true, selected, &name);
     response
 }
@@ -214,14 +211,6 @@ fn counted_name(label: &str, count: Option<&CountBubble>) -> String {
     count.map_or_else(|| label.to_owned(), |count| count.name(label))
 }
 
-/// What stands at the right end of a list row's button.
-struct RowEnd<'a> {
-    /// A glyph after the label.
-    icon: Option<&'a ActionIconSpec>,
-    /// How many the row holds, over the button's corner.
-    count: Option<CountBubble>,
-}
-
 /// A [`row_button`] whose `label` is cut short where it does not fit, and
 /// whether it was.
 fn cut_row_button(
@@ -229,34 +218,34 @@ fn cut_row_button(
     label: &str,
     selected: bool,
     icon: Option<RowLead<'_>>,
-    end: RowEnd<'_>,
+    count: Option<CountBubble>,
 ) -> (egui::Response, bool) {
     let side = sqyre_theme::Size::Icon.points();
     let spacing = ui.spacing();
     let mut room = ui.available_width() - spacing.button_padding.x * 2.0;
-    let squares = icon.as_ref().map_or(0, RowLead::squares) + usize::from(end.icon.is_some());
+    let squares = icon.as_ref().map_or(0, RowLead::squares);
     room -= (side + spacing.item_spacing.x) * squares as f32;
     // A long row label is cut short in the panel, with its whole
     // text as its accessible name and on hover (`surfaces.md`).
     let font = egui::TextStyle::Body.resolve(ui.style());
-    if let Some(count) = &end.count {
+    if let Some(count) = &count {
         room -= count.room_beside_text(ui);
     }
     let shown = super::elide::elided_shown(ui, label, &font, room.max(0.0));
     let cut = shown != label;
-    (row_button(ui, &shown, selected, icon, end), cut)
+    (row_button(ui, &shown, selected, icon, count), cut)
 }
 
-/// A list row's button: its lead, `text` as it is, then its end.
+/// A list row's button: its lead, then `text` as it is, with its `count`
+/// over the corner.
 fn row_button(
     ui: &mut egui::Ui,
     text: &str,
     selected: bool,
     icon: Option<RowLead<'_>>,
-    end: RowEnd<'_>,
+    count: Option<CountBubble>,
 ) -> egui::Response {
     let side = sqyre_theme::Size::Icon.points();
-    let end_square = egui::IdSalt::new("row-end");
     let square = egui::IdSalt::new("row-lead");
     let mut atoms = egui::Atoms::default();
     let mut painted = None;
@@ -278,12 +267,8 @@ fn row_button(
     if !text.is_empty() {
         atoms.push_right(egui::RichText::new(text));
     }
-    if end.icon.is_some() {
-        atoms.push_right(egui::Atom::custom(end_square, egui::Vec2::splat(side)));
-    }
-    if !text.is_empty() || end.icon.is_some() {
-        let room = end
-            .count
+    if !text.is_empty() {
+        let room = count
             .as_ref()
             .map_or(0.0, |count| count.room_beside_text(ui));
         if room > 0.0 {
@@ -297,10 +282,7 @@ fn row_button(
     if let (Some(paint), Some(rect)) = (painted, laid.rect(square)) {
         paint(ui, rect);
     }
-    if let (Some(icon), Some(rect)) = (end.icon, laid.rect(end_square)) {
-        super::icon::paint(ui.painter(), rect, icon, ui.visuals().text_color());
-    }
-    if let Some(count) = end.count {
+    if let Some(count) = count {
         count.over_button(ui, laid.response.rect);
     }
     laid.response
@@ -1066,32 +1048,24 @@ pub struct GroupedListRow<Id> {
     /// a tag group's programs' icons, in the app's order; empty
     /// for a row with none.
     pub icons: Vec<std::sync::Arc<[u8]>>,
-    /// What pressing a group's header switches; with none it does nothing.
+    /// What the button at the right end of a group's header switches, if it
+    /// has one.
     pub switch: Option<GroupSwitch>,
     /// Whether a group header whose icons say its name shows only its
     /// count on them; its label and count stay its hover tip.
     pub compact: bool,
 }
 
-/// What a group's header switches on and off (`lists.md`). On, the header
-/// has a border and shows the `icon`.
+/// The button at the right end of a group's header, which switches something
+/// of the group on and off (`lists.md`).
 #[derive(Clone, Debug)]
 pub struct GroupSwitch {
     pub icon: ActionIconSpec,
-    /// What it switches, for the header's tooltip.
+    /// What it switches: the button's name.
     pub label: String,
     pub on: bool,
     /// Why it cannot be pressed now, if it cannot.
     pub blocked: Option<String>,
-}
-
-impl GroupSwitch {
-    fn tip(&self) -> String {
-        match &self.blocked {
-            Some(why) => format!("{}\n{why}", self.label),
-            None => self.label.clone(),
-        }
-    }
 }
 
 /// A macro's row-menu target: its path (a pick runs there), and what the
@@ -1115,7 +1089,7 @@ pub enum HotkeyMark {
 
 /// What one grouped-list frame produced: the leaf clicked,
 /// arrowed to or activated, and the groups opened or closed
-/// (a click on the header's row beside its button, or its keys).
+/// (a click on the header's row beside its switch, or its keys).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct GroupedListOutcome<Id> {
     pub selected: Option<Id>,
@@ -1232,7 +1206,7 @@ pub(crate) fn glyph_lead(icon: &ActionIconSpec) -> RowLead<'_> {
 
 /// The grouped list's row painter for the tree shell: group
 /// headers are rows that toggle where they are clicked beside their
-/// button; leaves are the one list's
+/// switch; leaves are the one list's
 /// rows — a problem's mark follows the row, a menu leaf
 /// carries its kind's row menu. Outcomes land in cells the shell's
 /// caller reads after the frame.
@@ -1304,54 +1278,48 @@ impl<Id: Clone + PartialEq + std::fmt::Debug + std::hash::Hash> GroupedRows<'_, 
         }
     }
 
-    /// The header of the group at `index`, one button of its programs'
-    /// icons and its name, which switches the group, where it has a
-    /// switch. While it holds the keyboard, ← closes the group and → opens
-    /// it (`lists.md`).
+    /// The header of the group at `index`: a button of its programs' icons
+    /// and its name, which opens and closes the group as the row beside it
+    /// does, and at the row's right end its switch, if it has one. While the
+    /// name holds the keyboard, ← closes the group and → opens it
+    /// (`lists.md`).
     fn paint_header(&self, index: usize, ui: &mut egui::Ui) {
         let row = &self.rows[index];
         let icons = self.icons[index].as_slice();
         let count = row
             .count
             .map(|count| CountBubble::new(ui, self.theme, count));
-        let name = counted_name(&row.label, count.as_ref());
-        let switch = row.switch.as_ref();
-        let on = switch.is_some_and(|switch| switch.on);
-        let end = RowEnd {
-            icon: switch.filter(|switch| switch.on).map(|switch| &switch.icon),
-            count,
-        };
-        let compact = row.compact && end.count.is_some() && !icons.is_empty();
-        let text = if compact { "" } else { row.label.as_str() };
+        let compact = row.compact && count.is_some() && !icons.is_empty();
         let lead = Some(RowLead::Textures(icons));
-        // However long the name, some of the row is left to click.
-        let room = super::elide::room_before(ui, 1);
-        let (response, cut) = ui
-            .scope(|ui| {
-                ui.set_max_width(room.max(0.0));
-                cut_row_button(ui, text, false, lead, end)
-            })
-            .inner;
-        super::selected(&response, egui::Role::Button, true, on, &name);
-        if on {
-            let pen = Pen::new(ui.painter());
-            let edge = to_egui_color(self.theme.palette().accent_line);
-            let edge = pen.stroke(Points::from(Line::Hairline), edge);
-            let radius = Points::from(Radius::Xs);
-            pen.rect_stroke(response.rect, radius, edge, egui::StrokeKind::Inside);
-        }
-        match switch {
-            Some(switch) => crate::surface::tip(ui, &response, switch.tip()),
-            None if cut || compact => crate::surface::tip(ui, &response, &name),
-            None => {}
-        }
+        let room = super::elide::room_before(ui, usize::from(row.switch.is_some()));
+        let header = ui.scope(|ui| {
+            ui.set_max_width(room.max(0.0));
+            if !compact {
+                return list_row_icon_response(ui, &row.label, false, lead, count);
+            }
+            let name = counted_name(&row.label, count.as_ref());
+            let response = list_row_icon_only(ui, &row.label, false, lead, count);
+            crate::surface::tip(ui, &response, &name);
+            response
+        });
+        let response = header.inner;
         if response.has_focus() {
             self.focused.set(true);
         }
-        if header_keys_toggle(ui, &response, row.open) {
+        if response.clicked() || header_keys_toggle(ui, &response, row.open) {
             self.toggled.borrow_mut().push(row.id.clone());
         }
-        if response.clicked() && switch.is_some_and(|switch| switch.blocked.is_none()) {
+        let Some(switch) = &row.switch else {
+            return;
+        };
+        let end = egui::Layout::right_to_left(egui::Align::Center);
+        let pressed = ui.with_layout(end, |ui| {
+            let icon = super::RowIcon::Spec(switch.icon.clone());
+            let blocked = switch.blocked.as_deref();
+            super::switch_response(ui, icon, &switch.label, self.theme, switch.on, blocked)
+                .clicked()
+        });
+        if pressed.inner {
             *self.switched.borrow_mut() = Some(row.id.clone());
         }
     }

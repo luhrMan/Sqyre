@@ -44,7 +44,8 @@ pub(crate) mod yaml;
 pub use button::ButtonKind;
 pub(crate) use button::{
     brand_button, icon_button, icon_button_enabled, icon_button_kind, icon_button_tipped,
-    icon_response, record_button, run_button, save_button, tab_button, toggle_response, RowIcon,
+    icon_response, on_color, record_button, run_button, save_button, switch_response, tab_button,
+    toggle_response, RowIcon,
 };
 pub(crate) use checkbox::{checkbox, checkbox_response};
 pub(crate) use color::color_slot;

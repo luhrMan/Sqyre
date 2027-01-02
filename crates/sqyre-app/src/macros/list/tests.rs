@@ -1378,10 +1378,11 @@ fn click_beside(harness: &mut sqyre_ui::test::Harness<SqyreApp>, header: &str) {
     harness.click_at([right + 8.0, (top + bottom) / 2.0]);
 }
 
-/// A group's icon and name switch its hotkeys and leave it open; the row
-/// beside them opens and closes it, however long the name (`lists.md`).
+/// A group's switch stands at the right end of its header's row and leaves it
+/// open; its icon, its name and the row beside them open and close it
+/// (`lists.md`).
 #[test]
-fn a_headers_icon_and_name_switch_its_hotkeys_and_its_row_closes_it() {
+fn a_headers_switch_is_at_its_rows_end_and_the_rest_closes_it() {
     let (mut app, dir) = fixture_app();
     let _game = commit_bound_program(&mut app, "Game", "/games/game", "");
     tagged_macro(&mut app, "Bake", &["Game"]);
@@ -1397,43 +1398,94 @@ fn a_headers_icon_and_name_switch_its_hotkeys_and_its_row_closes_it() {
     let chosen = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         harness.state().core.library.live_filters.clone()
     };
-    let off = crate::test_support::listed(&harness, "Game (1)");
-    let middle = (off[1] + off[3]) / 2.0;
-    harness.click_at([off[0] + sqyre_theme::Size::Icon.points() / 2.0, middle]);
+    let game = crate::test_support::listed(&harness, "Hotkeys of Game");
+    let longish = crate::test_support::listed(&harness, "Hotkeys of Longish");
+    assert_eq!(game[2], longish[2], "however long the name");
+    let header = crate::test_support::listed(&harness, "Game (1)");
+    assert!(game[0] > header[2], "after the name");
+    harness.click_label("Hotkeys of Game");
     harness.run_steps(2);
-    assert_eq!(chosen(&harness), [TagName::new("Game")], "by its icon");
-    let on = crate::test_support::listed(&harness, "Game (1)");
-    assert!(on[2] > off[2], "the hotkey icon shows");
-    assert_eq!(on[0], off[0], "the name stays where it was");
-    crate::test_support::click_listed(&mut harness, "Longish (1)");
-    harness.run_steps(2);
-    harness.audit_shot("macro-list-headers");
-    assert!(
-        harness.has_label("Bake") && harness.has_label("Plow"),
-        "open"
+    assert_eq!(chosen(&harness), [TagName::new("Game")]);
+    assert_eq!(
+        crate::test_support::listed(&harness, "Game (1)"),
+        header,
+        "the name stays where it was"
     );
+    harness.audit_shot("macro-list-headers");
+    assert!(harness.has_label("Bake"), "it stays open");
+
+    let icon = [
+        header[0] + sqyre_theme::Size::Icon.points() / 2.0,
+        (header[1] + header[3]) / 2.0,
+    ];
+    harness.click_at(icon);
+    harness.run_steps(2);
+    assert!(!harness.has_label("Bake"), "its icon closes it");
     crate::test_support::click_listed(&mut harness, "Game (1)");
     harness.run_steps(2);
-    assert_eq!(chosen(&harness), [TagName::new("Longish")], "by its name");
+    assert!(harness.has_label("Bake"), "its name opens it");
     click_beside(&mut harness, "Game (1)");
     harness.run_steps(2);
-    assert!(!harness.has_label("Bake"), "its row closes it");
-    click_beside(&mut harness, "Game (1)");
-    harness.run_steps(2);
-    assert!(harness.has_label("Bake"), "and opens it");
-    assert_eq!(chosen(&harness), [TagName::new("Longish")]);
+    assert!(!harness.has_label("Bake"), "the row beside them closes it");
+    assert_eq!(chosen(&harness), [TagName::new("Game")]);
 }
 
-/// A group whose name is too long for the panel still has room in its row to
-/// close it (`lists.md`).
+/// The submenu of a group's icon heads it with the group's name, not with the
+/// icon again, compact headers or not (`layout.md`).
 #[test]
-fn a_group_with_a_long_name_closes_by_its_row() {
+fn a_groups_submenu_is_headed_by_its_name() {
+    let (mut app, dir) = fixture_app();
+    let _game = commit_bound_program(&mut app, "Game", "/games/game", "");
+    tagged_macro(&mut app, "Bake", &["Game"]);
+    tagged_macro(&mut app, "Plow", &["Mine"]);
+    let icons = dir.path().join("data/images/process");
+    std::fs::create_dir_all(&icons).expect("icons folder");
+    std::fs::write(icons.join("Game.png"), ONE_PIXEL_PNG).expect("saved icon");
+    app.refresh_derived();
+    assert!(app.core.settings.value.ui.compact_program_headers);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    harness.run_steps(2);
+    let mut headed = |group: &str| {
+        crate::test_support::click_listed(&mut harness, &format!("{group} (1)"));
+        harness.run_steps(4);
+        harness.audit_shot(&format!("macro-submenu-{}", group.to_lowercase()));
+        let [left, _, right, _] = crate::test_support::listed(&harness, &format!("{group} (1)"));
+        harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+        harness.run_steps(2);
+        right - left
+    };
+    let (game, mine) = (headed("Game"), headed("Mine"));
+    let icon = sqyre_theme::Size::Icon.points();
+    assert!(
+        (game - mine).abs() < icon,
+        "a name of four letters each, and no icon: {game} vs {mine}"
+    );
+    assert!(game > icon * 2.0, "the name shows: {game}");
+}
+
+/// A group whose name is too long for the panel still has its switch in its
+/// row, and closes by its name (`lists.md`).
+#[test]
+fn a_group_with_a_long_name_keeps_its_switch_and_closes() {
     let (mut app, _dir) = fixture_app();
     let tag = "A tag far too long for the panel that its macros are listed in";
     tagged_macro(&mut app, "Bake", &[tag]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    click_beside(&mut harness, &format!("{tag} (1)"));
+    crate::test_support::show_list(&mut harness);
+    let switch = format!("Hotkeys of {tag}");
+    let header = format!("{tag} (1)");
+    let [left, ..] = crate::test_support::listed(&harness, &switch);
+    let [.., right, _] = crate::test_support::listed(&harness, &header);
+    assert!(right <= left, "the name ends before the switch");
+    harness.click_label(&switch);
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().core.library.live_filters,
+        [TagName::new(tag)]
+    );
+    assert!(harness.has_label("Bake"));
+    crate::test_support::click_listed(&mut harness, &header);
     harness.run_steps(2);
     assert!(!harness.has_label("Bake"));
 }
@@ -1464,10 +1516,10 @@ fn left_and_right_close_and_open_the_focused_group() {
     assert!(harness.state().core.library.live_filters.is_empty());
 }
 
-/// A group whose macros all do not load has no hotkeys to switch, and a
-/// press of its header does nothing (`lists.md`).
+/// A group whose macros all do not load has no hotkeys to switch, so its
+/// header has no switch (`lists.md`).
 #[test]
-fn a_header_with_no_hotkeys_to_switch_does_nothing() {
+fn a_header_with_no_hotkeys_to_switch_has_no_switch() {
     let dir = tempfile::tempdir().expect("tempdir");
     let data = DataDir::at(dir.path().join("data"));
     data.create().expect("data dir");
@@ -1480,10 +1532,8 @@ fn a_header_with_no_hotkeys_to_switch_does_nothing() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     crate::test_support::show_list(&mut harness);
-    harness.click_label("Untagged (1)");
-    harness.run_steps(2);
-    assert!(harness.has_label_contains("Bad"), "the group stays open");
-    assert!(harness.state().core.library.live_filters.is_empty());
+    assert!(harness.has_label_contains("Bad"));
+    assert!(!harness.has_label("Hotkeys of Untagged"));
 }
 
 /// Farm, tagged, with an action and a second macro, Barn, in a window.
