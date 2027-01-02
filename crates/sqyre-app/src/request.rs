@@ -2,7 +2,7 @@
 
 use sqyre_domain::{kind, EntityName};
 use sqyre_executor::Launch;
-use sqyre_ui::{Command, Path};
+use sqyre_ui::{Command, Path, Submenu};
 
 use crate::view::data::DataTab;
 use crate::view::PageKind;
@@ -14,6 +14,8 @@ pub(crate) enum Request {
     Select(Path),
     /// Open the surface at a path.
     Open(Path),
+    /// Open this submenu of the Macros page's left bar.
+    MacroSubmenu(Submenu),
     Run(Path, Command),
     /// Start a macro, from an origin.
     Launch(EntityName<kind::Macro>, Launch),

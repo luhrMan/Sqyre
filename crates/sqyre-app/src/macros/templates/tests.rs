@@ -284,10 +284,11 @@ fn an_empty_list_offers_the_templates_and_a_pick_shows_its_macro() {
     assert!(!harness.has_label("Search templates"), "the pick closed it");
     assert!(!harness.has_label("Start from a template"));
     harness.audit_shot("template-picked");
-    crate::test_support::show_list(&mut harness);
 
     harness.click_label("Templates");
     harness.run_steps(3);
+    assert!(harness.label_is_focused("Search templates"));
+    harness.audit_shot("templates-from-the-bar");
     harness.click_label("Auto Clicker");
     harness.run_steps(3);
     assert_eq!(macro_names(harness.state()).len(), 2);
@@ -298,7 +299,11 @@ fn templates_sort_inside_their_sections_and_the_pick_follows() {
     let (app, _dir) = fixture_app();
     let mut harness = Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(3);
-    crate::test_support::show_list(&mut harness);
+    let bottom = |label: &str| harness.label_rect(label).expect(label)[3];
+    let templates = bottom("Templates");
+    for view in MacroCenterKind::LANDED {
+        assert!(bottom(view.label()) < templates, "{}", view.label());
+    }
     harness.click_label("Templates");
     harness.run_steps(3);
     harness.click_label("Sort templates: Own order");
@@ -329,8 +334,8 @@ fn the_palette_opens_the_templates_in_their_submenu() {
     let rows = search_palette(&mut app, "from a template");
     assert_eq!(rows.len(), 1, "{rows:?}");
     app.edited(&crate::view::overlays::palette_path().child(Segment::Index(0)));
-    assert!(app.page == PageKind::Macros && app.macros.shows_templates());
-    assert_eq!(app.submenu, Some(Submenu::List));
+    assert!(app.page == PageKind::Macros);
+    assert_eq!(app.submenu, Some(Submenu::Templates));
 }
 
 #[test]

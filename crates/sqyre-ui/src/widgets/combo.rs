@@ -72,7 +72,7 @@ pub(crate) struct Searched<'a> {
     /// What it says when it has no options; `None` leaves that to the
     /// caller.
     pub(crate) empty: Option<&'a str>,
-    /// The button after the search field, and where what a click on it asks
+    /// The button at the search field's right end, and where what a click on it asks
     /// for is put.
     pub(crate) add: Option<(&'a AddOption<'a>, &'a Cell<Option<Intent>>)>,
 }
@@ -125,18 +125,18 @@ pub(crate) fn searched<T, S: PartialEq>(
         }
         enter = ui.input_mut(|i| crate::view::take_key(&mut i.events, egui::Key::Enter));
     }
-    let field = match of.add {
-        None => super::list::search_field(ui, theme, of.list, &mut search.query, &mut search.sort),
-        Some((add, asked)) => crate::layout::centred_row(ui, |ui| {
-            let button = super::bare_icon_width(ui);
-            let (query, sort) = (&mut search.query, &mut search.sort);
-            let field = super::list::search_field_beside(ui, theme, of.list, query, sort, button);
-            if let Some(intent) = add.show(ui, theme, &search.query) {
+    let mut show_add = of.add.map(|(add, asked)| {
+        move |ui: &mut egui::Ui, typed: &str| {
+            if let Some(intent) = add.show(ui, theme, typed) {
                 asked.set(Some(intent));
             }
-            field
-        }),
-    };
+        }
+    });
+    let show_add = show_add
+        .as_mut()
+        .map(|show| show as &mut super::list::ShowAdd<'_>);
+    let (query, sort) = (&mut search.query, &mut search.sort);
+    let field = super::list::search_field(ui, theme, of.list, query, sort, show_add);
     let editor = field.editor;
     if editor.changed() || field.cleared || field.sorted {
         found = find(&search.query, search.sort);
@@ -423,7 +423,7 @@ pub(crate) enum AddBy {
     Record,
 }
 
-/// The button at the top right of a picker's popup, after its search.
+/// The button at the right end of the search of a picker's popup.
 pub(crate) struct AddOption<'a> {
     pub(crate) by: AddBy,
     /// Its accessible name.
@@ -440,7 +440,7 @@ impl AddOption<'_> {
         Self { by, label, ask }
     }
 
-    /// Show it beside a search holding `typed`: what a click asks for.
+    /// Show it in a search holding `typed`: what a click asks for.
     fn show(&self, ui: &mut egui::Ui, theme: &Theme, typed: &str) -> Option<Intent> {
         let asked = (self.ask)(typed);
         let tip = asked.as_ref().map(|(_, tip)| tip.as_str());

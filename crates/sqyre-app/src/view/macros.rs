@@ -299,9 +299,8 @@ pub struct MacroListView<'a> {
     pub renaming: &'a mut NameEdit<EntityId<kind::Macro>>,
     /// Whether macros may be made, and the name typed saved, now.
     pub may_change: bool,
-    /// The macros to start from, and whether they stand in for the list.
+    /// The macros to start from.
     pub templates: &'a [DescribedOption],
-    pub templates_open: bool,
 }
 
 impl View for MacroListView<'_> {
@@ -401,11 +400,8 @@ impl MacroListView<'_> {
         }
     }
 
-    /// The whole list under its search, or the templates in its place.
+    /// The whole list under its search.
     fn show_list(&mut self, cx: &mut ShowCx<'_>) {
-        if self.templates_open {
-            return cx.scroll_to_fit(|cx| show_templates(cx, self.templates));
-        }
         // The grouped list's expand/collapse-all toggle
         // (lists.md): shown only when a group row stands, labelled
         // by whether any group is closed in the rows as derived.
@@ -423,13 +419,13 @@ impl MacroListView<'_> {
             .iter()
             .any(|row| matches!(row, MacroListRow::Group { .. }));
         let names = RefOption::named(self.names);
-        let outcome = cx.search_row_ending(
-            ("macros", &names),
+        let outcome = cx.search_row(
+            "macros",
+            &names,
             Some(Command::New),
             self.query,
             self.sort,
             has_groups.then_some(any_collapsed),
-            (1, |cx| templates_button(cx, "Templates")),
         );
         if outcome.expand_clicked {
             self.collapsed.clear();
@@ -447,7 +443,10 @@ impl MacroListView<'_> {
             cx.empty_list(self.query, "No macros yet");
             if self.query.trim().is_empty() && self.may_change {
                 cx.horizontal(|cx| {
-                    templates_button(cx, "Start from a template");
+                    let label = "Start from a template";
+                    if cx.icon_button_kind(TEMPLATES_ICON, label, ButtonKind::Create, true, "") {
+                        cx.open_submenu(Submenu::Templates);
+                    }
                     cx.text("New here? Try a template");
                 });
             }
@@ -632,7 +631,7 @@ impl MacroListView<'_> {
 
     /// The centre-view tabs at the left bar's pinned foot
     /// (`shell.md`): icon buttons in landed order, the showing
-    /// one selected, always visible (`layout.md`).
+    /// one selected, always visible (`layout.md`). Under them the templates'.
     fn show_view_tabs(&mut self, cx: &mut ShowCx<'_>) {
         cx.foot_tabs(Segment::Field("foot"), |cx| {
             for kind in MacroCenterKind::LANDED {
@@ -641,6 +640,14 @@ impl MacroListView<'_> {
                     cx.intent(Intent::Select(kind.path()));
                 }
             }
+            cx.row_separator();
+            cx.foot_submenu(
+                TEMPLATES_ICON,
+                "Templates",
+                ButtonKind::Create,
+                Submenu::Templates,
+                |cx| cx.scroll_to_fit(|cx| show_templates(cx, self.templates)),
+            );
         });
     }
 }
@@ -860,17 +867,12 @@ impl View for VariableFormView<'_> {
     }
 }
 
-/// The path the templates are opened at, and below it each is picked at.
+/// What the templates show as.
+pub const TEMPLATES_ICON: ActionIconSpec = ActionIconSpec::Glyph(glyph::BOOK_OPEN);
+
+/// The path below which each template is picked.
 pub fn templates_path() -> Path {
     Path::named("templates")
-}
-
-/// A button named `label` that opens the templates.
-fn templates_button(cx: &mut ShowCx<'_>, label: &str) {
-    let icon = ActionIconSpec::Glyph(glyph::BOOK_OPEN);
-    if cx.icon_button_kind(icon, label, ButtonKind::Create, true, "") {
-        cx.intent(Intent::Open(templates_path()));
-    }
 }
 
 /// The templates to pick one from.

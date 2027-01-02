@@ -4,7 +4,9 @@
 mod tests;
 
 use sqyre_domain::{EntityKind, ListSort, ProgramEntityKind};
-use sqyre_ui::{glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment};
+use sqyre_ui::{
+    glyph, name_matches, ActionIconSpec, Command, PaletteRowView, Path, Segment, Submenu,
+};
 
 use crate::catalog::{item_or_program_icon, place_named, shown_programs};
 use crate::core::LibraryData;
@@ -12,7 +14,7 @@ use crate::data::entities::entities_of;
 use crate::data::lists::active_bucket;
 use crate::request::Request;
 use crate::view::data::{program_path, DataSelection, DataTab};
-use crate::view::macros::{templates_path, MacroCenterKind, TreePopup};
+use crate::view::macros::{MacroCenterKind, TreePopup, TEMPLATES_ICON};
 use crate::view::overlays::PaletteView;
 use crate::view::PageKind;
 
@@ -110,8 +112,11 @@ impl Palette {
             push(
                 "New Macro from a Template".into(),
                 "New",
-                ActionIconSpec::Glyph(glyph::BOOK_OPEN),
-                on(PageKind::Macros, [Request::Open(templates_path())]),
+                TEMPLATES_ICON,
+                on(
+                    PageKind::Macros,
+                    [Request::MacroSubmenu(Submenu::Templates)],
+                ),
             );
             push(
                 "New Program".into(),

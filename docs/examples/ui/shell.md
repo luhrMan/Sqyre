@@ -32,8 +32,8 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
 
 ### Templates
 
-- A template is a ready-made macro to start from. The templates open from their button after New in the macro list's search row, in the list's place. A list with no macros offers them under its text too, and so does the command palette, which opens the list for them.
-- The popup is a picker ([lists.md](lists.md#filter)) in sections, the easiest first: each template is its name over what it is for. The search finds it by its name, or by what stands in the words under it.
+- A template is a ready-made macro to start from. The templates open from their button at the very bottom of the Macros page's left bar, after a separator under the view tabs, in a submenu beside it. A list with no macros offers them under its text too, and so does the command palette.
+- The submenu is a picker ([lists.md](lists.md#filter)) in sections, the easiest first: each template is its name over what it is for. The search finds it by its name, or by what stands in the words under it.
 - A pick makes a macro of the template's name, or that name with a counter while it is taken ([entities.md](entities.md#names)), and shows it in the action tree. It is the user's own from then on. A template whose macro runs others makes those too, all in one undo step, and the macro runs the ones made with it.
 - A template runs as it is made: what only the user knows, it asks for with a Prompt when it runs. Where the user has to get something ready after that, the Prompt says so, and the macro waits for F8. The one that finds an item needs an item made first, and says so where it is picked and when it runs.
 - A template has no hotkey and no tags. None is added while a macro runs.
@@ -77,11 +77,11 @@ One window holds three pages (Macros, Data Editor, Settings), each laid out in t
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::each_template_makes_a_macro_that_can_run_in_one_step`
 - the one where Run Two Macros in a Row is picked twice → the second is Run Two Macros in a Row 2 and runs Save a Note 2 and Paste the Clipboard 2
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::a_template_picked_again_gets_free_names_and_runs_its_own_macros`
-- the one where no macros exist, the templates are opened from the empty list, searched for "spreadsheet" and Enter pressed → Fill In a List Row by Row is made and shown, and the popup closes
+- the one where no macros exist, the templates are opened from the empty list, searched for "spreadsheet" and Enter pressed → Fill In a List Row by Row is made and shown, and the submenu closes
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::an_empty_list_offers_the_templates_and_a_pick_shows_its_macro`
 - the one where the templates are sorted Z to A → each section keeps its place and Type a Saved Message comes before Auto Clicker, which stands on a dark row, and a click on it makes it
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::templates_sort_inside_their_sections_and_the_pick_follows`
-- the one where the palette is searched for "from a template" on Settings → the pick shows the Macros page and the templates in its list's place
+- the one where the palette is searched for "from a template" on Settings → the pick shows the Macros page with the templates' submenu open
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::the_palette_opens_the_templates_in_their_submenu`
 - the one where a template is picked while a macro runs → nothing is added
   `Test: crates/sqyre-app/src/macros/templates/tests.rs::a_template_is_not_added_while_a_macro_runs`
