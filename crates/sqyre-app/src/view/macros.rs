@@ -314,10 +314,15 @@ impl View for MacroListView<'_> {
         let favorites = groups(rows).find(|group| group.key == FAVORITES);
         let hidden = favorites.and_then(|group| group.rows[0].problem());
         cx.bar_list("macros", false, hidden, |cx| self.show_list(cx));
+        // Lines part the magnifier, the favorites and the groups.
+        if !rows.is_empty() {
+            cx.bar_separator();
+        }
         cx.scroll_vertical(|cx| {
             for group in groups(rows) {
                 if group.key == FAVORITES {
                     self.show_favorites(cx, group.rows);
+                    cx.bar_separator();
                 } else {
                     self.show_group(cx, &group);
                 }
