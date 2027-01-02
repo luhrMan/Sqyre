@@ -9,7 +9,7 @@ use std::ops::{Range, RangeInclusive};
 use std::sync::LazyLock;
 
 use egui::text_selection::text_cursor_state::is_word_char;
-use sqyre_domain::{NameKey, OwnSort};
+use sqyre_domain::{NameKey, OwnSort, TagName};
 use sqyre_theme::{Line, Radius, Theme};
 
 use super::drawn::{Pen, Points};
@@ -910,17 +910,12 @@ pub(super) fn found<T>(
     (!fitting.is_empty()).then_some(fitting)
 }
 
-/// The end of `value` from byte `start` as a name being typed: one that is
-/// already in `known`, by its `key`, needs no completing.
-fn unfinished_name<K: PartialEq>(
-    value: &str,
-    start: usize,
-    known: &[String],
-    key: impl Fn(&str) -> K,
-) -> Option<(usize, String)> {
+/// The end of `value` from byte `start` as a tag being typed: one that is
+/// already in `known` needs no completing.
+fn unfinished_tag(value: &str, start: usize, known: &[String]) -> Option<(usize, String)> {
     let typed = value[start..].trim();
-    let typed_key = key(typed);
-    let finished = typed.is_empty() || known.iter().any(|name| key(name) == typed_key);
+    let tag = TagName::new(typed);
+    let finished = typed.is_empty() || known.iter().any(|name| TagName::new(name) == tag);
     (!finished).then(|| (start, typed.to_string()))
 }
 
@@ -930,53 +925,29 @@ pub(crate) fn filter_tag_start(value: &str) -> usize {
     value.len() - tag.trim_start().len()
 }
 
-/// Completion of a whole name under a search or entry box, from byte
-/// `start` of its text: those of `known` that match what is typed and
-/// `offered` takes. Names with one `key` are the same. Picking one replaces
-/// the text from there. Some of `known` may show as icons (`lists.md`).
-/// See [`completion_menu`].
-pub(crate) fn name_completion_menu<K: PartialEq>(
+/// Completion of a whole tag under an entry box, from byte `start` of its
+/// text: those of `known` that match what is typed and `offered` takes.
+/// Picking one replaces the text from there. See [`completion_menu`].
+pub(crate) fn tag_completion_menu(
     ui: &mut egui::Ui,
-    rest: &mut Rest<'_>,
     anchor: &egui::Response,
     value: &mut String,
-    (start, known): (usize, &[RefOption]),
-    key: impl Fn(&str) -> K,
+    (start, known): (usize, &[String]),
     offered: impl Fn(&str) -> bool,
 ) -> bool {
-    let labels: Vec<String> = known.iter().map(|option| option.label.clone()).collect();
-    // A search keeps its text, so its menu goes with the keyboard, which
-    // the box loses in the frame a click on the menu ends.
+    // The menu goes with the keyboard, which the box loses in the frame a
+    // click on the menu ends.
     let typing = anchor.has_focus() || anchor.lost_focus();
-    let token = typing.then(|| unfinished_name(value, start, &labels, key));
+    let token = typing.then(|| unfinished_tag(value, start, known));
     let offer = token.flatten().and_then(|(start, query)| {
-        let names = labels.iter().filter(|name| offered(name));
+        let names = known.iter().filter(|name| offered(name));
         Offer::found(start..value.len(), &query, names, str::to_string)
     });
     let Some(offer) = offer else {
         return false;
     };
     let keys = CompletionKeys::take(ui);
-    let options: Vec<RefOption> = offer
-        .list
-        .iter()
-        .filter_map(|one| {
-            known
-                .iter()
-                .find(|option| option.label == one.label)
-                .cloned()
-        })
-        .collect();
-    completion_menu_shown(
-        ui,
-        anchor,
-        value,
-        &offer,
-        keys,
-        "name-completion",
-        (&options, &mut Some(rest)),
-    )
-    .is_some()
+    completion_menu(ui, anchor, value, &offer, keys, "name-completion").is_some()
 }
 
 /// Something to offer for what is typed.
@@ -1129,21 +1100,6 @@ pub(super) fn completion_menu(
     keys: CompletionKeys,
     id_tag: &str,
 ) -> Option<usize> {
-    let names: Vec<String> = offer.list.iter().map(|one| one.label.clone()).collect();
-    let shown = RefOption::named(&names);
-    completion_menu_shown(ui, anchor, value, offer, keys, id_tag, (&shown, &mut None))
-}
-
-/// [`completion_menu`] of `shown` options, some of them as icons.
-fn completion_menu_shown(
-    ui: &mut egui::Ui,
-    anchor: &egui::Response,
-    value: &mut String,
-    offer: &Offer,
-    keys: CompletionKeys,
-    id_tag: &str,
-    (shown, rest): (&[RefOption], &mut Option<&mut Rest<'_>>),
-) -> Option<usize> {
     let id = ui.make_persistent_id((id_tag, anchor.id));
     let last: usize = temp_state(ui.ctx(), id.with("selected"));
     let selected = super::list::kept_step(last, keys.step, offer.list.len());
@@ -1154,7 +1110,8 @@ fn completion_menu_shown(
         surface::close_popups(ui.ctx());
     }
     let at = (selected, keys.step.is_some());
-    let clicked = suggestion_menu_names(ui, id, anchor, anchor.rect, shown, at, rest);
+    let names = offer.list.iter().map(|one| one.label.as_str());
+    let clicked = suggestion_menu(ui, id, anchor, anchor.rect, names, at);
     let picked = clicked.or(keys.pick.then_some(selected))?;
     Some(offer.put(value, picked))
 }
@@ -1168,21 +1125,7 @@ pub(super) fn suggestion_menu<'n>(
     editor: &egui::Response,
     by: egui::Rect,
     names: impl Iterator<Item = &'n str>,
-    at: (usize, bool),
-) -> Option<usize> {
-    let names: Vec<String> = names.map(str::to_string).collect();
-    let options = RefOption::named(&names);
-    suggestion_menu_names(ui, id, editor, by, &options, at, &mut None)
-}
-
-fn suggestion_menu_names(
-    ui: &mut egui::Ui,
-    id: egui::Id,
-    editor: &egui::Response,
-    by: egui::Rect,
-    options: &[RefOption],
     (selected, moved): (usize, bool),
-    rest: &mut Option<&mut Rest<'_>>,
 ) -> Option<usize> {
     let mut picked = None;
     let beside = surface::height_beside(ui, by);
@@ -1193,14 +1136,9 @@ fn suggestion_menu_names(
             .min(ui.available_height())
             .min(beside);
         surface::scroll_within(ui, height, |ui| {
-            for (index, option) in options.iter().enumerate() {
+            for (index, name) in names.enumerate() {
                 let row = super::stripe::striped(ui, index, |ui| {
-                    if option.icon_only {
-                        if let Some(rest) = rest.as_deref_mut() {
-                            return option_row(ui, rest, option, index == selected);
-                        }
-                    }
-                    super::list::list_row_response(ui, &option.label, index == selected)
+                    super::list::list_row_response(ui, name, index == selected)
                 });
                 if index == selected && moved {
                     row.scroll_to_me(None);
@@ -1248,10 +1186,7 @@ mod tests {
             "a closed token opens nothing"
         );
         let tags = ["Rare".to_string()];
-        let filter = |value: &str| {
-            let key = |tag: &str| sqyre_domain::TagName::new(tag);
-            unfinished_name(value, filter_tag_start(value), &tags, key)
-        };
+        let filter = |value: &str| unfinished_tag(value, filter_tag_start(value), &tags);
         assert_eq!(filter("-ra"), Some((1, "ra".to_string())));
         assert_eq!(filter("+rare"), None, "a whole tag is finished");
         assert_eq!(filter("-"), None, "no tag is typed yet");

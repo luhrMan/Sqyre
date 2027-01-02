@@ -2859,96 +2859,90 @@ pub(crate) mod tests {
         }
     }
 
-    /// A search whose list holds `names`.
+    /// A searched list of Barn, Farm and Field.
+    #[derive(Default)]
     struct NamesRoot {
-        names: Vec<String>,
         query: String,
     }
 
     impl View for NamesRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             let mut sort = ListSort::default();
-            let names = crate::RefOption::named(&self.names);
-            cx.search_row("things", &names, None, &mut self.query, &mut sort);
+            cx.search_row("things", None, &mut self.query, &mut sort);
+            for name in ["Barn", "Farm", "Field"] {
+                if crate::name_matches(&self.query, name) {
+                    cx.text(name);
+                }
+            }
         }
     }
 
-    /// What is typed in a list's search is completed from the list's names,
-    /// until it is one of them (`lists.md`).
+    /// The list under a search is its only listing (`lists.md`).
     #[test]
-    fn a_search_suggests_the_lists_names() {
-        let names = ["Barn", "Farm", "Field"].map(String::from).to_vec();
-        let query = String::new();
-        let mut harness = Harness::new(TestApp::new(NamesRoot { names, query }));
+    fn a_search_only_narrows_its_list() {
+        let mut harness = Harness::new(TestApp::new(NamesRoot::default()));
         harness.run_steps(2);
-        harness.focus_label("Search things");
-        assert!(!harness.has_label("Farm"), "nothing typed");
         harness.type_into_label("Search things", "f");
         harness.run_steps(3);
-        assert!(harness.has_label("Farm") && harness.has_label("Field"));
+        assert_eq!(harness.label_rects("Farm").len(), 1, "listed once");
+        assert_eq!(harness.label_rects("Field").len(), 1, "listed once");
         assert!(!harness.has_label("Barn"));
-        harness.audit_shot("search-suggestions");
-        harness.press_test_key(TestKey::ArrowDown);
-        harness.run_steps(2);
-        harness.press_test_key(TestKey::Enter);
-        harness.run_steps(3);
-        assert_eq!(harness.state().query, "Field");
-        assert!(harness.state().intents.len() >= 2, "it reports the pick");
-        assert!(!harness.has_label("Farm"), "it is a whole name now");
         assert!(harness.label_is_focused("Search things"));
-
-        harness.state_mut().query = "f".into();
-        harness.run_steps(3);
-        harness.click_label("Farm");
-        harness.run_steps(3);
-        assert_eq!(harness.state().query, "Farm");
-        harness.state_mut().query = "f".into();
-        harness.run_steps(2);
         harness.press_test_key(TestKey::Escape);
         harness.run_steps(3);
-        assert_eq!(harness.state().query, "", "Esc clears, as ever");
+        assert_eq!(harness.state().query, "", "Esc clears it");
+        assert!(harness.has_label("Barn"));
+    }
+
+    /// A macro's form with "f" typed in its tags, where macros have `known`.
+    fn typing_a_tag(known: Vec<String>) -> Harness<TestApp<FormRoot<sqyre_domain::MacroMeta>>> {
+        let mut app = form_app(sqyre_domain::MacroMeta::default());
+        app.cx.set_library(crate::view::LibraryCx {
+            macro_tags: known,
+            ..Default::default()
+        });
+        let mut harness = Harness::with_size(app, [900.0, 1600.0]);
+        harness.run_steps(3);
+        harness.open_advanced();
+        harness.type_into_text_box("Tags", "f");
+        harness.run_steps(3);
+        harness
     }
 
     /// The suggestions stay through a press on one, however many frames it
-    /// lasts (`lists.md`).
+    /// lasts (`fields.md`).
     #[test]
     fn a_suggestion_held_down_is_picked_when_let_go() {
-        let names = ["Barn", "Farm", "Field"].map(String::from).to_vec();
-        let query = String::new();
-        let mut harness = Harness::new(TestApp::new(NamesRoot { names, query }));
-        harness.run_steps(2);
-        harness.focus_label("Search things");
-        harness.type_into_label("Search things", "f");
-        harness.run_steps(3);
+        let mut harness = typing_a_tag(["Barn", "Farm", "Field"].map(String::from).to_vec());
         let [left, top, right, bottom] = harness.label_rects("Farm")[0];
         let pos = egui::pos2(f32::midpoint(left, right), f32::midpoint(top, bottom));
         harness.hold_at(pos, egui::PointerButton::Primary, 3);
         harness.run_steps(2);
-        assert_eq!(harness.state().query, "Farm");
-        assert!(!harness.has_label("Farm"), "the suggestions go");
+        let tags: Vec<_> = harness
+            .state()
+            .value
+            .tags
+            .iter()
+            .map(|tag| tag.as_str())
+            .collect();
+        assert_eq!(tags, ["Farm"]);
+        assert!(!harness.has_label("Field"), "the suggestions go");
     }
 
     /// A click on the suggestions that picks none, as on their scrollbar,
     /// leaves the box the keyboard, so nothing half typed is taken as
-    /// finished (`lists.md`).
+    /// finished (`fields.md`).
     #[test]
     fn a_click_beside_the_suggestions_keeps_the_keyboard_in_the_box() {
-        let names = (0..20).map(|n| format!("Farm {n}")).collect();
-        let query = String::new();
-        let mut harness = Harness::new(TestApp::new(NamesRoot { names, query }));
-        harness.run_steps(2);
-        harness.focus_label("Search things");
-        harness.type_into_label("Search things", "f");
-        harness.run_steps(3);
+        let mut harness = typing_a_tag((0..20).map(|n| format!("Farm {n}")).collect());
         let bars = harness
             .inner
             .query_all_by_role(egui::accesskit::Role::ScrollBar);
         let bar = bars.last().expect("the suggestions scroll").rect();
         harness.click_at(bar.center().into());
         harness.run_steps(3);
-        assert!(harness.label_is_focused("Search things"));
         assert!(harness.has_label_contains("Farm 1"), "they still show");
-        assert_eq!(harness.state().query, "f");
+        assert!(harness.state().value.tags.is_empty(), "nothing is added");
     }
 
     /// Where a [`BoxRoot`]'s text box stands.
@@ -4229,7 +4223,6 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.search_row(
                 "things",
-                &[],
                 Some(Command::New),
                 &mut self.query,
                 &mut self.sort,
@@ -6386,7 +6379,7 @@ pub(crate) mod tests {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
             cx.name_edit("Name", "", &mut self.name, false);
             cx.icon_button(crate::ActionIconSpec::Glyph(crate::glyph::PLUS), "Other");
-            cx.search_row("things", &[], None, &mut self.query, &mut self.sort);
+            cx.search_row("things", None, &mut self.query, &mut self.sort);
         }
     }
 

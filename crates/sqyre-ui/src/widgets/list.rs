@@ -18,7 +18,7 @@ use super::icon::{glyph, ActionIconSpec};
 use crate::intent::{Command, Intent};
 use crate::path::Path;
 use crate::surface;
-use crate::view::{RefOption, Rest, RowOutcome};
+use crate::view::RowOutcome;
 
 /// Show the scroll `area` with its bars hard against the edge of the
 /// panel, popup, prompt or window `ui` sits in (`layout.md`). Every
@@ -620,12 +620,11 @@ pub(crate) fn slash_pressed(ui: &egui::Ui) -> bool {
 }
 
 /// The [`search_field`] of `list`, `width` wide, in a page rather than a
-/// popup: Esc clears it, and what is typed is completed from `names`, those
-/// of the whole list.
+/// popup: Esc clears it.
 pub(crate) fn page_search_field(
     ui: &mut egui::Ui,
-    rest: &mut Rest<'_>,
-    (list, names): (&str, &[RefOption]),
+    theme: &Theme,
+    list: &str,
     query: &mut String,
     sort: Option<&mut dyn WireEnum>,
     add: Option<&mut ShowAdd<'_>>,
@@ -638,7 +637,6 @@ pub(crate) fn page_search_field(
     let focus_key = ui.make_persistent_id(("search-row-focus", list));
     let was_focused: Option<egui::Id> = super::temp::temp_state(ui.ctx(), focus_key);
     let size = egui::vec2(width, ui.spacing().interact_size.y);
-    let theme = rest.theme;
     let field = ui.allocate_ui(size, |ui| search_field(ui, theme, list, query, sort, add));
     let field = field.inner;
     let editor = field.editor;
@@ -656,18 +654,6 @@ pub(crate) fn page_search_field(
         changed = true;
     }
     super::temp::set_temp_state(ui.ctx(), focus_key, editor.has_focus().then_some(editor.id));
-    if super::combo::name_completion_menu(
-        ui,
-        rest,
-        &editor,
-        query,
-        (0, names),
-        sqyre_domain::NameKey::of,
-        |_| true,
-    ) {
-        changed = true;
-        editor.request_focus();
-    }
     PageSearch { editor, changed }
 }
 
@@ -682,17 +668,15 @@ pub(crate) struct PageSearch {
 /// search field, whose magnifier sorts and which ends in `New` when
 /// `show_new`. The row is always there, even over an
 /// empty list. The field's hint (`Search {list}`) shows while
-/// it is empty and is its accessible name (`surfaces.md`). What is
-/// typed is completed from `names`, those of the whole list.
+/// it is empty and is its accessible name (`surfaces.md`).
 pub(crate) fn search_row(
     ui: &mut egui::Ui,
-    rest: &mut Rest<'_>,
-    (list, names): (&str, &[RefOption]),
+    theme: &Theme,
+    list: &str,
     query: &mut String,
     sort: &mut dyn WireEnum,
     show_new: bool,
 ) -> SearchRowOutcome {
-    let theme = rest.theme;
     let mut outcome = SearchRowOutcome::default();
     crate::layout::centred_row(ui, |ui| {
         let new = format!("New {list}");
@@ -703,7 +687,7 @@ pub(crate) fn search_row(
         let add: Option<&mut ShowAdd<'_>> = if show_new { Some(&mut add) } else { None };
         // No wider than the panel, which it would grow.
         let width = super::elide::room_before(ui, 0).max(0.0);
-        let field = page_search_field(ui, rest, (list, names), query, Some(sort), add, width);
+        let field = page_search_field(ui, theme, list, query, Some(sort), add, width);
         outcome.new_clicked = new_clicked;
         outcome.changed = field.changed;
         // `/` focuses this search unless another field has focus

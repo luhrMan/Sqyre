@@ -85,6 +85,10 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_macros_tags_suggest_those_of_other_macros`
 - the one where macros have the tags "Farm/Raid" and "Farm / Raids", and "farm / raid" is typed into another's tags → it is the whole tag Farm/Raid, so nothing is suggested and Enter adds it
   `Test: crates/sqyre-app/src/macros/meta/tests.rs::a_whole_tag_spelled_another_way_is_not_completed`
+- the one where a suggested tag is pressed and held for half a second before it is let go → the suggestions stay until then, and it is added
+  `Test: crates/sqyre-ui/src/test.rs::a_suggestion_held_down_is_picked_when_let_go`
+- the one where twenty tags are suggested for "f" and the suggestions' scrollbar is clicked → nothing is added, and they stay
+  `Test: crates/sqyre-ui/src/test.rs::a_click_beside_the_suggestions_keeps_the_keyboard_in_the_box`
 - the one where "Big Farm" and "raid" are typed into a program's tags, each followed by Enter → the program holds both tags
   `Test: crates/sqyre-app/src/data/draft/tests.rs::enter_adds_each_of_a_programs_tags`
 - the one where a variable is set as "Straße", then as " STRASSE ", then read and deleted as "strasse" → it is one variable, keeping its first spelling; "Count" and "COUNT" are one known name  
@@ -207,7 +211,7 @@ Every form in Sqyre (an action, a macro, a program entity, a setting) is built f
   `Test: crates/sqyre-app/src/data/draft/tests.rs::an_overlay_buttons_items_are_icons`
 - the one where Bag has Gold and Original icons → Bag's option and palette jump are Original, and in an Image Search's items Bag shows both and `Game~Bag~Gold` only Gold
   `Test: crates/sqyre-app/src/data/lists/tests.rs::an_items_own_icon_leads_its_option_jump_and_target_row`
-- the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own are that icon, Game's palette jump is it too, and so is that item's search suggestion
+- the one where Game has a saved icon → the program option and the option of an item in Game with no icon of its own are that icon, and Game's palette jump is it too
   `Test: crates/sqyre-app/src/data/lists/tests.rs::palette_and_ref_options_carry_the_saved_program_icon`
 - the one where a field ends in an unfinished `{sco` and a known variable is `score` → the suggestion hangs below the editor, and picking it leaves `plus {score}` with just the token replaced; in the YAML builder an unfinished `@sco` typed completes the same way to `@score`
   `Test: crates/sqyre-app/src/macros/actions/tests.rs::brace_completion_replaces_just_the_token`

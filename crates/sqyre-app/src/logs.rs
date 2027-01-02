@@ -11,7 +11,6 @@ use sqyre_persist::Library;
 use sqyre_ports::DesktopRect;
 use sqyre_ui::{ImageViewState, Path, Segment};
 
-use crate::catalog::suggestions;
 use crate::core::{Core, Platform};
 use crate::view::overlays::{build_log_rows, LogDisplayRow, LogsWindowView};
 
@@ -39,8 +38,6 @@ struct Following {
     /// How many entries the log had when last listed; `None` before that.
     seen_len: Option<usize>,
     query: String,
-    /// The log's lines, for the search to suggest while it is typed in.
-    names: Vec<String>,
     rows: Vec<LogDisplayRow>,
     collapsed: HashSet<usize>,
     expanded: Option<usize>,
@@ -88,7 +85,6 @@ impl LogsWindow {
             title: String::new(),
             seen_len: None,
             query: String::new(),
-            names: Vec::new(),
             rows: Vec::new(),
             collapsed: HashSet::new(),
             expanded: None,
@@ -127,11 +123,6 @@ impl LogsWindow {
             following.title = title_of(core.library.handle.library(), following.action);
         }
         following.seen_len = Some(entries.len());
-        following.names.clear();
-        if !following.query.trim().is_empty() {
-            let lines: Vec<_> = entries.iter().flat_map(|entry| entry.lines()).collect();
-            following.names = suggestions(lines.iter().map(|line| line.as_ref()));
-        }
         following.rows = build_log_rows(
             &entries,
             &following.query,
@@ -196,7 +187,6 @@ impl LogsWindow {
             path: Path::action(following.action).child(Segment::Named("logs")),
             title: following.title.clone(),
             rows: &following.rows,
-            names: &following.names,
             query: &mut following.query,
             sort: &mut self.sort,
             expanded_image: following.expanded,

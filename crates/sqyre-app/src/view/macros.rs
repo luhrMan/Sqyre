@@ -5,9 +5,8 @@ use sqyre_domain::{kind, Action, EntityId, ListSort, MacroMeta, NameKey, TagName
 use sqyre_persist::{Draft, UndoState};
 use sqyre_ui::{
     glyph, ActionIconSpec, BarIcon, ButtonKind, Command, DescribedOption, GroupSwitch,
-    GroupedListRow, GroupedMenu, HotkeyMark, Intent, Path, ProblemMark, RefOption, RowRename,
-    RowRenameEvent, Segment, ShowCx, SideView, StripPicture, Submenu, TreeCommands, TreeNode,
-    TreeRow, View,
+    GroupedListRow, GroupedMenu, HotkeyMark, Intent, Path, ProblemMark, RowRename, RowRenameEvent,
+    Segment, ShowCx, SideView, StripPicture, Submenu, TreeCommands, TreeNode, TreeRow, View,
 };
 
 use crate::name_edit::NameEdit;
@@ -321,8 +320,6 @@ pub struct MacroListView<'a> {
     pub selected: Option<EntityId<kind::Macro>>,
     /// The broken macro selected by name, if any.
     pub selected_broken: Option<&'a str>,
-    /// Every macro's name, for the search to suggest.
-    pub names: &'a [String],
     pub query: &'a mut String,
     pub sort: &'a mut ListSort,
     /// Groups collapsed for this session, by joined segment keys.
@@ -445,8 +442,7 @@ impl MacroListView<'_> {
 
     /// The whole list under its search.
     fn show_list(&mut self, cx: &mut ShowCx<'_>) {
-        let names = RefOption::named(self.names);
-        cx.search_row("macros", &names, Some(Command::New), self.query, self.sort);
+        cx.search_row("macros", Some(Command::New), self.query, self.sort);
         if self.listed.is_empty() {
             cx.empty_list(self.query, "No macros yet");
             if self.query.trim().is_empty() && self.may_change {
@@ -672,8 +668,6 @@ pub const TREE_SEARCH: &str = "tree-search";
 /// The search over the action tree (`action-tree.md`).
 pub struct TreeSearchView<'a> {
     pub query: &'a mut String,
-    /// The names of all the macro's actions, for the search to suggest.
-    pub names: &'a [String],
     /// The tree's rows are only what it found.
     pub searched: bool,
 }
@@ -1019,14 +1013,13 @@ impl MacroCenterView<'_> {
             Some(row) if adding == TreePopup::AddAction => row.path(),
             _ => self.macro_path.clone(),
         };
-        let names = RefOption::named(self.search.names);
         let query = &mut *self.search.query;
         let path = cx.child_path(Segment::Field("add-action"));
         let mut picked = false;
         let mut changed = false;
         adding.show(cx, popup, |cx, open| {
             let add = (&path, adding.icon(), adding.label());
-            changed = cx.search_with_popup(("actions", &names), query, add, open, |cx| {
+            changed = cx.search_with_popup("actions", query, add, open, |cx| {
                 if let Some(action_type) = cx.action_type_picker() {
                     let path = base.child(Segment::Named(action_type.label()));
                     cx.intent(Intent::Run(path, Command::New));
