@@ -9,14 +9,22 @@ use egui::text::{ByteIndex, CCursor, LayoutJob};
 use egui::text_selection::text_cursor_state::{
     byte_index_from_char_index, char_index_from_byte_index, is_word_char,
 };
-use sqyre_theme::{Line, Space, Theme};
+use sqyre_theme::{Line, Size, Space, Theme};
 
 use super::combo::{
     brace_token, braced, suggestion_menu, unfinished_at_token, CompletionKeys, Offer,
 };
 use super::drawn::{Pen, Points};
+use super::problem_mark::{mark_kind, small_mark};
 use super::temp::{set_temp_state, temp_state};
 use super::text_edit::{editor_text_color, keep_in_view, select, selection};
+use crate::problem::ProblemMark;
+
+/// What is wrong with one line of a text, counted from 0.
+pub(crate) struct LineMark {
+    pub(crate) line: usize,
+    pub(crate) mark: ProblemMark,
+}
 
 /// How a text is laid out: its fonts and colours, not where its lines
 /// break.
@@ -34,6 +42,8 @@ pub(super) struct Look<'a> {
     pub(super) numbered: bool,
     /// Its colours, when it has any.
     pub(super) job: Option<Job<'a>>,
+    /// The lines with a problem, in a box whose lines are numbered.
+    pub(super) marks: &'a [LineMark],
 }
 
 impl<'a> Look<'a> {
@@ -44,6 +54,7 @@ impl<'a> Look<'a> {
             fills: false,
             numbered: false,
             job: None,
+            marks: &[],
         }
     }
 
@@ -146,11 +157,26 @@ impl Shown {
         Some(self.rect_at(self.cursor?))
     }
 
+    /// Where the first row of line `line` is, at the left of what shows.
+    fn line_rect(&self, line: usize) -> Option<egui::Rect> {
+        let row = &lines_of(&self.galley).nth(line)?[0];
+        let corner = egui::pos2(self.view.left(), self.corner.y + row.pos.y);
+        Some(egui::Rect::from_min_size(
+            corner,
+            egui::vec2(0.0, row.size.y),
+        ))
+    }
+
     /// Where a text cursor at `cursor` is.
     fn rect_at(&self, cursor: CCursor) -> egui::Rect {
         let at = self.galley.pos_from_cursor(cursor);
         at.translate(self.corner.to_vec2())
     }
+}
+
+/// The rows each line of a text is broken into.
+fn lines_of(galley: &egui::Galley) -> impl Iterator<Item = &[egui::epaint::text::PlacedRow]> {
+    galley.rows.split_inclusive(|row| row.ends_with_newline)
 }
 
 /// Shows the editor it is given in some way, such as with suggestions.
@@ -341,7 +367,7 @@ fn show_box(
         used.min.x -= numbers;
         ui.advance_cursor_after_rect(used);
         if look.numbered {
-            paint_numbers(ui, theme, &shown, used, numbers);
+            paint_numbers(ui, look, &shown, used, numbers);
         }
         shown
     };
@@ -422,10 +448,20 @@ fn scrolled_editor(
         }
         // The editor scrolls to the cursor only for what it did itself.
         let key = shown.response.id.with("cursor");
-        let last: Option<usize> = temp_state(ui.ctx(), key);
+        let last_cursor: Option<usize> = temp_state(ui.ctx(), key);
         let now = shown.cursor.map(|cursor| cursor.index.0);
         set_temp_state(ui.ctx(), key, now);
-        (shown, now.is_some() && last != now)
+        // A new problem is scrolled to once.
+        let key = shown.response.id.with("marked");
+        let last: Option<u64> = temp_state(ui.ctx(), key);
+        let first = look.marks.first();
+        let now_marked = first.map(|marked| marked.mark.since());
+        set_temp_state(ui.ctx(), key, now_marked);
+        let new = first.filter(|_| last != now_marked);
+        if let Some(line) = new.and_then(|marked| shown.line_rect(marked.line)) {
+            ui.scroll_to_rect(line, Some(egui::Align::Center));
+        }
+        (shown, now.is_some() && last_cursor != now)
     };
     if wraps && !look.fills {
         return edit(ui).0;
@@ -459,8 +495,15 @@ fn numbers_width(ui: &egui::Ui, text: &str) -> f32 {
 
 /// Number the lines of the text `shown` at the left of `inside`, `width`
 /// wide, each at the first of the rows it is broken into. The one with the
-/// text cursor is brighter.
-fn paint_numbers(ui: &egui::Ui, theme: &Theme, shown: &Shown, inside: egui::Rect, width: f32) {
+/// text cursor is brighter. One with a problem has its mark for a number.
+fn paint_numbers(
+    ui: &mut egui::Ui,
+    look: &Look<'_>,
+    shown: &Shown,
+    inside: egui::Rect,
+    width: f32,
+) {
+    let theme = look.theme;
     let painter = ui
         .painter()
         .with_clip_rect(inside.intersect(ui.clip_rect()));
@@ -478,10 +521,8 @@ fn paint_numbers(ui: &egui::Ui, theme: &Theme, shown: &Shown, inside: egui::Rect
     let palette = theme.palette();
     let cursor = shown.cursor.filter(|_| shown.response.has_focus());
     let cursor_row = cursor.map(|cursor| shown.galley.layout_from_cursor(cursor).row);
-    let rows = &shown.galley.rows;
     let mut first = 0;
-    let lines = rows.split_inclusive(|row| row.ends_with_newline);
-    for (number, line) in (1..).zip(lines) {
+    for (number, line) in (1..).zip(lines_of(&shown.galley)) {
         let of_line = first..first + line.len();
         first = of_line.end;
         let top = shown.corner.y + line[0].pos.y;
@@ -489,6 +530,16 @@ fn paint_numbers(ui: &egui::Ui, theme: &Theme, shown: &Shown, inside: egui::Rect
             break;
         }
         if top + line[0].size.y < painter.clip_rect().top() {
+            continue;
+        }
+        let mut marks = look.marks.iter();
+        if let Some(marked) = marks.find(|marked| marked.line + 1 == number) {
+            let size = egui::Vec2::splat(Size::IconMark.points());
+            let middle = top + line[0].size.y / 2.0;
+            let center = egui::pos2(edge - gap - size.x / 2.0, middle);
+            let at = egui::Rect::from_center_size(center, size);
+            show_line_mark(ui, theme, marked, at, &painter);
+            paint_message(ui, theme, marked, shown, line);
             continue;
         }
         let here = cursor_row.is_some_and(|row| of_line.contains(&row));
@@ -502,6 +553,47 @@ fn paint_numbers(ui: &egui::Ui, theme: &Theme, shown: &Shown, inside: egui::Rect
         let left = edge - gap - text.size().x;
         pen.galley(egui::pos2(left, top), text, color);
     }
+}
+
+/// Show the mark of a line at `at`, where its number would be.
+fn show_line_mark(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    marked: &LineMark,
+    at: egui::Rect,
+    painter: &egui::Painter,
+) {
+    let id = ui.make_persistent_id(("line-mark", marked.line));
+    let seen = at.intersect(painter.clip_rect());
+    let response = ui.interact(seen, id, egui::Sense::hover());
+    super::labeled(&response, egui::Role::Label, true, marked.mark.text());
+    small_mark(ui, theme, &marked.mark, at, &response, painter.clone());
+}
+
+/// Say what is wrong with a line after the last of its `rows`, cut short to
+/// the room there is.
+fn paint_message(
+    ui: &egui::Ui,
+    theme: &Theme,
+    marked: &LineMark,
+    shown: &Shown,
+    rows: &[egui::epaint::text::PlacedRow],
+) {
+    let Some(last) = rows.last() else { return };
+    let end = shown.corner + last.pos.to_vec2() + egui::vec2(last.size.x, 0.0);
+    let at = end + egui::vec2(theme.space(Space::Lg) * 2.0, 0.0);
+    let room = shown.view.right() - at.x;
+    let font = egui::TextStyle::Monospace.resolve(ui.style());
+    let message = marked.mark.text().lines().next().unwrap_or_default();
+    let message = super::elide::elided_shown(ui, message, &font, room);
+    if message == "…" {
+        return;
+    }
+    let painter = ui.painter().with_clip_rect(shown.view);
+    let pen = Pen::new(&painter);
+    let color = mark_kind(&marked.mark).color(ui, theme);
+    let text = pen.layout_no_wrap(message, font, color);
+    pen.galley(at, text, color);
 }
 
 #[cfg(test)]

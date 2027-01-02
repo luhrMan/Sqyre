@@ -2,9 +2,8 @@
 //! serde decode, then the macro ([`sqyre_validate::validate_macro`]). Its
 //! name is the library's to check and to make free.
 
-use crate::macro_codec::{decode_macro_from_map, parse_guarded, split_document};
-use crate::{report_macro_entry_schema, SerializeError, YamlValidateReport};
-use serde_yaml::Value;
+use crate::document_lines::read_macro_document;
+use crate::{SerializeError, YamlValidateReport};
 use sqyre_domain::{kind, EntityName, Macro};
 use sqyre_validate::ValidateError;
 use thiserror::Error;
@@ -30,22 +29,7 @@ pub enum MacroYamlError {
 /// The macro in pasted text: Markdown fences come off, a whole db.yaml is
 /// refused as one, and the rest is checked in full but for the name.
 pub fn prepare_macro_yaml(raw: &str) -> Result<(EntityName<kind::Macro>, Macro), MacroYamlError> {
-    let yaml = strip_yaml_fences(raw);
-    if yaml.is_empty() {
-        return Err(MacroYamlError::Empty);
-    }
-    let doc = parse_guarded(yaml)?;
-    if is_whole_database(&doc) {
-        return Err(MacroYamlError::WholeDatabase);
-    }
-    let (name, entry) = split_document(doc)?;
-    let report = report_macro_entry_schema(&entry);
-    if !report.is_ok() {
-        return Err(MacroYamlError::Schema(report));
-    }
-    let macro_ = decode_macro_from_map(&entry)?;
-    sqyre_validate::validate_macro(&macro_)?;
-    Ok((name, macro_))
+    read_macro_document(strip_yaml_fences(raw)).map_err(|refused| refused.error)
 }
 
 /// `raw` without the Markdown code fence around it.
@@ -56,10 +40,6 @@ fn strip_yaml_fences(raw: &str) -> &str {
         .find_map(|fence| text.strip_prefix(fence))
         .unwrap_or(text);
     text.strip_suffix("```").unwrap_or(text).trim()
-}
-
-fn is_whole_database(doc: &Value) -> bool {
-    doc.get("macros").is_some() && doc.get("root").is_none()
 }
 
 #[cfg(test)]

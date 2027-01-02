@@ -155,6 +155,60 @@ fn the_yaml_fills_the_page_and_long_lines_wrap_or_scroll() {
     assert!(bars(&harness).is_empty(), "nothing to scroll to");
 }
 
+/// A refused Save marks the line that causes it, and scrolls to it
+/// (fields.md).
+#[test]
+fn a_refused_yaml_save_marks_its_line() {
+    let waits = "  - type: wait\n    time: 5\n".repeat(60);
+    let text = format!(
+        "name: Farm\nroot:\n  type: loop\n  name: root\n  subactions:\n  - type: wiat\n{waits}"
+    );
+    let (mut harness, _dir) = yaml_builder(&text);
+    harness.click_label("Save macro");
+    harness.run_steps(4);
+    let problems = harness.state().core.report.problems.lock().clone();
+    let [problem] = problems.iter().collect::<Vec<_>>()[..] else {
+        panic!("one problem: {problems:?}");
+    };
+    assert_eq!(problem.scope.last_index(), Some(5));
+    let mark = format!("Error: {}", problem.message);
+    assert!(mark.contains("wiat"), "{mark}");
+    assert!(harness.has_label(&mark));
+    harness.audit_shot("yaml-builder-error");
+
+    let below = text.replace("wiat", "wait") + "  - type: wiat\n";
+    let last = below.lines().count() - 1;
+    harness.state_mut().macros.builders.yaml.text = below;
+    harness.run_steps(2);
+    harness.click_label("Save macro");
+    harness.run_steps(8);
+    let problems = harness.state().core.report.problems.lock().clone();
+    let scopes: Vec<_> = problems.iter().map(|one| one.scope.last_index()).collect();
+    assert_eq!(scopes, [Some(last)], "only the new one");
+    let mark = format!("Error: {}", problems.iter().next().unwrap().message);
+    assert!(harness.has_label(&mark), "scrolled to");
+
+    let renamed = text.replace("wiat", "wait").replace("Farm", "a/b");
+    harness.state_mut().macros.builders.yaml.text = renamed;
+    harness.run_steps(2);
+    harness.click_label("Save macro");
+    harness.run_steps(4);
+    let problems = harness.state().core.report.problems.lock().clone();
+    let scopes: Vec<_> = problems.iter().map(|one| one.scope.last_index()).collect();
+    assert_eq!(scopes, [Some(0)], "the name's line");
+
+    // A misspelled key is refused, not dropped.
+    let misspelled = text.replace("wiat", "wait").replacen("time:", "tiem:", 1);
+    let line = misspelled.lines().position(|line| line.contains("tiem"));
+    harness.state_mut().macros.builders.yaml.text = misspelled;
+    harness.run_steps(2);
+    harness.click_label("Save macro");
+    harness.run_steps(4);
+    let problems = harness.state().core.report.problems.lock().clone();
+    let scopes: Vec<_> = problems.iter().map(|one| one.scope.last_index()).collect();
+    assert_eq!(scopes, [line]);
+}
+
 /// The YAML builder's audit scene, its lines broken and not.
 #[test]
 fn audit_scene_yaml_builder_screenshot() {
@@ -441,6 +495,11 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
         .map(|p| p.message.clone())
         .collect();
     assert!(messages.iter().any(|m| m.contains("YAML:")), "{messages:?}");
+    // The line that is not closed has the mark, until the text is edited.
+    assert!(harness.has_label(&format!("Error: {}", messages[0])));
+    harness.type_into_text_box("Macro YAML", "x");
+    harness.run_steps(2);
+    assert!(harness.state().core.report.problems.lock().is_empty());
     // Import: no selection (fresh app), blank text replaced by a doc.
     let (mut app2, _dir2) = fixture_app();
     app2.macros.center = MacroCenterKind::YamlBuilder;

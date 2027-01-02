@@ -734,6 +734,10 @@ impl MacroPage {
             self.actions.search();
             return true;
         }
+        if path.has_field("yaml") {
+            self.builders.yaml_edited(&core.report);
+            return true;
+        }
         if path.has_field("ai-generate") {
             self.builders.write_ai_prompt(core.library.handle.library());
             return true;

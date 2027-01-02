@@ -99,8 +99,20 @@ fn edge_mark(
     let id = ui.make_persistent_id("edge-mark");
     let response = ui.interact(at, id, egui::Sense::click());
     super::labeled(&response, egui::Role::Button, true, mark.text());
-    crate::surface::tip(ui, &response, mark.text());
-    let color = mark_kind(mark).color(ui, theme);
-    super::icon::paint(ui.painter(), at, &MARK_ICON, color);
+    small_mark(ui, theme, mark, at, &response, ui.painter().clone());
     go_on_click(&response, mark, intents);
+}
+
+/// Paint `mark` at `at` with `painter`, its tooltip over `response`.
+pub(super) fn small_mark(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    mark: &ProblemMark,
+    at: egui::Rect,
+    response: &egui::Response,
+    painter: egui::Painter,
+) {
+    crate::surface::tip(ui, response, mark.text());
+    let color = mark_kind(mark).color(ui, theme);
+    super::icon::paint(&painter, at, &MARK_ICON, color);
 }

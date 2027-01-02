@@ -9,7 +9,7 @@ use sqyre_domain::Millis;
 use sqyre_domain::{
     Action, ActionKind, Macro, MouseButton, Press, PressInput, PressState, ScalarValue,
 };
-use sqyre_serialize::{decode_macro_document, encode_macro_document};
+use sqyre_serialize::{encode_macro_document, read_macro_document};
 use std::hint::black_box;
 use std::time::Duration;
 
@@ -38,7 +38,7 @@ fn bench_codec(c: &mut Criterion) {
         b.iter(|| encode_macro_document(&name, black_box(&macro_)).unwrap());
     });
     c.bench_function("decode_macro_wait_loop_press", |b| {
-        b.iter(|| decode_macro_document(black_box(&yaml)).unwrap());
+        b.iter(|| read_macro_document(black_box(&yaml)).unwrap());
     });
 }
 

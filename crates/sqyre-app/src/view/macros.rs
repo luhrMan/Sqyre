@@ -768,6 +768,8 @@ pub struct YamlBuilderView<'a> {
     pub text: &'a mut String,
     /// Where Save is commanded (the macro, the broken macro, root).
     pub path: Path,
+    /// Where the problems of the text are, each under its line.
+    pub problems_at: Path,
     /// Whether Save makes a new macro, no macro being selected.
     pub imports: bool,
     pub can_save: bool,
@@ -795,7 +797,7 @@ impl View for YamlBuilderView<'_> {
             }
         });
         cx.text("Macro YAML");
-        if cx.yaml_edit("Macro YAML", self.text) {
+        if cx.yaml_edit("Macro YAML", self.text, &self.problems_at) {
             let path = cx.child_path(Segment::Field("yaml"));
             cx.intent(Intent::Edited(path));
         }

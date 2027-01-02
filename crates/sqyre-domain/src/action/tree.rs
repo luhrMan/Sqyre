@@ -103,7 +103,7 @@ impl Action {
     }
 
     /// Path of `(in_else_list, index)` steps from this node to a descendant.
-    fn find_child_path(&self, id: EntityId<kind::Action>) -> Option<Vec<(bool, usize)>> {
+    pub fn find_child_path(&self, id: EntityId<kind::Action>) -> Option<Vec<(bool, usize)>> {
         for (i, child) in self.children().iter().enumerate() {
             if child.id == id {
                 return Some(vec![(false, i)]);

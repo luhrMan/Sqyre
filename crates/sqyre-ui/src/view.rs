@@ -1640,15 +1640,28 @@ impl<'a> ShowCx<'a> {
     }
 
     /// The editor of a macro's YAML (`fields.md`), which fills the room
-    /// that is left. Returns whether the text changed.
-    pub fn yaml_edit(&mut self, label: &str, value: &mut String) -> bool {
+    /// that is left. A problem at entry `n` under `path` is marked at the
+    /// text's line `n`, counted from 0. Returns whether the text changed.
+    pub fn yaml_edit(&mut self, label: &str, value: &mut String, path: &Path) -> bool {
+        let found = self.cx.problems_within(path);
+        let marks: Vec<_> = found
+            .iter()
+            .filter_map(|problem| {
+                let below = problem.scope.segments().strip_prefix(path.segments())?;
+                let [Segment::Index(line)] = *below else {
+                    return None;
+                };
+                let mark = crate::ProblemMark::of([problem])?;
+                Some(widgets::LineMark { line, mark })
+            })
+            .collect();
         let names = self.cx.variable_names();
         let variables = widgets::Variables {
             names: &names,
             theme: self.theme,
         };
         let named = |kind| self.cx.ref_options(kind);
-        widgets::yaml_edit(self.ui, label, value, variables, &named)
+        widgets::yaml_edit(self.ui, label, value, variables, &named, &marks)
     }
 
     /// A read-only multi-line text display named by `label`.

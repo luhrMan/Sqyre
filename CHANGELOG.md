@@ -98,6 +98,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 - The YAML Macro Builder suggests keys, action types, choices and names as you type, colors the text, numbers lines and indents new ones. Tab and Shift+Tab move lines in and out.
 - The YAML Macro Builder fills the page, with Save always in view at its foot.
+- When the YAML Macro Builder cannot save, the line that causes it is marked, with what is wrong beside it. A key it does not know is now refused, not dropped.
 
 ### Action tree
 

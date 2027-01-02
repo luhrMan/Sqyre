@@ -376,7 +376,7 @@ impl Actions {
     /// cannot be saved.
     fn refuse(&mut self, report: &Report, id: ActionId, error: &ValidateError) {
         self.forget_edits(report, id);
-        let refused = report.problems.lock().report(error_at(id, error));
+        let refused = report.report(error_at(id, error));
         self.open.refused = Some(refused);
     }
 

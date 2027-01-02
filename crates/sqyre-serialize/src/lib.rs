@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+mod document_lines;
 mod macro_codec;
 mod macro_yaml;
 mod path_codec;
@@ -10,9 +11,10 @@ mod program_codec;
 mod wire_check;
 mod yaml_guard;
 
+pub use document_lines::{macro_name_line, read_macro_document, RefusedDocument};
 pub use macro_codec::{
-    decode_actions, decode_macro_document, decode_macro_from_map, encode_actions,
-    encode_macro_document, encode_macro_to_map,
+    decode_actions, decode_macro_from_map, encode_actions, encode_macro_document,
+    encode_macro_to_map,
 };
 pub use macro_yaml::{prepare_macro_yaml, MacroYamlError};
 pub use path_codec::{decode_path_steps, encode_path_steps};
@@ -33,6 +35,9 @@ pub enum SerializeError {
     Message(&'static str),
     #[error("yaml nesting too deep (max {MAX_YAML_NESTING_DEPTH})")]
     TooDeep,
+    /// An alias (`*x`), on `line`, counted from 0.
+    #[error("yaml aliases are not allowed in imported documents")]
+    Alias { line: usize },
     /// Text over the size limit, refused before parsing.
     #[error(
         "macro yaml too large ({len} bytes; max {})",
