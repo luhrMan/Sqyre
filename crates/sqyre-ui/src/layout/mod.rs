@@ -220,23 +220,32 @@ pub(crate) fn bar_column<R>(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::
 /// at the least.
 const BAR_SHARE: f32 = 0.015;
 
+/// The least room between an icon's highlight in the left bar and the lines at
+/// the bar's sides, in points.
+const BAR_MARGIN: f32 = 2.0;
+
 /// Show `contents` in the left bar, beside the middle (`layout.md`): always
-/// there, and always one icon or [`BAR_SHARE`] wide. An icon has what room is
-/// left as its rows' padding, as anywhere at the most, then as the margin.
+/// there, and always one icon in its [`BAR_MARGIN`]s or [`BAR_SHARE`] wide.
+/// What room is left goes to its rows' padding, as anywhere at the most, then
+/// to the margins.
 #[expect(
     clippy::disallowed_methods,
     reason = "renderer-owned panel placement (layout is a permitted site)"
 )]
 pub(crate) fn show_bar(ui: &mut egui::Ui, contents: impl FnOnce(&mut egui::Ui)) {
     let icon = sqyre_theme::Size::Icon.points();
-    // The line at its edge is part of its width.
+    // The line at its edge is part of its width, and the window's own line is
+    // drawn over its other side.
     let line = ui.visuals().widgets.noninteractive.bg_stroke.width.round();
-    let width = (ui.max_rect().width() * BAR_SHARE).max(icon + line);
-    let side = ((width - line - icon) / 2.0).max(0.0);
-    let padding = ui.spacing().button_padding.x.min(side);
+    let window_line = ui.visuals().window_stroke.width.round();
+    let taken = icon + line + window_line;
+    let width = (ui.max_rect().width() * BAR_SHARE).max(taken + BAR_MARGIN * 2.0);
+    let side = (width - taken) / 2.0;
+    let padding = ui.spacing().button_padding.x.min(side - BAR_MARGIN);
     let mut frame = panel_frame(ui);
     let margin = frame.inner_margin.leftf().min(side - padding);
-    frame.inner_margin.left = margin as i8;
+    let margin = margin.max(BAR_MARGIN);
+    frame.inner_margin.left = (margin + window_line) as i8;
     frame.inner_margin.right = margin as i8;
     let id = ui.make_persistent_id("sqyre-left");
     egui::Panel::left(id)
@@ -1610,11 +1619,11 @@ mod tests {
         assert_eq!(orange[0].1, to_egui_color(theme.palette().warning));
     }
 
-    /// The left bar is 1.5 percent of the window, or an icon's width where
-    /// that is more, and dragging its edge changes nothing (`layout.md`).
+    /// The left bar is 1.5 percent of the window, or an icon's width and its
+    /// margins where that is more, and dragging its edge changes nothing (`layout.md`).
     #[test]
     fn the_left_bar_keeps_its_width() {
-        for (window, width) in [(4000.0, 60.0), (2000.0, 30.0), (800.0, 19.0)] {
+        for (window, width) in [(4000.0, 60.0), (2000.0, 30.0), (800.0, 24.0)] {
             let ctx = egui::Context::default();
             for frames in [vec![vec![]; 3], drag(width, 300.0)] {
                 let [left, ..] = panel_widths(&ctx, window, 0.0, false, frames);
