@@ -6,7 +6,7 @@ use sqyre_domain::{
     kind, ActionKind, ActionType, EntityName, ListSort, MacroMeta, NameKey, ProgramMeta, TagName,
 };
 use sqyre_persist::{DataDir, Op, Retained};
-use sqyre_ui::{glyph, ActionIconSpec, App, Command, Intent, Path, Segment};
+use sqyre_ui::{glyph, ActionIconSpec, App, Command, Intent, Path, Segment, Submenu};
 
 use crate::test_support::{
     app_with_macro, commit_bound_program, edit_action, edit_macro_settings, first_macro,
@@ -22,6 +22,7 @@ fn sort_toggle_persists_the_choice() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Sort macros: A to Z");
     harness.run_steps(3);
     harness.click_label("Z to A");
@@ -179,16 +180,17 @@ fn favorites_lead_the_list() {
     assert_eq!(rows(&mut app), found);
 }
 
-/// The left panel with room for icons alone is the same list: its groups
-/// and macros, marked where something is wrong, over the middle's views in
-/// a column. A macro has its name's first emoji, or the icon of any macro.
-/// Its magnifier makes room and takes the keyboard (`layout.md`).
+/// The left bar has the favorites' icons, which select them, then one for
+/// each outermost group, marked where something is wrong, over the middle's
+/// views in a column. A macro has its name's first emoji, or the icon of any
+/// macro (`layout.md`).
 #[test]
-fn a_narrow_list_keeps_its_rows_marks_and_views() {
+fn the_left_bar_has_the_favorites_then_the_groups() {
     let (mut app, _dir) = fixture_app();
     for name in ["Wheat", "farm potions", "Morning 🐔 eggs", "🇸🇪 Fika"] {
-        tagged_macro(&mut app, name, &["Crops"]);
+        tagged_macro(&mut app, name, &["Crops", "Crops/Deep"]);
     }
+    tagged_macro(&mut app, "Loose", &[]);
     app.refresh_derived();
     let icons = macros_view(&mut app).list.macros.iter();
     let icons: Vec<_> = icons
@@ -204,61 +206,145 @@ fn a_narrow_list_keeps_its_rows_marks_and_views() {
         assert!(shown >= count, "{icon:?} in {icons:?}");
     }
     let potions = macro_named(&app, "farm potions");
-    app.apply(vec![Intent::Run(
-        Path::macro_(potions),
-        Command::ToggleFavorite,
-    )]);
+    let favorite = Intent::Run(Path::macro_(potions), Command::ToggleFavorite);
+    app.apply(vec![favorite]);
     let wheat = Path::macro_(macro_named(&app, "Wheat"));
-    app.core.report.error(wheat, "too dry");
+    app.core.report.error(wheat.clone(), "too dry");
+    app.apply(vec![Intent::Select(wheat)]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    crate::test_support::show_left(&mut harness);
     harness.run_steps(4);
-    let wide = harness.label_rect("Wheat").expect("Wheat");
-    harness.audit_shot("left-panel-wide");
-    crate::test_support::hide_left(&mut harness);
-    harness.run_steps(4);
-    harness.audit_shot("left-panel-narrow");
-    let row = harness.label_rect("Wheat").expect("Wheat");
-    assert!(row[2] <= 20.0, "its icon alone: {row:?}");
-    let middle = |label: &str| {
-        let [left, _, right, _] = harness.label_rect(label).expect(label);
-        (left + right) / 2.0
-    };
-    for label in ["Search macros", "Variables"] {
-        let off = middle(label) - middle("Wheat");
-        assert!(off.abs() < 1.0, "{label} is {off} beside the rows");
+    harness.audit_shot("macros-bar");
+    let column = [
+        "All macros",
+        "farm potions",
+        "Crops (4)",
+        "Untagged (1)",
+        "Macro tree",
+        "Variables",
+    ];
+    let rects = column.map(|label| harness.label_rect(label).expect(label));
+    assert!(rects.is_sorted_by(|a, b| a[3] <= b[1]), "{rects:?}");
+    for rect in rects {
+        let off = (rect[0] + rect[2] - rects[0][0] - rects[0][2]) / 2.0;
+        assert!(rect[2] <= 20.0 && off.abs() < 1.0, "{rect:?}");
     }
-    assert!((row[1] - wide[1]).abs() < 40.0, "{row:?} was at {wide:?}");
-    assert_eq!(harness.label_rects("farm potions").len(), 2);
+    assert!(!harness.has_label("Loose") && !harness.has_label("Deep (4)"));
     // The status line says it too.
     let mut marks = harness.rects_containing("too dry");
     marks.retain(|mark| mark[2] < 60.0);
-    let [mark] = marks[..] else {
+    let ([mark], row) = (&marks[..], rects[2]) else {
         panic!("one mark: {marks:?}");
     };
     assert!(
         mark[1] >= row[1] && mark[3] <= row[3],
         "{mark:?} at {row:?}"
     );
-    let tops = MacroCenterKind::LANDED
-        .iter()
-        .map(|kind| harness.label_rect(kind.label()).expect("the view")[1]);
-    assert!(tops.is_sorted_by(|a, b| a < b), "one under the other");
+
     harness.click_label("Variables");
     harness.run_steps(2);
-    let open = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
-        harness.state().core.settings.value.ui.left_panel_open
-    };
     assert!(harness.state().macros.shows(MacroCenterKind::Variables));
-    harness.click_label("Wheat");
+    harness.click_label("farm potions");
     harness.run_steps(2);
-    assert!(!open(&harness), "using it does not make room");
-    harness.click_label("Search macros");
+    assert_eq!(harness.state().macros.selected(), Some(potions));
+    assert_eq!(harness.state().submenu, None, "it only selects");
+}
+
+/// A click on a group's icon opens the submenu of its macros, and one more
+/// closes it. While one is open the pointer moving to another icon switches
+/// to that one, which the click that follows leaves open (`layout.md`).
+#[test]
+fn a_groups_icon_opens_its_macros() {
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Wheat", &["Farm"]);
+    tagged_macro(&mut app, "Barley", &["Farm/Deep"]);
+    tagged_macro(&mut app, "Ore", &["Mine"]);
+    let barley = macro_named(&app, "Barley");
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    // The dimmed middle of an open form does not cover it.
+    crate::test_support::show_right(&mut harness);
     harness.run_steps(4);
-    assert!(open(&harness));
-    harness.type_text("whe");
+    let centre = |harness: &sqyre_ui::test::Harness<SqyreApp>, label: &str| {
+        let [left, top, right, bottom] = harness.label_rect(label).expect(label);
+        [(left + right) / 2.0, (top + bottom) / 2.0]
+    };
+    let (farm, mine) = (centre(&harness, "Farm (2)"), centre(&harness, "Mine (1)"));
+    harness.hover_at(farm);
+    harness.run_steps(30);
+    assert!(!harness.has_label("Wheat"), "resting on it opens nothing");
+    harness.click_at(farm);
+    harness.run_steps(4);
+    harness.audit_shot("macros-group-submenu");
+    let [block, ..] = harness.group_blocks()[..] else {
+        panic!("the group's block");
+    };
+    assert!(block[0] < 30.0, "against the bar: {block:?}");
+    assert!(harness.has_label("Wheat") && harness.has_label("Barley"));
+    assert!(!harness.has_label("Ore"), "its own macros alone");
+    harness.click_at(farm);
+    harness.run_steps(4);
+    assert!(!harness.has_label("Wheat"), "a second click closes it");
+
+    harness.click_at(farm);
+    harness.run_steps(4);
+    harness.hover_at(mine);
+    harness.run_steps(4);
+    assert!(harness.has_label("Ore") && !harness.has_label("Wheat"));
+    harness.click_at(mine);
+    harness.run_steps(4);
+    assert!(harness.has_label("Ore"), "the click leaves it open");
+    harness.click_at(mine);
+    harness.run_steps(4);
+    assert!(!harness.has_label("Ore"), "and the next one closes it");
+
+    harness.click_at(farm);
+    harness.run_steps(4);
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(4);
+    assert!(!harness.has_label("Wheat"), "Esc closes it");
+    harness.click_at(farm);
+    harness.run_steps(4);
+    harness.click_label("Barley");
+    harness.run_steps(4);
+    assert_eq!(harness.state().macros.selected(), Some(barley));
+    assert!(!harness.has_label("Wheat"), "a pick closes it");
+}
+
+/// The magnifier, or `/`, opens the whole list and its search takes the
+/// keyboard. Closing it ends the search (`layout.md`).
+#[test]
+fn the_magnifier_opens_the_list_and_its_search() {
+    use sqyre_ui::test::TestKey;
+    let (mut app, _dir) = fixture_app();
+    tagged_macro(&mut app, "Wheat", &["Farm"]);
+    tagged_macro(&mut app, "Ore", &["Mine"]);
+    app.refresh_derived();
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    assert_eq!(harness.state().macros.list.query, "whe");
+    for by_key in [false, true] {
+        if by_key {
+            harness.press_test_key(TestKey::Slash);
+        } else {
+            harness.click_label("All macros");
+        }
+        harness.run_steps(4);
+        assert!(harness.label_is_focused("Search macros"), "{by_key}");
+        harness.press_test_key(TestKey::Escape);
+        harness.run_steps(4);
+        assert_eq!(harness.state().submenu, None);
+    }
+    harness.click_label("All macros");
+    harness.run_steps(4);
+    harness.audit_shot("macros-list-submenu");
+    harness.type_text("wheat");
+    harness.run_steps(3);
+    assert_eq!(harness.state().macros.list.query, "wheat");
+    assert!(!harness.has_label("Mine (1)"), "the bar follows the search");
+    harness.click_at([900.0, 600.0]);
+    harness.run_steps(4);
+    assert_eq!(harness.state().submenu, None, "a click beside it");
+    assert_eq!(harness.state().macros.list.query, "");
+    assert!(harness.has_label("Mine (1)"));
 }
 
 /// Favorite and Disable hotkey in a macro's row menu change only that, are
@@ -296,6 +382,7 @@ fn a_macros_menu_has_its_switches_beside_rename() {
     tagged_macro(&mut app, "Barley", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.secondary_click_label("Barley");
     harness.run_steps(2);
     let top = |label: &str| harness.label_rect(label).expect(label)[1];
@@ -328,6 +415,7 @@ fn a_problem_marks_one_row_of_the_macro_list() {
     }
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     let marks = |harness: &mut sqyre_ui::test::Harness<SqyreApp>| -> Vec<(String, String)> {
         let rows = macro_rows(harness.state_mut()).iter();
         rows.filter_map(|row| match row {
@@ -356,8 +444,8 @@ fn a_problem_marks_one_row_of_the_macro_list() {
     assert_eq!(marks(&mut harness), closed);
     assert_eq!(
         harness.label_rects("Error: too wet").len(),
-        1,
-        "it is drawn"
+        2,
+        "on its row and on the bar's icon"
     );
 }
 
@@ -381,6 +469,7 @@ fn macro_list_search_filters_and_sort_reverses() {
 
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     // By their whole names: the title names the selected one too.
     let barn_first = harness.label_rects("Barn");
     let farm_first = harness.label_rects("Farm");
@@ -426,6 +515,7 @@ fn a_long_list_row_is_cut_short_and_hover_shows_it_whole() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [900.0, 700.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     let long = "A very long macro name that does not fit the list panel";
     {
         let state = harness.state_mut();
@@ -442,7 +532,7 @@ fn a_long_list_row_is_cut_short_and_hover_shows_it_whole() {
     );
 }
 
-/// The left panel's view-switch tabs are its pinned foot
+/// The left bar's view-switch tabs are its pinned foot
 /// (`layout.md`): with a list far taller than the panel,
 /// the tabs still stand at the panel's bottom.
 #[test]
@@ -474,15 +564,16 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert!(
         harness.draws_text("2") && !harness.draws_text_where(|text| text.contains("(2)")),
         "a group's count stands in its bubble, not in its text"
     );
-    let farm = harness.rects_containing("Farm (2)");
+    let farm = in_list(&harness, "Farm (2)");
     let barley = harness.label_rects("Barley");
-    let wheat_header = harness.rects_containing("Wheat (1)");
+    let wheat_header = in_list(&harness, "Wheat (1)");
     let wheat = harness.label_rects("Wheat");
-    let untagged = harness.rects_containing("Untagged (");
+    let untagged = in_list(&harness, "Untagged (");
     let solo = harness.label_rects("Solo");
     assert_eq!(farm.len(), 1, "Farm header renders once");
     assert_eq!(barley.len(), 1, "Barley renders");
@@ -507,7 +598,7 @@ fn macro_list_groups_by_tag_path_and_collapses() {
     click_beside(&mut harness, "Farm (2)");
     harness.run_steps(2);
     assert!(
-        harness.rects_containing("Wheat").is_empty(),
+        in_list(&harness, "Wheat").is_empty(),
         "collapsed group hides its rows"
     );
     assert!(
@@ -529,7 +620,7 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     if !harness.has_label("Barley") {
         click_beside(&mut harness, "Farm (2)");
         harness.run_steps(2);
@@ -552,11 +643,11 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
     assert_eq!(selected_name(&harness).as_deref(), Some("Barley"));
     // Enter opens the focused row, not the selected one:
     // select Wheat, focus Barley, press Enter.
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Wheat");
     harness.run_steps(2);
     assert_eq!(selected_name(&harness).as_deref(), Some("Wheat"));
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.focus_label("Barley");
     harness.run_steps(1);
     assert!(
@@ -571,7 +662,7 @@ fn list_arrows_wrap_and_enter_opens_the_focused_row() {
         "Enter opened the focused row"
     );
     let arrow = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, key: sqyre_ui::test::TestKey| {
-        crate::test_support::show_left(harness);
+        crate::test_support::show_list(harness);
         if let Some(name) = selected_name(harness) {
             harness.focus_label(&name);
             harness.run_steps(1);
@@ -616,6 +707,7 @@ fn an_outside_selection_scrolls_into_view() {
     }
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert!(
         harness.label_rects("M39").is_empty(),
         "the last row starts below the fold"
@@ -650,9 +742,8 @@ fn a_drag_scrolls_the_macro_list() {
         // One is selected, and the list does not go back to it.
         let first = macro_named(&app, "M00");
         app.macros.select_macro(&app.core, first);
-        app.core.settings.value.ui.left_panel_open = true;
-        crate::settings::show_panels(&mut app.core.cx, &app.core.settings.value.ui);
         let mut harness = sqyre_ui::test::Harness::on_phone(app);
+        crate::test_support::show_list(&mut harness);
         let selected = harness.state().macros.selection.loaded;
         let top = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
             harness.rects_containing("M15").first().expect("M15")[1]
@@ -680,6 +771,7 @@ fn search_row_expand_and_collapse_all_toggle_every_group() {
     let (app, _dir) = fixture_app();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert!(
         !harness.has_label("Expand all") && !harness.has_label("Collapse all"),
         "no groups, no toggle"
@@ -721,6 +813,7 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     click_beside(&mut harness, "Farm (2)");
     harness.run_steps(2);
     let row = |h: &sqyre_ui::test::Harness<SqyreApp>, name: &str| {
@@ -759,7 +852,7 @@ fn filter_opens_collapsed_groups_and_hides_empty_ones() {
     harness.type_into_label("Search macros", "solo");
     harness.run_steps(2);
     assert!(
-        harness.rects_containing("Farm (2)").is_empty(),
+        in_list(&harness, "Farm (2)").is_empty(),
         "a group left with nothing hides"
     );
     assert!(row(&harness, "Solo"), "the matching row stays");
@@ -793,6 +886,7 @@ fn collapsed_groups_are_not_saved() {
     let app = SqyreApp::load_headless(&data).expect("app reloads");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert!(
         !harness.rects_containing("Wheat").is_empty(),
         "the reopened app starts with the group expanded"
@@ -823,6 +917,7 @@ fn an_open_group_has_a_block_behind_all_it_holds() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     let rows = [
         "Farm (2)",
         "Barley",
@@ -833,10 +928,11 @@ fn an_open_group_has_a_block_behind_all_it_holds() {
     ];
     let behind = |harness: &sqyre_ui::test::Harness<SqyreApp>, block: [f32; 4]| {
         let shown = rows.iter().filter(|row| {
-            let rect = harness.label_rect(row);
-            rect.is_some_and(|rect| {
+            // The bar's icons stand beside the submenu.
+            let mut rects = harness.label_rects(row).into_iter();
+            rects.any(|rect| {
                 let middle = (rect[1] + rect[3]) / 2.0;
-                block[1] < middle && middle < block[3]
+                rect[0] > 20.0 && block[1] < middle && middle < block[3]
             })
         });
         shown.copied().collect::<Vec<_>>()
@@ -869,6 +965,7 @@ fn a_broken_macro_lists_untagged_and_deletes() {
     let app = SqyreApp::load_headless(&data).expect("app loads");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert!(harness.has_label_contains("Bad"), "broken row renders");
     assert!(
         harness.has_label_contains("Untagged"),
@@ -884,7 +981,7 @@ fn a_broken_macro_lists_untagged_and_deletes() {
     // Selecting it opens its YAML in the YAML Builder (shell.md);
     // back in the tree view its load error and Delete show.
     assert_eq!(state.macros.center, MacroCenterKind::YamlBuilder);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Macro tree");
     harness.run_steps(2);
     assert!(
@@ -1010,8 +1107,9 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    let farm_before = harness.rects_containing("Farm (2)");
-    let orchard_before = harness.rects_containing("Orchard (1)");
+    crate::test_support::show_list(&mut harness);
+    let farm_before = in_list(&harness, "Farm (2)");
+    let orchard_before = in_list(&harness, "Orchard (1)");
     assert_eq!(farm_before.len(), 1, "Farm header renders");
     assert_eq!(orchard_before.len(), 1, "Orchard header renders");
     assert!(
@@ -1022,7 +1120,7 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
     harness.run_steps(2);
     let selected = harness.state().macros.selection.loaded;
     assert!(selected.is_some(), "Solo is selected");
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Sort macros: A to Z");
     harness.run_steps(3);
     harness.click_label("Z to A");
@@ -1032,9 +1130,9 @@ fn grouped_reversal_keeps_the_trailing_group_and_the_selection() {
         selected,
         "reversing keeps the selection"
     );
-    let farm = harness.rects_containing("Farm (2)");
-    let orchard = harness.rects_containing("Orchard (1)");
-    let untagged = harness.rects_containing("Untagged (");
+    let farm = in_list(&harness, "Farm (2)");
+    let orchard = in_list(&harness, "Orchard (1)");
+    let untagged = in_list(&harness, "Untagged (");
     assert_eq!(farm.len(), 1, "Farm header renders");
     assert_eq!(orchard.len(), 1, "Orchard header renders");
     assert_eq!(untagged.len(), 1, "Untagged header renders");
@@ -1214,6 +1312,7 @@ fn a_compact_header_shows_its_icon_and_count_and_keeps_its_name() {
     std::fs::write(icons.join("Game.png"), ONE_PIXEL_PNG).expect("saved icon");
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
+    crate::test_support::show_list(&mut harness);
     let mut width = |compact: bool, label: &str| {
         harness
             .state_mut()
@@ -1223,16 +1322,24 @@ fn a_compact_header_shows_its_icon_and_count_and_keeps_its_name() {
             .ui
             .compact_program_headers = compact;
         harness.run_steps(2);
-        let [left, _, right, _] = harness.label_rect(label).expect(label);
+        let [left, _, right, _] = crate::test_support::listed(&harness, label);
         right - left
     };
     assert!(width(true, "Game (1)") < width(false, "Game (1)"));
     assert_eq!(width(true, "Longish (1)"), width(false, "Longish (1)"));
 }
 
+/// The rects of what `text` is part of in the open submenu, beside the left
+/// bar and its icons.
+fn in_list(harness: &sqyre_ui::test::Harness<SqyreApp>, text: &str) -> Vec<[f32; 4]> {
+    let mut rects = harness.rects_containing(text);
+    rects.retain(|rect| rect[0] > 20.0);
+    rects
+}
+
 /// Click the row of the group whose header is called `header`, beside it.
 fn click_beside(harness: &mut sqyre_ui::test::Harness<SqyreApp>, header: &str) {
-    let [_, top, right, bottom] = harness.label_rect(header).expect(header);
+    let [_, top, right, bottom] = crate::test_support::listed(harness, header);
     harness.click_at([right + 8.0, (top + bottom) / 2.0]);
 }
 
@@ -1251,25 +1358,26 @@ fn a_headers_icon_and_name_switch_its_hotkeys_and_its_row_closes_it() {
     app.refresh_derived();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     let chosen = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         harness.state().core.library.live_filters.clone()
     };
-    let off = harness.label_rect("Game (1)").expect("the header");
+    let off = crate::test_support::listed(&harness, "Game (1)");
     let middle = (off[1] + off[3]) / 2.0;
     harness.click_at([off[0] + sqyre_theme::Size::Icon.points() / 2.0, middle]);
     harness.run_steps(2);
     assert_eq!(chosen(&harness), [TagName::new("Game")], "by its icon");
-    let on = harness.label_rect("Game (1)").expect("the header");
+    let on = crate::test_support::listed(&harness, "Game (1)");
     assert!(on[2] > off[2], "the hotkey icon shows");
     assert_eq!(on[0], off[0], "the name stays where it was");
-    harness.click_label("Longish (1)");
+    crate::test_support::click_listed(&mut harness, "Longish (1)");
     harness.run_steps(2);
     harness.audit_shot("macro-list-headers");
     assert!(
         harness.has_label("Bake") && harness.has_label("Plow"),
         "open"
     );
-    harness.click_label("Game (1)");
+    crate::test_support::click_listed(&mut harness, "Game (1)");
     harness.run_steps(2);
     assert_eq!(chosen(&harness), [TagName::new("Longish")], "by its name");
     click_beside(&mut harness, "Game (1)");
@@ -1295,58 +1403,6 @@ fn a_group_with_a_long_name_closes_by_its_row() {
     assert!(!harness.has_label("Bake"));
 }
 
-/// The left panel popped out over the middle is the whole list: a click in it
-/// does what it does in an open one and leaves the panel a popout, which stays
-/// for a menu of its own and goes back once the pointer leaves it
-/// (`layout.md`).
-#[test]
-fn the_popped_out_list_is_used_without_opening_the_panel() {
-    let (mut app, _dir) = fixture_app();
-    tagged_macro(&mut app, "Wheat", &["Farm"]);
-    tagged_macro(&mut app, "Barley", &["Farm"]);
-    let wheat = macro_named(&app, "Wheat");
-    app.refresh_derived();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
-    // The dimmed middle of an open form does not cover it.
-    crate::test_support::show_right(&mut harness);
-    crate::test_support::hide_left(&mut harness);
-    harness.run_steps(4);
-    let wide = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
-        let [left, _, right, _] = harness.label_rect("Farm (2)").expect("Farm");
-        right - left > 30.0
-    };
-    assert!(!wide(&harness));
-    let [left, top, right, bottom] = harness.label_rect("Farm (2)").expect("Farm");
-    let on_icon = [(left + right) / 2.0, (top + bottom) / 2.0];
-    harness.hover_at(on_icon);
-    harness.run_steps(30);
-    assert!(wide(&harness), "it pops out");
-    harness.audit_shot("left-panel-popout");
-    let click = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, label: &str| {
-        let [left, top, _, bottom] = harness.label_rect(label).expect(label);
-        harness.click_at([left + 20.0, (top + bottom) / 2.0]);
-        harness.run_steps(4);
-    };
-    click(&mut harness, "Wheat");
-    assert_eq!(harness.state().macros.selected(), Some(wheat));
-    click_beside(&mut harness, "Farm (2)");
-    harness.run_steps(4);
-    assert!(!harness.has_label("Wheat"), "its groups close");
-    click_beside(&mut harness, "Farm (2)");
-    harness.run_steps(4);
-    assert!(wide(&harness) && harness.has_label("Wheat"));
-    let [left, top, _, bottom] = harness.label_rect("Barley").expect("Barley");
-    harness.secondary_click_at([left + 20.0, (top + bottom) / 2.0]);
-    harness.run_steps(4);
-    harness.hover_at([600.0, 700.0]);
-    harness.run_steps(4);
-    assert!(wide(&harness) && harness.has_label("Duplicate"), "its menu");
-    harness.click_at([600.0, 700.0]);
-    harness.run_steps(4);
-    assert!(!wide(&harness), "it goes back");
-    assert!(!harness.state().core.settings.value.ui.left_panel_open);
-}
-
 /// The group whose header has the keyboard closes with ← and opens with →
 /// (`lists.md`).
 #[test]
@@ -1357,6 +1413,7 @@ fn left_and_right_close_and_open_the_focused_group() {
     tagged_macro(&mut app, "Solo", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.focus_label("Farm (1)");
     harness.run_steps(2);
     for (key, open) in [(ArrowLeft, false), (ArrowLeft, false), (ArrowRight, true)] {
@@ -1387,6 +1444,7 @@ fn a_header_with_no_hotkeys_to_switch_does_nothing() {
     let app = SqyreApp::load_headless(&data).expect("app loads");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Untagged (1)");
     harness.run_steps(2);
     assert!(harness.has_label_contains("Bad"), "the group stays open");
@@ -1411,19 +1469,19 @@ fn middle([x0, y0, x1, y1]: [f32; 4]) -> [f32; 2] {
 /// with the whole name selected, so typing replaces it; Enter saves it
 /// (`lists.md`).
 #[test]
-fn a_double_click_renames_a_macro_in_its_row() {
+fn a_double_click_on_its_icon_renames_a_macro_in_its_row() {
     let (mut harness, _dir) = farm_and_barn();
     let barn = macro_named(harness.state(), "Barn");
-    let row = harness.label_rect("Barn").expect("Barn's row");
-    harness.double_click_at(middle(row));
+    let favorite = Intent::Run(Path::macro_(barn), Command::ToggleFavorite);
+    harness.state_mut().apply(vec![favorite]);
     harness.run_steps(2);
+    let icon = harness.label_rect("Barn").expect("Barn's icon");
+    harness.double_click_at(middle(icon));
+    harness.run_steps(4);
     let app = harness.state();
     assert_eq!(app.macros.selected(), Some(barn), "it selects still");
     assert_eq!(app.macros.renamed(), Some(barn));
     assert!(harness.label_is_focused("Macro name"));
-    let field = harness.label_rect("Macro name").expect("the field");
-    let near = |a: f32, b: f32| (a - b).abs() < 3.0;
-    assert!(near(middle(field)[1], middle(row)[1]), "on the row's line");
     harness.audit_shot("macro-row-renamed");
     harness.type_text("Silo");
     harness.run_steps(1);
@@ -1436,7 +1494,7 @@ fn a_double_click_renames_a_macro_in_its_row() {
     assert!(harness.has_label("Silo") && !harness.has_label("Macro name"));
 
     // A group's header has no name of its own: two clicks toggle it twice.
-    let header = harness.label_rect("Untagged (2)").expect("the header");
+    let header = crate::test_support::listed(&harness, "Untagged (2)");
     harness.double_click_at(middle(header));
     harness.run_steps(2);
     assert_eq!(harness.state().macros.renamed(), None);
@@ -1447,6 +1505,7 @@ fn a_double_click_renames_a_macro_in_its_row() {
 #[test]
 fn a_rename_from_the_menu_is_cancelled_by_esc_and_by_its_button() {
     let (mut harness, _dir) = farm_and_barn();
+    crate::test_support::show_list(&mut harness);
     for cancel in ["Esc", "the button"] {
         harness.secondary_click_label("Barn");
         harness.run_steps(2);
@@ -1551,12 +1610,12 @@ fn an_unfinished_rename_is_asked_about_before_another_macro() {
 
     // So does hiding the list the field is in.
     *typed_name(app) = "Field".to_string();
-    app.apply(vec![sqyre_ui::SidePanel::Left.toggle()]);
+    app.apply(vec![Intent::Submenu(None)]);
     assert!(app.leaving.is_some());
-    assert!(app.core.settings.value.ui.left_panel_open);
+    assert_eq!(app.submenu, Some(Submenu::List), "until it is answered");
     app.answer_unsaved(crate::unsaved::Answer::Discard);
     app.sync_forms();
-    assert!(!app.core.settings.value.ui.left_panel_open);
+    assert_eq!(app.submenu, None);
     assert_eq!(app.macros.renamed(), None);
 }
 
@@ -1626,6 +1685,7 @@ fn a_running_macro_keeps_rows_from_being_renamed() {
 fn a_new_macro_is_named_in_its_row() {
     use sqyre_ui::test::TestKey::{Enter, Escape};
     let (mut harness, _dir) = farm_and_barn();
+    crate::test_support::show_list(&mut harness);
     for (key, name) in [(Enter, "Silo"), (Escape, "New Macro")] {
         harness.click_label("New macros");
         harness.run_steps(3);
@@ -1659,6 +1719,7 @@ fn a_new_macros_row_shows_whatever_hides_it() {
         app.macros.list.query = query.to_string();
         app.macros.rebuild_list(&app.core.library);
         harness.run_steps(2);
+        crate::test_support::show_list(&mut harness);
         harness.click_label("New macros");
         harness.run_steps(3);
         assert!(harness.label_is_focused("Macro name"), "{query:?}");
@@ -1674,6 +1735,7 @@ fn a_macro_in_two_groups_has_one_name_field() {
     let farm = macro_named(&app, "Farm");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert_eq!(harness.label_rects("Farm").len(), 2);
     open_rename(harness.state_mut(), farm);
     harness.run_steps(2);
@@ -1688,7 +1750,7 @@ fn a_click_on_empty_space_of_the_macro_list_keeps_the_selection() {
     let farm = first_macro(&app);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     let [left, _, right, bottom] = harness.label_rect("Farm").expect("Farm");
     harness.click_at([(left + right) / 2.0, bottom + 48.0]);
     harness.run_steps(2);

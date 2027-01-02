@@ -8,8 +8,7 @@ use sqyre_persist::{Draft, Library};
 use sqyre_ui::{
     glyph, ActionIconSpec, Command, FormPart, HeatmapStampMap, IconView, ImageView, Intent,
     MaskEditor, MatchCheckView, Path, PlaceRef, PointEditor, ProblemMark, RefOption, RowPicture,
-    Scoring, SearchAreaEditor, Segment, ShowCx, SidePanel, SideView, StripPicture, View,
-    WindowPickerView,
+    Scoring, SearchAreaEditor, Segment, ShowCx, SideView, StripPicture, View, WindowPickerView,
 };
 
 use crate::catalog::EntityImages;
@@ -326,8 +325,8 @@ pub struct DataPageView<'a> {
     pub form: DataFormView<'a>,
 }
 
-/// Left: the program search row and rows, over the editor tabs
-/// (`shell.md`).
+/// Left: every program's icon over the editor tabs, and the list of them by
+/// name in the submenu of the magnifier (`shell.md`).
 pub struct ProgramListView<'a> {
     pub programs: &'a [ProgramListRow],
     pub selected: Option<EntityId<kind::Program>>,
@@ -367,20 +366,8 @@ impl ProgramListView<'_> {
         }
     }
 
-    /// What selects `row`. What does not load has no identity, only its
-    /// `index` in the list.
-    fn row_path(index: usize, row: &ProgramListRow) -> Path {
-        match row {
-            ProgramListRow::Loaded { id, .. } => program_path(*id),
-            ProgramListRow::Broken { .. } => Path::root().child(Segment::Index(index)),
-        }
-    }
-}
-
-impl View for ProgramListView<'_> {
-    fn show(&mut self, cx: &mut ShowCx<'_>) {
-        // Reserved before the list scrolls (`layout.md`).
-        self.show_tabs(cx);
+    /// The programs under their search.
+    fn show_list(&mut self, cx: &mut ShowCx<'_>) {
         cx.search_row(
             "programs",
             self.suggestions,
@@ -389,14 +376,24 @@ impl View for ProgramListView<'_> {
             self.sort,
             None,
         );
-        let programs = self.programs;
-        if programs.is_empty() {
+        if self.programs.is_empty() {
             cx.empty_list(self.query, "No programs yet");
             return;
         }
-        let total = programs.len();
+        cx.list_room(self.programs.len(), |cx| {
+            if self.show_rows(cx) {
+                cx.intent(Intent::Submenu(None));
+            }
+        });
+    }
+
+    /// The programs' rows, icons alone in the bar. Returns whether one was
+    /// clicked.
+    fn show_rows(&self, cx: &mut ShowCx<'_>) -> bool {
+        let programs = self.programs;
         let selected_index = programs.iter().position(|row| self.is_selected(row));
-        let (next, away) = cx.virtual_rows(total, selected_index, |cx, index| {
+        let mut clicked = false;
+        let (next, _) = cx.virtual_rows(programs.len(), selected_index, |cx, index| {
             let row = &programs[index];
             let selected = selected_index == Some(index);
             let outcome = match row {
@@ -426,15 +423,33 @@ impl View for ProgramListView<'_> {
             };
             if outcome.clicked {
                 cx.intent(Intent::Select(Self::row_path(index, row)));
+                clicked = true;
             }
             outcome
         });
         // ↑/↓ from a focused row (lists.md).
         if let Some(next) = next {
             cx.intent(Intent::Select(Self::row_path(next, &programs[next])));
-        } else if away {
-            cx.intent(SidePanel::Left.toggle());
         }
+        clicked
+    }
+
+    /// What selects `row`. What does not load has no identity, only its
+    /// `index` in the list.
+    fn row_path(index: usize, row: &ProgramListRow) -> Path {
+        match row {
+            ProgramListRow::Loaded { id, .. } => program_path(*id),
+            ProgramListRow::Broken { .. } => Path::root().child(Segment::Index(index)),
+        }
+    }
+}
+
+impl View for ProgramListView<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        // Reserved before the list scrolls (`layout.md`).
+        self.show_tabs(cx);
+        cx.bar_list("programs", false, None, |cx| self.show_list(cx));
+        self.show_rows(cx);
     }
 }
 

@@ -336,7 +336,7 @@ impl View for SettingsPageView<'_> {
             permissions_missing: self.permissions_missing,
         };
         // The middle goes last: it takes all the room that is left.
-        cx.dock(Segment::Named("sections"), &mut sections_view);
+        cx.bar(Segment::Named("sections"), &mut sections_view);
         // Nothing matches, as the sections' list says.
         if self.sections.is_empty() {
             return;
@@ -404,7 +404,8 @@ impl View for SettingsPageView<'_> {
     }
 }
 
-/// Left: the settings search and the section nav.
+/// Left: the sections' icons, and the list of them by name under the
+/// settings search in the submenu of the magnifier.
 pub struct SettingsSectionsView<'a> {
     pub names: &'a [String],
     pub sections: &'a [SettingsSection],
@@ -417,13 +418,32 @@ pub struct SettingsSectionsView<'a> {
 
 impl View for SettingsSectionsView<'_> {
     fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let filters = !self.query.trim().is_empty();
+        cx.bar_list("settings", filters, None, |cx| self.show_list(cx));
+        cx.scroll_vertical(|cx| self.show_rows(cx));
+    }
+}
+
+impl SettingsSectionsView<'_> {
+    /// The sections under the settings search.
+    fn show_list(&mut self, cx: &mut ShowCx<'_>) {
         let names = RefOption::named(self.names);
         cx.search_row("settings", &names, None, self.query, self.sort, None);
         if self.sections.is_empty() {
             cx.empty_list(self.query, "No settings");
             return;
         }
-        let mut any_focused = false;
+        cx.list_room(self.sections.len(), |cx| {
+            if cx.scroll_vertical(|cx| self.show_rows(cx)) {
+                cx.intent(Intent::Submenu(None));
+            }
+        });
+    }
+
+    /// The sections' rows, icons alone in the bar. Returns whether one was
+    /// clicked.
+    fn show_rows(&self, cx: &mut ShowCx<'_>) -> bool {
+        let (mut any_focused, mut clicked) = (false, false);
         for section in self.sections {
             let mark =
                 (*section == SettingsSection::Permissions && self.permissions_missing).then(|| {
@@ -438,6 +458,7 @@ impl View for SettingsSectionsView<'_> {
             any_focused |= outcome.focused;
             if outcome.clicked {
                 cx.intent(Intent::Select(section.path()));
+                clicked = true;
             }
         }
         if any_focused {
@@ -446,6 +467,7 @@ impl View for SettingsSectionsView<'_> {
                 cx.intent(Intent::Select(self.sections[next].path()));
             }
         }
+        clicked
     }
 }
 

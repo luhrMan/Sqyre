@@ -24,6 +24,7 @@ fn data_editor_new_program_and_tabs_render() {
     harness.run_steps(2);
     harness.click_label("Data Editor");
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     assert_eq!(harness.state().page, PageKind::Data);
     for label in [
         "Search programs",
@@ -454,7 +455,7 @@ fn a_click_on_empty_space_unselects_the_item() {
     app.data.tab = DataTab::Items;
     app.refresh_derived();
     let mut harness = open_data_editor(app);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
     harness.click_label("Bag");
@@ -588,7 +589,7 @@ fn separators_part_the_editor_tabs_by_group() {
     harness.run_steps(2);
     harness.click_label("Data Editor");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     // All of them fit in a panel this wide, in one row.
     harness.drag(false, [200.0, 400.0], [420.0, 400.0]);
     harness.run_steps(2);
@@ -599,15 +600,14 @@ fn separators_part_the_editor_tabs_by_group() {
             .max_by(|a, b| a[1].total_cmp(&b[1]))
             .expect("the tab renders")
     };
-    // A separator stands one gap after its tab; the panel's edge may
-    // cross the row too.
+    // A separator stands one gap under its tab.
     let gap = sqyre_theme::Theme::brand().space(sqyre_theme::Space::Sm);
     let parted: Vec<(DataTab, DataTab)> = DataTab::ALL
         .windows(2)
         .filter(|pair| {
             let before = tab_rect(&pair[0]);
-            let lines = harness.lines_across(before);
-            lines.iter().any(|x| (x - before[2] - gap).abs() <= 1.0)
+            let lines = harness.lines_along(before);
+            lines.iter().any(|y| (y - before[3] - gap).abs() <= 1.0)
         })
         .map(|pair| (pair[0], pair[1]))
         .collect();
@@ -621,74 +621,84 @@ fn separators_part_the_editor_tabs_by_group() {
     );
 }
 
-/// The Data Editor with its list open at a width not all the tabs fit in.
-fn narrow_data_editor() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
+/// The Data Editor in a window too low for all its tabs, which then scroll in
+/// half of the left bar.
+fn low_data_editor() -> (sqyre_ui::test::Harness<SqyreApp>, tempfile::TempDir) {
     let (app, dir) = fixture_app();
-    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 420.0]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 320.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
     harness.click_label("Data Editor");
-    harness.run_steps(6);
+    harness.run_steps(30);
     (harness, dir)
 }
 
-/// The list's width at first, which not all the editor tabs fit in.
-const NARROW: f32 = 200.0;
-
-/// The editor tabs stand at the list's foot alone, the program's Save in
-/// the middle's. One opens its tab and leaves the list as wide as it is;
-/// with room for icons alone they stand one under the other (`shell.md`).
+/// The editor tabs stand one under the other at the left bar's foot alone,
+/// the program's Save in the middle's. One opens its tab (`shell.md`).
 #[test]
-fn the_editor_tabs_stand_in_the_lists_foot() {
+fn the_editor_tabs_stand_in_the_bars_foot() {
     let (mut app, _dir) = fixture_app();
     let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
     select_program(&mut app, game);
     let mut harness = open_data_editor(app);
-    let first = harness.label_rect("Programs").expect("the first tab");
+    harness.run_steps(6);
+    harness.audit_shot("data-editor-bar");
     let save = harness.label_rect("Save program").expect("Save");
-    assert!(first[0] < 32.0, "at the left end: {first:?}");
-    assert!(first[3] > 780.0, "at the window's bottom: {first:?}");
-    assert!(save[0] > 200.0, "beside the list: {save:?}");
-    for tab in DataTab::ALL {
-        let rects = harness.label_rects(tab.label());
-        assert_eq!(rects.len(), 1, "{tab:?} is in one foot: {rects:?}");
-        assert_eq!(rects[0][1], first[1], "{tab:?} is in the row");
-    }
-    harness.run_steps(30);
-    harness.audit_shot("data-editor-programs-left");
-    for open in [true, false] {
-        if !open {
-            crate::test_support::hide_left(&mut harness);
-            harness.run_steps(2);
-            harness.audit_shot("data-editor-narrow");
-            let rects = DataTab::ALL
-                .iter()
-                .map(|tab| harness.label_rect(tab.label()).expect("the tab"));
-            let rects: Vec<_> = rects.collect();
-            assert!(rects.is_sorted_by(|a, b| a[3] <= b[1]), "{rects:?}");
-            assert!(rects.iter().all(|tab| tab[2] < 60.0), "{rects:?}");
-        }
-        let tab = if open { DataTab::Items } else { DataTab::Masks };
-        harness.click_label(tab.label());
-        harness.run_steps(2);
-        assert_eq!(harness.state().data.tab, tab);
-        let ui = &harness.state().core.settings.value.ui;
-        assert_eq!(ui.left_panel_open, open, "the list stays as it is");
-    }
+    let tabs: Vec<[f32; 4]> = DataTab::ALL
+        .iter()
+        .map(|tab| {
+            let rects = harness.label_rects(tab.label());
+            assert_eq!(rects.len(), 1, "{tab:?} is in one foot: {rects:?}");
+            rects[0]
+        })
+        .collect();
+    assert!(tabs.is_sorted_by(|a, b| a[3] <= b[1]), "{tabs:?}");
+    assert!(tabs.iter().all(|tab| tab[2] < save[0]), "{tabs:?}");
+    let last = tabs.last().expect("tabs");
+    assert!(last[3] > 780.0, "at the window's bottom: {last:?}");
+    harness.click_label(DataTab::Masks.label());
+    harness.run_steps(2);
+    assert_eq!(harness.state().data.tab, DataTab::Masks);
 }
 
-/// The editor tabs stay on one row, and the mouse wheel over them
-/// brings the last one into a panel too narrow for all (`shell.md`).
+/// Every program's icon is on the bar and selects it; the magnifier opens
+/// the list of them by name, whose search finds one. A pick closes it and
+/// ends the search (`layout.md`).
 #[test]
-fn the_editor_tabs_scroll_sideways_on_one_row() {
-    let (mut harness, _dir) = narrow_data_editor();
-    let first = harness.label_rect("Items").expect("Items renders");
+fn programs_are_picked_by_icon_or_by_name() {
+    let (mut app, _dir) = fixture_app();
+    let game = commit_bound_program(&mut app, "Game", "/games/farm", "Farm Game");
+    let mine = commit_bound_program(&mut app, "Mine", "/games/mine", "Mine");
+    let mut harness = open_data_editor(app);
+    let selected =
+        |harness: &sqyre_ui::test::Harness<SqyreApp>| harness.state().data.scope().program_id();
+    harness.click_label("Game");
+    harness.run_steps(3);
+    assert_eq!(selected(&harness), Some(game));
+    assert!(!harness.draws_text("Mine"), "icons alone");
+
+    harness.click_label("All programs");
+    harness.run_steps(4);
+    harness.audit_shot("data-editor-submenu");
+    assert!(harness.draws_text("Mine"), "by name");
+    harness.type_text("mine");
+    harness.run_steps(3);
+    crate::test_support::click_listed(&mut harness, "Mine");
+    harness.run_steps(4);
+    assert_eq!(selected(&harness), Some(mine));
+    assert_eq!(harness.state().submenu, None);
+    assert!(harness.has_label("Game"), "the search ended");
+}
+
+/// The mouse wheel over the editor tabs brings the last one into a bar too
+/// low for all (`shell.md`).
+#[test]
+fn the_editor_tabs_scroll_in_a_low_bar() {
+    let (mut harness, _dir) = low_data_editor();
     let last = harness.label_rect("Match Check").expect("the tab renders");
-    assert_eq!(first[1], last[1], "one row");
-    assert!(last[2] > NARROW, "the row is wider than the panel");
-    harness.wheel_largest_label_containing("Masks", -200.0);
+    assert!(last[3] > 320.0, "{last:?} is under the window");
+    harness.wheel_largest_label_containing("Items", -400.0);
     let last = harness.label_rect("Match Check").expect("the tab renders");
-    assert!(last[2] <= NARROW, "{last:?} is in view");
+    assert!(last[3] <= 320.0, "{last:?} is in view");
     harness.audit_shot("data-editor-tabs-scrolled");
     harness.click_label("Match Check");
     harness.run_steps(2);
@@ -710,34 +720,31 @@ fn the_mouse_drags_a_form_and_the_tabs() {
     let [_, now, _, _] = harness.label_rect("Area").expect("a section");
     assert!((80.0..=100.0).contains(&(top - now)), "from {top} to {now}");
 
-    // Narrow enough that the tabs do not all fit.
-    let (mut harness, _dir) = narrow_data_editor();
-    let [left, top, right, bottom] = harness.label_rect("Points").expect("a tab");
+    // Low enough that the tabs do not all fit.
+    let (mut harness, _dir) = low_data_editor();
+    let [left, top, right, bottom] = harness.label_rect("Items").expect("a tab");
     let from = [(left + right) / 2.0, (top + bottom) / 2.0];
     let tab = harness.state().data.tab;
-    harness.drag(false, from, [from[0] - 20.0, from[1]]);
-    let [now, _, _, _] = harness.label_rect("Points").expect("a tab");
-    assert!(
-        (10.0..=20.0).contains(&(left - now)),
-        "from {left} to {now}"
-    );
+    harness.drag(false, from, [from[0], from[1] - 20.0]);
+    let [_, now, _, _] = harness.label_rect("Items").expect("a tab");
+    assert!((10.0..=30.0).contains(&(top - now)), "from {top} to {now}");
     assert_eq!(harness.state().data.tab, tab, "a drag opens no tab");
 }
 
-/// A tab opened from elsewhere scrolls into view once; the row then
-/// stays where the mouse wheel turns it (`shell.md`).
+/// A tab opened from elsewhere scrolls into view once; the tabs then
+/// stay where the mouse wheel turns them (`shell.md`).
 #[test]
 fn the_open_editor_tab_scrolls_into_view_once() {
-    let (mut harness, _dir) = narrow_data_editor();
-    let start = harness.label_rect("Overlay Buttons").expect("renders")[0];
+    let (mut harness, _dir) = low_data_editor();
+    let start = harness.label_rect("Items").expect("renders")[1];
     harness.state_mut().data.tab = DataTab::MatchCheck;
     harness.run_steps(30);
     let last = harness.label_rect("Match Check").expect("the tab renders");
-    assert!(last[2] <= NARROW, "{last:?} is in view");
-    harness.wheel_largest_label_containing("Overlay Buttons", 200.0);
+    assert!(last[3] <= 320.0, "{last:?} is in view");
+    harness.wheel_largest_label_containing("Overlay Buttons", 400.0);
     harness.run_steps(30);
-    let turned = harness.label_rect("Overlay Buttons").expect("renders")[0];
-    assert_eq!(turned, start, "the row stays turned back to its start");
+    let turned = harness.label_rect("Items").expect("renders")[1];
+    assert_eq!(turned, start, "they stay turned back to their start");
 }
 
 /// The Data Editor audit scene: an entity list over
@@ -906,7 +913,7 @@ fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     crate::test_support::use_middle(&mut harness);
     harness.click_label("Items");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     assert!(harness.has_label("Game (2)"));
     harness.state_mut().data.lists.entity_queries[0] = "bag".to_string();
     harness.state_mut().apply(Vec::new());
@@ -914,12 +921,12 @@ fn a_program_row_shows_how_much_of_the_tab_it_holds() {
     assert!(harness.has_label("Game (2)"), "a search does not change it");
     let _lamp = commit_item(harness.state_mut(), game, "Lamp");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     assert!(harness.has_label("Game (3)"), "a new item does");
     crate::test_support::use_middle(&mut harness);
     harness.click_label("Masks");
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     assert!(harness.has_label("Game (0)"));
 }
 

@@ -10,7 +10,7 @@ use sqyre_domain::{kind, EntityId, EntityName, Macro, OverlayButton, ProgramEnti
 use sqyre_persist::{
     InProgram, Library, LibraryHandle, LiveHolders, Op, Replace, RestoreMode, Settings, Writer,
 };
-use sqyre_ui::{Command, Intent, Path, SidePanel};
+use sqyre_ui::{Command, Intent, Path, Submenu};
 
 use crate::core::SettingsStore;
 use crate::data::entities::{data_target_at, selection_name, DataTarget};
@@ -174,8 +174,12 @@ impl SqyreApp {
     /// typed in. The macro being renamed is the selected one, so unsaved
     /// edits of another are asked about first.
     pub(crate) fn rename_macro(&mut self, id: EntityId<kind::Macro>) {
-        crate::settings::open_panel(&mut self.core, SidePanel::Left);
         self.macros.select_macro(&self.core, id);
+        // The row stays where Rename was picked on it.
+        if !self.lists_macro(Some(id)) {
+            self.open_submenu(Submenu::List);
+            self.macros.reveal(&self.core.library, id);
+        }
         self.sync_forms();
         let again = Intent::Run(Path::macro_(id), Command::Rename);
         if !self.after_question(Then::Do(again)) {
@@ -225,6 +229,7 @@ impl SqyreApp {
     /// keyboard for one to be typed. Unsaved edits of another are asked
     /// about first.
     pub(crate) fn rename_data(&mut self, target: DataTarget) {
+        self.close_submenu();
         self.select_data(&target.path());
         self.data.select_form_of(&self.core, target);
         self.sync_forms();

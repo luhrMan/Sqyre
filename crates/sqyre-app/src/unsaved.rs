@@ -5,7 +5,7 @@
 mod tests;
 
 use sqyre_persist::{Library, Replace};
-use sqyre_ui::{Command, Intent, Path};
+use sqyre_ui::{Command, Intent, Path, Submenu};
 
 use crate::confirms::PendingRename;
 use crate::data::{self, DataEdits};
@@ -44,7 +44,7 @@ impl Edits {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Place {
     page: PageKind,
-    left_panel: bool,
+    submenu: Option<Submenu>,
     right_panel: bool,
     macros: macros::Place,
     data: data::Place,
@@ -81,7 +81,7 @@ impl SqyreApp {
     pub(crate) fn place(&self) -> Place {
         Place {
             page: self.page,
-            left_panel: self.core.settings.value.ui.left_panel_open,
+            submenu: self.submenu.clone(),
             right_panel: self.core.settings.value.ui.right_panel_open,
             macros: self.macros.place(),
             data: self.data.place(),
@@ -90,9 +90,11 @@ impl SqyreApp {
 
     fn go_to(&mut self, place: Place) {
         self.page = place.page;
-        let panels = &mut self.core.settings.value.ui;
-        panels.left_panel_open = place.left_panel;
-        panels.right_panel_open = place.right_panel;
+        match place.submenu {
+            Some(of) => self.submenu = Some(of),
+            None => self.close_submenu(),
+        }
+        self.core.settings.value.ui.right_panel_open = place.right_panel;
         self.macros.go_to(place.macros);
         self.data.go_to(place.data);
         // The rows of both lists, the tree and the panels follow.
@@ -100,7 +102,7 @@ impl SqyreApp {
     }
 
     /// Whether `edits` holds something to save.
-    fn is_unsaved(&self, edits: Edits) -> bool {
+    pub(crate) fn is_unsaved(&self, edits: Edits) -> bool {
         match edits {
             Edits::Macro(edits) => self.macros.is_unsaved(edits),
             Edits::Data(edits) => self.data.is_unsaved(edits),
@@ -163,6 +165,19 @@ impl SqyreApp {
             self.shown = Some(self.place());
         }
         self.ask_about(lost, Then::Go(Box::new(to)));
+    }
+
+    /// Close the left bar's submenu, as the user asked. While a question
+    /// waits before the user goes on, it closes when they do.
+    pub(crate) fn leave_submenu(&mut self) {
+        if let Some(Leaving {
+            then: Then::Go(to), ..
+        }) = &mut self.leaving
+        {
+            to.submenu = None;
+        } else {
+            self.close_submenu();
+        }
     }
 
     /// Ask what to do with the edits in `lost`, then do `then`. Whether

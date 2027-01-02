@@ -14,6 +14,8 @@ use sqyre_domain::{kind, CoordRef, EntityKind, MonitorSlot, NameKey, NewValues};
 use sqyre_ports::Monitor;
 use sqyre_theme::Theme;
 
+mod bar;
+
 use crate::intent::{Command, Intent, Place, Room};
 use crate::jobs::Jobs;
 use crate::layout;
@@ -22,6 +24,8 @@ use crate::problem::Problem;
 use crate::widgets;
 use crate::widgets::icon::{glyph, ActionIconSpec};
 use crate::widgets::stripe::{self, RowCount};
+
+pub use bar::{BarIcon, Submenu};
 
 /// One view in the walk. Derived for view-state types
 /// (`#[derive(View)]`), written by hand only where drawing is the
@@ -73,28 +77,13 @@ pub enum TargetTint {
     Exclude,
 }
 
-/// Which side panel a `panel_open` question asks about
-/// (`shell.md`: the side panels can be closed; whether each is
-/// open is saved, nothing else about them).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SidePanel {
-    Left,
-    Right,
+/// Close the right panel when it is open, open it when it is closed.
+pub fn toggle_right_panel() -> Intent {
+    Intent::Edited(Path::root().child(Segment::Field("right-panel-toggle")))
 }
 
-impl SidePanel {
-    /// Close this panel when it is open, open it when it is closed.
-    pub fn toggle(self) -> Intent {
-        Intent::Edited(Path::root().child(Segment::Field(match self {
-            Self::Left => "left-panel-toggle",
-            Self::Right => "right-panel-toggle",
-        })))
-    }
-}
-
-/// What opens a closed side panel from what shows of it (`layout.md`): the
-/// right one's strip, the left one's icons. A click or tap opens it either
-/// way.
+/// What opens the closed right panel from its strip (`layout.md`). A click or
+/// tap opens it either way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PanelOpening {
     /// Resting the pointer there for a moment opens it until the pointer
@@ -326,11 +315,15 @@ pub struct FrameCx {
     emoji_font: Option<crate::EmojiFont>,
     problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>,
     library: LibraryCx,
-    /// Whether the left and right panels show: the app saves it in
-    /// settings, the walk reads it here.
-    panels: (bool, bool),
-    /// What opens a closed side panel, from the same settings.
+    /// Whether the right panel shows: the app saves it in settings, the walk
+    /// reads it here.
+    right_open: bool,
+    /// What opens it while it is closed, from the same settings.
     panel_opening: PanelOpening,
+    /// The open submenu of the left bar, and whether a name being typed in it
+    /// keeps the pointer from passing on to another.
+    submenu: Option<Submenu>,
+    submenu_held: bool,
     /// Where the form on show is walked, and the path of what it edits,
     /// which its problems are reported at.
     form_scope: Option<(Path, Path)>,
@@ -405,13 +398,15 @@ struct WindowCx {
 }
 
 impl FrameCx {
-    /// Both panels open, and nothing derived yet.
+    /// The right panel open, and nothing derived yet.
     pub fn new(problems: std::sync::Arc<parking_lot::Mutex<crate::problem::Problems>>) -> Self {
         Self {
             problems,
             library: LibraryCx::default(),
-            panels: (true, true),
+            right_open: true,
             panel_opening: PanelOpening::default(),
+            submenu: None,
+            submenu_held: false,
             form_scope: None,
             cue: parking_lot::Mutex::new(None),
             form_problems: Vec::new(),
@@ -447,12 +442,19 @@ impl FrameCx {
         self.library.program_icons.insert(program.clone(), icon);
     }
 
-    /// Set whether the left and right panels show, and what opens a
-    /// closed one (the app's saved settings, kept in step on every
-    /// change).
-    pub fn set_panels(&mut self, left: bool, right: bool, opening: PanelOpening) {
-        self.panels = (left, right);
+    /// Set whether the right panel shows, and what opens it while it is
+    /// closed (the app's saved settings, kept in step on every change).
+    pub fn set_right_panel(&mut self, open: bool, opening: PanelOpening) {
+        self.right_open = open;
         self.panel_opening = opening;
+    }
+
+    /// Set the open submenu of the left bar, if any. One that is `held` has
+    /// a name being typed in it: the pointer passing over another icon leaves
+    /// it open.
+    pub fn set_submenu(&mut self, open: Option<Submenu>, held: bool) {
+        self.submenu = open;
+        self.submenu_held = held;
     }
 
     /// Set the form that edits something with a path of its own: the
@@ -636,16 +638,7 @@ impl FrameCx {
         self.library.options.for_kind(kind)
     }
 
-    /// Whether `side`'s panel shows this frame.
-    pub(crate) fn panel_open(&self, side: SidePanel) -> bool {
-        let (left, right) = self.panels;
-        match side {
-            SidePanel::Left => left,
-            SidePanel::Right => right,
-        }
-    }
-
-    /// What opens a closed side panel, as the settings say.
+    /// What opens the closed right panel, as the settings say.
     pub fn panel_opening(&self) -> PanelOpening {
         self.panel_opening
     }
@@ -911,6 +904,25 @@ impl Rest<'_> {
     }
 }
 
+/// The rows of a grouped list as the one tree view takes them.
+fn shell_rows<Id: Clone>(
+    rows: &[widgets::list::GroupedListRow<Id>],
+    theme: &Theme,
+) -> Vec<widgets::tree::ShellRow<Id>> {
+    let tint = theme.palette().accent_wash;
+    let row = |row: &widgets::list::GroupedListRow<Id>| widgets::tree::ShellRow {
+        id: row.id.clone(),
+        depth: row.depth,
+        is_dir: row.group,
+        selectable: !row.group,
+        open: row.group.then_some(row.open),
+        hidden: false,
+        continues: false,
+        nesting: widgets::tree::Nesting::Block(tint),
+    };
+    rows.iter().map(row).collect()
+}
+
 /// The id of a list, grid or type list's empty-space sense.
 fn away_id(ui: &mut egui::Ui, path: &Path) -> egui::Id {
     ui.make_persistent_id((path, "away"))
@@ -1113,8 +1125,8 @@ impl<'a> ShowCx<'a> {
     }
 
     /// Show a child view in the container `room` picks, under its
-    /// path segment. The side panels' views show through [`Self::dock`]
-    /// and [`Self::side`].
+    /// path segment. The left bar's and the right panel's views show through
+    /// [`Self::bar`] and [`Self::side`].
     pub fn place<V: View>(&mut self, room: Room, segment: Segment, view: &mut V) {
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
@@ -1128,48 +1140,28 @@ impl<'a> ShowCx<'a> {
         });
     }
 
-    /// Show a child view in the left panel, beside the middle, under its
-    /// path segment (`layout.md`).
-    pub fn dock<V: View>(&mut self, segment: Segment, view: &mut V) {
-        let was_open = self.cx.panel_open(SidePanel::Left);
-        let mut open = was_open;
+    /// Show a child view in the left bar, beside the middle, under its path
+    /// segment (`layout.md`).
+    pub fn bar<V: View>(&mut self, segment: Segment, view: &mut V) {
         let path = self.path.child(segment);
         let (ui, mut rest) = self.split();
-        layout::swipe::watch(ui.ctx(), was_open, rest.cx.panel_open(SidePanel::Right));
-        // An upright window has no room for both side panels: the one
-        // opened last stays (`layout.md`). This panel yields before it is
-        // shown, so the other's form is laid out once, in the room it
-        // keeps, and the keyboard stays in it.
-        let was_shown = ui.make_persistent_id("left-panel-was-shown");
-        if layout::upright(ui.ctx()) && was_open && rest.cx.panel_open(SidePanel::Right) {
-            if widgets::temp::temp_state(ui.ctx(), was_shown) {
-                open = false;
-            } else {
-                rest.intents.push(SidePanel::Right.toggle());
-            }
-        }
-        widgets::temp::set_temp_state(ui.ctx(), was_shown, was_open);
+        // Before anything that could take the touch is shown.
+        layout::swipe::watch(ui.ctx(), rest.cx.right_open);
         rest.place = Place::Left;
         rest.rows = RowCount::start();
-        let opening = rest.cx.panel_opening();
-        layout::show_dock(ui, opening, &mut open, |ui| {
+        layout::show_bar(ui, |ui| {
             ui.push_id(path.clone(), |ui| view.show(&mut rest.at(ui, path)));
         });
-        if open != was_open {
-            rest.intents.push(SidePanel::Left.toggle());
-        }
-    }
-
-    /// Whether this is in the left panel while that has room for icons
-    /// alone (`layout.md`).
-    pub fn narrow(&self) -> bool {
-        layout::narrow(self.ui)
+        // Closing a submenu ends its search, which other intents may name
+        // rows of by their place.
+        rest.intents
+            .sort_by_key(|intent| matches!(intent, Intent::Submenu(_)));
     }
 
     /// Show a child view in the right panel, under its path segment;
     /// closed, the panel's strip shows what the view says of itself.
     pub fn side<V: SideView>(&mut self, segment: Segment, view: &mut V) {
-        let was_open = self.cx.panel_open(SidePanel::Right);
+        let was_open = self.cx.right_open;
         let mut open = was_open;
         let path = self.path.child(segment);
         let mark = crate::ProblemMark::of(&self.cx.problems_within(&path));
@@ -1186,7 +1178,7 @@ impl<'a> ShowCx<'a> {
             ui.push_id(path.clone(), |ui| view.show(&mut rest.at(ui, path)));
         });
         if open != was_open {
-            rest.intents.push(SidePanel::Right.toggle());
+            rest.intents.push(toggle_right_panel());
         }
     }
 
@@ -1462,21 +1454,17 @@ impl<'a> ShowCx<'a> {
     }
 
     /// A page's view tabs, as `tabs` shows them, in the panel's pinned foot:
-    /// a row that scrolls sideways where it is wider than the panel. Where
-    /// there is room for icons alone they stand one under the other, and
-    /// scroll when they would take more than half the panel (`layout.md`).
+    /// one under the other in the left bar, where they scroll when they would
+    /// take more than half of it (`layout.md`).
     pub fn foot_tabs(&mut self, segment: Segment, tabs: impl FnOnce(&mut ShowCx<'_>)) {
         let half = self.ui.available_height() / 2.0;
         self.panel_foot(segment, |cx| {
-            if !cx.narrow() {
-                return cx.horizontal_scrolled(tabs);
-            }
             let path = cx.path.clone();
             let (ui, mut rest) = cx.split();
             // The foot has the room of its last frame only: let it grow.
             ui.set_max_height(half);
             crate::surface::scroll_within(ui, half, |ui| {
-                layout::narrow_column(ui, |ui| tabs(&mut rest.at(ui, path)));
+                layout::bar_column(ui, |ui| tabs(&mut rest.at(ui, path)));
             });
         });
     }
@@ -1700,7 +1688,7 @@ impl<'a> ShowCx<'a> {
     }
 
     /// [`Self::selectable_row_outcome`] led by `icon`, which is all it shows
-    /// where there is room for icons alone (`layout.md`).
+    /// in the left bar (`layout.md`).
     pub fn icon_row_outcome(
         &mut self,
         icon: &ActionIconSpec,
@@ -1777,8 +1765,7 @@ impl<'a> ShowCx<'a> {
     /// changes and `Run(new)` on `New`. The expand/collapse click
     /// is reported in the outcome for the caller (the group's
     /// owner) to act on, as a group header's toggle is. What is typed
-    /// is completed from `names`, those of the whole list. Where there is
-    /// room for icons alone only the magnifier shows, which makes room.
+    /// is completed from `names`, those of the whole list.
     pub fn search_row(
         &mut self,
         list: &str,
@@ -1803,12 +1790,6 @@ impl<'a> ShowCx<'a> {
         any_collapsed: Option<bool>,
         (buttons, mut end): (usize, impl FnMut(&mut ShowCx<'_>)),
     ) -> SearchOutcome {
-        if self.narrow() {
-            if widgets::list::narrow_search(self.ui, list, query) {
-                self.intent(SidePanel::Left.toggle());
-            }
-            return SearchOutcome::default();
-        }
         let path = self.path.clone();
         let (ui, mut rest) = self.split();
         let outcome = widgets::list::search_row(
@@ -1850,12 +1831,13 @@ impl<'a> ShowCx<'a> {
         kind: EntityKind,
         picture: RowPicture<'_>,
     ) -> RowOutcome {
+        let kind = (kind, kind.icon_only());
         self.picture_row(path, label, selected, kind, picture, None)
     }
 
-    /// The [`Self::menu_row`] of a program: only its saved `icon`
-    /// (`lists.md`), or the Programs glyph when it has none, and the
-    /// `count` of what it holds, if that is given. The name is the
+    /// The [`Self::menu_row`] of a program: its saved `icon` (`lists.md`), or
+    /// the Programs glyph when it has none, and the `count` of what it holds,
+    /// if that is given. In the left bar that is all, and the name is the
     /// accessible name and the tooltip.
     pub fn program_row(
         &mut self,
@@ -1870,21 +1852,23 @@ impl<'a> ShowCx<'a> {
             images: icon.map_or(&[][..], std::slice::from_ref),
             place: None,
         };
-        self.picture_row(path, label, selected, EntityKind::Program, picture, count)
+        let icon_only = layout::in_bar(self.ui);
+        let kind = (EntityKind::Program, icon_only);
+        self.picture_row(path, label, selected, kind, picture, count)
     }
 
     /// A menu row led by its `picture`'s icon, else by a small picture of
-    /// its place (`lists.md`), with the tooltip of its place or images.
+    /// its place (`lists.md`), with the tooltip of its place or images. It
+    /// shows its name too unless it is `icon_only`.
     fn picture_row(
         &mut self,
         path: &Path,
         label: &str,
         selected: bool,
-        kind: EntityKind,
+        (kind, icon_only): (EntityKind, bool),
         picture: RowPicture<'_>,
         count: Option<usize>,
     ) -> RowOutcome {
-        let icon_only = kind.icon_only();
         let items = widgets::list::row_menu_items(kind);
         let theme = self.theme;
         let (ui, mut rest) = self.split();
@@ -1897,7 +1881,9 @@ impl<'a> ShowCx<'a> {
                 .place
                 .and_then(|place| widgets::place_tip::PlaceIcon::of(rest.cx, place)),
         };
-        let shown = icon_only.then(|| match picture.icon {
+        // A program without an icon has the glyph beside its name too.
+        let stands_in = icon_only || kind == EntityKind::Program;
+        let shown = stands_in.then(|| match picture.icon {
             Some(IconView::Rgba(_)) => widgets::icon_grid::fallback_icon(
                 ui,
                 rest.textures,
@@ -1962,9 +1948,6 @@ impl<'a> ShowCx<'a> {
     /// What a list with no rows says: `empty`, or that nothing
     /// matches a typed `query` (`lists.md`).
     pub fn empty_list(&mut self, query: &str, empty: &str) {
-        if self.narrow() {
-            return;
-        }
         self.text(&widgets::list::empty_text(query, empty));
     }
 
@@ -2080,6 +2063,15 @@ impl<'a> ShowCx<'a> {
         (Some(next), false)
     }
 
+    /// How many lines [`Self::grouped_rows`] shows of `rows`: those in no
+    /// closed group.
+    pub fn grouped_lines<Id>(&self, rows: &[widgets::list::GroupedListRow<Id>]) -> usize
+    where
+        Id: Clone + std::fmt::Debug + std::hash::Hash + Eq + Send + Sync + 'static,
+    {
+        widgets::tree::shown_lines(&shell_rows(rows, self.theme))
+    }
+
     /// A grouped tree list (`lists.md`: the one tree view, shared
     /// with the action tree): rows in pre-order, groups as
     /// non-selectable dirs whose openness the caller syncs, leaves
@@ -2100,20 +2092,7 @@ impl<'a> ShowCx<'a> {
         let path = self.path.clone();
         let (ui, rest) = self.split();
         let row_height = ui.spacing().interact_size.y;
-        let tint = rest.theme.palette().accent_wash;
-        let shell_rows: Vec<widgets::tree::ShellRow<Id>> = rows
-            .iter()
-            .map(|row| widgets::tree::ShellRow {
-                id: row.id.clone(),
-                depth: row.depth,
-                is_dir: row.group,
-                selectable: !row.group,
-                open: row.group.then_some(row.open),
-                hidden: false,
-                continues: false,
-                nesting: widgets::tree::Nesting::Block(tint),
-            })
-            .collect();
+        let shell_rows = shell_rows(rows, rest.theme);
         // Rows' stamped program icons, decoded once for the
         // painter (aligned by index with `rows`).
         let icons: Vec<Vec<egui::TextureId>> = rows
@@ -2189,13 +2168,14 @@ impl<'a> ShowCx<'a> {
         }
         let clicked_selected = clicked.borrow_mut().take();
         let pressed_switch = switched.borrow_mut().take();
+        let selected = if mark_clicked {
+            None
+        } else {
+            clicked_selected.or(shell.selected.into_iter().next())
+        };
         widgets::list::GroupedListOutcome {
-            away: !mark_clicked && shell.cleared,
-            selected: if mark_clicked {
-                None
-            } else {
-                clicked_selected.or(shell.selected.into_iter().next())
-            },
+            picked: selected.is_some() && !shell.stepped,
+            selected,
             toggled: all_toggled,
             switched: pressed_switch,
             renamed: renamed.get(),

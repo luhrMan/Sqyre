@@ -812,7 +812,7 @@ mod tests {
                 Segment::Named("toolbar"),
                 &mut TextLine("toolbar"),
             );
-            cx.dock(Segment::Named("left"), &mut TextLine("left"));
+            cx.bar(Segment::Named("left"), &mut TextLine("left"));
             cx.side(Segment::Named("right"), &mut TextLine("right"));
             cx.place(
                 Room::Center,

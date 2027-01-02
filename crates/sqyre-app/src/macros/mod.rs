@@ -23,7 +23,7 @@ use sqyre_domain::{
 use sqyre_persist::{Draft, Library, Op, UiSettings};
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::DesktopRect;
-use sqyre_ui::{Command, NewEntity, Path, Problem, Segment, TreeMove, TreeNode, TreeRow};
+use sqyre_ui::{Command, NewEntity, Path, Problem, Segment, Submenu, TreeMove, TreeNode, TreeRow};
 use sqyre_validate::{FieldStep, FieldWarning, ValidateError};
 
 use crate::confirms::PendingRename;
@@ -59,7 +59,7 @@ pub(crate) struct MacroPage {
     center: MacroCenterKind,
     /// The open popup of the tree's toolbar.
     popup: Option<TreePopup>,
-    /// Whether the templates are open in the list's panel.
+    /// Whether the templates stand in for the list in its submenu.
     templates_open: bool,
     key_recorder: KeyRecorder,
     screen_picker: ScreenPicker,
@@ -369,6 +369,22 @@ impl MacroPage {
         })
     }
 
+    /// End the list's search and close the templates: its submenu closes.
+    pub(crate) fn leave_list(&mut self, data: &LibraryData) {
+        self.close_templates();
+        self.list.end_search(data);
+    }
+
+    /// Whether the left bar still has the icon that opens `submenu`.
+    pub(crate) fn has_submenu(&self, submenu: &Submenu) -> bool {
+        !self.list.rows_in(submenu).is_empty() || *submenu == Submenu::List
+    }
+
+    /// Whether `submenu` lists macro `id`.
+    pub(crate) fn lists(&self, submenu: &Submenu, id: MacroId) -> bool {
+        !self.templates_open && list::holds(self.list.rows_in(submenu), id)
+    }
+
     /// Show the list row of macro `id`, whatever hides it.
     pub(crate) fn reveal(&mut self, data: &LibraryData, id: MacroId) {
         self.list.reveal(data, id);
@@ -451,7 +467,10 @@ impl MacroPage {
 
     /// Keep the name field on the selected macro's row, while that shows.
     pub(crate) fn sync_name(&mut self, library: &Library, showing: Showing) {
-        let shown = self.selection.loaded.filter(|_| list_shown(showing));
+        let shown = self
+            .selection
+            .loaded
+            .filter(|_| showing.page && showing.macro_row);
         self.list.sync_name(library, shown);
     }
 
@@ -945,7 +964,9 @@ impl MacroPage {
             MacroEdits::Action => {
                 self.action_form_shown(showing) && self.actions.form_is_selected()
             }
-            MacroEdits::Name => list_shown(showing) && self.list.renamed() == self.selection.loaded,
+            MacroEdits::Name => {
+                showing.page && showing.macro_row && self.list.renamed() == self.selection.loaded
+            }
             MacroEdits::Settings => self.meta.form_is_shown(self.selection.loaded, self.popup),
             MacroEdits::Variable => {
                 self.variable_form_shown(showing) && self.variables.form_is_selected()
@@ -1036,7 +1057,7 @@ impl MacroPage {
             hotkey_tags,
             compact,
             may_change,
-            &mut self.templates_open,
+            self.templates_open,
         );
         let (rows, selected_rows, action_form) = self.actions.view();
         let (variables, variable_form) = self.variables.view();
@@ -1065,11 +1086,6 @@ pub(crate) fn make_for_field(core: &mut Core, new: &NewEntity) -> Option<String>
     let id = list::new_macro(core, &new.field, &new.name)?;
     let (name, _) = core.library.handle.library().macros().by_id(id)?;
     Some(name.as_str().to_string())
-}
-
-/// Whether the list has the left panel.
-fn list_shown(showing: Showing) -> bool {
-    showing.page && showing.left_panel
 }
 
 /// The name of macro `id`, or none when it is not in `library`.

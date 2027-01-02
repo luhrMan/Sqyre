@@ -13,7 +13,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - **The rewritten file has a new shape** — The new settings file's wire keys are its own; keys from the pre-rewrite file are not read (there is no compatibility shim), so a copied pre-rewrite file's preferences take the new defaults. The unusable-value rule above applies within the new shape.
 - **Searchable** — A filter finds settings and sections by everyday keywords and reveals what it matches the way every list filter does ([lists.md](lists.md)): the sections are its groups, and so are the titled groups of settings in them. The other settings are hidden, and so are the other action types in Action defaults.
 - The search also looks in a setting's help, for the query as it is typed. A section found only by its keywords shows whole.
-- The search never opens or closes a side panel. A match among the advanced settings shows in the right panel; when there is none in the middle, the middle says where it is.
+- The search never opens or closes the right panel. A match among the advanced settings shows in the right panel; when there is none in the middle, the middle says where it is.
 - A section opened from elsewhere (an update's notes, an overlay button's menu) drops the search.
 - Spacing density is compact, normal, or spacious. It remaps the theme's space steps ([layout.md](layout.md)) and is saved with the other appearance preferences.
 
@@ -31,7 +31,7 @@ A preference the user changes is saved once it settles and comes back next time,
 - Line wrapping is on at first: text boxes of several lines break a line that does not fit. With it off they scroll sideways ([layout.md](layout.md)).
 - With the window border on, as it is at first, a thin rounded line in the accent colour runs just inside the main window's edge.
 - With the title bar off, the window's edges resize it, the toolbar moves it (a double click maximizes it), and the toolbar's right end has minimize, maximize and close.
-- Open panels on hover, on at first, opens the closed right panel when the pointer rests on its strip for half a second, and pops out the left panel when it rests on its icons for a fifth of a second; off, only a click opens either ([layout.md](layout.md)).
+- Open panels on hover, on at first, opens the closed right panel when the pointer rests on its strip for half a second; off, only a click opens it ([layout.md](layout.md)).
 
 ### Panic key
 
@@ -90,8 +90,6 @@ A preference the user changes is saved once it settles and comes back next time,
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::the_types_stand_under_their_categories`
 - the one where Image Search's default is selected and empty space of the types is clicked → none is selected, the right panel asks for one, and Action defaults stays
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_click_on_empty_space_unselects_the_action_type`
-- the one where General is selected and empty space of the settings sections is clicked → General stays selected
-  `Test: crates/sqyre-app/src/settings/tests.rs::a_click_on_empty_space_of_the_settings_sections_keeps_the_selection`
 - the one where the default saved for Wait is a Press → it is reported, and the new Wait is blank  
   `Test: crates/sqyre-app/src/settings/action_defaults/tests.rs::a_saved_default_that_does_not_read_is_reported_and_the_action_is_blank`
 - the one where the new-button size is 40 and the accent #102030 → a new button has both; with the settings untouched it is the usual one  

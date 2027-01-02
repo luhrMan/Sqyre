@@ -89,9 +89,6 @@ pub struct UiSettings {
     pub data_editor_items_tag_priority: Vec<String>,
     /// Macro list order.
     pub macro_sort: Retained<ListSort>,
-    /// Whether the shell's left panel is open.
-    #[field(skip)]
-    pub left_panel_open: bool,
     /// Whether the shell's right panel is open.
     #[field(skip)]
     pub right_panel_open: bool,
@@ -118,7 +115,6 @@ impl Default for UiSettings {
             data_editor_items_sort: Retained::Known(CatalogItemSort::NameAsc),
             data_editor_items_tag_priority: Vec::new(),
             macro_sort: Retained::Known(ListSort::Ascending),
-            left_panel_open: true,
             right_panel_open: false,
         }
     }

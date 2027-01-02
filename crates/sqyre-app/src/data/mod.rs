@@ -202,12 +202,18 @@ impl DataPage {
         self.rebuild_entities(core);
     }
 
+    /// End the program list's search.
+    pub(crate) fn leave_list(&mut self, core: &Core) {
+        if self.lists.clear_program_search() {
+            self.rebuild_programs(core);
+        }
+    }
+
     /// Show the row of what `path` names: a search that hides it is cleared.
     pub(crate) fn reveal(&mut self, core: &Core, path: &Path) {
         if let Some(id) = path.program_id() {
             if !self.lists.shows_program(id) {
-                self.lists.clear_program_search();
-                self.rebuild_programs(core);
+                self.leave_list(core);
             }
         }
         if path.segments().len() > 1 && !self.lists.shows_entity(path) {

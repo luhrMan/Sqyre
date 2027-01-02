@@ -827,18 +827,28 @@ impl<A: App> Harness<A> {
     /// (`[left, top, right, bottom]`).
     pub fn lines_across(&self, row: [f32; 4]) -> Vec<f32> {
         let centre = (row[1] + row[3]) / 2.0;
-        let shapes = &self.inner.output().shapes;
-        shapes
-            .iter()
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::LineSegment { points: [a, b], .. }
-                    if a.x == b.x && a.y < centre && centre < b.y =>
-                {
-                    Some(a.x)
-                }
-                _ => None,
-            })
+        self.lines()
+            .filter(|[a, b]| a.x == b.x && a.y < centre && centre < b.y)
+            .map(|[a, _]| a.x)
             .collect()
+    }
+
+    /// The y of each horizontal line over or under the centre of `row`
+    /// (`[left, top, right, bottom]`).
+    pub fn lines_along(&self, row: [f32; 4]) -> Vec<f32> {
+        let centre = (row[0] + row[2]) / 2.0;
+        self.lines()
+            .filter(|[a, b]| a.y == b.y && a.x < centre && centre < b.x)
+            .map(|[a, _]| a.y)
+            .collect()
+    }
+
+    fn lines(&self) -> impl Iterator<Item = [egui::Pos2; 2]> + '_ {
+        let shapes = self.inner.output().shapes.iter();
+        shapes.filter_map(|clipped| match &clipped.shape {
+            egui::Shape::LineSegment { points, .. } => Some(*points),
+            _ => None,
+        })
     }
 
     /// Draw at `ppp` pixels per point, as a scaled display does.
@@ -1170,7 +1180,7 @@ pub(crate) mod tests {
         use crate::intent::{Place, Room};
         match place {
             Place::Toolbar => cx.place(Room::Toolbar, segment, view),
-            Place::Left => cx.dock(segment, view),
+            Place::Left => cx.bar(segment, view),
             Place::Center => cx.place(Room::Center, segment, view),
             Place::Right => cx.side(segment, view),
             Place::Window => cx.place(Room::Window, segment, view),
@@ -1445,14 +1455,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_program_row_is_its_icon_and_keeps_its_click() {
+    fn a_program_row_shows_its_name_and_keeps_its_click() {
         let mut harness = Harness::new(icon_row_app());
         harness.run();
         assert!(
             harness.has_label("Game"),
             "the icon row keeps its accessible name"
         );
-        assert!(!harness.draws_text("Game"), "the name is not drawn");
+        assert!(harness.draws_text("Game"), "the name is drawn");
         assert!(harness.has_label("Plain"), "the plain row stands beside it");
         harness.click_label("Game");
         harness.run_steps(2);
@@ -1472,14 +1482,24 @@ pub(crate) mod tests {
 
     #[test]
     fn a_program_without_an_icon_is_the_programs_glyph() {
-        let mut harness = Harness::new(TestApp::new(BareProgramRow));
-        harness.run();
-        assert!(harness.has_label("Quest"));
-        assert!(!harness.draws_text("Quest"), "the name is not drawn");
-        assert!(
-            harness.draws_text(crate::glyph::APP_WINDOW),
-            "the Programs glyph stands for it"
-        );
+        struct InBar;
+        impl View for InBar {
+            fn show(&mut self, cx: &mut ShowCx<'_>) {
+                cx.bar(crate::path::Segment::Named("list"), &mut BareProgramRow);
+            }
+        }
+        fn check(app: TestApp<impl View + 'static>, named: bool) {
+            let mut harness = Harness::new(app);
+            harness.run();
+            assert!(harness.has_label("Quest"));
+            assert_eq!(harness.draws_text("Quest"), named);
+            assert!(
+                harness.draws_text(crate::glyph::APP_WINDOW),
+                "the Programs glyph stands for it"
+            );
+        }
+        check(TestApp::new(BareProgramRow), true);
+        check(TestApp::new(InBar), false);
     }
 
     struct WindowRoot;
@@ -6229,7 +6249,7 @@ pub(crate) mod tests {
 
     impl View for RightPanelRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            cx.dock(crate::path::Segment::Named("list"), &mut self.list);
+            cx.bar(crate::path::Segment::Named("list"), &mut self.list);
             cx.side(crate::path::Segment::Named("form"), &mut self.form);
             cx.place(
                 crate::intent::Room::Center,
@@ -6290,7 +6310,7 @@ pub(crate) mod tests {
             .label_rects("Tags")
             .first()
             .copied()
-            .expect("left panel label");
+            .expect("left bar label");
         let centre = harness
             .label_rects("Text")
             .first()
@@ -6305,7 +6325,7 @@ pub(crate) mod tests {
         // the right panel sits at the right edge of the 960 harness.
         assert!(list[0] < 100.0, "left label at {list:?}");
         assert!(
-            (200.0..300.0).contains(&centre[0]),
+            (19.0..100.0).contains(&centre[0]),
             "centre label at {centre:?}"
         );
         assert!(form[0] > 600.0, "right label at {form:?}");

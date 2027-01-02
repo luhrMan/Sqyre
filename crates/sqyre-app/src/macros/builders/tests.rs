@@ -188,7 +188,7 @@ fn yaml_builder_applies_the_edited_document() {
     let macro_id = first_macro(&app);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     {
@@ -234,7 +234,7 @@ fn yaml_save_ignores_enter() {
     tagged_macro(&mut app, "Farm", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     {
@@ -273,7 +273,7 @@ fn yaml_save_under_a_new_name_renames() {
     tagged_macro(&mut app, "Farm", &[]);
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     {
@@ -327,6 +327,7 @@ fn yaml_builder_repairs_a_broken_macro() {
     let app = SqyreApp::load_headless(&data).expect("app loads");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Bad");
     harness.run_steps(2);
     {
@@ -388,6 +389,7 @@ fn yaml_builder_refuses_a_twin_under_the_name_another_macro_has() {
     let app = SqyreApp::load_headless(&data).expect("app loads");
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("farm");
     harness.run_steps(2);
     let state = harness.state();
@@ -411,7 +413,7 @@ fn yaml_builder_refuses_invalid_and_imports_new() {
     let (app, _dir, macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("YAML Macro Builder");
     harness.run_steps(2);
     harness.state_mut().macros.builders.yaml.text = "root: [broken\n".to_string();
@@ -637,13 +639,13 @@ fn ai_builder_generates_a_prompt_and_imports() {
 }
 
 /// The AI Macro Builder is one of the four centre views,
-/// switched at the left panel's foot (shell.md).
+/// switched at the left bar's foot (shell.md).
 #[test]
 fn ai_builder_tab_click_shows_the_ai_view() {
     let (app, _dir, _macro_id, _action_id) = app_with_macro();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("AI Macro Builder");
     harness.run_steps(2);
     assert_eq!(harness.state().macros.center, MacroCenterKind::AiBuilder);

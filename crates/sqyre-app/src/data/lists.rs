@@ -97,9 +97,10 @@ impl Lists {
             .any(|row| matches!(row, ProgramListRow::Loaded { id: of, .. } if *of == id))
     }
 
-    /// Drop the program search, so a row it hid can show.
-    pub(super) fn clear_program_search(&mut self) {
-        self.program_query.clear();
+    /// Drop the program search, so a row it hid can show. Returns whether
+    /// there was one.
+    pub(super) fn clear_program_search(&mut self) -> bool {
+        !std::mem::take(&mut self.program_query).is_empty()
     }
 
     /// Whether the entity list shows `path`.

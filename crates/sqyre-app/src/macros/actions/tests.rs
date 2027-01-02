@@ -221,7 +221,7 @@ fn holding_a_finger_on_an_action_opens_its_menu() {
     harness
         .state_mut()
         .apply(vec![Intent::Select(Path::macro_(macro_id))]);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::hide_list(&mut harness);
     harness.run_steps(2);
     let [left, top, right, bottom] = harness.rects_containing("Find")[0];
     let row = [(left + right) / 2.0, (top + bottom) / 2.0];
@@ -530,13 +530,12 @@ fn a_macro_is_picked_from_a_searchable_popup() {
     harness.open_picker("Macro");
     harness.run_steps(3);
     assert!(harness.has_label("Save action"), "the form stays");
-    // The narrow list names it too, by its icon.
-    assert_eq!(harness.label_rects("Farm").len(), 2);
+    assert!(harness.has_label("Farm"));
     assert!(harness.label_is_focused("Search Macro"));
     harness.type_into_label("Search Macro", "brn");
     harness.run_steps(2);
-    assert_eq!(harness.label_rects("Farm").len(), 1, "filtered out");
-    assert_eq!(harness.label_rects("Barn").len(), 2);
+    assert!(!harness.has_label("Farm"), "filtered out");
+    assert!(harness.has_label("Barn"));
     harness.press_test_key(sqyre_ui::test::TestKey::Enter);
     harness.run_steps(2);
     assert!(!harness.has_label("Search Macro"), "picking closed it");
@@ -1455,10 +1454,10 @@ fn tree_rows_are_striped_as_they_show() {
     let (mut harness, _dir) = nested_tree();
     let dark =
         |harness: &sqyre_ui::test::Harness<SqyreApp>, rows: &[&str]| harness.on_stripes(rows);
-    crate::test_support::show_left(&mut harness);
-    let macros = ["Crops (2)", "Barley", "Grain (1)", "Wheat"];
-    assert_eq!(dark(&harness, &macros), [false, true, false, true]);
-    crate::test_support::hide_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
+    let macros = ["Barley", "Grain (1)", "Wheat"];
+    assert_eq!(dark(&harness, &macros), [true, false, true]);
+    crate::test_support::hide_list(&mut harness);
     let actions = [
         "Image Search: Find",
         "If: Bag full",
@@ -1472,11 +1471,11 @@ fn tree_rows_are_striped_as_they_show() {
     harness.click_at([at[0] - 33.0, (at[1] + at[3]) / 2.0]);
     harness.run_steps(3);
     assert_eq!(dark(&harness, &actions), [false, true, false, false, true]);
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.type_into_text_box("Search macros", "Wheat");
     harness.run_steps(3);
-    let found = ["Crops (1)", "Grain (1)", "Wheat"];
-    assert_eq!(dark(&harness, &found), [false, true, false]);
+    let found = ["Grain (1)", "Wheat"];
+    assert_eq!(dark(&harness, &found), [true, false]);
 }
 
 /// Every node of the slice form sits inside the window: a row
@@ -1750,6 +1749,7 @@ fn left_and_right_close_and_open_the_selected_row() {
     let (app, _dir, [find, wait, _]) = app_with_an_else();
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
     harness.run_steps(2);
+    crate::test_support::show_list(&mut harness);
     crate::test_support::use_middle(&mut harness);
     harness.pointer_click_largest_label_containing("Else (1)");
     harness.run_steps(6);
@@ -2097,7 +2097,7 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
     harness.run_steps(2);
     assert!(marked(&mut harness), "marked to begin with");
 
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Barn");
     harness.run_steps(2);
     harness.state().core.settings.file().write_now();
@@ -2107,7 +2107,7 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
         "the settings cannot be saved"
     );
     assert!(!marked(&mut harness), "Barn does not have the action");
-    crate::test_support::show_left(&mut harness);
+    crate::test_support::show_list(&mut harness);
     harness.click_label("Farm");
     harness.run_steps(2);
     assert!(marked(&mut harness), "Farm's action has its mark again");

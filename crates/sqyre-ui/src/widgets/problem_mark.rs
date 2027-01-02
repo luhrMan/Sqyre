@@ -56,9 +56,8 @@ fn go_on_click(response: &egui::Response, mark: &ProblemMark, intents: &mut Vec<
 /// A list row with its mark after it. The row keeps its own width and
 /// gives the mark its room, so a long label is cut short before it.
 /// The nesting is the same with and without a mark: a row that gains
-/// one keeps its keyboard focus. A row that shows only its icon, in a
-/// panel too narrow for more, has the mark small beside it, at the
-/// panel's edge (`layout.md`).
+/// one keeps its keyboard focus. In the left bar the mark stands small
+/// beside the icon, at the bar's edge (`layout.md`).
 pub(crate) fn marked_row<R>(
     ui: &mut egui::Ui,
     theme: &Theme,
@@ -67,15 +66,15 @@ pub(crate) fn marked_row<R>(
     row: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     crate::layout::centred_row(ui, |ui| {
-        let narrow = crate::layout::narrow(ui);
-        let beside = mark.filter(|_| !narrow);
+        let in_bar = crate::layout::in_bar(ui);
+        let beside = mark.filter(|_| !in_bar);
         let room = (ui.available_width() - problem_mark_width(ui, beside)).max(0.0);
         let shown = ui.scope(|ui| {
             ui.set_max_width(room);
             row(ui)
         });
         match mark {
-            Some(mark) if narrow => edge_mark(ui, theme, mark, shown.response.rect, intents),
+            Some(mark) if in_bar => edge_mark(ui, theme, mark, shown.response.rect, intents),
             Some(mark) => {
                 problem_mark(ui, theme, mark, intents);
             }

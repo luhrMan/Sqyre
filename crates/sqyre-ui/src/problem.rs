@@ -101,7 +101,7 @@ impl ProblemMark {
     }
 
     /// The one mark for several, the worst first.
-    pub(crate) fn merged(marks: impl IntoIterator<Item = Self>) -> Option<Self> {
+    pub fn merged(marks: impl IntoIterator<Item = Self>) -> Option<Self> {
         let mut marks: Vec<Self> = marks.into_iter().collect();
         marks.sort_by_key(|mark| {
             (
