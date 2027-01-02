@@ -19,6 +19,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Macros
 
+- A search over a macro's actions finds them by name, type, item, variable or text, and shows only those and the actions they sit in. The + that adds an action is now inside that search.
 - The Templates button is now at the bottom of the left bar, under the Macros page's views.
 - Right-click a macro and pick Favorite to have it at the top of the list too, in a Favorites group.
 - Right-click a macro and pick Disable hotkey to turn off its hotkey alone. The hotkey stays set for when you enable it again.

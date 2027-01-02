@@ -214,7 +214,7 @@ fn a_tree_too_deep_for_its_panel_scrolls_sideways() {
             if !scrolls {
                 continue;
             }
-            let panel = harness.label_rect("Add action").expect("the tree's foot")[0];
+            let panel = harness.label_rect("Record").expect("the tree's foot")[0];
             assert!(wait[0] > panel, "{what}: {wait:?} is out of view");
             // The first row is wide enough to stand where it is dragged.
             let y = (grips[0][1] + grips[0][3]) / 2.0;

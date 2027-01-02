@@ -1360,7 +1360,7 @@ pub(crate) mod tests {
 
     impl View for TreeRoot {
         fn show(&mut self, cx: &mut ShowCx<'_>) {
-            let _ = cx.tree_view(&self.rows, &[], &Default::default(), None);
+            let _ = cx.tree_view(&self.rows, false, &[], &Default::default(), None);
         }
     }
 
@@ -5435,7 +5435,7 @@ pub(crate) mod tests {
             }
             cx.row_text("Member", 0, self.options[0].place.as_ref());
             cx.form(&mut self.action);
-            cx.tree_view(&self.rows, &[], &Default::default(), None);
+            cx.tree_view(&self.rows, false, &[], &Default::default(), None);
         }
     }
 
@@ -6870,7 +6870,7 @@ pub(crate) mod tests {
                 theme,
                 "things",
                 &mut self.query,
-                &mut sort,
+                Some(&mut sort),
                 None,
             );
         }

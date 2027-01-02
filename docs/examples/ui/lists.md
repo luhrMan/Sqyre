@@ -26,7 +26,7 @@ Every list in Sqyre, flat or grouped, is the one list, and every grouped list an
 ### Order
 
 - Reversing a list reverses its groups too; a trailing group (the macro list's Untagged) stays at the end, and the selected row stays selected and in view.
-- **Every search sorts its list.** The magnifier inside a search field opens a small menu of the orders its list has, the current one marked, and its tooltip names that order. A pick, by a click or with ↓ and Enter, closes the menu and sorts at once; Esc or a click elsewhere closes only the menu.
+- **Every search sorts its list**, but for the action tree's, whose order is the one it runs in ([action-tree.md](action-tree.md#search)). The magnifier inside a search field opens a small menu of the orders its list has, the current one marked, and its tooltip names that order. A pick, by a click or with ↓ and Enter, closes the menu and sorts at once; Esc or a click elsewhere closes only the menu.
 - A list in name order offers A to Z and Z to A. So does the command palette.
 - The Data Editor's items sort by name either way, by size either way, or by tags. Items that tie are in name order, whatever their case.
 - A list with an order of its own starts in it and offers A to Z and Z to A besides: an action log (in log order), the settings' sections, the window picker, Add Action and every other picker. One in sections sorts inside each and keeps the sections where they are.

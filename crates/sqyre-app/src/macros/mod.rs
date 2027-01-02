@@ -34,8 +34,8 @@ use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
 use crate::parts::cannot_read;
 use crate::view::macros::{
-    ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, TreePopup, VariableFormView,
-    VariablesCenterView, YamlBuilderView,
+    ActionFormView, AiBuilderView, MacroCenterKind, MacroListView, TreePopup, TreeSearchView,
+    VariableFormView, VariablesCenterView, YamlBuilderView, TREE_SEARCH,
 };
 use crate::view::overlays::KeyRecordView;
 use actions::Actions;
@@ -147,6 +147,7 @@ pub(crate) struct Shown<'a> {
     pub(crate) list: MacroListView<'a>,
     /// The tree's rows, and the ones selected in it.
     pub(crate) rows: &'a [TreeRow],
+    pub(crate) search: TreeSearchView<'a>,
     pub(crate) selected_rows: Vec<TreeNode>,
     pub(crate) action_form: ActionFormView<'a>,
     pub(crate) popup: &'a mut Option<TreePopup>,
@@ -713,6 +714,10 @@ impl MacroPage {
             self.list.rebuild_rows(&core.library);
             return true;
         }
+        if path.has_field(TREE_SEARCH) {
+            self.actions.search();
+            return true;
+        }
         if path.has_field("ai-generate") {
             self.builders.write_ai_prompt(core.library.handle.library());
             return true;
@@ -1040,13 +1045,14 @@ impl MacroPage {
             compact,
             may_change,
         );
-        let (rows, selected_rows, action_form) = self.actions.view();
+        let (rows, search, selected_rows, action_form) = self.actions.view();
         let (variables, variable_form) = self.variables.view();
         let (yaml, ai) = self.builders.view(gate);
         Shown {
             center: self.center,
             list,
             rows,
+            search,
             selected_rows,
             action_form,
             popup: &mut self.popup,

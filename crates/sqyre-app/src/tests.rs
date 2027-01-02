@@ -637,7 +637,9 @@ fn a_closed_tree_row_is_marked_for_what_it_hides() {
     };
     let on_row = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
         let (top, bottom) = row(harness);
-        let marks = harness.rects_containing("too long");
+        // The macro's icon on the left bar has a mark of its own.
+        let mut marks = harness.rects_containing("too long");
+        marks.retain(|mark| mark[0] > 60.0);
         let mut middles = marks.iter().map(|mark| (mark[1] + mark[3]) / 2.0);
         middles.any(|y| (top..=bottom).contains(&y))
     };
@@ -680,9 +682,14 @@ fn clicking_a_problem_mark_goes_to_the_problem_it_hides() {
     let at = harness.label_rect(label).expect("the row");
     harness.click_at([at[0] - 33.0, (at[1] + at[3]) / 2.0]);
     harness.run_steps(3);
+    // The macro's icon on the left bar has a mark of its own.
+    let in_tree = |harness: &sqyre_ui::test::Harness<SqyreApp>| {
+        let mut marks = harness.rects_containing("Error: too long");
+        marks.retain(|mark| mark[0] > 60.0);
+        marks
+    };
     let row = harness.label_rect(label).expect("the closed row");
-    let mark = harness
-        .rects_containing("Error: too long")
+    let mark = in_tree(&harness)
         .into_iter()
         .find(|mark| {
             let y = (mark[1] + mark[3]) / 2.0;
@@ -698,13 +705,10 @@ fn clicking_a_problem_mark_goes_to_the_problem_it_hides() {
     );
     crate::test_support::hide_right(&mut harness);
     let row = harness.label_rect(label).expect("the Image Search's row");
-    let mark_on_closed_row = harness
-        .rects_containing("Error: too long")
-        .iter()
-        .any(|mark| {
-            let y = (mark[1] + mark[3]) / 2.0;
-            (row[1]..=row[3]).contains(&y)
-        });
+    let mark_on_closed_row = in_tree(&harness).iter().any(|mark| {
+        let y = (mark[1] + mark[3]) / 2.0;
+        (row[1]..=row[3]).contains(&y)
+    });
     assert!(!mark_on_closed_row, "the Image Search is open");
     crate::test_support::show_right(&mut harness);
     assert!(

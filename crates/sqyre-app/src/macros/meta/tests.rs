@@ -45,8 +45,8 @@ fn in_foot(harness: &sqyre_ui::test::Harness<SqyreApp>, label: &str) -> [f32; 4]
     rects.max_by(|a, b| a[1].total_cmp(&b[1])).expect(label)
 }
 
-/// The tree's toolbar reads Add action and Record at its left end, and
-/// Delays, Hotkey and Tags at its right (`shell.md`). In a panel too narrow for
+/// The tree's toolbar reads Record at its left end, and Delays, Hotkey and
+/// Tags at its right (`shell.md`); Add action ends the search over the tree. In a panel too narrow for
 /// them all it stays one row, whose end scrolls into view.
 #[test]
 fn the_tree_toolbar_has_its_buttons_in_order() {
@@ -54,14 +54,18 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     let mut harness = sqyre_ui::test::Harness::with_size(app, [1200.0, 800.0]);
     harness.run_steps(2);
     crate::test_support::use_middle(&mut harness);
-    let order = ["Add action", "Record", "Delays", "Hotkey", "Tags"];
+    let order = ["Record", "Delays", "Hotkey", "Tags"];
     let rects = order.map(|label| in_foot(&harness, label));
     for pair in rects.windows(2) {
         assert!(pair[0][2] <= pair[1][0], "in order: {rects:?}");
         assert!((pair[0][1] - pair[1][1]).abs() < 1.0, "one row: {rects:?}");
     }
-    let gap = |a: usize, b: usize| rects[b][0] - rects[a][2];
-    assert!(gap(1, 2) > 100.0, "the settings stand apart: {rects:?}");
+    let gap = rects[1][0] - rects[0][2];
+    assert!(gap > 100.0, "the settings stand apart: {rects:?}");
+    let search = harness.label_rect("Search actions").expect("the search");
+    let add = harness.label_rect("Add action").expect("Add action");
+    assert!(search[2] <= add[0] && (search[1] - add[1]).abs() < 8.0);
+    assert!(add[3] < rects[0][1] - 300.0, "over the tree: {add:?}");
     crate::test_support::show_right(&mut harness);
     let form = harness.label_rect("Save action").expect("the form");
     assert!(
@@ -76,7 +80,7 @@ fn the_tree_toolbar_has_its_buttons_in_order() {
     harness.run_steps(6);
     crate::test_support::use_middle(&mut harness);
     let rects = order.map(|label| in_foot(&harness, label));
-    let gap = rects[2][0] - rects[1][2];
+    let gap = rects[1][0] - rects[0][2];
     assert!(gap > 100.0, "the settings still stand apart: {rects:?}");
     let first = rects[0];
     let toolbar_bars: Vec<_> = harness

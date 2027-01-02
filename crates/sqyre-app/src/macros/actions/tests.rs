@@ -2115,7 +2115,7 @@ fn problem_marks_are_back_with_their_macro_when_settings_cannot_be_saved() {
 
 /// Where the tree's space under its last row is, in a window 1400 wide.
 fn under_the_rows(harness: &sqyre_ui::test::Harness<SqyreApp>) -> [f32; 2] {
-    let foot = harness.label_rect("Add action").expect("the toolbar");
+    let foot = harness.label_rect("Record").expect("the toolbar");
     [700.0, foot[1] - 60.0]
 }
 
@@ -2175,7 +2175,7 @@ fn the_space_under_the_rows_pastes_and_adds_at_the_end() {
     harness.secondary_click_at(under_the_rows(&harness));
     harness.run_steps(2);
     let add = harness.label_rects("Add action").into_iter();
-    let add = add.min_by(|a, b| a[1].total_cmp(&b[1])).expect("the item");
+    let add = add.max_by(|a, b| a[1].total_cmp(&b[1])).expect("the item");
     harness.click_at([(add[0] + add[2]) / 2.0, (add[1] + add[3]) / 2.0]);
     harness.run_steps(3);
     assert_eq!(
@@ -2353,4 +2353,125 @@ fn a_rows_paste_goes_by_that_row() {
     let b = root.find_by_id(ids[1]).expect("B");
     assert_eq!(b.children().len(), 1, "into B, a branch");
     assert_eq!(app.macros.actions.selected(), Some(b.children()[0].id));
+}
+
+/// Typing in the search over the tree leaves the actions found and those
+/// that hold them, all open, and clearing it brings the rest back as it was
+/// (`action-tree.md`).
+#[test]
+fn searching_the_tree_shows_what_it_finds() {
+    let (mut harness, _dir) = nested_tree();
+    let has = |harness: &sqyre_ui::test::Harness<SqyreApp>, name: &str| harness.has_label(name);
+    harness.type_into_text_box("Search actions", "drop all");
+    harness.run_steps(3);
+    for name in ["Image Search: Find", "If: Bag full", "Loop: Drop all"] {
+        assert!(has(&harness, name), "{name} shows");
+    }
+    for name in ["Else (1)", "Move (unset)"] {
+        assert!(!has(&harness, name), "{name} is left out");
+    }
+    assert!(has(&harness, "Clear the search to move actions"));
+    assert!(!has(&harness, "Drag to move"), "none moves");
+    harness.audit_shot("tree-search");
+    harness.press_test_key(sqyre_ui::test::TestKey::Escape);
+    harness.run_steps(3);
+    assert!(has(&harness, "Else (1)") && has(&harness, "Move (unset)"));
+    assert!(has(&harness, "Drag to move"));
+    harness.type_into_text_box("Search actions", "zzz");
+    harness.run_steps(3);
+    assert!(has(&harness, "No match for \"zzz\""));
+    assert!(!has(&harness, "Image Search: Find"));
+}
+
+/// No action moves while a search leaves some out: not by its grip, and not
+/// by the keys (`action-tree.md`).
+#[test]
+fn no_action_moves_while_the_tree_is_searched() {
+    let (app, _dir, ids) = app_with_actions(&["Find", "Barley", "Barn"]);
+    let mut harness = sqyre_ui::test::Harness::with_size(app, [1400.0, 900.0]);
+    harness.run_steps(2);
+    crate::test_support::use_middle(&mut harness);
+    let search = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, query: &str| {
+        let actions = &mut harness.state_mut().macros.actions;
+        actions.open.query = query.to_string();
+        actions.search();
+        actions.select(vec![TreeNode::Action(ids[2])]);
+        harness.run_steps(2);
+    };
+    let drag_last_up = |harness: &mut sqyre_ui::test::Harness<SqyreApp>, grip: &str| {
+        let grips = harness.label_rects(grip);
+        let middle = |r: &[f32; 4]| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        let (first, last) = (grips[0], *grips.last().expect("a grip"));
+        let to = [middle(&first)[0], first[1] + 2.0];
+        harness.drag(false, middle(&last), to);
+        harness.run_steps(3);
+    };
+    search(&mut harness, "bar");
+    drag_last_up(&mut harness, "Clear the search to move actions");
+    assert_eq!(names(harness.state()), ["Find", "Barley", "Barn"]);
+    search(&mut harness, "");
+    drag_last_up(&mut harness, "Drag to move");
+    assert_ne!(names(harness.state()), ["Find", "Barley", "Barn"]);
+}
+
+/// A search ends when something it may leave out is to show: an action just
+/// added, one gone to, or another macro (`action-tree.md`).
+#[test]
+fn a_search_of_the_tree_ends_for_what_it_leaves_out() {
+    let (mut app, _dir, ids) = app_with_actions(&["Find", "Barley"]);
+    let search = |app: &mut SqyreApp| {
+        app.macros.actions.open.query = "barley".to_string();
+        app.macros.actions.search();
+        let found = app.macros.actions.open.found.as_ref();
+        assert_eq!(found.map(Vec::len), Some(2), "the root and Barley");
+    };
+    let searched = |app: &SqyreApp| app.macros.actions.open.found.is_some();
+
+    search(&mut app);
+    insert_action(&mut app, ActionType::Wait);
+    assert!(!searched(&app), "an action was added");
+
+    search(&mut app);
+    assert!(app.macros.reveal_action(&mut app.core, ids[1]));
+    assert!(searched(&app), "it is found");
+    assert!(app.macros.reveal_action(&mut app.core, ids[0]));
+    assert!(!searched(&app), "it was left out");
+
+    search(&mut app);
+    app.refresh_derived();
+    assert!(searched(&app), "a change elsewhere keeps it");
+    tagged_macro(&mut app, "Barn", &[]);
+    let barn = sqyre_domain::NameKey::of("Barn");
+    let barn = app.core.library.handle.library().macros().id(&barn);
+    app.macros.select_macro(&app.core, barn.expect("Barn"));
+    assert!(!searched(&app), "another macro shows");
+    assert!(app.macros.actions.open.query.is_empty());
+}
+
+/// An action picked in a search is in view once that is cleared, out of the
+/// closed rows around it: an Else's action too (`action-tree.md`).
+#[test]
+fn a_cleared_search_opens_what_hides_the_action_picked_in_it() {
+    let (mut harness, _dir) = nested_tree();
+    let held = harness.label_rects("Loop: Drop all").len();
+    assert_eq!(held, 1);
+    let at = harness.label_rect("If: Bag full").expect("the If's row");
+    harness.click_at([at[0] - 33.0, (at[1] + at[3]) / 2.0]);
+    harness.run_steps(3);
+    assert!(!harness.has_label("Else (1)"), "the If is closed");
+    let in_else = {
+        let rows = &harness.state().macros.actions.open.rows;
+        let at = rows.iter().position(sqyre_ui::TreeRow::continues);
+        rows[at.expect("the Else") + 1].node
+    };
+    harness.type_into_text_box("Search actions", "wait");
+    harness.run_steps(3);
+    assert!(harness.has_label("Else (1)"), "a search opens every row");
+    let select = Intent::Select(in_else.path());
+    harness.state_mut().apply(vec![select]);
+    harness.run_steps(3);
+    harness.state_mut().macros.actions.end_search();
+    harness.run_steps(3);
+    assert!(harness.has_label("Else (1)"), "the If is open again");
+    assert_eq!(harness.state().macros.actions.selected_row(), Some(in_else));
 }

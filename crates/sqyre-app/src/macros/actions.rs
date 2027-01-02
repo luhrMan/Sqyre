@@ -5,6 +5,7 @@
 #[cfg(test)]
 mod tests;
 
+mod search;
 mod targets;
 
 pub(crate) use targets::item_groups;
@@ -20,12 +21,13 @@ use sqyre_ui::{Command, Path, Problem, ProblemMark, TreeMove, TreeNode, TreeRow}
 use sqyre_validate::{validate_action, FieldWarning, ValidateError, VariableWarnings};
 
 use super::{error_at, macro_in, saved_problems, warning_at, MacroId};
+use crate::catalog::suggestions;
 use crate::core::{Core, Report};
 use crate::draft_slot::DraftSlot;
 use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
 use crate::parts::cannot_read;
-use crate::view::macros::ActionFormView;
+use crate::view::macros::{ActionFormView, TreeSearchView};
 
 type ActionId = EntityId<kind::Action>;
 
@@ -52,6 +54,14 @@ struct Open {
     refused: Option<u64>,
     /// The macro's tree, listed again when it changes.
     rows: Vec<TreeRow>,
+    /// The macro whose tree that is.
+    of: Option<MacroId>,
+    /// What is typed in the tree's search.
+    query: String,
+    /// The rows that finds, while there is one.
+    found: Option<Vec<TreeRow>>,
+    /// The names of the rows, each once, for the search to suggest.
+    names: Vec<String>,
     /// What is wrong with its actions as saved, listed with `rows`.
     saved: Vec<Problem>,
     /// The action whose row stands for each action that has none, for being
@@ -172,6 +182,14 @@ impl Actions {
         self.open.rows = found
             .map(|macro_| targets::tree_rows(macro_, &core.library))
             .unwrap_or_default();
+        let under_root = self.open.rows.iter().skip(1);
+        self.open.names = suggestions(under_root.map(|row| row.label.as_str()));
+        // A search is of one macro's actions.
+        if self.open.of != macro_ {
+            self.open.of = macro_;
+            self.end_search();
+        }
+        self.search();
         self.open.saved = macro_
             .map(|id| saved_problems(core, id))
             .unwrap_or_default();
@@ -225,7 +243,6 @@ impl Actions {
         ) -> Vec<&'a Problem> {
             let index = *pos;
             *pos += 1;
-            let depth = rows[index].depth;
             // An Else row has only what is below it: what is wrong
             // with its action is on the action's row.
             let action = rows[index].node.action();
@@ -235,9 +252,7 @@ impl Actions {
                 .map(|(_, problem)| *problem)
                 .collect();
             rows[index].problem = ProblemMark::of(here.iter().copied());
-            while rows.get(*pos).is_some_and(|row| {
-                row.depth > depth || (action.is_some() && row.depth == depth && row.continues())
-            }) {
+            while rows.get(*pos).is_some_and(|row| rows[index].holds(row)) {
                 here.extend(mark_row(rows, problems, pos));
             }
             rows[index].closed_problem = ProblemMark::of(here.iter().copied());
@@ -267,6 +282,19 @@ impl Actions {
         if !rows.is_empty() {
             mark_row(rows, &of_actions, &mut 0);
         }
+        drop(problems);
+        self.search();
+    }
+
+    /// Find the rows that what is typed in the search asks for.
+    pub(super) fn search(&mut self) {
+        self.open.found = search::found(&self.open.rows, &self.open.query);
+    }
+
+    /// Show the whole tree again.
+    fn end_search(&mut self) {
+        self.open.query.clear();
+        self.open.found = None;
     }
 
     /// Select several rows; the form stays on its row while that is one
@@ -393,8 +421,14 @@ impl Actions {
         true
     }
 
-    /// Show every hidden Else that holds `action`, so its row is in the tree.
+    /// Show every hidden Else that holds `action`, so its row is in the tree,
+    /// and end a search that leaves it out.
     pub(super) fn uncover(&mut self, core: &mut Core, macro_: MacroId, action: ActionId) {
+        let row = TreeNode::Action(action);
+        let found = self.open.found.as_ref();
+        if found.is_some_and(|found| !found.iter().any(|found| found.node == row)) {
+            self.end_search();
+        }
         for _ in 0..32 {
             let hider = {
                 let library = core.library.handle.library();
@@ -677,6 +711,8 @@ impl Actions {
         );
         let landed = core.commit(ops, &Path::macro_(macro_));
         if landed {
+            // It may not find them.
+            self.end_search();
             self.select_created(core.library.handle.library(), macro_, &before);
         }
         landed
@@ -785,8 +821,16 @@ impl Actions {
         core.cx.set_target_groups(groups.unwrap_or_default());
     }
 
-    /// The tree's rows, the selected ones, and the form beside it.
-    pub(super) fn view(&mut self) -> (&[TreeRow], Vec<TreeNode>, ActionFormView<'_>) {
+    /// The tree's rows under their search, the selected ones, and the form
+    /// beside it.
+    pub(super) fn view(
+        &mut self,
+    ) -> (
+        &[TreeRow],
+        TreeSearchView<'_>,
+        Vec<TreeNode>,
+        ActionFormView<'_>,
+    ) {
         let selection = self.selection();
         let dirty = self.is_dirty();
         let selected = self.selected_row();
@@ -797,7 +841,13 @@ impl Actions {
             draft: self.open.draft.get_mut(),
             dirty,
         };
-        (&self.open.rows, selection, form)
+        let search = TreeSearchView {
+            searched: self.open.found.is_some(),
+            query: &mut self.open.query,
+            names: &self.open.names,
+        };
+        let rows = self.open.found.as_ref().unwrap_or(&self.open.rows);
+        (rows, search, selection, form)
     }
 }
 
