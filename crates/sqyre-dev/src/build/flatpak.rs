@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 
 use super::desktop_entry::APP_ID;
 use super::release::{build_version, notes};
-use super::{bin_dir, create_dir, docker, ocr_models, tool, write, BuildError};
+use super::{bin_dir, create_dir, docker, tool, write, BuildError};
 use crate::files::{read, FileContext};
 
 const IMAGE: &str = "ghcr.io/flathub-infra/flatpak-github-actions:freedesktop-25.08";
@@ -26,7 +26,6 @@ replace-with = "vendored-sources"
 "#;
 
 pub(crate) fn run(root: &Path) -> Result<(), BuildError> {
-    ocr_models::ensure(root)?;
     let version = build_version();
     let dir = root.join(DIR);
     let sources = cargo_sources(&read(&root.join("Cargo.lock"))?)?;

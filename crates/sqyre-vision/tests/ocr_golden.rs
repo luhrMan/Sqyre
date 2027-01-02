@@ -95,7 +95,11 @@ fn ocr_submit_golden() {
         resize_scale: 1.0,
     };
     let (pre, _scale, _) = preprocess_for_ocr(&rgb, opts, false).expect("preprocess");
-    let engine = OcrsEngine::new().expect("engine");
+    let engine = OcrsEngine::from_dir(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../assets/ocr-models"
+    ))
+    .expect("engine");
     let result = engine.recognize(&pre).expect("recognize");
     let normalized: String = result
         .text

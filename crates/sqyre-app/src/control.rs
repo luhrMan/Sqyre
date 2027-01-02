@@ -6,6 +6,7 @@ use sqyre_ui::{Path, Segment, SidePanel, ZoomPress};
 
 use crate::backups::BackupPress;
 use crate::macros::RowChange;
+use crate::parts::PartPress;
 use crate::unsaved::Answer;
 use crate::updates::UpdatePress;
 use crate::view::overlays::zoom_field;
@@ -27,6 +28,7 @@ pub(crate) enum Control {
     Replace(Replace),
     FinishIntro,
     Update(UpdatePress),
+    Part(PartPress),
     Zoom(ZoomPress),
     Panel(SidePanel),
     /// A change from a tree row's menu.
@@ -142,6 +144,7 @@ impl Control {
         let zoom = zooms.into_iter().find(|press| zoom_field(*press) == field);
         zoom.map(Self::Zoom)
             .or_else(|| UpdatePress::of(field).map(Self::Update))
+            .or_else(|| PartPress::of(field).map(Self::Part))
             .or_else(|| BackupPress::of(field).map(Self::Backup))
             .or_else(|| RowChange::of(field).map(Self::Row))
     }

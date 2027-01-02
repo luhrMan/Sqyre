@@ -5,7 +5,7 @@ use crate::{CoordError, FileError};
 use sqyre_domain::{
     kind, ActionType, AtlasMemberFault, CountError, EntityId, EntityName, KeyError, ResolveError,
 };
-use sqyre_ports::{FocusError, InputError, LookupError, PromptError, WaitError};
+use sqyre_ports::{FocusError, InputError, LookupError, OcrError, PromptError, WaitError};
 use sqyre_validate::ValidateError;
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -81,6 +81,8 @@ pub enum ActionError {
     Wait(#[from] WaitError),
     #[error(transparent)]
     Prompt(#[from] PromptError),
+    #[error(transparent)]
+    Ocr(#[from] OcrError),
     #[error(transparent)]
     Atlas(#[from] AtlasMemberFault<CoordError>),
     #[error("the Prompt asks no question")]

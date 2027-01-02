@@ -84,6 +84,9 @@ pub struct OcrFinds {
 /// Why recognition could not run. Reading no text is not an error.
 #[derive(Debug, Clone, Error)]
 pub enum OcrError {
+    /// The user has not installed the part that reads text.
+    #[error("text recognition is not installed")]
+    NotInstalled,
     /// A Regex target is not a pattern.
     #[error("the OCR target is not a valid pattern")]
     Pattern(#[source] BackendCause),
@@ -98,6 +101,9 @@ pub enum OcrError {
 
 /// Reads text from captured regions.
 pub trait Ocr: Send + Sync {
+    /// Whether what it reads with is there: an optional download.
+    fn installed(&self) -> bool;
+
     /// The words of `input`, with each preparation step's image for the run log.
     fn recognize(&self, input: &OcrInput<'_>) -> Result<OcrOutput, OcrError>;
 

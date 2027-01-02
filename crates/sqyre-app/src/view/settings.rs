@@ -5,12 +5,14 @@ use std::iter::once;
 use sqyre_domain::{
     Action, ActionKind, FieldKind, FieldMut, FieldRef, FieldSpec, Fields, NewValues, OwnSort, Visit,
 };
+use sqyre_ports::OptionalPart;
 use sqyre_ui::{
     glyph, name_matches, text_matches, ActionIconSpec, ActionTypeRow, FormPart, Intent, Path,
     ProblemMark, RefOption, Room, Segment, ShowCx, SideView, StripPicture, View,
 };
 
 use crate::changelog::VersionNotes;
+use crate::parts::{label, words, PartPress, COLOUR_EMOJIS_WORDS, TEXT_RECOGNITION_WORDS};
 use crate::settings::action_defaults::type_labels;
 
 /// One Settings section, in nav order (Permissions between Sound
@@ -23,6 +25,7 @@ pub enum SettingsSection {
     Overlay,
     Sound,
     Permissions,
+    Downloads,
     Data,
     Logging,
 }
@@ -39,6 +42,7 @@ impl SettingsSection {
             SettingsSection::Logging => &mut settings.logging,
             SettingsSection::ActionDefaults
             | SettingsSection::Permissions
+            | SettingsSection::Downloads
             | SettingsSection::Data => &mut settings.data,
         }
     }
@@ -59,7 +63,9 @@ impl SettingsSection {
             SettingsSection::Sound => <sqyre_persist::SoundSettings as Fields>::FIELDS,
             SettingsSection::Data => <sqyre_persist::DataSettings as Fields>::FIELDS,
             SettingsSection::Logging => <sqyre_persist::LoggingSettings as Fields>::FIELDS,
-            SettingsSection::ActionDefaults | SettingsSection::Permissions => &[],
+            SettingsSection::ActionDefaults
+            | SettingsSection::Permissions
+            | SettingsSection::Downloads => &[],
         }
     }
 
@@ -77,6 +83,7 @@ impl SettingsSection {
             SettingsSection::Overlay => glyph::PLAY_CIRCLE,
             SettingsSection::Sound => glyph::SPEAKER_HIGH,
             SettingsSection::Permissions => glyph::SHIELD_CHECK,
+            SettingsSection::Downloads => glyph::DOWNLOAD_SIMPLE,
             SettingsSection::Data => glyph::DATABASE,
             SettingsSection::Logging => glyph::LIST_BULLETS,
         })
@@ -90,6 +97,7 @@ impl SettingsSection {
         SettingsSection::Overlay,
         SettingsSection::Sound,
         SettingsSection::Permissions,
+        SettingsSection::Downloads,
         SettingsSection::Data,
         SettingsSection::Logging,
     ];
@@ -103,6 +111,7 @@ impl SettingsSection {
             SettingsSection::Overlay => "Overlay",
             SettingsSection::Sound => "Sound",
             SettingsSection::Permissions => "Permissions",
+            SettingsSection::Downloads => "Optional downloads",
             SettingsSection::Data => "Data",
             SettingsSection::Logging => "Logging",
         }
@@ -129,6 +138,7 @@ impl SettingsSection {
                 "access",
                 "revoke",
             ],
+            SettingsSection::Downloads => &["install", "add-ons", "components"],
             SettingsSection::Data => &["data"],
             SettingsSection::Logging => &["logging", "logs", "terminal", "diagnostics"],
         }
@@ -139,6 +149,7 @@ impl SettingsSection {
     fn parts(self) -> &'static [&'static [&'static str]] {
         match self {
             SettingsSection::General => &[PANIC_KEY_WORDS],
+            SettingsSection::Downloads => &[TEXT_RECOGNITION_WORDS, COLOUR_EMOJIS_WORDS],
             SettingsSection::Data => &[DATA_TOOLS_WORDS, UPDATE_WORDS],
             SettingsSection::ActionDefaults
             | SettingsSection::Appearance
@@ -200,6 +211,7 @@ impl SettingsSection {
             SettingsSection::Overlay => "settings-overlay",
             SettingsSection::Sound => "settings-sound",
             SettingsSection::Permissions => "settings-permissions",
+            SettingsSection::Downloads => "settings-downloads",
             SettingsSection::Data => "settings-data",
             SettingsSection::Logging => "settings-logging",
         }
@@ -300,6 +312,7 @@ pub struct SettingsPageView<'a> {
     pub panic_captured: &'a mut Option<String>,
     pub data_tools: DataToolsView,
     pub update: UpdateView,
+    pub parts: PartsView,
     /// The Action defaults section's types, while it is selected.
     pub defaults: Vec<ActionTypeRow>,
     /// The selected type's default.
@@ -335,6 +348,16 @@ impl View for SettingsPageView<'_> {
             if let Some(permissions) = self.permissions.as_mut() {
                 cx.place(Room::Center, Segment::Named("permissions"), permissions);
             }
+            return;
+        }
+        if selected == SettingsSection::Downloads {
+            let mut empty = TextView("Optional downloads has no advanced settings.");
+            cx.side(Segment::Named("advanced"), &mut empty);
+            let mut parts = ShownParts {
+                parts: &self.parts,
+                search,
+            };
+            cx.place(Room::Center, Segment::Named("downloads"), &mut parts);
             return;
         }
         if selected == SettingsSection::ActionDefaults {
@@ -754,6 +777,10 @@ impl View for SettingsSectionFormView<'_> {
     }
 }
 
+/// Why a button is off.
+const STOP_FIRST: &str = "Stop the run first";
+const WAIT_FIRST: &str = "Wait for the one under way";
+
 /// A button that sends `field`, off while `blocked` says why.
 fn tool_button(
     cx: &mut ShowCx<'_>,
@@ -766,6 +793,80 @@ fn tool_button(
     if cx.icon_button_enabled(ActionIconSpec::Glyph(icon), label, blocked.is_none(), why) {
         let path = cx.child_path(Segment::Field(field));
         cx.intent(Intent::Edited(path));
+    }
+}
+
+/// One optional part, as Optional downloads shows it.
+pub struct PartRow {
+    pub part: OptionalPart,
+    pub installed: bool,
+    /// What is being done to it.
+    pub working: Option<&'static str>,
+}
+
+/// The Optional downloads section.
+pub struct PartsView {
+    pub rows: Vec<PartRow>,
+    /// A file is being picked or put in place.
+    pub adding: bool,
+    /// Something is under way, here or for a row.
+    pub busy: bool,
+    pub running: bool,
+}
+
+/// What it shows for a search.
+struct ShownParts<'a> {
+    parts: &'a PartsView,
+    search: SectionSearch<'a>,
+}
+
+impl PartRow {
+    /// What it is for.
+    fn about(&self) -> &'static str {
+        match self.part {
+            OptionalPart::TextRecognition => "Lets OCR actions read text on the screen. 12 MB.",
+            OptionalPart::ColourEmojis => "Draws the emojis in names in their own colours. 5 MB.",
+        }
+    }
+}
+
+impl View for ShownParts<'_> {
+    fn show(&mut self, cx: &mut ShowCx<'_>) {
+        let parts = self.parts;
+        let busy = parts.busy.then_some(WAIT_FIRST);
+        let running = parts.running.then_some(STOP_FIRST);
+        cx.scroll_vertical(|cx| {
+            cx.section_heading(SettingsSection::Downloads.label(), None, "", |_| {});
+            for row in &parts.rows {
+                if !self.search.shows_part(words(row.part)) {
+                    continue;
+                }
+                cx.group_heading(label(row.part));
+                cx.text(row.about());
+                match row.working {
+                    Some(working) => cx.loading(working),
+                    None if row.installed => cx.text("Installed"),
+                    None => cx.text("Not installed"),
+                }
+                let name = label(row.part);
+                if row.installed {
+                    let (icon, text) = (glyph::TRASH, format!("Remove {name}"));
+                    let press = PartPress::Remove(row.part);
+                    tool_button(cx, icon, &text, running.or(busy), press.field());
+                } else {
+                    let (icon, text) = (glyph::DOWNLOAD_SIMPLE, format!("Install {name}"));
+                    let press = PartPress::Install(row.part);
+                    tool_button(cx, icon, &text, busy, press.field());
+                }
+            }
+            cx.group_heading("Without a network");
+            cx.text("Download the files on another computer and add them here, one at a time. The README lists them.");
+            if parts.adding {
+                cx.loading("Adding a file…");
+            }
+            let field = PartPress::AddFile.field();
+            tool_button(cx, glyph::FOLDER_OPEN, "Add a downloaded file", busy, field);
+        });
     }
 }
 
@@ -802,7 +903,7 @@ impl UpdateView {
                 tool_button(cx, icon, "Download and install", None, "update-install");
             }
             if self.can_restart {
-                let running = self.running.then_some("Stop the run first");
+                let running = self.running.then_some(STOP_FIRST);
                 tool_button(cx, icon, "Restart Sqyre", running, "update-restart");
             }
         });
@@ -837,8 +938,8 @@ pub struct DataToolsView {
 
 impl DataToolsView {
     fn show(&self, cx: &mut ShowCx<'_>) {
-        let busy = self.busy.map(|_| "Wait for the one under way");
-        let running = self.running.then_some("Stop the run first");
+        let busy = self.busy.map(|_| WAIT_FIRST);
+        let running = self.running.then_some(STOP_FIRST);
         cx.text(&format!("Data folder: {}", self.data_folder));
         cx.horizontal(|cx| {
             tool_button(

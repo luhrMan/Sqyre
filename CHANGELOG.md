@@ -39,7 +39,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Forms
 
-- Names can have emojis, in full colour. The smiley button at the end of a name field has them all, with a search.
+- Names can have emojis, in full colour once you install Colour emojis in Settings. The smiley button at the end of a name field has them all, with a search.
 - Click anywhere in a program, macro, mask, atlas, point or search area field to pick it. Type in the picker's search, pick a variable from the same list, or pick Not set to empty the field. A program's running window is picked the same way.
 - Clicking an item that an action or a Prompt already holds no longer removes it. Right-click it and pick Remove, or click it again in the picker.
 - A point's X and Y, a search area's edges, a wait's time and a row range have the number arrows and drag like other numbers. The button after each switches it to a variable or a typed expression, and back to the number it held.
@@ -55,6 +55,7 @@ What each version of Sqyre brings, newest first. Releases, the app and the Flatp
 
 ### Settings
 
+- The download is about 17 MB smaller. Text recognition, which OCR needs, and colour emojis are installed from Settings, Optional downloads. Until then your OCR actions are marked, and a click on the mark takes you there.
 - Searching the settings no longer opens the right panel and pulls the list away while you type.
 - Preview desktop outline is on for new setups. It marks every point and search area on your screen while you edit it or point at anything that names it, including in a list, also while a side panel is open.
 - Clicking empty space of Action defaults unselects the action type. The section stays.

@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The optional downloads in Settings, and nothing else. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- Focus Window launches other apps by package name (package visibility, API 30+). -->
     <queries>

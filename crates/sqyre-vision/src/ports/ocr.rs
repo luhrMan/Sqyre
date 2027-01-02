@@ -4,7 +4,7 @@ use super::{cause, match_image};
 use crate::ocr_boxes::{
     find_target_occurrences, ocr_text_matches, text_from_ocr_boxes, OcrMatch, OcrWordBox,
 };
-use crate::ocr_engine::{shared_ocrs, OcrsEngine};
+use crate::ocr_engine::OcrsEngine;
 use crate::ocr_preprocess::{preprocess_for_ocr, OcrPreprocessOptions, OcrPreprocessStage};
 use parking_lot::Mutex;
 use sqyre_match::ImageBuf as MatchImage;
@@ -12,34 +12,50 @@ use sqyre_ports::{
     DesktopRect, ImageBuf, Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrPrepare, OcrStep,
     OcrTarget, OcrWord,
 };
+use std::path::PathBuf;
 use std::sync::Arc;
 
-/// OCR over the shared engine, opened on first read.
-#[derive(Default)]
+/// OCR over one engine, opened on first read and kept while its models are
+/// installed.
 pub struct VisionOcr {
+    models: PathBuf,
     engine: Mutex<Option<Arc<OcrsEngine>>>,
 }
 
 impl VisionOcr {
-    pub fn new() -> Self {
-        Self::default()
+    /// OCR with the models in the folder `models`, once they are there, or
+    /// in the one `SQYRE_OCR_MODELS` names.
+    pub fn new(models: PathBuf) -> Self {
+        Self {
+            models: crate::env::ocr_models_dir().map_or(models, PathBuf::from),
+            engine: Mutex::new(None),
+        }
     }
 
     fn engine(&self) -> Result<Arc<OcrsEngine>, OcrError> {
         let mut held = self.engine.lock();
+        if !self.installed() {
+            *held = None;
+            return Err(OcrError::NotInstalled);
+        }
         if let Some(e) = held.as_ref() {
             return Ok(Arc::clone(e));
         }
-        let e = shared_ocrs().map_err(|e| OcrError::Backend {
+        let e = OcrsEngine::from_dir(&self.models).map_err(|e| OcrError::Backend {
             op: "load the text models",
             source: cause(e),
         })?;
+        let e = Arc::new(e);
         *held = Some(Arc::clone(&e));
         Ok(e)
     }
 }
 
 impl Ocr for VisionOcr {
+    fn installed(&self) -> bool {
+        OcrsEngine::is_in(&self.models)
+    }
+
     fn recognize(&self, input: &OcrInput<'_>) -> Result<OcrOutput, OcrError> {
         let region = match_image(input.region);
         let (prepared, scale, steps) = preprocess_for_ocr(&region, options(input.prepare), true)

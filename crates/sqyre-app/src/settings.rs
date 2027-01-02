@@ -14,7 +14,9 @@ use sqyre_ui::{FrameCx, PanelOpening, Path, Segment, SidePanel, ZoomPress};
 
 use crate::core::{Core, Platform, SettingsStore};
 use crate::forms::ACTION_FORM;
-use crate::view::settings::{DataToolsView, SettingsPageView, SettingsSection, UpdateView};
+use crate::view::settings::{
+    DataToolsView, PartsView, SettingsPageView, SettingsSection, UpdateView,
+};
 use action_defaults::ActionDefaults;
 use permissions::Permissions;
 
@@ -200,12 +202,13 @@ impl SettingsPage {
     }
 
     /// The page over the settings in `store`, with what the Data section
-    /// shows of the backups and the updates.
+    /// shows of the backups and the updates, and the optional parts.
     pub(crate) fn view<'a>(
         &'a mut self,
         store: &'a mut SettingsStore,
         data_tools: DataToolsView,
         update: UpdateView,
+        parts: PartsView,
     ) -> SettingsPageView<'a> {
         let selected = self.selected;
         let defaults = if selected == SettingsSection::ActionDefaults {
@@ -224,6 +227,7 @@ impl SettingsPage {
             panic_captured: &mut self.panic_captured,
             data_tools,
             update,
+            parts,
             default_form: self.defaults.view(&defaults),
             defaults,
             permissions_missing: self.permissions.any_needed(),

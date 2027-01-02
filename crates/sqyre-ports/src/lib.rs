@@ -24,6 +24,7 @@ mod input;
 mod lookup;
 mod ocr;
 pub mod outline_geometry;
+mod parts;
 mod run_log;
 mod runtime_vars;
 mod search;
@@ -47,8 +48,8 @@ pub use cue::{Cue, CuePlayer};
 pub use detection::{HeldSpan, OverlayDetection, SpanCounter};
 pub use ffi::catch_ffi;
 pub use files::{
-    FileFilter, FilePickError, FilePickRequest, FilePicker, LoginItem, PathRevealer, PickOutcome,
-    RevealError,
+    remove_if_there, FileFilter, FilePickError, FilePickRequest, FilePicker, LoginItem,
+    PathRevealer, PickOutcome, RevealError,
 };
 pub use geometry::{DesktopRect, Monitor};
 pub use highlight::{Highlight, HighlightSnapshot, Highlighter, SharedHighlighter};
@@ -58,6 +59,7 @@ pub use lookup::{LookupError, MacroLookup, NamedMacro, RunCatalog};
 pub use ocr::{
     Ocr, OcrError, OcrFinds, OcrInput, OcrOutput, OcrPrepare, OcrStep, OcrTarget, OcrWord,
 };
+pub use parts::{OptionalPart, OptionalParts};
 pub use run_log::{
     ActionId, ActionLogger, FindContext, ImageAnnotation, ItemCard, LogEntry, LogFind, LogImage,
     SharedActionLog,

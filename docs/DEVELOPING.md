@@ -58,7 +58,7 @@ make windows    # fmt + check, then bin/sqyre.exe (Docker MinGW cross / native o
 make android-check  # cargo ndk check (editor + runtime) for arm64-v8a (Android devcontainer)
 make android    # fmt + check, then bin/sqyre-debug.apk (Android devcontainer; see ANDROID.md)
 make android-emulator  # boot an x86_64 emulator (needs /dev/kvm), install and launch the APK
-make ocr-models # fetch the ocrs ONNX models embedded into the binary at compile time
+make ocr-models # fetch the ocrs ONNX models the tests read with
 make release-bundle  # portable bin/sqyre-bundle/ (dist/LTO shipping; no check gate — see scripts/linux/packaging/PACKAGING.md)
 make dev            # fast prototype of release-bundle → bin/sqyre-dev/ ([profile.proto], no LTO)
 ```
@@ -129,9 +129,9 @@ Set `CARGO_FLAGS` for extra cargo args. Set `RELEASE_VERSION` to build as a rele
 
 ### OCR models (`assets/ocr-models/`)
 
-OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtime) with two ONNX models — `text-detection.onnx` + `text-recognition.onnx` (~12 MB). They are **embedded into the binary at compile time** via `include_bytes!`, so `assets/ocr-models/` must be populated before any target that compiles `sqyre-vision` — `make` targets that need it fetch them automatically (file prerequisite on `assets/ocr-models/*.onnx`; `make ocr-models` fetches them directly, SHA-256 verified).
+OCR runs on [ocrs](https://github.com/robertknight/ocrs) (pure Rust, RTen runtime) with two ONNX models — `text-detection.onnx` + `text-recognition.onnx` (~12 MB). No build carries them: users install them in Settings → Optional downloads, like the colour emoji font. `crates/sqyre-update/src/parts.rs` pins where each file comes from and its SHA-256. The tests read with the copies in `assets/ocr-models/`, which the `make` targets that run them fetch when missing (or `make ocr-models`).
 
-`SQYRE_OCR_MODELS=<dir>` overrides the embedded pair with a directory containing both files — for testing different weights without a rebuild.
+`SQYRE_OCR_MODELS=<dir>` reads with the pair in that directory instead of the installed one — for testing different weights, or a development build without installing them.
 
 ### Versions
 
@@ -211,9 +211,9 @@ Runnable images are tagged `ghcr.io/<owner>/<repo>-linux-build:<dockerfile-hash>
 | [scripts/windows/Dockerfile](../scripts/windows/Dockerfile) | MinGW cross image for `make windows` on Linux |
 | [crates/sqyre-ui/assets/](../crates/sqyre-ui/assets/) | Brand SVGs (embedded by sqyre-ui) |
 | [crates/sqyre-app/assets/icons/](../crates/sqyre-app/assets/icons/) | Packaging icons (PNG / ICO) |
-| [assets/ocr-models/](../assets/ocr-models/) | ocrs ONNX models embedded at compile time (`make ocr-models`, gitignored) |
+| [assets/ocr-models/](../assets/ocr-models/) | ocrs ONNX models for the tests (`make ocr-models`, gitignored) |
 
-OCR models are embedded at compile time from `assets/ocr-models/`; `SQYRE_OCR_MODELS` overrides them with a directory (see above).
+The OCR models and the colour emoji font are not in the binary: see [OCR models](#ocr-models-assetsocr-models).
 
 When a build or packaging requirement changes (Make targets, Dockerfiles, CI release jobs, native libraries, linkers, OCR models, release features), the devcontainer must still build every Linux-host release target (`make release`, `appimage`, `flatpak`, `windows`):
 

@@ -85,9 +85,8 @@ ifeq ($(origin CARGO_BUILD_JOBS),undefined)
   LIMIT_JOBS := CARGO_BUILD_JOBS=$(shell [ "$(HOST_CPUS)" -ge 16 ] 2>/dev/null && echo 16 || echo 4)
 endif
 
-# OCR models are embedded into the binary via include_bytes! — a compile-time
-# input. Any target that compiles sqyre-vision needs them; the file prereq
-# skips the download entirely when both models are already present.
+# The tests of sqyre-vision read with the OCR models, which no build carries; the
+# file prereq skips the download entirely when both models are already present.
 # Separate file targets (not a `&:` grouped rule — unsupported before GNU make
 # 4.3, including GNU make 3.81). One command downloads both, each renamed into
 # place, so concurrent `make -j` runs of the two rules are safe.
@@ -111,9 +110,7 @@ $(BIN):
 check test test-windows coverage coverage-floors:
 	@$(DEV) queued $(MAKE) --no-print-directory $@-now
 
-# `windows`, `flatpak`, `android` and `android-check` fetch the models themselves.
-sqyre probe release dev release-bundle test test-windows x11-test doctest coverage \
-	coverage-floors bench run docs-media appimage clippy: $(OCR_MODELS)
+test test-windows coverage coverage-floors: $(OCR_MODELS)
 
 # `--workspace` gives the dependencies the features they have in `test` and `clippy`;
 # `-p` would compile about 200 crates again with others.

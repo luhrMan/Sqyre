@@ -8,7 +8,7 @@
 #[cfg(test)]
 mod tests;
 
-use crate::dirs::LOGS_FOLDER;
+use crate::dirs::{LOGS_FOLDER, PARTS_FOLDER};
 use crate::error::at;
 use crate::files::{self, confined_join, FileError, Moved, TrashDir, TRASH_FOLDER};
 use crate::{DataDir, EncodeError, Library, PersistError, Settings, SettingsError, DB_FILE};
@@ -109,9 +109,10 @@ impl Backups {
 
     /// Whether the entry `name` of the data folder is not part of a
     /// backup, and so stays through a restore: backups themselves
-    /// (wherever in it the user keeps them), deleted files, logs.
+    /// (wherever in it the user keeps them), deleted files, logs, and the
+    /// optional parts, which can be downloaded again.
     fn stays(&self, name: &Path) -> bool {
-        [BACKUPS_FOLDER, TRASH_FOLDER, LOGS_FOLDER]
+        [BACKUPS_FOLDER, TRASH_FOLDER, LOGS_FOLDER, PARTS_FOLDER]
             .iter()
             .any(|kept| name == Path::new(kept))
             || self.folder.starts_with(self.data.path().join(name))

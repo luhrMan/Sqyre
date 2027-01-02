@@ -2,7 +2,7 @@
 
 A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, executor and detection as desktop. Android provides backends for the `sqyre-ports` traits. When the OS cannot do something, the call fails with `InputError::Unsupported`, so a desktop macro never silently does something else.
 
-**Status:** `make android` builds a runtime APK (ocrs ONNX models bundled) and `make android-check` compiles `sqyre-app` plus the Android capture and input backends. Capture, input, focus, OCR, the app picker, the notification Stop/Continue actions, document picks, and overlay buttons are in the tree. None of it has been exercised on a device yet; the phases below say what each one still has to prove.
+**Status:** `make android` builds a runtime APK and `make android-check` compiles `sqyre-app` plus the Android capture and input backends. Capture, input, focus, OCR, the app picker, the notification Stop/Continue actions, document picks, and overlay buttons are in the tree. None of it has been exercised on a device yet; the phases below say what each one still has to prove.
 
 ## Parity contract
 
@@ -10,7 +10,7 @@ A sideloaded Android build of the Sqyre runner. It uses the same macro YAML, exe
 |---------|------------|
 | Macro YAML, variables, flow (loop, if, for-each, run macro, wait) | Same executor |
 | Image search, find pixel | Same `sqyre-match` / `sqyre-vision`, once a frame exists |
-| OCR | Same ocrs engine as the desktop; the ONNX models are embedded into `libsqyre_app.so` at compile time |
+| OCR | Same ocrs engine as the desktop; the ONNX models are installed from Settings → Optional downloads, which is what the `INTERNET` permission is for |
 | Capture | Accessibility screenshots for detections whose gap is at least 333 ms (the unset poll interval is 500 ms). A faster loop uses `MediaProjection` frames at the real display size. That frame is the whole virtual desktop: one monitor at (0, 0). API 29 always uses `MediaProjection` |
 | Move | Records the point. There is no hover |
 | Left click | Tap at the last point. Down then up with a move in between is a swipe. A long hold keeps its duration |
@@ -91,7 +91,7 @@ Desktop and Android share one `FilePicker`, `OsFilePicker` in `crates/sqyre-app/
 
 ### OCR
 
-OCR is pure Rust via [ocrs](https://github.com/robertknight/ocrs) — no NDK C libraries to cross-build. The two ONNX models are embedded into `libsqyre_app.so` via `include_bytes!` (`assets/ocr-models/`, fetched by `make ocr-models`, or `make android` if missing) — nothing is extracted or downloaded at runtime.
+OCR is pure Rust via [ocrs](https://github.com/robertknight/ocrs) — no NDK C libraries to cross-build. The two ONNX models are an optional download, as on the desktop, kept in `parts/` in the data folder.
 
 ## Phases
 

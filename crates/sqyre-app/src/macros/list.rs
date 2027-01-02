@@ -57,7 +57,7 @@ fn problems_of(core: &Core, reported: &Problems, id: MacroId) -> Vec<Problem> {
         return Vec::new();
     };
     let path = Path::macro_(id);
-    let mut found = saved_problems(library, id);
+    let mut found = saved_problems(core, id);
     if let Some(Err(error)) = library.runnable(id) {
         // Why an action cannot run is among what is wrong with it.
         if action_error_path(library, id, error).is_none() {

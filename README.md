@@ -140,7 +140,7 @@ make android         # → bin/sqyre-debug.apk (Android devcontainer)
 | AppImage | `make appimage` |
 | Flatpak | `make flatpak` |
 | Android APK | `make android` → `bin/sqyre-debug.apk` |
-| ocrs ONNX models (compile-time embed) | `make ocr-models` |
+| ocrs ONNX models (for the tests) | `make ocr-models` |
 
 Override cargo args with `CARGO_FLAGS=...`. Manual host setup (Rust ≥ 1.101.0, clang, X11 libs) is documented in [docs/DEVELOPING.md](docs/DEVELOPING.md) and [docs/RUST.md](docs/RUST.md).
 
@@ -182,7 +182,16 @@ Most options are edited under **Settings** in the app. Notable areas:
 | `SQYRE_DIAG=1` | Write diagnostic timeline to `logs/diag.log` in the data dir |
 | `RELEASE_VERSION` | Stamp release builds for auto-update (maintainers) |
 
-The ocrs ONNX models are embedded into the binary at compile time (`include_bytes!` from `assets/ocr-models/`); `SQYRE_OCR_MODELS` overrides them with a directory containing both files — useful for testing different weights without a rebuild.
+### Optional downloads
+
+Two parts are not in the download, to keep it small. Install them in **Settings → Optional downloads**:
+
+| Part | For | Files |
+|------|-----|-------|
+| Text recognition (12 MB) | OCR actions | [`text-detection.onnx`](https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx), [`text-recognition.onnx`](https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.onnx) |
+| Colour emojis (5 MB) | Emojis in names, in colour | [`Noto-COLRv1.ttf`](https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.051/fonts/Noto-COLRv1.ttf) |
+
+On a computer without internet, download the files elsewhere and add them there with **Add a downloaded file**. They are kept in `parts/` in the data folder. `SQYRE_OCR_MODELS` names another folder with both models, for testing different weights.
 
 ---
 

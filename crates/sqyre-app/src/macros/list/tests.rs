@@ -11,7 +11,8 @@ use sqyre_ui::{glyph, ActionIconSpec, App, Command, Intent, Path, Segment};
 use crate::test_support::{
     app_with_macro, commit_bound_program, edit_action, edit_macro_settings, first_macro,
     fixture_app, form_action, insert_action, macro_named, macro_names, macro_rows, macros_view,
-    open_rename, pretend_run, saved_settings, tagged_macro, typed_name, ONE_PIXEL_PNG,
+    noto, open_rename, pretend_run, saved_settings, settle, tagged_macro, typed_name,
+    ONE_PIXEL_PNG,
 };
 use crate::view::macros::{broken_path, variable_path, MacroCenterKind, MacroListRow, TreePopup};
 use crate::{view, SqyreApp};
@@ -1405,6 +1406,11 @@ fn a_rename_from_the_menu_is_cancelled_by_esc_and_by_its_button() {
 #[test]
 fn a_renamed_macro_takes_an_emoji_at_the_cursor() {
     let (mut harness, _dir) = farm_and_barn();
+    settle(&mut harness, "the first look at the parts", |app| {
+        app.parts.is_idle()
+    });
+    let font = sqyre_ui::EmojiFont::new(noto());
+    harness.state_mut().core.cx.set_emoji_font(Some(font));
     let barn = macro_named(harness.state(), "Barn");
     open_rename(harness.state_mut(), barn);
     harness.run_steps(2);

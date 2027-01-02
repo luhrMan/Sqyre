@@ -19,10 +19,10 @@ use sqyre_persist::DataDir;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 use sqyre_ports::CaptureSession;
 use sqyre_ports::{
-    CuePlayer, FilePicker, HeldInputs, Input, LoginItem, MonitorLayout, Ocr, PathRevealer,
-    PixelSearch, PromptError, PromptOutcome, RunPrompt, ScreenCapturer, SharedActionLog,
-    SharedClickFx, SharedHighlighter, SharedRuntimeVars, SpanCounter, StopSignal, TemplateSearch,
-    Tray, Updates, WindowFocuser,
+    CuePlayer, FilePicker, HeldInputs, Input, LoginItem, MonitorLayout, Ocr, OptionalParts,
+    PathRevealer, PixelSearch, PromptError, PromptOutcome, RunPrompt, ScreenCapturer,
+    SharedActionLog, SharedClickFx, SharedHighlighter, SharedRuntimeVars, SpanCounter, StopSignal,
+    TemplateSearch, Tray, Updates, WindowFocuser,
 };
 use sqyre_vision::{VisionOcr, VisionSearch};
 
@@ -46,6 +46,7 @@ pub struct AdapterSet {
     pub ocr: Arc<dyn Ocr>,
     pub cues: Arc<dyn CuePlayer>,
     pub login_item: Arc<dyn LoginItem>,
+    pub parts: Arc<dyn OptionalParts>,
     /// Newer releases, where a copy of Sqyre can replace itself.
     pub updates: Option<Arc<dyn Updates>>,
     /// The system tray icon, when the platform installed one
@@ -56,7 +57,11 @@ pub struct AdapterSet {
 }
 
 impl AdapterSet {
-    pub fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Result<Self, sqyre_ports::InputError> {
+    /// `data` is where the optional parts are kept.
+    pub fn new(
+        data: &DataDir,
+        wake: Arc<dyn Fn() + Send + Sync>,
+    ) -> Result<Self, sqyre_ports::InputError> {
         let capture = Arc::new(OsCapture::new());
         let search = Arc::new(VisionSearch::new());
         // The tray icon installs here, at startup, on the platforms
@@ -97,7 +102,8 @@ impl AdapterSet {
             revealer: Arc::new(OsPathRevealer),
             templates: search.clone(),
             pixels: search,
-            ocr: Arc::new(VisionOcr::new()),
+            ocr: Arc::new(VisionOcr::new(data.parts())),
+            parts: Arc::new(crate::parts::PartsFolder::new(data.parts())),
             cues: Arc::new(crate::sound::OsCues::default()),
             login_item: Arc::new(crate::startup::OsLoginItem),
             #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -137,6 +143,7 @@ impl AdapterSet {
             templates: Arc::new(ScriptedSearch::new(vec![])),
             pixels: Arc::new(ScriptedPixels::new(vec![])),
             ocr: Arc::new(ScriptedOcr::new(vec![])),
+            parts: Arc::new(sqyre_ports::test_support::FakeParts::default()),
             cues: Arc::new(sqyre_ports::test_support::RecordingCues::default()),
             login_item: Arc::new(sqyre_ports::test_support::RecordingLoginItem::default()),
             updates: None,

@@ -24,6 +24,7 @@ use crate::core::{Core, Report};
 use crate::draft_slot::DraftSlot;
 use crate::forms::ACTION_FORM;
 use crate::gate::Gate;
+use crate::parts::cannot_read;
 use crate::view::macros::ActionFormView;
 
 type ActionId = EntityId<kind::Action>;
@@ -172,7 +173,7 @@ impl Actions {
             .map(|macro_| targets::tree_rows(macro_, &core.library))
             .unwrap_or_default();
         self.open.saved = macro_
-            .map(|id| saved_problems(core.library.handle.library(), id))
+            .map(|id| saved_problems(core, id))
             .unwrap_or_default();
         self.open.hidden_in = found.map(hidden_in).unwrap_or_default();
         self.open.marked = None;
@@ -741,7 +742,9 @@ impl Actions {
                     let error = error.map(|error| error_at(id, &error));
                     let warnings = VariableWarnings::new(macro_).of_action(edited);
                     let warnings = warnings.iter().map(|warning| warning_at(id, warning));
-                    error.into_iter().chain(warnings).collect()
+                    let ocr = &*core.platform.adapters.ocr;
+                    let found = error.into_iter().chain(warnings);
+                    found.chain(cannot_read(ocr, edited)).collect()
                 }
                 None => {
                     let of_form = |problem: &&Problem| problem.scope.action_id() == Some(id);

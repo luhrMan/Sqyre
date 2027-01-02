@@ -10,7 +10,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `crates/*` | Library + app crates |
 | `crates/sqyre-ui/assets/` | Brand SVGs (app shield, steppers) embedded by `sqyre-ui` |
 | `crates/sqyre-app/assets/icons/` | Packaging icons (`sqyre.png`, `sqyre.ico`) rasterized from the brand SVG. A test checks the PNG and draws it again: `cargo test -p sqyre-app --test packaging_icon -- --ignored` |
-| `assets/ocr-models/` | ocrs ONNX models, embedded at compile time (`make ocr-models`) |
+| `assets/ocr-models/` | ocrs ONNX models the tests read with (`make ocr-models`) |
 
 ## Crates
 
@@ -31,7 +31,7 @@ Cargo workspace at the repo root (egui + PureCV). Shipped CI releases: Linux bin
 | `sqyre-input` | Input ports: XTest on X11, portal EIS on Wayland, SendInput on Windows, arboard |
 | `sqyre-capture` | Capture / focus / selection outline (Linux X11, Windows GDI, Android MediaProjection) |
 | `sqyre-hotkeys` | OS key and button hooks (`hooks`), desktop shortcuts on Wayland (`portal-shortcuts`) |
-| `sqyre-update` | GitHub Releases check + self-replace (Linux binary/AppImage, Windows `.exe`; Flatpak unsupported) |
+| `sqyre-update` | GitHub Releases check + self-replace (Linux binary/AppImage, Windows `.exe`; Flatpak unsupported); pinned downloads of the optional parts |
 | `sqyre-overlay` | Floating macro overlay buttons |
 | `sqyre-android` | JNI boundary for the Kotlin shell |
 | `sqyre-probe` | Desktop session probe |
@@ -80,4 +80,4 @@ Host binary: `./bin/sqyre` after `make`, or `./target/debug/sqyre` from cargo. E
 
 Still improving: Wayland. Windows ships without an MSI.
 
-OCR uses [ocrs](https://github.com/robertknight/ocrs). The ONNX models are embedded via `include_bytes!` from `assets/ocr-models/` (`make ocr-models`); `SQYRE_OCR_MODELS=<dir>` overrides them with a directory of model files.
+OCR uses [ocrs](https://github.com/robertknight/ocrs). The ONNX models are an optional download, listed with their hashes in `crates/sqyre-update/src/parts.rs`; the tests use the copies in `assets/ocr-models/` (`make ocr-models`), and `SQYRE_OCR_MODELS=<dir>` names another folder of model files.

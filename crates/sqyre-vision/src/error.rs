@@ -2,7 +2,6 @@
 
 use sqyre_match::MatchError;
 use std::path::PathBuf;
-use std::sync::Arc;
 use thiserror::Error;
 
 /// Why a vision step could not run.
@@ -74,19 +73,10 @@ pub enum VisionError {
         #[source]
         source: rten::LoadError,
     },
-    /// The embedded OCR models could not be loaded.
-    #[error("OCR load")]
-    OcrLoad {
-        #[source]
-        source: rten::LoadError,
-    },
     /// The OCR engine could not start.
     #[error("OCR init")]
     OcrInit {
         #[source]
         source: ocrs::OcrError,
     },
-    /// The shared engine failed once and keeps that failure.
-    #[error(transparent)]
-    Cached(Arc<VisionError>),
 }

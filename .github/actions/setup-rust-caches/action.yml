@@ -42,7 +42,7 @@ runs:
       uses: actions/cache@v6
       with:
         path: assets/ocr-models
-        key: ocr-models-v1-${{ hashFiles('crates/sqyre-dev/src/build/ocr_models.rs') }}
+        key: ocr-models-v1-${{ hashFiles('crates/sqyre-update/src/parts.rs') }}
         restore-keys: |
           ocr-models-v1-
 

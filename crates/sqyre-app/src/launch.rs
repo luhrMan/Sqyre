@@ -5,7 +5,7 @@ use sqyre_domain::{kind, EntityId, EntityName};
 use sqyre_executor::{Launch, RunError, RunKit};
 use sqyre_persist::Library;
 use sqyre_ports::HighlightSnapshot;
-use sqyre_ui::{JobId, Path, Segment};
+use sqyre_ui::{JobId, Path, Problem, Segment};
 use std::time::{Duration, Instant};
 
 use crate::core::macro_scope;
@@ -116,11 +116,12 @@ impl SqyreApp {
             Some(Err(error)) => {
                 let library = self.core.library.handle.library();
                 let at = failed_at(library, &error).unwrap_or_else(|| scope.clone());
-                self.core.report.run_failed(scope, at, error.to_string());
+                let problem = crate::parts::run_problem(at, &error);
+                self.core.report.run_failed(scope, problem);
             }
             None => {
-                let lost = "the run result was lost".to_string();
-                self.core.report.run_failed(scope.clone(), scope, lost);
+                let lost = Problem::error(scope.clone(), "the run result was lost");
+                self.core.report.run_failed(scope, lost);
             }
         }
         if let Some(name) = ended.restart {

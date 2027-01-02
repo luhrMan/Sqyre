@@ -87,6 +87,7 @@ impl FilePicker for OsFilePicker {
                 sqyre_ports::FileFilter::Images => "Images",
                 sqyre_ports::FileFilter::Zip => "Zip archive",
                 sqyre_ports::FileFilter::Audio => "Audio",
+                sqyre_ports::FileFilter::PartFiles => "Optional downloads",
             };
             let picked = dialog
                 .add_filter(label, request.filter.extensions())

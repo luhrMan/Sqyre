@@ -109,17 +109,10 @@ pub(crate) fn set_autostart(
         .join("autostart")
         .join(format!("{app_id}.desktop"));
     if !on {
-        return remove_if_there(&file);
+        return sqyre_ports::remove_if_there(&file);
     }
     let exec = launcher_path(appimage).ok_or_else(missing)?;
     write_if_changed(&file, desktop_entry_text(app_id, title, &exec).as_bytes())
-}
-
-fn remove_if_there(file: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(file) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 /// The file to launch: the AppImage the app runs from, else its executable.

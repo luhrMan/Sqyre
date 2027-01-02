@@ -33,6 +33,7 @@ mod window_frame;
 pub mod test;
 
 pub use autostart::set_autostart;
+pub use emoji::EmojiFont;
 pub use intent::{Command, HistoryStep, Intent, NewEntity, Place, Room};
 pub use jobs::{JobId, Jobs};
 pub use path::{Path, Segment};

@@ -12,6 +12,8 @@ pub const APP_DIR_NAME: &str = ".sqyre";
 pub const DB_FILE: &str = "db.yaml";
 /// The logs' folder in the data folder.
 pub const LOGS_FOLDER: &str = "logs";
+/// The optional parts' folder in the data folder.
+pub const PARTS_FOLDER: &str = "parts";
 /// The file in the config folder a running Sqyre holds locked. Not in the
 /// data folder: that can move while Sqyre runs.
 const LOCK_FILE: &str = "sqyre.lock";
@@ -169,6 +171,11 @@ impl DataDir {
     /// Where the diagnostic and crash logs go.
     pub fn logs(&self) -> PathBuf {
         self.0.join(LOGS_FOLDER)
+    }
+
+    /// Where the files of the optional parts go.
+    pub fn parts(&self) -> PathBuf {
+        self.0.join(PARTS_FOLDER)
     }
 
     /// The Wayland portal's restore token: what the user agreed to share.

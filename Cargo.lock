@@ -4894,7 +4894,6 @@ dependencies = [
  "syn 3.0.10",
  "tempfile",
  "thiserror 2.0.24",
- "ureq",
 ]
 
 [[package]]

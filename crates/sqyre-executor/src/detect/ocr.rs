@@ -8,7 +8,7 @@
 use super::{Cells, Find, Looked, Miss, Searcher};
 use crate::run::{Frame, Runner, Step};
 use sqyre_domain::{kind, Action, EntityName, Ocr, ScalarValue, VariableStore};
-use sqyre_ports::{Capture, DesktopRect, LogEntry, OcrInput, OcrPrepare, OcrTarget};
+use sqyre_ports::{Capture, DesktopRect, LogEntry, OcrError, OcrInput, OcrPrepare, OcrTarget};
 
 /// What OCR sees where no cell is selected.
 const HOLE: [u8; 3] = [255, 255, 255];
@@ -102,6 +102,11 @@ impl Searcher for Reader {
 
 impl Runner<'_> {
     pub(crate) fn ocr(&mut self, action: &Action, o: &Ocr, frame: &mut Frame<'_>) -> Step {
+        // Not a miss: every look would miss, and the macro go on as if the
+        // text were not there.
+        if !self.kit.services.ocr.installed() {
+            return Err(OcrError::NotInstalled.into());
+        }
         let target = crate::text::expand(&o.target, &frame.vars)?;
         let mut reader = Reader {
             target,

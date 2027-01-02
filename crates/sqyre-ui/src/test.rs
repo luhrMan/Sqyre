@@ -6341,6 +6341,8 @@ pub(crate) mod tests {
     fn a_name_field_takes_an_emoji_picked_by_name() {
         let mut harness = Harness::new(TestApp::new(SlashRoot::default()));
         harness.state_mut().view.name = "Fika ".to_string();
+        let font = crate::emoji::noto();
+        harness.state_mut().cx.set_emoji_font(Some(font));
         harness.run_steps(2);
         harness.click_label("Add an emoji");
         harness.run_steps(4);

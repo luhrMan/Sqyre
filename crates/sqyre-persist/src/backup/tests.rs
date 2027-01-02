@@ -49,7 +49,12 @@ fn library(names: &[(&str, u32)]) -> Library {
 #[test]
 fn a_backup_holds_the_data_and_none_of_the_folders_that_stay() {
     let (_tmp, data, _) = fixture(&[]);
-    for file in ["trash/1-a/x", "logs/diag.log", "mine/zips/old.zip"] {
+    for file in [
+        "trash/1-a/x",
+        "logs/diag.log",
+        "parts/font.ttf",
+        "mine/zips/old.zip",
+    ] {
         write(&data, file, b"x");
     }
     // The user's own backups folder, inside the data folder.
@@ -75,6 +80,7 @@ fn a_backup_holds_the_data_and_none_of_the_folders_that_stay() {
     assert_eq!(read(&data, "images/new.png"), None);
     assert_eq!(read(&data, "mine/zips/old.zip").as_deref(), Some("x"));
     assert_eq!(read(&data, "logs/diag.log").as_deref(), Some("x"));
+    assert_eq!(read(&data, "parts/font.ttf").as_deref(), Some("x"));
 }
 
 #[test]
